@@ -9,9 +9,23 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
   // packages/shared/src/previewFrameMessages.ts
   var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
+  // packages/shared/src/evaMention.ts
+  var EVA_MENTION_ID = "eva_coordinator_mention";
+  function mentionsEva(content) {
+    return content.includes(\`](\${EVA_MENTION_ID})\`);
+  }
+
   // packages/shared/src/previewComments.ts
+  var PLAIN_EVA_MENTION = /(^|[^\\w@])@eva\\b/i;
+  function previewCommentRoute(content) {
+    return mentionsEva(content) || PLAIN_EVA_MENTION.test(content) ? "wake" : "quiet";
+  }
   var PREVIEW_COMMENTS_COPY = {
     title: "Comments",
+    notePlaceholder: "Comment, or @Eva to make the change",
+    submit: "Comment",
+    posted: "Comment posted",
+    sentToEva: "Sent to Eva",
     selectElement: "Select element",
     commentModeOn: (key) => \`Comment mode on \\xB7 \${key} to stop\`,
     commentModeOff: "Comment mode off",
@@ -206,6 +220,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
   function openSelectionCard({
     info,
     rect,
+    placeholder,
     submitLabel,
     requireNote,
     onSubmit,
@@ -273,8 +288,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       reposition(lastRect);
     });
     const field = document.createElement("textarea");
-    field.placeholder = "What should Eva change?";
-    field.setAttribute("aria-label", "Note for Eva");
+    field.placeholder = placeholder;
+    field.setAttribute("aria-label", placeholder);
     card.appendChild(field);
     const error = document.createElement("p");
     error.className = "error";
@@ -1738,7 +1753,8 @@ svg.mark { width: 100%; height: 100%; }
             styles: styleLines(context.stylesSummary)
           },
           rect,
-          submitLabel: session ? "Send to Eva" : "Copy for Eva",
+          placeholder: session ? PREVIEW_COMMENTS_COPY.notePlaceholder : "What should Eva change?",
+          submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
           requireNote: session !== null,
           onSubmit: async (note) => {
             if (session) {
@@ -1747,7 +1763,9 @@ svg.mark { width: 100%; height: 100%; }
               } catch (error) {
                 return error instanceof Error ? error.message : "Couldn't send";
               }
-              finishSelection("Sent to Eva");
+              finishSelection(
+                previewCommentRoute(note) === "wake" ? PREVIEW_COMMENTS_COPY.sentToEva : PREVIEW_COMMENTS_COPY.posted
+              );
               return null;
             }
             const ok = await copyToClipboard(

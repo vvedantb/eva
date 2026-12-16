@@ -1,3 +1,5 @@
+import { mentionsEva, type ChatMessageRoute } from "./evaMention";
+
 /** A preview annotation as the list shows it: queued until sent, then a message that can be resolved. */
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
 
@@ -24,9 +26,24 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
   return [...groups].map(([pagePath, group]) => ({ pagePath, comments: group }));
 }
 
+const PLAIN_EVA_MENTION = /(^|[^\w@])@eva\b/i;
+
+/**
+ * Who a preview comment is for: the team, unless it mentions Eva as the
+ * `@Eva` token or as a typed "@Eva" (the comment cards have no mention
+ * picker). A team comment starts no turn; Eva reads it when next woken.
+ */
+export function previewCommentRoute(content: string): ChatMessageRoute {
+  return mentionsEva(content) || PLAIN_EVA_MENTION.test(content) ? "wake" : "quiet";
+}
+
 /** The web comments drawer and card copy. */
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
+  notePlaceholder: "Comment, or @Eva to make the change",
+  submit: "Comment",
+  posted: "Comment posted",
+  sentToEva: "Sent to Eva",
   selectElement: "Select element",
   commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
   commentModeOff: "Comment mode off",

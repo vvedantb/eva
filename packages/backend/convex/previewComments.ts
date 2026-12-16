@@ -151,7 +151,7 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const reply = await findReply(ctx, row);
+        const reply = row.quiet === true ? undefined : await findReply(ctx, row);
         const { resolvedAt, resolvedBy } = annotation;
         return {
           kind: "message" as const,

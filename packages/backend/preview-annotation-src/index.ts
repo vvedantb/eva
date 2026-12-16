@@ -5,7 +5,9 @@ import {
 } from "@eva/shared/previewFrameMessages";
 import {
   nextPreviewSelectMode,
+  PREVIEW_COMMENTS_COPY,
   previewCommentModeNotice,
+  previewCommentRoute,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -887,7 +889,10 @@ function evaPreviewAnnotationScript(): void {
           styles: styleLines(context.stylesSummary),
         },
         rect,
-        submitLabel: session ? "Send to Eva" : "Copy for Eva",
+        placeholder: session
+          ? PREVIEW_COMMENTS_COPY.notePlaceholder
+          : "What should Eva change?",
+        submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
         requireNote: session !== null,
         onSubmit: async (note) => {
           if (session) {
@@ -896,7 +901,11 @@ function evaPreviewAnnotationScript(): void {
             } catch (error) {
               return error instanceof Error ? error.message : "Couldn't send";
             }
-            finishSelection("Sent to Eva");
+            finishSelection(
+              previewCommentRoute(note) === "wake"
+                ? PREVIEW_COMMENTS_COPY.sentToEva
+                : PREVIEW_COMMENTS_COPY.posted,
+            );
             return null;
           }
           const ok = await copyToClipboard(
