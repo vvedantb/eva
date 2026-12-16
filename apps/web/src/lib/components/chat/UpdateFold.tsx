@@ -2,10 +2,12 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
+  systemMessageSender,
   systemMessageLabel,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
+  type ViewedMessageSender,
 } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
@@ -65,11 +67,13 @@ export function UpdateFoldLine({ messages }: { messages: ChatBodyMessage[] }) {
 
 /** The line of one automatic row: "Messaged …", "Message from …" or its sender label. */
 export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
+  const sender = systemMessageSender(message);
   if (message.sentToTask) {
     return (
       <SentToTaskLine
         taskId={message.sentToTask.taskId}
         content={message.content}
+        sender={sender}
       />
     );
   }
@@ -79,6 +83,7 @@ export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
     <SentMessageLine
       label={systemMessageLabel(message)}
       content={message.content}
+      sender={sender}
     />
   );
 }
@@ -86,13 +91,21 @@ export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
 function SentToTaskLine({
   taskId,
   content,
+  sender,
 }: {
   taskId: NonNullable<ChatBodyMessage["sentToTask"]>["taskId"];
   content: string;
+  sender: ViewedMessageSender;
 }) {
   const task = useQuery(api.projects.coordinatorExchangeTask, { taskId });
   if (!task) return null;
-  return <SentMessageLine label={messagedLineLabel(task)} content={content} />;
+  return (
+    <SentMessageLine
+      label={messagedLineLabel(task)}
+      content={content}
+      sender={sender}
+    />
+  );
 }
 
 /**

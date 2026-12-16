@@ -7,7 +7,8 @@ import {
   DialogTitle,
   Markdown,
 } from "@vvedantb/ui";
-import { VIEW_MESSAGE_LABEL } from "@eva/shared";
+import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
+import { ViewedMessage } from "./MessageBubble";
 
 /**
  * The centered muted line that stands in for a message no person typed: who
@@ -50,16 +51,28 @@ export function SystemMessageLine({
   );
 }
 
-/** A system-sent message's line: its label, and its text in the dialog. */
+/**
+ * A system-sent message's line: its label, and its text in the dialog, in the
+ * sender's chat bubble (`systemMessageSender`).
+ */
 export function SentMessageLine({
   label,
   content,
+  sender,
 }: {
   label: string;
   content: string;
+  sender: ViewedMessageSender;
 }) {
   return (
-    <SystemMessageLine title={label} body={<Markdown>{content}</Markdown>}>
+    <SystemMessageLine
+      title={label}
+      body={
+        <ViewedMessage sender={sender}>
+          <Markdown>{content}</Markdown>
+        </ViewedMessage>
+      }
+    >
       <span className="min-w-0 truncate">{label}</span>
     </SystemMessageLine>
   );

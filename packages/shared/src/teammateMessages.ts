@@ -141,6 +141,34 @@ export function systemMessageLabel(
 
 export const VIEW_MESSAGE_LABEL = "View message";
 
+/**
+ * Who a read-only message under "View message" is from. All sit on the left.
+ * - `eva`: Eva's sender row (mark and "Eva") over the tinted bubble.
+ * - `task`: the task icon and `label` over a side bubble.
+ * - `ave`: the tinted bubble, as Ave's replies; the title names Ave.
+ * - `other`: a side bubble; the title names the sender (automation, PR
+ *   check, MCP, another agent).
+ */
+export type ViewedMessageSender =
+  | { kind: "eva" }
+  | { kind: "task"; label: string }
+  | { kind: "ave" }
+  | { kind: "other" };
+
+/** The sender of a system line's message: Eva's sends and quiet replies, Ave, or another sender. */
+export function systemMessageSender(
+  message: Pick<ChatUserAttribution, "role" | "systemSender"> & {
+    sentToTask?: { taskId: string };
+  },
+): ViewedMessageSender {
+  if (message.role === "assistant" || message.sentToTask !== undefined) {
+    return { kind: "eva" };
+  }
+  return message.systemSender?.kind === "ave"
+    ? { kind: "ave" }
+    : { kind: "other" };
+}
+
 /** The coordinator's automatic wake-up turn ("[project-update] …"). */
 export const PROJECT_UPDATE_LABEL = "Project update";
 

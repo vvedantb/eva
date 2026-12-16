@@ -1,4 +1,5 @@
 import type { Doc } from "@eva/backend";
+import type { ViewedMessageSender } from "./teammateMessages";
 
 /** The stamp on a message between a project's coordinator and one task. */
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
@@ -30,6 +31,16 @@ export function coordinatorMessageSender(
 ): string | undefined {
   if (direction === "to_task") return COORDINATOR_SENDER_NAME;
   return task ? coordinatorExchangeTaskLabel(task) : undefined;
+}
+
+/** The sender row of one message in a coordinator ↔ task exchange: Eva, or the task ("#12 Fix login"). */
+export function coordinatorExchangeSender(
+  direction: CoordinatorLink["direction"],
+  task: CoordinatorExchangeTask,
+): ViewedMessageSender {
+  return direction === "to_task"
+    ? { kind: "eva" }
+    : { kind: "task", label: coordinatorExchangeTaskLabel(task) };
 }
 
 /** Whether the line under a linked message shows the Eva avatar. */

@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
+import { ActivityTasks, Button, Markdown, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -31,6 +31,11 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import {
+  SentMessageLine,
+  SystemMessageLine,
+} from "@/lib/components/chat/SystemMessageLine";
+import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -50,6 +55,7 @@ const FEATURES = [
   "preview-tools",
   "activity-trace",
   "recap",
+  "view-message",
 ] as const;
 
 const searchSchema = z.object({
@@ -79,6 +85,7 @@ function FeaturePreviewsPage() {
   if (feature === "preview-tools") return <PreviewToolsPreview />;
   if (feature === "activity-trace") return <ActivityTracePreview />;
   if (feature === "recap") return <RecapPreview />;
+  if (feature === "view-message") return <ViewMessagePreview />;
   return <CitePreview />;
 }
 
@@ -710,5 +717,55 @@ function RecapPreview() {
         </div>
       </RepoGate>
     </RepoProvider>
+  );
+}
+
+const DEMO_SENT_TO_TASK = `Please rename the **Save** button to **Save draft** on the settings page.
+
+- Keep the keyboard shortcut.
+- Run \`tsc\` before you commit.`;
+
+const DEMO_SENT_VIA_MCP =
+  "The nightly check found 2 failing tests in `checkout.test.ts`. Please fix them and open a PR.";
+
+function ViewMessagePreview() {
+  return (
+    <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        System lines
+      </p>
+      <h1 className="mt-1 text-xl font-medium">View message</h1>
+      <div className="mt-8 flex max-w-2xl flex-col gap-4">
+        <SentMessageLine
+          label="Messaged #12 Settings copy"
+          content={DEMO_SENT_TO_TASK}
+          sender={{ kind: "eva" }}
+        />
+        <SentMessageLine
+          label="Automation: Nightly check"
+          content={DEMO_SENT_VIA_MCP}
+          sender={{ kind: "other" }}
+        />
+        <SystemMessageLine
+          title="Message from #12 Settings copy"
+          body={
+            <div className="flex flex-col gap-3">
+              <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
+                <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
+              </ViewedMessage>
+              <ViewedMessage
+                sender={{ kind: "task", label: "#12 Settings copy" }}
+                at={Date.now() - 120_000}
+              >
+                <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
+              </ViewedMessage>
+            </div>
+          }
+        >
+          <span>Message from</span>
+          <span className="font-medium">#12 Settings copy</span>
+        </SystemMessageLine>
+      </div>
+    </div>
   );
 }

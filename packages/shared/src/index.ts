@@ -178,8 +178,10 @@ export {
   type ChatPeople,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
+  systemMessageSender,
   systemMessageLabel,
   VIEW_MESSAGE_LABEL,
+  type ViewedMessageSender,
   type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
