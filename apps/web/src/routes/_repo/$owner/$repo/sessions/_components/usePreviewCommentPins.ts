@@ -29,7 +29,6 @@ function showCard(id: string): void {
   );
   if (!card) return;
   card.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   card.animate(
     [
       { transform: "scale(1)" },
