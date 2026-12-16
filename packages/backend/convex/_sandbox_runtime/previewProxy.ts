@@ -37,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v49";
+const SCRIPT_VERSION = "stream-v50";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -140,7 +140,8 @@ function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { gzipSync, createGzip } from "node:zlib";
+import { pipeline } from "node:stream";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
 // error event with no listener, say) would kill it and take the preview down
@@ -1260,6 +1261,27 @@ function requestHeaders(clientHeaders, routePort) {
   return headers;
 }
 
+function compressPreviewAsset(req, upstream, headers) {
+  if (req.method !== "GET" || upstream.statusCode !== 200 ||
+      headers["content-encoding"] || headers["content-range"] || headers["content-digest"] ||
+      headers["content-md5"] || headers.digest || headers.vary === "*" ||
+      upstream.headers["set-cookie"] || req.headers.authorization || req.headers.range ||
+      /\b(?:no-transform|no-store)\b/i.test(headers["cache-control"] || "") ||
+      !/^(script|style|worker|sharedworker)$/.test(req.headers["sec-fetch-dest"]) ||
+      !/^(?:text\/(?:javascript|css)|application\/javascript)(?:;|$)/i.test(headers["content-type"] || "") ||
+      !(Number(headers["content-length"]) >= 4096)) return false;
+  const vary = String(headers.vary || "");
+  if (!/(?:^|,)\s*accept-encoding\s*(?:,|$)/i.test(vary)) {
+    headers.vary = vary ? vary + ", Accept-Encoding" : "Accept-Encoding";
+  }
+  if (!String(req.headers["accept-encoding"] || "").split(",").some((v) => v.trim().toLowerCase() === "gzip")) return false;
+  delete headers["content-length"];
+  delete headers["accept-ranges"];
+  if (headers.etag && headers.etag.startsWith('"')) headers.etag = "W/" + headers.etag;
+  headers["content-encoding"] = "gzip";
+  return true;
+}
+
 function cachePreviewAsset(req, upstream, headers, path) {
   if (req.method !== "GET" || upstream.statusCode !== 200 ||
       headers["cache-control"] || headers.expires || headers.pragma ||
@@ -1407,12 +1429,20 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         const preload = "<" + annotationUrl + ">; rel=preload; as=script";
         outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
       }
+      let compress = false;
       if (!rewriteHtmlBody && route.injects && !route.tabPrefix) {
         cachePreviewAsset(clientReq, upstreamRes, outgoing, route.path);
+        compress = compressPreviewAsset(clientReq, upstreamRes, outgoing);
       }
       clientRes.writeHead(upstreamRes.statusCode || 502, outgoing);
       if (injectsHtml) clientRes.flushHeaders();
 
+      if (compress) {
+        pipeline(upstreamRes, createGzip({ level: 1 }), clientRes, function (err) {
+          if (err && !clientRes.destroyed) clientRes.destroy(err);
+        });
+        return;
+      }
       if (!rewriteHtmlBody) {
         upstreamRes.pipe(clientRes);
         return;

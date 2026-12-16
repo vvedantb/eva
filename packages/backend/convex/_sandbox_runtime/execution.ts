@@ -714,7 +714,7 @@ async function buildPreviewUrl(
   args: PreviewUrlRequest,
   subject: string,
   waitAfterWake = false,
-  warm?: { origin?: string; embedded?: boolean; onHit: () => void },
+  warm?: { origin?: string; warmOnly?: boolean; embedded?: boolean; onHit: () => void },
 ): Promise<{ url: string; port: number; ready: boolean }> {
   const customTabPort = args.customTabPort;
   if (customTabPort !== undefined) {
@@ -765,6 +765,7 @@ async function buildPreviewUrl(
     }
     earlyGrant = grant;
   }
+  if (warm?.warmOnly) return { ready: false, url: "", port: args.port };
   const [handle, freshGrant] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
     warm && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
@@ -892,7 +893,7 @@ async function buildPreviewUrl(
 }
 
 type PreviewEntry =
-  | { mode: "iframe"; healDue: boolean }
+  | { mode: "iframe"; healDue: boolean; warmOnly?: boolean }
   | { mode: "active" | "wake" | "poll" };
 
 async function loadAppPreview(
@@ -914,6 +915,7 @@ async function loadAppPreview(
   }, subject, mode === "wake", {
     origin: mode === "active" || mode === "iframe" ? origin : undefined,
     embedded: mode === "iframe",
+    warmOnly: entry.mode === "iframe" && entry.warmOnly,
     onHit: () => { cacheHit = true; },
   }).catch((error: Error) => {
     if (mode !== "active") throw error;
@@ -975,7 +977,7 @@ export const openPreviewLink = action({
 
 /** Preview URL for the signed-in web app (Preview pane, open-in-new-tab). */
 export const getPreviewUrl = action({
-  args: previewUrlArgs,
+  args: { ...previewUrlArgs, warmOnly: v.optional(v.boolean()) },
   returns: previewUrlResult,
   handler: async (ctx, args): Promise<Infer<typeof previewUrlResult>> => {
     const identity = await ctx.auth.getUserIdentity();
@@ -989,9 +991,10 @@ export const getPreviewUrl = action({
         repoId: args.repoId, sandboxId: args.sandboxId,
       });
       return loadAppPreview(ctx, args, identity.subject, {
-        mode: "iframe", healDue: access.healDue,
+        mode: "iframe", healDue: access.healDue && !args.warmOnly, warmOnly: args.warmOnly,
       }, access.origin, started, Date.now());
     }
+    if (args.warmOnly) return { ready: false, url: "", port: args.port };
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);
   },

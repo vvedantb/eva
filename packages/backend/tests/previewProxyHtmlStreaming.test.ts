@@ -52,6 +52,7 @@ const handleUpstreamFactory = new Function(
     "const AUTH_PORT = targetPort;",
     'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
     "const injectionTag = INJECTION_TAG;",
+    extractFunctionSource("function compressPreviewAsset("),
     extractFunctionSource("function cachePreviewAsset("),
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
     'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',
@@ -495,4 +496,42 @@ test("only versioned public build assets get a private immutable cache fallback"
   expect(policy(asset, { "cache-control": "no-store" })).toBe("no-store");
   expect(policy(asset, { "set-cookie": "session=x" })).toBeUndefined();
   expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
+});
+
+test("compress only large unencoded JS and CSS when the client accepts gzip", () => {
+  const compress = new Function(
+    "req",
+    "res",
+    "headers",
+    extractFunctionSource("function compressPreviewAsset(") +
+      "return compressPreviewAsset(req, res, headers);",
+  );
+  const apply = (extra: Record<string, string> = {}, encoding = "br, gzip") => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript; charset=utf-8",
+      "content-length": "8000",
+      etag: '"original"',
+      ...extra,
+    };
+    const enabled = compress(
+      {
+        method: "GET",
+        headers: { "accept-encoding": encoding, "sec-fetch-dest": "script" },
+      },
+      { statusCode: 200, headers },
+      headers,
+    );
+    return { enabled, headers };
+  };
+  const { enabled, headers } = apply();
+  expect(enabled).toBe(true);
+  expect(headers["content-length"]).toBeUndefined();
+  expect(headers.etag).toBe('W/"original"');
+  expect(headers.vary).toBe("Accept-Encoding");
+  expect(apply({ "content-type": "text/css" }).enabled).toBe(true);
+  expect(apply({ "content-encoding": "br" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-transform" }).enabled).toBe(false);
+  expect(apply({ "content-length": "256" }).enabled).toBe(false);
+  expect(apply({}, "gzip;q=0").enabled).toBe(false);
+  expect(apply({ "content-type": "text/html" }).enabled).toBe(false);
 });

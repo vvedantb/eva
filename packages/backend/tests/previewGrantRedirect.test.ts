@@ -200,6 +200,11 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
   );
   try {
     providerCalls = 0;
+    const warmOnly = { ...iframe, warmOnly: true };
+    expect((await ann.action(api.sandbox.getPreviewUrl, warmOnly)).ready).toBe(
+      false,
+    );
+    expect(providerCalls).toBe(0);
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(1);
     const hit = await ann.action(api.sandbox.openPreviewLink, args);
@@ -210,7 +215,14 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     expect(embedded.ready).toBe(true);
     expect(new URL(embedded.url).origin).toBe(SANDBOX_ORIGIN);
     expect(providerCalls).toBe(1);
+    expect((await ann.action(api.sandbox.getPreviewUrl, warmOnly)).ready).toBe(
+      true,
+    );
     listening = false;
+    expect((await ann.action(api.sandbox.getPreviewUrl, warmOnly)).ready).toBe(
+      false,
+    );
+    expect(providerCalls).toBe(1);
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(2);
     listening = true;
@@ -224,7 +236,7 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     });
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(4);
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenCalledTimes(6);
     await t.run(async (ctx) => {
       const membership = await ctx.db.query("teamMembers").unique();
       if (!membership) throw new Error("Missing member");
@@ -236,7 +248,7 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     await expect(
       ann.action(api.sandbox.getPreviewUrl, iframe),
     ).rejects.toThrow();
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenCalledTimes(6);
     expect(providerCalls).toBe(4);
   } finally {
     request.mockRestore();

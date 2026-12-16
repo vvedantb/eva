@@ -1,6 +1,7 @@
 import { useConvex } from "convex/react";
 import { api, type Doc, type Id } from "@eva/backend";
-import { preconnect } from "@/lib/utils/previewConnection";
+import { preparePreview } from "@/lib/components/sandbox/previewPrefetch";
+import { useAuth } from "@clerk/react";
 import { startPreviewOpen } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
@@ -53,10 +54,12 @@ const allTabs: ReadonlyArray<SandboxCommandTab> = [
   { value: "review", label: "Review", icon: IconGitPullRequest },
 ];
 
-const lastWarm = new Map<string, number>();
-
 interface SandboxTabBarProps {
-  previewTarget?: { sandboxId: string; repoId: Id<"githubRepos"> };
+  previewTarget?: {
+    sandboxId: string;
+    repoId: Id<"githubRepos">;
+    port: number;
+  };
   activeTab: string;
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
@@ -180,20 +183,13 @@ export function SandboxTabBar({
   };
 
   const convex = useConvex();
+  const { sessionId } = useAuth();
   const warmPreview = () => {
-    if (!previewTarget || (activeTab === "preview" && !collapsed)) return;
-    const { sandboxId } = previewTarget;
-    const now = Date.now();
-    if (now - (lastWarm.get(sandboxId) ?? 0) < 15_000) return;
-    for (const [key, at] of lastWarm)
-      if (now - at >= 15_000) lastWarm.delete(key);
-    lastWarm.set(sandboxId, now);
-    void convex
-      .query(api.sandboxWake.iframeAccess, previewTarget)
-      .then(({ origin }) => {
-        if (origin) preconnect(origin);
-      })
-      .catch(() => lastWarm.delete(sandboxId));
+    if (!sessionId || !previewTarget || (activeTab === "preview" && !collapsed))
+      return;
+    preparePreview(sessionId, previewTarget, (args) =>
+      convex.action(api.sandbox.getPreviewUrl, args),
+    );
   };
   const handleTabChange = (tab: string) => {
     if (tab === "preview" && previewTarget) {
