@@ -8,7 +8,6 @@ import type { Doc } from "../_generated/dataModel";
 import { entityVisible } from "../numId";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
-import { resolveProjectBranchName } from "../_git/branchNames";
 import { buildEditPrompt, chatSystemPrompt } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
@@ -21,7 +20,10 @@ import {
   prependModelHandoffContext,
   readHandoffHistory,
 } from "../_shared/modelHandoff";
-import { buildSessionBranchName } from "../_git/branchNames";
+import {
+  buildSessionBranchName,
+  resolveProjectBranchName,
+} from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { loadSessionTask, sessionOwner } from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
@@ -134,10 +136,6 @@ export async function childTaskProjectBlock(
   );
 }
 
-/**
- * Where a coordinator's child tasks merge, for a project with its own branch
- * (`usesProjectBranch`). Older projects send child PRs to the base.
- */
 function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
   return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs.
 - Merging a child PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the task in its brief; otherwise ask the person before a task merges.

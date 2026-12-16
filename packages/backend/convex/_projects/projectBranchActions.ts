@@ -65,7 +65,8 @@ async function createBranchIfMissing(args: {
       sha: base.object.sha,
     });
   } catch (error) {
-    // 422: a parallel attempt created it first.
-    if (!(error instanceof RequestError && error.status === 422)) throw error;
+    const createdByParallelRun =
+      error instanceof RequestError && error.status === 422;
+    if (!createdByParallelRun) throw error;
   }
 }
