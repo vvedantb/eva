@@ -7,9 +7,11 @@ import {
   reviewPathFromSearch,
   splitCorruptedSandboxTabParam,
 } from "@/lib/search-params";
+import { PROJECT_PREVIEW_TAB } from "@eva/shared/projectPreview";
 import {
   isProjectSandboxTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
+  PROJECT_PREVIEW_PANEL_TAB,
 } from "@/lib/components/projects/projectSandboxTabs";
 
 function redirectToProjectReview(args: {
@@ -145,6 +147,14 @@ export const Route = createFileRoute(
         repo: params.repo,
         numId: params.numId,
         search,
+      });
+    }
+    if (params.sandboxTab === PROJECT_PREVIEW_PANEL_TAB) {
+      throw redirect({
+        to: "/$owner/$repo/projects/$numId/eva/$sandboxTab",
+        params: { ...params, sandboxTab: PROJECT_PREVIEW_TAB },
+        search: true,
+        replace: true,
       });
     }
     if (!isProjectSandboxTab(params.sandboxTab)) {

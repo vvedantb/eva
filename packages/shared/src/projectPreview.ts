@@ -65,8 +65,13 @@ export function projectPreviewCanStart(project: {
   return project.archivedAt === undefined && project.completedAt === undefined;
 }
 
-/** The project page's Preview tab: its web path segment and the phone `?tab=` value. */
+/**
+ * The project panel's Preview tab (the project branch in its own sandbox):
+ * its web panel path segment (`/projects/P/eva/preview`) and the phone
+ * `?tab=` value.
+ */
 export const PROJECT_PREVIEW_TAB = "preview";
+export const PROJECT_PREVIEW_TAB_LABEL = "Preview";
 
 export const PROJECT_PREVIEW_START_LABEL = "Start";
 export const PROJECT_PREVIEW_RETRY_LABEL = "Retry";
