@@ -10,6 +10,7 @@ import {
   EVA_MENTION_ID,
   expectedChatMessageRoute,
   mentionsEva,
+  projectChatStage,
 } from "@eva/shared";
 import { PEOPLE_SAID_HEADING } from "../convex/_sessions/quietMessages";
 import { modules } from "./_helpers/convexModules";
@@ -40,7 +41,7 @@ afterEach(() => {
 });
 
 const SESSION = { kind: "session" } as const;
-const LISTENING = { kind: "project", stage: "listening" } as const;
+const GROUP = { kind: "project", stage: "group" } as const;
 
 describe("chatMessageRoute", () => {
   test("a session chat is quiet only for teammates; @Eva always wakes", () => {
@@ -57,14 +58,14 @@ describe("chatMessageRoute", () => {
     expect(mentionsEva("hi Eva")).toBe(false);
   });
 
-  test("a listening project chat wakes only on @Eva; a new chat or an answer follows the session rule", () => {
+  test("a group project chat wakes only on @Eva; a one-on-one, new or answering chat follows the session rule", () => {
     expect(
-      chatMessageRoute({ surface: LISTENING, mentionsEva: false, mentionedPeople: 0 }),
+      chatMessageRoute({ surface: GROUP, mentionsEva: false, mentionedPeople: 0 }),
     ).toBe("quiet");
     expect(
-      chatMessageRoute({ surface: LISTENING, mentionsEva: true, mentionedPeople: 0 }),
+      chatMessageRoute({ surface: GROUP, mentionsEva: true, mentionedPeople: 0 }),
     ).toBe("wake");
-    for (const stage of ["new", "answering"] as const) {
+    for (const stage of ["new", "answering", "oneOnOne"] as const) {
       const surface = { kind: "project", stage } as const;
       expect(
         chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 0 }),
@@ -73,6 +74,29 @@ describe("chatMessageRoute", () => {
         chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 1 }),
       ).toBe("quiet");
     }
+  });
+
+  test("a project chat is a group once a second person posts, counting the author", () => {
+    const facts = {
+      pinnedQuestion: undefined,
+      evaFirstTurn: "done",
+      posterIds: ["ana"],
+    } as const;
+    expect(projectChatStage({ ...facts, authorId: "ana" })).toBe("oneOnOne");
+    expect(projectChatStage({ ...facts, authorId: "tom" })).toBe("group");
+    expect(
+      projectChatStage({ ...facts, posterIds: undefined, authorId: "ana" }),
+    ).toBe("oneOnOne");
+    expect(
+      projectChatStage({ ...facts, evaFirstTurn: "pending", authorId: "tom" }),
+    ).toBe("new");
+    expect(
+      projectChatStage({
+        ...facts,
+        pinnedQuestion: { askedAt: 1 },
+        authorId: "tom",
+      }),
+    ).toBe("answering");
   });
 
   test("the client's guess counts only picker teammates other than the sender", () => {
@@ -98,7 +122,7 @@ describe("chatMessageRoute", () => {
       expectedChatMessageRoute(`@[Spec](${doc}) read`, SESSION, people, ana),
     ).toBe("wake");
     expect(
-      expectedChatMessageRoute("plan the checkout", LISTENING, people, ana),
+      expectedChatMessageRoute("plan the checkout", GROUP, people, ana),
     ).toBe("quiet");
   });
 });
@@ -283,20 +307,41 @@ describe("coordinator chat routing", () => {
   );
 });
 
-describe("project chat: Eva answers only @Eva", () => {
+const posterIds = (f: Fixture) =>
+  f.t.run(async (ctx) => (await ctx.db.get(f.chatId))?.posterIds);
+
+const seedPosters = (f: Fixture, ids: Id<"users">[]) =>
+  f.t.run((ctx) => ctx.db.patch(f.chatId, { posterIds: ids }));
+
+describe("project chat: Eva answers only @Eva once more than one person posted", () => {
   test(
-    "after Eva's first turn, a message without @Eva is quiet; @Eva starts a main-chat turn that reads it",
+    "one person and Eva: every message wakes her, and the person is stored as a poster",
     async () => {
       const f = await fixture();
       await addFinishedEvaTurn(f);
       await post(f, AUTHOR, "I think checkout should ship first");
-      await post(f, TEAMMATE, "Agreed, then the copy");
+      expect(await chatState(f)).toMatchObject({ turns: 1 });
+      expect(await quietRows(f)).toBe(0);
+      expect(await posterIds(f)).toEqual([f.authorId]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "two people: a message without @Eva is quiet; @Eva starts a main-chat turn that reads it",
+    async () => {
+      const f = await fixture();
+      await addFinishedEvaTurn(f);
+      await seedPosters(f, [f.authorId]);
+      await post(f, TEAMMATE, "I think checkout should ship first");
+      await post(f, AUTHOR, "Agreed, then the copy");
       expect(await chatState(f)).toMatchObject({
         assistants: 1,
         queued: 0,
         turns: 0,
       });
       expect(await quietRows(f)).toBe(2);
+      expect(await posterIds(f)).toEqual([f.authorId, f.teammateId]);
 
       await post(f, AUTHOR, `${EVA} plan what we agreed`);
       expect(await chatState(f)).toMatchObject({ assistants: 2, turns: 1 });
@@ -323,14 +368,16 @@ describe("project chat: Eva answers only @Eva", () => {
   );
 
   test(
-    "the chat's first message, an answer to a pinned question and an agent's send still wake Eva",
+    "in a group, the chat's first message, an answer to a pinned question and an agent's send still wake Eva",
     async () => {
       const f = await fixture();
+      await seedPosters(f, [f.teammateId]);
       await post(f, AUTHOR, "Plan the checkout work");
       expect((await chatState(f)).turns).toBe(1);
 
       const g = await fixture();
       await addFinishedEvaTurn(g);
+      await seedPosters(g, [g.teammateId]);
       await g.t.run((ctx) =>
         ctx.db.patch(g.chatId, {
           pinnedQuestion: { payload: "[]", askedAt: Date.now() },
@@ -342,6 +389,7 @@ describe("project chat: Eva answers only @Eva", () => {
 
       const h = await fixture();
       await addFinishedEvaTurn(h);
+      await seedPosters(h, [h.teammateId]);
       expect(await send(h, AUTHOR, "Plan the checkout work")).toBe("started");
     },
     TIMEOUT_MS,

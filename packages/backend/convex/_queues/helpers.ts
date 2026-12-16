@@ -1,4 +1,5 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
   queueRuntimeContinue,
@@ -392,7 +393,7 @@ export async function insertQueuedUserMessage(
   },
 ): Promise<void> {
   const { next, session, providerAccountId } = params;
-  await ctx.db.insert("messages", {
+  const messageId = await ctx.db.insert("messages", {
     parentId: params.chatId,
     role: "user",
     content: next.displayContent ?? next.content,
@@ -412,6 +413,8 @@ export async function insertQueuedUserMessage(
     coordinatorLink: next.coordinatorLink,
     taskRun: next.taskRun,
   });
+  const row = await ctx.db.get(messageId);
+  if (row) await recordChatPoster(ctx, params.chatId, row);
 }
 
 type SessionQueuePrepared = {

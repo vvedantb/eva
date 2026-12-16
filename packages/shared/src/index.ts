@@ -68,6 +68,8 @@ export {
   type ChatMessageRoute,
   type ChatSurface,
   type ProjectChatStage,
+  projectChatStage,
+  type ProjectChatFacts,
 } from "./chatMessageRoute";
 export {
   SANDBOX_STOPPED_ALERT,
@@ -170,6 +172,10 @@ export {
   isQuietReply,
   isSystemSentMessage,
   hasMultiplePeople,
+  chatPeople,
+  chatPosterId,
+  withChatPoster,
+  type ChatPeople,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
   systemMessageLabel,

@@ -1,4 +1,9 @@
-import { chatMessageRoute, mentionsEva, type ChatSurface } from "@eva/shared";
+import {
+  chatMessageRoute,
+  mentionsEva,
+  projectChatStage,
+  type ChatSurface,
+} from "@eva/shared";
 import { previewCommentRoute } from "@eva/shared/previewComments";
 import { renderChatPost } from "@eva/shared/threadPrompt";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -7,6 +12,7 @@ import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
 import { stripSkillTokens } from "../_mentions/skillToken";
 import { readChatPost } from "../_messages/chatPost";
+import { recordChatPoster } from "../_sessionChats/posters";
 
 /** The heading of the block that opens a turn with the people-only messages since the last turn. */
 export const PEOPLE_SAID_HEADING = "People said since your last turn:";
@@ -24,26 +30,33 @@ const TURN_ANCHOR_SCAN = 50;
 const USER_ROW_SCAN = 200;
 
 /**
- * The wake rule surface of an existing chat (`chatMessageRoute`). A
- * project's coordinator chat answers only `@Eva` once Eva has had a turn in
- * it, unless her pinned question waits for this answer. Every other chat is
- * a session surface.
+ * The wake rule surface of an existing chat for a message `authorId` posts
+ * now (`chatMessageRoute`). A project's coordinator chat reads its stage
+ * from stored facts (`projectChatStage`): a pinned question, Eva's first
+ * turn, and its stored posters plus the author. Every other chat is a
+ * session surface.
  */
 export async function existingChatSurface(
   ctx: QueryCtx,
   { chat, session }: SessionChatContext,
+  authorId: Id<"users">,
 ): Promise<ChatSurface> {
   if (session.owner.kind !== "project") return { kind: "session" };
-  if (chat.pinnedQuestion !== undefined) {
-    return { kind: "project", stage: "answering" };
-  }
   const firstTurn = await ctx.db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
       q.eq("parentId", chat._id).eq("role", "assistant"),
     )
     .first();
-  return { kind: "project", stage: firstTurn ? "listening" : "new" };
+  return {
+    kind: "project",
+    stage: projectChatStage({
+      pinnedQuestion: chat.pinnedQuestion,
+      evaFirstTurn: firstTurn ? "done" : "pending",
+      posterIds: chat.posterIds,
+      authorId,
+    }),
+  };
 }
 
 /**
@@ -66,7 +79,7 @@ export async function postQuietPersonMessage(
   const route = params.row.annotation
     ? previewCommentRoute(params.row.content)
     : chatMessageRoute({
-        surface: await existingChatSurface(ctx, params.context),
+        surface: await existingChatSurface(ctx, params.context, params.userId),
         mentionsEva: mentionsEva(params.row.content),
         mentionedPeople: params.mentionedIds.length,
       });
@@ -78,6 +91,10 @@ export async function postQuietPersonMessage(
     timestamp: Date.now(),
     userId: params.userId,
     quiet: true,
+  });
+  await recordChatPoster(ctx, params.context.chat._id, {
+    role: "user",
+    userId: params.userId,
   });
   return true;
 }

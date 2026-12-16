@@ -162,22 +162,57 @@ export function isOtherUserChatMessage(
   );
 }
 
-/** Whether more than one person (a human sender) has posted. Eva, Ave, tasks and system lines do not count. */
+/**
+ * The person who posted `message`, or undefined when no person typed it (Eva,
+ * Ave, tasks, agents, system lines). The one test of "a person posted" for
+ * the Eva name row (`hasMultiplePeople`) and a project chat's wake rule
+ * (`sessionChats.posterIds`).
+ */
+export function chatPosterId<TUserId extends string>(
+  message: ChatUserAttribution<TUserId>,
+): TUserId | undefined {
+  if (
+    message.role !== "user" ||
+    message.isSystemAlert === true ||
+    message.systemSender !== undefined ||
+    isSystemSentMessage(message)
+  ) {
+    return undefined;
+  }
+  return message.userId;
+}
+
+/** How many people have posted in a chat: Eva and system lines do not count. */
+export type ChatPeople = "one" | "many";
+
+/** `many` when the ids hold more than one distinct person. */
+export function chatPeople(
+  posterIds: Iterable<string | undefined>,
+): ChatPeople {
+  const people = new Set<string>();
+  for (const id of posterIds) if (id !== undefined) people.add(id);
+  return people.size > 1 ? "many" : "one";
+}
+
+/**
+ * A chat's stored posters with `posterId` added, kept to the first two
+ * distinct people: enough to tell `one` from `many` (`chatPeople`).
+ */
+export function withChatPoster<TUserId extends string>(
+  posterIds: readonly TUserId[],
+  posterId: TUserId,
+): TUserId[] {
+  if (posterIds.includes(posterId) || posterIds.length >= 2) {
+    return [...posterIds];
+  }
+  return [...posterIds, posterId];
+}
+
+/** Whether more than one person has posted (`chatPosterId`). */
 export function hasMultiplePeople(
   messages: ReadonlyArray<ChatUserAttribution>,
 ): boolean {
-  const people = new Set<string>();
-  for (const message of messages) {
-    if (
-      message.role === "user" &&
-      !message.isSystemAlert &&
-      !isSystemSentMessage(message) &&
-      message.userId !== undefined
-    ) {
-      people.add(message.userId);
-    }
-  }
-  return people.size > 1;
+  return chatPeople(messages.map(chatPosterId)) === "many";
 }
 
 /** Sorted unique teammate ids that need a name lookup. Empty → skip the query. */

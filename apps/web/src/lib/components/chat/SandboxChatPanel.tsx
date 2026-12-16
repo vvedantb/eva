@@ -146,6 +146,10 @@ export function SandboxChatPanel({
     liveParentId ? { entityId: liveParentId } : "skip",
   );
   const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
+  const chatDoc = useHeldQuery(
+    api.sessionChats.get,
+    liveParentId ? { chatId: liveParentId } : "skip",
+  );
   const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
   const accountId = binding.providerAccountId ?? null;
 
@@ -177,7 +181,13 @@ export function SandboxChatPanel({
 
   const { handleSend, handleCancel, hasPendingReviewComments } = useChatSend({
     repoId: repo._id,
-    surface: chatWakeSurface(ownerLabel, history.messages ?? messages, pinnedQuestion),
+    wakeSurface: (authorId) =>
+      chatWakeSurface(
+        ownerLabel,
+        chatDoc,
+        history.messages ?? messages,
+        authorId,
+      ),
     ports: binding.ports,
     settings: sandboxTurnSettings(binding),
     cancel: binding.cancel,

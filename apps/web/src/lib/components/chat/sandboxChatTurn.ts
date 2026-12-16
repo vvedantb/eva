@@ -2,11 +2,16 @@ import type { FunctionArgs } from "convex/server";
 import type {
   AIModel,
   api,
+  Doc,
   Id,
   ModelTraitsExecutionArgs,
   ReasoningLevel,
 } from "@eva/backend";
-import { chatStreamingEntityId, type ChatSurface } from "@eva/shared";
+import {
+  chatStreamingEntityId,
+  projectChatStage,
+  type ChatSurface,
+} from "@eva/shared";
 import {
   annotationSender,
   type AnnotationSubmit,
@@ -127,23 +132,28 @@ export function sandboxAnnotationSender(
 }
 
 /**
- * The client's copy of the chat's wake rule surface, for the optimistic paint
- * only; the server reads the same facts (`existingChatSurface`). A project
- * chat is `new` until a loaded row shows Eva's first turn, and `answering`
- * while her question is pinned.
+ * The client's copy of the chat's wake rule surface for a message
+ * `authorId` sends, for the optimistic paint only. It reads the stored facts
+ * the server reads (`existingChatSurface`): the chat's pinned question and
+ * posters. Eva's first turn is read from the loaded rows.
  */
 export function chatWakeSurface(
   ownerLabel: SandboxChatBinding["ownerLabel"],
+  chat: Pick<Doc<"sessionChats">, "pinnedQuestion" | "posterIds"> | null | undefined,
   messages: readonly Pick<TranscriptMessage, "role">[] | undefined,
-  pinnedQuestion: { askedAt: number } | null | undefined,
+  authorId: string | undefined,
 ): ChatSurface {
   if (ownerLabel !== "project") return { kind: "session" };
-  if (pinnedQuestion) return { kind: "project", stage: "answering" };
   return {
     kind: "project",
-    stage: messages?.some((row) => row.role === "assistant")
-      ? "listening"
-      : "new",
+    stage: projectChatStage({
+      pinnedQuestion: chat?.pinnedQuestion,
+      evaFirstTurn: messages?.some((row) => row.role === "assistant")
+        ? "done"
+        : "pending",
+      posterIds: chat?.posterIds,
+      authorId,
+    }),
   };
 }
 
