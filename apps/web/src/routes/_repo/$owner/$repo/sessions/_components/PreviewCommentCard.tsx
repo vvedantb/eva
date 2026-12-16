@@ -27,9 +27,11 @@ export type PreviewComment = FunctionReturnType<
  */
 export function PreviewCommentCard({
   comment,
+  detached,
   onViewInChat,
 }: {
   comment: PreviewComment;
+  detached: boolean;
   onViewInChat: (messageId: Id<"messages">) => void;
 }) {
   const setResolved = useMutation(api.previewComments.setResolved);
@@ -37,6 +39,7 @@ export function PreviewCommentCard({
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
     <div
+      data-comment-id={comment.id}
       className={cn(
         "rounded-surface bg-card p-2.5 smooth-shadow-ring",
         resolved && "opacity-70",
@@ -56,6 +59,24 @@ export function PreviewCommentCard({
       <p className="whitespace-pre-wrap break-words text-sm">
         {comment.feedback}
       </p>
+      {detached ? (
+        <>
+          <p className="mt-2 text-2xs text-warning">
+            {PREVIEW_COMMENTS_COPY.detached}
+          </p>
+          {comment.snapshotUrl ? (
+            <img
+              src={comment.snapshotUrl}
+              alt={PREVIEW_COMMENTS_COPY.snapshotAlt}
+              loading="lazy"
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
+              className="mt-1.5 max-h-40 w-full rounded-control bg-surface-secondary object-cover"
+            />
+          ) : null}
+        </>
+      ) : null}
       <CommentReply comment={comment} />
       {comment.kind === "message" && comment.replies > 0 ? (
         <div className="mt-1.5 -ml-1">

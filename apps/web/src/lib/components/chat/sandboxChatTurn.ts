@@ -7,10 +7,10 @@ import type {
   ReasoningLevel,
 } from "@eva/backend";
 import { chatStreamingEntityId, type ChatSurface } from "@eva/shared";
-import type { PreviewAnnotation } from "@eva/shared/previewAnnotationDisplay";
 import {
   annotationSender,
   type AnnotationSubmit,
+  type SentAnnotation,
 } from "@/lib/components/sandbox/annotationSend";
 import type { ChatDraftTarget } from "./useChatDraftSeed";
 import type { ChatEntityRef } from "./sandboxChatSurface";
@@ -70,7 +70,7 @@ export interface SandboxTurnSettings {
 export interface SandboxTurnInput {
   message: string;
   displayContent?: string;
-  annotation?: PreviewAnnotation;
+  annotation?: SentAnnotation;
   attachmentStorageIds?: Id<"_storage">[];
 }
 

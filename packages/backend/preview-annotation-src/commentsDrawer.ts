@@ -12,6 +12,8 @@ import { applyTheme, getTheme } from "./theme";
 
 export interface CommentsDrawer {
   setHiddenForCapture(hidden: boolean): void;
+  setDetached(ids: string[]): void;
+  focusComment(id: string): void;
   close(): void;
 }
 
@@ -72,6 +74,11 @@ button.icon { width: 24px; height: 24px; padding: 0; }
 .compose { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: var(--tip-radius); background: var(--field); }
 .compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
 .compose textarea::placeholder { color: var(--idle-text); }
+.item.focus { animation: nudge 300ms ease-out; }
+@keyframes nudge { 50% { transform: scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { .item.focus { animation: none; } }
+.detached { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--warning); }
+.snap { display: block; width: 100%; max-height: 160px; margin-top: 6px; object-fit: cover; object-position: center; border-radius: 8px; background: var(--muted); }
 .error { margin: 0; font-size: 11px; line-height: 16px; color: var(--destructive); }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;
@@ -138,12 +145,14 @@ export function openCommentsDrawer({
   onClose,
   onCount,
   onSelectElement,
+  onComments,
   selectShortcutLabel,
 }: {
   session: EvaSession;
   scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
+  onComments: (comments: EvaComment[]) => void;
   onSelectElement: () => void;
   selectShortcutLabel: string;
 }): CommentsDrawer {
@@ -166,6 +175,7 @@ export function openCommentsDrawer({
   const threads = new Map<string, CommentThread>();
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
+  let detached = new Set<string>();
 
   const drawer = el("div", "drawer");
   const head = el("div", "head");
@@ -210,6 +220,7 @@ export function openCommentsDrawer({
 
   function card(comment: EvaComment): HTMLElement {
     const item = el("div", comment.resolved ? "item done" : "item");
+    item.dataset.id = comment.id;
     const meta = el("div", "meta");
     meta.append(
       el("span", "author", comment.author),
@@ -217,6 +228,17 @@ export function openCommentsDrawer({
       el("span", "time", ago(comment.timestamp)),
     );
     item.append(meta, el("p", "feedback", comment.feedback));
+    if (detached.has(comment.id)) {
+      item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
+      if (comment.snapshotUrl) {
+        const snap = el("img", "snap");
+        snap.src = comment.snapshotUrl;
+        snap.alt = PREVIEW_COMMENTS_COPY.snapshotAlt;
+        snap.loading = "lazy";
+        snap.addEventListener("error", () => snap.remove());
+        item.appendChild(snap);
+      }
+    }
     if (comment.kind === "queued") {
       item.appendChild(el("p", "queued", "Queued, sends when Eva finishes"));
       return item;
@@ -399,7 +421,10 @@ export function openCommentsDrawer({
         const changed = !loaded || json !== shownJson;
         shownJson = json;
         loaded = true;
-        if (changed) render();
+        if (changed) {
+          render();
+          onComments(next);
+        }
         else for (const thread of threads.values()) thread.refresh();
       },
       () => {
@@ -416,6 +441,7 @@ export function openCommentsDrawer({
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
     host.remove();
+    onComments([]);
   }
   closeButton.addEventListener("click", () => {
     close();
@@ -440,6 +466,26 @@ export function openCommentsDrawer({
   return {
     setHiddenForCapture(hidden) {
       host.style.visibility = hidden ? "hidden" : "";
+    },
+    setDetached(ids) {
+      const next = new Set(ids);
+      if (next.size === detached.size && ids.every((id) => detached.has(id))) {
+        return;
+      }
+      detached = next;
+      render();
+    },
+    focusComment(id) {
+      const comment = comments.find((c) => c.id === id);
+      if (!comment) return;
+      status = comment.resolved ? "resolved" : "open";
+      render();
+      const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+      if (!item) return;
+      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      item.classList.remove("focus");
+      void item.offsetWidth;
+      item.classList.add("focus");
     },
     close,
   };

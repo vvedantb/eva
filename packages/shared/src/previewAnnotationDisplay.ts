@@ -7,6 +7,7 @@ export interface PreviewAnnotationRef {
 /** The full ref a new annotation is sent with; the backfill has no selector. */
 export interface PreviewAnnotation extends PreviewAnnotationRef {
   selector?: string;
+  text?: string;
 }
 
 const SUFFIX_RE = /\n\n\[Annotated (<[^>\n]+>) on ([^\n]+)\]$/;

@@ -9,7 +9,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
@@ -141,6 +141,14 @@ function CommentCard({
       <Text className="text-sm" style={{ color: theme.foreground }}>
         {comment.feedback}
       </Text>
+      {comment.snapshotUrl ? (
+        <Image
+          source={{ uri: comment.snapshotUrl }}
+          accessibilityLabel={PREVIEW_COMMENTS_COPY.snapshotAlt}
+          resizeMode="cover"
+          style={{ width: "100%", height: 128, borderRadius: 8, backgroundColor: theme.muted }}
+        />
+      ) : null}
       <CommentReply comment={comment} />
       {comment.kind === "message" && comment.replies > 0 ? (
         <ThreadSummary rootId={comment.id} replyCount={comment.replies} onPress={() => onOpenThread(comment.id)} />

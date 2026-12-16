@@ -3,6 +3,9 @@ import type { PreviewAnnotation } from "@eva/shared/previewAnnotationDisplay";
 import { previewCommentRoute } from "@eva/shared/previewComments";
 import type { SandboxTurnExpectation } from "@/lib/components/chat/sandboxChatTurn";
 
+/** What a preview comment is sent with: where it points, plus its uploaded screenshot. */
+export type SentAnnotation = PreviewAnnotation & { snapshot?: Id<"_storage"> };
+
 /**
  * Preview select-element → chat: compact display text, rich agent prompt, and
  * where it points (stored on the row for the preview comments drawer).
@@ -10,7 +13,7 @@ import type { SandboxTurnExpectation } from "@/lib/components/chat/sandboxChatTu
 export type AnnotationSubmit = (
   display: string,
   full: string,
-  annotation: PreviewAnnotation,
+  annotation: SentAnnotation,
 ) => Promise<void>;
 
 /**
@@ -26,7 +29,7 @@ export interface PreviewAnnotationTarget {
 type AnnotationSubmitPort = (
   display: string,
   full: string,
-  annotation: PreviewAnnotation,
+  annotation: SentAnnotation,
   expected: SandboxTurnExpectation,
 ) => Promise<void | null>;
 

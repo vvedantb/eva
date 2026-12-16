@@ -121,6 +121,8 @@ function PreviewParity() {
         <PreviewCommentsDrawer
           iframeElement={frame}
           comments={COMMENTS}
+          detached={new Set()}
+          focus={null}
           previewPath="/"
           onViewInChat={() => {}}
           onOpenPage={() => {}}

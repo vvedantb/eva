@@ -11,9 +11,17 @@ import {
 } from "@eva/shared/previewAnnotationContext";
 import { verifyPreviewCommentsToken } from "./previewGrant";
 
+const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
+const SNAPSHOT_MAX_CHARS = 1_500_000;
+
 const sendBody = z.object({
   feedback: z.string().max(4_000),
   context: z.object({}).loose(),
+  snapshot: z
+    .string()
+    .max(SNAPSHOT_MAX_CHARS)
+    .startsWith(SNAPSHOT_PREFIX)
+    .optional(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 const threadBody = z.object({ id: z.string() });
@@ -58,12 +66,20 @@ export const handle = internalAction({
         const body = sendBody.parse(raw);
         const context = parseAnnotationContext(body.context);
         if (!context) return fail(400, "Invalid request");
+        const snapshot = body.snapshot
+          ? await ctx.storage.store(
+              new Blob(
+                [Buffer.from(body.snapshot.slice(SNAPSHOT_PREFIX.length), "base64")],
+                { type: "image/jpeg" },
+              ),
+            )
+          : undefined;
         await ctx.runMutation(internal.previewComments.sendForUser, {
           userId,
           chatId,
           feedback: body.feedback,
           prompt: buildAnnotationPrompt(body.feedback, context),
-          ref: annotationRef(context),
+          ref: { ...annotationRef(context), ...(snapshot ? { snapshot } : {}) },
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }

@@ -26,6 +26,7 @@ import {
 } from "./evaApi";
 import type { ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
+import { mountPins, type PinInput } from "./pins";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
 
@@ -37,7 +38,8 @@ type InboundType = Msg[
   | "webMcpList"
   | "webMcpInvoke"
   | "toolbarState"
-  | "toolbarNotice"];
+  | "toolbarNotice"
+  | "commentPins"];
 
 interface EvaAnnotationContext {
   tagName: string;
@@ -343,6 +345,16 @@ function evaPreviewAnnotationScript(): void {
   let toolbar: Toolbar | null = null;
   let selectionCard: SelectionCard | null = null;
   let evaSession: EvaSession | null = null;
+  const pins = mountPins({
+    onOpen: (id) => {
+      if (embedded) post({ type: "eva-preview-comment-pin-open", id });
+      else commentsDrawer?.focusComment(id);
+    },
+    onDetached: (ids) => {
+      if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
+      else commentsDrawer?.setDetached(ids);
+    },
+  });
   let commentsDrawer: CommentsDrawer | null = null;
 
   function post(
@@ -368,6 +380,8 @@ function evaPreviewAnnotationScript(): void {
           } | null;
         }
       | { type: Msg["annotateDismissed"] }
+      | { type: Msg["commentPinOpen"]; id: string }
+      | { type: Msg["commentPinsDetached"]; ids: string[] }
       | {
           type: Msg["toolbarAction"];
           action: "comments" | "sketch" | "screenshot";
@@ -896,8 +910,11 @@ function evaPreviewAnnotationScript(): void {
         requireNote: session !== null,
         onSubmit: async (note) => {
           if (session) {
+            const snapshot = await captureSelectionSnapshot(target).catch(
+              () => undefined,
+            );
             try {
-              await sendComment(session, { feedback: note, context });
+              await sendComment(session, { feedback: note, context, snapshot });
             } catch (error) {
               return error instanceof Error ? error.message : "Couldn't send";
             }
@@ -1594,7 +1611,7 @@ function evaPreviewAnnotationScript(): void {
     });
   }
 
-  function captureViewport(): Promise<string> {
+  function captureViewportCanvas(): Promise<HTMLCanvasElement> {
     overlayDisplayForCapture = overlay?.style.display ?? "";
     labelDisplayForCapture = labelEl?.style.display ?? "";
     if (overlay) overlay.style.display = "none";
@@ -1602,10 +1619,83 @@ function evaPreviewAnnotationScript(): void {
     toolbar?.setHiddenForCapture(true);
     selectionCard?.setHiddenForCapture(true);
     commentsDrawer?.setHiddenForCapture(true);
+    pins.setHiddenForCapture(true);
     return loadHtml2Canvas()
       .then(renderViewportCanvas)
-      .then((canvas) => canvas.toDataURL("image/png"))
-      .finally(restoreCaptureChrome);
+      .finally(() => {
+        restoreCaptureChrome();
+        pins.setHiddenForCapture(false);
+      });
+  }
+
+  function captureViewport(): Promise<string> {
+    return captureViewportCanvas().then((canvas) =>
+      canvas.toDataURL("image/png"),
+    );
+  }
+
+  const SNAPSHOT_MAX_WIDTH = 640;
+  const SNAPSHOT_MAX_HEIGHT = 480;
+  const SNAPSHOT_PADDING = 80;
+
+  function captureSelectionSnapshot(element: Element): Promise<string> {
+    const rect = element.getBoundingClientRect();
+    return captureViewportCanvas().then((canvas) => {
+      const scale = canvas.width / window.innerWidth;
+      const left = Math.max(0, rect.left - SNAPSHOT_PADDING);
+      const top = Math.max(0, rect.top - SNAPSHOT_PADDING);
+      const width =
+        Math.max(1, Math.min(window.innerWidth, rect.right + SNAPSHOT_PADDING) - left);
+      const height =
+        Math.max(1, Math.min(window.innerHeight, rect.bottom + SNAPSHOT_PADDING) - top);
+      const ratio = Math.min(
+        1,
+        SNAPSHOT_MAX_WIDTH / width,
+        SNAPSHOT_MAX_HEIGHT / height,
+      );
+      const out = document.createElement("canvas");
+      out.width = Math.round(width * ratio);
+      out.height = Math.round(height * ratio);
+      const g = out.getContext("2d");
+      if (!g) throw new Error("Couldn't render this page as an image");
+      g.fillStyle = "#ffffff";
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(
+        canvas,
+        left * scale,
+        top * scale,
+        width * scale,
+        height * scale,
+        0,
+        0,
+        out.width,
+        out.height,
+      );
+      g.strokeStyle = "#3b82f6";
+      g.lineWidth = 2;
+      g.strokeRect(
+        (rect.left - left) * ratio,
+        (rect.top - top) * ratio,
+        rect.width * ratio,
+        rect.height * ratio,
+      );
+      return out.toDataURL("image/jpeg", 0.8);
+    });
+  }
+
+  function parsePin(value: unknown): PinInput[] {
+    if (typeof value !== "object" || value === null) return [];
+    const read = (key: string): string | undefined => {
+      const field = Reflect.get(value, key);
+      return typeof field === "string" ? field : undefined;
+    };
+    const id = read("id");
+    const selector = read("selector");
+    const pagePath = read("pagePath");
+    if (!id || !selector || pagePath === undefined) return [];
+    return [
+      { id, selector, pagePath, text: read("text"), label: read("label") ?? "" },
+    ];
   }
 
   function parseToolbarTheme(value: unknown): ToolbarTheme | null {
@@ -1767,6 +1857,11 @@ function evaPreviewAnnotationScript(): void {
       }
       return;
     }
+    if (type === ("eva-preview-comment-pins" satisfies InboundType)) {
+      const raw = Reflect.get(data, "pins");
+      pins.set(Array.isArray(raw) ? raw.flatMap(parsePin) : []);
+      return;
+    }
     if (type === ("eva-preview-annotate-clear" satisfies InboundType)) {
       clearAll();
       return;
@@ -1796,7 +1891,14 @@ function evaPreviewAnnotationScript(): void {
     if (type === ("eva-preview-screenshot-capture" satisfies InboundType)) {
       const requestId = Reflect.get(data, "requestId");
       if (typeof requestId !== "string") return;
-      void captureViewport()
+      const target = selectedEl;
+      const capture =
+        Reflect.get(data, "crop") === "selection"
+          ? target
+            ? captureSelectionSnapshot(target)
+            : Promise.reject(new Error("No element selected"))
+          : captureViewport();
+      void capture
         .then((dataUrl) => {
           post({ type: "eva-preview-screenshot", requestId, dataUrl });
         })
@@ -1950,6 +2052,22 @@ function evaPreviewAnnotationScript(): void {
       },
       onCount: (commentCount) => toolbar?.update({ commentCount }),
       onSelectElement: () => changeSelect("drawer"),
+      onComments: (comments) =>
+        pins.set(
+          comments.flatMap((comment) =>
+            comment.resolved === null && comment.selector
+              ? [
+                  {
+                    id: comment.id,
+                    selector: comment.selector,
+                    text: comment.text,
+                    label: comment.author,
+                    pagePath: comment.pagePath,
+                  },
+                ]
+              : [],
+          ),
+        ),
       selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
     });
     toolbar?.update({ commentsActive: true });
