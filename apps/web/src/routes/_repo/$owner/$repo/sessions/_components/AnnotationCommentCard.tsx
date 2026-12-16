@@ -11,6 +11,7 @@ import {
   springTransition,
 } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import {
   elementChip,
   type PreviewAnnotationContext,
@@ -136,7 +137,7 @@ export function AnnotationCommentCard({
         autoFocus
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder="What should Eva change?"
+        placeholder={PREVIEW_COMMENTS_COPY.notePlaceholder}
         className="min-h-20 resize-none text-sm"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -166,7 +167,7 @@ export function AnnotationCommentCard({
           onClick={handleSubmit}
           disabled={!text.trim() || isSubmitting}
         >
-          Send to Eva
+          {PREVIEW_COMMENTS_COPY.submit}
         </Button>
       </div>
     </m.div>

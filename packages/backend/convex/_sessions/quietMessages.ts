@@ -1,4 +1,5 @@
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
+import { previewCommentRoute } from "@eva/shared/previewComments";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
@@ -11,7 +12,7 @@ export const PEOPLE_SAID_HEADING = "People said since your last turn:";
 export const PEOPLE_MESSAGES_INSTRUCTION = `
 
 ## Messages between people:
-A message that @mentions only teammates is for them, not for you, and starts no turn. Your next turn opens with those messages under "${PEOPLE_SAID_HEADING}". Read them as context; act on them only when a message to you asks for it. When a message @mentions you and others, answer only your part.`;
+A message that @mentions only teammates, and a preview comment that does not mention you, is for the team, not for you, and starts no turn. Your next turn opens with those messages under "${PEOPLE_SAID_HEADING}". Read them as context; act on them only when a message to you asks for it. When a message @mentions you and others, answer only your part.`;
 
 const PEOPLE_SAID_MAX_ROWS = 20;
 const PEOPLE_SAID_MAX_CHARS = 4_000;
@@ -21,7 +22,8 @@ const USER_ROW_SCAN = 200;
 
 /**
  * Stores a person's chat message as a quiet row when it `@`-mentions only
- * teammates and not `@Eva` (`chatMessageRoute`): it starts no turn and the
+ * teammates and not `@Eva` (`chatMessageRoute`), or is a preview comment that
+ * does not mention Eva (`previewCommentRoute`): it starts no turn and the
  * next woken turn sees it (`peopleSaidBlock`). `mentionedIds` is what
  * `notifyChatMentions` notified, so a non-member or a self mention counts as
  * none and Eva runs. Returns whether the row was stored.
@@ -35,10 +37,12 @@ export async function postQuietPersonMessage(
     row: Pick<Doc<"messages">, "content" | "attachmentStorageIds" | "annotation">;
   },
 ): Promise<boolean> {
-  const route = chatMessageRoute({
-    mentionsEva: mentionsEva(params.row.content),
-    mentionedPeople: params.mentionedIds.length,
-  });
+  const route = params.row.annotation
+    ? previewCommentRoute(params.row.content)
+    : chatMessageRoute({
+        mentionsEva: mentionsEva(params.row.content),
+        mentionedPeople: params.mentionedIds.length,
+      });
   if (route !== "quiet") return false;
   await ctx.db.insert("messages", {
     parentId: params.chatId,

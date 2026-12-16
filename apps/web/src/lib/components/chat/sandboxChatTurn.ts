@@ -104,26 +104,22 @@ export async function sendSandboxTurn(
 
 /**
  * Sends a preview annotation into the chat as display text + rich agent
- * prompt. Queues while a turn runs (see `annotationSender`).
+ * prompt (see `annotationSender` for who it is for).
  */
 export function sandboxAnnotationSender(
   ports: SandboxTurnPorts,
   settings: SandboxTurnSettings,
   isExecuting: boolean,
 ): AnnotationSubmit {
-  const send =
-    (mode: "queue" | "start") =>
-    (display: string, full: string, annotation: PreviewAnnotation) =>
+  return annotationSender({
+    isExecuting,
+    send: (display, full, annotation, expected) =>
       sendSandboxTurn(
         ports,
         settings,
         { message: full, displayContent: display, annotation },
-        mode,
-      );
-  return annotationSender({
-    isExecuting,
-    enqueue: send("queue"),
-    send: send("start"),
+        expected,
+      ),
     postError: ports.postError,
   });
 }
