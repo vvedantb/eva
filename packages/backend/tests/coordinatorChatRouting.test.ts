@@ -127,7 +127,7 @@ describe("chatMessageRoute", () => {
   });
 });
 
-async function fixture() {
+async function fixture(owner: "project" | "quickTask" = "project") {
   const t = convexTest(schema, modules);
   workflow.register(t);
   const ids = await t.run(async (ctx) => {
@@ -167,14 +167,25 @@ async function fixture() {
       rawInput: "Checkout",
       numId: 1,
     });
-    return { authorId, teammateId, repoId, projectId };
+    const quickTaskId = await ctx.db.insert("agentTasks", {
+      repoId,
+      title: "Fix the promo box",
+      status: "in_progress",
+      numId: 2,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: authorId,
+    });
+    return { authorId, teammateId, repoId, projectId, quickTaskId };
   });
   const author = t.withIdentity({ subject: AUTHOR });
   const teammate = t.withIdentity({ subject: TEAMMATE });
-  const { sessionId, chatId } = await author.mutation(
-    api.sessions.ensureOwned,
-    { owner: { kind: "project", projectId: ids.projectId } },
-  );
+  const { sessionId, chatId } = await author.mutation(api.sessions.ensureOwned, {
+    owner:
+      owner === "project"
+        ? { kind: "project", projectId: ids.projectId }
+        : { kind: "task", taskId: ids.quickTaskId },
+  });
   await t.run((ctx) =>
     ctx.db.patch(sessionId, { status: "active", sandboxId: "sbx-test" }),
   );
@@ -302,6 +313,45 @@ describe("coordinator chat routing", () => {
         ),
       ).toBe("started");
       expect((await chatState(g)).assistants).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("quick task chat routing", () => {
+  test(
+    "a message for teammates only is quiet; @Eva with a teammate wakes Eva and she reads the quiet message",
+    async () => {
+      const f = await fixture("quickTask");
+      await addFinishedEvaTurn(f);
+      await post(
+        f,
+        AUTHOR,
+        `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
+      );
+      expect(await chatState(f)).toMatchObject({ queued: 0, turns: 0 });
+      expect(await quietRows(f)).toBe(1);
+      const mentioned = await f.teammate.query(api.needsYou.list, {});
+      expect(
+        mentioned.some((row) => row.key.startsWith("notification:")),
+      ).toBe(true);
+
+      await post(
+        f,
+        AUTHOR,
+        `${EVA} fix it, ${mentionToken("Tom Mate", f.teammateId)} reviews`,
+      );
+      expect(await chatState(f)).toMatchObject({ turns: 1 });
+      expect(await quietRows(f)).toBe(1);
+      const prompt = await f.t.run(
+        async (ctx) => (await ctx.db.get(f.chatId))?.pendingTurn?.prompt ?? "",
+      );
+      expect(prompt).toContain(PEOPLE_SAID_HEADING);
+      expect(prompt).toContain("Ana Author, ");
+      expect(prompt).toContain("can you check the copy?");
+      expect(prompt.indexOf("can you check the copy?")).toBeLessThan(
+        prompt.indexOf("fix it,"),
+      );
     },
     TIMEOUT_MS,
   );
