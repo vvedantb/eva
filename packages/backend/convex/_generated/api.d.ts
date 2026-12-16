@@ -397,6 +397,7 @@ import type * as _sessions_pendingTurnRecovery from "../_sessions/pendingTurnRec
 import type * as _sessions_prSettled from "../_sessions/prSettled.js";
 import type * as _sessions_prompts from "../_sessions/prompts.js";
 import type * as _sessions_queries from "../_sessions/queries.js";
+import type * as _sessions_quietMessages from "../_sessions/quietMessages.js";
 import type * as _sessions_recordSession from "../_sessions/recordSession.js";
 import type * as _sessions_repos from "../_sessions/repos.js";
 import type * as _sessions_resultTarget from "../_sessions/resultTarget.js";
@@ -1023,6 +1024,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/prSettled": typeof _sessions_prSettled;
   "_sessions/prompts": typeof _sessions_prompts;
   "_sessions/queries": typeof _sessions_queries;
+  "_sessions/quietMessages": typeof _sessions_quietMessages;
   "_sessions/recordSession": typeof _sessions_recordSession;
   "_sessions/repos": typeof _sessions_repos;
   "_sessions/resultTarget": typeof _sessions_resultTarget;

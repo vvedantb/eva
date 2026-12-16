@@ -29,6 +29,7 @@
     "./instantSend": "./src/instantSend.ts",
     "./deployBots": "./src/deployBots.ts",
     "./agentGoal": "./src/agentGoal.ts",
+    "./threadPrompt": "./src/threadPrompt.ts",
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
     "./appFilter": "./src/appFilter.ts",

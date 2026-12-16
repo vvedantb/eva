@@ -61,7 +61,7 @@ import {
 } from "../_mentions/notifyChatMentions";
 import {
   bumpThreadRoot,
-  threadReplyPrompt,
+  buildThreadPrompt,
 } from "../_messages/replies";
 import { joinThreadOnReply } from "../_messages/threadParticipants";
 import { composerTraitFields } from "../_shared/composerTraits";
@@ -246,14 +246,19 @@ async function stageAndStartChatTurn(
   await trackSessionChatWorkflow(ctx, chat._id, workflowId);
 }
 
+/** A retried turn's prompt: the whole thread again when it answered in one. */
 async function threadTurnMessage(
   ctx: MutationCtx,
+  session: Doc<"sessions">,
   replyTo: Id<"messages"> | undefined,
   content: string,
 ): Promise<{ message: string; replyTo?: Id<"messages"> }> {
   const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
   if (!root) return { message: content };
-  return { message: threadReplyPrompt(root, content), replyTo: root._id };
+  return {
+    message: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
+    replyTo: root._id,
+  };
 }
 
 async function enqueueChatMessage(
@@ -351,7 +356,7 @@ export const retryEmptyStalledSessionTurn = internalMutation({
       repo,
       actingUserId,
       taskRun: turn.taskRun,
-      ...(await threadTurnMessage(ctx, turn.replyTo, lastUserContent)),
+      ...(await threadTurnMessage(ctx, session, turn.replyTo, lastUserContent)),
       settings: {
         model: turn.model,
         reasoningLevel: chat.lastReasoningLevel,
@@ -422,7 +427,12 @@ export const retryLastTurnWithAccount = authMutation({
       repo,
       actingUserId: ctx.userId,
       taskRun: userMessage.taskRun,
-      ...(await threadTurnMessage(ctx, failedReplyTo, userMessage.content)),
+      ...(await threadTurnMessage(
+        ctx,
+        session,
+        failedReplyTo,
+        userMessage.content,
+      )),
       settings: {
         model: userMessage.model ?? normalizeAIModel(chat.lastModel),
         reasoningLevel: userMessage.reasoningLevel ?? chat.lastReasoningLevel,
@@ -690,7 +700,7 @@ export const addReply = authMutation({
       await enqueueChatMessage(ctx, {
         context,
         userId: ctx.userId,
-        content: threadReplyPrompt(root, content),
+        content: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
         displayContent: content,
         settings,
         replyTo: root._id,

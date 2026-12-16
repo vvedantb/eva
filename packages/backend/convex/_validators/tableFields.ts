@@ -1135,6 +1135,8 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
+  /** On a thread root: the project tasks the coordinator created or messaged from this thread (`linkThreadToTasks`). */
+  threadTaskIds: v.optional(v.array(v.id("agentTasks"))),
   taskEvent: v.optional(taskEventValidator),
 };
 
