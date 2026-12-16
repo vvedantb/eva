@@ -24,7 +24,7 @@ import {
   IconExternalLink,
   IconMaximize,
 } from "@tabler/icons-react";
-import { stripPreviewGrant, carryPreviewGrant } from "@/lib/utils/previewGrant";
+import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { PreviewPathInput } from "./PreviewPathInput";
@@ -32,9 +32,9 @@ import {
   setPreviewDocumentLoading,
   usePreviewDocumentLoading,
 } from "./sandbox/previewDocumentLoading";
-import { normalizePreviewPath } from "./previewPathHistory";
+import { buildUrlWithPath, normalizePreviewPath } from "./previewPathHistory";
 
-export { normalizePreviewPath };
+export { buildUrlWithPath, normalizePreviewPath };
 
 function getPathFromUrl(fullUrl: string): string {
   try {
@@ -42,17 +42,6 @@ function getPathFromUrl(fullUrl: string): string {
     return parsed.pathname + parsed.search + parsed.hash;
   } catch {
     return "/";
-  }
-}
-
-export function buildUrlWithPath(baseUrl: string, path: string): string {
-  try {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol === "http:") parsed.protocol = "https:";
-    const fullPath = normalizePreviewPath(path);
-    return carryPreviewGrant(baseUrl, `${parsed.origin}${fullPath}`);
-  } catch {
-    return baseUrl;
   }
 }
 

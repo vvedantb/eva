@@ -1,3 +1,5 @@
+import { gzipSync, gunzipSync } from "node:zlib";
+import { PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
 import {
@@ -46,6 +48,7 @@ const handleUpstreamFactory = new Function(
   "clientRes",
   [
     "const AUTH_PORT = targetPort;",
+    'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
     "function buildInjectionTag() { return INJECTION_TAG; }",
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
     'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',
@@ -389,4 +392,49 @@ describe("on-screen ping injection", () => {
       `<html><head>${navTag}${PING_TAG}</head><body>x</body></html>`,
     );
   });
+});
+
+test("annotation preload preserves upstream links", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const appLink = "</app.js>; rel=modulepreload";
+  handleUpstream(upstream({ "content-type": "text/html", link: appLink }));
+  expect(clientRes.headers.link).toEqual([
+    appLink,
+    "</__eva_preview_proxy/annotations.js?v=test>; rel=preload; as=script",
+  ]);
+});
+
+test("asset compression negotiation leaves document rewriting intact", () => {
+  const headers = new Function(
+    "dest",
+    extractFunctionSource("function requestHeaders(") +
+      'return requestHeaders({"sec-fetch-dest": dest, "accept-encoding": "br, gzip"}, 3000);',
+  );
+  expect(headers("script")["accept-encoding"]).toBe("br, gzip");
+  expect(headers("iframe")["accept-encoding"]).toBe("identity");
+  expect(headers("document")["accept-encoding"]).toBe("identity");
+});
+
+test("annotations are privately cacheable with gzip and identity variants", () => {
+  const serve = new Function(
+    "ANNOTATION_SCRIPT",
+    "gzipSync",
+    "encoding",
+    "let compressedAnnotations;" +
+      extractFunctionSource("function serveAnnotations(") +
+      `let headers, body;
+       serveAnnotations({ headers: { "accept-encoding": encoding } }, {
+         writeHead(status, values) { headers = values; },
+         end(value) { body = value; },
+       });
+       return { headers, body };`,
+  );
+  const compressed = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "br, gzip");
+  expect(compressed.headers["cache-control"]).toContain("private");
+  expect(compressed.headers.vary).toBe("Accept-Encoding");
+  expect(compressed.headers["content-encoding"]).toBe("gzip");
+  expect(gunzipSync(compressed.body).toString()).toBe(PREVIEW_ANNOTATION_SCRIPT);
+  const plain = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip;q=0");
+  expect(plain.headers["content-encoding"]).toBeUndefined();
+  expect(plain.body).toBe(PREVIEW_ANNOTATION_SCRIPT);
 });

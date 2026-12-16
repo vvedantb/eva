@@ -1,3 +1,4 @@
+import { previewRetryDelay } from "@/lib/utils/previewRetry";
 import { useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -117,7 +118,7 @@ export function useSandboxPreview({
     }
   };
 
-  const fetchPreview = async () => {
+  const fetchPreview = async (misses = 0) => {
     if (!sandboxId || !isActive) return;
     const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
@@ -153,8 +154,8 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview();
-        }, 3000);
+          void fetchPreview(misses + 1);
+        }, previewRetryDelay(misses));
       }
     } catch (err) {
       if (generation !== generationRef.current) return;

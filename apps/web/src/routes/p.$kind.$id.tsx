@@ -1,3 +1,4 @@
+import { previewRetryDelay } from "@/lib/utils/previewRetry";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useAuth, RedirectToSignIn } from "@clerk/react";
 import { useAction, useConvex, useQuery } from "convex/react";
@@ -10,9 +11,8 @@ import {
   previewWakeSearchSchema,
   type PreviewWakeKind,
 } from "@eva/shared";
-import { buildUrlWithPath } from "@/lib/components/PreviewNavBar";
+import { buildUrlWithPath } from "@/lib/components/previewPathHistory";
 
-const READY_POLL_MS = 3_000;
 const WAKE_TIMEOUT_MS = 240_000;
 
 function isWakeKind(value: string): value is PreviewWakeKind {
@@ -89,6 +89,7 @@ function PreviewWake() {
       convex.query(api.sandboxWake.getWakeTarget, { kind: wakeKind, id });
 
     const waitForDevServer = async (): Promise<void> => {
+      let misses = 0;
       while (!cancelled && Date.now() < deadline) {
         const fresh = await readTarget();
         if (cancelled) return;
@@ -121,7 +122,9 @@ function PreviewWake() {
           );
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+        await new Promise((resolve) =>
+          setTimeout(resolve, previewRetryDelay(misses++)),
+        );
       }
       if (!cancelled) {
         setPhase({

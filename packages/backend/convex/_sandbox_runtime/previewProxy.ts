@@ -36,7 +36,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v45";
+const SCRIPT_VERSION = "stream-v46";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -135,6 +135,7 @@ function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
+import { gzipSync } from "node:zlib";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
 // error event with no listener, say) would kill it and take the preview down
@@ -157,6 +158,7 @@ const COMMENTS_COOKIE = "__eva_preview_comments";
 // The on-screen ping (idle pause) is served from here and posts to the next
 // path; see visibilityPingScript. A same-origin file passes any 'self' CSP
 // (code-server's webviews, apps with a <meta> CSP) where an inline one may not.
+const annotationPath = "/__eva_preview_proxy/annotations.js";
 const activityScriptPath = "/__eva_preview_proxy/activity.js";
 const activityPingPath = "/__eva_preview_proxy/active";
 const HTML2CANVAS_SCRIPT = ${JSON.stringify(PREVIEW_HTML2CANVAS_SCRIPT).replace(/`/g, "\\`")};
@@ -889,6 +891,7 @@ const cookiePatchScript =
   "(" + installPartitionedDocumentCookie.toString() + ")(" +
   rewriteSetCookie.toString() + ", " + unpartitionedCookieDeletion.toString() + ");";
 
+const annotationUrl = annotationPath + "?v=" + SCRIPT_VERSION;
 const ANNOTATION_SCRIPT = ${JSON.stringify(PREVIEW_ANNOTATION_SCRIPT)};
 
 // The annotation script answers Eva over postMessage with page text, console
@@ -990,11 +993,27 @@ function buildInjectionTag() {
     "\n" +
     injectedScript +
     "\n" +
-    PARENT_ORIGIN_SCRIPT +
-    "\n" +
-    ANNOTATION_SCRIPT;
+    PARENT_ORIGIN_SCRIPT;
   const safeScript = combined.replace(/<\/script/gi, "<\\/script");
-  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
+  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>" +
+    '<script src="' + annotationUrl + '"></scr' + 'ipt>';
+}
+
+let compressedAnnotations;
+function serveAnnotations(req, res) {
+  const headers = {
+    "content-type": "application/javascript; charset=utf-8",
+    "cache-control": "private, max-age=86400",
+    "vary": "Accept-Encoding",
+  };
+  const gzip = String(req.headers["accept-encoding"] || "")
+    .split(",").some((value) => value.trim().toLowerCase() === "gzip");
+  if (gzip) {
+    headers["content-encoding"] = "gzip";
+    compressedAnnotations ??= gzipSync(ANNOTATION_SCRIPT);
+  }
+  res.writeHead(200, headers);
+  res.end(gzip ? compressedAnnotations : ANNOTATION_SCRIPT);
 }
 
 function injectHtml(html) {
@@ -1204,7 +1223,8 @@ function requestHeaders(clientHeaders, routePort) {
     headers[name] = value;
   }
   headers.host = "127.0.0.1:" + String(routePort);
-  headers["accept-encoding"] = "identity";
+  const asset = /^(script|style|font|image|worker|sharedworker)$/.test(clientHeaders["sec-fetch-dest"]);
+  headers["accept-encoding"] = asset && clientHeaders["accept-encoding"] || "identity";
   return headers;
 }
 
@@ -1226,6 +1246,10 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   }
 
   if (!authorize(clientReq, clientRes)) return;
+  if (path.split("?")[0] === annotationPath) {
+    serveAnnotations(clientReq, clientRes);
+    return;
+  }
   if (path.split("?")[0] === commentsPath) {
     // The page cannot read the HttpOnly cookie, so the proxy hands it over.
     const stored = parseCookies(clientReq.headers["cookie"])[COMMENTS_COOKIE];
@@ -1302,16 +1326,18 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 
       // Loopback clients (in-sandbox agent browser, curl, Inngest) talk plain
       // http to localhost — leave their cookies untouched.
-      clientRes.writeHead(
-        upstreamRes.statusCode || 502,
-        responseHeaders(
-          upstreamRes.headers,
-          rewriteHtmlBody,
-          addCors,
-          !isLoopbackRequest(clientReq),
-          route,
-        ),
+      const outgoing = responseHeaders(
+        upstreamRes.headers,
+        rewriteHtmlBody,
+        addCors,
+        !isLoopbackRequest(clientReq),
+        route,
       );
+      if (injectsHtml) {
+        const preload = "<" + annotationUrl + ">; rel=preload; as=script";
+        outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
+      }
+      clientRes.writeHead(upstreamRes.statusCode || 502, outgoing);
 
       if (!rewriteHtmlBody) {
         upstreamRes.pipe(clientRes);
@@ -1545,10 +1571,9 @@ async function launchProxy(
   const script = buildPreviewProxyScript(authParams);
   await writeSandboxFile(sandbox, scriptPath, script);
   const command = [
-    `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; fi`,
+    `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; sleep 0.2; fi`,
     `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
     `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -ti :${proxyPort} 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,
-    `sleep 0.2`,
   ].join("\n");
 
   await execHandle(sandbox, command, 15, "/tmp");
@@ -1563,7 +1588,7 @@ async function launchProxy(
   );
   await execHandle(
     sandbox,
-    `i=0; while [ "$i" -lt 20 ]; do if curl -fsS 'http://127.0.0.1:${proxyPort}${HEALTH_PATH}' >/dev/null 2>&1; then exit 0; fi; i=$((i+1)); sleep 0.25; done; tail -n 80 '${logPath}' 2>/dev/null || true; exit 1`,
+    `i=0; while [ "$i" -lt 24 ]; do if [ "$(curl -fsS --max-time 1 'http://127.0.0.1:${proxyPort}${HEALTH_PATH}' 2>/dev/null)" = "target=${targetPort};${SCRIPT_VERSION}" ]; then exit 0; fi; i=$((i+1)); if [ "$i" -le 5 ]; then sleep 0.05; else sleep 0.25; fi; done; tail -n 80 '${logPath}' 2>/dev/null || true; exit 1`,
     15,
     "/tmp",
   );
