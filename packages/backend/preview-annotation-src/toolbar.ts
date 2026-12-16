@@ -38,7 +38,6 @@ export interface Toolbar {
   open(): void;
   update(patch: Partial<ToolbarView>): void;
   setTheme(theme: ToolbarTheme): void;
-  setHiddenForCapture(hidden: boolean): void;
 }
 
 type ToolName = keyof ToolbarActions;
@@ -440,9 +439,6 @@ export function mountToolbar(
     setTheme(theme) {
       setTheme(theme);
       applyTheme(host, theme);
-    },
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
     },
   };
 }

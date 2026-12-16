@@ -176,9 +176,10 @@ function CommentThread({ id }: { id: Id<"messages"> }) {
   const replies = useQuery(api.previewComments.thread, { id });
   const reply = useMutation(api.previewComments.reply);
   useThreadReadState({ rootId: id, active: true });
+  if (replies === undefined) return null;
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {(replies ?? []).map((post) => (
+      {replies.map((post) => (
         <div key={post.id} className="text-xs">
           <p className="mb-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span className="font-medium text-foreground">{post.author}</span>

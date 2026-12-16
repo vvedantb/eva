@@ -441,6 +441,7 @@ function evaPreviewAnnotationScript(): void {
     overlay.style.cssText =
       "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #3b82f6;background:rgba(59,130,246,0.12);border-radius:2px;display:none;box-sizing:border-box;";
     labelEl = document.createElement("div");
+    labelEl.setAttribute("data-eva-annotate-overlay", "1");
     labelEl.style.cssText =
       "position:fixed;pointer-events:none;z-index:2147483647;background:#1e293b;color:#f8fafc;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:2px 6px;border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
     document.documentElement.appendChild(overlay);
@@ -1550,17 +1551,6 @@ function evaPreviewAnnotationScript(): void {
     throw new Error(`Unknown WebMCP tool: ${name}`);
   }
 
-  function restoreCaptureChrome(): void {
-    if (overlay) overlay.style.display = overlayDisplayForCapture;
-    if (labelEl) labelEl.style.display = labelDisplayForCapture;
-    toolbar?.setHiddenForCapture(false);
-    selectionCard?.setHiddenForCapture(false);
-    commentsDrawer?.setHiddenForCapture(false);
-  }
-
-  let overlayDisplayForCapture = "";
-  let labelDisplayForCapture = "";
-
   function loadHtml2Canvas(): Promise<void> {
     if (typeof Reflect.get(window, "html2canvas") === "function") {
       return Promise.resolve();
@@ -1599,6 +1589,8 @@ function evaPreviewAnnotationScript(): void {
       useCORS: true,
       logging: false,
       backgroundColor: null,
+      ignoreElements: (element: Element) =>
+        element.getAttribute("data-eva-annotate-overlay") === "1",
     });
     if (!(result instanceof Promise)) {
       return Promise.reject(new Error("Couldn't render this page as an image"));
@@ -1612,20 +1604,7 @@ function evaPreviewAnnotationScript(): void {
   }
 
   function captureViewportCanvas(): Promise<HTMLCanvasElement> {
-    overlayDisplayForCapture = overlay?.style.display ?? "";
-    labelDisplayForCapture = labelEl?.style.display ?? "";
-    if (overlay) overlay.style.display = "none";
-    if (labelEl) labelEl.style.display = "none";
-    toolbar?.setHiddenForCapture(true);
-    selectionCard?.setHiddenForCapture(true);
-    commentsDrawer?.setHiddenForCapture(true);
-    pins.setHiddenForCapture(true);
-    return loadHtml2Canvas()
-      .then(renderViewportCanvas)
-      .finally(() => {
-        restoreCaptureChrome();
-        pins.setHiddenForCapture(false);
-      });
+    return loadHtml2Canvas().then(renderViewportCanvas);
   }
 
   function captureViewport(): Promise<string> {
