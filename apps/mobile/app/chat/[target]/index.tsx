@@ -129,6 +129,7 @@ import { useTypingPresence } from "@/chat/useTypingPresence";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
+import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { SessionTaskTab, useSessionTask } from "@/sessions/SessionTaskTab";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
@@ -445,6 +446,7 @@ export default function ChatScreen() {
         onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
+        subscribe={sessionTask.kind === "task" ? <TaskSubscribers taskId={sessionTask.task._id} /> : undefined}
         sandbox={<SandboxControl sandbox={sandbox} working={working} />}
         subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
         sessionMenu={

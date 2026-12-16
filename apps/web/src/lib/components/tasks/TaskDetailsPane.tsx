@@ -8,7 +8,6 @@ import { TaskHeader } from "./_components/TaskHeader";
 import { TaskRepoBadges } from "./_components/TaskRepoBadges";
 import { TaskDescription } from "./_components/TaskDescription";
 import { TaskAttachments } from "./_components/TaskAttachments";
-import { TaskSubscribers } from "./_components/TaskSubscribers";
 import { StatusFieldsSection } from "./_components/StatusFieldsSection";
 import type { useTaskDetail } from "./useTaskDetail";
 
@@ -25,7 +24,7 @@ type TaskDetailsData = Pick<
 >;
 
 /**
- * A quick task's overview: title, prompt, attachments and subscribers, and its
+ * A quick task's overview: title, prompt, attachments, and its
  * status and properties beside it; below `@2xl` one column
  * shows at a time (Overview / Properties). An archived task is read-only. A
  * project task has none of this: it is its chat.
@@ -56,7 +55,7 @@ export function TaskDetailsPane({
 
   const overview = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-4 px-4 pt-4 @2xl:px-6 @2xl:pr-6 @2xl:pt-5">
+      <div className="shrink-0 space-y-4 px-4 pb-4 pt-4 @2xl:px-6 @2xl:pr-6 @2xl:pt-5">
         <div>
           <TaskHeader
             taskNumber={task.taskNumber}
@@ -88,11 +87,6 @@ export function TaskDetailsPane({
         />
 
         <TaskAttachments taskId={taskId} readOnly={isArchived} />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-          <div className="text-sm font-medium text-foreground">Subscribers</div>
-          <TaskSubscribers taskId={taskId} users={users} />
-        </div>
       </div>
     </div>
   );

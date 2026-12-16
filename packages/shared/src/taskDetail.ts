@@ -30,3 +30,22 @@ export function getUserDisplayName(user: UserNameFields): string {
   if (user.email?.trim()) return user.email.trim();
   return "Unnamed User";
 }
+
+/**
+ * The subscribe bell's view of a task: whether the current user follows it,
+ * the current user's own row ("You"), and every other user, in list order.
+ */
+export function taskSubscriptionView<User extends { _id: string }>(
+  subscriberIds: Iterable<string>,
+  currentUserId: string | null | undefined,
+  users: readonly User[] | undefined,
+): { ids: Set<string>; isSubscribed: boolean; you: User | undefined; others: User[] } {
+  const ids = new Set(subscriberIds);
+  const all = users ?? [];
+  return {
+    ids,
+    isSubscribed: currentUserId ? ids.has(currentUserId) : false,
+    you: all.find((user) => user._id === currentUserId),
+    others: all.filter((user) => user._id !== currentUserId),
+  };
+}

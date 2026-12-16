@@ -28,6 +28,7 @@ import {
   getMoreMenuVisibility,
   TaskFooterMoreMenu,
 } from "./TaskFooterMoreMenu";
+import { TaskSubscribers } from "./TaskSubscribers";
 import { TaskHeaderMenu } from "./TaskHeaderMenu";
 import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
@@ -233,6 +234,9 @@ export function TaskFooter({
           ) : null}
           {isHeader ? (
             <PrMergeConfetti owner={{ kind: "task", taskId }} />
+          ) : null}
+          {isHeader ? (
+            <TaskSubscribers taskId={taskId} />
           ) : null}
           {isHeader && task ? (
             <TaskHeaderMenu
