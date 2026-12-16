@@ -144,7 +144,7 @@ export async function chatSourceFieldsFromArg(
       throw denied();
     }
     const owner = sessionOwner(session);
-    if (owner.kind !== "standalone") {
+    if (owner.kind === "task" || owner.kind === "project") {
       return chatSourceFieldsFromArg(ctx, owner, noun);
     }
     return { sourceKind: "session", sourceSessionId: sessionId };

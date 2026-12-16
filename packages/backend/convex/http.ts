@@ -400,6 +400,8 @@ const pushCommitPathsSchema = z.object({
 
 const pushWebhookSchema = z.object({
   ref: z.string(),
+  after: z.string().optional(),
+  deleted: z.boolean().optional(),
   repository: z.object({
     name: z.string(),
     owner: z.object({ login: z.string() }),
@@ -642,6 +644,20 @@ http.route({
             ),
           },
         );
+        if (parsed.data.deleted !== true) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.githubWebhook.handlePushToProjectBranch,
+            {
+              owner: parsed.data.repository.owner.login,
+              name: parsed.data.repository.name,
+              branch,
+              ...(parsed.data.after !== undefined
+                ? { commit: parsed.data.after }
+                : {}),
+            },
+          );
+        }
       }
     }
 

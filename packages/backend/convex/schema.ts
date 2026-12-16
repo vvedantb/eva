@@ -251,7 +251,7 @@ const schema = defineSchema({
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
-    .index("by_owner_project", ["owner.projectId"]),
+    .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),

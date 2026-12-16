@@ -248,7 +248,7 @@ export async function ownedSessionHref(
   owner: Doc<"sessions">["owner"],
 ): Promise<string | null> {
   if (owner.kind === "standalone") return null;
-  if (owner.kind === "project") {
+  if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await db.get(owner.projectId);
     const repo = project ? await db.get(project.repoId) : null;
     return project && repo ? entityHref("project", repo, project.numId) : null;

@@ -1,0 +1,71 @@
+import type { Doc } from "@eva/backend";
+import type { SandboxStatus } from "./sandboxStatus";
+
+/** A project preview's last sync, as the backend stores it (`projects.preview`). */
+export type ProjectPreviewSync = NonNullable<Doc<"projects">["preview"]>;
+
+/**
+ * What a project's shared preview is doing. One union, so a preview cannot be
+ * both ready and failing:
+ *
+ *   off       never started
+ *   paused    the sandbox sleeps (idle pause or a stop); `commit` ran last
+ *   starting  the sandbox boots
+ *   syncing   pulling the branch and restarting its background commands
+ *   ready     runs `commit`
+ *   failed    the start or sync of `commit` failed; `logTail` holds the last log lines
+ */
+export type ProjectPreviewState =
+  | { kind: "off" }
+  | { kind: "paused"; commit: string | null }
+  | { kind: "starting" }
+  | { kind: "syncing"; commit: string | null }
+  | { kind: "ready"; commit: string }
+  | { kind: "failed"; commit: string | null; logTail: string };
+
+/**
+ * The preview's sandbox lifecycle (its session) joined with its last sync.
+ * A failed start leaves the session closed with `sandboxError`: that reads as
+ * failed, not paused. An active sandbox with no sync yet is syncing: every
+ * start ends in a sync.
+ */
+export function projectPreviewState(
+  session: { status: SandboxStatus; sandboxError?: string } | null,
+  sync: ProjectPreviewSync | undefined,
+): ProjectPreviewState {
+  if (session === null) return { kind: "off" };
+  const commit = sync?.commit ?? null;
+  switch (session.status) {
+    case "starting":
+      return { kind: "starting" };
+    case "stopping":
+      return { kind: "paused", commit };
+    case "closed":
+      return session.sandboxError
+        ? { kind: "failed", commit, logTail: session.sandboxError }
+        : { kind: "paused", commit };
+    case "active":
+      if (sync === undefined) return { kind: "syncing", commit: null };
+      switch (sync.kind) {
+        case "syncing":
+          return { kind: "syncing", commit };
+        case "ready":
+          return { kind: "ready", commit: sync.commit };
+        case "failed":
+          return { kind: "failed", commit, logTail: sync.logTail };
+      }
+  }
+}
+
+/** How many log lines a failed sync keeps, and the cap on their length. */
+export const PROJECT_PREVIEW_LOG_TAIL_LINES = 40;
+export const PROJECT_PREVIEW_LOG_TAIL_MAX_CHARS = 4000;
+
+/** The last lines of `text`, capped for storage and for a coordinator wake. */
+export function previewLogTail(text: string): string {
+  const lines = text.replace(/\s+$/, "").split("\n");
+  const tail = lines.slice(-PROJECT_PREVIEW_LOG_TAIL_LINES).join("\n");
+  return tail.length > PROJECT_PREVIEW_LOG_TAIL_MAX_CHARS
+    ? tail.slice(-PROJECT_PREVIEW_LOG_TAIL_MAX_CHARS)
+    : tail;
+}

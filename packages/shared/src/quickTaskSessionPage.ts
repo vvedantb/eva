@@ -62,7 +62,8 @@ export function quickTaskSessionPageArgs(
 export type SessionOwnerShape<TaskId> =
   | { kind: "standalone"; taskId: TaskId }
   | { kind: "task"; taskId: TaskId }
-  | { kind: "project" };
+  | { kind: "project" }
+  | { kind: "projectPreview" };
 
 /**
  * The task record behind a session's Task tab: a standalone session's own.

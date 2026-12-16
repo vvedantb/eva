@@ -898,6 +898,40 @@ export const teamFields = {
   backgroundStorageId: v.optional(v.id("_storage")),
 };
 
+/**
+ * Where a project preview's last sync stands (`_projects/preview.ts`). The
+ * sandbox lifecycle (paused, starting) stays on the preview's session; the
+ * shared `projectPreviewState` joins the two. `attempt` guards against a late
+ * result from an older sync. `commit` is unknown until the pull ran.
+ */
+export const projectPreviewSyncValidator = v.union(
+  v.object({
+    kind: v.literal("syncing"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    startedAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("ready"),
+    attempt: v.number(),
+    commit: v.string(),
+    at: v.number(),
+  }),
+  v.object({
+    kind: v.literal("failed"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    logTail: v.string(),
+    at: v.number(),
+  }),
+);
+
+/** A preview sync pulls the branch first, or only relaunches the background commands. */
+export const projectPreviewSyncModeValidator = v.union(
+  v.literal("pull"),
+  v.literal("restart"),
+);
+
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
@@ -925,6 +959,8 @@ export const projectFields = {
   /** IANA zone of the browser or phone that last sent to the project chat (`chats.send`). */
   timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
+  /** The shared preview's last sync; unset until its first start. */
+  preview: v.optional(projectPreviewSyncValidator),
 };
 
 /**
@@ -1736,6 +1772,7 @@ export const projectCoordinatorWakeFields = {
     v.literal("turn_end"),
     v.literal("scheduled_start"),
     v.literal("routine"),
+    v.literal("preview_failed"),
   ),
   /** The task the wake is about, so delivery drops a turn end another wake covers. */
   taskId: v.optional(v.id("agentTasks")),

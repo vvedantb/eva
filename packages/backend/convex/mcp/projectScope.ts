@@ -33,6 +33,10 @@ const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "set_routine_enabled",
   "delete_routine",
   "list_routines",
+  "start_project_preview",
+  "run_project_preview_command",
+  "get_project_preview_logs",
+  "restart_project_preview",
 ]);
 
 const CHILD_ONLY_TOOLS: ReadonlySet<string> = new Set(["report_to_coordinator"]);

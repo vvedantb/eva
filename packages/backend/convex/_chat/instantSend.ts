@@ -18,10 +18,12 @@ export function takesInstantSend(
   context: SessionChatContext,
   params: { sentViaOrchestrator?: boolean; coordinatorLink?: CoordinatorLink },
 ): boolean {
+  const ownerKind = sessionOwner(context.session).kind;
   return (
     params.sentViaOrchestrator !== true &&
     params.coordinatorLink === undefined &&
-    sendsInstantly(sessionOwner(context.session).kind)
+    ownerKind !== "projectPreview" &&
+    sendsInstantly(ownerKind)
   );
 }
 
