@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { useAction } from "convex/react";
+import { endsInChipTrigger } from "./mentionText";
 // oxlint-disable-next-line no-restricted-imports -- Async I/O after a typing pause, cancelled on the next keystroke.
 import { useEffect, useState } from "react";
 
@@ -8,13 +9,12 @@ const PREDICTION_MIN_CHARS = 12;
 
 /**
  * True when no completion should be requested for this draft: short drafts,
- * an `@` or `/` token being typed (its picker owns it), and text that already
+ * an `@`, `#` or `/` token being typed (its picker owns it), and text that already
  * ends a sentence.
  */
 export function shouldSkipPrediction(value: string): boolean {
   if (value.trim().length < PREDICTION_MIN_CHARS) return true;
-  const lastWord = value.split(/\s/).pop() ?? "";
-  if (lastWord.startsWith("@") || lastWord.startsWith("/")) return true;
+  if (endsInChipTrigger(value.split(/\s/).pop() ?? "")) return true;
   return /[.!?]\s*$/.test(value);
 }
 

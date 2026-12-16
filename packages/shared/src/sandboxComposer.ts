@@ -15,9 +15,9 @@ export const SANDBOX_CHAT_COPY = {
   asleepDisabledReason: "Wake Eva up to send",
   wakeAction: "Wake up Eva",
   switchingAccountPlaceholder: "Switching Claude account…",
-  activePlaceholder: "Ask Eva anything... / for skills · @ to mention",
+  activePlaceholder: "Ask Eva anything... / for skills · @ to mention · # for data",
   activeDescription:
-    "Type / for skills, @ to mention, or drop files to attach.",
+    "Type / for skills, @ to mention, # for data, or drop files to attach.",
 } as const;
 
 /**

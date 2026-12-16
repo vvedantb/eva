@@ -1,19 +1,22 @@
 import { api, type AIProvider, type Id } from "@eva/backend";
 import {
+  MENTION_TRIGGERS,
   acceptMentionTrigger,
-  buildMentionPattern,
-  buildSkillPattern,
+  chipKindOfToken,
+  chipTokenPattern,
   dataMentionItems,
+  enabledTriggers,
   filterMentionItems,
   findMentionTrigger,
   harnessCatalogProvider,
   isInsertedTokenTrigger,
   mergeMentionItems,
   peopleMentionItems,
-  shouldShowMentionPicker,
   skillSlashItems,
   tokenizeMentionText,
   tokenizedToEditable,
+  triggerPool,
+  type ChipTokenMap,
   type InsertedToken,
   type MentionChipKind,
   type MentionItem,
@@ -25,20 +28,15 @@ import { useState } from "react";
 
 type Draft = {
   text: string;
-  mentionMap: ReadonlyMap<string, string>;
-  skillMap: ReadonlyMap<string, string>;
+  tokenMap: ChipTokenMap;
   inserted: InsertedToken | null;
   dismissed: boolean;
 };
 
-const EMPTY_DRAFT: Draft = { text: "", mentionMap: new Map(), skillMap: new Map(), inserted: null, dismissed: false };
+const EMPTY_DRAFT: Draft = { text: "", tokenMap: new Map(), inserted: null, dismissed: false };
 
-/** A pick still in the draft text: an `@` mention or a `/` skill, by its label. */
-export type ComposerPick = { kind: MentionChipKind; label: string };
-
-function labelsIn(text: string, map: ReadonlyMap<string, string>, pattern: (labels: string[]) => RegExp): string[] {
-  return [...map.keys()].filter((label) => pattern([label]).test(text));
-}
+/** A pick still in the draft text: an `@` mention, a `#` data item or a `/` skill, by its label. */
+export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
 
 /** The open picker: what it lists for the trigger the draft is typing. */
 export type MentionMenuState = {
@@ -49,11 +47,11 @@ export type MentionMenuState = {
 };
 
 /**
- * The web chat composer's `@` mentions and `/` skills for the phone: the same
- * candidate queries (`teamMembers.listForRepo`, `mentions.listData`,
+ * The web chat composer's `@` people, `#` data and `/` skills for the phone:
+ * the same candidate queries (`teamMembers.listForRepo`, `mentions.listData`,
  * `repoSkills.listByRepo`, `repoSystemSkills.listForRepo`,
- * `harnessSkills.getForProvider`), the same trigger, filter and pick (from
- * `@eva/shared`), and `tokenize` builds the web's wire text on send.
+ * `harnessSkills.getForProvider`), the same trigger table, filter and pick
+ * (from `@eva/shared`), and `tokenize` builds the web's wire text on send.
  *
  * As the web on a touch screen, Return while the picker lists something picks
  * the first row instead of adding a line. `initialTokenized` (a saved draft's
@@ -69,11 +67,11 @@ export function useMentionComposer(
   const [draft, setDraft] = useState<Draft>(() => {
     if (initialTokenized === "") return EMPTY_DRAFT;
     const loaded = tokenizedToEditable(initialTokenized);
-    return { text: loaded.displayText, mentionMap: loaded.mentionMap, skillMap: loaded.skillMap, inserted: null, dismissed: false };
+    return { text: loaded.displayText, tokenMap: loaded.tokenMap, inserted: null, dismissed: false };
   });
   const edit = (next: Draft) => {
     setDraft(next);
-    if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next));
+    if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next.tokenMap));
   };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
@@ -90,25 +88,24 @@ export function useMentionComposer(
   const items = [...extraPeople, ...merged.items];
   const peopleIds = new Set([...merged.peopleIds, ...extraPeople.map((item) => item.id)]);
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
+  const pools = { mentions: items, skills };
 
-  const found = findMentionTrigger(draft.text, items.length > 0, true);
+  const found = findMentionTrigger(draft.text, enabledTriggers(pools, true));
   const trigger = found && !isInsertedTokenTrigger(draft.text, found.startIndex, draft.inserted) ? found : null;
-  const pool = trigger?.kind === "slash" ? skills : items;
+  const pool = trigger ? triggerPool(trigger.kind, pools) : [];
   const menu: MentionMenuState | null =
-    trigger && !draft.dismissed && shouldShowMentionPicker(trigger, { mentions: items.length, skills: skills.length, hasEmptySkills: true })
+    trigger && !draft.dismissed
       ? { trigger, rows: filterMentionItems(pool, trigger.query), peopleIds, hasAny: pool.length > 0 }
       : null;
 
   const pick = (item: MentionItem) => {
     if (!trigger) return;
     const accepted = acceptMentionTrigger(draft.text, trigger, item.label);
-    const slash = trigger.kind === "slash";
     edit({
       text: accepted.value,
       inserted: accepted.inserted,
       dismissed: false,
-      mentionMap: slash ? draft.mentionMap : new Map(draft.mentionMap).set(item.label, item.id),
-      skillMap: slash ? new Map(draft.skillMap).set(item.label, item.id) : draft.skillMap,
+      tokenMap: new Map(draft.tokenMap).set(accepted.inserted.token, item.id),
     });
   };
 
@@ -127,14 +124,14 @@ export function useMentionComposer(
   };
 
   const insertSkill = (item: MentionItem) => {
-    const token = `/${item.label}`;
+    const token = `${MENTION_TRIGGERS.slash.char}${item.label}`;
     const needsSpace = draft.text.length > 0 && !/\s$/.test(draft.text);
     edit({
       ...draft,
       text: `${draft.text}${needsSpace ? " " : ""}${token} `,
       inserted: { startIndex: draft.text.length + (needsSpace ? 1 : 0), token },
       dismissed: false,
-      skillMap: new Map(draft.skillMap).set(item.label, item.id),
+      tokenMap: new Map(draft.tokenMap).set(token, item.id),
     });
   };
 
@@ -144,17 +141,14 @@ export function useMentionComposer(
     const restored = tokenizedToEditable(tokenized);
     edit({
       text: draft.text.trim() === "" ? restored.displayText : `${draft.text}\n\n${restored.displayText}`,
-      mentionMap: new Map([...draft.mentionMap, ...restored.mentionMap]),
-      skillMap: new Map([...draft.skillMap, ...restored.skillMap]),
+      tokenMap: new Map([...draft.tokenMap, ...restored.tokenMap]),
       inserted: null,
       dismissed: false,
     });
   };
 
   const removePick = (pick: ComposerPick) => {
-    const pattern = (pick.kind === "slash" ? buildSkillPattern : buildMentionPattern)([pick.label]);
-    const without = (map: ReadonlyMap<string, string>) => new Map([...map].filter(([label]) => label !== pick.label));
-    const text = draft.text.replace(new RegExp(`${pattern.source} ?`, "g"), "");
+    const text = draft.text.replace(new RegExp(`${chipTokenPattern([pick.token]).source} ?`, "g"), "");
     if (text.trim() === "") {
       edit(EMPTY_DRAFT);
       return;
@@ -163,26 +157,19 @@ export function useMentionComposer(
       text,
       inserted: null,
       dismissed: false,
-      mentionMap: pick.kind === "at" ? without(draft.mentionMap) : draft.mentionMap,
-      skillMap: pick.kind === "slash" ? without(draft.skillMap) : draft.skillMap,
+      tokenMap: new Map([...draft.tokenMap].filter(([token]) => token !== pick.token)),
     });
   };
 
   const load = (tokenized: string) => {
     const loaded = tokenizedToEditable(tokenized);
-    setDraft({
-      text: loaded.displayText,
-      mentionMap: loaded.mentionMap,
-      skillMap: loaded.skillMap,
-      inserted: null,
-      dismissed: false,
-    });
+    setDraft({ text: loaded.displayText, tokenMap: loaded.tokenMap, inserted: null, dismissed: false });
   };
 
-  const picks: ComposerPick[] = [
-    ...labelsIn(draft.text, draft.mentionMap, buildMentionPattern).map((label): ComposerPick => ({ kind: "at", label })),
-    ...labelsIn(draft.text, draft.skillMap, buildSkillPattern).map((label): ComposerPick => ({ kind: "slash", label })),
-  ];
+  const picks: ComposerPick[] = [...draft.tokenMap.keys()].flatMap((token) => {
+    const kind = chipKindOfToken(token);
+    return kind && draft.text.includes(token) ? [{ kind, label: token.slice(1), token }] : [];
+  });
 
   return {
     text: draft.text,
@@ -196,6 +183,6 @@ export function useMentionComposer(
     skills,
     insertSkill,
     load,
-    tokenize: (text: string) => tokenizeMentionText(text, draft),
+    tokenize: (text: string) => tokenizeMentionText(text, draft.tokenMap),
   };
 }

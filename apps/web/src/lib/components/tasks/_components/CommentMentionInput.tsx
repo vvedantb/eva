@@ -21,8 +21,7 @@ interface CommentMentionInputProps {
   placeholder?: string;
   className?: string;
   onEnterSubmit?: () => void;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
+  initialTokenMap?: Map<string, string>;
   disabled?: boolean;
   extraPeopleItems?: MentionItem[];
 }
@@ -37,8 +36,7 @@ export const CommentMentionInput = forwardRef<
     placeholder,
     className,
     onEnterSubmit,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     disabled,
     extraPeopleItems = [],
   },
@@ -60,7 +58,6 @@ export const CommentMentionInput = forwardRef<
       onValueChange={onValueChange}
       onEnterSubmit={onEnterSubmit}
       items={items}
-      mentionPopupTitle="Mentions"
       onMentionChipClick={(id) => {
         if (peopleIds.has(id)) return;
         void navigateToData(id);
@@ -74,8 +71,7 @@ export const CommentMentionInput = forwardRef<
       }
       placeholder={placeholder}
       ariaLabel={placeholder ?? "Comment input"}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       disabled={disabled}
       className={cn(
         "min-h-9 max-h-40 overflow-y-auto rounded-field border border-border bg-field-background px-3 py-2 pr-12 transition-[border-color,box-shadow]",

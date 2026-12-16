@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { formatChipToken } from "@eva/shared/mentionText";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -213,7 +214,7 @@ async function recapChats(
     taskIds.push(task._id);
     chats.push({
       parentId: taskChat._id,
-      label: `@[${task.title}](${task._id})`,
+      label: formatChipToken("hash", task.title, task._id),
     });
   }
   return { chats, taskIds };

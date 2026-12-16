@@ -16,13 +16,13 @@ import {
   IconSparkles,
   IconDatabase,
 } from "@tabler/icons-react";
-import type { Id } from "@eva/backend";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import {
   MentionRow,
-  type MentionKind,
+  type MentionItem,
   type SlashItem,
 } from "@/lib/components/mentions";
+import { MENTION_TRIGGERS, mentionItemChipKind } from "@eva/shared";
 
 function matchesQuery(
   query: string,
@@ -74,18 +74,8 @@ function openFilePicker(onFiles: (files: FileList) => void) {
   input.click();
 }
 
-interface DataMenuItem {
-  id: string;
-  label: string;
-  badge?: string;
-  provider?: SlashItem["provider"];
-  kind?: MentionKind;
-  description?: string;
-  personUserId?: Id<"users">;
-}
-
 interface ComposerPlusMenuProps {
-  dataItems: DataMenuItem[];
+  dataItems: MentionItem[];
   skillItems: SlashItem[];
   mentionRef: RefObject<MentionTextareaHandle | null>;
   compact?: boolean;
@@ -218,18 +208,13 @@ export function ComposerPlusMenu({
                         key={item.id}
                         className="items-start py-2"
                         onSelect={() => {
-                          mentionRef.current?.insertMention({
-                            id: item.id,
-                            label: item.label,
-                            description: item.description,
-                            badge: item.badge,
-                            kind: item.kind,
-                            personUserId: item.personUserId,
-                          });
+                          mentionRef.current?.insertMention(item);
                         }}
                       >
                         <MentionRow
-                          prefix="@"
+                          prefix={
+                            MENTION_TRIGGERS[mentionItemChipKind(item)].char
+                          }
                           label={item.label}
                           description={item.description}
                           badge={item.badge}
