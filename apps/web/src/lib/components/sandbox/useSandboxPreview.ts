@@ -156,22 +156,27 @@ export function useSandboxPreview({
     }
     setError(null);
     stopPolling();
+    let prepared: ReturnType<typeof takePreview> = null;
+    if (sessionId && !misses && !loadedUrlRef.current) {
+      prepared = takePreview(sessionId, {
+        sandboxId,
+        repoId,
+        port: effectivePort,
+      });
+    }
     try {
-      const prepared =
-        sessionId && !misses && !loadedUrlRef.current
-          ? takePreview(sessionId, { sandboxId, repoId, port: effectivePort })
-          : null;
-      const hit = prepared ? await prepared : null;
+      let data = null;
+      if (prepared) data = await prepared;
       if (generation !== generationRef.current) return;
-      const data =
-        hit ??
-        (await getPreviewUrl({
+      if (!data) {
+        data = await getPreviewUrl({
           sandboxId,
           port: effectivePort,
           checkReady: true,
           navigationSync: true,
           repoId,
-        }));
+        });
+      }
       if (generation !== generationRef.current) return;
       if (data.ready) {
         if (generation !== generationRef.current) return;

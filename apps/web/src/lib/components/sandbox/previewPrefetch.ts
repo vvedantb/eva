@@ -8,7 +8,7 @@ const hint = z.object({
   origin: z.string().regex(/^https:\/\/[a-z0-9-]+\.vercel\.run$/),
   at: z.number(),
   sandboxId: z.string().min(1),
-  repoId: z.string().min(1),
+  repoId: z.custom<Id<"githubRepos">>((value) => typeof value === "string" && value.length > 0),
   port: z.number().int().min(1).max(65535),
 });
 
@@ -109,20 +109,18 @@ function readReloadHint() {
   try {
     const raw = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
+    const navigation = performance.getEntriesByType("navigation")[0];
     if (
       !raw ||
-      (
-        performance.getEntriesByType("navigation")[0] as
-          | PerformanceNavigationTiming
-          | undefined
-      )?.type !== "reload"
+      !(navigation instanceof PerformanceNavigationTiming) ||
+      navigation.type !== "reload"
     )
       return;
     const data = parseReloadHint(raw, location.pathname);
     if (!data) return;
     preconnect(data.origin);
     return {
-      repoId: data.repoId as Id<"githubRepos">,
+      repoId: data.repoId,
       sandboxId: data.sandboxId,
       port: data.port,
     };

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { reloadPreviewFrame } from "./reloadPreviewFrame";
 
@@ -6,11 +7,13 @@ const initial = "https://app.vercel.run/start?__eva_grant=old";
 function frame(
   postMessage: (message: object, origin: string, ports: MessagePort[]) => void,
 ) {
-  return Object.assign(new EventTarget(), {
-    src: initial,
-    isConnected: true,
-    contentWindow: { postMessage },
-  }) as HTMLIFrameElement;
+  return z.custom<HTMLIFrameElement>().parse(
+    Object.assign(new EventTarget(), {
+      src: initial,
+      isConnected: true,
+      contentWindow: { postMessage },
+    }),
+  );
 }
 
 test("refresh immediately asks the current page to reload without replaying its grant", async () => {
