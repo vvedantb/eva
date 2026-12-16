@@ -113,10 +113,7 @@ function DocLink({
   const documentLinks = useChatDocumentLinks();
   const target = useConvexQuery(api.mentions.getEntityByPath, entity);
   const opensInPanel =
-    documentLinks !== null &&
-    target !== undefined &&
-    target !== null &&
-    target.repoId === documentLinks.repoId;
+    documentLinks !== null && target !== undefined && target !== null;
   return (
     <LinkHoverCard
       link={{
