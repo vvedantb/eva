@@ -740,9 +740,10 @@ export async function addThreadReply(
  * is idle. The caller checks repo access. Shared by `chats.send` (both apps)
  * and MCP's `sendFromMcp`. Returns whether the message started a turn,
  * queued, or was stored as a quiet comment between people. `personTyped`:
- * a person typed it into an existing chat, so a message that `@`-mentions
- * only teammates stays quiet (`postQuietPersonMessage`); agent and system
- * sends and a new chat's first message always run.
+ * a person typed it into an existing chat, so the chat's wake rule may keep
+ * it quiet (`postQuietPersonMessage`: a project chat without `@Eva`, or a
+ * message for teammates only); agent and system sends and a new chat's first
+ * message always run. A quiet message revives no retired coordinator.
  */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
@@ -759,17 +760,16 @@ export async function sendSessionChatMessage(
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
-  const { chat } = params.context;
-  const revived = await reviveCoordinatorSession(ctx, params.context.session);
+  const { chat, session } = params.context;
   const shownContent = params.displayContent ?? params.content;
-  await touchUserActivity(ctx, sessionActivityRef(revived), {
+  await touchUserActivity(ctx, sessionActivityRef(session), {
     source: "chat",
     userId: params.userId,
   });
   const mentionedIds = await notifyChatMentions(ctx, {
     content: shownContent,
     authorUserId: params.userId,
-    surface: { kind: "session", session: revived, chat },
+    surface: { kind: "session", session, chat },
   });
   await recordPersonChatPost(ctx, {
     parentId: chat._id,
@@ -784,7 +784,7 @@ export async function sendSessionChatMessage(
   if (
     mayStayQuiet &&
     (await postQuietPersonMessage(ctx, {
-      chatId: chat._id,
+      context: params.context,
       userId: params.userId,
       mentionedIds,
       row: {
@@ -796,6 +796,7 @@ export async function sendSessionChatMessage(
   ) {
     return "posted";
   }
+  const revived = await reviveCoordinatorSession(ctx, session);
   await reopenDoneSession(ctx, revived);
   const routed = await routePersonChatMessage(ctx, {
     context: params.context,

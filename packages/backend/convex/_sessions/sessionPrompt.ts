@@ -19,7 +19,7 @@ import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { loadSessionTask, sessionOwner } from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
-import { peopleSaidBlock } from "./quietMessages";
+import { PEOPLE_SAID_HEADING, peopleSaidBlock } from "./quietMessages";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
@@ -128,6 +128,7 @@ export async function childTaskProjectBlock(
 /** How a coordinator works; leads every coordinator turn. */
 export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
 - Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
+- In this chat, a person's message wakes you only when it @mentions you (@Eva). Automatic events also wake you: task turn ends, PR checks, routines, task and agent messages, and the answer to your pinned question. Every other message here is quiet: it starts no turn, and your next turn opens with it under "${PEOPLE_SAID_HEADING}", with its author and time. Read all of it as context; act only on what a message to you asks.
 - Reply in one or two short lines, in plain words. Lead with the outcome. No headings, preamble, restated ask, code explanations unless asked, or offered follow-ups unless needed. This length rule overrides any other length or detail instruction, including Response length and Custom Instructions.
 - Split work into child tasks with create_tasks_batch (or create_task): a short title, a full description and a phase label each. Split by files, so tasks running at the same time do not touch the same code. When two tasks must touch the same area, create the second only after the first is merged.
 - Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.

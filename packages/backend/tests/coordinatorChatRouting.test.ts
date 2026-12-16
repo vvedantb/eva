@@ -11,6 +11,7 @@ import {
   expectedChatMessageRoute,
   mentionsEva,
 } from "@eva/shared";
+import { PEOPLE_SAID_HEADING } from "../convex/_sessions/quietMessages";
 import { modules } from "./_helpers/convexModules";
 
 mock.module("../convex/_mentions/extractMentionedUserIds", () => ({
@@ -38,19 +39,40 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const SESSION = { kind: "session" } as const;
+const LISTENING = { kind: "project", stage: "listening" } as const;
+
 describe("chatMessageRoute", () => {
-  test("only teammates mentioned is quiet; anything else wakes Eva", () => {
-    expect(chatMessageRoute({ mentionsEva: false, mentionedPeople: 0 })).toBe(
-      "wake",
-    );
-    expect(chatMessageRoute({ mentionsEva: false, mentionedPeople: 2 })).toBe(
-      "quiet",
-    );
-    expect(chatMessageRoute({ mentionsEva: true, mentionedPeople: 1 })).toBe(
-      "wake",
-    );
+  test("a session chat is quiet only for teammates; @Eva always wakes", () => {
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: false, mentionedPeople: 0 }),
+    ).toBe("wake");
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: false, mentionedPeople: 2 }),
+    ).toBe("quiet");
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: true, mentionedPeople: 1 }),
+    ).toBe("wake");
     expect(mentionsEva(`hi @[Eva](${EVA_MENTION_ID})`)).toBe(true);
     expect(mentionsEva("hi Eva")).toBe(false);
+  });
+
+  test("a listening project chat wakes only on @Eva; a new chat or an answer follows the session rule", () => {
+    expect(
+      chatMessageRoute({ surface: LISTENING, mentionsEva: false, mentionedPeople: 0 }),
+    ).toBe("quiet");
+    expect(
+      chatMessageRoute({ surface: LISTENING, mentionsEva: true, mentionedPeople: 0 }),
+    ).toBe("wake");
+    for (const stage of ["new", "answering"] as const) {
+      const surface = { kind: "project", stage } as const;
+      expect(
+        chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 0 }),
+      ).toBe("wake");
+      expect(
+        chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 1 }),
+      ).toBe("quiet");
+    }
   });
 
   test("the client's guess counts only picker teammates other than the sender", () => {
@@ -58,18 +80,26 @@ describe("chatMessageRoute", () => {
     const ana = "ana_user_id_0000000000";
     const doc = "doc_row_id_00000000000";
     const people = new Set([tom, ana]);
-    expect(expectedChatMessageRoute(`@[Tom](${tom}) look`, people, ana)).toBe(
-      "quiet",
-    );
     expect(
-      expectedChatMessageRoute(`@[Eva](${EVA_MENTION_ID}) @[Tom](${tom})`, people, ana),
+      expectedChatMessageRoute(`@[Tom](${tom}) look`, SESSION, people, ana),
+    ).toBe("quiet");
+    expect(
+      expectedChatMessageRoute(
+        `@[Eva](${EVA_MENTION_ID}) @[Tom](${tom})`,
+        SESSION,
+        people,
+        ana,
+      ),
     ).toBe("wake");
-    expect(expectedChatMessageRoute(`@[Ana](${ana}) me`, people, ana)).toBe(
-      "wake",
-    );
-    expect(expectedChatMessageRoute(`@[Spec](${doc}) read`, people, ana)).toBe(
-      "wake",
-    );
+    expect(
+      expectedChatMessageRoute(`@[Ana](${ana}) me`, SESSION, people, ana),
+    ).toBe("wake");
+    expect(
+      expectedChatMessageRoute(`@[Spec](${doc}) read`, SESSION, people, ana),
+    ).toBe("wake");
+    expect(
+      expectedChatMessageRoute("plan the checkout", LISTENING, people, ana),
+    ).toBe("quiet");
   });
 });
 
@@ -171,6 +201,29 @@ const chatState = (f: Fixture) =>
 
 const mentionToken = (name: string, id: Id<"users">) => `@[${name}](${id})`;
 
+const EVA = `@[Eva](${EVA_MENTION_ID})`;
+
+const addFinishedEvaTurn = (f: Fixture) =>
+  f.t.run((ctx) =>
+    ctx.db.insert("messages", {
+      parentId: f.chatId,
+      role: "assistant",
+      content: "Planned the work.",
+      timestamp: Date.now(),
+    }),
+  );
+
+const quietRows = (f: Fixture) =>
+  f.t.run(
+    async (ctx) =>
+      (
+        await ctx.db
+          .query("messages")
+          .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+          .collect()
+      ).filter((row) => row.quiet === true).length,
+  );
+
 describe("coordinator chat routing", () => {
   test(
     "a message for teammates only is posted quietly: no turn, nothing queued",
@@ -225,6 +278,71 @@ describe("coordinator chat routing", () => {
         ),
       ).toBe("started");
       expect((await chatState(g)).assistants).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("project chat: Eva answers only @Eva", () => {
+  test(
+    "after Eva's first turn, a message without @Eva is quiet; @Eva starts a main-chat turn that reads it",
+    async () => {
+      const f = await fixture();
+      await addFinishedEvaTurn(f);
+      await post(f, AUTHOR, "I think checkout should ship first");
+      await post(f, TEAMMATE, "Agreed, then the copy");
+      expect(await chatState(f)).toMatchObject({
+        assistants: 1,
+        queued: 0,
+        turns: 0,
+      });
+      expect(await quietRows(f)).toBe(2);
+
+      await post(f, AUTHOR, `${EVA} plan what we agreed`);
+      expect(await chatState(f)).toMatchObject({ assistants: 2, turns: 1 });
+      const { chat, eva } = await f.t.run(async (ctx) => ({
+        chat: await ctx.db.get(f.chatId),
+        eva: (
+          await ctx.db
+            .query("messages")
+            .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+            .collect()
+        ).filter((row) => row.role === "assistant"),
+      }));
+      expect(eva.every((row) => row.replyTo === undefined)).toBe(true);
+      const prompt = chat?.pendingTurn?.prompt ?? "";
+      expect(prompt).toContain(PEOPLE_SAID_HEADING);
+      expect(prompt).toContain("Ana Author, ");
+      expect(prompt).toContain("Tom Mate, ");
+      expect(prompt).toContain("> I think checkout should ship first");
+      expect(prompt.indexOf("Agreed, then the copy")).toBeLessThan(
+        prompt.indexOf("plan what we agreed"),
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the chat's first message, an answer to a pinned question and an agent's send still wake Eva",
+    async () => {
+      const f = await fixture();
+      await post(f, AUTHOR, "Plan the checkout work");
+      expect((await chatState(f)).turns).toBe(1);
+
+      const g = await fixture();
+      await addFinishedEvaTurn(g);
+      await g.t.run((ctx) =>
+        ctx.db.patch(g.chatId, {
+          pinnedQuestion: { payload: "[]", askedAt: Date.now() },
+        }),
+      );
+      await post(g, AUTHOR, "Option A");
+      expect(await chatState(g)).toMatchObject({ turns: 1 });
+      expect(await quietRows(g)).toBe(0);
+
+      const h = await fixture();
+      await addFinishedEvaTurn(h);
+      expect(await send(h, AUTHOR, "Plan the checkout work")).toBe("started");
     },
     TIMEOUT_MS,
   );

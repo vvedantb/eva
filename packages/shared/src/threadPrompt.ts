@@ -91,8 +91,14 @@ function clip(text: string): string {
     : `${trimmed.slice(0, THREAD_PROMPT_MAX_POST_CHARS)}… (cut)`;
 }
 
-function renderPost(post: ThreadPost, tag: string): string {
-  const head = `[${tag}] ${authorLabel(post.author)}, ${postTime(post.at)}:`;
+/**
+ * One chat post as Eva reads it: author, UTC time, the quoted text and any
+ * attachment names. Shared by the thread prompt and the quiet messages a
+ * woken turn opens with (`peopleSaidBlock`). `tag` labels the post's place.
+ */
+export function renderChatPost(post: ThreadPost, tag?: string): string {
+  const label = `${authorLabel(post.author)}, ${postTime(post.at)}:`;
+  const head = tag === undefined ? label : `[${tag}] ${label}`;
   const body = clip(post.text)
     .split("\n")
     .map((line) => `> ${line}`)
@@ -116,6 +122,8 @@ function renderWork(work: ThreadWork): string {
 
 const AGREEMENT_RULES = [
   "How to act on this thread:",
+  "- First read what the post that asks you wants. When it asks a question or for your view (\"thoughts?\", \"what do you think?\"), answer with your opinion in this thread. Then do not create or message tasks, change code or revert anything.",
+  "- Act only when the thread asks you to do something. Then follow the rules below.",
   "- Read every post. Act on what the people agreed most recently, not on what the root message asked.",
   "- Before you act, write one line: \"Acting on: <outcome> (agreed by <names>).\"",
   "- If there is no clear agreement, or people still disagree, do not act. Ask in this thread: name the people (@Name) and say what each one wants.",
@@ -148,16 +156,16 @@ export function threadPrompt(input: ThreadPromptInput): string {
   const lines: string[] = [
     `Someone @mentioned you in a reply thread on ${who}. The whole thread, oldest first:`,
     "",
-    renderPost(input.root, "root"),
+    renderChatPost(input.root, "root"),
   ];
   if (skipped > 0) {
     const noun = skipped === 1 ? "reply" : "replies";
     lines.push("", `(${skipped} earlier ${noun} not shown)`);
   }
   shown.forEach((post, index) => {
-    lines.push("", renderPost(post, `reply ${skipped + index + 1}`));
+    lines.push("", renderChatPost(post, `reply ${skipped + index + 1}`));
   });
-  lines.push("", renderPost(input.ask, "asks you"));
+  lines.push("", renderChatPost(input.ask, "asks you"));
   if (input.work.length > 0) {
     lines.push(
       "",

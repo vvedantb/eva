@@ -156,8 +156,9 @@ describe("a mention between people in a session chat", () => {
       const chat = await f.t.run((ctx) => ctx.db.get(f.chatId));
       const prompt = chat?.pendingTurn?.prompt ?? "";
       expect(prompt).toContain(PEOPLE_SAID_HEADING);
-      expect(prompt).toContain("Ana Author: ");
+      expect(prompt).toContain("Ana Author, ");
       expect(prompt).toContain("can you check the copy?");
+      expect(prompt).toMatch(/Ana Author, \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC:/);
       expect(prompt.indexOf(PEOPLE_SAID_HEADING)).toBeLessThan(
         prompt.indexOf("do what Tom says"),
       );
@@ -166,9 +167,10 @@ describe("a mention between people in a session chat", () => {
   );
 
   test(
-    "@Eva with a teammate, a self mention, a non-member mention and an agent's MCP send all run",
+    "no mention, @Eva with a teammate, a self mention, a non-member mention and an agent's MCP send all run",
     async () => {
       for (const message of [
+        () => "fix the login button",
         (f: Fixture) => `${EVA} ${mention("Tom Mate", f.teammateId)} reviews`,
         (f: Fixture) => `${mention("Ana Author", f.authorId)} note to self`,
         (f: Fixture) => `${mention("Olga Outside", f.outsiderId)} look`,

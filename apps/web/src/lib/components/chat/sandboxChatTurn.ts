@@ -6,7 +6,7 @@ import type {
   ModelTraitsExecutionArgs,
   ReasoningLevel,
 } from "@eva/backend";
-import { chatStreamingEntityId } from "@eva/shared";
+import { chatStreamingEntityId, type ChatSurface } from "@eva/shared";
 import type { PreviewAnnotation } from "@eva/shared/previewAnnotationDisplay";
 import {
   annotationSender,
@@ -14,6 +14,8 @@ import {
 } from "@/lib/components/sandbox/annotationSend";
 import type { ChatDraftTarget } from "./useChatDraftSeed";
 import type { ChatEntityRef } from "./sandboxChatSurface";
+import type { SandboxChatBinding } from "./sandboxChatBinding";
+import type { TranscriptMessage } from "@/lib/hooks/useChatTranscript";
 
 /**
  * A session chat, or one not created yet: a quick task's session is made on
@@ -122,6 +124,27 @@ export function sandboxAnnotationSender(
       ),
     postError: ports.postError,
   });
+}
+
+/**
+ * The client's copy of the chat's wake rule surface, for the optimistic paint
+ * only; the server reads the same facts (`existingChatSurface`). A project
+ * chat is `new` until a loaded row shows Eva's first turn, and `answering`
+ * while her question is pinned.
+ */
+export function chatWakeSurface(
+  ownerLabel: SandboxChatBinding["ownerLabel"],
+  messages: readonly Pick<TranscriptMessage, "role">[] | undefined,
+  pinnedQuestion: { askedAt: number } | null | undefined,
+): ChatSurface {
+  if (ownerLabel !== "project") return { kind: "session" };
+  if (pinnedQuestion) return { kind: "project", stage: "answering" };
+  return {
+    kind: "project",
+    stage: messages?.some((row) => row.role === "assistant")
+      ? "listening"
+      : "new",
+  };
 }
 
 /**

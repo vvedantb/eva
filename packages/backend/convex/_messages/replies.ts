@@ -7,6 +7,7 @@ import {
   type ThreadWork,
   type ThreadWorkPr,
 } from "@eva/shared/threadPrompt";
+import { readChatPost } from "./chatPost";
 import { findLatestTurn, findOpenTurn } from "../_chat/turnStore";
 import { isTaskEvent } from "./taskEvents";
 
@@ -20,62 +21,10 @@ const MAX_THREAD_TASKS = 20;
 
 const MAX_TASK_SUMMARY_CHARS = 200;
 
-type ThreadRow = Pick<
-  Doc<"messages">,
-  | "role"
-  | "content"
-  | "timestamp"
-  | "userId"
-  | "sentViaOrchestrator"
-  | "systemSender"
-  | "attachmentStorageIds"
-  | "mediaStorageIds"
-  | "imageStorageId"
-  | "videoStorageId"
-  | "mediaNames"
->;
-
 function isConversationRow(row: Doc<"messages">): boolean {
   return (
     !isTaskEvent(row) && row.isSystemAlert !== true && row.content.trim() !== ""
   );
-}
-
-function rowAttachments(row: ThreadRow): string[] {
-  const ids = [
-    ...(row.attachmentStorageIds ?? []),
-    ...(row.mediaStorageIds ?? []),
-    ...(row.imageStorageId ? [row.imageStorageId] : []),
-    ...(row.videoStorageId ? [row.videoStorageId] : []),
-  ];
-  return ids.map((id) => row.mediaNames?.[id] ?? "file");
-}
-
-async function threadPost(
-  db: DatabaseReader,
-  row: ThreadRow,
-  names: Map<Id<"users">, string>,
-): Promise<ThreadPost> {
-  const base = {
-    at: row.timestamp,
-    text: row.content,
-    attachments: rowAttachments(row),
-  };
-  if (row.role === "assistant") return { ...base, author: { kind: "eva" } };
-  if (
-    row.userId === undefined ||
-    row.sentViaOrchestrator === true ||
-    row.systemSender !== undefined
-  ) {
-    return { ...base, author: { kind: "automated" } };
-  }
-  let name = names.get(row.userId);
-  if (name === undefined) {
-    const user = await db.get(row.userId);
-    name = user?.fullName?.trim() || user?.firstName?.trim() || "Someone";
-    names.set(row.userId, name);
-  }
-  return { ...base, author: { kind: "person", name } };
 }
 
 function firstLine(text: string): string {
@@ -158,7 +107,7 @@ export async function buildThreadPrompt(
   const askRow = askIndex >= 0 ? posts[askIndex] : undefined;
   const earlier = askRow ? posts.slice(0, askIndex) : posts;
   const names = new Map<Id<"users">, string>();
-  const rootRow = await threadPost(db, root, names);
+  const rootRow = await readChatPost(db, root, names);
   const rootPost: ThreadPost = root.annotation?.selector
     ? {
         ...rootRow,
@@ -166,9 +115,9 @@ export async function buildThreadPrompt(
       }
     : rootRow;
   const replyPosts: ThreadPost[] = [];
-  for (const row of earlier) replyPosts.push(await threadPost(db, row, names));
+  for (const row of earlier) replyPosts.push(await readChatPost(db, row, names));
   const ask: ThreadPost = askRow
-    ? await threadPost(db, askRow, names)
+    ? await readChatPost(db, askRow, names)
     : {
         author: { kind: "automated" },
         at: Date.now(),
