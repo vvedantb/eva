@@ -37,7 +37,6 @@ import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { TaskFiles } from "@/quickTasks/TaskFiles";
 import { TaskModelRow } from "@/quickTasks/TaskModelRow";
-import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import { ArchivedBar } from "@/ui/ArchivedBar";
@@ -78,7 +77,7 @@ export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | 
  * A session's Task tab, as the web `TaskDetailInline` on a phone, in one
  * column: the title, the schedule, the description, the attachments, the
  * Properties (Status, Priority, Code Reviewer, Model, Labels, Project, each a
- * sheet that writes at once), then Subscribers. Field changes show in the chat.
+ * sheet that writes at once). Field changes show in the chat.
  * The title and the description edit in place while the web allows it
  * (`canEditTaskText`). The bottom bar holds Run Eva and Schedule while the
  * task can run; `onRan` follows a started run. A done (archived) record is
@@ -183,10 +182,6 @@ export function SessionTaskTab({
           update={update}
           readOnly={readOnly}
         />
-
-        <FieldGroup title="Subscribers">
-          <TaskSubscribers taskId={task._id} users={users} />
-        </FieldGroup>
       </KeyboardAwareScrollView>
       <ScheduleSheet
         open={scheduling}
