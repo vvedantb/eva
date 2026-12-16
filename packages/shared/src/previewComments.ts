@@ -35,6 +35,25 @@ export function previewCommentRoute(content: string): ChatMessageRoute {
   return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
 }
 
+const FINGERPRINT_LENGTH = 120;
+
+/** The element text a comment saves, so a pin can tell when its element changed. */
+export function elementFingerprint(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, FINGERPRINT_LENGTH);
+}
+
+/**
+ * Where a comment's pin stands on the live page: on its element, scrolled out
+ * of view, or detached because the element is gone or its text changed.
+ */
+export type PreviewPinState = "attached" | "hidden" | "detached";
+
+/** False when the element's first 120 characters of text differ from the saved ones. */
+export function previewPinMatches(liveText: string, savedText: string | undefined): boolean {
+  if (savedText === undefined) return true;
+  return elementFingerprint(liveText) === savedText;
+}
+
 /** The web comments drawer and card copy. */
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
@@ -43,6 +62,8 @@ export const PREVIEW_COMMENTS_COPY = {
   posted: "Comment posted",
   sentToEva: "Sent to Eva",
   reply: "Reply",
+  detached: "Element changed since this comment",
+  snapshotAlt: "The page when this comment was posted",
   replyPlaceholder: "Reply, or @Eva to make the change",
   selectElement: "Select element",
   commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,

@@ -22,6 +22,9 @@ export interface EvaComment {
   feedback: string;
   element: string;
   pagePath: string;
+  selector: string;
+  text: string | undefined;
+  snapshotUrl: string;
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
   resolved: { at: number; byName: string } | null;
@@ -39,6 +42,7 @@ export interface EvaThreadReply {
 export interface EvaCommentInput {
   feedback: string;
   context: object;
+  snapshot: string | undefined;
 }
 
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
@@ -102,6 +106,12 @@ function parseComment(raw: unknown): EvaComment | null {
     feedback: str(raw, "feedback"),
     element: str(raw, "element"),
     pagePath: str(raw, "pagePath"),
+    selector: str(raw, "selector"),
+    text:
+      typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string"
+        ? str(raw, "text")
+        : undefined,
+    snapshotUrl: str(raw, "snapshotUrl"),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
     resolved: resolved

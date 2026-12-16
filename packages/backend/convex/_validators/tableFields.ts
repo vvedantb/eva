@@ -1073,6 +1073,8 @@ const previewAnnotationFields = {
   pagePath: v.string(),
   element: v.string(),
   selector: v.optional(v.string()),
+  text: v.optional(v.string()),
+  snapshot: v.optional(v.id("_storage")),
 };
 
 /** What a send carries (and its queued row): no resolve state yet. */

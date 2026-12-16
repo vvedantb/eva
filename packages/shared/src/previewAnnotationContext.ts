@@ -2,6 +2,7 @@ import {
   buildAnnotationDisplay as buildDisplayText,
   type PreviewAnnotation,
 } from "./previewAnnotationDisplay";
+import { elementFingerprint } from "./previewComments";
 
 /**
  * The element context the injected preview script captures, how to read it back
@@ -241,6 +242,7 @@ export function annotationRef(
     pagePath: ctx.pagePath,
     element: elementChip(ctx),
     selector: ctx.selector,
+    text: elementFingerprint(ctx.textContent),
   };
 }
 

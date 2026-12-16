@@ -20,8 +20,20 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
   }
 
   // packages/shared/src/previewComments.ts
+  function previewPagePathname(path) {
+    const pathname = path.split(/[?#]/)[0] ?? "/";
+    return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
+  }
   function previewCommentRoute(content) {
     return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
+  }
+  var FINGERPRINT_LENGTH = 120;
+  function elementFingerprint(text) {
+    return text.replace(/\\s+/g, " ").trim().slice(0, FINGERPRINT_LENGTH);
+  }
+  function previewPinMatches(liveText, savedText) {
+    if (savedText === void 0) return true;
+    return elementFingerprint(liveText) === savedText;
   }
   var PREVIEW_COMMENTS_COPY = {
     title: "Comments",
@@ -30,6 +42,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     posted: "Comment posted",
     sentToEva: "Sent to Eva",
     reply: "Reply",
+    detached: "Element changed since this comment",
+    snapshotAlt: "The page when this comment was posted",
     replyPlaceholder: "Reply, or @Eva to make the change",
     selectElement: "Select element",
     commentModeOn: (key) => \`Comment mode on \\xB7 \${key} to stop\`,
@@ -434,6 +448,9 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       feedback: str(raw, "feedback"),
       element: str(raw, "element"),
       pagePath: str(raw, "pagePath"),
+      selector: str(raw, "selector"),
+      text: typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string" ? str(raw, "text") : void 0,
+      snapshotUrl: str(raw, "snapshotUrl"),
       timestamp: num(raw, "timestamp"),
       reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
       resolved: resolved ? { at: num(resolved, "at"), byName: str(resolved, "byName") } : null
@@ -537,6 +554,11 @@ button.icon { width: 24px; height: 24px; padding: 0; }
 .compose { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: var(--tip-radius); background: var(--field); }
 .compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
 .compose textarea::placeholder { color: var(--idle-text); }
+.item.focus { animation: nudge 300ms ease-out; }
+@keyframes nudge { 50% { transform: scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { .item.focus { animation: none; } }
+.detached { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--warning); }
+.snap { display: block; width: 100%; max-height: 160px; margin-top: 6px; object-fit: cover; object-position: center; border-radius: 8px; background: var(--muted); }
 .error { margin: 0; font-size: 11px; line-height: 16px; color: var(--destructive); }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 \`;
@@ -586,6 +608,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     onClose,
     onCount,
     onSelectElement,
+    onComments,
     selectShortcutLabel
   }) {
     const host = document.createElement("div");
@@ -606,6 +629,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     const threads = /* @__PURE__ */ new Map();
     let scope = initialScope;
     let status = "open";
+    let detached = /* @__PURE__ */ new Set();
     const drawer = el("div", "drawer");
     const head = el("div", "head");
     head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
@@ -641,6 +665,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     }
     function card(comment) {
       const item = el("div", comment.resolved ? "item done" : "item");
+      item.dataset.id = comment.id;
       const meta = el("div", "meta");
       meta.append(
         el("span", "author", comment.author),
@@ -648,6 +673,17 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
         el("span", "time", ago(comment.timestamp))
       );
       item.append(meta, el("p", "feedback", comment.feedback));
+      if (detached.has(comment.id)) {
+        item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
+        if (comment.snapshotUrl) {
+          const snap = el("img", "snap");
+          snap.src = comment.snapshotUrl;
+          snap.alt = PREVIEW_COMMENTS_COPY.snapshotAlt;
+          snap.loading = "lazy";
+          snap.addEventListener("error", () => snap.remove());
+          item.appendChild(snap);
+        }
+      }
       if (comment.kind === "queued") {
         item.appendChild(el("p", "queued", "Queued, sends when Eva finishes"));
         return item;
@@ -820,8 +856,10 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
           const changed = !loaded || json !== shownJson;
           shownJson = json;
           loaded = true;
-          if (changed) render();
-          else for (const thread of threads.values()) thread.refresh();
+          if (changed) {
+            render();
+            onComments(next);
+          } else for (const thread of threads.values()) thread.refresh();
         },
         () => {
           loaded = true;
@@ -836,6 +874,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
       window.clearInterval(timer);
       window.removeEventListener("resize", resize);
       host.remove();
+      onComments([]);
     }
     closeButton.addEventListener("click", () => {
       close();
@@ -858,6 +897,26 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     return {
       setHiddenForCapture(hidden) {
         host.style.visibility = hidden ? "hidden" : "";
+      },
+      setDetached(ids) {
+        const next = new Set(ids);
+        if (next.size === detached.size && ids.every((id) => detached.has(id))) {
+          return;
+        }
+        detached = next;
+        render();
+      },
+      focusComment(id) {
+        const comment = comments.find((c) => c.id === id);
+        if (!comment) return;
+        status = comment.resolved ? "resolved" : "open";
+        render();
+        const item = list.querySelector(\`[data-id="\${CSS.escape(id)}"]\`);
+        if (!item) return;
+        item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        item.classList.remove("focus");
+        void item.offsetWidth;
+        item.classList.add("focus");
       },
       close
     };
@@ -1295,6 +1354,167 @@ svg.mark { width: 100%; height: 100%; }
     };
   }
 
+  // packages/backend/preview-annotation-src/pins.ts
+  var SIZE_PX = 24;
+  var RECHECK_MS = 1e3;
+  var STYLES4 = \`
+:host { all: initial; position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
+button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: \${SIZE_PX}px; height: \${SIZE_PX}px; border-radius: 999px 999px 999px 4px; background: var(--primary); color: var(--primary-text); box-shadow: var(--tip-shadow); font: 600 11px/1 var(--font); pointer-events: auto; cursor: pointer; transition: transform 120ms ease; }
+button:hover { transform: var(--at) scale(1.1); }
+button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
+\`;
+  function initialOf(label) {
+    return (label.trim()[0] ?? "?").toUpperCase();
+  }
+  function findElement(selector) {
+    try {
+      return document.querySelector(selector);
+    } catch {
+      return null;
+    }
+  }
+  function visibleRect(element) {
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return null;
+    let top = Math.max(rect.top, 0);
+    let left = Math.max(rect.left, 0);
+    let bottom = Math.min(rect.bottom, window.innerHeight);
+    let right = Math.min(rect.right, window.innerWidth);
+    for (let parent = element.parentElement; parent && parent !== document.body && parent !== document.documentElement; parent = parent.parentElement) {
+      const style = window.getComputedStyle(parent);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const clip = parent.getBoundingClientRect();
+      top = Math.max(top, clip.top);
+      left = Math.max(left, clip.left);
+      bottom = Math.min(bottom, clip.bottom);
+      right = Math.min(right, clip.right);
+    }
+    return bottom > top && right > left ? rect : null;
+  }
+  function mountPins({
+    onOpen,
+    onDetached
+  }) {
+    const host = document.createElement("div");
+    host.setAttribute("data-eva-annotate-overlay", "1");
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = STYLES4;
+    shadow.appendChild(style);
+    let inputs = [];
+    const buttons = /* @__PURE__ */ new Map();
+    const found = /* @__PURE__ */ new Map();
+    let reported = "";
+    let raf = 0;
+    let timer = 0;
+    function elementFor(pin) {
+      const cached = found.get(pin.id);
+      if (cached?.isConnected) return cached;
+      const element = findElement(pin.selector);
+      if (element) found.set(pin.id, element);
+      else found.delete(pin.id);
+      return element;
+    }
+    function place() {
+      raf = 0;
+      const detached = [];
+      const here = previewPagePathname(window.location.pathname);
+      for (const pin of inputs) {
+        const button = buttons.get(pin.id);
+        if (!button) continue;
+        if (previewPagePathname(pin.pagePath) !== here) {
+          button.style.display = "none";
+          continue;
+        }
+        const element = elementFor(pin);
+        if (!element || !previewPinMatches(element.textContent ?? "", pin.text)) {
+          detached.push(pin.id);
+          button.style.display = "none";
+          continue;
+        }
+        const rect = visibleRect(element);
+        if (!rect) {
+          button.style.display = "none";
+          continue;
+        }
+        const x = Math.min(
+          Math.max(rect.right - SIZE_PX / 2, 0),
+          window.innerWidth - SIZE_PX
+        );
+        const y = Math.max(rect.top - SIZE_PX / 2, 0);
+        const at = \`translate(\${Math.round(x)}px, \${Math.round(y)}px)\`;
+        button.style.setProperty("--at", at);
+        button.style.transform = at;
+        button.style.display = "";
+      }
+      const key = detached.join(",");
+      if (key !== reported) {
+        reported = key;
+        onDetached(detached);
+      }
+    }
+    function schedule() {
+      if (raf === 0) raf = window.requestAnimationFrame(place);
+    }
+    function start() {
+      if (timer !== 0) return;
+      window.addEventListener("scroll", schedule, { capture: true, passive: true });
+      window.addEventListener("resize", schedule);
+      timer = window.setInterval(schedule, RECHECK_MS);
+      document.documentElement.appendChild(host);
+    }
+    function stop() {
+      if (timer === 0) return;
+      window.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+      window.clearInterval(timer);
+      timer = 0;
+      host.remove();
+    }
+    return {
+      set(next) {
+        inputs = next;
+        applyTheme(host, getTheme());
+        const ids = new Set(next.map((pin) => pin.id));
+        for (const [id, button] of buttons) {
+          if (ids.has(id)) continue;
+          button.remove();
+          buttons.delete(id);
+          found.delete(id);
+        }
+        for (const pin of next) {
+          if (buttons.has(pin.id)) continue;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = initialOf(pin.label);
+          button.title = \`Comment by \${pin.label}\`;
+          button.setAttribute("aria-label", \`Open comment by \${pin.label}\`);
+          button.style.display = "none";
+          button.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onOpen(pin.id);
+          });
+          buttons.set(pin.id, button);
+          shadow.appendChild(button);
+        }
+        if (next.length === 0) {
+          stop();
+          if (reported !== "") {
+            reported = "";
+            onDetached([]);
+          }
+          return;
+        }
+        start();
+        schedule();
+      },
+      setHiddenForCapture(hidden) {
+        host.style.visibility = hidden ? "hidden" : "";
+      }
+    };
+  }
+
   // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
@@ -1486,6 +1706,16 @@ svg.mark { width: 100%; height: 100%; }
     let toolbar = null;
     let selectionCard = null;
     let evaSession = null;
+    const pins = mountPins({
+      onOpen: (id) => {
+        if (embedded) post({ type: "eva-preview-comment-pin-open", id });
+        else commentsDrawer?.focusComment(id);
+      },
+      onDetached: (ids) => {
+        if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
+        else commentsDrawer?.setDetached(ids);
+      }
+    });
     let commentsDrawer = null;
     function post(payload) {
       if (!parentOrigin) return;
@@ -1910,8 +2140,11 @@ svg.mark { width: 100%; height: 100%; }
           requireNote: session !== null,
           onSubmit: async (note) => {
             if (session) {
+              const snapshot = await captureSelectionSnapshot(target).catch(
+                () => void 0
+              );
               try {
-                await sendComment(session, { feedback: note, context });
+                await sendComment(session, { feedback: note, context, snapshot });
               } catch (error) {
                 return error instanceof Error ? error.message : "Couldn't send";
               }
@@ -2448,7 +2681,7 @@ svg.mark { width: 100%; height: 100%; }
         return canvas;
       });
     }
-    function captureViewport() {
+    function captureViewportCanvas() {
       overlayDisplayForCapture = overlay?.style.display ?? "";
       labelDisplayForCapture = labelEl?.style.display ?? "";
       if (overlay) overlay.style.display = "none";
@@ -2456,7 +2689,75 @@ svg.mark { width: 100%; height: 100%; }
       toolbar?.setHiddenForCapture(true);
       selectionCard?.setHiddenForCapture(true);
       commentsDrawer?.setHiddenForCapture(true);
-      return loadHtml2Canvas().then(renderViewportCanvas).then((canvas) => canvas.toDataURL("image/png")).finally(restoreCaptureChrome);
+      pins.setHiddenForCapture(true);
+      return loadHtml2Canvas().then(renderViewportCanvas).finally(() => {
+        restoreCaptureChrome();
+        pins.setHiddenForCapture(false);
+      });
+    }
+    function captureViewport() {
+      return captureViewportCanvas().then(
+        (canvas) => canvas.toDataURL("image/png")
+      );
+    }
+    const SNAPSHOT_MAX_WIDTH = 640;
+    const SNAPSHOT_MAX_HEIGHT = 480;
+    const SNAPSHOT_PADDING = 80;
+    function captureSelectionSnapshot(element) {
+      const rect = element.getBoundingClientRect();
+      return captureViewportCanvas().then((canvas) => {
+        const scale = canvas.width / window.innerWidth;
+        const left = Math.max(0, rect.left - SNAPSHOT_PADDING);
+        const top = Math.max(0, rect.top - SNAPSHOT_PADDING);
+        const width = Math.max(1, Math.min(window.innerWidth, rect.right + SNAPSHOT_PADDING) - left);
+        const height = Math.max(1, Math.min(window.innerHeight, rect.bottom + SNAPSHOT_PADDING) - top);
+        const ratio = Math.min(
+          1,
+          SNAPSHOT_MAX_WIDTH / width,
+          SNAPSHOT_MAX_HEIGHT / height
+        );
+        const out = document.createElement("canvas");
+        out.width = Math.round(width * ratio);
+        out.height = Math.round(height * ratio);
+        const g = out.getContext("2d");
+        if (!g) throw new Error("Couldn't render this page as an image");
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, out.width, out.height);
+        g.drawImage(
+          canvas,
+          left * scale,
+          top * scale,
+          width * scale,
+          height * scale,
+          0,
+          0,
+          out.width,
+          out.height
+        );
+        g.strokeStyle = "#3b82f6";
+        g.lineWidth = 2;
+        g.strokeRect(
+          (rect.left - left) * ratio,
+          (rect.top - top) * ratio,
+          rect.width * ratio,
+          rect.height * ratio
+        );
+        return out.toDataURL("image/jpeg", 0.8);
+      });
+    }
+    function parsePin(value) {
+      if (typeof value !== "object" || value === null) return [];
+      const read = (key) => {
+        const field = Reflect.get(value, key);
+        return typeof field === "string" ? field : void 0;
+      };
+      const id = read("id");
+      const selector = read("selector");
+      const pagePath = read("pagePath");
+      if (!id || !selector || pagePath === void 0) return [];
+      return [
+        { id, selector, pagePath, text: read("text"), label: read("label") ?? "" }
+      ];
     }
     function parseToolbarTheme(value) {
       if (typeof value !== "object" || value === null) return null;
@@ -2595,6 +2896,11 @@ svg.mark { width: 100%; height: 100%; }
         }
         return;
       }
+      if (type === "eva-preview-comment-pins") {
+        const raw = Reflect.get(data, "pins");
+        pins.set(Array.isArray(raw) ? raw.flatMap(parsePin) : []);
+        return;
+      }
       if (type === "eva-preview-annotate-clear") {
         clearAll();
         return;
@@ -2620,7 +2926,9 @@ svg.mark { width: 100%; height: 100%; }
       if (type === "eva-preview-screenshot-capture") {
         const requestId = Reflect.get(data, "requestId");
         if (typeof requestId !== "string") return;
-        void captureViewport().then((dataUrl) => {
+        const target = selectedEl;
+        const capture = Reflect.get(data, "crop") === "selection" ? target ? captureSelectionSnapshot(target) : Promise.reject(new Error("No element selected")) : captureViewport();
+        void capture.then((dataUrl) => {
           post({ type: "eva-preview-screenshot", requestId, dataUrl });
         }).catch((error) => {
           post({
@@ -2748,6 +3056,19 @@ svg.mark { width: 100%; height: 100%; }
         },
         onCount: (commentCount) => toolbar?.update({ commentCount }),
         onSelectElement: () => changeSelect("drawer"),
+        onComments: (comments) => pins.set(
+          comments.flatMap(
+            (comment) => comment.resolved === null && comment.selector ? [
+              {
+                id: comment.id,
+                selector: comment.selector,
+                text: comment.text,
+                label: comment.author,
+                pagePath: comment.pagePath
+              }
+            ] : []
+          )
+        ),
         selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
       });
       toolbar?.update({ commentsActive: true });

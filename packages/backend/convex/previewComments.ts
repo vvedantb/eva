@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   buildAnnotationDisplay,
   parseAnnotationDisplay,
@@ -26,6 +26,7 @@ import { isTaskEvent } from "./_messages/taskEvents";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
+import { previewAnnotationValidator } from "./_validators/tableFields";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -48,6 +49,9 @@ const commentFields = {
   element: v.string(),
   pagePath: v.string(),
   timestamp: v.number(),
+  selector: v.optional(v.string()),
+  text: v.optional(v.string()),
+  snapshotUrl: v.optional(v.string()),
 };
 
 const previewCommentValidator = v.union(
@@ -133,6 +137,24 @@ function feedbackOf(content: string): string {
   return parseAnnotationDisplay(content)?.feedback ?? content;
 }
 
+async function pinOf(
+  ctx: QueryCtx,
+  annotation: Infer<typeof previewAnnotationValidator>,
+) {
+  const snapshotUrl = annotation.snapshot
+    ? await ctx.storage.getUrl(annotation.snapshot)
+    : null;
+  return {
+    element: annotation.element,
+    pagePath: annotation.pagePath,
+    ...(annotation.selector !== undefined
+      ? { selector: annotation.selector }
+      : {}),
+    ...(annotation.text !== undefined ? { text: annotation.text } : {}),
+    ...(snapshotUrl ? { snapshotUrl } : {}),
+  };
+}
+
 async function listComments(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,
@@ -177,8 +199,7 @@ async function listComments(
           id: row._id,
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
-          element: annotation.element,
-          pagePath: annotation.pagePath,
+          ...(await pinOf(ctx, annotation)),
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],
@@ -198,20 +219,21 @@ async function listComments(
         };
       }),
     );
-    const waiting = queued.flatMap((row) =>
-      row.annotation && row.replyTo === undefined
-        ? [
-            {
-              kind: "queued" as const,
-              id: row._id,
-              author: nameOf(names, row.userId),
-              feedback: feedbackOf(row.displayContent ?? row.content),
-              element: row.annotation.element,
-              pagePath: row.annotation.pagePath,
-              timestamp: row.createdAt,
-            },
-          ]
-        : [],
+    const waiting = await Promise.all(
+      queued.flatMap((row) => {
+        const annotation = row.annotation;
+        if (!annotation || row.replyTo !== undefined) return [];
+        return [
+          pinOf(ctx, annotation).then((pin) => ({
+            kind: "queued" as const,
+            id: row._id,
+            author: nameOf(names, row.userId),
+            feedback: feedbackOf(row.displayContent ?? row.content),
+            ...pin,
+            timestamp: row.createdAt,
+          })),
+        ];
+      }),
     );
     return [
       ...waiting.sort((a, b) => b.timestamp - a.timestamp),
@@ -333,11 +355,7 @@ export const sendForUser = internalMutation({
     chatId: v.string(),
     feedback: v.string(),
     prompt: v.string(),
-    ref: v.object({
-      element: v.string(),
-      pagePath: v.string(),
-      selector: v.optional(v.string()),
-    }),
+    ref: previewAnnotationValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
