@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { IconChecklist } from "@tabler/icons-react";
 import { cn, Message as AIMessage, MessageContent } from "@vvedantb/ui";
-import type { SystemMessageBubble } from "@eva/shared";
+import type { ViewedMessageSender } from "@eva/shared";
+import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
 
 /** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 export const TINTED_BUBBLE_CLASS =
@@ -14,29 +16,54 @@ export const USER_BUBBLE_CLASS =
 export const OWN_BUBBLE_CLASS =
   "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10";
 
+/** A teammate's bubble, on the left; its corners come from `sideBubbleRadius`. */
+export const SIDE_BUBBLE_CLASS =
+  "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary";
+
+/** A side bubble's corners: square at the bottom left, against the avatar, unless the next bubble joins it. */
+export function sideBubbleRadius(joinsNext: boolean): string {
+  const r = "clamp(0.75rem, var(--radius), 1rem)";
+  return joinsNext ? r : `${r} ${r} ${r} 0`;
+}
+
 /**
- * One read-only message in a chat bubble, as `ChatMessage` draws it: `"eva"`
- * on the left in the tinted bubble, `"sent"` on the right in your own bubble.
- * No avatar, sender row or actions; the caller names the sender.
+ * One read-only message under "View message", on the left: its sender row
+ * (Eva or the task) over its bubble (`ViewedMessageSender`). No actions.
  */
-export function MessageBubble({
-  bubble,
+export function ViewedMessage({
+  sender,
+  at,
   children,
 }: {
-  bubble: SystemMessageBubble;
+  sender: ViewedMessageSender;
+  at?: number;
   children: ReactNode;
 }) {
-  return bubble === "eva" ? (
-    <AIMessage from="assistant">
+  const tinted = sender.kind === "eva" || sender.kind === "ave";
+  return (
+    <AIMessage from="assistant" className="gap-1">
+      {sender.kind === "eva" ? <EvaSenderRow at={at} /> : null}
+      {sender.kind === "task" ? (
+        <SenderRow
+          icon={<IconChecklist aria-hidden className="size-4 shrink-0" />}
+          name={sender.label}
+          at={at}
+        />
+      ) : null}
       <div className="w-fit min-w-0 max-w-full">
-        <MessageContent className={TINTED_BUBBLE_CLASS}>{children}</MessageContent>
+        {tinted ? (
+          <MessageContent className={TINTED_BUBBLE_CLASS}>
+            {children}
+          </MessageContent>
+        ) : (
+          <MessageContent
+            className={cn(SIDE_BUBBLE_CLASS, "py-2 group-[.is-assistant]:px-3")}
+            style={{ borderRadius: sideBubbleRadius(true) }}
+          >
+            {children}
+          </MessageContent>
+        )}
       </div>
-    </AIMessage>
-  ) : (
-    <AIMessage from="user">
-      <MessageContent className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}>
-        {children}
-      </MessageContent>
     </AIMessage>
   );
 }

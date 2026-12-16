@@ -142,22 +142,31 @@ export function systemMessageLabel(
 export const VIEW_MESSAGE_LABEL = "View message";
 
 /**
- * The chat bubble a system line's message shows in under "View message":
- * `"eva"` is the tinted Eva bubble (Eva's sends and quiet replies, and Ave's
- * messages, as Ave's own replies use it); `"sent"` is the bubble of a message
- * sent into the chat (tasks, agents, automations, PR checks, MCP).
+ * Who a read-only message under "View message" is from. All sit on the left.
+ * - `eva`: Eva's sender row (mark and "Eva") over the tinted bubble.
+ * - `task`: the task icon and `label` over a side bubble.
+ * - `ave`: the tinted bubble, as Ave's replies; the title names Ave.
+ * - `other`: a side bubble; the title names the sender (automation, PR
+ *   check, MCP, another agent).
  */
-export type SystemMessageBubble = "eva" | "sent";
+export type ViewedMessageSender =
+  | { kind: "eva" }
+  | { kind: "task"; label: string }
+  | { kind: "ave" }
+  | { kind: "other" };
 
-export function systemMessageBubble(
+/** The sender of a system line's message: Eva's sends and quiet replies, Ave, or another sender. */
+export function systemMessageSender(
   message: Pick<ChatUserAttribution, "role" | "systemSender"> & {
     sentToTask?: { taskId: string };
   },
-): SystemMessageBubble {
+): ViewedMessageSender {
   if (message.role === "assistant" || message.sentToTask !== undefined) {
-    return "eva";
+    return { kind: "eva" };
   }
-  return message.systemSender?.kind === "ave" ? "eva" : "sent";
+  return message.systemSender?.kind === "ave"
+    ? { kind: "ave" }
+    : { kind: "other" };
 }
 
 /** The coordinator's automatic wake-up turn ("[project-update] …"). */

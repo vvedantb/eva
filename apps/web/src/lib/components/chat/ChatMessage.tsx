@@ -83,16 +83,13 @@ import {
 } from "@/lib/components/chat/UpdateFold";
 import {
   OWN_BUBBLE_CLASS,
+  SIDE_BUBBLE_CLASS,
+  sideBubbleRadius,
   TINTED_BUBBLE_CLASS,
   USER_BUBBLE_CLASS,
 } from "@/lib/components/chat/MessageBubble";
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
-
-function sideBubbleRadius(joinsNext: boolean): string {
-  const r = "clamp(0.75rem, var(--radius), 1rem)";
-  return joinsNext ? r : `${r} ${r} ${r} 0`;
-}
 
 function MessageMetaLine({
   message,
@@ -520,9 +517,7 @@ function UserTurnBubble({
       <MessageContent
         className={cn(
           USER_BUBBLE_CLASS,
-          isOtherUser
-            ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
-            : OWN_BUBBLE_CLASS,
+          isOtherUser ? SIDE_BUBBLE_CLASS : OWN_BUBBLE_CLASS,
         )}
         style={
           isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined

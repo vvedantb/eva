@@ -1,4 +1,6 @@
-import { BUBBLE_CHAT_NAME, type SystemMessageBubble } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
+import { compactRelativeTime } from "@eva/shared/dates";
+import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
@@ -51,21 +53,28 @@ export function TeammateBubble({
   );
 }
 
-/** The Eva mark and "Eva" above a coordinator reply, as the web `EvaSenderRow`. */
-export function EvaSenderRow() {
+/** An icon and a sender name above a bubble, with an optional time, as the web `SenderRow`. */
+export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
+  const textStyle = { fontSize: 11, lineHeight: 16, color: theme.mutedForeground };
   return (
     <View className="flex-row items-center gap-2 px-1">
-      <IconEva title="Eva" size={16} />
-      <Text
-        numberOfLines={1}
-        className="font-instrument-sans-medium"
-        style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
-      >
-        {BUBBLE_CHAT_NAME.coordinator}
+      {icon}
+      <Text numberOfLines={1} className="font-instrument-sans-medium shrink" style={{ ...textStyle, fontWeight: "500" }}>
+        {name}
       </Text>
+      {at !== undefined ? (
+        <Text className="font-instrument-sans" style={textStyle}>
+          {compactRelativeTime(at)}
+        </Text>
+      ) : null}
     </View>
   );
+}
+
+/** The Eva mark and "Eva" above a coordinator reply, as the web `EvaSenderRow`. */
+export function EvaSenderRow({ at }: { at?: number }) {
+  return <SenderRow icon={<IconEva title="Eva" size={16} />} name={BUBBLE_CHAT_NAME.coordinator} at={at} />;
 }
 
 /**
@@ -89,18 +98,26 @@ export function EvaReply({ children }: { children: ReactNode }) {
 }
 
 /**
- * One read-only message in a chat bubble, as the web `MessageBubble`: `"eva"`
- * on the left in `EvaReply`, `"sent"` on the right in your own tinted bubble.
- * Eva's bubble takes a fixed width, as `AveReply` explains.
+ * One read-only message under "View message", as the web `ViewedMessage`: on
+ * the left, its sender row (Eva or the task) over its bubble. Eva's and Ave's
+ * bubble is `AveReply`; others get a teammate's bubble with no avatar. The
+ * fixed width keeps markdown from wrapping one character per line (`AveReply`).
  */
-export function MessageBubble({ bubble, children }: { bubble: SystemMessageBubble; children: ReactNode }) {
-  return bubble === "eva" ? (
-    <View className="self-start" style={{ width: "95%" }}>
-      <EvaReply>{children}</EvaReply>
-    </View>
-  ) : (
-    <View className="self-end" style={{ maxWidth: "95%" }}>
-      <MessageContent bubble="tint">{children}</MessageContent>
+export function ViewedMessage({ sender, at, children }: { sender: ViewedMessageSender; at?: number; children: ReactNode }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="gap-1 self-start" style={{ width: "95%" }}>
+      {sender.kind === "eva" ? <EvaSenderRow at={at} /> : null}
+      {sender.kind === "task" ? (
+        <SenderRow icon={<IconChecklist size={16} color={theme.mutedForeground} />} name={sender.label} at={at} />
+      ) : null}
+      {sender.kind === "eva" || sender.kind === "ave" ? (
+        <AveReply>{children}</AveReply>
+      ) : (
+        <MessageContent bubble="tint" className="px-4 py-3" style={{ backgroundColor: theme.secondary }}>
+          {children}
+        </MessageContent>
+      )}
     </View>
   );
 }

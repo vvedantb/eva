@@ -31,7 +31,12 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
-import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
+import {
+  SentMessageLine,
+  SystemMessageLine,
+} from "@/lib/components/chat/SystemMessageLine";
+import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
+import { Markdown } from "@vvedantb/ui";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -735,13 +740,32 @@ function ViewMessagePreview() {
         <SentMessageLine
           label="Messaged #12 Settings copy"
           content={DEMO_SENT_TO_TASK}
-          bubble="eva"
+          sender={{ kind: "eva" }}
         />
         <SentMessageLine
           label="Automation: Nightly check"
           content={DEMO_SENT_VIA_MCP}
-          bubble="sent"
+          sender={{ kind: "other" }}
         />
+        <SystemMessageLine
+          title="Message from #12 Settings copy"
+          body={
+            <div className="flex flex-col gap-3">
+              <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
+                <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
+              </ViewedMessage>
+              <ViewedMessage
+                sender={{ kind: "task", label: "#12 Settings copy" }}
+                at={Date.now() - 120_000}
+              >
+                <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
+              </ViewedMessage>
+            </div>
+          }
+        >
+          <span>Message from</span>
+          <span className="font-medium">#12 Settings copy</span>
+        </SystemMessageLine>
       </div>
     </div>
   );
