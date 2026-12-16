@@ -27,12 +27,14 @@ import {
 
 /**
  * The fixed tabs that lead a project page, in this order: the project
- * overview, then the coordinator. The web chat tab row and the phone
- * segments both start with them.
+ * overview, the coordinator, then the project preview (the project branch in
+ * its own sandbox). The web chat tab row and the phone segments both start
+ * with them.
  */
 export const PROJECT_FIXED_TAB_LABEL = {
   overview: "Details",
   eva: "Eva",
+  preview: "Preview",
 } as const;
 
 /**

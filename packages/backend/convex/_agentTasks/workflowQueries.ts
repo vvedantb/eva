@@ -11,7 +11,7 @@ import {
 } from "../_pullRequests/store";
 import { siblingPrValidator } from "../prBody";
 import { taskStatusValidator } from "../_validators/enums";
-import { resolveTaskWorkflowBaseBranch } from "./resolveBaseBranch";
+import { loadTaskBaseBranch } from "./resolveBaseBranch";
 import {
   buildImplementationPrompt,
   buildConflictResolutionPrompt,
@@ -63,7 +63,7 @@ export async function buildTaskRunPrompt(
     return {
       prompt: buildConflictResolutionPrompt(
         branchName,
-        resolveTaskWorkflowBaseBranch(task, repo),
+        await loadTaskBaseBranch(ctx.db, task, repo),
         rootDirectory,
         repo.owner,
         repo.name,
@@ -143,9 +143,10 @@ export const getTaskPrCreationData = internalQuery({
     if (!repo) throw new Error("Repository not found");
 
     const branchName = taskBranchName(task);
-    const [livePr, merged] = await Promise.all([
+    const [livePr, merged, baseBranch] = await Promise.all([
       findLivePullRequestOnBranch(ctx.db, repo._id, branchName),
       branchMerged(ctx.db, task._id, branchName),
+      loadTaskBaseBranch(ctx.db, task, repo),
     ]);
 
     return {
@@ -154,7 +155,7 @@ export const getTaskPrCreationData = internalQuery({
       repoOwner: repo.owner,
       repoName: repo.name,
       branchName,
-      baseBranch: resolveTaskWorkflowBaseBranch(task, repo),
+      baseBranch,
       taskTitle: task.title,
       taskDescription: task.description,
       rootDirectory: repo.rootDirectory ?? "",

@@ -17,13 +17,19 @@ import { IconPlus, IconX } from "@tabler/icons-react";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
 /**
- * The selected tab: the overview, Eva, a task tab's number, or none (a
- * task's full page).
+ * The selected tab: the overview, Eva, the project preview, a task tab's
+ * number, or none (a task's full page).
  */
-export type ProjectChatTabSelection = "overview" | "eva" | number | null;
+export type ProjectChatTabSelection =
+  | "overview"
+  | "eva"
+  | "preview"
+  | number
+  | null;
 
 const OVERVIEW_VALUE = "overview";
 const EVA_VALUE = "eva";
+const PREVIEW_VALUE = "preview";
 
 function taskValue(numId: number) {
   return `task-${numId}`;
@@ -35,8 +41,9 @@ function tabsValue(selected: ProjectChatTabSelection) {
 }
 
 /**
- * The project's tab row, on the UI kit's pill tabs: Project (the overview)
- * and Eva (the coordinator) first and never closed, then the open task tabs,
+ * The project's tab row, on the UI kit's pill tabs: Details (the overview),
+ * Eva (the coordinator) and Preview (the project branch's preview) first and
+ * never closed, then the open task tabs,
  * each with ✕ and the running mark while its task works, then `+` (New task:
  * Eva's tab with her composer focused, `onAskEva`). An archived project has
  * no `+`. The row scrolls sideways; the selected tab scrolls into view.
@@ -48,6 +55,7 @@ export function ProjectChatTabs({
   evaUnread,
   isArchived,
   onSelectOverview,
+  onSelectPreview,
   onSelect,
   onClose,
   onAskEva,
@@ -58,6 +66,7 @@ export function ProjectChatTabs({
   evaUnread: boolean;
   isArchived: boolean;
   onSelectOverview: () => void;
+  onSelectPreview: () => void;
   onSelect: (numId: number | null) => void;
   onClose: (numId: number) => void;
   onAskEva: () => void;
@@ -69,6 +78,7 @@ export function ProjectChatTabs({
       onValueChange={(next) => {
         if (next === OVERVIEW_VALUE) return onSelectOverview();
         if (next === EVA_VALUE) return onSelect(null);
+        if (next === PREVIEW_VALUE) return onSelectPreview();
         const row = rows.find(({ numId }) => taskValue(numId) === next);
         if (row) onSelect(row.numId);
       }}
@@ -85,6 +95,9 @@ export function ProjectChatTabs({
           <IconEva size={16} aria-hidden className="shrink-0" />
           {PROJECT_FIXED_TAB_LABEL.eva}
           <UnreadDot show={evaUnread && selected !== "eva"} />
+        </ProjectTab>
+        <ProjectTab value={PREVIEW_VALUE} selected={value}>
+          {PROJECT_FIXED_TAB_LABEL.preview}
         </ProjectTab>
         {rows.map(({ numId, row, running }) => {
           const numLabel = formatEntityNumLabel({ numId });

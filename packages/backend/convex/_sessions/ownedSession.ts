@@ -25,6 +25,7 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { insertSessionRepos } from "./repos";
 import {
   archiveSession,
@@ -33,6 +34,7 @@ import {
 } from "./archive";
 import {
   findOwnedSession,
+  findProjectPreviewSession,
   findWorkSession,
   sessionOwnerProjectId,
   sessionRecordTaskId,
@@ -160,7 +162,7 @@ export async function insertWorkSession(
   if (owner.kind === "standalone" && target.kind === "task" && target.task.origin !== "session") {
     await ctx.db.patch(target.task._id, { origin: "session" });
   }
-  const seed = ownedSessionSeed(target);
+  const seed = await ownedSessionSeed(ctx.db, target);
   const repo = await ctx.db.get(seed.repoId);
   if (!repo) throw new Error("Repository not found");
   const sessionId = await ctx.db.insert("sessions", {
@@ -304,7 +306,7 @@ export function chatSeedFields(seed: ChatSeed): ChatSettingsSource {
   };
 }
 
-function ownedSessionSeed(entity: OwnerEntity) {
+async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
   if (entity.kind === "task") {
     const { task } = entity;
     if (!task.repoId) throw new Error("Task has no repository");
@@ -313,7 +315,7 @@ function ownedSessionSeed(entity: OwnerEntity) {
       userId: task.createdBy,
       title: task.title,
       branchName: taskBranchName(task),
-      baseBranch: task.baseBranch,
+      baseBranch: await loadTaskBaseBranch(db, task),
     };
   }
   const { project } = entity;
@@ -356,8 +358,10 @@ export async function mirrorOwnerIntoSession(
 ): Promise<void> {
   const session = await findWorkSession(ctx.db, entity);
   if (!session) return;
-  const seed = ownedSessionSeed(entity);
-  const repo = await ctx.db.get(session.repoId);
+  const [seed, repo] = await Promise.all([
+    ownedSessionSeed(ctx.db, entity),
+    ctx.db.get(session.repoId),
+  ]);
   const baseBranch = resolveSessionBaseBranch(
     { baseBranch: seed.baseBranch },
     repo,
@@ -617,8 +621,13 @@ export async function syncProjectSession(
     ctx.db.get(projectId),
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
-  if (!project || !session) return;
+  if (!project) return;
   const retired = projectRetiresSession(project);
+  const preview = await findProjectPreviewSession(ctx.db, projectId);
+  if (retired && preview && preview.status !== "closed") {
+    await requestSessionSandboxStop(ctx, preview._id);
+  }
+  if (!session) return;
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

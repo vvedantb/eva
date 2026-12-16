@@ -223,15 +223,16 @@ async function shownSandboxOwner(
   numId: number | undefined;
 }> {
   const owner = sessionOwner(session);
-  const doc =
-    owner.kind === "task"
-      ? await ctx.db.get(owner.taskId)
-      : owner.kind === "project"
-        ? await ctx.db.get(owner.projectId)
-        : null;
-  return doc && owner.kind !== "standalone"
-    ? { kind: owner.kind, title: doc.title, numId: doc.numId }
-    : { kind: "session", title: session.title, numId: session.numId };
+  if (owner.kind === "task") {
+    const task = await ctx.db.get(owner.taskId);
+    if (task) return { kind: "task", title: task.title, numId: task.numId };
+  } else if (owner.kind === "project" || owner.kind === "projectPreview") {
+    const project = await ctx.db.get(owner.projectId);
+    if (project) {
+      return { kind: "project", title: project.title, numId: project.numId };
+    }
+  }
+  return { kind: "session", title: session.title, numId: session.numId };
 }
 
 async function inspectEntity(

@@ -1,3 +1,5 @@
+import { gzipSync, gunzipSync } from "node:zlib";
+import { PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
 import {
@@ -19,6 +21,8 @@ interface FakeClientRes {
   headers: Record<string, unknown>;
   status: number;
   ended: boolean;
+  flushed: boolean;
+  flushHeaders: () => void;
   drain: () => void;
 }
 
@@ -46,7 +50,10 @@ const handleUpstreamFactory = new Function(
   "clientRes",
   [
     "const AUTH_PORT = targetPort;",
-    "function buildInjectionTag() { return INJECTION_TAG; }",
+    'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
+    "const injectionTag = INJECTION_TAG;",
+    extractFunctionSource("function compressPreviewAsset("),
+    extractFunctionSource("function cachePreviewAsset("),
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
     'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',
     extractFunctionSource("function isDocumentRequest(req) {"),
@@ -57,7 +64,9 @@ const handleUpstreamFactory = new Function(
     extractFunctionSource("function injectHtml(html) {"),
     extractFunctionSource("function prefixTabPath(value, tabPrefix) {"),
     extractFunctionSource("function rewriteTabHtml(html, tabPrefix) {"),
-    extractFunctionSource("function rewriteHtml(html, injects, tabPrefix, pings) {"),
+    extractFunctionSource(
+      "function rewriteHtml(html, injects, tabPrefix, pings) {",
+    ),
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     extractFunctionSource("function rewriteSetCookie(value) {"),
     extractFunctionSource("function responseHeaders("),
@@ -90,6 +99,10 @@ function createHarness(options: HarnessOptions = {}) {
     headers: {},
     status: 0,
     ended: false,
+    flushed: false,
+    flushHeaders() {
+      clientRes.flushed = true;
+    },
     writeHead(status, headers) {
       clientRes.status = status;
       clientRes.headers = headers;
@@ -161,6 +174,7 @@ describe("dev-server HTML streams through the preview proxy", () => {
     const res = upstream();
     handleUpstream(res);
 
+    expect(clientRes.flushed).toBe(true);
     res.emit("data", Buffer.from("<html><head><title>a</title></head><body>"));
 
     expect(clientRes.writes.length).toBeGreaterThan(0);
@@ -374,7 +388,8 @@ describe("on-screen ping injection", () => {
   });
 
   test("a '$&' in the nav-sync script stays literal and the ping lands after it", () => {
-    const navTag = '<script data-eva-preview-nav-sync>x.replace(/a/g, "\\\\$&");</script>';
+    const navTag =
+      '<script data-eva-preview-nav-sync>x.replace(/a/g, "\\\\$&");</script>';
     const { clientRes, handleUpstream, upstream } = createHarness({
       pingPages: true,
       requestHeaders: { "sec-fetch-dest": "iframe" },
@@ -389,4 +404,134 @@ describe("on-screen ping injection", () => {
       `<html><head>${navTag}${PING_TAG}</head><body>x</body></html>`,
     );
   });
+});
+
+test("annotation preload preserves upstream links", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const appLink = "</app.js>; rel=modulepreload";
+  handleUpstream(upstream({ "content-type": "text/html", link: appLink }));
+  expect(clientRes.headers.link).toEqual([
+    appLink,
+    "</__eva_preview_proxy/annotations.js?v=test>; rel=preload; as=script",
+  ]);
+});
+
+test("asset compression negotiation leaves document rewriting intact", () => {
+  const headers = new Function(
+    "dest",
+    extractFunctionSource("function requestHeaders(") +
+      'return requestHeaders({"sec-fetch-dest": dest, "accept-encoding": "br, gzip"}, 3000);',
+  );
+  expect(headers("script")["accept-encoding"]).toBe("br, gzip");
+  expect(headers("iframe")["accept-encoding"]).toBe("identity");
+  expect(headers("document")["accept-encoding"]).toBe("identity");
+});
+
+test("annotations are privately cacheable with gzip and identity variants", () => {
+  const serve = new Function(
+    "ANNOTATION_SCRIPT",
+    "gzipSync",
+    "encoding",
+    "let compressedAnnotations;" +
+      extractFunctionSource("function serveAnnotations(") +
+      `let headers, body;
+       serveAnnotations({ headers: { "accept-encoding": encoding } }, {
+         writeHead(status, values) { headers = values; },
+         end(value) { body = value; },
+       });
+       return { headers, body };`,
+  );
+  const compressed = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "br, gzip");
+  expect(compressed.headers["cache-control"]).toContain("private");
+  expect(compressed.headers.vary).toBe("Accept-Encoding");
+  expect(compressed.headers["content-encoding"]).toBe("gzip");
+  expect(gunzipSync(compressed.body).toString()).toBe(
+    PREVIEW_ANNOTATION_SCRIPT,
+  );
+  const plain = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip;q=0");
+  expect(plain.headers["content-encoding"]).toBeUndefined();
+  expect(plain.body).toBe(PREVIEW_ANNOTATION_SCRIPT);
+});
+
+test("a fragmented head is rewritten once even with byte-sized chunks", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const res = upstream();
+  handleUpstream(res);
+  const start = "<html><head><title>caf\u00e9</title>";
+  for (const byte of Buffer.from(start + "</head>"))
+    res.emit("data", Buffer.from([byte]));
+  expect(received(clientRes)).toBe(start + INJECTION_TAG + "</head>");
+  res.emit("end");
+});
+
+test("only versioned public build assets get a private immutable cache fallback", () => {
+  const apply = new Function(
+    "req",
+    "upstream",
+    "headers",
+    "path",
+    extractFunctionSource("function cachePreviewAsset(") +
+      "return cachePreviewAsset(req, upstream, headers, path);",
+  );
+  const policy = (path: string, extras: Record<string, string> = {}) => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript",
+      ...extras,
+    };
+    apply(
+      { method: "GET", headers: { "sec-fetch-dest": "script" } },
+      { statusCode: 200, headers },
+      headers,
+      path,
+    );
+    return headers["cache-control"];
+  };
+  const asset = "/assets/main-123456abcdef.js";
+  expect(policy(asset)).toContain("immutable");
+  expect(policy("/node_modules/.vite/deps/react.js?v=1234abcd")).toContain(
+    "private",
+  );
+  expect(policy("/src/index.ts?t=1000")).toBeUndefined();
+  expect(policy("/src/app.js", { etag: "v1" })).toBe("private, no-cache");
+  expect(policy(asset, { "cache-control": "no-store" })).toBe("no-store");
+  expect(policy(asset, { "set-cookie": "session=x" })).toBeUndefined();
+  expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
+});
+
+test("compress only large unencoded JS and CSS when the client accepts gzip", () => {
+  const compress = new Function(
+    "req",
+    "res",
+    "headers",
+    extractFunctionSource("function compressPreviewAsset(") +
+      "return compressPreviewAsset(req, res, headers);",
+  );
+  const apply = (extra: Record<string, string> = {}, encoding = "br, gzip") => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript; charset=utf-8",
+      "content-length": "8000",
+      etag: '"original"',
+      ...extra,
+    };
+    const enabled = compress(
+      {
+        method: "GET",
+        headers: { "accept-encoding": encoding, "sec-fetch-dest": "script" },
+      },
+      { statusCode: 200, headers },
+      headers,
+    );
+    return { enabled, headers };
+  };
+  const { enabled, headers } = apply();
+  expect(enabled).toBe(true);
+  expect(headers["content-length"]).toBeUndefined();
+  expect(headers.etag).toBe('W/"original"');
+  expect(headers.vary).toBe("Accept-Encoding");
+  expect(apply({ "content-type": "text/css" }).enabled).toBe(true);
+  expect(apply({ "content-encoding": "br" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-transform" }).enabled).toBe(false);
+  expect(apply({ "content-length": "256" }).enabled).toBe(false);
+  expect(apply({}, "gzip;q=0").enabled).toBe(false);
+  expect(apply({ "content-type": "text/html" }).enabled).toBe(false);
 });

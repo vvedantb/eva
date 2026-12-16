@@ -145,6 +145,11 @@ export function projectDetailsPath(basePath: string, projectNumId: number | stri
   return `${basePath}/projects/${projectNumId}/details`;
 }
 
+/** Web path of a project's Preview tab: `<basePath>/projects/<P>/preview`. */
+export function projectPreviewPath(basePath: string, projectNumId: number | string): string {
+  return `${basePath}/projects/${projectNumId}/preview`;
+}
+
 /**
  * Web path of one project task: the project page with that task's chat tab
  * open and selected (`<basePath>/projects/<project>/<task>`). `panelTab` names

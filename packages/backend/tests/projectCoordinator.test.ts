@@ -118,8 +118,8 @@ describe("a child task's ask", () => {
       await f.t.run(async (ctx) => {
         const coordinator = await ctx.db
           .query("sessions")
-          .withIndex("by_owner_project", (q) =>
-            q.eq("owner.projectId", f.projectId),
+          .withIndex("by_owner_kind_and_project", (q) =>
+            q.eq("owner.kind", "project").eq("owner.projectId", f.projectId),
           )
           .unique();
         if (!coordinator) throw new Error("coordinator session missing");

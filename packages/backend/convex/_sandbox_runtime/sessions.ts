@@ -352,8 +352,7 @@ async function resumeReusedSandbox(
   await restoreRuntimeCredentials(ctx, handle, opts.repoId);
   await abortIfStopRequested();
   await opts.onEarlyReady();
-  await ensureSwapFile(handle);
-  await ensureDockerDaemon(handle);
+  await Promise.all([ensureSwapFile(handle), ensureDockerDaemon(handle)]);
   await abortIfStopRequested();
   const userBranch = await getUserCheckedOutBranch(handle, opts.branchName);
   if (userBranch) {
@@ -422,7 +421,7 @@ async function syncSessionRefsForRestore(
   );
 }
 
-async function installSnapshotDependenciesWithRetry(
+export async function installSnapshotDependenciesWithRetry(
   sandbox: SandboxHandle,
   rootDir: string,
 ): Promise<void> {
@@ -441,7 +440,7 @@ async function installSnapshotDependenciesWithRetry(
   );
 }
 
-async function lockfileDrifted(
+export async function lockfileDrifted(
   sandbox: SandboxHandle,
   rootDir: string,
   bakedSha: string,

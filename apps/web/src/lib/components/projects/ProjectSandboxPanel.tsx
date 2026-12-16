@@ -200,6 +200,7 @@ export function ProjectSandboxPanel({
         collapsed={collapsed}
         tabBar={
           <SandboxTabBar
+            previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
             activeTab={activeTab}
             onTabChange={handleTabChange}
             collapsed={collapsed}

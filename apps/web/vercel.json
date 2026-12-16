@@ -20,6 +20,10 @@
   ],
   "rewrites": [
     {
+      "source": "/p/:kind(session|task|project)/:id",
+      "destination": "/preview-auth.html"
+    },
+    {
       "source": "/preview-auth",
       "destination": "/preview-auth.html"
     },

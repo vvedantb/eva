@@ -1,3 +1,8 @@
+import { useConvex } from "convex/react";
+import { api, type Doc, type Id } from "@eva/backend";
+import { preparePreview } from "@/lib/components/sandbox/previewPrefetch";
+import { useAuth } from "@clerk/react";
+import { startPreviewOpen } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   IconWorld,
@@ -5,7 +10,6 @@ import {
   IconBrowser,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import type { Doc } from "@eva/backend";
 import { isAgentBrowsingActive } from "@eva/shared";
 import { useCycleSandboxTabHotkey } from "@/lib/components/sandbox/useCycleSandboxTabHotkey";
 import { useSandboxViewHotkeys } from "@/lib/components/sandbox/useSandboxViewHotkeys";
@@ -21,9 +25,7 @@ import {
   buildSandboxPaletteCommands,
   type SandboxCommandTab,
 } from "@/lib/components/sandbox/sandboxPaletteCommands";
-import {
-  useIsHiddenSandboxTab,
-} from "@/lib/hooks/simpleViewHidden";
+import { useIsHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
 import {
   cn,
@@ -53,6 +55,11 @@ const allTabs: ReadonlyArray<SandboxCommandTab> = [
 ];
 
 interface SandboxTabBarProps {
+  previewTarget?: {
+    sandboxId: string;
+    repoId: Id<"githubRepos">;
+    port: number;
+  };
   activeTab: string;
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
@@ -83,6 +90,7 @@ interface SandboxTabBarProps {
 }
 
 export function SandboxTabBar({
+  previewTarget,
   activeTab,
   onTabChange,
   onNewPreview,
@@ -135,21 +143,21 @@ export function SandboxTabBar({
   const tabDescriptors = [
     ...leadingTabs,
     ...buildSandboxTabDescriptors({
-    baseTabs: tabs,
-    showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
-    showEditorTab: showEditorItem,
-    showComputerTab: showDesktopItem,
-    showFilesTab: showFiles,
-    showAgentsTab: showAgents,
-    hasRunningAgents,
-    showPrdTab,
-    hasPrdContent,
-    showDesignsTab,
-    hasDesignsContent,
-    showArtifactsTab,
-    artifactCount,
-    showDocumentsTab,
-    documentCount,
+      baseTabs: tabs,
+      showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
+      showEditorTab: showEditorItem,
+      showComputerTab: showDesktopItem,
+      showFilesTab: showFiles,
+      showAgentsTab: showAgents,
+      hasRunningAgents,
+      showPrdTab,
+      hasPrdContent,
+      showDesignsTab,
+      hasDesignsContent,
+      showArtifactsTab,
+      artifactCount,
+      showDocumentsTab,
+      documentCount,
       customTabs: visibleCustomTabs,
     }),
     ...trailingTabs,
@@ -174,7 +182,19 @@ export function SandboxTabBar({
     if (collapsed && onToggle) onToggle();
   };
 
+  const convex = useConvex();
+  const { sessionId } = useAuth();
+  const warmPreview = () => {
+    if (!sessionId || !previewTarget || (activeTab === "preview" && !collapsed))
+      return;
+    preparePreview(sessionId, previewTarget, (args) =>
+      convex.action(api.sandbox.getPreviewUrl, args),
+    );
+  };
   const handleTabChange = (tab: string) => {
+    if (tab === "preview" && previewTarget) {
+      startPreviewOpen(previewTarget.sandboxId);
+    }
     onTabChange(tab);
     expandIfCollapsed();
   };
@@ -196,7 +216,10 @@ export function SandboxTabBar({
     showDocumentsTab,
     showFilesTab: showFiles,
     showAgentsTab: showAgents,
-    customTabSlugs: [...customTabSlugs, ...trailingTabs.map((tab) => tab.value)],
+    customTabSlugs: [
+      ...customTabSlugs,
+      ...trailingTabs.map((tab) => tab.value),
+    ],
     leadingTabSlugs: leadingTabs.map((tab) => tab.value),
     showComputerTab: showDesktopItem,
     showEditorTab: showEditorItem,
@@ -254,6 +277,7 @@ export function SandboxTabBar({
             >
               <SandboxTabTrigger
                 tab={tab}
+                onPreload={tab.value === "preview" ? warmPreview : undefined}
                 onReselect={onActiveTabClick}
                 reselectHint={
                   tab.value === resolvedTab ? activeTabHint : undefined

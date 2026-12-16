@@ -12,12 +12,15 @@ import {
   linkedPullRequestTaskId,
   listOwnerPullRequests,
   ownerRef,
+  parseEvaOwnerBranch,
   recordPullRequest,
   resolvePrOwnerFromBranch,
   setPullRequestState,
   type PrState,
 } from "./_pullRequests/store";
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
+import { resolveProjectBranchName } from "./_git/branchNames";
+import { requestProjectPreviewSync } from "./_projects/preview";
 
 const TRACKED_ACTIONS = new Set([
   "opened",
@@ -215,6 +218,45 @@ export const handlePushToBaseBranch = internalMutation({
         { repoId: workflowRepo._id },
       );
     }
+    return null;
+  },
+});
+
+/**
+ * On push to a project's branch (`eva/project-<id>`), its running preview
+ * pulls the new commit and restarts its background commands. A paused
+ * preview pulls on its next start. Pushes to other branches, or to a
+ * same-named branch in another repo, are ignored.
+ */
+export const handlePushToProjectBranch = internalMutation({
+  args: {
+    owner: v.string(),
+    name: v.string(),
+    branch: v.string(),
+    commit: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const parsed = parseEvaOwnerBranch(args.branch);
+    if (parsed?.kind !== "project") return null;
+    const projectId = ctx.db.normalizeId("projects", parsed.id);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    if (!project) return null;
+    if (resolveProjectBranchName(project._id, project) !== args.branch) {
+      return null;
+    }
+    const repo = await ctx.db.get(project.repoId);
+    if (
+      !repo ||
+      repo.owner.toLowerCase() !== args.owner.toLowerCase() ||
+      repo.name.toLowerCase() !== args.name.toLowerCase()
+    ) {
+      return null;
+    }
+    await requestProjectPreviewSync(ctx, project._id, {
+      mode: "pull",
+      ...(args.commit !== undefined ? { commit: args.commit } : {}),
+    });
     return null;
   },
 });

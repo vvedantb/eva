@@ -1,0 +1,152 @@
+import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id, type SandboxOwner } from "@eva/backend";
+import {
+  PROJECT_PREVIEW_FAILED_LABEL,
+  PROJECT_PREVIEW_RETRY_LABEL,
+  PROJECT_PREVIEW_START_LABEL,
+  projectPreviewPanel,
+} from "@eva/shared/projectPreview";
+import type { FunctionReturnType } from "convex/server";
+import { Button, CenteredSpinner } from "@vvedantb/ui";
+import { IconRefresh, IconWorld } from "@tabler/icons-react";
+import { useSandboxAnnotationSend } from "@/lib/components/chat/sandboxChatBinding";
+import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
+import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
+import { useSandboxPreview } from "@/lib/components/sandbox/useSandboxPreview";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { catchMutationError } from "@/lib/utils/mutationToast";
+import { WebPreviewPanel } from "@/routes/_repo/$owner/$repo/sessions/WebPreviewPanel";
+import { useProjectChatBinding } from "./ProjectSandboxChatPanel";
+
+type ReadySandbox = NonNullable<
+  NonNullable<FunctionReturnType<typeof api.projects.getPreview>>["sandbox"]
+>;
+
+/**
+ * The project page's Preview tab: the project branch running in its own
+ * sandbox (`projects.getPreview`), apart from the coordinator and task
+ * previews. Off or paused shows Start, starting or syncing a spinner, failed
+ * the last log lines with Retry (both call `projects.startPreview`), ready the
+ * sessions' own preview panel (`WebPreviewPanel`). Preview comments go to
+ * Eva's chat. A Done or deleted project has no Start.
+ */
+export function ProjectPreviewTab({
+  projectId,
+  projectSession,
+  canStart,
+}: {
+  projectId: Id<"projects">;
+  projectSession: OwnedSession;
+  canStart: boolean;
+}) {
+  const view = useQuery(api.projects.getPreview, { projectId });
+  const startPreview = useMutation(api.projects.startPreview);
+  const annotation = useSandboxAnnotationSend(
+    useProjectChatBinding(projectId, projectSession),
+  );
+  const start = canStart
+    ? () =>
+        void catchMutationError(
+          startPreview({ projectId }),
+          "Couldn't start the preview",
+          "project-preview-start",
+        ).catch(() => undefined)
+    : undefined;
+
+  if (view === undefined) return <CenteredSpinner label="Loading preview" />;
+  if (view === null) return null;
+
+  const panel = projectPreviewPanel(view.state);
+  switch (panel.kind) {
+    case "start":
+      return (
+        <SandboxAsleepState
+          icon={IconWorld}
+          label={panel.label}
+          wake={{ onStartSandbox: start, label: PROJECT_PREVIEW_START_LABEL }}
+        />
+      );
+    case "loading":
+      return <CenteredSpinner label={panel.label} />;
+    case "failed":
+      return (
+        <div className="flex h-full min-h-0 flex-col items-center justify-center gap-3 p-4">
+          <p className="text-sm text-destructive">
+            {PROJECT_PREVIEW_FAILED_LABEL}
+          </p>
+          <pre className="max-h-80 w-full max-w-3xl overflow-auto rounded-surface bg-surface-secondary p-3 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
+            {panel.logTail}
+          </pre>
+          {start ? (
+            <Button size="sm" variant="secondary" onClick={start}>
+              <IconRefresh className="h-4 w-4" />
+              {PROJECT_PREVIEW_RETRY_LABEL}
+            </Button>
+          ) : null}
+        </div>
+      );
+    case "ready":
+      return view.sandbox?.sandboxId ? (
+        <ProjectPreviewFrame
+          projectId={projectId}
+          sandbox={view.sandbox}
+          sandboxId={view.sandbox.sandboxId}
+          annotation={annotation}
+        />
+      ) : (
+        <CenteredSpinner label="Preparing preview..." />
+      );
+  }
+}
+
+function ProjectPreviewFrame({
+  projectId,
+  sandbox,
+  sandboxId,
+  annotation,
+}: {
+  projectId: Id<"projects">;
+  sandbox: ReadySandbox;
+  sandboxId: string;
+  annotation: PreviewAnnotationTarget;
+}) {
+  const owner: SandboxOwner = { kind: "session", sessionId: sandbox.sessionId };
+  const preview = useSandboxPreview({
+    owner,
+    sandboxId,
+    isActive: true,
+    previewOpen: true,
+    repoId: sandbox.repoId,
+    devPort: sandbox.devPort ?? undefined,
+  });
+  const viewState = useHeldQuery(api.sandboxPanes.getViewState, { owner });
+  const setPreviewPath = useMutation(api.sandboxPanes.setPreviewPath);
+
+  return (
+    <WebPreviewPanel
+      isActive
+      isShown
+      sandboxId={sandboxId}
+      previewInfo={preview.previewInfo}
+      isLoading={preview.isLoading}
+      error={preview.error}
+      iframeKey={preview.iframeKey}
+      onRefresh={preview.reloadPreview}
+      port={preview.effectivePort}
+      onPortChange={preview.setPort}
+      pathStorageKey={[
+        "eva",
+        "project-preview",
+        projectId,
+        "preview-path",
+        preview.effectivePort,
+      ].join(":")}
+      toolCallParentId={sandbox.sessionId}
+      path={viewState === undefined ? undefined : (viewState?.previewPath ?? "/")}
+      onPathChange={(path) => void setPreviewPath({ owner, path })}
+      annotation={annotation}
+    />
+  );
+}

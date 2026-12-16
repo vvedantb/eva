@@ -89,7 +89,15 @@ function previewAuthEntryPlugin(): Plugin {
     name: "preview-auth-entry",
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
-        if (req.url === "/preview-auth" || req.url?.startsWith("/preview-auth?")) {
+        if (
+          req.url &&
+          /^\/p\/(session|task|project)\/[^/?]+\/?(?:\?|$)/.test(req.url)
+        ) {
+          req.url = req.url.replace(/^[^?]+/, "/preview-auth.html");
+        } else if (
+          req.url === "/preview-auth" ||
+          req.url?.startsWith("/preview-auth?")
+        ) {
           req.url = req.url.replace("/preview-auth", "/preview-auth.html");
         }
         next();

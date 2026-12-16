@@ -251,7 +251,7 @@ const schema = defineSchema({
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
-    .index("by_owner_project", ["owner.projectId"]),
+    .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
@@ -288,6 +288,14 @@ const schema = defineSchema({
   backgroundProcesses: defineTable(backgroundProcessFields)
     .index("by_session_and_status", ["sessionId", "status"])
     .index("by_session_and_key", ["sessionId", "key"]),
+  previewOrigins: defineTable({
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    origin: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_sandbox", ["sandboxId"])
+    .index("by_expiry", ["expiresAt"]),
   sandboxHealStamps: defineTable({
     sandboxId: v.string(),
     lastHealAt: v.number(),

@@ -98,6 +98,7 @@ import { Route as RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteImport } from './
 import { Route as RepoOwnerRepoProjectsNumIdDetailsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/details'
 import { Route as RepoOwnerRepoProjectsNumIdEvaRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/route'
 import { Route as RepoOwnerRepoProjectsNumIdOverviewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/overview'
+import { Route as RepoOwnerRepoProjectsNumIdPreviewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/preview'
 import { Route as RepoOwnerRepoReviewsPrNumberIndexRouteImport } from './routes/_repo/$owner/$repo/reviews/$prNumber/index'
 import { Route as RepoOwnerRepoReviewsPrNumberReviewTabRouteImport } from './routes/_repo/$owner/$repo/reviews/$prNumber/$reviewTab'
 import { Route as RepoOwnerRepoSessionsNumIdIndexRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/index'
@@ -629,6 +630,12 @@ const RepoOwnerRepoProjectsNumIdOverviewRoute =
     path: '/overview',
     getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
   } as any)
+const RepoOwnerRepoProjectsNumIdPreviewRoute =
+  RepoOwnerRepoProjectsNumIdPreviewRouteImport.update({
+    id: '/preview',
+    path: '/preview',
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
+  } as any)
 const RepoOwnerRepoReviewsPrNumberIndexRoute =
   RepoOwnerRepoReviewsPrNumberIndexRouteImport.update({
     id: '/',
@@ -981,6 +988,7 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
   '/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
+  '/$owner/$repo/projects/$numId/preview': typeof RepoOwnerRepoProjectsNumIdPreviewRoute
   '/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
   '/$owner/$repo/sessions/$numId/$sandboxTab': typeof RepoOwnerRepoSessionsNumIdSandboxTabRoute
   '/$owner/$repo/settings/env-variables/$scope': typeof RepoOwnerRepoSettingsEnvVariablesScopeRoute
@@ -1097,6 +1105,7 @@ export interface FileRoutesByTo {
   '/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
   '/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
+  '/$owner/$repo/projects/$numId/preview': typeof RepoOwnerRepoProjectsNumIdPreviewRoute
   '/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
   '/$owner/$repo/sessions/$numId/$sandboxTab': typeof RepoOwnerRepoSessionsNumIdSandboxTabRoute
   '/$owner/$repo/settings/env-variables/$scope': typeof RepoOwnerRepoSettingsEnvVariablesScopeRoute
@@ -1229,6 +1238,7 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
   '/_repo/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/_repo/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
+  '/_repo/$owner/$repo/projects/$numId/preview': typeof RepoOwnerRepoProjectsNumIdPreviewRoute
   '/_repo/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
   '/_repo/$owner/$repo/sessions/$numId/$sandboxTab': typeof RepoOwnerRepoSessionsNumIdSandboxTabRoute
   '/_repo/$owner/$repo/settings/env-variables/$scope': typeof RepoOwnerRepoSettingsEnvVariablesScopeRoute
@@ -1364,6 +1374,7 @@ export interface FileRouteTypes {
     | '/$owner/$repo/docs/$numId/$docTab'
     | '/$owner/$repo/projects/$numId/details'
     | '/$owner/$repo/projects/$numId/overview'
+    | '/$owner/$repo/projects/$numId/preview'
     | '/$owner/$repo/reviews/$prNumber/$reviewTab'
     | '/$owner/$repo/sessions/$numId/$sandboxTab'
     | '/$owner/$repo/settings/env-variables/$scope'
@@ -1480,6 +1491,7 @@ export interface FileRouteTypes {
     | '/$owner/$repo/docs/$numId/$docTab'
     | '/$owner/$repo/projects/$numId/details'
     | '/$owner/$repo/projects/$numId/overview'
+    | '/$owner/$repo/projects/$numId/preview'
     | '/$owner/$repo/reviews/$prNumber/$reviewTab'
     | '/$owner/$repo/sessions/$numId/$sandboxTab'
     | '/$owner/$repo/settings/env-variables/$scope'
@@ -1611,6 +1623,7 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/docs/$numId/$docTab'
     | '/_repo/$owner/$repo/projects/$numId/details'
     | '/_repo/$owner/$repo/projects/$numId/overview'
+    | '/_repo/$owner/$repo/projects/$numId/preview'
     | '/_repo/$owner/$repo/reviews/$prNumber/$reviewTab'
     | '/_repo/$owner/$repo/sessions/$numId/$sandboxTab'
     | '/_repo/$owner/$repo/settings/env-variables/$scope'
@@ -2293,6 +2306,13 @@ declare module '@tanstack/react-router' {
       path: '/overview'
       fullPath: '/$owner/$repo/projects/$numId/overview'
       preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdOverviewRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
+    }
+    '/_repo/$owner/$repo/projects/$numId/preview': {
+      id: '/_repo/$owner/$repo/projects/$numId/preview'
+      path: '/preview'
+      fullPath: '/$owner/$repo/projects/$numId/preview'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdPreviewRouteImport
       parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
     }
     '/_repo/$owner/$repo/reviews/$prNumber/': {
@@ -3090,6 +3110,7 @@ interface RepoOwnerRepoProjectsNumIdRouteRouteChildren {
   RepoOwnerRepoProjectsNumIdEvaRouteRoute: typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren
   RepoOwnerRepoProjectsNumIdDetailsRoute: typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   RepoOwnerRepoProjectsNumIdOverviewRoute: typeof RepoOwnerRepoProjectsNumIdOverviewRoute
+  RepoOwnerRepoProjectsNumIdPreviewRoute: typeof RepoOwnerRepoProjectsNumIdPreviewRoute
   RepoOwnerRepoProjectsNumIdIndexRoute: typeof RepoOwnerRepoProjectsNumIdIndexRoute
   RepoOwnerRepoProjectsNumIdSandboxSplatRoute: typeof RepoOwnerRepoProjectsNumIdSandboxSplatRoute
 }
@@ -3104,6 +3125,8 @@ const RepoOwnerRepoProjectsNumIdRouteRouteChildren: RepoOwnerRepoProjectsNumIdRo
       RepoOwnerRepoProjectsNumIdDetailsRoute,
     RepoOwnerRepoProjectsNumIdOverviewRoute:
       RepoOwnerRepoProjectsNumIdOverviewRoute,
+    RepoOwnerRepoProjectsNumIdPreviewRoute:
+      RepoOwnerRepoProjectsNumIdPreviewRoute,
     RepoOwnerRepoProjectsNumIdIndexRoute: RepoOwnerRepoProjectsNumIdIndexRoute,
     RepoOwnerRepoProjectsNumIdSandboxSplatRoute:
       RepoOwnerRepoProjectsNumIdSandboxSplatRoute,

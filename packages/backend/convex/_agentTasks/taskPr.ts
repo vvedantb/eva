@@ -3,6 +3,7 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { normalizeAIModel } from "../validators";
+import { loadTaskBaseBranch } from "./resolveBaseBranch";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
 import { queueSystemChatMessage } from "../_sessions/execution";
 import {
@@ -28,9 +29,10 @@ export async function recordTaskPullRequest(
 ): Promise<void> {
   const task = await ctx.db.get(args.taskId);
   if (!task || task.repoId === undefined) return;
-  const [existing, owner] = await Promise.all([
+  const [existing, owner, baseBranch] = await Promise.all([
     findPullRequestByUrl(ctx.db, args.prUrl),
     taskPrOwner(ctx.db, task._id),
+    loadTaskBaseBranch(ctx.db, task),
   ]);
   await recordPullRequest(ctx, {
     owner:
@@ -43,7 +45,7 @@ export async function recordTaskPullRequest(
     primary: true,
     origin: "eva",
     headBranch: taskBranchName(task),
-    baseBranch: task.baseBranch,
+    baseBranch,
     title: task.title,
   });
 }

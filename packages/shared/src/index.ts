@@ -279,6 +279,7 @@ export {
   projectDetailsPath,
   projectEvaHref,
   projectEvaPath,
+  projectPreviewPath,
   projectTaskHref,
   projectTaskPath,
   repoBasePath,

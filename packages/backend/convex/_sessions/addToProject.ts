@@ -30,6 +30,7 @@ import {
   sessionRecordTaskId,
 } from "./owner";
 import { isTaskEvent } from "../_messages/taskEvents";
+import { mirrorOwnerIntoSession } from "./ownedSession";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -204,6 +205,7 @@ export async function moveSessionIntoProject(
   await moveChatSourceRows(ctx, session._id, taskId);
 
   const task = await ctx.db.get(taskId);
+  if (task) await mirrorOwnerIntoSession(ctx, { kind: "task", task });
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",
@@ -248,7 +250,7 @@ export async function ownedSessionHref(
   owner: Doc<"sessions">["owner"],
 ): Promise<string | null> {
   if (owner.kind === "standalone") return null;
-  if (owner.kind === "project") {
+  if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await db.get(owner.projectId);
     const repo = project ? await db.get(project.repoId) : null;
     return project && repo ? entityHref("project", repo, project.numId) : null;

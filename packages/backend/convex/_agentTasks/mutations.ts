@@ -31,6 +31,7 @@ import {
   runTraitFields,
 } from "./helpers";
 import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
+import { startProjectBranch } from "../_projects/projectBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
 import { logTaskEvent } from "./taskEvents";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
@@ -717,6 +718,7 @@ export const createTasksBatch = authMutation({
           numId: await allocateNumId(ctx.db, args.repoId, "projects"),
         })
       : undefined;
+    if (projectId !== undefined) await startProjectBranch(ctx, projectId);
     const taskIds: Id<"agentTasks">[] = [];
     for (let i = 0; i < args.tasks.length; i++) {
       const task = args.tasks[i];

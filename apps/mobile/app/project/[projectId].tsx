@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { PROJECT_PREVIEW_TAB, projectPreviewCanStart } from "@eva/shared/projectPreview";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL, PROJECT_ROUTINES_TAB, PROJECT_ROUTINES_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -23,8 +24,9 @@ import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { ProjectReplies } from "@/projects/ProjectReplies";
 import { ProjectRoutines } from "@/projects/ProjectRoutines";
+import { ProjectPreview } from "@/projects/ProjectPreview";
 
-type Tab = "overview" | "coordinator" | "documents" | "replies" | "routines";
+type Tab = "overview" | "coordinator" | "preview" | "documents" | "replies" | "routines";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
@@ -40,8 +42,10 @@ type Tab = "overview" | "coordinator" | "documents" | "replies" | "routines";
  * through Eva, so the task list has no "+"; every project chat's header
  * menu has "Tasks", which opens this tab. The "…" sheet is led by
  * the web's sandbox actions
- * (`useProjectGitActions`); the coordinator starts the tasks. Not here
- * from the web: the sandbox preview, files and review panes. An archived
+ * (`useProjectGitActions`); the coordinator starts the tasks. Preview
+ * (`ProjectPreview`) opens the project preview in the in-app browser. Not
+ * here from the web: the coordinator's sandbox preview, files and review
+ * panes. An archived
  * project (found in `projects.listArchived`) opens read-only under its
  * `ArchivedBar`.
  */
@@ -60,7 +64,7 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" || params.tab === PROJECT_ROUTINES_TAB ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_PREVIEW_TAB || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" || params.tab === PROJECT_ROUTINES_TAB ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
   const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
@@ -97,6 +101,7 @@ export default function ProjectScreen() {
           options={[
             { value: "overview", label: PROJECT_FIXED_TAB_LABEL.overview },
             { value: "coordinator", label: PROJECT_FIXED_TAB_LABEL.eva },
+            { value: "preview", label: PROJECT_FIXED_TAB_LABEL.preview },
             { value: "documents", label: "Documents" },
             { value: "replies", label: "Replies" },
             { value: "routines", label: PROJECT_ROUTINES_TAB_LABEL },
@@ -138,6 +143,7 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "preview") return <ProjectPreview projectId={project._id} canStart={projectPreviewCanStart(project)} />;
   if (tab === "routines") return <ProjectRoutines projectId={project._id} />;
   if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
   if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} openDocId={openDocId} />;

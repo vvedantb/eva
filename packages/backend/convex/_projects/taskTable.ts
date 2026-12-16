@@ -15,6 +15,7 @@ import { taskScheduledAt } from "../_agentTasks/runState";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
 import { findWorkChat } from "../_sessions/ownerState";
+import { findOwnedSession } from "../_sessions/owner";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -159,12 +160,7 @@ export async function loadProjectTaskRows(
       return all.filter((_, index) => kept[index]);
     }),
     loadProjectFactsContext(db, project, Date.now()),
-    db
-      .query("sessions")
-      .withIndex("by_owner_project", (q) =>
-        q.eq("owner.projectId", project._id),
-      )
-      .unique(),
+    findOwnedSession(db, { kind: "project", projectId: project._id }),
   ]);
   const coordinatorLastTurnAt = coordinator?.lastTurnFinishedAt ?? 0;
   tasks.sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0));

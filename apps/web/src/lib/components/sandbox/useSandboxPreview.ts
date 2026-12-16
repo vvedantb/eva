@@ -1,3 +1,6 @@
+import { useAuth } from "@clerk/react";
+import { rememberVisiblePreview, takePreview } from "./previewPrefetch";
+import { previewRetryDelay } from "@/lib/utils/previewRetry";
 import { useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -70,6 +73,7 @@ export function useSandboxPreview({
   repoId,
   devPort,
 }: UseSandboxPreviewArgs): SandboxPreviewApi {
+  const { sessionId } = useAuth();
   const [linkPort, setLinkPort] = useQueryState("port", previewPortParser);
   const setPreviewPort = useMutation(api.sandboxPanes.setPreviewPort);
   const effectivePort = linkPort ?? devPort ?? DEFAULT_PREVIEW_PORT;
@@ -110,6 +114,33 @@ export function useSandboxPreview({
     clearLegacyPreviewUrlCache();
   }, []);
 
+  useEffect(() => {
+    if (
+      !isRouteActive ||
+      !previewOpen ||
+      !isActive ||
+      !sandboxId ||
+      !previewInfo ||
+      previewInfo.port !== effectivePort
+    )
+      return;
+    const remember = () =>
+      rememberVisiblePreview(
+        { sandboxId, repoId, port: effectivePort },
+        previewInfo.url,
+      );
+    window.addEventListener("pagehide", remember);
+    return () => window.removeEventListener("pagehide", remember);
+  }, [
+    isRouteActive,
+    previewOpen,
+    isActive,
+    sandboxId,
+    previewInfo,
+    repoId,
+    effectivePort,
+  ]);
+
   const stopPolling = () => {
     if (pollingRef.current) {
       clearTimeout(pollingRef.current);
@@ -117,7 +148,7 @@ export function useSandboxPreview({
     }
   };
 
-  const fetchPreview = async () => {
+  const fetchPreview = async (misses = 0) => {
     if (!sandboxId || !isActive) return;
     const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
@@ -126,13 +157,21 @@ export function useSandboxPreview({
     setError(null);
     stopPolling();
     try {
-      const data = await getPreviewUrl({
-        sandboxId,
-        port: effectivePort,
-        checkReady: true,
-        navigationSync: true,
-        repoId,
-      });
+      const prepared =
+        sessionId && !misses && !loadedUrlRef.current
+          ? takePreview(sessionId, { sandboxId, repoId, port: effectivePort })
+          : null;
+      const hit = prepared ? await prepared : null;
+      if (generation !== generationRef.current) return;
+      const data =
+        hit ??
+        (await getPreviewUrl({
+          sandboxId,
+          port: effectivePort,
+          checkReady: true,
+          navigationSync: true,
+          repoId,
+        }));
       if (generation !== generationRef.current) return;
       if (data.ready) {
         if (generation !== generationRef.current) return;
@@ -153,8 +192,8 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview();
-        }, 3000);
+          void fetchPreview(misses + 1);
+        }, previewRetryDelay(misses));
       }
     } catch (err) {
       if (generation !== generationRef.current) return;
