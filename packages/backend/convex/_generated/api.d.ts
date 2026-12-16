@@ -15,6 +15,7 @@ import type * as _agentJobs_slot from "../_agentJobs/slot.js";
 import type * as _agentJobs_staleDoc from "../_agentJobs/staleDoc.js";
 import type * as _agentTasks_closeTimes from "../_agentTasks/closeTimes.js";
 import type * as _agentTasks_drafts from "../_agentTasks/drafts.js";
+import type * as _agentTasks_evalInputs from "../_agentTasks/evalInputs.js";
 import type * as _agentTasks_execution from "../_agentTasks/execution.js";
 import type * as _agentTasks_helpers from "../_agentTasks/helpers.js";
 import type * as _agentTasks_internal from "../_agentTasks/internal.js";
@@ -649,6 +650,7 @@ declare const fullApi: ApiFromModules<{
   "_agentJobs/staleDoc": typeof _agentJobs_staleDoc;
   "_agentTasks/closeTimes": typeof _agentTasks_closeTimes;
   "_agentTasks/drafts": typeof _agentTasks_drafts;
+  "_agentTasks/evalInputs": typeof _agentTasks_evalInputs;
   "_agentTasks/execution": typeof _agentTasks_execution;
   "_agentTasks/helpers": typeof _agentTasks_helpers;
   "_agentTasks/internal": typeof _agentTasks_internal;

@@ -20,7 +20,8 @@ import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
 import { buildLinkedReposSection } from "../prompts";
 
-async function resolveTextForPrompt(
+/** A task description with its @mention tokens resolved, as the agent reads it. */
+export async function resolveTextForPrompt(
   ctx: QueryCtx,
   text: string | undefined,
   repoId: Id<"githubRepos">,

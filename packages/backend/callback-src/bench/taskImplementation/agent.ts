@@ -1,0 +1,45 @@
+import { appendFileSync, readFileSync } from "fs";
+import { z } from "zod";
+
+/**
+ * One Layer B attempt, run by `run.ts` inside a mount namespace where
+ * `/tmp/repo` is a throwaway clone. It drives the production SDK options
+ * (`buildSdkOptions`) with the prompt `run.ts` built from the production prompt
+ * code, and streams every SDK message to a JSONL file.
+ */
+const env = z
+  .object({
+    EVAL_PROMPT_FILE: z.string().min(1),
+    EVAL_OUTPUT_FILE: z.string().min(1),
+    EVAL_MCP_STUB: z.string().min(1),
+    EVAL_MAX_BUDGET_USD: z.coerce.number().positive(),
+  })
+  .parse(process.env);
+
+const { WORK_DIR } = await import("../../config.js");
+const { buildSdkOptions, loadSdk } = await import("../../providers/claudeSdk.js");
+
+const options = {
+  ...buildSdkOptions({ mode: "none", sessionId: null }),
+  cwd: WORK_DIR,
+  maxBudgetUsd: env.EVAL_MAX_BUDGET_USD,
+  mcpServers: {
+    eva: {
+      type: "stdio" as const,
+      command: process.execPath,
+      args: [env.EVAL_MCP_STUB],
+      env: {},
+    },
+  },
+};
+
+const sdk = await loadSdk();
+let exitCode = 1;
+for await (const message of sdk.query({
+  prompt: readFileSync(env.EVAL_PROMPT_FILE, "utf8"),
+  options,
+})) {
+  appendFileSync(env.EVAL_OUTPUT_FILE, JSON.stringify(message) + "\n");
+  if (message.type === "result") exitCode = message.is_error ? 1 : 0;
+}
+process.exit(exitCode);
