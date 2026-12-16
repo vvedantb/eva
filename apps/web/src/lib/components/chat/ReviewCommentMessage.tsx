@@ -1,5 +1,6 @@
-import { IconMessage, IconQuote } from "@tabler/icons-react";
-import { cn, Surface, ListEnter } from "@vvedantb/ui";
+import { IconMessage } from "@tabler/icons-react";
+import { Surface, ListEnter } from "@vvedantb/ui";
+import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import {
   parseCitationSegments,
   type CitationMessageSegment,
@@ -71,23 +72,10 @@ function CitationCard({
   const citations = usePendingCitations();
   return (
     <div className="space-y-2">
-      <Surface density="none" className="overflow-hidden">
-        {/* design-check-ignore-next-line — a full-width quote row inside the Surface; Button would force control height and padding */}
-        <button
-          type="button"
-          disabled={!citations}
-          onClick={() => citations?.reveal(messageId)}
-          title={citations ? "Show in conversation" : undefined}
-          className={cn(
-            "flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs leading-relaxed text-muted-foreground",
-            citations &&
-              "transition-colors hover:bg-surface-secondary/40 hover:text-foreground",
-          )}
-        >
-          <IconQuote className="mt-0.5 size-3.5 shrink-0" />
-          <span className="line-clamp-4 min-w-0">{text}</span>
-        </button>
-      </Surface>
+      <QuoteCard
+        text={text}
+        onShow={citations ? () => citations.reveal(messageId) : undefined}
+      />
       {comment.length > 0 ? <MessageText text={comment} repo={repo} /> : null}
     </div>
   );

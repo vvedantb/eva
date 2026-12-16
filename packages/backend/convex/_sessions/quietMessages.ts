@@ -1,5 +1,6 @@
 import {
   chatMessageRoute,
+  isSystemSentMessage,
   mentionsEva,
   projectChatStage,
   type ChatSurface,
@@ -133,16 +134,25 @@ function peopleSaidText(content: string): string {
  * (`renderChatPost`, as in a thread prompt), under `PEOPLE_SAID_HEADING`.
  * The newest assistant row is this turn's placeholder, which every caller of
  * `buildSessionPrompt` has already inserted; the one before it is the
- * previous turn. Keeps the newest rows within about 30 rows and 12,000
- * characters. Empty when there are none.
+ * previous turn. The previous turn starts at its `timestamp`, not its
+ * creation time: a reply split by topic (`_projects/replyParts.ts`) adds rows
+ * when the turn ends, and they keep the turn's start time. Keeps the newest
+ * rows within about 30 rows and 12,000 characters.
+ *
+ * In a coordinator chat (`withMessageIds`) each post carries its message id,
+ * and a last line gives the id of the person's message that started this
+ * turn, so a reply can quote the message it answers (`<reply to="ID">`).
+ * Empty when there is nothing to say.
  */
 export async function peopleSaidBlock(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,
+  { withMessageIds }: { withMessageIds: boolean },
 ): Promise<string> {
   const [current, previous] = await turnAnchors(ctx, chatId);
   if (current === undefined) return "";
   const quietRows: Doc<"messages">[] = [];
+  let turnMessage: Doc<"messages"> | null | undefined;
   let scanned = 0;
   for await (const row of ctx.db
     .query("messages")
@@ -151,12 +161,19 @@ export async function peopleSaidBlock(
       return previous === undefined
         ? userRows.lt("_creationTime", current._creationTime)
         : userRows
-            .gt("_creationTime", previous._creationTime)
+            .gt("_creationTime", previous.timestamp)
             .lt("_creationTime", current._creationTime);
     })
     .order("desc")) {
     scanned += 1;
     if (row.quiet === true) quietRows.push(row);
+    else if (
+      turnMessage === undefined &&
+      row.isSystemAlert !== true &&
+      row.replyTo === undefined
+    ) {
+      turnMessage = isSystemSentMessage(row) ? null : row;
+    }
     if (quietRows.length === PEOPLE_SAID_MAX_ROWS || scanned >= USER_ROW_SCAN)
       break;
   }
@@ -168,11 +185,17 @@ export async function peopleSaidBlock(
     if (!text) continue;
     const post = renderChatPost(
       await readChatPost(ctx.db, { ...row, content: text }, names),
+      withMessageIds ? `message ${row._id}` : undefined,
     );
     if (used + post.length > PEOPLE_SAID_MAX_CHARS) break;
     posts.push(post);
     used += post.length + 2;
   }
-  if (posts.length === 0) return "";
-  return [PEOPLE_SAID_HEADING, ...posts.reverse()].join("\n\n");
+  const turnLine =
+    withMessageIds && turnMessage
+      ? `The message that started this turn: message ${turnMessage._id}.`
+      : "";
+  const peopleSaid =
+    posts.length > 0 ? [PEOPLE_SAID_HEADING, ...posts.reverse()] : [];
+  return [...peopleSaid, turnLine].filter((block) => block !== "").join("\n\n");
 }

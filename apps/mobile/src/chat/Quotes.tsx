@@ -17,8 +17,10 @@ import {
   SheetTitle,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
+import { useConversation } from "@vvedantb/native-ui/ai";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -141,19 +143,60 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
 }
 
 /**
- * A quote in a sent message, as the web `CitationCard`: the quote in a card,
- * muted with a quote mark, at most four lines, and the note under it.
+ * A quote of another chat message, as the web `QuoteCard`: the quote in a
+ * card, muted with a quote mark, at most `lines` lines. Used for a citation
+ * in a sent message, and for the message a coordinator reply part answers;
+ * there a tap shows that message (`onPress`).
  */
-export function QuoteCard({ text }: { text: string }) {
+export function QuoteCard({ text, lines = 4, onPress }: { text: string; lines?: number; onPress?: () => void }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <View className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5" style={{ backgroundColor: theme.card, borderColor: theme.border }}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
+      className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5 active:opacity-70"
+      style={{ backgroundColor: theme.card, borderColor: theme.border }}
+    >
       <View className="pt-0.5">
         <IconQuote size={14} color={theme.mutedForeground} />
       </View>
-      <Text numberOfLines={4} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
+      <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * The person's message one part of a split coordinator reply answers
+ * (`replyQuote`). A tap brings that message into view in the inverted list
+ * (`scrollToIndex`, as find) and marks it (`onShown`). Render it inside
+ * `Conversation`.
+ */
+export function ReplyQuote({
+  quote,
+  rowIndex,
+  onShown,
+}: {
+  quote: { messageId: string; text: string };
+  rowIndex: (messageId: string) => number;
+  onShown: (messageId: string) => void;
+}) {
+  const { scrollRef } = useConversation();
+  const reduceMotion = useReducedMotion();
+  return (
+    <View className="mb-2">
+      <QuoteCard
+        text={quote.text}
+        lines={2}
+        onPress={() => {
+          const row = rowIndex(quote.messageId);
+          if (row >= 0) scrollRef.current?.scrollToIndex?.({ index: row, animated: !reduceMotion, viewPosition: 0.5 });
+          onShown(quote.messageId);
+        }}
+      />
     </View>
   );
 }

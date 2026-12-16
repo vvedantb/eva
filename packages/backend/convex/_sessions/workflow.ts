@@ -44,6 +44,7 @@ import {
   turnCheckpointPatch,
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
+import { splitCoordinatorTurnReply } from "../_projects/replyParts";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -934,6 +935,9 @@ export const saveResult = internalMutation({
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
+    if (turn) {
+      await splitCoordinatorTurnReply(ctx, { session, chatId: chat._id, turn });
+    }
 
     const now = Date.now();
     await ctx.db.patch(chat._id, { updatedAt: now });
