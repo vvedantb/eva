@@ -24,7 +24,7 @@ import { useTaskAgentActive } from "@/lib/components/tasks/taskAgentActivity";
 import { canViewTaskSandbox } from "@/lib/components/tasks/useTaskDetailControls";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { SessionRepoBadges } from "./SessionRepoBadges";
-import { SessionSwitcher } from "./SessionSwitcher";
+import { SessionBreadcrumb } from "./SessionBreadcrumb";
 
 interface SessionTaskPageProps {
   session: Doc<"sessions">;
@@ -98,7 +98,12 @@ export function SessionTaskPage({
         <ChatHeaderRow
           left={
             <>
-              <SessionSwitcher sessionId={session._id} title={session.title} />
+              <div className="min-w-0 flex-1">
+                <SessionBreadcrumb
+                  sessionId={session._id}
+                  title={session.title}
+                />
+              </div>
               <SessionRepoBadges sessionId={session._id} />
             </>
           }
