@@ -48,5 +48,11 @@ minimumReleaseAgeExclude:
   - vite
   - rolldown
   - "@rolldown/*"
+  # vite 8.4.4 / rolldown 1.5 pulls @oxc-project/types 0.163 (2026-12-14).
+  - "@oxc-project/*"
+  # @vvedantb/redline optional peer; re-resolving the lockfile after the
+  # vite bump re-selects playwright 1.66 (2026-12-10).
+  - playwright
+  - playwright-core
   # vite 8.4.4 depends on postcss ^8.5.35 (published 2026-12-11).
   - postcss
