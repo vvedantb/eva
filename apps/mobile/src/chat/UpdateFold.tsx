@@ -1,10 +1,12 @@
 import { api } from "@eva/backend";
 import {
+  systemMessageBubble,
   systemMessageLabel,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   type ResolvedMediaEntry,
+  type SystemMessageBubble,
 } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
@@ -69,20 +71,21 @@ export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessa
 
 /** The line of one automatic row: "Messaged …", "Message from …" or its sender label. */
 export function SystemSentLine({ message }: { message: LineMessage }) {
+  const bubble = systemMessageBubble(message);
   if (message.sentToTask) {
-    return <SentToTaskLine taskId={message.sentToTask.taskId} content={message.content} />;
+    return <SentToTaskLine taskId={message.sentToTask.taskId} content={message.content} bubble={bubble} />;
   }
   return message.coordinatorLink ? (
     <CoordinatorMessageLine link={message.coordinatorLink} />
   ) : (
-    <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
+    <SentMessageLine label={systemMessageLabel(message)} content={message.content} bubble={bubble} />
   );
 }
 
-function SentToTaskLine({ taskId, content }: { taskId: Id<"agentTasks">; content: string }) {
+function SentToTaskLine({ taskId, content, bubble }: { taskId: Id<"agentTasks">; content: string; bubble: SystemMessageBubble }) {
   const task = useQuery(api.projects.coordinatorExchangeTask, { taskId });
   if (!task) return null;
-  return <SentMessageLine label={messagedLineLabel(task)} content={content} />;
+  return <SentMessageLine label={messagedLineLabel(task)} content={content} bubble={bubble} />;
 }
 
 /**

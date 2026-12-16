@@ -1,4 +1,4 @@
-import { BUBBLE_CHAT_NAME } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, type SystemMessageBubble } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
@@ -86,6 +86,23 @@ export function AveReply({ children }: { children: ReactNode }) {
 /** Eva's reply in the project coordinator chat: the same tinted bubble as `AveReply`, under its `EvaSenderRow`. */
 export function EvaReply({ children }: { children: ReactNode }) {
   return <AveReply>{children}</AveReply>;
+}
+
+/**
+ * One read-only message in a chat bubble, as the web `MessageBubble`: `"eva"`
+ * on the left in `EvaReply`, `"sent"` on the right in your own tinted bubble.
+ * Eva's bubble takes a fixed width, as `AveReply` explains.
+ */
+export function MessageBubble({ bubble, children }: { bubble: SystemMessageBubble; children: ReactNode }) {
+  return bubble === "eva" ? (
+    <View className="self-start" style={{ width: "95%" }}>
+      <EvaReply>{children}</EvaReply>
+    </View>
+  ) : (
+    <View className="self-end" style={{ maxWidth: "95%" }}>
+      <MessageContent bubble="tint">{children}</MessageContent>
+    </View>
+  );
 }
 
 function SideBubble({

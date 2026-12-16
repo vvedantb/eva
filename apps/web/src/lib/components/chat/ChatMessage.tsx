@@ -81,6 +81,11 @@ import {
   SystemSentLine,
   UpdateFoldLine,
 } from "@/lib/components/chat/UpdateFold";
+import {
+  OWN_BUBBLE_CLASS,
+  TINTED_BUBBLE_CLASS,
+  USER_BUBBLE_CLASS,
+} from "@/lib/components/chat/MessageBubble";
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
@@ -514,10 +519,10 @@ function UserTurnBubble({
       ) : null}
       <MessageContent
         className={cn(
-          "group px-3 py-2 text-foreground group-[.is-user]:text-foreground",
+          USER_BUBBLE_CLASS,
           isOtherUser
             ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
-            : "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10",
+            : OWN_BUBBLE_CLASS,
         )}
         style={
           isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined
@@ -670,11 +675,7 @@ function AssistantTurnContent({
 
   const content = (
     <MessageContent
-      className={
-        bubble
-          ? "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3"
-          : "px-1 py-2"
-      }
+      className={bubble ? TINTED_BUBBLE_CLASS : "px-1 py-2"}
     >
       {isStreamingPlaceholder && bubble ? (
         <AssistantQuestionCards steps={streamingQuestionSteps} />

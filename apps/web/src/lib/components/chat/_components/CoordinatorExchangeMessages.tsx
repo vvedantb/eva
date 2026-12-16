@@ -1,11 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconMessages } from "@tabler/icons-react";
-import {
-  ConversationEmptyState,
-  Markdown,
-  Message as AIMessage,
-  MessageContent,
-} from "@vvedantb/ui";
+import { ConversationEmptyState, Markdown } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import {
   coordinatorLineShowsEva,
@@ -13,6 +8,7 @@ import {
 } from "@eva/shared/coordinatorExchange";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { IconEva } from "@vvedantb/ui/brand";
+import { MessageBubble } from "../MessageBubble";
 
 /**
  * Every message between a project's coordinator and one task, read-only. The
@@ -36,35 +32,25 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
       {exchange.messages.map((message) => {
         const fromCoordinator = coordinatorLineShowsEva(message.direction);
         return (
-          <AIMessage
+          <div
             key={message._id}
-            from={fromCoordinator ? "assistant" : "user"}
+            className={
+              fromCoordinator
+                ? "flex min-w-0 flex-col items-start gap-1"
+                : "flex min-w-0 flex-col items-end gap-1"
+            }
           >
-            <div
-              className={
-                fromCoordinator
-                  ? "flex min-w-0 flex-col items-start gap-1"
-                  : "flex min-w-0 flex-col items-end gap-1"
-              }
-            >
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
-                <span className="font-medium text-foreground">
-                  {coordinatorMessageSender(message.direction, exchange.task)}
-                </span>
-                <span>{compactRelativeTime(message.timestamp)}</span>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
+              <span className="font-medium text-foreground">
+                {coordinatorMessageSender(message.direction, exchange.task)}
               </span>
-              <MessageContent
-                className={
-                  fromCoordinator
-                    ? "px-1 py-1"
-                    : "rounded-surface bg-surface-secondary px-3 py-2 text-foreground group-[.is-user]:bg-surface-secondary group-[.is-user]:text-foreground"
-                }
-              >
-                <Markdown>{message.content}</Markdown>
-              </MessageContent>
-            </div>
-          </AIMessage>
+              <span>{compactRelativeTime(message.timestamp)}</span>
+            </span>
+            <MessageBubble bubble={fromCoordinator ? "eva" : "sent"}>
+              <Markdown>{message.content}</Markdown>
+            </MessageBubble>
+          </div>
         );
       })}
     </div>

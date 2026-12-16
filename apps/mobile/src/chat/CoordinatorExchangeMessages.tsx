@@ -2,13 +2,12 @@ import { api } from "@eva/backend";
 import { coordinatorLineShowsEva, coordinatorMessageSender } from "@eva/shared/coordinatorExchange";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { MessageContent } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
-import { EvaReply } from "@/chat/TeammateTurn";
+import { MessageBubble } from "@/chat/TeammateTurn";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { useScheme } from "@/ui/theme";
 
@@ -30,8 +29,8 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
       {exchange.messages.map((message) => {
         const fromCoordinator = coordinatorLineShowsEva(message.direction);
         return (
-          <View key={message._id} className={fromCoordinator ? "gap-1 self-start" : "gap-1 self-end"} style={fromCoordinator ? { width: "95%" } : { maxWidth: "95%" }}>
-            <View className={fromCoordinator ? "flex-row items-center gap-1.5" : "flex-row items-center gap-1.5 self-end"}>
+          <View key={message._id} className="gap-1">
+            <View className={fromCoordinator ? "flex-row items-center gap-1.5 self-start" : "flex-row items-center gap-1.5 self-end"}>
               {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
               <Text numberOfLines={1} className="font-instrument-sans-medium shrink text-xs" style={{ color: theme.foreground }}>
                 {coordinatorMessageSender(message.direction, exchange.task)}
@@ -40,15 +39,9 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
                 {compactRelativeTime(message.timestamp)}
               </Text>
             </View>
-            {fromCoordinator ? (
-              <EvaReply>
-                <Markdown>{message.content}</Markdown>
-              </EvaReply>
-            ) : (
-              <MessageContent bubble="tint">
-                <Markdown>{message.content}</Markdown>
-              </MessageContent>
-            )}
+            <MessageBubble bubble={fromCoordinator ? "eva" : "sent"}>
+              <Markdown>{message.content}</Markdown>
+            </MessageBubble>
           </View>
         );
       })}

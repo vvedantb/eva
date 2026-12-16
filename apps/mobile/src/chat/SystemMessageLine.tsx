@@ -1,9 +1,10 @@
-import { VIEW_MESSAGE_LABEL } from "@eva/shared";
+import { VIEW_MESSAGE_LABEL, type SystemMessageBubble } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { MessageBubble } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -58,10 +59,20 @@ export function SystemMessageLabel({ children, strong = false }: { children: Rea
   );
 }
 
-/** A system-sent message's line: its label, and its text in the sheet. */
-export function SentMessageLine({ label, content }: { label: string; content: string }) {
+/**
+ * A system-sent message's line: its label, and its text in the sheet, in the
+ * sender's chat bubble (`systemMessageBubble`).
+ */
+export function SentMessageLine({ label, content, bubble }: { label: string; content: string; bubble: SystemMessageBubble }) {
   return (
-    <SystemMessageLine title={label} body={<Markdown>{content}</Markdown>}>
+    <SystemMessageLine
+      title={label}
+      body={
+        <MessageBubble bubble={bubble}>
+          <Markdown>{content}</Markdown>
+        </MessageBubble>
+      }
+    >
       <SystemMessageLabel>{label}</SystemMessageLabel>
     </SystemMessageLine>
   );

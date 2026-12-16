@@ -141,6 +141,25 @@ export function systemMessageLabel(
 
 export const VIEW_MESSAGE_LABEL = "View message";
 
+/**
+ * The chat bubble a system line's message shows in under "View message":
+ * `"eva"` is the tinted Eva bubble (Eva's sends and quiet replies, and Ave's
+ * messages, as Ave's own replies use it); `"sent"` is the bubble of a message
+ * sent into the chat (tasks, agents, automations, PR checks, MCP).
+ */
+export type SystemMessageBubble = "eva" | "sent";
+
+export function systemMessageBubble(
+  message: Pick<ChatUserAttribution, "role" | "systemSender"> & {
+    sentToTask?: { taskId: string };
+  },
+): SystemMessageBubble {
+  if (message.role === "assistant" || message.sentToTask !== undefined) {
+    return "eva";
+  }
+  return message.systemSender?.kind === "ave" ? "eva" : "sent";
+}
+
 /** The coordinator's automatic wake-up turn ("[project-update] …"). */
 export const PROJECT_UPDATE_LABEL = "Project update";
 

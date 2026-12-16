@@ -1,5 +1,5 @@
 import { AVE_COPY } from "@eva/shared/ave";
-import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageBubble, systemMessageLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChevronDown, IconPlayerStop } from "@tabler/icons-react-native";
 import {
@@ -132,7 +132,7 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
   if (isSystemSentMessage(message)) {
     return (
       <SwipeDetailsRow className={INSET}>
-        <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
+        <SentMessageLine label={systemMessageLabel(message)} content={message.content} bubble={systemMessageBubble(message)} />
       </SwipeDetailsRow>
     );
   }

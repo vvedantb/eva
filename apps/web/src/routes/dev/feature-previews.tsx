@@ -31,6 +31,7 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -50,6 +51,7 @@ const FEATURES = [
   "preview-tools",
   "activity-trace",
   "recap",
+  "view-message",
 ] as const;
 
 const searchSchema = z.object({
@@ -79,6 +81,7 @@ function FeaturePreviewsPage() {
   if (feature === "preview-tools") return <PreviewToolsPreview />;
   if (feature === "activity-trace") return <ActivityTracePreview />;
   if (feature === "recap") return <RecapPreview />;
+  if (feature === "view-message") return <ViewMessagePreview />;
   return <CitePreview />;
 }
 
@@ -710,5 +713,36 @@ function RecapPreview() {
         </div>
       </RepoGate>
     </RepoProvider>
+  );
+}
+
+const DEMO_SENT_TO_TASK = `Please rename the **Save** button to **Save draft** on the settings page.
+
+- Keep the keyboard shortcut.
+- Run \`tsc\` before you commit.`;
+
+const DEMO_SENT_VIA_MCP =
+  "The nightly check found 2 failing tests in `checkout.test.ts`. Please fix them and open a PR.";
+
+function ViewMessagePreview() {
+  return (
+    <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        System lines
+      </p>
+      <h1 className="mt-1 text-xl font-medium">View message</h1>
+      <div className="mt-8 flex max-w-2xl flex-col gap-4">
+        <SentMessageLine
+          label="Messaged #12 Settings copy"
+          content={DEMO_SENT_TO_TASK}
+          bubble="eva"
+        />
+        <SentMessageLine
+          label="Automation: Nightly check"
+          content={DEMO_SENT_VIA_MCP}
+          bubble="sent"
+        />
+      </div>
+    </div>
   );
 }
