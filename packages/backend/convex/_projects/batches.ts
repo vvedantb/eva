@@ -10,6 +10,7 @@ import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
 import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
 import { scheduleTaskRun } from "../_agentTasks/runState";
+import { linkCoordinatorThreadToTasks } from "./exchange";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -177,14 +178,15 @@ export const createTasksFromCoordinator = internalMutation({
     taskIds: v.array(v.id("agentTasks")),
     batchIds: v.array(v.id("projectTaskBatches")),
   }),
-  handler: async (ctx, args) =>
-    await createCoordinatorTasks(ctx, {
-      projectId: normalizeIdOrThrow(
-        ctx.db,
-        "projects",
-        args.projectId,
-        "Project",
-      ),
+  handler: async (ctx, args) => {
+    const projectId = normalizeIdOrThrow(
+      ctx.db,
+      "projects",
+      args.projectId,
+      "Project",
+    );
+    const created = await createCoordinatorTasks(ctx, {
+      projectId,
       userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
       tasks: args.tasks.map(({ repoId, linkedRepoIds, ...task }) => ({
         ...task,
@@ -201,5 +203,11 @@ export const createTasksFromCoordinator = internalMutation({
             }
           : {}),
       })),
-    }),
+    });
+    const project = await ctx.db.get(projectId);
+    if (project) {
+      await linkCoordinatorThreadToTasks(ctx, project, created.taskIds);
+    }
+    return created;
+  },
 });
