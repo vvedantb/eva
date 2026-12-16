@@ -1659,6 +1659,7 @@ function evaPreviewAnnotationScript(): void {
     selectMode = nextPreviewSelectMode(selectMode, event);
     setMode(selectMode !== "off");
     if (event === "shortcut") {
+      toolbar?.open();
       toolbar?.update({
         notice: previewCommentModeNotice(
           selectMode,
@@ -1752,6 +1753,7 @@ function evaPreviewAnnotationScript(): void {
     if (type === ("eva-preview-toolbar-notice" satisfies InboundType)) {
       const notice = Reflect.get(data, "notice");
       if (typeof notice === "string" && notice !== "") {
+        toolbar?.open();
         toolbar?.update({ notice });
       }
       return;
