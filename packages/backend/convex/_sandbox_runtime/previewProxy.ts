@@ -1,5 +1,6 @@
 "use node";
 
+import { createHmac, randomBytes } from "node:crypto";
 import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
@@ -36,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v46";
+const SCRIPT_VERSION = "stream-v47";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -1232,9 +1233,30 @@ function requestHeaders(clientHeaders, routePort) {
   return headers;
 }
 
+function checkWarmPreview(header, res) {
+  const parts = /^(\d{13}-[a-f0-9]{32})\.([a-f0-9]{64})$/.exec(header);
+  if (!parts || Math.abs(Date.now() - Number(parts[1].slice(0, 13))) > 30000) return false;
+  const nonce = parts[1];
+  const mac = crypto.createHmac("sha256", sessionKey).update("probe:" + nonce).digest();
+  if (!crypto.timingSafeEqual(mac, Buffer.from(parts[2], "hex"))) return false;
+  const socket = net.createConnection({ host: "127.0.0.1", port: targetPort });
+  const finish = (ready) => {
+    if (res.writableEnded) return;
+    socket.destroy();
+    res.writeHead(ready ? 200 : 503, { "cache-control": "no-store" });
+    res.end(ready ? crypto.createHmac("sha256", sessionKey)
+      .update("ready:" + nonce + ":" + targetPort + ":" + SCRIPT_VERSION).digest("hex") : "");
+  };
+  socket.setTimeout(250, () => finish(false));
+  socket.once("error", () => finish(false));
+  socket.once("connect", () => finish(true));
+  return true;
+}
+
 const server = http.createServer(function handleRequest(clientReq, clientRes) {
   const path = clientReq.url || "/";
   if (path === healthPath) {
+    if (checkWarmPreview(clientReq.headers["x-eva-probe"], clientRes)) return;
     clientRes.writeHead(200, { "content-type": "text/plain" });
     clientRes.end("target=" + String(targetPort) + ";" + SCRIPT_VERSION);
     return;
@@ -1526,6 +1548,23 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
   );
 });
 `.trim();
+}
+
+/** Verify a cached app origin without sending a user grant to it. */
+export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
+  if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)) return false;
+  const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
+  const mac = (message: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(message).digest("hex");
+  try {
+    const response = await fetch(new URL(HEALTH_PATH, origin), {
+      headers: { "x-eva-probe": nonce + "." + mac("probe:" + nonce) },
+      redirect: "error",
+      signal: AbortSignal.timeout(600),
+    });
+    return response.ok && (await response.text()) === mac("ready:" + nonce + ":" + targetPort + ":" + SCRIPT_VERSION);
+  } catch {
+    return false;
+  }
 }
 
 async function publicProxyHealth(

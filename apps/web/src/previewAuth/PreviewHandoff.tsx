@@ -33,6 +33,7 @@ const deployment = convexDeploymentUrl(
 );
 
 preconnect(new URL(deployment).origin, true);
+if (window.location.pathname.startsWith("/p/")) warmLastPreview();
 
 async function mintGrantUrl(convex: ConvexHttpClient): Promise<string> {
   const search = searchSchema.parse(
@@ -63,7 +64,6 @@ export function PreviewHandoff() {
     const location = new URL(window.location.href);
     const convex = new ConvexHttpClient(deployment);
     performance.mark("eva-preview-authenticated");
-    if (isShared) warmLastPreview();
     const refresh = () => getToken({ template: "convex" });
     refresh()
       .then((token) => {

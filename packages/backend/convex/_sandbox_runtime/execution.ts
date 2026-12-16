@@ -113,6 +113,7 @@ import {
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {
   ensurePreviewNavigationProxy,
+  verifyWarmPreview,
   PREVIEW_TAB_PREFIX,
   VERCEL_PREVIEW_PROXY_PORT,
   VERCEL_DESKTOP_INTERNAL_PORT,
@@ -713,6 +714,7 @@ async function buildPreviewUrl(
   args: PreviewUrlRequest,
   subject: string,
   waitAfterWake = false,
+  shared?: { origin?: string; onHit: () => void },
 ): Promise<{ url: string; port: number; ready: boolean }> {
   const customTabPort = args.customTabPort;
   if (customTabPort !== undefined) {
@@ -733,14 +735,40 @@ async function buildPreviewUrl(
   }
   const responsePort = customTabPort ?? args.port;
 
-  const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-
   const upstreamPort =
     args.port === DESKTOP_PORT
       ? VERCEL_DESKTOP_INTERNAL_PORT
       : args.port === EDITOR_PORT
         ? VERCEL_EDITOR_INTERNAL_PORT
         : vercelAppListenPort(args.port);
+
+  const fixedVercelProxyPort = previewProxyPort(args.port);
+  const sign = () => signUserPreviewGrant(ctx, {
+    sandboxId: args.sandboxId,
+    port: fixedVercelProxyPort,
+    sub: subject,
+    repoId: args.repoId,
+  });
+  const appLink = shared && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const cached = appLink && shared.origin;
+  let earlyGrant: string | undefined;
+  if (cached) {
+    const [live, grant] = await Promise.all([
+      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, fixedVercelProxyPort)),
+      sign(),
+    ]);
+    if (live) {
+      const url = new URL(cached);
+      url.searchParams.set(PREVIEW_GRANT_PARAM, grant);
+      shared.onHit();
+      return { url: url.toString(), port: responsePort, ready: true };
+    }
+    earlyGrant = grant;
+  }
+  const [handle, freshGrant] = await Promise.all([
+    getSandboxHandle(ctx, args.repoId, args.sandboxId),
+    shared && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
+  ]);
 
   let ready = true;
   if (args.checkReady) {
@@ -790,7 +818,6 @@ async function buildPreviewUrl(
   const previewPublicJwk = getPreviewGrantPublicJwk();
   const webAppUrl = tryGetEvaBaseUrl();
   if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
-  const fixedVercelProxyPort = previewProxyPort(args.port);
   const proxyTargetPort = upstreamPort;
   const proxyUsable =
     customTabPort === undefined ? ready : handle.state === "running";
@@ -831,13 +858,13 @@ async function buildPreviewUrl(
 
   const signedPreview = await handle.previewUrl(fixedVercelProxyPort, 86400);
   const [grant] = await Promise.all([
-    previewPublicJwk && proxyUsable
-      ? signUserPreviewGrant(ctx, {
+    previewPublicJwk && proxyUsable ? freshGrant ?? sign() : null,
+    appLink && proxyUsable
+      ? ctx.runMutation(internal.sandboxWake.rememberOrigin, {
           sandboxId: args.sandboxId,
-          port: fixedVercelProxyPort,
-          sub: subject,
           repoId: args.repoId,
-        })
+          origin: new URL(signedPreview.url).origin,
+        }).catch(() => console.warn("[preview-link] origin cache write failed"))
       : null,
     ensureProxy(),
     !args.checkReady && customTabPort === undefined && handle.state === "running"
@@ -884,7 +911,7 @@ export const openPreviewLink = action({
     const prepare = async (target: NonNullable<typeof initial>, mode: "active" | "wake" | "poll") => {
       const { repoId, sandboxId } = target;
       if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
-      await assertActionSandboxAccess(ctx, repoId, sandboxId);
+      let cacheHit = false;
       const authorized = Date.now();
       const requestedPort = port ?? target.devPort ?? DEFAULT_PREVIEW_PORT;
       const result = await buildPreviewUrl(ctx, {
@@ -893,13 +920,17 @@ export const openPreviewLink = action({
         port: requestedPort,
         checkReady: mode === "poll",
         navigationSync: requestedPort !== DESKTOP_PORT && requestedPort !== EDITOR_PORT,
-      }, identity.subject, mode === "wake").catch((error: Error) => {
+      }, identity.subject, mode === "wake", {
+        origin: mode === "active" ? target.previewOrigin : undefined,
+        onHit: () => { cacheHit = true; },
+      }).catch((error: Error) => {
         if (mode !== "active") throw error;
         console.warn("[preview-link] active handoff failed, rechecking session");
         return { ready: false, url: "", port: requestedPort };
       });
       console.log("[preview-link]", {
         mode,
+        cacheHit,
         resolveMs: resolved - started,
         wakeAndAccessMs: authorized - resolved,
         previewMs: Date.now() - authorized,

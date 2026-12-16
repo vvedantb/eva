@@ -1,3 +1,11 @@
+import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
+import { beforeEach, afterEach, jest, spyOn } from "bun:test";
+import {
+  extractFunctionSource,
+  previewProxySource,
+} from "./_helpers/previewProxySource";
+import { previewSessionSecret } from "../convex/previewGrant";
 import { convexTest } from "convex-test";
 import { exportJWK, generateKeyPair } from "jose";
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
@@ -17,13 +25,17 @@ mock.module("../convex/_sandbox_runtime/previewProxy", () => ({
   ensurePreviewNavigationProxy: async () => 3000,
 }));
 
+let providerCalls = 0;
 const actualHelpers = { ...Helpers };
 mock.module("../convex/_sandbox_runtime/helpers", () => ({
   ...actualHelpers,
-  getSandboxHandle: async () => ({
-    state: "running",
-    previewUrl: async (port: number) => ({ url: SANDBOX_ORIGIN, port }),
-  }),
+  getSandboxHandle: async () => {
+    providerCalls++;
+    return {
+      state: "running",
+      previewUrl: async (port: number) => ({ url: SANDBOX_ORIGIN, port }),
+    };
+  },
 }));
 
 beforeAll(async () => {
@@ -33,6 +45,12 @@ beforeAll(async () => {
   stubEnv("PREVIEW_GRANT_PRIVATE_KEY", JSON.stringify(jwk));
 });
 afterAll(unstubAllEnvs);
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -42,9 +60,14 @@ async function fixture() {
       email: "ann@a.example",
       firstName: "Ann",
     });
+    const connector = await ctx.db.insert("users", {
+      clerkId: "clerk|connector",
+      email: "owner@a.example",
+      firstName: "Owner",
+    });
     const team = await ctx.db.insert("teams", {
       name: "A",
-      createdBy: ann,
+      createdBy: connector,
       createdAt: 0,
     });
     await ctx.db.insert("teamMembers", {
@@ -57,7 +80,7 @@ async function fixture() {
       owner: "a",
       name: "app",
       installationId: 1,
-      connectedBy: ann,
+      connectedBy: connector,
       teamId: team,
     });
     const sessionId = await insertStandaloneSession(ctx.db, {
@@ -119,4 +142,89 @@ test("a warm shared link resolves its own sandbox and requires access", async ()
   expect(preview.ready).toBe(true);
   expect(new URL(preview.url).origin).toBe(SANDBOX_ORIGIN);
   expect(new URL(preview.url).searchParams.has("__eva_grant")).toBe(true);
+}, 30000);
+
+test("verified repeat opens skip the provider, but stale or unavailable apps fall back", async () => {
+  const { t, ann, sessionId } = await fixture();
+  const args = { kind: "session" as const, id: String(sessionId) };
+  const key = Buffer.from(previewSessionSecret("sbx-own", 3000), "hex");
+  const version = previewProxySource.match(
+    /const SCRIPT_VERSION = "([^"]+)"/,
+  )?.[1];
+  let listening = true;
+  let port = 13000;
+  const net = {
+    createConnection: () => {
+      const socket = Object.assign(new EventEmitter(), {
+        destroy() {},
+        setTimeout() {},
+      });
+      queueMicrotask(() => socket.emit(listening ? "connect" : "error"));
+      return socket;
+    },
+  };
+  const run = new Function(
+    "crypto",
+    "net",
+    "sessionKey",
+    "targetPort",
+    "SCRIPT_VERSION",
+    extractFunctionSource("function checkWarmPreview(") +
+      "\nreturn checkWarmPreview;",
+  );
+  const request = spyOn(globalThis, "fetch").mockImplementation(
+    async (url, init) => {
+      expect(String(url)).toBe(SANDBOX_ORIGIN + "/__eva_preview_proxy/health");
+      const header = new Headers(init?.headers).get("x-eva-probe");
+      const probe = run(crypto, net, key, port, version);
+      return new Promise<Response>((resolve) => {
+        let status = 200;
+        const accepted = probe(header, {
+          writeHead(code: number) {
+            status = code;
+          },
+          end(body: string) {
+            resolve(new Response(body, { status }));
+          },
+        });
+        if (!accepted) resolve(new Response("unverified"));
+      });
+    },
+  );
+  try {
+    providerCalls = 0;
+    await ann.action(api.sandbox.openPreviewLink, args);
+    expect(providerCalls).toBe(1);
+    const hit = await ann.action(api.sandbox.openPreviewLink, args);
+    expect(new URL(hit.url).searchParams.has("__eva_grant")).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(providerCalls).toBe(1);
+    listening = false;
+    await ann.action(api.sandbox.openPreviewLink, args);
+    expect(providerCalls).toBe(2);
+    listening = true;
+    port = 9999;
+    await ann.action(api.sandbox.openPreviewLink, args);
+    expect(providerCalls).toBe(3);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("previewOrigins").unique();
+      if (!row) throw new Error("Missing origin");
+      await ctx.db.patch(row._id, { expiresAt: 0 });
+    });
+    await ann.action(api.sandbox.openPreviewLink, args);
+    expect(providerCalls).toBe(4);
+    expect(request).toHaveBeenCalledTimes(3);
+    await t.run(async (ctx) => {
+      const membership = await ctx.db.query("teamMembers").unique();
+      if (!membership) throw new Error("Missing member");
+      await ctx.db.delete(membership._id);
+    });
+    await expect(
+      ann.action(api.sandbox.openPreviewLink, args),
+    ).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(providerCalls).toBe(4);
+  } finally {
+    request.mockRestore();
+  }
 }, 30000);
