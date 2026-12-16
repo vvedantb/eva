@@ -44,9 +44,7 @@ export type ThreadSurface = "session" | "coordinator";
 export type ThreadPromptInput = {
   surface: ThreadSurface;
   root: ThreadPost;
-  /** Replies before the one that asks Eva, oldest first. */
-  replies: readonly ThreadPost[];
-  /** The reply that @mentions Eva. */
+  repliesBeforeAsk: readonly ThreadPost[];
   ask: ThreadPost;
   work: readonly ThreadWork[];
 };
@@ -143,8 +141,8 @@ function revertRules(surface: ThreadSurface): readonly string[] {
  * on the agreed outcome. Her answer lands in the same thread.
  */
 export function threadPrompt(input: ThreadPromptInput): string {
-  const skipped = Math.max(0, input.replies.length - THREAD_PROMPT_MAX_REPLIES);
-  const shown = input.replies.slice(skipped);
+  const skipped = Math.max(0, input.repliesBeforeAsk.length - THREAD_PROMPT_MAX_REPLIES);
+  const shown = input.repliesBeforeAsk.slice(skipped);
   const who = input.root.author.kind === "eva" ? "your message" : "a message";
   const lines: string[] = [
     `Someone @mentioned you in a reply thread on ${who}. The whole thread, oldest first:`,

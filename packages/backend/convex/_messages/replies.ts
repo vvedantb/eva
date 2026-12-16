@@ -16,10 +16,8 @@ export const MAX_THREAD_REPLIERS = 3;
 /** Replies a thread panel loads at once; older ones past this are not shown. */
 export const MAX_THREAD_REPLIES = 500;
 
-/** Most project tasks one thread root links to (`threadTaskIds`). */
 const MAX_THREAD_TASKS = 20;
 
-/** Longest task summary the thread prompt keeps. */
 const MAX_TASK_SUMMARY_CHARS = 200;
 
 type ThreadRow = Pick<
@@ -37,8 +35,7 @@ type ThreadRow = Pick<
   | "mediaNames"
 >;
 
-/** A thread row that is conversation: not a task event, alert or empty placeholder. */
-function isThreadPost(row: Doc<"messages">): boolean {
+function isConversationRow(row: Doc<"messages">): boolean {
   return (
     !isTaskEvent(row) && row.isSystemAlert !== true && row.content.trim() !== ""
   );
@@ -100,11 +97,6 @@ function prOf(
     : null;
 }
 
-/**
- * What Eva already changed from this thread. A coordinator: the tasks it
- * created or messaged from here (`threadTaskIds`). A session or quick task:
- * the commits her thread answers made on the chat's own branch, and its PR.
- */
 async function threadWork(
   db: DatabaseReader,
   root: Doc<"messages">,
@@ -159,7 +151,7 @@ export async function buildThreadPrompt(
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_THREAD_REPLIES);
-  const posts = replies.filter(isThreadPost);
+  const posts = replies.filter(isConversationRow);
   const askIndex = posts.findLastIndex(
     (row) => row.role === "user" && row.content === params.ask,
   );
@@ -180,7 +172,7 @@ export async function buildThreadPrompt(
   return threadPrompt({
     surface: session.owner.kind === "project" ? "coordinator" : "session",
     root: rootPost,
-    replies: replyPosts,
+    repliesBeforeAsk: replyPosts,
     ask,
     work: await threadWork(db, root, replies, session),
   });

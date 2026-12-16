@@ -246,7 +246,6 @@ async function stageAndStartChatTurn(
   await trackSessionChatWorkflow(ctx, chat._id, workflowId);
 }
 
-/** A retried turn's prompt: the whole thread again when it answered in one. */
 async function threadTurnMessage(
   ctx: MutationCtx,
   session: Doc<"sessions">,

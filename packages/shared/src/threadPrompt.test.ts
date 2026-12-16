@@ -32,7 +32,7 @@ describe("threadPrompt", () => {
     const prompt = threadPrompt({
       surface: "session",
       root,
-      replies,
+      repliesBeforeAsk: replies,
       ask,
       work: [],
     });
@@ -61,7 +61,7 @@ describe("threadPrompt", () => {
     const prompt = threadPrompt({
       surface: "session",
       root,
-      replies: many,
+      repliesBeforeAsk: many,
       ask,
       work: [],
     });
@@ -75,7 +75,7 @@ describe("threadPrompt", () => {
     const prompt = threadPrompt({
       surface: "coordinator",
       root,
-      replies,
+      repliesBeforeAsk: replies,
       ask: post("Ruth Lee", 900, "@Eva I missed this. I want blue back."),
       work: [
         {
