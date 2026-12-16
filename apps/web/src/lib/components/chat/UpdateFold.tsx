@@ -21,6 +21,7 @@ import {
 import {
   COORDINATOR_SENDER_NAME,
   coordinatorExchangeTaskLabel,
+  forwardedMediaNamesTask,
   forwardedTaskMedia,
 } from "@eva/shared/coordinatorExchange";
 import { AgentMedia } from "@/lib/components/AgentMedia";
@@ -195,8 +196,9 @@ export function ProjectUpdateLine({
 }
 
 /**
- * The screenshots and recordings tasks shared on these rows, each under a
- * link to its task, in the renderer a task's own reply uses.
+ * The screenshots and recordings tasks shared on these rows, in the renderer
+ * a task's own reply uses. Each sits under a link to its task only when the
+ * rows show as more than one line (`forwardedMediaNamesTask`).
  */
 export function ForwardedTaskMedia({
   messages,
@@ -204,22 +206,26 @@ export function ForwardedTaskMedia({
   messages: ChatBodyMessage[];
 }) {
   const shared = forwardedTaskMedia(messages);
+  const namesTask = forwardedMediaNamesTask(messages);
   const taskIds = [...new Set(shared.map((row) => row.taskId))];
   const tasks = useQuery(
     api.projects.coordinatorExchangeTasks,
-    taskIds.length > 0 ? { taskIds } : "skip",
+    namesTask && taskIds.length > 0 ? { taskIds } : "skip",
   );
-  if (shared.length === 0 || tasks === undefined) return null;
-  const taskById = new Map(tasks.map((task) => [task._id, task]));
+  if (shared.length === 0 || (namesTask && tasks === undefined)) return null;
+  const taskById = new Map((tasks ?? []).map((task) => [task._id, task]));
   return shared.map((row) => {
-    const task = taskById.get(row.taskId);
+    const task = namesTask ? taskById.get(row.taskId) : undefined;
     return (
-      <div key={row.messageId} className="flex w-full flex-col gap-2 px-1">
+      <div
+        key={row.messageId}
+        className="flex w-full min-w-0 flex-col gap-2 px-1"
+      >
         {task?.path ? (
           <TaskLink
             taskId={task._id}
             path={task.path}
-            className="w-fit max-w-full truncate text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            className="block w-fit max-w-full truncate text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {coordinatorExchangeTaskLabel(task)}
           </TaskLink>

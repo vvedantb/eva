@@ -1,5 +1,9 @@
 import type { Doc } from "@eva/backend";
-import type { ViewedMessageSender } from "./teammateMessages";
+import {
+  systemLines,
+  type FoldableChatRow,
+  type ViewedMessageSender,
+} from "./teammateMessages";
 
 /** The stamp on a message between a project's coordinator and one task. */
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
@@ -64,4 +68,15 @@ export function forwardedTaskMedia<TMedia, TTaskId extends string>(
         ]
       : [],
   );
+}
+
+/**
+ * Whether each task's captures under these rows need a link naming the task.
+ * Not when the rows show as one line: that line already names the task, and
+ * a second copy of the title under it is noise.
+ */
+export function forwardedMediaNamesTask(
+  rows: ReadonlyArray<FoldableChatRow>,
+): boolean {
+  return systemLines(rows).length > 1;
 }

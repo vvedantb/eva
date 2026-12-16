@@ -15,7 +15,12 @@ import {
   type ResolvedMediaEntry,
   type SystemLine,
 } from "@eva/shared";
-import { COORDINATOR_SENDER_NAME, coordinatorExchangeTaskLabel, forwardedTaskMedia } from "@eva/shared/coordinatorExchange";
+import {
+  COORDINATOR_SENDER_NAME,
+  coordinatorExchangeTaskLabel,
+  forwardedMediaNamesTask,
+  forwardedTaskMedia,
+} from "@eva/shared/coordinatorExchange";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { Doc } from "@eva/backend";
 import { IconEva } from "@vvedantb/native-ui/brand";
@@ -144,26 +149,28 @@ function ProjectUpdateLine({ update, reply }: { update: string; reply: string })
 }
 
 /**
- * The screenshots and recordings tasks shared on these rows, each under a
- * link to its task, as the web `ForwardedTaskMedia`.
+ * The screenshots and recordings tasks shared on these rows, as the web
+ * `ForwardedTaskMedia`: under a link to the task only when the rows show as
+ * more than one line.
  */
 export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineMessage & { media?: ResolvedMediaEntry[] }> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const shared = forwardedTaskMedia(messages);
+  const namesTask = forwardedMediaNamesTask(messages);
   const taskIds = [...new Set(shared.map((row) => row.taskId))];
-  const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskIds.length > 0 ? { taskIds } : "skip");
-  if (shared.length === 0 || tasks === undefined) return null;
-  const taskById = new Map(tasks.map((task) => [task._id, task]));
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, namesTask && taskIds.length > 0 ? { taskIds } : "skip");
+  if (shared.length === 0 || (namesTask && tasks === undefined)) return null;
+  const taskById = new Map((tasks ?? []).map((task) => [task._id, task]));
   return shared.map((row) => {
-    const task = taskById.get(row.taskId);
+    const task = namesTask ? taskById.get(row.taskId) : undefined;
     return (
       <View key={row.messageId} className="gap-1">
         {task ? (
           <Pressable
             accessibilityRole="link"
             hitSlop={8}
-            className="self-start"
+            className="max-w-full self-start"
             onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
           >
             <Text numberOfLines={1} className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
