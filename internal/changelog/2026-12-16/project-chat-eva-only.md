@@ -6,3 +6,4 @@
 - A woken turn opens with the quiet messages since the last turn, each with author and UTC time, rendered by `renderChatPost` (shared with the thread prompt). Limit raised to 30 messages and 12,000 characters.
 - A quiet message no longer revives a retired coordinator session.
 - The coordinator prompt states the wake rule and that she reads the quiet messages.
+- Thread prompt: when the `@Eva` post asks a question or for her view ("thoughts?"), she answers with her opinion in the thread and starts no tasks or changes. She acts only when the thread asks her to do something.

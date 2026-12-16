@@ -122,6 +122,8 @@ function renderWork(work: ThreadWork): string {
 
 const AGREEMENT_RULES = [
   "How to act on this thread:",
+  "- First read what the post that asks you wants. When it asks a question or for your view (\"thoughts?\", \"what do you think?\"), answer with your opinion in this thread. Then do not create or message tasks, change code or revert anything.",
+  "- Act only when the thread asks you to do something. Then follow the rules below.",
   "- Read every post. Act on what the people agreed most recently, not on what the root message asked.",
   "- Before you act, write one line: \"Acting on: <outcome> (agreed by <names>).\"",
   "- If there is no clear agreement, or people still disagree, do not act. Ask in this thread: name the people (@Name) and say what each one wants.",
