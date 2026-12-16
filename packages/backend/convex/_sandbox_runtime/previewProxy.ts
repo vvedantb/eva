@@ -37,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v47";
+const SCRIPT_VERSION = "stream-v48";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -671,7 +671,7 @@ function unpartitionedCookieDeletion(value) {
   return name + "=; Path=" + path + "; Max-Age=0; Secure; SameSite=None";
 }
 
-const injectedScript = "(" + function () {
+const injectedScript = "(" + function (evaOrigin) {
   const flag = "__evaPreviewNavigationSync";
   if (window[flag]) return;
   window[flag] = true;
@@ -727,6 +727,12 @@ const injectedScript = "(" + function () {
   window.addEventListener("message", function (event) {
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.reload)}) {
+      if (event.source !== window.parent || event.origin !== evaOrigin || !event.ports[0]) return;
+      event.ports[0].postMessage("reloading");
+      window.location.reload();
+      return;
+    }
     if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.historyBack)}) {
       window.history.back();
     }
@@ -736,7 +742,7 @@ const injectedScript = "(" + function () {
   });
 
   sendLocation();
-}.toString() + ")();";
+}.toString() + ")(" + JSON.stringify(annotationParentOrigin()) + ");";
 
 // The local Convex backend mints absolute URLs from its own loopback origin:
 // storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/…,

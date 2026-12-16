@@ -714,7 +714,7 @@ async function buildPreviewUrl(
   args: PreviewUrlRequest,
   subject: string,
   waitAfterWake = false,
-  shared?: { origin?: string; onHit: () => void },
+  warm?: { origin?: string; embedded?: boolean; onHit: () => void },
 ): Promise<{ url: string; port: number; ready: boolean }> {
   const customTabPort = args.customTabPort;
   if (customTabPort !== undefined) {
@@ -749,8 +749,8 @@ async function buildPreviewUrl(
     sub: subject,
     repoId: args.repoId,
   });
-  const appLink = shared && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
-  const cached = appLink && shared.origin;
+  const appLink = warm && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const cached = appLink && warm.origin;
   let earlyGrant: string | undefined;
   if (cached) {
     const [live, grant] = await Promise.all([
@@ -760,14 +760,14 @@ async function buildPreviewUrl(
     if (live) {
       const url = new URL(cached);
       url.searchParams.set(PREVIEW_GRANT_PARAM, grant);
-      shared.onHit();
+      warm.onHit();
       return { url: url.toString(), port: responsePort, ready: true };
     }
     earlyGrant = grant;
   }
   const [handle, freshGrant] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
-    shared && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
+    warm && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
   ]);
 
   let ready = true;
@@ -775,6 +775,7 @@ async function buildPreviewUrl(
     const poll = await pollPreviewReadiness(
       {
         sandboxRunning: handle.state === "running",
+        deferHealIfReady: warm?.embedded,
         customTabPort,
         port: args.port,
       },
@@ -956,10 +957,30 @@ export const openPreviewLink = action({
 export const getPreviewUrl = action({
   args: previewUrlArgs,
   returns: previewUrlResult,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Infer<typeof previewUrlResult>> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) {
       throw new Error("Not authenticated");
+    }
+    if (args.navigationSync && args.checkReady && args.customTabPort === undefined &&
+        previewProxyPort(args.port) === VERCEL_PREVIEW_PROXY_PORT) {
+      const started = Date.now();
+      const access = await ctx.runQuery(api.sandboxWake.iframeAccess, {
+        repoId: args.repoId, sandboxId: args.sandboxId,
+      });
+      let cacheHit = false;
+      const result = await buildPreviewUrl(ctx, args, identity.subject, false, {
+        origin: access.origin,
+        embedded: true,
+        onHit: () => { cacheHit = true; },
+      });
+      if (result.ready && access.healDue) {
+        await ctx.runMutation(internal.sandboxHeal.claim, {
+          sandboxId: args.sandboxId, scheduleForRepo: args.repoId,
+        });
+      }
+      console.log("[preview-iframe]", { cacheHit, ready: result.ready, totalMs: Date.now() - started });
+      return result;
     }
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);

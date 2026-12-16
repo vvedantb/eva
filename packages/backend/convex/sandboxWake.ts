@@ -8,6 +8,7 @@ import {
   type ActionCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { BG_HEAL_MIN_INTERVAL_MS } from "./sandboxHeal";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 import { authQuery, hasRepoAccess } from "./functions";
 import { chatEntityKindValidator } from "./_validators/enums";
@@ -200,5 +201,37 @@ export const rememberOrigin = internalMutation({
       .take(5);
     for (const row of expired) await ctx.db.delete(row._id);
     return null;
+  },
+});
+
+/** Authorize an embedded app preview and locate its most recent provider origin. */
+export const iframeAccess = authQuery({
+  args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
+  returns: v.object({ origin: v.optional(v.string()), healDue: v.boolean() }),
+  handler: async (ctx, { sandboxId, repoId }) => {
+    const [allowed, owner, cached, stamp] = await Promise.all([
+      hasRepoAccess(ctx.db, repoId, ctx.userId),
+      findSandboxOwnerBySandboxId(ctx.db, sandboxId),
+      ctx.db
+        .query("previewOrigins")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .unique(),
+      ctx.db
+        .query("sandboxHealStamps")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .first(),
+    ]);
+    if (!allowed || owner?.doc.repoId !== repoId)
+      throw new Error("Not authorized to access this sandbox");
+    const now = Date.now();
+    return {
+      origin:
+        owner.doc.status === "active" &&
+        cached?.repoId === repoId &&
+        cached.expiresAt > now
+          ? cached.origin
+          : undefined,
+      healDue: !stamp || now - stamp.lastHealAt >= BG_HEAL_MIN_INTERVAL_MS,
+    };
   },
 });

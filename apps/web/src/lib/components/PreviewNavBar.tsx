@@ -26,6 +26,7 @@ import {
 } from "@tabler/icons-react";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import { reloadPreviewFrame } from "./sandbox/reloadPreviewFrame";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { PreviewPathInput } from "./PreviewPathInput";
 import {
@@ -243,8 +244,7 @@ export function PreviewNavBar({
     const iframe = currentIframe();
     if (iframe) {
       setPreviewDocumentLoading(iframe, true);
-      const currentSrc = iframe.src;
-      iframe.src = currentSrc;
+      reloadPreviewFrame(iframe, path ?? lastNotifiedPathRef.current);
     }
   }
 

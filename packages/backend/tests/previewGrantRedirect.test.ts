@@ -145,7 +145,14 @@ test("a warm shared link resolves its own sandbox and requires access", async ()
 }, 30000);
 
 test("verified repeat opens skip the provider, but stale or unavailable apps fall back", async () => {
-  const { t, ann, sessionId } = await fixture();
+  const { t, ann, sessionId, repoId } = await fixture();
+  const iframe = {
+    repoId,
+    sandboxId: "sbx-own",
+    port: 3000,
+    checkReady: true,
+    navigationSync: true,
+  };
   const args = { kind: "session" as const, id: String(sessionId) };
   const key = Buffer.from(previewSessionSecret("sbx-own", 3000), "hex");
   const version = previewProxySource.match(
@@ -199,6 +206,10 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     expect(new URL(hit.url).searchParams.has("__eva_grant")).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
     expect(providerCalls).toBe(1);
+    const embedded = await ann.action(api.sandbox.getPreviewUrl, iframe);
+    expect(embedded.ready).toBe(true);
+    expect(new URL(embedded.url).origin).toBe(SANDBOX_ORIGIN);
+    expect(providerCalls).toBe(1);
     listening = false;
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(2);
@@ -213,7 +224,7 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     });
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(4);
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(4);
     await t.run(async (ctx) => {
       const membership = await ctx.db.query("teamMembers").unique();
       if (!membership) throw new Error("Missing member");
@@ -222,7 +233,10 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     await expect(
       ann.action(api.sandbox.openPreviewLink, args),
     ).rejects.toThrow();
-    expect(request).toHaveBeenCalledTimes(3);
+    await expect(
+      ann.action(api.sandbox.getPreviewUrl, iframe),
+    ).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(4);
     expect(providerCalls).toBe(4);
   } finally {
     request.mockRestore();
