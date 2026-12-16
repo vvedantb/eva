@@ -1,4 +1,5 @@
 import { expect, test, jest } from "bun:test";
+import { z } from "zod";
 import type { Id } from "@eva/backend";
 import {
   preparePreview,
@@ -8,7 +9,7 @@ import {
 } from "./previewPrefetch";
 
 const target = {
-  repoId: "repo" as Id<"githubRepos">,
+  repoId: z.custom<Id<"githubRepos">>().parse("repo"),
   sandboxId: "s1",
   port: 3000,
 };

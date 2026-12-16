@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import { beforeEach, afterEach, jest, spyOn } from "bun:test";
 import {
   extractFunctionSource,
   previewProxySource,
@@ -8,7 +7,17 @@ import {
 import { previewSessionSecret } from "../convex/previewGrant";
 import { convexTest } from "convex-test";
 import { exportJWK, generateKeyPair } from "jose";
-import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  jest,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
