@@ -121,7 +121,7 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import {
   getPreviewGrantPublicJwk,
   previewSessionSecret,
-  signPreviewGrant,
+  signUserPreviewGrant,
 } from "../previewGrant";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
@@ -840,10 +840,11 @@ async function buildPreviewUrl(
   parsedUrl.protocol = "https:";
 
   if (previewPublicJwk && proxyUsable) {
-    const grant = await signPreviewGrant({
+    const grant = await signUserPreviewGrant(ctx, {
       sandboxId: args.sandboxId,
       port: fixedVercelProxyPort,
       sub: subject,
+      repoId: args.repoId,
     });
     parsedUrl.searchParams.set(PREVIEW_GRANT_PARAM, grant);
   }
