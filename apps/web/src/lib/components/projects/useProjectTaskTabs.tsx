@@ -7,6 +7,7 @@ import {
   parseProjectTaskHref,
   projectDetailsPath,
   projectEvaPath,
+  projectPreviewPath,
   projectTaskPath,
 } from "@eva/shared";
 import {
@@ -83,10 +84,11 @@ export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
 }
 
 /**
- * What the project page body shows: the Details tab (`/details`) or the
+ * What the project page body shows: the Details tab (`/details`), the
+ * Preview tab (`/preview`, the project branch's own preview) or the
  * coordinator (Eva or a task tab beside the sandbox).
  */
-export type ProjectView = "overview" | "coordinator";
+export type ProjectView = "overview" | "preview" | "coordinator";
 
 export interface ProjectTaskTabs {
   numIds: number[];
@@ -95,6 +97,7 @@ export interface ProjectTaskTabs {
   openKeepingPanelTab: (numId: number) => void;
   select: (numId: number | null) => void;
   selectOverview: () => void;
+  selectPreview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
   openFile: (path: string) => void;
@@ -111,7 +114,8 @@ function storedTaskTabs(value: number[]): number[] {
 /**
  * The project's chat tabs. The URL holds only what is shown: Eva is
  * `/projects/P/eva[/<panel>]`, a task `/projects/P/T[/<panel>]`
- * (`projectTaskPath`), Details `/projects/P/details`. A reply thread opens in
+ * (`projectTaskPath`), Details `/projects/P/details`, Preview
+ * `/projects/P/preview`. A reply thread opens in
  * the shown chat's Replies tab (`?thread=`). The open task tabs are
  * a per-project list in local storage, not URL state; the selected task is
  * always in it. A task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else
@@ -195,17 +199,20 @@ export function useProjectTaskTabs({
     void go(numIds, numId);
   };
 
-  const selectOverview = () => {
-    if (!projectPathSegment || view === "overview") return;
+  const selectFixedTab = (
+    target: Exclude<ProjectView, "coordinator">,
+    path: (basePath: string, projectNumId: string) => string,
+  ) => {
+    if (!projectPathSegment || view === target) return;
     keepCoordinatorTab();
     setStored(numIds);
     void navigate({
-      to: toInternalRepoHref(
-        projectDetailsPath(basePath, projectPathSegment),
-      ),
+      to: toInternalRepoHref(path(basePath, projectPathSegment)),
       search: true,
     });
   };
+  const selectOverview = () => selectFixedTab("overview", projectDetailsPath);
+  const selectPreview = () => selectFixedTab("preview", projectPreviewPath);
 
   const askEva = () => {
     if (onEva) {
@@ -277,6 +284,7 @@ export function useProjectTaskTabs({
     openKeepingPanelTab,
     select,
     selectOverview,
+    selectPreview,
     close,
     showTab,
     openFile,

@@ -57,6 +57,52 @@ export function projectPreviewState(
   }
 }
 
+/** A Done or deleted project has no preview, so its tab has no Start. */
+export function projectPreviewCanStart(project: {
+  archivedAt?: number;
+  completedAt?: number;
+}): boolean {
+  return project.archivedAt === undefined && project.completedAt === undefined;
+}
+
+/** The project page's Preview tab: its web path segment and the phone `?tab=` value. */
+export const PROJECT_PREVIEW_TAB = "preview";
+
+export const PROJECT_PREVIEW_START_LABEL = "Start";
+export const PROJECT_PREVIEW_RETRY_LABEL = "Retry";
+export const PROJECT_PREVIEW_FAILED_LABEL = "The preview failed";
+
+/**
+ * What the Preview tab shows for a state, on the web and the phone: a Start
+ * button (off or paused), a loading line (starting or syncing), the last log
+ * lines with Retry (failed), or the running app (ready). Start and Retry both
+ * call `projects.startPreview`.
+ */
+export type ProjectPreviewPanel =
+  | { kind: "start"; label: string }
+  | { kind: "loading"; label: string }
+  | { kind: "failed"; logTail: string }
+  | { kind: "ready" };
+
+export function projectPreviewPanel(
+  state: ProjectPreviewState,
+): ProjectPreviewPanel {
+  switch (state.kind) {
+    case "off":
+      return { kind: "start", label: "Preview the project branch" };
+    case "paused":
+      return { kind: "start", label: "The preview is asleep" };
+    case "starting":
+      return { kind: "loading", label: "Starting preview..." };
+    case "syncing":
+      return { kind: "loading", label: "Preparing preview..." };
+    case "failed":
+      return { kind: "failed", logTail: state.logTail };
+    case "ready":
+      return { kind: "ready" };
+  }
+}
+
 /** How many log lines a failed sync keeps, and the cap on their length. */
 export const PROJECT_PREVIEW_LOG_TAIL_LINES = 40;
 export const PROJECT_PREVIEW_LOG_TAIL_MAX_CHARS = 4000;
