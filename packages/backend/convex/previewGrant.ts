@@ -111,11 +111,6 @@ interface PreviewGrantComments {
   view: string;
 }
 
-/**
- * The comments claims every user-facing grant carries, so a page opened at the
- * top level (new tab, `/p/…` link, `/preview-auth`) gets Comments and "Send to
- * Eva". Undefined when the sandbox has no session chat the user may open.
- */
 async function previewGrantComments(
   ctx: ActionCtx,
   args: { clerkUserId: string; repoId: Id<"githubRepos">; sandboxId: string },
@@ -138,7 +133,9 @@ async function previewGrantComments(
 
 /**
  * Signs a short-lived ES256 grant for one sandbox + port, with the comments
- * claims for `sub` on `repoId`.
+ * claims for `sub` on `repoId`. Every user grant carries them, so a page opened
+ * at the top level (new tab, `/p/…` link, `/preview-auth`) gets Comments and
+ * "Send to Eva". No claims when the sandbox has no session chat `sub` may open.
  */
 export async function signUserPreviewGrant(
   ctx: ActionCtx,
