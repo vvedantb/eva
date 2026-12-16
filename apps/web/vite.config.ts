@@ -225,6 +225,9 @@ export default defineConfig({
       },
       output: {
         codeSplitting: {
+          inlineChunks: {
+            maxSize: 10 * 1024,
+          },
           groups: [
             {
               name: "vendor-convex",

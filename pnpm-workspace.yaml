@@ -43,3 +43,10 @@ minimumReleaseAgeExclude:
   # it runs every typecheck script, 2.4-3.5x faster than tsc-rs here. Drop after 2026-11-23.
   - tsrs
   - "@tsrs/*"
+  # vite 8.4.4 (rolldown 1.5) published 2026-12-15; enables stable
+  # codeSplitting.inlineChunks. Drop after 2026-12-22.
+  - vite
+  - rolldown
+  - "@rolldown/*"
+  # vite 8.4.4 depends on postcss ^8.5.35 (published 2026-12-11).
+  - postcss
