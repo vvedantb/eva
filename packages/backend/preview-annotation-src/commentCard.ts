@@ -11,7 +11,6 @@ export interface SelectionCardInfo {
 
 export interface SelectionCard {
   reposition(rect: Rect): void;
-  setHiddenForCapture(hidden: boolean): void;
   close(): void;
 }
 
@@ -256,9 +255,6 @@ export function openSelectionCard({
 
   return {
     reposition,
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
-    },
     close: finish,
   };
 }

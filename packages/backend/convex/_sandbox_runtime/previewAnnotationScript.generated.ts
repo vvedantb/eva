@@ -389,9 +389,6 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     window.requestAnimationFrame(() => card.classList.add("in"));
     return {
       reposition,
-      setHiddenForCapture(hidden) {
-        host.style.visibility = hidden ? "hidden" : "";
-      },
       close: finish
     };
   }
@@ -520,7 +517,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
 .group h3 button:hover { background: none; color: var(--surface-text); text-decoration: underline; }
 .group h3 { margin: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
 .empty { margin: 0; padding: 24px 12px; text-align: center; font-size: 14px; line-height: 20px; color: var(--idle-text); }
-.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; animation: enter 200ms ease-out both; }
+.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; }
+.item.enter { animation: enter 200ms ease-out both; }
 .item.done { opacity: 0.7; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
@@ -630,6 +628,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     let scope = initialScope;
     let status = "open";
     let detached = /* @__PURE__ */ new Set();
+    const entered = /* @__PURE__ */ new Set();
     const drawer = el("div", "drawer");
     const head = el("div", "head");
     head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
@@ -665,6 +664,10 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     }
     function card(comment) {
       const item = el("div", comment.resolved ? "item done" : "item");
+      if (!entered.has(comment.id)) {
+        entered.add(comment.id);
+        item.classList.add("enter");
+      }
       item.dataset.id = comment.id;
       const meta = el("div", "meta");
       meta.append(
@@ -895,9 +898,6 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     window.requestAnimationFrame(() => drawer.classList.add("in"));
     const timer = window.setInterval(() => void refresh(), POLL_MS);
     return {
-      setHiddenForCapture(hidden) {
-        host.style.visibility = hidden ? "hidden" : "";
-      },
       setDetached(ids) {
         const next = new Set(ids);
         if (next.size === detached.size && ids.every((id) => detached.has(id))) {
@@ -1347,9 +1347,6 @@ svg.mark { width: 100%; height: 100%; }
       setTheme(theme) {
         setTheme(theme);
         applyTheme(host, theme);
-      },
-      setHiddenForCapture(hidden) {
-        host.style.visibility = hidden ? "hidden" : "";
       }
     };
   }
@@ -1508,9 +1505,6 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         }
         start();
         schedule();
-      },
-      setHiddenForCapture(hidden) {
-        host.style.visibility = hidden ? "hidden" : "";
       }
     };
   }
@@ -1727,6 +1721,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       overlay.setAttribute("data-eva-annotate-overlay", "1");
       overlay.style.cssText = "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #3b82f6;background:rgba(59,130,246,0.12);border-radius:2px;display:none;box-sizing:border-box;";
       labelEl = document.createElement("div");
+      labelEl.setAttribute("data-eva-annotate-overlay", "1");
       labelEl.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;background:#1e293b;color:#f8fafc;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:2px 6px;border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
       document.documentElement.appendChild(overlay);
       document.documentElement.appendChild(labelEl);
@@ -2624,15 +2619,6 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       }
       throw new Error(\`Unknown WebMCP tool: \${name}\`);
     }
-    function restoreCaptureChrome() {
-      if (overlay) overlay.style.display = overlayDisplayForCapture;
-      if (labelEl) labelEl.style.display = labelDisplayForCapture;
-      toolbar?.setHiddenForCapture(false);
-      selectionCard?.setHiddenForCapture(false);
-      commentsDrawer?.setHiddenForCapture(false);
-    }
-    let overlayDisplayForCapture = "";
-    let labelDisplayForCapture = "";
     function loadHtml2Canvas() {
       if (typeof Reflect.get(window, "html2canvas") === "function") {
         return Promise.resolve();
@@ -2669,7 +2655,8 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         scrollY: -window.scrollY,
         useCORS: true,
         logging: false,
-        backgroundColor: null
+        backgroundColor: null,
+        ignoreElements: (element) => element.getAttribute("data-eva-annotate-overlay") === "1"
       });
       if (!(result instanceof Promise)) {
         return Promise.reject(new Error("Couldn't render this page as an image"));
@@ -2682,18 +2669,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       });
     }
     function captureViewportCanvas() {
-      overlayDisplayForCapture = overlay?.style.display ?? "";
-      labelDisplayForCapture = labelEl?.style.display ?? "";
-      if (overlay) overlay.style.display = "none";
-      if (labelEl) labelEl.style.display = "none";
-      toolbar?.setHiddenForCapture(true);
-      selectionCard?.setHiddenForCapture(true);
-      commentsDrawer?.setHiddenForCapture(true);
-      pins.setHiddenForCapture(true);
-      return loadHtml2Canvas().then(renderViewportCanvas).finally(() => {
-        restoreCaptureChrome();
-        pins.setHiddenForCapture(false);
-      });
+      return loadHtml2Canvas().then(renderViewportCanvas);
     }
     function captureViewport() {
       return captureViewportCanvas().then(

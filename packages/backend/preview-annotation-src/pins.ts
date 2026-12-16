@@ -14,7 +14,6 @@ export interface PinInput {
 
 export interface Pins {
   set(pins: PinInput[]): void;
-  setHiddenForCapture(hidden: boolean): void;
 }
 
 const SIZE_PX = 24;
@@ -196,9 +195,6 @@ export function mountPins({
       }
       start();
       schedule();
-    },
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
     },
   };
 }

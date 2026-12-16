@@ -11,7 +11,6 @@ import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { applyTheme, getTheme } from "./theme";
 
 export interface CommentsDrawer {
-  setHiddenForCapture(hidden: boolean): void;
   setDetached(ids: string[]): void;
   focusComment(id: string): void;
   close(): void;
@@ -40,7 +39,8 @@ const STYLES = `
 .group h3 button:hover { background: none; color: var(--surface-text); text-decoration: underline; }
 .group h3 { margin: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
 .empty { margin: 0; padding: 24px 12px; text-align: center; font-size: 14px; line-height: 20px; color: var(--idle-text); }
-.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; animation: enter 200ms ease-out both; }
+.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; }
+.item.enter { animation: enter 200ms ease-out both; }
 .item.done { opacity: 0.7; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
@@ -176,6 +176,7 @@ export function openCommentsDrawer({
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
   let detached = new Set<string>();
+  const entered = new Set<string>();
 
   const drawer = el("div", "drawer");
   const head = el("div", "head");
@@ -220,6 +221,10 @@ export function openCommentsDrawer({
 
   function card(comment: EvaComment): HTMLElement {
     const item = el("div", comment.resolved ? "item done" : "item");
+    if (!entered.has(comment.id)) {
+      entered.add(comment.id);
+      item.classList.add("enter");
+    }
     item.dataset.id = comment.id;
     const meta = el("div", "meta");
     meta.append(
@@ -464,9 +469,6 @@ export function openCommentsDrawer({
   const timer = window.setInterval(() => void refresh(), POLL_MS);
 
   return {
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
-    },
     setDetached(ids) {
       const next = new Set(ids);
       if (next.size === detached.size && ids.every((id) => detached.has(id))) {
