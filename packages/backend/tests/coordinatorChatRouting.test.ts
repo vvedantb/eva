@@ -203,8 +203,7 @@ const mentionToken = (name: string, id: Id<"users">) => `@[${name}](${id})`;
 
 const EVA = `@[Eva](${EVA_MENTION_ID})`;
 
-/** Eva's earlier finished turn in the chat, so the chat is past its first message. */
-const addPastTurn = (f: Fixture) =>
+const addFinishedEvaTurn = (f: Fixture) =>
   f.t.run((ctx) =>
     ctx.db.insert("messages", {
       parentId: f.chatId,
@@ -289,7 +288,7 @@ describe("project chat: Eva answers only @Eva", () => {
     "after Eva's first turn, a message without @Eva is quiet; @Eva starts a main-chat turn that reads it",
     async () => {
       const f = await fixture();
-      await addPastTurn(f);
+      await addFinishedEvaTurn(f);
       await post(f, AUTHOR, "I think checkout should ship first");
       await post(f, TEAMMATE, "Agreed, then the copy");
       expect(await chatState(f)).toMatchObject({
@@ -331,7 +330,7 @@ describe("project chat: Eva answers only @Eva", () => {
       expect((await chatState(f)).turns).toBe(1);
 
       const g = await fixture();
-      await addPastTurn(g);
+      await addFinishedEvaTurn(g);
       await g.t.run((ctx) =>
         ctx.db.patch(g.chatId, {
           pinnedQuestion: { payload: "[]", askedAt: Date.now() },
@@ -342,7 +341,7 @@ describe("project chat: Eva answers only @Eva", () => {
       expect(await quietRows(g)).toBe(0);
 
       const h = await fixture();
-      await addPastTurn(h);
+      await addFinishedEvaTurn(h);
       expect(await send(h, AUTHOR, "Plan the checkout work")).toBe("started");
     },
     TIMEOUT_MS,

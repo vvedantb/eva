@@ -127,10 +127,6 @@ export function sandboxAnnotationSender(
 }
 
 /**
- * The ids and keys one sandbox chat is addressed by; all undefined for a
- * task's or project's chat before its session exists (nothing to read yet).
- */
-/**
  * The client's copy of the chat's wake rule surface, for the optimistic paint
  * only; the server reads the same facts (`existingChatSurface`). A project
  * chat is `new` until a loaded row shows Eva's first turn, and `answering`
@@ -151,6 +147,10 @@ export function chatWakeSurface(
   };
 }
 
+/**
+ * The ids and keys one sandbox chat is addressed by; all undefined for a
+ * task's or project's chat before its session exists (nothing to read yet).
+ */
 export function sandboxChatKeys(entity: ChatEntityRef | undefined): {
   parentId: Id<"sessionChats"> | undefined;
   streamingEntityId: string | undefined;
