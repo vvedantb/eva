@@ -146,13 +146,14 @@ export const ensureEntitySandboxActive = action({
     );
     if (!target) throw new Error("This preview link is not valid.");
     const sessionId = await wakeSessionId(ctx, target);
+    let misses = 0;
     return await awaitSandboxActive({
       kind: "session",
       readStatus: () => readStatus(ctx, sessionId),
       start: async () => {
         await ctx.runMutation(api.sessions.startSandbox, { sessionId });
       },
-      sleep,
+      sleep: (delay) => sleep(Math.min(delay, 250 * 2 ** misses++)),
     });
   },
 });

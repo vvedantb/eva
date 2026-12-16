@@ -101,12 +101,16 @@ async function resolvePreviewProxyPort(
   sandbox: SandboxHandle,
   targetPort: number,
   fixedProxyPort?: number,
-): Promise<number> {
+  justResumed = false,
+): Promise<{ port: number; running: boolean }> {
   if (fixedProxyPort !== undefined) {
     if (!isPort(fixedProxyPort) || fixedProxyPort === targetPort) {
       throw new Error(`Invalid fixed preview proxy port: ${fixedProxyPort}`);
     }
-    return fixedProxyPort;
+    return {
+      port: fixedProxyPort,
+      running: await proxyAlreadyRunning(sandbox, targetPort, fixedProxyPort, justResumed),
+    };
   }
 
   const candidates = previewProxyPortCandidates(targetPort);
@@ -115,13 +119,13 @@ async function resolvePreviewProxyPort(
   for (const candidate of candidates) {
     if (!listeningPorts.has(candidate)) continue;
     if (await proxyAlreadyRunning(sandbox, targetPort, candidate)) {
-      return candidate;
+      return { port: candidate, running: true };
     }
   }
 
   for (const candidate of candidates) {
     if (!listeningPorts.has(candidate)) {
-      return candidate;
+      return { port: candidate, running: await proxyAlreadyRunning(sandbox, targetPort, candidate) };
     }
   }
 
@@ -1543,19 +1547,26 @@ async function proxyAlreadyRunning(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,
+  justResumed = false,
 ): Promise<boolean> {
   const expected = `target=${targetPort};${SCRIPT_VERSION}`;
-  if ((await publicProxyHealth(sandbox, proxyPort)) === expected) return true;
+  if (
+    !justResumed &&
+    (await publicProxyHealth(sandbox, proxyPort)) === expected
+  )
+    return true;
   try {
     const health = await execHandle(
       sandbox,
-      `curl -fsS http://127.0.0.1:${proxyPort}${HEALTH_PATH}`,
+      `curl -fsS --max-time 2 http://127.0.0.1:${proxyPort}${HEALTH_PATH} || { [ "$?" = 7 ] && echo offline; }`,
       5,
       "/tmp",
     );
     return health.trim() === expected;
   } catch {
-    return false;
+    return (
+      justResumed && (await publicProxyHealth(sandbox, proxyPort)) === expected
+    );
   }
 }
 
@@ -1604,17 +1615,19 @@ export async function ensurePreviewNavigationProxy(
   targetPort: number,
   authParams: PreviewProxyAuthParams,
   fixedProxyPort?: number,
+  justResumed = false,
 ): Promise<number> {
   if (!isPort(targetPort)) {
     throw new Error(`Invalid preview target port: ${targetPort}`);
   }
 
-  const proxyPort = await resolvePreviewProxyPort(
+  const { port: proxyPort, running } = await resolvePreviewProxyPort(
     sandbox,
     targetPort,
     fixedProxyPort,
+    justResumed,
   );
-  if (await proxyAlreadyRunning(sandbox, targetPort, proxyPort)) {
+  if (running) {
     return proxyPort;
   }
 
