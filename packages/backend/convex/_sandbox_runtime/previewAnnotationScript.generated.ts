@@ -1065,18 +1065,22 @@ svg.mark { width: 32px; height: 32px; }
     }
     handle.addEventListener("pointerup", endDrag);
     handle.addEventListener("pointercancel", endDrag);
-    handle.addEventListener("click", () => {
-      if (dragged) {
-        dragged = false;
-        return;
-      }
+    function setExpanded(next) {
+      if (expanded === next) return;
       const markLeft = handle.getBoundingClientRect().left;
-      expanded = !expanded;
+      expanded = next;
       render();
       const rect = host.getBoundingClientRect();
       place(rect.left + markLeft - handle.getBoundingClientRect().left, rect.top);
       clampIntoView();
       save();
+    }
+    handle.addEventListener("click", () => {
+      if (dragged) {
+        dragged = false;
+        return;
+      }
+      setExpanded(!expanded);
     });
     window.addEventListener("resize", clampIntoView);
     applyTheme(host, getTheme());
@@ -1089,6 +1093,9 @@ svg.mark { width: 32px; height: 32px; }
     document.documentElement.appendChild(host);
     clampIntoView();
     return {
+      open() {
+        setExpanded(true);
+      },
       update(patch) {
         Object.assign(view, patch);
         render();
@@ -2325,6 +2332,7 @@ svg.mark { width: 32px; height: 32px; }
       selectMode = nextPreviewSelectMode(selectMode, event);
       setMode(selectMode !== "off");
       if (event === "shortcut") {
+        toolbar?.open();
         toolbar?.update({
           notice: previewCommentModeNotice(
             selectMode,
@@ -2402,6 +2410,7 @@ svg.mark { width: 32px; height: 32px; }
       if (type === "eva-preview-toolbar-notice") {
         const notice = Reflect.get(data, "notice");
         if (typeof notice === "string" && notice !== "") {
+          toolbar?.open();
           toolbar?.update({ notice });
         }
         return;

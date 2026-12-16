@@ -35,6 +35,7 @@ export interface ToolbarActions {
 }
 
 export interface Toolbar {
+  open(): void;
   update(patch: Partial<ToolbarView>): void;
   setTheme(theme: ToolbarTheme): void;
   setHiddenForCapture(hidden: boolean): void;
@@ -376,18 +377,23 @@ export function mountToolbar(
   }
   handle.addEventListener("pointerup", endDrag);
   handle.addEventListener("pointercancel", endDrag);
-  handle.addEventListener("click", () => {
-    if (dragged) {
-      dragged = false;
-      return;
-    }
+  function setExpanded(next: boolean): void {
+    if (expanded === next) return;
     const markLeft = handle.getBoundingClientRect().left;
-    expanded = !expanded;
+    expanded = next;
     render();
     const rect = host.getBoundingClientRect();
     place(rect.left + markLeft - handle.getBoundingClientRect().left, rect.top);
     clampIntoView();
     save();
+  }
+
+  handle.addEventListener("click", () => {
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    setExpanded(!expanded);
   });
 
   window.addEventListener("resize", clampIntoView);
@@ -404,6 +410,9 @@ export function mountToolbar(
   clampIntoView();
 
   return {
+    open() {
+      setExpanded(true);
+    },
     update(patch) {
       Object.assign(view, patch);
       render();
