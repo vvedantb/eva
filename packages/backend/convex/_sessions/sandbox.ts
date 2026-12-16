@@ -1,6 +1,10 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
+  notePreviewStartupFailure,
+  requestProjectPreviewSync,
+} from "../_projects/preview";
+import {
   internalAction,
   internalMutation,
   internalQuery,
@@ -589,6 +593,10 @@ export const sandboxReady = internalMutation({
       ...(args.markSetupPending ? { sandboxSetupPending: true } : {}),
       sandboxServicesPending: args.markServicesPending ? true : undefined,
     });
+    const owner = session.owner;
+    if (owner.kind === "projectPreview" && !args.markServicesPending) {
+      await requestProjectPreviewSync(ctx, owner.projectId, { mode: "pull" });
+    }
     await touchUserActivity(
       ctx,
       { kind: "session", entityId: String(args.sessionId) },
@@ -740,6 +748,9 @@ export const sandboxStartupWarning = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
     if (session.status !== "active") return null;
+    if (session.owner.kind === "projectPreview") {
+      await notePreviewStartupFailure(ctx, session.owner.projectId, args.error);
+    }
     const isBranchCheckoutFailure =
       /\.(checkoutSessionBranch|checkoutBranch):/.test(args.error);
     const mainChat = await ensureMainChat(ctx, session);

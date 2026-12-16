@@ -34,6 +34,7 @@ import {
 } from "./archive";
 import {
   findOwnedSession,
+  findProjectPreviewSession,
   findWorkSession,
   sessionOwnerProjectId,
   sessionRecordTaskId,
@@ -620,8 +621,13 @@ export async function syncProjectSession(
     ctx.db.get(projectId),
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
-  if (!project || !session) return;
+  if (!project) return;
   const retired = projectRetiresSession(project);
+  const preview = await findProjectPreviewSession(ctx.db, projectId);
+  if (retired && preview && preview.status !== "closed") {
+    await requestSessionSandboxStop(ctx, preview._id);
+  }
+  if (!session) return;
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

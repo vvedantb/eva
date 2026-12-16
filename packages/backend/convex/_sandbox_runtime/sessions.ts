@@ -422,7 +422,7 @@ async function syncSessionRefsForRestore(
   );
 }
 
-async function installSnapshotDependenciesWithRetry(
+export async function installSnapshotDependenciesWithRetry(
   sandbox: SandboxHandle,
   rootDir: string,
 ): Promise<void> {
@@ -441,7 +441,7 @@ async function installSnapshotDependenciesWithRetry(
   );
 }
 
-async function lockfileDrifted(
+export async function lockfileDrifted(
   sandbox: SandboxHandle,
   rootDir: string,
   bakedSha: string,

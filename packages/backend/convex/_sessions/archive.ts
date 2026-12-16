@@ -4,6 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
 import { syncSessionTaskArchive } from "./sessionTask";
+import { sessionRecordTaskId } from "./owner";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -145,11 +146,10 @@ export async function filterStartedSessions(
   sessions: Doc<"sessions">[],
 ): Promise<Doc<"sessions">[]> {
   const records = await Promise.all(
-    sessions.map((session) =>
-      session.owner.kind === "project" || session.owner.taskId === undefined
-        ? null
-        : db.get(session.owner.taskId),
-    ),
+    sessions.map((session) => {
+      const taskId = sessionRecordTaskId(session);
+      return taskId === undefined ? null : db.get(taskId);
+    }),
   );
   return sessions.filter((_, index) => {
     const status = records[index]?.status;
