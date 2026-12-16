@@ -449,7 +449,11 @@ export const create = authMutation({
   },
 });
 
-/** Updates a doc's title or description. Content is now managed via live sync. */
+/**
+ * Updates a doc's title, description or whole body. A body goes through
+ * `replaceDocBody` so the open editor (the sync document) shows it and its
+ * next snapshot does not write the old text back.
+ */
 export const update = authMutation({
   args: {
     id: v.id("docs"),
@@ -462,16 +466,17 @@ export const update = authMutation({
     await getDocWithAccess(ctx.db, args.id, ctx.userId);
     const updates: {
       title?: string;
-      content?: string;
       description?: string;
       updatedAt: number;
     } = {
       updatedAt: Date.now(),
     };
     if (args.title !== undefined) updates.title = args.title;
-    if (args.content !== undefined) updates.content = args.content;
     if (args.description !== undefined) updates.description = args.description;
     await ctx.db.patch(args.id, updates);
+    if (args.content !== undefined) {
+      await replaceDocBody(ctx, args.id, args.content);
+    }
     return null;
   },
 });
