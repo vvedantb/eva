@@ -1,6 +1,6 @@
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
-import { mentionTokensToChipLinks, parseMentionChipHref, type MentionChipKind } from "@eva/shared";
+import { MENTION_CHIP_CHAR, mentionTokensToChipLinks, parseMentionChipHref, type MentionChipKind } from "@eva/shared";
 import { parseCitationSegments } from "@eva/shared/assistantCitation";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconX } from "@tabler/icons-react-native";
@@ -20,12 +20,12 @@ const CHIP_TEXT = { fontSize: 12, lineHeight: 16, fontWeight: "500" } as const;
 const TAPPABLE_CHIP_TEXT = { ...CHIP_TEXT, fontSize: 14, lineHeight: 20 } as const;
 
 function chipText(kind: MentionChipKind, label: string): string {
-  return `${kind === "slash" ? "/" : "@"}${label}`;
+  return `${MENTION_CHIP_CHAR[kind]}${label}`;
 }
 
 /**
  * A sent user message, as the web `ReviewCommentMessage` text: markdown in
- * `text-sm`, each `@` mention and `/` skill token a chip. The chip sits in the
+ * `text-sm`, each `@` mention, `#` data and `/` skill token a chip. The chip sits in the
  * line as a nested `Text` (no-break spaces pad it, as the kit's inline code),
  * so it wraps with the words. The web chip also opens what it names; the
  * phone has no screen for a doc or a skill, so it does not. Quotes cited
@@ -52,7 +52,7 @@ export function UserMessageText({ content }: { content: string }) {
   );
 }
 
-/** Markdown with `@` and `/` tokens as chips (a sent message, a recap). */
+/** Markdown with `@`, `#` and `/` tokens as chips (a sent message, a recap). */
 export function MessageMarkdown({ content }: { content: string }) {
   const colors = useChipColors();
   const currentUserId = useQuery(api.auth.me, {});
@@ -85,17 +85,17 @@ export function MessageMarkdown({ content }: { content: string }) {
 /**
  * The picks in the draft as the web editor's chips. A React Native
  * `TextInput` cannot hold a chip, so the field keeps the readable `@Ada` /
- * `/review` text and the chips sit above it, beside any attachments. A tap on
+ * `#Spec` / `/review` text and the chips sit above it, beside any attachments. A tap on
  * a chip (it shows ×) takes the pick out of the field. 32 high, the slop makes
  * it 44, only up and down: the chips sit 4 apart.
  */
 export function ComposerMentionChips({ picks, onRemove }: { picks: ComposerPick[]; onRemove: (pick: ComposerPick) => void }) {
   const colors = useChipColors();
   return picks.map((pick) => {
-    const text = chipText(pick.kind, pick.label);
+    const text = pick.token;
     return (
       <Pressable
-        key={`${pick.kind}:${pick.label}`}
+        key={pick.token}
         accessibilityRole="button"
         accessibilityLabel={`Remove ${text}`}
         hitSlop={{ top: 6, bottom: 6 }}

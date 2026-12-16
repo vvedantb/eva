@@ -14,6 +14,7 @@ import { IconStack2 } from "@tabler/icons-react";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { ChatComposer } from "@/lib/components/chat/ChatComposer";
 import { tokenizedToEditable } from "@/lib/components/mentions";
+import { SANDBOX_CHAT_COPY } from "@eva/shared";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   useAvailableAiModels,
@@ -70,11 +71,8 @@ export function NewSessionComposer() {
     defaultModel,
     storedTraitsFromRepoDefaults(repo),
   );
-  const {
-    displayText: draftDisplay,
-    mentionMap: draftMentionMap,
-    skillMap: draftSkillMap,
-  } = tokenizedToEditable(draftTokenized);
+  const { displayText: draftDisplay, tokenMap: draftTokenMap } =
+    tokenizedToEditable(draftTokenized);
 
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
   const { options: accounts, resolveId: resolveAccountId } =
@@ -161,7 +159,7 @@ export function NewSessionComposer() {
           messageHistory={[]}
           isExecuting={false}
           isInputDisabled={isSubmitting}
-          placeholder="Ask Eva anything... / for skills · @ to mention"
+          placeholder={SANDBOX_CHAT_COPY.activePlaceholder}
           modelPicker={{
             model,
             setModel: (next) => {
@@ -183,8 +181,7 @@ export function NewSessionComposer() {
           onCancel={async () => {}}
           localDraft={{
             initialDisplay: draftDisplay,
-            mentionMap: draftMentionMap,
-            skillMap: draftSkillMap,
+            tokenMap: draftTokenMap,
             onSave: setDraft,
           }}
           underCardLeading={

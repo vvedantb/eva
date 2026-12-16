@@ -126,15 +126,11 @@ export function useAveChat() {
     );
   };
 
-  const {
-    displayText: draftDisplay,
-    mentionMap: draftMentionMap,
-    skillMap: draftSkillMap,
-  } = tokenizedToEditable(draft);
+  const { displayText: draftDisplay, tokenMap: draftTokenMap } =
+    tokenizedToEditable(draft);
   const localDraft: LocalChatDraft = {
     initialDisplay: draftDisplay,
-    mentionMap: draftMentionMap,
-    skillMap: draftSkillMap,
+    tokenMap: draftTokenMap,
     onSave: setDraft,
   };
 

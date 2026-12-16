@@ -10,15 +10,20 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import {
+  MENTION_TRIGGERS,
   acceptMentionTrigger,
+  enabledTriggers,
   filterMentionItems,
   findMentionTrigger,
   isInsertedTokenTrigger,
   matchesMentionQuery,
-  shouldShowMentionPicker,
+  mentionItemChipKind,
   tokenizeMentionText,
+  triggerPool,
   type InsertedToken,
+  type MentionChipKind,
   type MentionItem,
+  type MentionTrigger,
   type SlashItem,
 } from "@eva/shared";
 import {
@@ -54,6 +59,15 @@ const DEFAULT_EDITOR_CLASS =
 const PREDICTION_KEY_PILL_CLASS =
   "data-empty:data-suggestion:flex data-empty:data-suggestion:after:min-w-0 data-empty:data-suggestion:after:overflow-hidden data-empty:data-suggestion:after:text-ellipsis data-empty:data-suggestion:before:static data-empty:data-suggestion:before:order-1 data-empty:data-suggestion:before:ms-1.5 data-empty:data-suggestion:before:inline-flex data-empty:data-suggestion:before:h-5 data-empty:data-suggestion:before:shrink-0 data-empty:data-suggestion:before:self-end data-empty:data-suggestion:before:items-center data-empty:data-suggestion:before:rounded-full data-empty:data-suggestion:before:bg-foreground/5 dark:data-empty:data-suggestion:before:bg-foreground/12 data-empty:data-suggestion:before:px-2 data-empty:data-suggestion:before:text-xs data-empty:data-suggestion:before:font-medium data-empty:data-suggestion:before:text-foreground/80 data-empty:data-suggestion:before:content-['Tab']";
 
+/** The id behind an editor chip, read from its visible text. */
+function chipId(
+  chip: HTMLElement,
+  tokenMap: ReadonlyMap<string, string>,
+): string | undefined {
+  const token = chip.dataset.mentionToken ?? chip.dataset.skillToken;
+  return token === undefined ? undefined : tokenMap.get(token);
+}
+
 /** The picker entry types, shared with the phone composer. */
 export type { MentionItem, SlashItem };
 
@@ -64,16 +78,14 @@ export interface MentionEditorHandle {
   getElement: () => HTMLElement | null;
   insertMention: (item: MentionItem) => void;
   insertSkill: (item: SlashItem) => void;
-  addTokenMaps: (
-    mentions: Map<string, string>,
-    skills: Map<string, string>,
-  ) => void;
+  addTokenMap: (tokens: ReadonlyMap<string, string>) => void;
 }
 
-export interface MentionEditorProps<TItem extends MentionItem = MentionItem> {
+export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
-  items: TItem[];
+  /** People, Eva and data rows in one list; `@` lists the first two, `#` the data. */
+  items: MentionItem[];
   slashItems?: SlashItem[];
   placeholder?: string;
   className?: string;
@@ -86,13 +98,12 @@ export interface MentionEditorProps<TItem extends MentionItem = MentionItem> {
   suggestion?: string;
   onAcceptSuggestion?: () => void;
   onDismissSuggestion?: () => void;
-  renderItem?: (item: TItem, isSelected: boolean) => ReactNode;
+  renderItem?: (item: MentionItem, isSelected: boolean) => ReactNode;
   renderSlashItem?: (item: SlashItem, isSelected: boolean) => ReactNode;
   filterSlashItem?: (item: SlashItem, query: string) => boolean;
-  filterItem?: (item: TItem, query: string) => boolean;
+  filterItem?: (item: MentionItem, query: string) => boolean;
   emptySlashContent?: ReactNode;
   popupLayout?: MentionPopupLayout;
-  mentionPopupTitle?: string;
   onMentionChipClick?: (id: string) => void;
   onSkillChipClick?: (id: string) => void;
   mentionChipHoverCard?: boolean;
@@ -103,28 +114,13 @@ export interface MentionEditorProps<TItem extends MentionItem = MentionItem> {
   onBlur?: () => void;
   disabled?: boolean;
   ref?: Ref<MentionEditorHandle>;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
+  initialTokenMap?: ReadonlyMap<string, string>;
 }
 
-interface TriggerState {
-  isOpen: boolean;
-  query: string;
-  startIndex: number;
-  kind: "mention" | "slash";
-}
-
-const CLOSED_TRIGGER: TriggerState = {
-  isOpen: false,
-  query: "",
-  startIndex: 0,
-  kind: "mention",
-};
-
-function renderRow(prefix: "@" | "/", item: MentionItem): ReactNode {
+function renderRow(kind: MentionChipKind, item: MentionItem): ReactNode {
   return (
     <MentionRow
-      prefix={prefix}
+      prefix={MENTION_TRIGGERS[kind].char}
       label={item.label}
       description={item.description}
       badge={item.badge}
@@ -136,17 +132,17 @@ function renderRow(prefix: "@" | "/", item: MentionItem): ReactNode {
 }
 
 function defaultRenderItem(item: MentionItem, _isSelected: boolean): ReactNode {
-  return renderRow("@", item);
+  return renderRow(mentionItemChipKind(item), item);
 }
 
 function defaultRenderSlashItem(
   item: SlashItem,
   _isSelected: boolean,
 ): ReactNode {
-  return renderRow("/", item);
+  return renderRow("slash", item);
 }
 
-function withMentionEditorDefaults<TItem extends MentionItem>({
+function withMentionEditorDefaults({
   slashItems = [],
   chipClassName = MENTION_CHIP_CLASS,
   skillChipClassName = SKILL_CHIP_CLASS,
@@ -155,10 +151,9 @@ function withMentionEditorDefaults<TItem extends MentionItem>({
   filterItem = matchesMentionQuery,
   filterSlashItem = matchesMentionQuery,
   popupLayout = "caret",
-  mentionPopupTitle = "Data",
   mentionChipHoverCard = false,
   disabled = false,
-}: MentionEditorProps<TItem>) {
+}: MentionEditorProps) {
   return {
     slashItems,
     chipClassName,
@@ -168,7 +163,6 @@ function withMentionEditorDefaults<TItem extends MentionItem>({
     filterItem,
     filterSlashItem,
     popupLayout,
-    mentionPopupTitle,
     mentionChipHoverCard,
     disabled,
   };
@@ -269,16 +263,14 @@ function editorAriaState({
 }
 
 interface ChipHoverCardOptions {
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: ReadonlyMap<string, string>;
   mentionChipHoverCard: boolean;
   renderMentionChipHoverCard: ((id: string) => ReactNode) | undefined;
   renderSkillChipHoverCard: ((id: string) => ReactNode) | undefined;
 }
 
 function useChipHoverCard({
-  mentionMap,
-  skillMap,
+  tokenMap,
   mentionChipHoverCard,
   renderMentionChipHoverCard,
   renderSkillChipHoverCard,
@@ -339,9 +331,7 @@ function useChipHoverCard({
     if (mentionHoverOpenTimerRef.current !== null) {
       clearTimeout(mentionHoverOpenTimerRef.current);
     }
-    const label = chip.dataset.mentionLabel;
-    if (!label) return;
-    const id = mentionMap.get(label);
+    const id = chipId(chip, tokenMap);
     if (id === undefined) return;
     mentionHoverOpenTimerRef.current = setTimeout(() => {
       mentionHoverOpenTimerRef.current = null;
@@ -361,10 +351,7 @@ function useChipHoverCard({
     if (mentionHoverOpenTimerRef.current !== null) {
       clearTimeout(mentionHoverOpenTimerRef.current);
     }
-    const label =
-      kind === "mention" ? chip.dataset.mentionLabel : chip.dataset.skillLabel;
-    if (!label) return;
-    const id = kind === "mention" ? mentionMap.get(label) : skillMap.get(label);
+    const id = chipId(chip, tokenMap);
     if (id === undefined) return;
     mentionHoverOpenTimerRef.current = setTimeout(() => {
       mentionHoverOpenTimerRef.current = null;
@@ -378,7 +365,7 @@ function useChipHoverCard({
     if (!chipHoverEnabled) return;
     const target = e.target;
     if (!(target instanceof Element)) return;
-    const mentionChip = target.closest("[data-mention-label]");
+    const mentionChip = target.closest("[data-mention-token]");
     if (mentionChip instanceof HTMLElement) {
       if (mentionChipHoverCard) {
         scheduleMentionHoverCard(mentionChip);
@@ -387,7 +374,7 @@ function useChipHoverCard({
       }
       return;
     }
-    const skillChip = target.closest("[data-skill-label]");
+    const skillChip = target.closest("[data-skill-token]");
     if (
       skillChip instanceof HTMLElement &&
       renderSkillChipHoverCard !== undefined
@@ -401,8 +388,8 @@ function useChipHoverCard({
     const related = e.relatedTarget;
     if (related instanceof Element) {
       if (
-        related.closest("[data-mention-label]") !== null ||
-        related.closest("[data-skill-label]") !== null ||
+        related.closest("[data-mention-token]") !== null ||
+        related.closest("[data-skill-token]") !== null ||
         related.closest("[data-mention-hover-card]") !== null
       ) {
         return;
@@ -434,7 +421,7 @@ function useChipHoverCardLayer(
     mentionChipHoverCard,
     renderMentionChipHoverCard,
     renderSkillChipHoverCard,
-  }: Omit<ChipHoverCardOptions, "mentionMap" | "skillMap">,
+  }: Omit<ChipHoverCardOptions, "tokenMap">,
 ): ReactNode {
   const {
     mentionHover,
@@ -529,9 +516,7 @@ function useChipHoverCardLayer(
     : null;
 }
 
-export function MentionEditor<TItem extends MentionItem = MentionItem>(
-  props: MentionEditorProps<TItem>,
-) {
+export function MentionEditor(props: MentionEditorProps) {
   const {
     ref,
     value,
@@ -554,8 +539,7 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
     dataSlot,
     ariaLabel,
     onBlur,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
   } = props;
   const {
     slashItems,
@@ -566,7 +550,6 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
     filterItem,
     filterSlashItem,
     popupLayout,
-    mentionPopupTitle,
     mentionChipHoverCard,
     disabled,
   } = withMentionEditorDefaults(props);
@@ -575,20 +558,18 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
   const isPanel = popupLayout === "panel";
   const editorRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
-  const [trigger, setTrigger] = useState<TriggerState>(CLOSED_TRIGGER);
+  const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const insertedTokenRef = useRef<InsertedToken | null>(null);
   const [popupPlacement, setPopupPlacement] =
     useState<MentionPopupPlacement | null>(null);
-  const [mentionMap, setMentionMap] = useState<Map<string, string>>(() =>
-    initialMentionMap ? new Map(initialMentionMap) : new Map(),
+  const [tokenMap, setTokenMap] = useState<ReadonlyMap<string, string>>(
+    () => new Map(initialTokenMap),
   );
-  const [skillMap, setSkillMap] = useState<Map<string, string>>(() =>
-    initialSkillMap ? new Map(initialSkillMap) : new Map(),
-  );
+  const addToken = (token: string, id: string) =>
+    setTokenMap((prev) => new Map(prev).set(token, id));
   const chipHover = useChipHoverCard({
-    mentionMap,
-    skillMap,
+    tokenMap,
     mentionChipHoverCard,
     renderMentionChipHoverCard,
     renderSkillChipHoverCard,
@@ -601,11 +582,8 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
      drop the token maps from. Clearing them here is the one place that catches
      every route. */
   useEffect(() => {
-    if (value === "" && (mentionMap.size > 0 || skillMap.size > 0)) {
-      setMentionMap(new Map());
-      setSkillMap(new Map());
-    }
-  }, [value, mentionMap.size, skillMap.size]);
+    if (value === "" && tokenMap.size > 0) setTokenMap(new Map());
+  }, [value, tokenMap.size]);
   /* eslint-enable no-effect/no-derived-state, no-effect/no-chain-state-updates, no-effect/no-event-handler */
 
   /* eslint-disable no-effect/no-event-handler --
@@ -619,8 +597,7 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
     if (domText !== value || linkCount !== countLinkUrls(value)) {
       el.innerHTML = renderEditorChipHtml(
         value,
-        mentionMap,
-        skillMap,
+        tokenMap,
         chipClassName,
         skillChipClassName,
         chipsClickable,
@@ -629,39 +606,22 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
     }
   }, [
     value,
-    mentionMap,
-    skillMap,
+    tokenMap,
     chipClassName,
     skillChipClassName,
     chipsClickable,
   ]);
   /* eslint-enable no-effect/no-event-handler */
 
-  const appendToken = (
-    prefix: "@" | "/",
-    item: MentionItem,
-    kind: "mention" | "skill",
-  ) => {
-    const visible = `${prefix}${item.label}`;
+  const appendToken = (kind: MentionChipKind, item: MentionItem) => {
+    const visible = `${MENTION_TRIGGERS[kind].char}${item.label}`;
     const needsSpace = value.length > 0 && !/\s$/.test(value);
     const newValue = `${value}${needsSpace ? " " : ""}${visible} `;
     insertedTokenRef.current = {
       startIndex: value.length + (needsSpace ? 1 : 0),
       token: visible,
     };
-    if (kind === "mention") {
-      setMentionMap((prev) => {
-        const next = new Map(prev);
-        next.set(item.label, item.id);
-        return next;
-      });
-    } else {
-      setSkillMap((prev) => {
-        const next = new Map(prev);
-        next.set(item.label, item.id);
-        return next;
-      });
-    }
+    addToken(visible, item.id);
     onValueChange(newValue);
     requestAnimationFrame(() => editorRef.current?.focus());
   };
@@ -669,77 +629,53 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
   useImperativeHandle(
     ref,
     () => ({
-      tokenize: (text: string) =>
-        tokenizeMentionText(text, { mentionMap, skillMap }),
-      reset: () => {
-        setMentionMap(new Map());
-        setSkillMap(new Map());
-      },
+      tokenize: (text: string) => tokenizeMentionText(text, tokenMap),
+      reset: () => setTokenMap(new Map()),
       focus: () => editorRef.current?.focus(),
       getElement: () => editorRef.current,
-      insertMention: (item: MentionItem) => appendToken("@", item, "mention"),
-      insertSkill: (item: SlashItem) => appendToken("/", item, "skill"),
-      addTokenMaps: (mentions, skills) => {
-        setMentionMap((prev) => new Map([...prev, ...mentions]));
-        setSkillMap((prev) => new Map([...prev, ...skills]));
-      },
+      insertMention: (item: MentionItem) =>
+        appendToken(mentionItemChipKind(item), item),
+      insertSkill: (item: SlashItem) => appendToken("slash", item),
+      addTokenMap: (tokens) =>
+        setTokenMap((prev) => new Map([...prev, ...tokens])),
     }),
-    [mentionMap, skillMap, value, onValueChange],
+    [tokenMap, value, onValueChange],
   );
 
-  const activeSlashItems = filterMentionItems(
-    slashItems,
-    trigger.query,
-    filterSlashItem,
-  );
-  const activeMentionItems = filterMentionItems(
-    items,
-    trigger.query,
-    filterItem,
-  );
-
-  const popupItems =
-    trigger.kind === "slash" ? activeSlashItems : activeMentionItems;
+  const pools = { mentions: items, skills: slashItems };
+  const hasEmptySkills = emptySlashContent !== undefined;
+  const {
+    at: atEnabled,
+    hash: hashEnabled,
+    slash: slashEnabled,
+  } = enabledTriggers(pools, hasEmptySkills);
+  const popupPool = trigger ? triggerPool(trigger.kind, pools) : [];
+  const popupItems = trigger
+    ? filterMentionItems(
+        popupPool,
+        trigger.query,
+        trigger.kind === "slash" ? filterSlashItem : filterItem,
+      )
+    : [];
 
   const closeTrigger = () => {
-    setTrigger((prev) => (prev.isOpen ? CLOSED_TRIGGER : prev));
+    setTrigger(null);
     setSelectedIndex(0);
   };
 
-  const insertMentionItem = (item: TItem) => {
+  const insertItem = (item: MentionItem) => {
+    if (!trigger) return;
     const accepted = acceptMentionTrigger(value, trigger, item.label);
     insertedTokenRef.current = accepted.inserted;
-    setMentionMap((prev) => {
-      const next = new Map(prev);
-      next.set(item.label, item.id);
-      return next;
-    });
-    onValueChange(accepted.value);
-    closeTrigger();
-    requestAnimationFrame(() => editorRef.current?.focus());
-  };
-
-  const insertSlashItem = (item: SlashItem) => {
-    const accepted = acceptMentionTrigger(value, trigger, item.label);
-    insertedTokenRef.current = accepted.inserted;
-    setSkillMap((prev) => {
-      const next = new Map(prev);
-      next.set(item.label, item.id);
-      return next;
-    });
+    addToken(accepted.inserted.token, item.id);
     onValueChange(accepted.value);
     closeTrigger();
     requestAnimationFrame(() => editorRef.current?.focus());
   };
 
   const insertActiveItem = () => {
-    if (trigger.kind === "slash") {
-      const item = activeSlashItems[selectedIndex];
-      if (item) insertSlashItem(item);
-      return;
-    }
-    const item = activeMentionItems[selectedIndex];
-    if (item) insertMentionItem(item);
+    const item = popupItems[selectedIndex];
+    if (item) insertItem(item);
   };
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler --
@@ -748,12 +684,11 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
      back as a trigger the user is typing. Deriving it during render would
      mutate that ref while rendering. */
   useEffect(() => {
-    const found = findMentionTrigger(
-      value,
-      items.length > 0,
-      slashItems.length > 0 || emptySlashContent !== undefined,
-    );
-    const next: TriggerState | null = found ? { isOpen: true, ...found } : null;
+    const next = findMentionTrigger(value, {
+      at: atEnabled,
+      hash: hashEnabled,
+      slash: slashEnabled,
+    });
     const inserted = insertedTokenRef.current;
     if (
       inserted !== null &&
@@ -765,20 +700,21 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
       next !== null &&
       isInsertedTokenTrigger(value, next.startIndex, insertedTokenRef.current);
     if (next === null || isChipEcho) {
-      setTrigger((prev) => (prev.isOpen ? CLOSED_TRIGGER : prev));
+      setTrigger(null);
       return;
     }
     setTrigger(next);
     setSelectedIndex(0);
-  }, [value, items.length, slashItems.length, emptySlashContent]);
+  }, [value, atEnabled, hashEnabled, slashEnabled]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler */
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change --
      Popup placement is measured from live layout (viewport rects, anchor
      element), so it can only be computed after the browser has laid the trigger
      out — not during render. */
+  const triggerOpen = trigger !== null;
   useEffect(() => {
-    if (!trigger.isOpen) {
+    if (!triggerOpen) {
       setPopupPlacement(null);
       return;
     }
@@ -827,7 +763,7 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
         window.removeEventListener("resize", update);
       }
     };
-  }, [trigger.isOpen, trigger.query, trigger.startIndex, value, isPanel]);
+  }, [triggerOpen, trigger?.query, trigger?.startIndex, value, isPanel]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change */
 
   const handleInput = () => {
@@ -842,7 +778,7 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
   const handlePickerKeyDown = (
     e: React.KeyboardEvent<HTMLElement>,
   ): boolean => {
-    if (!trigger.isOpen) return false;
+    if (!triggerOpen) return false;
     if (popupItems.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -882,13 +818,10 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const showEmptySlash =
-      trigger.isOpen &&
-      trigger.kind === "slash" &&
-      popupItems.length === 0 &&
-      emptySlashContent !== undefined;
+      trigger?.kind === "slash" && popupItems.length === 0 && hasEmptySkills;
 
     if (
-      trigger.isOpen &&
+      triggerOpen &&
       (popupItems.length > 0 || showEmptySlash) &&
       handlePickerKeyDown(e)
     ) {
@@ -898,7 +831,7 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
     if (
       handleSuggestionKey(
         e,
-        Boolean(suggestion) && !trigger.isOpen,
+        Boolean(suggestion) && !triggerOpen,
         onAcceptSuggestion,
         onDismissSuggestion,
       )
@@ -906,13 +839,13 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
       return;
     }
 
-    if (handleHistoryKey(e, trigger.isOpen, onHistoryNavigate)) return;
+    if (handleHistoryKey(e, triggerOpen, onHistoryNavigate)) return;
 
     handleEnterSubmitKey(e, onEnterSubmit);
   };
 
   const handleBlur = () => {
-    if (trigger.isOpen) closeTrigger();
+    if (triggerOpen) closeTrigger();
     if (chipHoverEnabled) clearChipHoverCard();
     onBlur?.();
   };
@@ -942,30 +875,24 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
       return;
     }
 
-    const mentionChip = target.closest("[data-mention-label]");
+    const mentionChip = target.closest("[data-mention-token]");
     if (mentionChip instanceof HTMLElement && onMentionChipClick) {
-      const label = mentionChip.dataset.mentionLabel;
-      if (label) {
-        const id = mentionMap.get(label);
-        if (id !== undefined) {
-          e.preventDefault();
-          e.stopPropagation();
-          onMentionChipClick(id);
-        }
+      const id = chipId(mentionChip, tokenMap);
+      if (id !== undefined) {
+        e.preventDefault();
+        e.stopPropagation();
+        onMentionChipClick(id);
       }
       return;
     }
 
-    const skillChip = target.closest("[data-skill-label]");
+    const skillChip = target.closest("[data-skill-token]");
     if (skillChip instanceof HTMLElement && onSkillChipClick) {
-      const label = skillChip.dataset.skillLabel;
-      if (label) {
-        const id = skillMap.get(label);
-        if (id !== undefined) {
-          e.preventDefault();
-          e.stopPropagation();
-          onSkillChipClick(id);
-        }
+      const id = chipId(skillChip, tokenMap);
+      if (id !== undefined) {
+        e.preventDefault();
+        e.stopPropagation();
+        onSkillChipClick(id);
       }
     }
   };
@@ -1009,44 +936,27 @@ export function MentionEditor<TItem extends MentionItem = MentionItem>(
 
   const isEmpty = isEditorValueEmpty(value);
 
-  const showPopup = shouldShowMentionPicker(trigger.isOpen ? trigger : null, {
-    mentions: items.length,
-    skills: slashItems.length,
-    hasEmptySkills: emptySlashContent !== undefined,
-  });
-
-  const popupTitle = trigger.kind === "slash" ? "Skills" : mentionPopupTitle;
+  const showPopup = trigger !== null;
 
   const activeItem = showPopup ? popupItems[selectedIndex] : undefined;
 
-  const sharedPopupProps = {
-    title: popupTitle,
-    listboxId,
-    selectedIndex,
-  };
-
   const pickerPopup =
-    showPopup && popupPlacement ? (
-      trigger.kind === "slash" ? (
-        <MentionPickerPopup
-          key="slash"
-          {...sharedPopupProps}
-          placement={popupPlacement}
-          items={activeSlashItems}
-          renderItem={renderSlashItem}
-          onSelectItem={insertSlashItem}
-          emptyContent={slashItems.length === 0 ? emptySlashContent : undefined}
-        />
-      ) : (
-        <MentionPickerPopup
-          key="mention"
-          {...sharedPopupProps}
-          placement={popupPlacement}
-          items={activeMentionItems}
-          renderItem={renderItem}
-          onSelectItem={insertMentionItem}
-        />
-      )
+    trigger && popupPlacement ? (
+      <MentionPickerPopup
+        key={trigger.kind}
+        title={MENTION_TRIGGERS[trigger.kind].title}
+        listboxId={listboxId}
+        selectedIndex={selectedIndex}
+        placement={popupPlacement}
+        items={popupItems}
+        renderItem={trigger.kind === "slash" ? renderSlashItem : renderItem}
+        onSelectItem={insertItem}
+        emptyContent={
+          trigger.kind === "slash" && slashItems.length === 0
+            ? emptySlashContent
+            : undefined
+        }
+      />
     ) : null;
 
   return (

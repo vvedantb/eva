@@ -64,8 +64,7 @@ import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSke
 /** localStorage-backed draft seed (no Convex row — new session, Manager Ave). */
 export type LocalChatDraft = {
   initialDisplay: string;
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: Map<string, string>;
   onSave: (tokenized: string) => void;
 };
 
@@ -331,8 +330,7 @@ export function ChatComposer({
       onPromptSubmit={handlePromptSubmit}
       onCancel={onCancel}
       sendsInstantly={sendsInstantly}
-      seedMentionMap={seed?.mentionMap}
-      seedSkillMap={seed?.skillMap}
+      seedTokenMap={seed?.tokenMap}
       messageHistory={messageHistory}
       allowEmptySubmit={allowEmptySubmit}
       predictionTarget={predictionTarget}

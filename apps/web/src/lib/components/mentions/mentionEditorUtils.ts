@@ -1,38 +1,28 @@
-import { escapeRegExp } from "@eva/shared";
+import { chipKindOfToken, escapeRegExp } from "@eva/shared";
 import { escapeHtml } from "@eva/shared/escapeHtml";
 import { EDITOR_CHIP_CLICKABLE_CLASS } from "./mentionChipStyles";
 import { LINK_URL_SOURCE } from "./linkUrls";
 
-interface EditorChipSegment {
-  type: "text" | "mention" | "skill" | "link";
-  value: string;
-}
+type EditorChipSegment =
+  | { type: "text"; value: string }
+  | { type: "link"; value: string }
+  | { type: "mention" | "skill"; value: string };
 
-function buildEditorChipPattern(
-  mentionLabels: string[],
-  skillLabels: string[],
-): RegExp {
-  const parts: string[] = [LINK_URL_SOURCE];
-  for (const label of [...mentionLabels].sort((a, b) => b.length - a.length)) {
-    parts.push(`@${escapeRegExp(label)}`);
-  }
-  for (const label of [...skillLabels].sort((a, b) => b.length - a.length)) {
-    parts.push(`\\/${escapeRegExp(label)}`);
-  }
-  return new RegExp(parts.join("|"), "g");
+function buildEditorChipPattern(tokens: string[]): RegExp {
+  const sorted = [...tokens].sort((a, b) => b.length - a.length);
+  return new RegExp([LINK_URL_SOURCE, ...sorted.map(escapeRegExp)].join("|"), "g");
 }
 
 function editorChipTypeFor(token: string): EditorChipSegment["type"] {
   if (/^https?:\/\//.test(token)) return "link";
-  return token.startsWith("/") ? "skill" : "mention";
+  return chipKindOfToken(token) === "slash" ? "skill" : "mention";
 }
 
 function parseEditorChipSegments(
   value: string,
-  mentionLabels: Iterable<string>,
-  skillLabels: Iterable<string>,
+  tokens: Iterable<string>,
 ): EditorChipSegment[] {
-  const pattern = buildEditorChipPattern([...mentionLabels], [...skillLabels]);
+  const pattern = buildEditorChipPattern([...tokens]);
 
   const segments: EditorChipSegment[] = [];
   let lastIndex = 0;
@@ -52,27 +42,20 @@ function parseEditorChipSegments(
   return segments;
 }
 
-function chipLabelFromToken(token: string): string {
-  return token.startsWith("@") || token.startsWith("/")
-    ? token.slice(1)
-    : token;
-}
-
+/**
+ * One chip: `data-mention-token` for an `@` or `#` chip, `data-skill-token`
+ * for a `/` chip, holding the visible text the editor's chip map is keyed by.
+ */
 function renderEditorChipSpan(
-  segment: EditorChipSegment,
+  token: string,
   chipClassName: string,
-  label: string,
-  hasResolvableId: boolean,
   clickable: boolean,
   dataKind: "mention" | "skill",
 ): string {
-  const isClickable = clickable && hasResolvableId;
-  const className = isClickable
+  const className = clickable
     ? `${chipClassName} ${EDITOR_CHIP_CLICKABLE_CLASS}`
     : chipClassName;
-  const labelAttr =
-    dataKind === "mention" ? "data-mention-label" : "data-skill-label";
-  return `​<span data-${dataKind}="true" ${labelAttr}="${escapeHtml(label)}" contenteditable="false" class="${escapeHtml(className)}">${escapeHtml(segment.value)}</span>​`;
+  return `​<span data-${dataKind}="true" data-${dataKind}-token="${escapeHtml(token)}" contenteditable="false" class="${escapeHtml(className)}">${escapeHtml(token)}</span>​`;
 }
 
 const GITHUB_ICON_HTML =
@@ -95,43 +78,23 @@ function renderEditorLinkHtml(url: string): string {
 
 export function renderEditorChipHtml(
   value: string,
-  mentionLabelToId: ReadonlyMap<string, string>,
-  skillLabelToId: ReadonlyMap<string, string>,
+  tokenMap: ReadonlyMap<string, string>,
   mentionChipClassName: string,
   skillChipClassName: string,
   chipsClickable: boolean,
 ): string {
-  const segments = parseEditorChipSegments(
-    value,
-    mentionLabelToId.keys(),
-    skillLabelToId.keys(),
-  );
-  return segments
+  return parseEditorChipSegments(value, tokenMap.keys())
     .map((segment) => {
       if (segment.type === "link") return renderEditorLinkHtml(segment.value);
-      if (segment.type === "mention") {
-        const label = chipLabelFromToken(segment.value);
-        return renderEditorChipSpan(
-          segment,
-          mentionChipClassName,
-          label,
-          mentionLabelToId.has(label),
-          chipsClickable,
-          "mention",
-        );
+      if (segment.type === "text") {
+        return escapeHtml(segment.value).replace(/\n/g, "<br>");
       }
-      if (segment.type === "skill") {
-        const label = chipLabelFromToken(segment.value);
-        return renderEditorChipSpan(
-          segment,
-          skillChipClassName,
-          label,
-          skillLabelToId.has(label),
-          chipsClickable,
-          "skill",
-        );
-      }
-      return escapeHtml(segment.value).replace(/\n/g, "<br>");
+      return renderEditorChipSpan(
+        segment.value,
+        segment.type === "skill" ? skillChipClassName : mentionChipClassName,
+        chipsClickable && tokenMap.has(segment.value),
+        segment.type,
+      );
     })
     .join("");
 }

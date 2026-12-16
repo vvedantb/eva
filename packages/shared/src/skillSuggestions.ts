@@ -1,4 +1,5 @@
 import type { MentionItem } from "./mentionComposer";
+import { endsInChipTrigger } from "./mentionText";
 
 /** How long the draft must sit still before Eva asks Jev about it. */
 export const SUGGEST_IDLE_MS = 700;
@@ -15,15 +16,13 @@ export interface SkillSuggestionResponse {
 }
 
 /**
- * Whether this draft is worth an evaluation. A half-typed `/` or `@` means the
+ * Whether this draft is worth an evaluation. A half-typed `/`, `@` or `#` means the
  * picker is already open, so the chips would be arguing with it.
  */
 export function shouldSuggestFor(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length < SUGGEST_MIN_CHARS) return false;
-  const words = trimmed.split(/\s+/);
-  const lastWord = words[words.length - 1] ?? "";
-  return !lastWord.startsWith("/") && !lastWord.startsWith("@");
+  return !endsInChipTrigger(trimmed);
 }
 
 /**

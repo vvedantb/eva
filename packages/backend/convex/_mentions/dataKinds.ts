@@ -1,4 +1,4 @@
-/** Kinds selectable from the Data `@` mention picker (excludes People). */
+/** Kinds selectable from the `#` data picker (excludes People). */
 export const DATA_MENTION_KINDS = [
   "document",
   "session",
