@@ -255,6 +255,8 @@ import type * as _projects_internal from "../_projects/internal.js";
 import type * as _projects_mutations from "../_projects/mutations.js";
 import type * as _projects_progress from "../_projects/progress.js";
 import type * as _projects_projectAccount from "../_projects/projectAccount.js";
+import type * as _projects_projectBranch from "../_projects/projectBranch.js";
+import type * as _projects_projectBranchActions from "../_projects/projectBranchActions.js";
 import type * as _projects_queries from "../_projects/queries.js";
 import type * as _projects_quietReply from "../_projects/quietReply.js";
 import type * as _projects_replyParts from "../_projects/replyParts.js";
@@ -885,6 +887,8 @@ declare const fullApi: ApiFromModules<{
   "_projects/mutations": typeof _projects_mutations;
   "_projects/progress": typeof _projects_progress;
   "_projects/projectAccount": typeof _projects_projectAccount;
+  "_projects/projectBranch": typeof _projects_projectBranch;
+  "_projects/projectBranchActions": typeof _projects_projectBranchActions;
   "_projects/queries": typeof _projects_queries;
   "_projects/quietReply": typeof _projects_quietReply;
   "_projects/replyParts": typeof _projects_replyParts;

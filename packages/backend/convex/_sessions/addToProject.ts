@@ -30,6 +30,7 @@ import {
   sessionRecordTaskId,
 } from "./owner";
 import { isTaskEvent } from "../_messages/taskEvents";
+import { mirrorOwnerIntoSession } from "./ownedSession";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -204,6 +205,7 @@ export async function moveSessionIntoProject(
   await moveChatSourceRows(ctx, session._id, taskId);
 
   const task = await ctx.db.get(taskId);
+  if (task) await mirrorOwnerIntoSession(ctx, { kind: "task", task });
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",

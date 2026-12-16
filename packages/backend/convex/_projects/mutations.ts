@@ -22,10 +22,12 @@ import {
 } from "../_sessions/ownedSession";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
+import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
 
 /**
  * Creates a new project from one prompt. It plans in its coordinator chat
- * (decision 1): no interview, no spec, no project branch. `rawInput` (the
+ * (decision 1): no interview, no spec. Child-task PRs target its project
+ * branch (`startProjectBranch`). `rawInput` (the
  * prompt, with mention tokens) becomes the description as display text: the
  * project context every coordinator and child task turn carries
  * (`projectBriefBlock`). The title is the prompt's first line until a
@@ -60,6 +62,7 @@ export const create = authMutation({
       priority: args.priority,
       numId,
     });
+    await startProjectBranch(ctx, projectId);
     await scheduleGeneratedTitle(ctx, { kind: "project", projectId }, prompt, title);
     if (args.run) {
       const project = await ctx.db.get(projectId);
@@ -120,6 +123,9 @@ export const update = authMutation({
     if (edited) {
       await mirrorOwnerIntoSession(ctx, { kind: "project", project: edited });
       await syncProjectSessionBranch(ctx, args.id);
+      if (edited.branchName !== project.branchName) {
+        await ensureProjectBranchLater(ctx, edited);
+      }
     }
     if (args.title !== undefined && args.title !== project.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {

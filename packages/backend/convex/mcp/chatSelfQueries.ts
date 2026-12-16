@@ -17,6 +17,7 @@ import {
   findWorkSession,
 } from "../_sessions/owner";
 import { SMALL_SET_LIMIT } from "../_shared/readLimits";
+import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 
 const chatDetailsValidator = v.object({
   baseBranch: v.optional(v.string()),
@@ -87,13 +88,17 @@ async function ownerFields(
     const taskId = ctx.db.normalizeId("agentTasks", id);
     const task = taskId ? await ctx.db.get(taskId) : null;
     if (!task) return null;
-    const session = await findWorkSession(ctx.db, task);
+    const [session, baseBranch, prUrl] = await Promise.all([
+      findWorkSession(ctx.db, task),
+      loadTaskBaseBranch(ctx.db, task),
+      loadTaskPrUrl(ctx.db, task),
+    ]);
     if (!session) return null;
     return {
       owner: { kind: "task", taskId: task._id },
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
-      baseBranch: task.baseBranch,
-      prUrl: await loadTaskPrUrl(ctx.db, task),
+      baseBranch,
+      prUrl,
       prState: task.prState,
       devPort: session.devPort,
       devCommand: session.devCommand,
