@@ -114,7 +114,7 @@ import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { type Quotes, useQuotes } from "@/chat/Quotes";
+import { type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
@@ -227,6 +227,11 @@ export default function ChatScreen() {
   const [previewCommentsOpen, setPreviewCommentsOpen] = useState(false);
   const findOpen = find !== null && find.target === target;
   const findActiveId = findOpen ? find.activeId : null;
+  const [shownQuoteId, setShownQuoteId] = useState<string | null>(null);
+  const showQuoted = (messageId: string) => {
+    setShownQuoteId(messageId);
+    setTimeout(() => setShownQuoteId((current) => (current === messageId ? null : current)), 1600);
+  };
   const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat?.task?.id);
   const sessionTask = useSessionTask(chat ?? undefined, sessionRow);
@@ -559,7 +564,7 @@ export default function ChatScreen() {
                 updateFold={updateFold}
                 dayRow={foldDividerRow(foldRows, dayStarts)}
                 newStart={foldRows.some((row) => row._id === newBoundaryId)}
-                findActive={message._id === findActiveId}
+                findActive={message._id === findActiveId || message._id === shownQuoteId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
@@ -581,6 +586,8 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
+                quotedRowIndex={(messageId) => listRows.findIndex((row) => row._id === messageId)}
+                onShowQuoted={showQuoted}
               />
             );
             if (eventsAfter.length === 0 && eventsBefore.length === 0) return row;
@@ -956,6 +963,8 @@ function ChatMessageRow({
   onOpenWebChat,
   onOpenThread,
   changes,
+  quotedRowIndex,
+  onShowQuoted,
 }: {
   message: ChatMessage;
   updateFold: ChatMessage[] | undefined;
@@ -979,6 +988,8 @@ function ChatMessageRow({
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
   changes?: ReactNode;
+  quotedRowIndex: (messageId: string) => number;
+  onShowQuoted: (messageId: string) => void;
 }) {
   const scheme = useScheme();
   const findBand = findActive ? { backgroundColor: withAlpha(EVA_THEME[scheme].primary, 0.1) } : undefined;
@@ -1065,7 +1076,12 @@ function ChatMessageRow({
             {userBody}
           </TeammateBubble>
         ) : evaReply ? (
-          <EvaReply>{replyBody}</EvaReply>
+          <EvaReply>
+            {message.replyQuote && !live ? (
+              <ReplyQuote quote={message.replyQuote} rowIndex={quotedRowIndex} onShown={onShowQuoted} />
+            ) : null}
+            {replyBody}
+          </EvaReply>
         ) : (
           <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
             {isUser ? userBody : replyBody}

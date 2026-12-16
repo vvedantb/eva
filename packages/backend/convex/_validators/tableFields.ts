@@ -1141,6 +1141,10 @@ export const messageFields = {
   /** On a thread root: the project tasks the coordinator created or messaged from this thread (`linkThreadToTasks`). */
   threadTaskIds: v.optional(v.array(v.id("agentTasks"))),
   taskEvent: v.optional(taskEventValidator),
+  /** On one part of a coordinator reply split by topic: the person's message it answers, and its first words (`_projects/replyParts.ts`). */
+  replyQuote: v.optional(
+    v.object({ messageId: v.id("messages"), text: v.string() }),
+  ),
 };
 
 /**

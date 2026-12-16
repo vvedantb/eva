@@ -27,6 +27,17 @@ export function useLinkedMessageId(): string | null {
 }
 
 /**
+ * Shows one message of the open chat as a shared link does (`?message=`):
+ * older history loads, the row scrolls into view and flashes.
+ */
+export function useShowMessage(): (messageId: string) => void {
+  const [, setMessageId] = useQueryState(MESSAGE_LINK_PARAM, messageLinkParser);
+  return (messageId) => {
+    void setMessageId(messageId);
+  };
+}
+
+/**
  * Scrolls one message into view once its row is in the DOM: a shared link
  * (`?message=`, centred) or a jump-rail tick (`start`, smooth). Mount it
  * inside `<Conversation>`, keyed by the message id, after the row renders.

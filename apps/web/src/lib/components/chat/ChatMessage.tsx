@@ -52,7 +52,11 @@ import {
   IconLink,
   IconPlayerStop,
 } from "@tabler/icons-react";
-import { copyMessageLink } from "@/lib/components/chat/messageLink";
+import {
+  copyMessageLink,
+  useShowMessage,
+} from "@/lib/components/chat/messageLink";
+import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import type { UserInitialsFields } from "@eva/shared";
 import type {
@@ -700,6 +704,7 @@ function AssistantTurnContent({
         </>
       ) : (
         <>
+          {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}
@@ -742,6 +747,19 @@ function AssistantTurnContent({
     </div>
   ) : (
     content
+  );
+}
+
+function ReplyQuote({ quote }: { quote: { messageId: string; text: string } }) {
+  const showMessage = useShowMessage();
+  return (
+    <div className="mb-2">
+      <QuoteCard
+        text={quote.text}
+        lines={2}
+        onShow={() => showMessage(quote.messageId)}
+      />
+    </div>
   );
 }
 
