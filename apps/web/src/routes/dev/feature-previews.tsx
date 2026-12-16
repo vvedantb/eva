@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
+import { ActivityTasks, Button, Markdown, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -36,7 +36,6 @@ import {
   SystemMessageLine,
 } from "@/lib/components/chat/SystemMessageLine";
 import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
-import { Markdown } from "@vvedantb/ui";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
