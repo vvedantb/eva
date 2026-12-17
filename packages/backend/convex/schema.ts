@@ -39,7 +39,7 @@ import {
   connectorOauthStateFields,
   docFields,
   chatLogEntryFields,
-  feedbackFields,
+  feedbackValidator,
   docSubscriberFields,
   docVersionFields,
   docVersionDraftFields,
@@ -346,10 +346,11 @@ const schema = defineSchema({
     .index("by_message", ["messageId"])
     .index("by_repo", ["repoId"]),
 
-  feedback: defineTable(feedbackFields)
+  feedback: defineTable(feedbackValidator)
     .index("by_parent", ["parentId"])
     .index("by_message_and_user", ["messageId", "userId"])
-    .index("by_repo", ["repoId"]),
+    .index("by_repo", ["repoId"])
+    .index("by_origin_user_and_created", ["origin", "userId", "createdAt"]),
 
   docSubscribers: defineTable(docSubscriberFields)
     .index("by_doc", ["docId"])

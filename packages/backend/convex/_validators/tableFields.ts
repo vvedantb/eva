@@ -1379,23 +1379,44 @@ export const chatLogEntryFields = {
   createdAt: v.number(),
 };
 
-/**
- * One piece of feedback on an Eva turn: a user's thumbs up / down (one row per
- * user per turn) or an agent's `submit_feedback` when the user shows clear
- * frustration or praise. Listed across repos on the global Feedback page.
- */
-export const feedbackFields = {
-  ...chatSourceFields,
-  parentId: messageFields.parentId,
+const feedbackSharedFields = {
   repoId: v.optional(v.id("githubRepos")),
-  messageId: v.optional(v.id("messages")),
-  recapId: v.optional(v.id("chatRecaps")),
   userId: v.id("users"),
-  author: feedbackAuthorValidator,
   sentiment: feedbackSentimentValidator,
   comment: v.optional(v.string()),
   createdAt: v.number(),
 };
+
+/**
+ * Feedback from an Eva chat: a user's thumbs up / down (one row per user per
+ * turn) or a sandbox agent's `submit_feedback`. `origin` is never written; it
+ * is optional so `origin === "external"` tells the two kinds apart.
+ */
+export const feedbackChatFields = {
+  origin: v.optional(v.literal("chat")),
+  ...chatSourceFields,
+  parentId: messageFields.parentId,
+  messageId: v.optional(v.id("messages")),
+  recapId: v.optional(v.id("chatRecaps")),
+  author: feedbackAuthorValidator,
+  ...feedbackSharedFields,
+};
+
+/**
+ * Feedback an agent sent through the Eva MCP from outside Eva (Claude Code,
+ * Cursor): no chat, so only its sender and Eva admins see it.
+ */
+export const feedbackExternalFields = {
+  origin: v.literal("external"),
+  author: v.literal("agent"),
+  ...feedbackSharedFields,
+};
+
+/** One feedback row. Listed across repos on the global Feedback page. */
+export const feedbackValidator = v.union(
+  v.object(feedbackChatFields),
+  v.object(feedbackExternalFields),
+);
 
 /**
  * A doc. Doc comments left the schema
