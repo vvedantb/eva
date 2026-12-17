@@ -76,7 +76,7 @@ const MEASURE = String.raw`(() => {
       drawer: m(drawer), head: m(text(drawer, 'span', 'Comments')), tabsTrack: m(first(drawer, '[role=tablist]')), tabIdle: m(first(drawer, '[role=tab][data-state=inactive]')),
       item: m(item), itemChip: m(first(item, 'span.font-mono')), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
       reply: m(first(item, '.bg-surface-secondary')), replyTitle: m(first(item, '.bg-surface-secondary p')), replyBody: m(first(item, '.bg-surface-secondary p:last-child')),
-      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View in chat')),
+      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View')),
       queued: m(text(drawer, 'p', 'Queued')),
     });
   } else {
@@ -90,7 +90,7 @@ const MEASURE = String.raw`(() => {
       drawer: m(first(drawer, '.drawer')), head: m(first(drawer, '.head span')), tabsTrack: m(first(drawer, '.seg')), tabIdle: m(first(drawer, '.seg button[aria-pressed=false]')),
       item: m(item), itemChip: m(first(item, '.chip')), itemTime: m(first(item, '.time')), feedback: m(first(item, '.feedback')),
       reply: m(first(item, '.reply')), replyTitle: m(first(item, '.reply b')), replyBody: m(first(item, '.reply p')),
-      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View in chat')),
+      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View')),
       queued: m(first(drawer, '.queued')),
     });
   }
@@ -133,7 +133,7 @@ function serve() {
     if (req.url === "/bundle.js") { res.writeHead(200, { "content-type": "text/javascript" }); res.end(readFileSync(bundlePath)); return; }
     if (req.url?.startsWith("/__eva_preview_proxy/eva-comments")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ token: "t", site: `http://127.0.0.1:${server.address().port}`, view: "https://eva.test/o/r/sessions/1" }));
+      res.end(JSON.stringify({ token: "t", site: `http://127.0.0.1:${server.address().port}` }));
       return;
     }
     if (req.method === "POST") {

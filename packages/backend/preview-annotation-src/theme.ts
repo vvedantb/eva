@@ -45,10 +45,27 @@ export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
     "--input-border": theme.inputBorder,
     "--focus-border": theme.focusBorder,
     "--secondary-text": theme.secondaryText,
+    "--avatar-bg": theme.avatarBg,
+    "--avatar-text": theme.avatarText,
     "--tab-track": theme.tabTrack,
     "--tab-pill": theme.tabPill,
   };
   for (const [name, value] of Object.entries(vars)) {
     host.style.setProperty(name, value);
   }
+  host.style.colorScheme = theme.colorScheme;
 }
+
+/**
+ * Eva's own scrollbar (`globals.css`): thin, a muted thumb on no track. Each
+ * injected shadow stylesheet starts with it, so it styles only Eva's surfaces
+ * and never the previewed app's scrollbars.
+ */
+export const SCROLLBAR_CSS = `
+* { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--muted) 35%, transparent) transparent; }
+*:hover { scrollbar-color: color-mix(in oklab, var(--muted) 55%, transparent) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--muted) 32%, transparent); border: 2px solid transparent; border-radius: 999px; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 52%, transparent); background-clip: padding-box; }
+`;

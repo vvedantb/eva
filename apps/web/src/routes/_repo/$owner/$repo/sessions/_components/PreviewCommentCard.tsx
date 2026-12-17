@@ -1,7 +1,8 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY, previewAuthorInitials } from "@eva/shared/previewComments";
+import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
 import { cn, Button } from "@vvedantb/ui";
 import {
@@ -25,12 +26,12 @@ export type PreviewComment = FunctionReturnType<
 export function PreviewCommentCard({
   comment,
   detached,
-  onViewInChat,
+  onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: (comment: PreviewComment) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
@@ -43,6 +44,7 @@ export function PreviewCommentCard({
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+        <InitialsAvatar initials={previewAuthorInitials(comment.author)} />
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>
@@ -76,9 +78,9 @@ export function PreviewCommentCard({
             size="sm"
             variant="secondary"
             className="ml-auto h-7 px-2 text-xs"
-            onClick={() => onViewInChat(comment.id)}
+            onClick={() => onView(comment)}
           >
-            {PREVIEW_COMMENTS_COPY.viewInChat}
+            {PREVIEW_COMMENTS_COPY.view}
             <IconArrowUpRight className="size-3.5" aria-hidden />
           </Button>
         </div>

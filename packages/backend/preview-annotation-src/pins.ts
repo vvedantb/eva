@@ -12,18 +12,31 @@ export interface PinInput {
   pagePath: string;
 }
 
+export interface RevealTarget {
+  id: string;
+  selector: string;
+}
+
 export interface Pins {
   set(pins: PinInput[]): void;
+  reveal(target: RevealTarget): void;
 }
 
 const SIZE_PX = 24;
 const RECHECK_MS = 1_000;
+const REVEAL_TIMEOUT_MS = 6_000;
+const RING_MS = 1_600;
 
 const STYLES = `
 :host { all: initial; position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
 button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: ${SIZE_PX}px; height: ${SIZE_PX}px; border-radius: 999px 999px 999px 4px; background: var(--primary); color: var(--primary-text); box-shadow: var(--tip-shadow); font: 600 11px/1 var(--font); pointer-events: auto; cursor: pointer; transition: transform 120ms ease; }
 button:hover { transform: var(--at) scale(1.1); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
+button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
+.ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
+@keyframes eva-pin-pulse { 50% { scale: 1.35; } }
+@keyframes eva-ring { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { button.pulse { animation: none; } .ring { animation: none; } }
 `;
 
 function initialOf(label: string): string {
@@ -74,7 +87,9 @@ function contentRight(element: Element, rect: DOMRect): number {
  * drawer. It follows the element through window and inner scrolling, and hides while a
  * scroll area clips the element. A pin whose element is gone or whose text
  * changed is detached: it is not drawn, and `onDetached` reports it so the
- * comment can show its screenshot instead.
+ * comment can show its screenshot instead. `reveal` (a comment's View)
+ * scrolls its element to the middle, rings it and pulses its pin, waiting up
+ * to 6 s for the element after a page load.
  */
 export function mountPins({
   onOpen,
@@ -96,6 +111,7 @@ export function mountPins({
   let reported = "";
   let raf = 0;
   let timer = 0;
+  let revealing: { target: RevealTarget; until: number } | null = null;
 
   function elementFor(pin: PinInput): Element | null {
     const cached = found.get(pin.id);
@@ -106,8 +122,42 @@ export function mountPins({
     return element;
   }
 
+  function highlight(id: string, element: Element): void {
+    element.scrollIntoView({ block: "center", inline: "nearest" });
+    window.requestAnimationFrame(() => {
+      const rect = element.getBoundingClientRect();
+      const ring = document.createElement("div");
+      ring.className = "ring";
+      ring.style.transform = `translate(${Math.round(rect.left) - 3}px, ${Math.round(rect.top) - 3}px)`;
+      ring.style.width = `${Math.round(rect.width) + 6}px`;
+      ring.style.height = `${Math.round(rect.height) + 6}px`;
+      shadow.appendChild(ring);
+      window.setTimeout(() => ring.remove(), RING_MS);
+      const button = buttons.get(id);
+      if (!button) return;
+      button.classList.remove("pulse");
+      void button.offsetWidth;
+      button.classList.add("pulse");
+    });
+  }
+
+  function tryReveal(): void {
+    if (!revealing) return;
+    const { target, until } = revealing;
+    if (Date.now() > until) {
+      revealing = null;
+      if (inputs.length === 0) stop();
+      return;
+    }
+    const element = findElement(target.selector);
+    if (!element) return;
+    revealing = null;
+    highlight(target.id, element);
+  }
+
   function place(): void {
     raf = 0;
+    tryReveal();
     const detached: string[] = [];
     const here = previewPagePathname(window.location.pathname);
     for (const pin of inputs) {
@@ -193,7 +243,7 @@ export function mountPins({
         buttons.set(pin.id, button);
         shadow.appendChild(button);
       }
-      if (next.length === 0) {
+      if (next.length === 0 && !revealing) {
         stop();
         if (reported !== "") {
           reported = "";
@@ -201,6 +251,12 @@ export function mountPins({
         }
         return;
       }
+      start();
+      schedule();
+    },
+    reveal(target) {
+      revealing = { target, until: Date.now() + REVEAL_TIMEOUT_MS };
+      applyTheme(host, getTheme());
       start();
       schedule();
     },
