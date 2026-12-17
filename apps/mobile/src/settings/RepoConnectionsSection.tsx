@@ -6,13 +6,13 @@ import { useMutation, useQuery } from "convex/react";
 import { View } from "react-native";
 
 /**
- * As the web MCP Config page: the project each team-enabled connector uses in
- * this app. The team's Connections tab decides which connectors are on.
+ * As the web MCP Config page: the project each connected connector uses in
+ * this app. The team's Connections tab decides whether connectors may write.
  */
 export function RepoConnectionsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
   const connectors = useQuery(api.connectedAccounts.listRepoConnectors, { repoId });
   const setScope = useMutation(api.connectedAccounts.setRepoConnectorScope);
-  const scoped = (connectors ?? []).filter((connector) => connector.enabled && connector.scopeField);
+  const scoped = (connectors ?? []).filter((connector) => connector.status.source !== "none" && connector.scopeField);
   if (scoped.length === 0) return null;
   return (
     <SettingsSection title="Connections">

@@ -18,7 +18,6 @@ import {
 } from "./validators";
 import {
   appConnectorSettings,
-  isConnectorEnabled,
   isConnectorReadOnly,
 } from "./_connectors/launchEntry";
 import {
@@ -149,17 +148,14 @@ const writesValidator = v.union(
   v.literal("never"),
 );
 
-const teamConnectorUseValidator = v.object({
+const teamConnectorWritesValidator = v.object({
   provider: connectorProviderValidator,
   label: v.string(),
-  enabled: v.boolean(),
-  writes: writesValidator,
-  readOnly: v.boolean(),
+  allowWrites: v.boolean(),
 });
 
 const repoConnectorValidator = v.object({
   status: statusValidator,
-  enabled: v.boolean(),
   writes: writesValidator,
   readOnly: v.boolean(),
   scope: v.union(v.string(), v.null()),
@@ -186,7 +182,6 @@ export const listRepoConnectors = authQuery({
             provider,
             repo.teamId ?? null,
           ),
-          enabled: isConnectorEnabled(provider, settings),
           writes: spec.writes.kind,
           readOnly: isConnectorReadOnly(provider, settings),
           scope:
@@ -226,41 +221,33 @@ export const setRepoConnectorScope = authMutation({
 
 const TEAM_OWNER_ONLY = "Only team owners can manage team connections";
 
-/** Turns a connector on or off for all the team's apps, and sets whether it may write. */
-export const setTeamConnector = authMutation({
+/** Lets a connector write in all the team's apps, or makes it read-only again. */
+export const setTeamConnectorWrites = authMutation({
   args: {
     teamId: v.id("teams"),
     provider: connectorProviderValidator,
-    enabled: v.optional(v.boolean()),
-    allowWrites: v.optional(v.boolean()),
+    allowWrites: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
     const spec = CONNECTORS[args.provider];
-    if (args.allowWrites !== undefined && spec.writes.kind !== "optIn") {
+    if (spec.writes.kind !== "optIn") {
       throw new Error(`${spec.label} writes cannot be changed`);
     }
     const team = await ctx.db.get(args.teamId);
     if (!team) throw new Error("Team not found");
-    const settings = team.connectors ?? [];
-    const current = settings.find(
-      (setting) => setting.provider === args.provider,
-    );
     await ctx.db.patch(args.teamId, {
       connectors: [
-        ...settings.filter((setting) => setting.provider !== args.provider),
-        {
-          provider: args.provider,
-          enabled: args.enabled ?? current?.enabled ?? spec.defaultEnabled,
-          allowWrites: args.allowWrites ?? current?.allowWrites,
-        },
+        ...(team.connectors ?? []).filter(
+          (setting) => setting.provider !== args.provider,
+        ),
+        { provider: args.provider, allowWrites: args.allowWrites },
       ],
     });
     return null;
   },
 });
-
 
 /** Starts a sign-in for the caller, or for `teamId` when a team owner connects the team. */
 export const startOAuth = authMutation({
@@ -336,7 +323,7 @@ export const listTeamConnections = authQuery({
     v.object({
       canManage: v.boolean(),
       statuses: v.array(statusValidator),
-      apps: v.array(teamConnectorUseValidator),
+      writes: v.array(teamConnectorWritesValidator),
     }),
     v.null(),
   ),
@@ -369,13 +356,13 @@ export const listTeamConnections = authQuery({
       }),
     );
     const settings = appConnectorSettings(team.connectors ?? [], []);
-    const apps = CONNECTOR_PROVIDERS.map((provider) => ({
+    const writes = CONNECTOR_PROVIDERS.filter(
+      (provider) => CONNECTORS[provider].writes.kind === "optIn",
+    ).map((provider) => ({
       provider,
       label: CONNECTORS[provider].label,
-      enabled: isConnectorEnabled(provider, settings),
-      writes: CONNECTORS[provider].writes.kind,
-      readOnly: isConnectorReadOnly(provider, settings),
+      allowWrites: !isConnectorReadOnly(provider, settings),
     }));
-    return { canManage: membership.role === "owner", statuses, apps };
+    return { canManage: membership.role === "owner", statuses, writes };
   },
 });
