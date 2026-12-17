@@ -84,3 +84,13 @@ export function formatQuestionAnswers(
     .map((question) => `Q: ${question.question}\nA: ${answers[question.question] ?? ""}`)
     .join("\n\n");
 }
+
+/**
+ * A question step the user has not answered yet: no non-empty answer is
+ * recorded. While the live dock or pinned card holds the same prompt, the
+ * transcript hides it, so one open question shows once. After the answer
+ * lands, the step carries `answers` and the record shows it.
+ */
+export function isOpenQuestionStep(step: { answers?: Readonly<Record<string, string>> | undefined }): boolean {
+  return !Object.values(step.answers ?? {}).some((answer) => answer.trim().length > 0);
+}

@@ -1,7 +1,16 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
+import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { ActivityQuestionCard, Button } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
+
+/**
+ * True for the assistant row whose open question the dock or pinned card
+ * shows. Its unanswered question steps stay out of the transcript, so a
+ * pending question appears once. The default is false: other rows keep their
+ * records.
+ */
+export const OpenQuestionShownElsewhereContext = createContext(false);
 
 /**
  * Read-only record of one AskUserQuestion prompt and what the user chose. A
@@ -11,8 +20,9 @@ import type { ActivityStep } from "@vvedantb/ui";
 export function AssistantQuestionRecord({ step }: { step: ActivityStep }) {
   const questions = step.questions ?? [];
   const [index, setIndex] = useState(0);
+  const hideOpen = useContext(OpenQuestionShownElsewhereContext);
   const current = questions[index];
-  if (!current) return null;
+  if (!current || (hideOpen && isOpenQuestionStep(step))) return null;
   const total = questions.length;
   return (
     <div className="my-2">

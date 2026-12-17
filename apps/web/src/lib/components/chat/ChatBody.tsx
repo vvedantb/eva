@@ -72,6 +72,7 @@ import {
   usePendingPullRequests,
 } from "@/lib/contexts/PendingPullRequestsContext";
 import type { TurnCheckpointContext } from "@/lib/components/chat/_components/useTurnCheckpointActions";
+import { OpenQuestionShownElsewhereContext } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import {
   ChatInlineQuestion,
   ChatQuestionDock,
@@ -853,6 +854,11 @@ function ChatBodyInner({
         pinnedQuestion.askedAt,
       )
     : undefined;
+  const openQuestionRowId =
+    pinnedQuestions || dockedQuestions
+      ? (questionAnchorId ??
+        shownRows.findLast((row) => row.role === "assistant")?._id)
+      : undefined;
   const inlineQuestion =
     pinnedQuestions && !isArchived ? (
       <ChatInlineQuestion
@@ -947,6 +953,9 @@ function ChatBodyInner({
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <TaskEventLines events={leadingEvents} />
+        <OpenQuestionShownElsewhereContext
+          value={message._id === openQuestionRowId}
+        >
         <ChatMessage
           message={message}
           updateFold={updateFold}
@@ -1000,6 +1009,7 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
+        </OpenQuestionShownElsewhereContext>
         {message._id === questionAnchorId ? inlineQuestion : null}
         <TaskEventLines
           events={taskEvents.afterRow.get(message._id) ?? []}
