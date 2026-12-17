@@ -16,7 +16,7 @@ import {
   PREVIEW_SESSION_COOKIE,
   PREVIEW_SESSION_TTL_SECONDS,
 } from "../previewGrantConfig";
-import { PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
+import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
 import { PREVIEW_HTML2CANVAS_SCRIPT } from "./html2canvasScript.generated";
 import { VERCEL_PREVIEW_PROXY_PORT } from "./vercelAppPorts";
 
@@ -37,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v50";
+const SCRIPT_VERSION = "stream-v51";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -140,7 +140,7 @@ function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
-import { gzipSync, createGzip } from "node:zlib";
+import { gzipSync, createGzip, brotliCompressSync, constants } from "node:zlib";
 import { pipeline } from "node:stream";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
@@ -923,6 +923,7 @@ const cookiePatchScript =
   rewriteSetCookie.toString() + ", " + unpartitionedCookieDeletion.toString() + ");";
 
 const annotationUrl = annotationPath + "?v=" + SCRIPT_VERSION;
+const annotationBootstrap = ${JSON.stringify(PREVIEW_ANNOTATION_BOOTSTRAP)}.replace("__EVA_ANNOTATIONS_URL__", annotationUrl);
 const ANNOTATION_SCRIPT = ${JSON.stringify(PREVIEW_ANNOTATION_SCRIPT)};
 
 // The annotation script answers Eva over postMessage with page text, console
@@ -1024,27 +1025,36 @@ function buildInjectionTag() {
     "\n" +
     injectedScript +
     "\n" +
-    PARENT_ORIGIN_SCRIPT;
+    PARENT_ORIGIN_SCRIPT + "\n" + annotationBootstrap;
   const safeScript = combined.replace(/<\/script/gi, "<\\/script");
-  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>" +
-    '<script src="' + annotationUrl + '"></scr' + 'ipt>';
+  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
 }
 
-let compressedAnnotations;
-function serveAnnotations(req, res) {
+// Each of the two static scripts is compressed at most once per encoding.
+const scriptVariants = new Map();
+function servePreviewScript(req, res, script) {
   const headers = {
     "content-type": "application/javascript; charset=utf-8",
-    "cache-control": "private, max-age=86400, immutable",
+    "cache-control": script === ANNOTATION_SCRIPT
+      ? "private, max-age=86400, immutable" : "private, max-age=86400",
     "vary": "Accept-Encoding",
   };
-  const gzip = String(req.headers["accept-encoding"] || "")
-    .split(",").some((value) => value.trim().toLowerCase() === "gzip");
-  if (gzip) {
-    headers["content-encoding"] = "gzip";
-    compressedAnnotations ??= gzipSync(ANNOTATION_SCRIPT);
+  const accepted = String(req.headers["accept-encoding"] || "").toLowerCase()
+    .split(",").map(value => value.trim());
+  const encoding = accepted.includes("br") ? "br" : accepted.includes("gzip") ? "gzip" : "";
+  let body = script;
+  if (encoding) {
+    headers["content-encoding"] = encoding;
+    const key = (script === ANNOTATION_SCRIPT ? "tools-" : "canvas-") + encoding;
+    if (!scriptVariants.has(key)) {
+      scriptVariants.set(key, encoding === "br"
+        ? brotliCompressSync(script, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+        : gzipSync(script, { level: 9 }));
+    }
+    body = scriptVariants.get(key);
   }
   res.writeHead(200, headers);
-  res.end(gzip ? compressedAnnotations : ANNOTATION_SCRIPT);
+  res.end(body);
 }
 
 const injectionTag = buildInjectionTag();
@@ -1282,6 +1292,28 @@ function compressPreviewAsset(req, upstream, headers) {
   return true;
 }
 
+// Only hint fixed, versioned runtime filenames from this proxy's primary app.
+// Drop the previous set when Vite re-optimizes its dependencies.
+const viteHints = new Map();
+function rememberViteRuntime(req, upstream, path) {
+  const match = /^\/node_modules\/\.vite\/deps\/(react|react-dom_client|react_jsx-dev-runtime|react_jsx-runtime)\.js\?v=([a-f0-9]{8})$/.exec(path);
+  if (!match) return;
+  const h = upstream.headers;
+  if (upstream.statusCode !== 200) {
+    if (viteHints.has(path)) viteHints.delete(path);
+    return;
+  }
+  if (req.method !== "GET" || req.headers["sec-fetch-dest"] !== "script" ||
+      req.headers.authorization || req.headers.range || h["set-cookie"] ||
+      !/^(?:text|application)\/javascript(?:;|$)/i.test(h["content-type"] || "") ||
+      !/\bimmutable\b/i.test(h["cache-control"] || "") ||
+      /\b(?:private|no-store|no-cache)\b/i.test(h["cache-control"])) return;
+  for (const previous of viteHints.keys()) {
+    if (!previous.endsWith("?v=" + match[2])) viteHints.delete(previous);
+  }
+  viteHints.set(path, Date.now() + 120000);
+}
+
 function cachePreviewAsset(req, upstream, headers, path) {
   if (req.method !== "GET" || upstream.statusCode !== 200 ||
       headers["cache-control"] || headers.expires || headers.pragma ||
@@ -1329,17 +1361,13 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   }
   if (path.split("?")[0] === html2canvasPath) {
     if (!authorize(clientReq, clientRes)) return;
-    clientRes.writeHead(200, {
-      "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "public, max-age=86400",
-    });
-    clientRes.end(HTML2CANVAS_SCRIPT);
+    servePreviewScript(clientReq, clientRes, HTML2CANVAS_SCRIPT);
     return;
   }
 
   if (!authorize(clientReq, clientRes)) return;
   if (path.split("?")[0] === annotationPath) {
-    serveAnnotations(clientReq, clientRes);
+    servePreviewScript(clientReq, clientRes, ANNOTATION_SCRIPT);
     return;
   }
   if (path.split("?")[0] === commentsPath) {
@@ -1426,11 +1454,18 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         route,
       );
       if (injectsHtml) {
-        const preload = "<" + annotationUrl + ">; rel=preload; as=script";
-        outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
+        const links = ["<" + annotationUrl + ">; rel=modulepreload; fetchpriority=low"];
+        if (!route.tabPrefix && upstreamRes.statusCode === 200) {
+          for (const [asset, expires] of viteHints) {
+            if (expires > Date.now()) links.push("<" + asset + ">; rel=modulepreload");
+            else viteHints.delete(asset);
+          }
+        }
+        outgoing.link = outgoing.link ? [].concat(outgoing.link, links) : links;
       }
       let compress = false;
       if (!rewriteHtmlBody && route.injects && !route.tabPrefix) {
+        rememberViteRuntime(clientReq, upstreamRes, route.path);
         cachePreviewAsset(clientReq, upstreamRes, outgoing, route.path);
         compress = compressPreviewAsset(clientReq, upstreamRes, outgoing);
       }
