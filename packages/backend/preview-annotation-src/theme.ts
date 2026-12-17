@@ -49,6 +49,7 @@ export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
     "--avatar-text": theme.avatarText,
     "--tab-track": theme.tabTrack,
     "--tab-pill": theme.tabPill,
+    "--input-bg": theme.inputBackground,
   };
   for (const [name, value] of Object.entries(vars)) {
     host.style.setProperty(name, value);

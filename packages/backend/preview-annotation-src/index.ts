@@ -1664,6 +1664,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       avatarText: read("avatarText"),
       tabTrack: read("tabTrack"),
       tabPill: read("tabPill"),
+      inputBackground: read("inputBackground"),
       colorScheme: read("colorScheme") === "dark" ? "dark" : "light",
     };
     return Object.values(theme).some((entry) => entry === "") ? null : theme;
