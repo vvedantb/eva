@@ -286,7 +286,6 @@ export function SidebarSessionItem({
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
-          <SidebarRowTime at={activityAt} />
           {trailingMark}
         </div>
       )}
@@ -308,6 +307,7 @@ export function SidebarSessionItem({
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}
+          updatedAt={updatedAt}
           userId={userId}
           baseBranch={baseBranch}
         />

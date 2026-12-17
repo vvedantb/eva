@@ -60,6 +60,24 @@ function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
   );
 }
 
+/** Created time, plus last-updated time when it is known and differs. */
+function HoverCardDates({
+  createdAt,
+  updatedAt,
+}: {
+  createdAt: number;
+  updatedAt?: number;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
+      <span>Created {compactRelativeTime(createdAt)}</span>
+      {updatedAt !== undefined && updatedAt !== createdAt ? (
+        <span>Updated {compactRelativeTime(updatedAt)}</span>
+      ) : null}
+    </div>
+  );
+}
+
 /** Compact author for folder-layout session rows (smaller avatar + name). */
 export function SessionFolderAuthor({ userId }: { userId: Id<"users"> }) {
   const user = useQuery(api.users.get, { id: userId });
@@ -128,6 +146,7 @@ interface SessionHoverCardBodyProps {
   sessionId?: Id<"sessions">;
   preview?: string | null;
   createdAt: number;
+  updatedAt?: number;
   userId: Id<"users">;
   baseBranch?: string;
 }
@@ -141,6 +160,7 @@ export function SessionHoverCardBody({
   sessionId,
   preview: previewProp,
   createdAt,
+  updatedAt,
   userId,
   baseBranch,
 }: SessionHoverCardBodyProps) {
@@ -182,9 +202,7 @@ export function SessionHoverCardBody({
       {sessionId ? <SessionForkLinks sessionId={sessionId} /> : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <HoverCardAuthor userId={userId} />
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {compactRelativeTime(createdAt)}
-        </span>
+        <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
       </div>
     </>
   );
@@ -194,16 +212,18 @@ interface SidebarListHoverCardProps {
   title: string;
   preview?: string | null;
   createdAt: number;
+  updatedAt?: number;
   userId?: Id<"users">;
   details?: ReactNode;
   children: ReactNode;
 }
 
-/** Whole-row hover card: title, optional preview (3 lines), author + created time. */
+/** Whole-row hover card: title, optional preview (3 lines), author + created and updated times. */
 export function SidebarListHoverCard({
   title,
   preview,
   createdAt,
+  updatedAt,
   userId,
   details,
   children,
@@ -226,9 +246,7 @@ export function SidebarListHoverCard({
         {details ? <div className="mt-3">{details}</div> : null}
         <div className="mt-3 flex items-center justify-between gap-2">
           {userId ? <HoverCardAuthor userId={userId} /> : <span />}
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {compactRelativeTime(createdAt)}
-          </span>
+          <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
         </div>
       </HoverCardContent>
     </HoverCard>

@@ -35,6 +35,7 @@ export const TAB_PREFERRED_WIDTH_REM = 14;
 interface ChromeTabSession {
   _id: Id<"sessions">;
   _creationTime: number;
+  updatedAt?: number;
   numId?: number;
   title: string;
   titleRegeneration?: { startedAt: number };
@@ -220,6 +221,7 @@ export function SessionChromeTab({
           title={session.title}
           sessionId={session._id}
           createdAt={session._creationTime}
+          updatedAt={session.updatedAt}
           userId={session.userId}
           baseBranch={session.baseBranch}
         />
