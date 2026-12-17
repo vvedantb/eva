@@ -153,7 +153,6 @@ export async function projectTaskFacts(
   };
 }
 
-/** The facts read from the task row itself. */
 function taskOwnFacts(task: Doc<"agentTasks">) {
   return {
     id: String(task._id),

@@ -46,11 +46,6 @@ const TEXT_ONLY_SEND_INTERVAL_MS = 1_000;
 
 let heartbeatChain: Promise<void> = Promise.resolve();
 
-/**
- * Sends heartbeats one at a time. The flush loop, the ping and finalization
- * each send; two in flight wrote the same `streamingActivity` row at once
- * and conflicted on the server.
- */
 function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
   const next = heartbeatChain.then(send, send);
   heartbeatChain = next.then(

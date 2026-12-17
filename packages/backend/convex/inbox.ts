@@ -218,7 +218,6 @@ async function newChatRows(
   );
 }
 
-/** A shown row's label, title and link: read only for the rows the Inbox keeps. */
 async function chatIdentity(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -260,7 +259,6 @@ async function chatIdentity(
   };
 }
 
-/** The chat's newest `count` top-level messages: 1 for a read chat, enough to count new ones otherwise. */
 async function latestMessages(
   db: DatabaseReader,
   chat: InboxChat,

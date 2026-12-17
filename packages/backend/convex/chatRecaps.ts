@@ -34,10 +34,8 @@ export const RECAP_AWAY_MS = 30 * 60 * 1000;
 export const RECAP_REVISIT_MS = 4 * 60 * 60 * 1000;
 
 const MESSAGES_PER_CHAT = 60;
-/** A project recap reads only the tasks that ran most recently. */
 const TASK_CHATS_MAX = 20;
 const MESSAGES_PER_TASK_CHAT = 10;
-/** A message counts by when it finished; it can start this long before. */
 const MESSAGE_START_MARGIN_MS = 60 * 60 * 1000;
 const MESSAGE_CLIP = 1_200;
 const DIGEST_BUDGET = 16_000;
@@ -194,10 +192,6 @@ interface RecapChat {
   label: string;
 }
 
-/**
- * The chat itself, and for a project chat the task chats with a turn
- * finished since `since`, newest first, capped at `TASK_CHATS_MAX`.
- */
 async function recapChats(
   ctx: QueryCtx,
   parentId: ChatParentId,
