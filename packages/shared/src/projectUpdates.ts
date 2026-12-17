@@ -10,6 +10,6 @@ export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
 /** The update lines of a wake-up message, or null when `content` is not one. */
 export function wakeMessageLines(content: string): string[] | null {
   const lines = content.split("\n");
-  if (lines[0] !== WAKE_HEADER || lines.at(-1) !== WAKE_FOOTER) return null;
+  if (lines[0] !== WAKE_HEADER || lines[lines.length - 1] !== WAKE_FOOTER) return null;
   return lines.slice(1, -1);
 }

@@ -209,7 +209,7 @@ function firstLine(text: string): string {
 export function taskThreadStatus(
   thread: TaskThread<FoldableChatRow & { content: string }>,
 ): string {
-  const latest = thread.rows.at(-1) ?? thread.rows[0];
+  const latest = thread.rows[thread.rows.length - 1] ?? thread.rows[0];
   return firstLine(taskThreadContent(latest));
 }
 
