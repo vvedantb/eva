@@ -246,6 +246,7 @@ Sessions only: quick tasks and projects have no Plan tab. The whole plan is repl
 
 The Log is append-only: it is how the user catches up on this chat weeks later, by skimming. Log decisions (with the reason), research findings and changes, in user terms: a headline title, at most 3 short bullets. When a decision, finding or figure changes, add the new entry and pass the old entry's id as "supersedes". Never log housekeeping (branch syncs, merges with main, sandbox state). The reply carries the new entry's id.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         ...entityRefArgs,
         entryKind: z

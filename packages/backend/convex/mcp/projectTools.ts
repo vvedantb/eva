@@ -112,6 +112,7 @@ export function projectTools(
       name: "update_project_summary",
       description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write task counts: the project shows live counts above the summary.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         markdown: z.string().describe("The full summary as markdown."),
       },
@@ -243,6 +244,7 @@ export function projectTools(
       name: "quiet_reply",
       description: `Mark this turn's reply as needing nothing from the person (coordinator only). Use it only on an automatic "[project-update]" turn (task turn ends, PR checks, review bots, routines) when there is no decision, question, merge-ready report, failure or asked-for news for the person. The reply then folds into the "Project update" line; the person can still open it. Call it, then reply in one line. It is refused on a turn a person's message started or reached.`,
       mutating: true,
+      alwaysLoad: true,
       input: {},
       handler: async () =>
         guarded(async () => {
@@ -272,6 +274,7 @@ export function projectTools(
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Do not commit partial work after an ask. Only one ask can be open at a time.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         kind: z.enum(["report", "ask"]).describe('"report" or "ask".'),
         text: z.string().min(1).describe("The report or the question."),

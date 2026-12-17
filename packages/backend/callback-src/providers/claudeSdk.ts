@@ -336,7 +336,13 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
 const EVA_SDK_SYSTEM_APPEND =
   "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 
-const UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
+const UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents",
+];
 
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
