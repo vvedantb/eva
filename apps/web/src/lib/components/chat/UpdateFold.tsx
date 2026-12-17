@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { Markdown } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { api } from "@eva/backend";
 import {
@@ -36,7 +35,7 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
-import { EvaChatReply, ViewedMessage } from "./MessageBubble";
+import { ViewedMessage } from "./MessageBubble";
 import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
@@ -197,7 +196,11 @@ export function ProjectUpdateLine({
                 {entry.text}
               </p>
             ) : (
-              <EvaChatReply key={entry.id} content={entry.content} />
+              <ViewedMessage
+                key={entry.id}
+                sender={{ kind: "eva" }}
+                content={entry.content}
+              />
             ),
           )}
         </div>
@@ -247,9 +250,12 @@ export function TaskThreadLine({
       body={
         <div className="flex w-full flex-col gap-3">
           {taskThreadEntries(thread, name).map((entry) => (
-            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-              <Markdown>{entry.content}</Markdown>
-            </ViewedMessage>
+            <ViewedMessage
+              key={entry.id}
+              sender={entry.sender}
+              at={entry.at}
+              content={entry.content}
+            />
           ))}
         </div>
       }

@@ -1,6 +1,5 @@
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -91,9 +90,7 @@ export function SentMessageLine({ label, content, sender }: { label: string; con
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <SystemMessageLabel>{label}</SystemMessageLabel>
