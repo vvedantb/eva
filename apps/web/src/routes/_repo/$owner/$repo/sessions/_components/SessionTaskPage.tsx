@@ -19,6 +19,7 @@ import {
   type SandboxSurface,
 } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
+import { TaskSubscribers } from "@/lib/components/tasks/_components/TaskSubscribers";
 import { TaskDetailInline } from "@/lib/components/tasks/TaskDetailInline";
 import { useTaskAgentActive } from "@/lib/components/tasks/taskAgentActivity";
 import { canViewTaskSandbox } from "@/lib/components/tasks/useTaskDetailControls";
@@ -37,7 +38,7 @@ interface SessionTaskPageProps {
 }
 
 /**
- * A session's page: the Task | Sandbox switch in its header row. Task
+ * A session's page: the Task | Sandbox tab row below its header. Task
  * (`/sessions/N/task`) is its record's prompt, status and properties;
  * Sandbox (`/sessions/N/<tab>`) is its chat and sandbox. `/sessions/N`
  * opens Task while the session is saved for later, else Sandbox
@@ -107,22 +108,25 @@ export function SessionTaskPage({
               <SessionRepoBadges sessionId={session._id} />
             </>
           }
-          center={
-            showSwitch ? (
-              <SandboxSurfaceTabs
-                mainLabel="Task"
-                surface={surface}
-                isSandboxActive={session.status === "active"}
-                isSandboxStarting={session.status === "starting"}
-                isSandboxStopping={session.status === "stopping"}
-                isAgentActive={isAgentActive}
-                hasUnread={hasUnread}
-                onSurfaceChange={onSurfaceChange}
-              />
-            ) : null
+          right={
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <TaskSubscribers taskId={taskId} />
+              <HeaderActionsSlot />
+            </div>
           }
-          right={<HeaderActionsSlot />}
         />
+        {showSwitch ? (
+          <SandboxSurfaceTabs
+            mainLabel="Task"
+            surface={surface}
+            isSandboxActive={session.status === "active"}
+            isSandboxStarting={session.status === "starting"}
+            isSandboxStopping={session.status === "stopping"}
+            isAgentActive={isAgentActive}
+            hasUnread={hasUnread}
+            onSurfaceChange={onSurfaceChange}
+          />
+        ) : null}
         <TabsTransition
           value={surface}
           order={SANDBOX_SURFACES}
