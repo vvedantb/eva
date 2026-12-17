@@ -23,6 +23,7 @@ import {
   readAllPages,
 } from "./_shared/readLimits";
 import { isTaskEvent } from "./_messages/taskEvents";
+import { resolveStorageEntries } from "./_chat/storageUrls";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
@@ -44,6 +45,11 @@ const replyValidator = v.union(
   v.object({ status: v.literal("failed") }),
 );
 
+const attachmentValidator = v.object({
+  url: v.string(),
+  contentType: v.union(v.string(), v.null()),
+});
+
 const commentFields = {
   author: v.string(),
   feedback: v.string(),
@@ -54,6 +60,7 @@ const commentFields = {
   selector: v.optional(v.string()),
   text: v.optional(v.string()),
   snapshotUrl: v.optional(v.string()),
+  attachments: v.array(attachmentValidator),
 };
 
 const previewCommentValidator = v.union(
@@ -135,6 +142,20 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
+async function attachmentsOf(
+  ctx: QueryCtx,
+  storageIds: Id<"_storage">[] | undefined,
+): Promise<Infer<typeof attachmentValidator>[]> {
+  const entries = await resolveStorageEntries(
+    (id) => ctx.storage.getUrl(id),
+    (id) => ctx.storage.getMetadata(id),
+    storageIds,
+  );
+  return entries.flatMap((entry) =>
+    entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
+  );
+}
+
 function feedbackOf(content: string): string {
   return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }
@@ -142,10 +163,12 @@ function feedbackOf(content: string): string {
 async function pinOf(
   ctx: QueryCtx,
   annotation: Infer<typeof previewAnnotationValidator>,
+  attachmentStorageIds: Id<"_storage">[] | undefined,
 ) {
-  const snapshotUrl = annotation.snapshot
-    ? await ctx.storage.getUrl(annotation.snapshot)
-    : null;
+  const [snapshotUrl, attachments] = await Promise.all([
+    annotation.snapshot ? ctx.storage.getUrl(annotation.snapshot) : null,
+    attachmentsOf(ctx, attachmentStorageIds),
+  ]);
   return {
     element: annotation.element,
     pagePath: annotation.pagePath,
@@ -157,6 +180,7 @@ async function pinOf(
       : {}),
     ...(annotation.text !== undefined ? { text: annotation.text } : {}),
     ...(snapshotUrl ? { snapshotUrl } : {}),
+    attachments,
   };
 }
 
@@ -209,7 +233,7 @@ async function listComments(
           id: row._id,
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
-          ...(await pinOf(ctx, annotation)),
+          ...(await pinOf(ctx, annotation, row.attachmentStorageIds)),
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],
@@ -234,7 +258,7 @@ async function listComments(
         const annotation = row.annotation;
         if (!annotation || row.replyTo !== undefined) return [];
         return [
-          pinOf(ctx, annotation).then((pin) => ({
+          pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
             kind: "queued" as const,
             id: row._id,
             author: nameOf(names, row.userId),
@@ -418,6 +442,7 @@ const threadReplyValidator = v.object({
   author: v.string(),
   eva: v.boolean(),
   text: v.string(),
+  attachments: v.array(attachmentValidator),
   timestamp: v.number(),
   working: v.boolean(),
 });
@@ -445,17 +470,20 @@ async function threadOf(
     ctx,
     posts.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
-  return posts.map((row) => {
-    const eva = row.role === "assistant";
-    return {
-      id: row._id,
-      author: eva ? "Eva" : nameOf(names, row.userId),
-      eva,
-      text: tokenizedToDisplayText(row.content),
-      timestamp: row.timestamp,
-      working: eva && row.finishedAt === undefined,
-    };
-  });
+  return Promise.all(
+    posts.map(async (row) => {
+      const eva = row.role === "assistant";
+      return {
+        id: row._id,
+        author: eva ? "Eva" : nameOf(names, row.userId),
+        eva,
+        text: tokenizedToDisplayText(row.content),
+        attachments: await attachmentsOf(ctx, row.attachmentStorageIds),
+        timestamp: row.timestamp,
+        working: eva && row.finishedAt === undefined,
+      };
+    }),
+  );
 }
 
 /** A preview comment's thread replies, oldest first, for the comments drawer. */

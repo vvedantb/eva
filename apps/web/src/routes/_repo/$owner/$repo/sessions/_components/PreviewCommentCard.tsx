@@ -1,7 +1,12 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { PREVIEW_COMMENTS_COPY, previewAuthorInitials } from "@eva/shared/previewComments";
+import {
+  PREVIEW_COMMENTS_COPY,
+  previewAuthorInitials,
+  showsPreviewElementInfo,
+} from "@eva/shared/previewComments";
+import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
 import { cn, Button } from "@vvedantb/ui";
@@ -14,6 +19,7 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
+import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
 
 export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
@@ -48,7 +54,7 @@ export function PreviewCommentCard({
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>
-        <ElementChip element={comment.element} />
+        <ElementChip comment={comment} />
         <span className="ml-auto shrink-0 tabular-nums">
           {compactRelativeTime(comment.timestamp)}
         </span>
@@ -57,7 +63,8 @@ export function PreviewCommentCard({
         text={withEvaMentionToken(comment.feedback)}
         className="whitespace-pre-wrap break-words text-sm"
       />
-      <DetachedNote comment={comment} detached={detached} />
+      <CommentImages comment={comment} />
+      <DetachedNote detached={detached} />
       <CommentReply comment={comment} />
       <ResolvedNote comment={comment} />
       {comment.kind === "message" ? (
@@ -89,41 +96,62 @@ export function PreviewCommentCard({
   );
 }
 
-/** The commented element, as the one-line mono chip the card and thread share. */
-export function ElementChip({ element }: { element: string }) {
+/**
+ * The commented element, as the one-line mono chip the card and thread share.
+ * Hidden when the comment has a screenshot (`showsPreviewElementInfo`).
+ */
+export function ElementChip({ comment }: { comment: PreviewComment }) {
+  if (!showsPreviewElementInfo(comment.snapshotUrl)) return null;
   return (
     <span className="min-w-0 truncate rounded-control border border-border bg-background px-1.5 py-0.5 font-mono text-2xs text-foreground">
-      {element}
+      {comment.element}
     </span>
   );
 }
 
-/** The element changed since the comment: a warning and the saved snapshot. */
-export function DetachedNote({
-  comment,
-  detached,
+/** The comment's screenshot and attachments (`CommentAttachments`). */
+export function CommentImages({ comment }: { comment: PreviewComment }) {
+  return (
+    <CommentAttachments
+      attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)}
+      className="mt-2 mb-0"
+    />
+  );
+}
+
+/**
+ * Files as the chat's thumbs; an image opens the chat's image viewer. The
+ * viewer is portalled, but React still bubbles its keys here: its Esc stops
+ * here so it closes only the viewer, not the drawer's thread or the drawer.
+ */
+export function CommentAttachments({
+  attachments,
+  className,
 }: {
-  comment: PreviewComment;
-  detached: boolean;
+  attachments: Array<{ url: string; contentType: string | null }>;
+  className?: string;
 }) {
+  return (
+    <div
+      role="presentation"
+      className="contents"
+      onKeyDown={(event) => {
+        if (event.target instanceof Node && event.currentTarget.contains(event.target)) return;
+        event.stopPropagation();
+      }}
+    >
+      <UserMessageAttachments attachments={attachments} className={className} />
+    </div>
+  );
+}
+
+/** The element changed since the comment. */
+export function DetachedNote({ detached }: { detached: boolean }) {
   if (!detached) return null;
   return (
-    <>
-      <p className="mt-2 text-2xs text-warning">
-        {PREVIEW_COMMENTS_COPY.detached}
-      </p>
-      {comment.snapshotUrl ? (
-        <img
-          src={comment.snapshotUrl}
-          alt={PREVIEW_COMMENTS_COPY.snapshotAlt}
-          loading="lazy"
-          onError={(event) => {
-            event.currentTarget.hidden = true;
-          }}
-          className="mt-1.5 max-h-40 w-full rounded-control bg-surface-secondary object-cover"
-        />
-      ) : null}
-    </>
+    <p className="mt-2 text-2xs text-warning">
+      {PREVIEW_COMMENTS_COPY.detached}
+    </p>
   );
 }
 

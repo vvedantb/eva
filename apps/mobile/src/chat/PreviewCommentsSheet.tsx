@@ -1,7 +1,13 @@
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { groupPreviewCommentsByPage, isPreviewCommentResolved, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { previewCommentImages } from "@eva/shared/attachmentLabels";
+import {
+  groupPreviewCommentsByPage,
+  isPreviewCommentResolved,
+  PREVIEW_COMMENTS_COPY,
+  showsPreviewElementInfo,
+} from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
@@ -11,7 +17,8 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useState } from "react";
-import { BackHandler, Image, Text, View } from "react-native";
+import { BackHandler, Text, View } from "react-native";
+import { UserAttachments } from "@/chat/media/UserAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -39,7 +46,8 @@ const THREAD_COPY = {
  * ⋯ menu): the chat's top-level annotations grouped by page, as the web's "All
  * comments" (a phone chat has no preview page beside it), switched Open /
  * Resolved with the web counts. Each card shows the author's initials avatar
- * and name, the element, the note, Eva's reply, "View replies (N)" or Reply,
+ * and name, the element (none when there is a screenshot), the note, its
+ * screenshot and attachments (a tap opens the chat image viewer), Eva's reply, "View replies (N)" or Reply,
  * Resolve or Reopen (`previewComments.setResolved`) and View. View closes the
  * sheet and opens the preview at the page the comment was left on, where its
  * pin shows (`onOpenPage`). View replies and Reply push the comment's thread inside the sheet
@@ -175,11 +183,13 @@ function CommentCard({
         <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
           {comment.author}
         </Text>
-        <View className="min-w-0 shrink rounded-md border px-1.5 py-0.5" style={{ borderColor: theme.border, backgroundColor: theme.background }}>
-          <Text numberOfLines={1} className="text-xs" style={{ color: theme.foreground, fontFamily: "monospace" }}>
-            {comment.element}
-          </Text>
-        </View>
+        {showsPreviewElementInfo(comment.snapshotUrl) ? (
+          <View className="min-w-0 shrink rounded-md border px-1.5 py-0.5" style={{ borderColor: theme.border, backgroundColor: theme.background }}>
+            <Text numberOfLines={1} className="text-xs" style={{ color: theme.foreground, fontFamily: "monospace" }}>
+              {comment.element}
+            </Text>
+          </View>
+        ) : null}
         <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
           {compactRelativeTime(comment.timestamp)}
         </Text>
@@ -187,14 +197,9 @@ function CommentCard({
       <Text className="text-sm" style={{ color: theme.foreground }}>
         {comment.feedback}
       </Text>
-      {comment.snapshotUrl ? (
-        <Image
-          source={{ uri: comment.snapshotUrl }}
-          accessibilityLabel={PREVIEW_COMMENTS_COPY.snapshotAlt}
-          resizeMode="cover"
-          style={{ width: "100%", height: 128, borderRadius: 8, backgroundColor: theme.muted }}
-        />
-      ) : null}
+      <View className="-mb-2">
+        <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
+      </View>
       <CommentReply comment={comment} />
       {resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>
@@ -328,8 +333,12 @@ function CommentThread({
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
             <MessageMarkdown content={comment.feedback} />
             <PreviewCommentMeta
-              comment={{ text: comment.feedback, pagePath: comment.pagePath, element: comment.element }}
-              images={comment.snapshotUrl ? [{ url: comment.snapshotUrl, contentType: "image/png" }] : []}
+              comment={{
+                text: comment.feedback,
+                pagePath: comment.pagePath,
+                element: showsPreviewElementInfo(comment.snapshotUrl) ? comment.element : null,
+              }}
+              images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
               onOpenPage={onOpenPage}
             />
           </View>
@@ -390,7 +399,14 @@ function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
             {PREVIEW_COMMENTS_COPY.working}
           </Text>
         ) : (
-          <MessageMarkdown content={reply.text} />
+          <>
+            <MessageMarkdown content={reply.text} />
+            {reply.attachments.length > 0 ? (
+              <View className="mt-2 -mb-2">
+                <UserAttachments attachments={reply.attachments} />
+              </View>
+            ) : null}
+          </>
         )}
       </View>
     </View>

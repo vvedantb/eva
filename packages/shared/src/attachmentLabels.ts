@@ -216,20 +216,32 @@ export function messageAttachments(message: {
 }
 
 /**
- * A preview comment's images under its bubble: the screenshot the comment
- * took (`annotationSnapshotUrl`), then the message's own attachments.
+ * A preview comment's images, in the one order every surface shows them: the
+ * screenshot the comment took, then the comment's own attachments. The
+ * screenshot is also sent as an attachment (so Eva sees it); one storage id
+ * gives one URL, so that copy is dropped here.
  */
+export function previewCommentImages(
+  screenshotUrl: string | undefined,
+  attachments: ReadonlyArray<{ url: string; contentType: string | null }>,
+): Array<{ url: string; contentType: string | null }> {
+  if (!screenshotUrl) return [...attachments];
+  return [
+    { url: screenshotUrl, contentType: "image/*" },
+    ...attachments.filter((item) => item.url !== screenshotUrl),
+  ];
+}
+
+/** A preview comment chat message's images under its bubble (`previewCommentImages`). */
 export function previewCommentAttachments(message: {
   annotationSnapshotUrl?: string;
   attachments?: ResolvedMediaEntry[];
   attachmentUrls?: Array<string | null>;
 }): Array<{ url: string; contentType: string | null }> {
-  return [
-    ...(message.annotationSnapshotUrl
-      ? [{ url: message.annotationSnapshotUrl, contentType: "image/*" }]
-      : []),
-    ...messageAttachments(message),
-  ];
+  return previewCommentImages(
+    message.annotationSnapshotUrl,
+    messageAttachments(message),
+  );
 }
 
 /** An agent capture ready to draw: its URL and caption. */

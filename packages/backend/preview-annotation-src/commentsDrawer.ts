@@ -3,6 +3,7 @@ import {
   listThread,
   sendReply,
   setCommentResolved,
+  type EvaAttachment,
   type EvaComment,
   type EvaSession,
 } from "./evaApi";
@@ -11,8 +12,14 @@ import {
   previewAuthorInitials,
   previewCommentTextParts,
   previewThreadStep,
+  showsPreviewElementInfo,
   type PreviewCommentsView,
 } from "@eva/shared/previewComments";
+import {
+  isImageContentType,
+  labelForAttachment,
+  previewCommentImages,
+} from "@eva/shared/attachmentLabels";
 import {
   EVA_MARK_BLUE,
   EVA_MARK_BOTTOM_POINTS,
@@ -20,6 +27,7 @@ import {
   EVA_MARK_TOP_POINTS,
 } from "@eva/shared/evaMark";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
+import { LIGHTBOX_STYLES, openImageLightbox } from "./lightbox";
 
 export interface CommentsDrawer {
   setDetached(ids: string[]): void;
@@ -112,10 +120,15 @@ button.page:active { transform: none; }
 @keyframes nudge { 50% { transform: scale(1.02); } }
 @media (prefers-reduced-motion: reduce) { .item.focus { animation: none; } }
 .detached { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--warning); }
-.snap { display: block; width: 100%; max-height: 160px; margin-top: 6px; object-fit: cover; object-position: center; border-radius: 8px; background: var(--muted); }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.post .thumbs { padding-left: 28px; }
+.thumbs .thumb { width: 96px; height: 96px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--tip-radius); background: var(--muted); }
+.thumbs .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumbs .thumb:hover { background: var(--muted); opacity: 0.9; }
+.thumbs a { max-width: 224px; padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: var(--tip-radius); background: var(--muted); color: var(--surface-text); font-size: 12px; line-height: 16px; text-decoration: none; }
 .error { margin: 0; font-size: 11px; line-height: 16px; color: var(--destructive); }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-`;
+${LIGHTBOX_STYLES}`;
 
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 const UNDO =
@@ -281,23 +294,15 @@ export function openCommentsDrawer({
     const meta = el("div", "meta");
     const avatar = el("span", "avatar", previewAuthorInitials(comment.author));
     avatar.setAttribute("aria-hidden", "true");
-    meta.append(
-      avatar,
-      el("span", "author", comment.author),
-      el("span", "chip", comment.element),
-      el("span", "time", ago(comment.timestamp)),
-    );
+    meta.append(avatar, el("span", "author", comment.author));
+    if (showsPreviewElementInfo(comment.snapshotUrl)) {
+      meta.appendChild(el("span", "chip", comment.element));
+    }
+    meta.appendChild(el("span", "time", ago(comment.timestamp)));
     item.append(meta, textWithChips(comment.feedback, "feedback"));
+    appendMedia(item, shadow, commentImages(comment));
     if (detached.has(comment.id)) {
       item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
-      if (comment.snapshotUrl) {
-        const snap = el("img", "snap");
-        snap.src = comment.snapshotUrl;
-        snap.alt = PREVIEW_COMMENTS_COPY.snapshotAlt;
-        snap.loading = "lazy";
-        snap.addEventListener("error", () => snap.remove());
-        item.appendChild(snap);
-      }
     }
     if (comment.kind === "queued") {
       item.appendChild(el("p", "queued", PREVIEW_COMMENTS_COPY.queued));
@@ -388,7 +393,7 @@ export function openCommentsDrawer({
 
   function renderThread(comment: EvaComment): void {
     if (!pane || pane.id !== comment.id) {
-      pane = openThreadPane(session, comment.id, {
+      pane = openThreadPane(session, shadow, comment.id, {
         onBack: showList,
         onStep: openThread,
         onClose: () => {
@@ -415,9 +420,13 @@ export function openCommentsDrawer({
     root.append(
       who(el("span", "avatar", previewAuthorInitials(comment.author)), comment.author, comment.timestamp),
     );
-    const quote = el("div", "quote");
-    quote.appendChild(el("span", "chip", comment.element));
-    root.append(quote, textWithChips(comment.feedback, "text"));
+    if (showsPreviewElementInfo(comment.snapshotUrl)) {
+      const quote = el("div", "quote");
+      quote.appendChild(el("span", "chip", comment.element));
+      root.appendChild(quote);
+    }
+    root.appendChild(textWithChips(comment.feedback, "text"));
+    appendMedia(root, shadow, commentImages(comment));
     if (detached.has(comment.id)) {
       root.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
     }
@@ -650,6 +659,39 @@ function textWithChips(text: string, className: string): HTMLElement {
   return node;
 }
 
+function commentImages(comment: EvaComment): EvaAttachment[] {
+  return previewCommentImages(comment.snapshotUrl || undefined, comment.attachments);
+}
+
+function appendMedia(parent: HTMLElement, shadow: ShadowRoot, items: readonly EvaAttachment[]): void {
+  if (items.length === 0) return;
+  const images = items.filter((item) => isImageContentType(item.contentType)).map((item) => item.url);
+  const row = el("div", "thumbs");
+  for (const item of items) {
+    if (isImageContentType(item.contentType)) {
+      const thumb = el("button", "thumb");
+      thumb.type = "button";
+      thumb.setAttribute("aria-label", "Attached image");
+      const image = el("img", "");
+      image.src = item.url;
+      image.alt = "Attached image";
+      image.loading = "lazy";
+      image.addEventListener("error", () => thumb.remove());
+      thumb.appendChild(image);
+      const index = images.indexOf(item.url);
+      thumb.addEventListener("click", () => openImageLightbox(shadow, images, index));
+      row.appendChild(thumb);
+    } else {
+      const link = el("a", "", labelForAttachment(undefined, item.contentType));
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      row.appendChild(link);
+    }
+  }
+  parent.appendChild(row);
+}
+
 function evaReplyBox(reply: { status: string; excerpt: string }): HTMLElement {
   const box = el("div", "reply");
   box.appendChild(el("b", "", "Eva"));
@@ -686,6 +728,7 @@ interface ThreadPane {
 
 function openThreadPane(
   session: EvaSession,
+  shadow: ShadowRoot,
   id: string,
   handlers: {
     onBack: () => void;
@@ -751,6 +794,7 @@ function openThreadPane(
               post.appendChild(working);
             } else {
               post.appendChild(textWithChips(reply.text, "text"));
+              appendMedia(post, shadow, reply.attachments);
             }
             return post;
           }),

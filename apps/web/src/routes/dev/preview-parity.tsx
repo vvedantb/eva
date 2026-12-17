@@ -71,6 +71,7 @@ const COMMENTS: PreviewComment[] = [
     element: "<button.btn-primary>",
     pagePath: "/",
     timestamp: NOW - 120_000,
+    attachments: [],
     reply: {
       status: "done",
       excerpt:
@@ -87,6 +88,7 @@ const COMMENTS: PreviewComment[] = [
     element: "<h1.title>",
     pagePath: "/",
     timestamp: NOW - 3_600_000,
+    attachments: [],
     reply: { status: "working" },
   },
   {
@@ -97,6 +99,7 @@ const COMMENTS: PreviewComment[] = [
     element: "<div.actions>",
     pagePath: "/",
     timestamp: NOW - 30_000,
+    attachments: [],
   },
 ];
 

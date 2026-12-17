@@ -1,3 +1,5 @@
+import { showsPreviewElementInfo } from "./previewComments";
+
 /** Where an annotation points; stored on its chat row as `annotation`. */
 export interface PreviewAnnotationRef {
   pagePath: string;
@@ -34,9 +36,14 @@ export function parseAnnotationDisplay(
   return { feedback, element, pagePath };
 }
 
-/** A preview comment as its chat bubble shows it: the note, and where it points. */
-export interface PreviewCommentDisplay extends PreviewAnnotationRef {
+/**
+ * A preview comment as its chat bubble shows it: the note, its page, and its
+ * element, null when the comment has a screenshot (`showsPreviewElementInfo`).
+ */
+export interface PreviewCommentDisplay {
   text: string;
+  pagePath: string;
+  element: string | null;
 }
 
 /**
@@ -48,6 +55,7 @@ export interface PreviewCommentDisplay extends PreviewAnnotationRef {
 export function previewCommentDisplay(message: {
   content: string;
   annotation?: PreviewAnnotationRef;
+  annotationSnapshotUrl?: string;
 }): PreviewCommentDisplay | null {
   const parsed = parseAnnotationDisplay(message.content);
   const ref = message.annotation ?? parsed;
@@ -55,6 +63,8 @@ export function previewCommentDisplay(message: {
   return {
     text: parsed?.feedback ?? message.content,
     pagePath: ref.pagePath,
-    element: ref.element,
+    element: showsPreviewElementInfo(message.annotationSnapshotUrl)
+      ? ref.element
+      : null,
   };
 }

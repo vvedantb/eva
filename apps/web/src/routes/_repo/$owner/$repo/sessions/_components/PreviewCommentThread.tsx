@@ -9,6 +9,7 @@ import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   PREVIEW_COMMENTS_COPY,
   previewAuthorInitials,
+  showsPreviewElementInfo,
 } from "@eva/shared/previewComments";
 import { Button } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
@@ -22,6 +23,8 @@ import {
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyThreadView";
 import {
+  CommentAttachments,
+  CommentImages,
   CommentReply,
   DetachedNote,
   ElementChip,
@@ -111,14 +114,13 @@ export function PreviewCommentThread({
             name={comment.author}
             at={comment.timestamp}
           />
-          <div className="mt-1.5 flex min-w-0 text-2xs">
-            <ElementChip element={comment.element} />
-          </div>
+          <ElementRow comment={comment} />
           <MentionText
             text={withEvaMentionToken(comment.feedback)}
             className="mt-1.5 whitespace-pre-wrap break-words text-sm"
           />
-          <DetachedNote comment={comment} detached={detached} />
+          <CommentImages comment={comment} />
+          <DetachedNote detached={detached} />
           <PageCard
             comment={comment}
             onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
@@ -148,10 +150,16 @@ export function PreviewCommentThread({
                 {PREVIEW_COMMENTS_COPY.working}
               </p>
             ) : (
-              <MentionText
-                text={post.text}
-                className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
-              />
+              <>
+                <MentionText
+                  text={post.text}
+                  className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
+                />
+                <CommentAttachments
+                  attachments={post.attachments}
+                  className="mt-2 mb-0 pl-7"
+                />
+              </>
             )}
           </div>
         ))}
@@ -164,6 +172,15 @@ export function PreviewCommentThread({
         />
       </div>
     </>
+  );
+}
+
+function ElementRow({ comment }: { comment: MessageComment }) {
+  if (!showsPreviewElementInfo(comment.snapshotUrl)) return null;
+  return (
+    <div className="mt-1.5 flex min-w-0 text-2xs">
+      <ElementChip comment={comment} />
+    </div>
   );
 }
 
