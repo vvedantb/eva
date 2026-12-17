@@ -499,7 +499,6 @@ function authorize(clientReq, clientRes) {
                 Buffer.from(JSON.stringify({
                   token: claims.ct,
                   site: claims.site,
-                  view: typeof claims.view === "string" ? claims.view : "",
                 })),
               ) +
               cookieAttrs,

@@ -15,7 +15,7 @@ import {
 import { openSelectionCard, type SelectionCard } from "./commentCard";
 import {
   openCommentsDrawer,
-  takeReopenScope,
+  takeReopen,
   type CommentsDrawer,
   type DrawerScope,
 } from "./commentsDrawer";
@@ -23,6 +23,7 @@ import {
   listComments,
   loadEvaSession,
   sendComment,
+  type EvaComment,
   uploadAttachment,
   type EvaSession,
 } from "./evaApi";
@@ -42,7 +43,8 @@ type InboundType = Msg[
   | "webMcpInvoke"
   | "toolbarState"
   | "toolbarNotice"
-  | "commentPins"];
+  | "commentPins"
+  | "commentReveal"];
 
 interface EvaAnnotationContext {
   tagName: string;
@@ -184,8 +186,12 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   let evaSession: EvaSession | null = null;
   const pins = mountPins({
     onOpen: (id) => {
-      if (embedded) post({ type: "eva-preview-comment-pin-open", id });
-      else commentsDrawer?.focusComment(id);
+      if (embedded) {
+        post({ type: "eva-preview-comment-pin-open", id });
+        return;
+      }
+      if (!commentsDrawer) openDrawer("page");
+      commentsDrawer?.focusComment(id);
     },
     onDetached: (ids) => {
       if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
@@ -775,7 +781,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         sendComment(session, { feedback: note, context, snapshot: image, attachments }),
       )
       .then(
-        () => commentsDrawer?.refresh(),
+        () => {
+          if (commentsDrawer) commentsDrawer.refresh();
+          else pollComments(session);
+        },
         (error) => {
           const message = error instanceof Error ? error.message : "Couldn't send";
           if (selectionCard || !target.isConnected) {
@@ -1593,8 +1602,11 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       inputBorder: read("inputBorder"),
       focusBorder: read("focusBorder"),
       secondaryText: read("secondaryText"),
+      avatarBg: read("avatarBg"),
+      avatarText: read("avatarText"),
       tabTrack: read("tabTrack"),
       tabPill: read("tabPill"),
+      colorScheme: read("colorScheme") === "dark" ? "dark" : "light",
     };
     return Object.values(theme).some((entry) => entry === "") ? null : theme;
   }
@@ -1717,6 +1729,14 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       if (typeof notice === "string" && notice !== "") {
         toolbar?.open();
         toolbar?.update({ notice });
+      }
+      return;
+    }
+    if (type === ("eva-preview-comment-reveal" satisfies InboundType)) {
+      const id = Reflect.get(data, "id");
+      const selector = Reflect.get(data, "selector");
+      if (typeof id === "string" && typeof selector === "string" && selector) {
+        pins.reveal({ id, selector });
       }
       return;
     }
@@ -1915,41 +1935,67 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       },
       onCount: (commentCount) => toolbar?.update({ commentCount }),
       onSelectElement: () => changeSelect("drawer"),
-      onComments: (comments) =>
-        pins.set(
-          comments.flatMap((comment) =>
-            comment.resolved === null && comment.selector
-              ? [
-                  {
-                    id: comment.id,
-                    selector: comment.selector,
-                    text: comment.text,
-                    label: comment.author,
-                    pagePath: comment.pagePath,
-                  },
-                ]
-              : [],
-          ),
-        ),
+      onComments: showComments,
+      onReveal: revealComment,
       selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
     });
     toolbar?.update({ commentsActive: true });
   }
 
+  const PINS_POLL_MS = 5_000;
+  let pendingReveal: string | null = null;
+
+  function revealComment(comment: EvaComment): void {
+    if (comment.selector) pins.reveal({ id: comment.id, selector: comment.selector });
+  }
+
+  function showComments(comments: EvaComment[]): void {
+    pins.set(
+      comments.flatMap((comment) =>
+        comment.resolved === null && comment.selector
+          ? [
+              {
+                id: comment.id,
+                selector: comment.selector,
+                text: comment.text,
+                label: comment.author,
+                pagePath: comment.pagePath,
+              },
+            ]
+          : [],
+      ),
+    );
+    const reveal = comments.find((comment) => comment.id === pendingReveal);
+    if (reveal) {
+      pendingReveal = null;
+      revealComment(reveal);
+    }
+  }
+
+  function pollComments(session: EvaSession): void {
+    if (commentsDrawer || document.hidden) return;
+    listComments(session).then(
+      (comments) => {
+        if (commentsDrawer) return;
+        showComments(comments);
+        toolbar?.update({
+          commentCount: comments.filter((c) => c.resolved === null).length,
+        });
+      },
+      () => {},
+    );
+  }
+
   if (ownsToolbar && !embedded) {
-    void loadEvaSession().then(async (session) => {
+    void loadEvaSession().then((session) => {
       if (!session) return;
       evaSession = session;
       toolbar?.update({ commentsEnabled: true });
-      const reopenScope = takeReopenScope();
-      if (reopenScope) openDrawer(reopenScope);
-      try {
-        const existing = await listComments(session);
-        toolbar?.update({
-          commentCount: existing.filter((c) => c.resolved === null).length,
-        });
-      } catch {
-      }
+      const reopen = takeReopen();
+      pendingReveal = reopen?.reveal ?? null;
+      if (reopen) openDrawer(reopen.scope);
+      pollComments(session);
+      window.setInterval(() => pollComments(session), PINS_POLL_MS);
     });
   }
 

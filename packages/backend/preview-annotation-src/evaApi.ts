@@ -13,7 +13,6 @@ import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
 export interface EvaSession {
   token: string;
   site: string;
-  view: string;
 }
 
 export interface EvaComment {
@@ -69,7 +68,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
     const data: unknown = await response.json();
     const token = str(data, "token");
     const site = str(data, "site");
-    return token && site ? { token, site, view: str(data, "view") } : null;
+    return token && site ? { token, site } : null;
   } catch {
     return null;
   }
