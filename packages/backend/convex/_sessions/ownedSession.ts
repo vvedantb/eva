@@ -329,21 +329,43 @@ async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
 }
 
 /**
- * True while an owned session holds its sandbox for something else: a turn
- * open (a chat reply or a run) or a start/stop in flight. A new run waits (user starts
- * are refused, scheduled ones retry): the same one-agent-per-sandbox rule
- * the chat queue applies to runs and builds.
+ * What an owned session is doing now (`ownedSessionActivity`). `turnOpen`:
+ * its chat has a turn in flight, so the agent executes now. `busy`: it holds
+ * its sandbox for something else, a turn open (a chat reply or a run) or a
+ * start/stop in flight. A new run waits (user starts are refused, scheduled
+ * ones retry): the same one-agent-per-sandbox rule the chat queue applies to
+ * runs and builds.
  */
+export interface OwnedSessionActivity {
+  session: Doc<"sessions"> | null;
+  turnOpen: boolean;
+  busy: boolean;
+}
+
+/** The owned session, whether a turn is in flight, and whether it is busy. */
+export async function ownedSessionActivity(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+): Promise<OwnedSessionActivity> {
+  const session = await findOwnedSession(db, owner);
+  if (!session) return { session: null, turnOpen: false, busy: false };
+  const turnOpen = await hasOpenChatTurn(db, session._id);
+  return {
+    session,
+    turnOpen,
+    busy:
+      turnOpen ||
+      session.status === "starting" ||
+      session.status === "stopping",
+  };
+}
+
+/** True while an owned session is busy (`OwnedSessionActivity.busy`). */
 export async function ownedSessionBusy(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<boolean> {
-  const session = await findOwnedSession(db, owner);
-  if (!session) return false;
-  if (session.status === "starting" || session.status === "stopping") {
-    return true;
-  }
-  return await hasOpenChatTurn(db, session._id);
+  return (await ownedSessionActivity(db, owner)).busy;
 }
 
 /**

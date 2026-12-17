@@ -9,7 +9,11 @@ export interface TaskStageFacts {
   prState?: PrState;
 }
 
-/** One child task, as the status and scheduling rules read it. */
+/**
+ * One child task, as the status and scheduling rules read it. `runPending`:
+ * a run is open or queued, so the task holds its parallel slot. `turnOpen`:
+ * its agent has a turn in flight now (`projectTaskRunning`).
+ */
 export interface ProjectTaskFacts extends TaskStageFacts {
   id: string;
   taskNumber?: number;
@@ -18,6 +22,7 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   halted?: "failed" | "cancelled";
   usageLimited: boolean;
   runPending: boolean;
+  turnOpen: boolean;
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
@@ -173,15 +178,23 @@ export interface ProjectStatus {
 }
 
 /**
- * Whether an agent works on the project now: a child task's run is open or
- * queued (`runPending`), or the coordinator chat has a turn open. A task can
- * sit in In Progress with nothing running, so this is not the working count.
+ * Whether a project task's row or tab shows the working mark: only while its
+ * agent has a turn in flight. Not its display status (a task sits In
+ * Progress with nothing running) and not `runPending` (a queued run has not
+ * started).
  */
-export function projectRunning(
-  tasks: readonly Pick<ProjectTaskFacts, "runPending">[],
-  coordinatorBusy: boolean,
-): boolean {
-  return coordinatorBusy || tasks.some((task) => task.runPending);
+export function projectTaskRunning(task: Pick<ProjectTaskFacts, "turnOpen">): boolean {
+  return task.turnOpen;
+}
+
+/**
+ * Whether a project's row on the projects list shows the working mark: only
+ * while its coordinator (Eva) has a turn in flight. Child task runs do not
+ * light it (each task tab shows its own, `projectTaskRunning`), nor does the
+ * coordinator's sandbox starting or stopping.
+ */
+export function projectRunning(coordinatorTurnOpen: boolean): boolean {
+  return coordinatorTurnOpen;
 }
 
 /**

@@ -20,6 +20,7 @@ const view = (
   displayStatus,
   needsYou,
   waitingForCoordinator: false,
+  running: false,
 });
 
 const task = (row: SummarizableProjectTaskRow & { locked?: boolean }) => row;

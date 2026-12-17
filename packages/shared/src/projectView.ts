@@ -15,6 +15,7 @@ import {
   projectStatus,
   projectTaskDisplayStatus,
   projectTaskNeedsYou,
+  projectTaskRunning,
   projectTaskStage,
   projectTaskWaitsForCoordinator,
   type NeedsYouReason,
@@ -194,6 +195,7 @@ export function projectTaskFactsFromRow(
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
     runPending: false,
+    turnOpen: false,
     scheduled,
     coordinatorRetries: row.coordinatorRetries,
   };
@@ -226,15 +228,21 @@ export function projectTaskView(
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
     withCoordinator: facts.withCoordinator === true,
+    running: projectTaskRunning(facts),
   };
 }
 
+/**
+ * How one task shows (`projectTaskView`). `running`: its agent has a turn in
+ * flight, so the working mark shows (`projectTaskRunning`).
+ */
 export interface ProjectTaskView {
   stage: ProjectTaskStage;
   displayStatus: ProjectTaskDisplayStatus;
   needsYou: NeedsYouReason | undefined;
   waitingForCoordinator: boolean;
   withCoordinator?: boolean;
+  running: boolean;
 }
 
 /** What `listTaskReports` returns for one report or ask. */
@@ -274,7 +282,7 @@ export function projectTaskNotesByTask(
 /**
  * What the projects list reads for each project (`listStatusesForRepo`):
  * the stage (`projectStage`) and task counts by display status, how many tasks need a
- * person, and whether an agent runs now (`projectRunning`).
+ * person, and whether its coordinator runs a turn now (`projectRunning`).
  */
 export interface ProjectListStatus {
   stage: ProjectStage;
@@ -297,8 +305,8 @@ export function projectListStage(
 
 /**
  * A project row's leading mark in the Projects List (web sidebar, phone
- * List): the awaiting-answer mark, else the running glyph only while an agent
- * runs (not while a task merely sits In Progress), else none.
+ * List): the awaiting-answer mark, else the running glyph only while its
+ * coordinator runs a turn (`projectRunning`), else none.
  */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },
