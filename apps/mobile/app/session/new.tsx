@@ -25,7 +25,7 @@ import { Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import { AttachButton } from "@/chat/AttachButton";
 import { BaseBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { ModelChip } from "@/chat/ModelChip";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
@@ -195,6 +195,7 @@ export default function NewSessionScreen() {
             completion={completion.suggestion}
             onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
           />
+          <FloatingAttachmentChips attachments={attachments} />
           <PromptInput
             layout="inline"
             shape="pill"
@@ -212,7 +213,7 @@ export default function NewSessionScreen() {
             leading={
               <AttachButton attachments={attachments} />
             }
-            header={composerHeader(attachments, composer)}
+            header={composerHeader(composer)}
             footer={
               repo ? (
                 <ComposerFooter

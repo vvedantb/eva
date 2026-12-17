@@ -104,7 +104,7 @@ import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { useChatSend } from "@/chat/useChatSend";
 import { SandboxBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
 import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
@@ -872,6 +872,7 @@ function ChatDock({
         completion={completion.suggestion}
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
+      <FloatingAttachmentChips attachments={attachments} />
       <PromptInput
         layout="inline"
         shape="pill"
@@ -888,7 +889,6 @@ function ChatDock({
           <AttachButton attachments={attachments} />
         }
         header={composerHeader(
-          attachments,
           composer,
           quotes,
           review.comments.length > 0 ? (
