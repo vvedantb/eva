@@ -14,6 +14,7 @@ import {
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
+  previewCommentAttachments,
   type ResolvedMediaEntry,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
@@ -32,8 +33,6 @@ import {
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
-  previewWakePath,
-  type PreviewWakeKind,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
@@ -47,7 +46,6 @@ import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
-import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
   Conversation,
@@ -87,6 +85,9 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
+import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { chatPreviewOpener } from "@/chat/chatPreview";
+import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
@@ -403,21 +404,12 @@ export default function ChatScreen() {
         router.push({ pathname: "/project/[projectId]", params: { projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" } }),
     });
   }
-  const previewOwner: { kind: PreviewWakeKind; id: string } | null = chat.session
-    ? { kind: "session", id: chat.session.id }
-    : chat.task
-      ? { kind: "task", id: chat.task.id }
-      : chat.project
-        ? { kind: "project", id: chat.project.id }
-        : null;
-  if (previewOwner) {
+  const openPreviewPage = chatPreviewOpener(chat);
+  if (openPreviewPage) {
     leadingMenu.push({
       label: "Open preview",
       icon: IconWorld,
-      onSelect: () =>
-        void WebBrowser.openBrowserAsync(
-          webUrl(previewWakePath({ kind: previewOwner.kind, id: previewOwner.id, path: sessionRow?.previewPath })),
-        ),
+      onSelect: () => openPreviewPage(sessionRow?.previewPath),
     });
   }
   if (previewComments.length > 0) {
@@ -598,6 +590,7 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
+                onOpenPreviewPage={openPreviewPage}
                 quotedRowIndex={(messageId) => listRows.findIndex((row) => row._id === messageId)}
                 onShowQuoted={showQuoted}
               />
@@ -956,6 +949,7 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
+  onOpenPreviewPage,
   changes,
   quotedRowIndex,
   onShowQuoted,
@@ -981,6 +975,7 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
+  onOpenPreviewPage?: (pagePath: string) => void;
   changes?: ReactNode;
   quotedRowIndex: (messageId: string) => number;
   onShowQuoted: (messageId: string) => void;
@@ -1010,7 +1005,8 @@ function ChatMessageRow({
   const failure = isUser
     ? null
     : turnErrorTitle({ errorType: message.errorType, turnModel: turn?.model, messageModel: message.model, providerLabel });
-  const attachments = isUser ? messageAttachments(message) : [];
+  const comment = isUser ? previewCommentDisplay(message) : null;
+  const attachments = isUser && !comment ? messageAttachments(message) : [];
   const cardList =
     cards && cards.length > 0 ? (
       <InlineCards cards={cards} rowKey={message._id} onReply={onPanelReply} onOpenWebChat={onOpenWebChat} />
@@ -1020,7 +1016,11 @@ function ChatMessageRow({
   const userBody = (
     <>
       <UserAttachments attachments={attachments} />
-      {message.content ? <UserMessageText content={message.content} /> : null}
+      {comment ? (
+        <UserMessageText content={comment.text} />
+      ) : message.content ? (
+        <UserMessageText content={message.content} />
+      ) : null}
     </>
   );
   const replyBody = isUser ? null : live && evaBubble ? (
@@ -1081,6 +1081,14 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
+        {comment ? (
+          <PreviewCommentMeta
+            comment={comment}
+            images={previewCommentAttachments(message)}
+            onOpenPage={onOpenPreviewPage}
+            className={fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}
+          />
+        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}

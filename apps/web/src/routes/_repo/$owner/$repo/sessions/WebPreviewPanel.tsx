@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   cn,
   Spinner,
@@ -33,6 +33,7 @@ import {
   type PreviewMiniPlayerSource,
 } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import { registerPreviewPageHandler } from "@/lib/components/sandbox/previewCommentPage";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueryState } from "nuqs";
 import { api, type Id } from "@eva/backend";
@@ -271,6 +272,25 @@ export function WebPreviewPanel({
     onPathChange(next);
     navigatePreviewIframe(iframeElement, previewInfo.url, next);
   }
+
+  const openCommentPage = useEffectEvent((pagePath: string) =>
+    openPreviewPage(pagePath),
+  );
+  const commentIds = comments.map((comment) => comment.id).join(",");
+  const takesCommentPages =
+    isShown && isActive && !isFloating && iframeElement !== null && previewInfo !== null;
+  /* eslint-disable no-effect/no-event-handler --
+     A subscription: while this preview is shown and can navigate, a page chip
+     on one of its chat's comments opens the page here. */
+  useEffect(() => {
+    if (!takesCommentPages) return;
+    const ids = new Set(commentIds.split(","));
+    return registerPreviewPageHandler({
+      owns: (messageId) => ids.has(messageId),
+      open: openCommentPage,
+    });
+  }, [takesCommentPages, commentIds]);
+  /* eslint-enable no-effect/no-event-handler */
 
   function viewInChat(messageId: Id<"messages">) {
     if (isFullscreen) toggleFullscreen();

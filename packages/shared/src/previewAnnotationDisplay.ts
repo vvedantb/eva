@@ -32,3 +32,28 @@ export function parseAnnotationDisplay(
   if (!feedback) return null;
   return { feedback, element, pagePath };
 }
+
+/** A preview comment as its chat bubble shows it: the note, and where it points. */
+export interface PreviewCommentDisplay extends PreviewAnnotationRef {
+  text: string;
+}
+
+/**
+ * A chat message read as a preview comment, for web and phone bubbles: the
+ * person's note without the `[Annotated …]` suffix, plus the page and element.
+ * The stored `annotation` wins over the suffix. Null for any other message.
+ * Rendering only: the stored text stays as the agent saw it.
+ */
+export function previewCommentDisplay(message: {
+  content: string;
+  annotation?: PreviewAnnotationRef;
+}): PreviewCommentDisplay | null {
+  const parsed = parseAnnotationDisplay(message.content);
+  const ref = message.annotation ?? parsed;
+  if (!ref) return null;
+  return {
+    text: parsed?.feedback ?? message.content,
+    pagePath: ref.pagePath,
+    element: ref.element,
+  };
+}

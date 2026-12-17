@@ -91,7 +91,9 @@ export interface ProjectTaskTabs {
   select: (numId: number | null) => void;
   selectOverview: () => void;
   close: (numId: number) => void;
-  showTab: (tab: ProjectTaskTab) => void;
+  showTab: (tab: ProjectSandboxTab) => void;
+  /** Expands the panel when it is collapsed. */
+  revealPanel: () => void;
   openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
   openThread: (rootId: string) => void;
@@ -234,7 +236,7 @@ export function useProjectTaskTabs({
     });
   };
 
-  const showTab = (tab: ProjectTaskTab) => {
+  const showTab = (tab: ProjectSandboxTab) => {
     showPanelTab(tab);
     onShowPanel();
   };
@@ -271,6 +273,7 @@ export function useProjectTaskTabs({
     selectOverview,
     close,
     showTab,
+    revealPanel: onShowPanel,
     openFile,
     showPanelTab,
     openThread,

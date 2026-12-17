@@ -189,6 +189,23 @@ export function messageAttachments(message: {
   );
 }
 
+/**
+ * A preview comment's images under its bubble: the screenshot the comment
+ * took (`annotationSnapshotUrl`), then the message's own attachments.
+ */
+export function previewCommentAttachments(message: {
+  annotationSnapshotUrl?: string;
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+}): Array<{ url: string; contentType: string | null }> {
+  return [
+    ...(message.annotationSnapshotUrl
+      ? [{ url: message.annotationSnapshotUrl, contentType: "image/*" }]
+      : []),
+    ...messageAttachments(message),
+  ];
+}
+
 /** An agent capture ready to draw: its URL and caption. */
 export type AgentMediaItem = { url: string; caption: string | null };
 

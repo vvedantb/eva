@@ -12,7 +12,13 @@ import {
 import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
-import { isSystemSentMessage, messageAttachments } from "@eva/shared";
+import {
+  isSystemSentMessage,
+  messageAttachments,
+  previewCommentAttachments,
+} from "@eva/shared";
+import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
+import { PreviewCommentMeta } from "@/lib/components/chat/PreviewCommentMeta";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import {
@@ -431,6 +437,7 @@ function UserTurn({
   artifacts?: ReactNode;
   bubble: BubbleChat | undefined;
 }) {
+  const comment = previewCommentDisplay(message);
   return (
     <div
       className={cn(
@@ -451,12 +458,21 @@ function UserTurn({
       ) : null}
       <UserTurnBubble
         message={message}
+        commentText={comment?.text}
         repo={repo}
         isOtherUser={isOtherUser}
         sender={sender}
         joinsNext={joinsNext}
         bubble={bubble}
       />
+      {comment ? (
+        <PreviewCommentMeta
+          messageId={message._id}
+          comment={comment}
+          images={previewCommentAttachments(message)}
+          className={cn("mt-1", isOtherUser ? "items-start pl-6" : "items-end")}
+        />
+      ) : null}
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
@@ -475,6 +491,7 @@ function UserTurn({
 
 function UserTurnBubble({
   message,
+  commentText,
   repo,
   isOtherUser,
   sender,
@@ -482,6 +499,8 @@ function UserTurnBubble({
   bubble,
 }: {
   message: ChatBodyMessage;
+  /** A preview comment's note: the bubble shows only it; its images go below. */
+  commentText: string | undefined;
   repo?: ChatRepo;
   isOtherUser: boolean;
   sender?: UserInitialsFields;
@@ -506,7 +525,11 @@ function UserTurnBubble({
           isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined
         }
       >
-        <UserMessageBody message={message} repo={repo} />
+        {commentText === undefined ? (
+          <UserMessageBody message={message} repo={repo} />
+        ) : (
+          <UserMessageText text={commentText} repo={repo} />
+        )}
       </MessageContent>
     </div>
   );
@@ -800,11 +823,17 @@ function UserMessageBody({
     <>
       <UserMessageAttachments attachments={messageAttachments(message)} />
       {message.content ? (
-        <CollapsibleUserMessageBody text={message.content}>
-          <ReviewCommentMessage text={message.content} repo={repo} />
-        </CollapsibleUserMessageBody>
+        <UserMessageText text={message.content} repo={repo} />
       ) : null}
     </>
+  );
+}
+
+function UserMessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
+  return (
+    <CollapsibleUserMessageBody text={text}>
+      <ReviewCommentMessage text={text} repo={repo} />
+    </CollapsibleUserMessageBody>
   );
 }
 

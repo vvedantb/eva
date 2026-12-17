@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildAnnotationDisplay,
   parseAnnotationDisplay,
+  previewCommentDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 
 describe("preview annotation display text", () => {
@@ -17,5 +18,24 @@ describe("preview annotation display text", () => {
   test("ignores a plain chat message", () => {
     expect(parseAnnotationDisplay("Fix the header please")).toBeNull();
     expect(parseAnnotationDisplay("[Annotated <div> on /]")).toBeNull();
+    expect(previewCommentDisplay({ content: "Fix the header" })).toBeNull();
+  });
+
+  test("a bubble shows the note; the stored ref wins over the suffix", () => {
+    const content = buildAnnotationDisplay("Too tight", {
+      pagePath: "/old",
+      element: "<div.m>",
+    });
+    expect(
+      previewCommentDisplay({
+        content,
+        annotation: { pagePath: "/home", element: "<nav.top>" },
+      }),
+    ).toEqual({ text: "Too tight", pagePath: "/home", element: "<nav.top>" });
+    expect(previewCommentDisplay({ content })).toEqual({
+      text: "Too tight",
+      pagePath: "/old",
+      element: "<div.m>",
+    });
   });
 });
