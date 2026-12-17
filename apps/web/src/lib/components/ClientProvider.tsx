@@ -1,4 +1,5 @@
-import { useAuth } from "@clerk/react";
+import { useAuth, useClerk } from "@clerk/react";
+import { servePreviewLinks } from "@/previewAuth/connectedTab";
 import { restorePreview } from "./sandbox/previewPrefetch";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -41,13 +42,20 @@ function EnsureUser() {
 function TrackConvexAuth() {
   const { isAuthenticated } = useConvexAuth();
   const { sessionId } = useAuth();
+  const clerk = useClerk();
   useEffect(() => {
     setConvexAuthenticated(isAuthenticated);
-    if (isAuthenticated && sessionId)
+    if (isAuthenticated && sessionId) {
       restorePreview(sessionId, (args) =>
         convex.action(api.sandbox.getPreviewUrl, args),
       );
-  }, [isAuthenticated, sessionId]);
+      return servePreviewLinks(async (args) => {
+        if (clerk.session?.id !== sessionId || clerk.session.status !== "active")
+          return { ready: false, url: "" };
+        return convex.action(api.sandbox.openPreviewLink, args);
+      });
+    }
+  }, [clerk, isAuthenticated, sessionId]);
   return null;
 }
 

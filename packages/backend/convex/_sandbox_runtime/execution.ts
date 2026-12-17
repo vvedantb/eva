@@ -894,7 +894,7 @@ async function buildPreviewUrl(
 
 type PreviewEntry =
   | { mode: "iframe"; healDue: boolean; warmOnly?: boolean }
-  | { mode: "active" | "wake" | "poll" };
+  | { mode: "active" | "wake" | "poll"; warmOnly?: boolean };
 
 async function loadAppPreview(
   ctx: ActionCtx,
@@ -915,7 +915,7 @@ async function loadAppPreview(
   }, subject, mode === "wake", {
     origin: mode === "active" || mode === "iframe" ? origin : undefined,
     embedded: mode === "iframe",
-    warmOnly: entry.mode === "iframe" && entry.warmOnly,
+    warmOnly: entry.warmOnly,
     onHit: () => { cacheHit = true; },
   }).catch((error: Error) => {
     if (mode !== "active") throw error;
@@ -944,9 +944,10 @@ export const openPreviewLink = action({
     id: v.string(),
     port: v.optional(v.number()),
     poll: v.optional(v.boolean()),
+    warmOnly: v.optional(v.boolean()),
   },
   returns: previewUrlResult,
-  handler: async (ctx, { kind, id, port, poll }): Promise<Infer<typeof previewUrlResult>> => {
+  handler: async (ctx, { kind, id, port, poll, warmOnly }): Promise<Infer<typeof previewUrlResult>> => {
     const started = Date.now();
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
@@ -960,9 +961,16 @@ export const openPreviewLink = action({
       if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
       return loadAppPreview(ctx, {
         sandboxId, repoId, port: port ?? target.devPort ?? DEFAULT_PREVIEW_PORT,
-      }, identity.subject, { mode }, target.previewOrigin, started, resolved);
+      }, identity.subject, { mode, warmOnly }, target.previewOrigin, started, resolved);
     };
 
+    // A connected Eva tab can race the standalone login, but only the
+    // standalone path may start a sandbox or repair a missing proxy.
+    if (warmOnly) {
+      if (initial.status === "active" && initial.sandboxId && initial.previewOrigin)
+        return prepare(initial, "active");
+      return { ready: false, url: "", port: port ?? initial.devPort ?? DEFAULT_PREVIEW_PORT };
+    }
     if (poll) return prepare(initial, "poll");
     if (initial.status === "active" && initial.sandboxId) {
       const preview = await prepare(initial, "active");

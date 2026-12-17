@@ -32,10 +32,7 @@ type Open = (args: {
   poll: boolean;
 }) => Promise<{ ready: boolean; url: string }>;
 
-export async function openSharedPreview(
-  location: Pick<Location, "pathname" | "search">,
-  open: Open,
-) {
+export function parsePreviewLink(location: Pick<Location, "pathname" | "search">) {
   const match = /^\/p\/([^/]+)\/([^/]+)\/?$/.exec(location.pathname);
   const kind = PREVIEW_WAKE_KINDS.find((value) => value === match?.[1]);
   if (!match?.[2] || !kind) throw new Error("This preview link is invalid.");
@@ -43,6 +40,14 @@ export async function openSharedPreview(
   const { port, path } = previewWakeSearchSchema.parse(
     Object.fromEntries(new URLSearchParams(location.search)),
   );
+  return { kind, id, port, path };
+}
+
+export async function openSharedPreview(
+  location: Pick<Location, "pathname" | "search">,
+  open: Open,
+) {
+  const { kind, id, port, path } = parsePreviewLink(location);
   const deadline = Date.now() + wakeTimeout;
   for (let misses = 0; Date.now() < deadline; misses++) {
     const preview = await open({ kind, id, port, poll: misses > 0 });

@@ -213,10 +213,12 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     expect((await ann.action(api.sandbox.getPreviewUrl, warmOnly)).ready).toBe(
       false,
     );
+    const connected = { ...args, warmOnly: true };
+    expect((await ann.action(api.sandbox.openPreviewLink, connected)).ready).toBe(false);
     expect(providerCalls).toBe(0);
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(1);
-    const hit = await ann.action(api.sandbox.openPreviewLink, args);
+    const hit = await ann.action(api.sandbox.openPreviewLink, connected);
     expect(new URL(hit.url).searchParams.has("__eva_grant")).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
     expect(providerCalls).toBe(1);
