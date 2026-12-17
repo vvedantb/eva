@@ -22,6 +22,7 @@ import {
   listComments,
   loadEvaSession,
   sendComment,
+  uploadAttachment,
   type EvaSession,
 } from "./evaApi";
 import type { ToolbarTheme } from "./theme";
@@ -879,7 +880,7 @@ function evaPreviewAnnotationScript(): void {
     target: HTMLElement,
     context: EvaAnnotationContext,
     rect: DOMRect,
-    draft: { note: string; error: string } | undefined,
+    draft: { note: string; files: File[]; error: string } | undefined,
   ): void {
     selectionCard?.close();
     const session = evaSession;
@@ -899,9 +900,10 @@ function evaPreviewAnnotationScript(): void {
       submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
       requireNote: session !== null,
       draft,
-      onSubmit: async (note) => {
+      acceptsFiles: session !== null,
+      onSubmit: async (note, files) => {
         if (session) {
-          sendOptimistically(session, target, context, note);
+          sendOptimistically(session, target, context, note, files);
           return null;
         }
         const ok = await copyToClipboard(formatContextForClipboard(context, note));
@@ -918,15 +920,23 @@ function evaPreviewAnnotationScript(): void {
     target: HTMLElement,
     context: EvaAnnotationContext,
     note: string,
+    files: File[],
   ): void {
     const snapshot = captureSelectionSnapshot(target).catch(() => undefined);
+    const uploads = Promise.all(
+      files.map((file) => uploadAttachment(session, file)),
+    ).catch(() => {
+      throw new Error("Couldn't upload the attachments. Try again.");
+    });
     finishSelection(
       previewCommentRoute(note) === "wake"
         ? PREVIEW_COMMENTS_COPY.sentToEva
         : PREVIEW_COMMENTS_COPY.posted,
     );
-    void snapshot
-      .then((image) => sendComment(session, { feedback: note, context, snapshot: image }))
+    void Promise.all([snapshot, uploads])
+      .then(([image, attachments]) =>
+        sendComment(session, { feedback: note, context, snapshot: image, attachments }),
+      )
       .then(
         () => commentsDrawer?.refresh(),
         (error) => {
@@ -938,7 +948,11 @@ function evaPreviewAnnotationScript(): void {
           }
           selectedEl = target;
           paintBox(target, chipLabel(target), true);
-          openCard(target, context, target.getBoundingClientRect(), { note, error: message });
+          openCard(target, context, target.getBoundingClientRect(), {
+            note,
+            files,
+            error: message,
+          });
         },
       );
   }

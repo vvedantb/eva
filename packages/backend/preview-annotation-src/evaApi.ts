@@ -8,6 +8,8 @@
  * Eva features: the toolbar then offers copy only.
  */
 
+import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
+
 export interface EvaSession {
   token: string;
   site: string;
@@ -43,6 +45,8 @@ export interface EvaCommentInput {
   feedback: string;
   context: object;
   snapshot: string | undefined;
+  /** Storage ids from `uploadAttachment`. */
+  attachments: string[];
 }
 
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
@@ -74,7 +78,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
 
 async function call(
   session: EvaSession,
-  op: "list" | "send" | "resolve" | "thread" | "reply",
+  op: "list" | "send" | "upload" | "resolve" | "thread" | "reply",
   body: object,
 ): Promise<unknown> {
   const response = await fetch(`${session.site}/preview-comments/${op}`, {
@@ -137,6 +141,31 @@ export async function sendComment(
   input: EvaCommentInput,
 ): Promise<void> {
   await call(session, "send", input);
+}
+
+/**
+ * Stores one file the way the chat composer does: Eva hands out a one-time
+ * upload URL, the file goes straight to it, and the storage id comes back.
+ */
+export async function uploadAttachment(
+  session: EvaSession,
+  file: File,
+): Promise<string> {
+  const url = str(await call(session, "upload", {}), "url");
+  if (!url) throw new Error("Eva could not be reached");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": contentTypeForUpload(
+        { mediaType: file.type, filename: file.name },
+        file.type,
+      ),
+    },
+    body: file,
+  });
+  const storageId = str(await response.json().catch(() => null), "storageId");
+  if (!response.ok || !storageId) throw new Error("Upload failed");
+  return storageId;
 }
 
 export async function setCommentResolved(

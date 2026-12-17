@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { m } from "motion/react";
 import {
   Button,
@@ -7,11 +7,19 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  PromptInputProvider,
   Textarea,
   springTransition,
+  usePromptInputAttachments,
+  type PromptInputMessage,
 } from "@vvedantb/ui";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight, IconPaperclip } from "@tabler/icons-react";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import {
+  acceptAttachmentFiles,
+  isImageContentType,
+} from "@/lib/components/attachments/attachmentMeta";
+import { ChatAttachmentPreview } from "@/lib/components/chat/imageAttachments";
 import {
   elementChip,
   type PreviewAnnotationContext,
@@ -38,22 +46,39 @@ function styleLines(
     .map(([prop, value]) => ({ prop, value }));
 }
 
-export function AnnotationCommentCard({
+interface AnnotationCommentCardProps {
+  cardRef: (node: HTMLDivElement | null) => void;
+  context: PreviewAnnotationContext;
+  position: { left: number; top: number };
+  onSubmit: (feedback: string, files: PromptInputMessage["files"]) => void;
+  onCancel: () => void;
+  isSubmitting: boolean;
+}
+
+/**
+ * The comment card over a preview element. It holds its own attachments
+ * (pasted images, dropped or picked files) under the chat composer's rules
+ * and look; the layer uploads them when the comment is sent.
+ */
+export function AnnotationCommentCard(props: AnnotationCommentCardProps) {
+  return (
+    <PromptInputProvider>
+      <CommentCard {...props} />
+    </PromptInputProvider>
+  );
+}
+
+function CommentCard({
   cardRef,
   context,
   position,
   onSubmit,
   onCancel,
   isSubmitting,
-}: {
-  cardRef: (node: HTMLDivElement | null) => void;
-  context: PreviewAnnotationContext;
-  position: { left: number; top: number };
-  onSubmit: (feedback: string) => void;
-  onCancel: () => void;
-  isSubmitting: boolean;
-}) {
+}: AnnotationCommentCardProps) {
   const [text, setText] = useState("");
+  const attachments = usePromptInputAttachments();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const reactName = context.reactComponents[0];
   const previewText =
@@ -66,7 +91,13 @@ export function AnnotationCommentCard({
   function handleSubmit() {
     const trimmed = text.trim();
     if (!trimmed || isSubmitting) return;
-    onSubmit(trimmed);
+    onSubmit(trimmed, attachments.files);
+  }
+
+  function addFiles(files: File[]) {
+    if (files.length === 0 || isSubmitting) return;
+    const accepted = acceptAttachmentFiles(files, attachments.files.length);
+    if (accepted.length > 0) attachments.add(accepted);
   }
 
   return (
@@ -78,6 +109,15 @@ export function AnnotationCommentCard({
       transition={springTransition}
       className="pointer-events-auto fixed z-50 w-[min(20rem,calc(100vw-2rem))] rounded-lg bg-popover p-3 smooth-shadow-ring-lg"
       style={{ left: position.left, top: position.top }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        const dropped = Array.from(event.dataTransfer.files);
+        if (dropped.length === 0) return;
+        event.preventDefault();
+        addFiles(dropped);
+      }}
     >
       <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
         <div className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -133,10 +173,19 @@ export function AnnotationCommentCard({
         </CollapsibleContent>
       </Collapsible>
 
+      <ChatAttachmentPreview className="mb-2" />
       <Textarea
         autoFocus
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          const images = Array.from(event.clipboardData.files).filter((file) =>
+            isImageContentType(file.type),
+          );
+          if (images.length === 0) return;
+          event.preventDefault();
+          addFiles(images);
+        }}
         placeholder={PREVIEW_COMMENTS_COPY.notePlaceholder}
         className="min-h-20 resize-none text-sm"
         onKeyDown={(event) => {
@@ -151,7 +200,28 @@ export function AnnotationCommentCard({
           }
         }}
       />
-      <div className="mt-2 flex justify-end gap-2">
+      <div className="mt-2 flex items-center justify-end gap-2">
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Attach files"
+          className="mr-auto"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isSubmitting}
+        >
+          <IconPaperclip className="size-4" />
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            addFiles(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }}
+        />
         <Button
           type="button"
           size="sm"

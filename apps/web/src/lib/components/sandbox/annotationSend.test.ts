@@ -7,7 +7,7 @@ function harness(isExecuting: boolean, sendFails = false) {
   const calls: string[] = [];
   const submit = annotationSender({
     isExecuting,
-    send: async (display, full, annotation, expected) => {
+    send: async (display, full, annotation, _attachments, expected) => {
       if (sendFails) throw new Error("boom");
       calls.push(`${expected}:${display}:${full}:${annotation.pagePath}`);
     },
