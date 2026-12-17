@@ -1140,6 +1140,15 @@ html[data-page-hidden] .question-nudge,
  * approved preview's 512-unit poses at the 48px disc (1px = 10.67 units);
  * SVG parts (star, shimmer, sweep) keep their 512 units.
  * ─────────────────────────────────────────────────────────────────── */
+/* The star fills with --foreground: white in dark mode, near-black in light.
+ * Eyes take the opposite pole so they read on it: black on the white star,
+ * white on the black one. */
+.ave-face {
+  --ave-eye: #fff;
+}
+.dark .ave-face {
+  --ave-eye: #000;
+}
 .ave-star {
   transform-box: view-box;
   transform-origin: 256px 256px;
@@ -1220,7 +1229,7 @@ html[data-page-hidden] .question-nudge,
   animation: ave-squint 1.6s ease-in-out both;
 }
 .ave-happy {
-  stroke: var(--foreground);
+  stroke: var(--ave-eye);
   opacity: 0;
   animation: ave-happy 1.6s ease-in-out both;
 }
