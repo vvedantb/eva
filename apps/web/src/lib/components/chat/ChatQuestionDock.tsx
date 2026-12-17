@@ -9,10 +9,6 @@ interface ChatQuestionProps {
   isLoading: boolean;
 }
 
-/**
- * `data-chat-question-dock` marks both variants: the Inbox's Q key focuses
- * whichever is on screen (`QUESTION_DOCK_SELECTOR`).
- */
 function QuestionCard({
   questions,
   onAnswer,
