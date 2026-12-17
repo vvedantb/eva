@@ -39,7 +39,6 @@ export function SessionDetailClient({
   onOpenDocument: (docId: string) => void;
   onOpenThread: (rootId: string) => void;
   isRouteActive?: boolean;
-  /** Page header and tab row: shown at the top of the chat column only. */
   header: ReactNode;
 }) {
   const { basePath, repo } = useRepo();
