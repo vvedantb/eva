@@ -142,7 +142,6 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
-/** A comment's or reply's attached files, without the ones whose blob is gone. */
 async function attachmentsOf(
   ctx: QueryCtx,
   storageIds: Id<"_storage">[] | undefined,

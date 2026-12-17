@@ -663,10 +663,6 @@ function commentImages(comment: EvaComment): EvaAttachment[] {
   return previewCommentImages(comment.snapshotUrl || undefined, comment.attachments);
 }
 
-/**
- * A comment's or reply's files under its text, as the chat shows them: 96px
- * image thumbs that open the image viewer, and a link per other file.
- */
 function appendMedia(parent: HTMLElement, shadow: ShadowRoot, items: readonly EvaAttachment[]): void {
   if (items.length === 0) return;
   const images = items.filter((item) => isImageContentType(item.contentType)).map((item) => item.url);
