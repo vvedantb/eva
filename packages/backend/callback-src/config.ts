@@ -316,15 +316,11 @@ export const normalizedClaudeModel =
     ? `${claudeModelBase}[1m]`
     : claudeModelBase;
 /**
- * Claude Code compacts at this percent of the 1M window (40 = 400K tokens).
+ * Claude Code compacts once context reaches this many tokens (env CLAUDE_CODE_AUTO_COMPACT_WINDOW).
  * Long chats re-read the whole context each turn, so late compaction costs more.
- * Env var CLAUDE_AUTOCOMPACT_PCT_OVERRIDE; the docs say it sets a 1M window on native 1M models.
+ * The window overrides the 1M default that resumed sessions and self-hosted runs keep.
  */
-export const CLAUDE_1M_AUTOCOMPACT_PCT = "40";
-export const claudeAutocompactPctOverride =
-  PROVIDER === "claude" && AI_CONTEXT_1M === "1"
-    ? CLAUDE_1M_AUTOCOMPACT_PCT
-    : undefined;
+export const CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = "400000";
 export const normalizedCodexModel =MODEL.startsWith("codex:")
   ? MODEL.slice("codex:".length)
   : MODEL;
