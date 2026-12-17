@@ -470,7 +470,6 @@ export default function ChatScreen() {
           />
         </View>
       ) : null}
-      <SandboxErrorBanner sandbox={sandbox} />
       {sessionActions.dialogs}
       {sessionTask.kind === "task" && tab === "task" ? (
         <SessionTaskTab task={sessionTask.task} repoId={chat.repoId} onRan={() => router.setParams({ tab: "sandbox" })} />
@@ -642,6 +641,7 @@ export default function ChatScreen() {
             }
             banners={
               <>
+                <SandboxErrorBanner sandbox={sandbox} />
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
                 <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.task?.sessionId ?? chat.project?.sessionId} />
                 {chat.session && canReply ? (
