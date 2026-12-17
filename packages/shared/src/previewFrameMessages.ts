@@ -33,13 +33,16 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpList: "eva-preview-webmcp-list",
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
-  toolbarNotice: "eva-preview-toolbar-notice",
   toolbarDrawerInset: "eva-preview-toolbar-drawer-inset",
+  toast: "eva-preview-toast",
   commentPins: "eva-preview-comment-pins",
   commentPinOpen: "eva-preview-comment-pin-open",
   commentPinsDetached: "eva-preview-comment-pins-detached",
   commentReveal: "eva-preview-comment-reveal",
 } as const;
+
+/** How a preview toast looks: a confirmation or a failure. */
+export type PreviewToastTone = "success" | "error";
 
 /**
  * Default key for "Select element". The shortcut registry uses it as the

@@ -83,8 +83,6 @@ export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
   notePlaceholder: "Comment, or @Eva to make the change",
   submit: "Comment",
-  posted: "Comment posted",
-  sentToEva: "Sent to Eva",
   reply: "Reply",
   viewReplies: (count: number) => (count === 1 ? "View 1 reply" : `View ${count} replies`),
   back: "Back",
@@ -97,8 +95,6 @@ export const PREVIEW_COMMENTS_COPY = {
   detached: "Element changed since this comment",
   replyPlaceholder: "Reply, or @Eva to make the change",
   selectElement: "Select element",
-  commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
-  commentModeOff: "Comment mode off",
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
@@ -118,9 +114,24 @@ export type PreviewSelectMode = "off" | "once" | "sticky";
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;
 export type PreviewSelectEvent = (typeof PREVIEW_SELECT_EVENTS)[number];
 
-/** The notice the shortcut shows when it turns comment mode on or off. */
+/**
+ * Every short status the preview tools report. Eva shows them as its own
+ * toasts; a direct link draws a matching toast in the page. Never inline in
+ * the toolbar, so the toolbar width stays fixed.
+ */
+export const PREVIEW_TOAST_COPY = {
+  posted: "Comment posted",
+  sentToEva: "Sent to Eva",
+  copiedForEva: "Copied for Eva",
+  screenshotCopied: "Screenshot copied",
+  screenshotDownloaded: "Screenshot downloaded",
+  commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
+  commentModeOff: "Comment mode off",
+};
+
+/** The toast the shortcut shows when it turns comment mode on or off. */
 export function previewCommentModeNotice(next: PreviewSelectMode, key: string): string {
-  return next === "sticky" ? PREVIEW_COMMENTS_COPY.commentModeOn(key) : PREVIEW_COMMENTS_COPY.commentModeOff;
+  return next === "sticky" ? PREVIEW_TOAST_COPY.commentModeOn(key) : PREVIEW_TOAST_COPY.commentModeOff;
 }
 
 /**
