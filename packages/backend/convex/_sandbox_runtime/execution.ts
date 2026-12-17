@@ -107,6 +107,7 @@ import {
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
   writeBranchPublishPolicy,
+  type BranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
   restoreRuntimeCredentials,
@@ -1277,9 +1278,11 @@ export const readSandboxHead = internalAction({
 
 /**
  * Per-turn branch policy, written before the agent runs: names the chat
- * branch for both publishers. With the sender's `manualSideBranchPublish` flag
- * on, only the chat branch is auto-committed and auto-pushed at turn end; side
- * branches are left for the agent, or the user's "Commit & push", to publish.
+ * branch for both publishers. A read-only sandbox (a project coordinator's)
+ * never publishes; its turn end resets the checkout to the chat branch. With
+ * the sender's `manualSideBranchPublish` flag on, only the chat branch is
+ * auto-committed and auto-pushed at turn end; side branches are left for the
+ * agent, or the user's "Commit & push", to publish.
  * Best-effort: a failed write keeps the previous turn's policy, never fails
  * the turn.
  */
@@ -1289,20 +1292,16 @@ export const applyBranchPublishPolicy = internalAction({
     repoId: v.id("githubRepos"),
     userId: v.id("users"),
     branchName: v.string(),
+    readOnly: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
-      const [flags, sandbox] = await Promise.all([
-        ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
-          userId: args.userId,
-        }),
+      const [policy, sandbox] = await Promise.all([
+        readBranchPublishPolicy(ctx, args),
         getSandboxHandle(ctx, args.repoId, args.sandboxId),
       ]);
-      await writeBranchPublishPolicy(sandbox, {
-        chatBranch: args.branchName,
-        pinned: flags.manualSideBranchPublish === true,
-      });
+      await writeBranchPublishPolicy(sandbox, policy);
     } catch (error) {
       console.error(
         `[sandbox][execution] applyBranchPublishPolicy failed sandbox=${args.sandboxId} branch=${args.branchName}: ${errorMessage(error, "unknown error")}`,
@@ -1311,6 +1310,21 @@ export const applyBranchPublishPolicy = internalAction({
     return null;
   },
 });
+
+async function readBranchPublishPolicy(
+  ctx: ActionCtx,
+  args: { userId: Id<"users">; branchName: string; readOnly: boolean },
+): Promise<BranchPublishPolicy> {
+  if (args.readOnly) return { mode: "readOnly", chatBranch: args.branchName };
+  const flags = await ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
+    userId: args.userId,
+  });
+  return {
+    mode: "publish",
+    chatBranch: args.branchName,
+    pinned: flags.manualSideBranchPublish === true,
+  };
+}
 
 /**
  * The branch chip's "Commit & push": commits the sandbox's uncommitted work on

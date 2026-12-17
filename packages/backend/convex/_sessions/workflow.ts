@@ -90,7 +90,12 @@ import {
 } from "../_sessionChats/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
-import { isStandaloneSession, sessionOwnerTaskId } from "./owner";
+import {
+  isReadOnlySandboxOwner,
+  isStandaloneSession,
+  sessionOwner,
+  sessionOwnerTaskId,
+} from "./owner";
 import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
 export const sessionCompleteEvent = defineEvent({
@@ -320,6 +325,7 @@ export const sessionExecuteWorkflow = workflow.define({
       repoId: data.repoId,
       userId: args.userId,
       branchName: data.branchName ?? buildSessionBranchName(sessionId),
+      readOnly: data.readOnlyGit,
     });
     await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
       sessionId,
@@ -430,7 +436,7 @@ export const sessionExecuteWorkflow = workflow.define({
     let pushSucceeded = false;
     let pushedCommits = false;
     let branchPublished = false;
-    if (result.success && data.branchName) {
+    if (result.success && data.branchName && !data.readOnlyGit) {
       try {
         const pushResult = await step.runAction(
           internal.sandbox.pushSandboxBranch,
@@ -739,6 +745,7 @@ export const getSessionData = internalQuery({
     sandboxSetupPending: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
     ownerTaskId: v.optional(v.id("agentTasks")),
+    readOnlyGit: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
@@ -784,6 +791,7 @@ export const getSessionData = internalQuery({
       sandboxSetupPending: session.sandboxSetupPending === true,
       ownsPullRequests: isStandaloneSession(session),
       ownerTaskId: sessionOwnerTaskId(session),
+      readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
   },
 });

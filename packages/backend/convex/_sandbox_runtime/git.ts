@@ -8,6 +8,7 @@ import {
   AUTO_PUBLISH_BRANCH_GIT_CONFIG,
   CHAT_BRANCH_GIT_CONFIG,
   COMMIT_EXCLUDE_PATHSPECS,
+  READ_ONLY_CHECKOUT_GIT_CONFIG,
 } from "@eva/shared/gitDefaults";
 import {
   isEvaOwnedBranch,
@@ -1408,24 +1409,36 @@ export async function pushBranchToOrigin(
 }
 
 /**
- * Per-turn branch policy for both publishers (`planBranchPublish`): names the
- * chat branch, and pins auto-publish to it (`manualSideBranchPublish`) or
- * unpins it. Read by the callback's `persistTurnWork` and by
- * `pushBranchToOrigin`.
+ * What the turn end does with the sandbox's checkout.
+ *   publish   commit and push the chat branch, and its side branches unless
+ *             `pinned` (`manualSideBranchPublish`)
+ *   readOnly  never commit or push: reset the checkout to origin's chat branch
+ *             (a project coordinator, `isReadOnlySandboxOwner`)
+ */
+export type BranchPublishPolicy =
+  | { mode: "publish"; chatBranch: string; pinned: boolean }
+  | { mode: "readOnly"; chatBranch: string };
+
+/**
+ * Writes the per-turn policy as git config, read by the callback's
+ * `persistTurnWork` and by `pushBranchToOrigin` (`planBranchPublish`). Each
+ * turn rewrites every key, so no key outlives the policy that set it.
  */
 export async function writeBranchPublishPolicy(
   sandbox: SandboxHandle,
-  policy: { chatBranch: string; pinned: boolean },
+  policy: BranchPublishPolicy,
 ): Promise<void> {
-  const chatKey = quote([CHAT_BRANCH_GIT_CONFIG]);
-  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
   const branch = quote([policy.chatBranch]);
-  const pin = policy.pinned
-    ? `git config ${pinKey} ${branch}`
-    : `(git config --unset ${pinKey} || true)`;
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const readOnlyKey = quote([READ_ONLY_CHECKOUT_GIT_CONFIG]);
+  const unset = (key: string) => `(git config --unset ${key} || true)`;
+  const modeKeys =
+    policy.mode === "readOnly"
+      ? `git config ${readOnlyKey} true && ${unset(pinKey)}`
+      : `${unset(readOnlyKey)} && ${policy.pinned ? `git config ${pinKey} ${branch}` : unset(pinKey)}`;
   await execGitCommand(
     sandbox,
-    `cd ${workspaceDirShell()} && git config ${chatKey} ${branch} && ${pin}`,
+    `cd ${workspaceDirShell()} && git config ${quote([CHAT_BRANCH_GIT_CONFIG])} ${branch} && ${modeKeys}`,
     10,
   );
 }

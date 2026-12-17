@@ -11,7 +11,12 @@ import {
 import { REQUIRE_TASK_COMMIT, RUN_ID } from "../config.js";
 import { log } from "../utils.js";
 import { requestGitStateCheck } from "./branchWatcher.js";
-import { git, readCurrentBranch } from "./gitExec.js";
+import {
+  git,
+  isReadOnlyCheckout,
+  readCurrentBranch,
+  readGitConfig,
+} from "./gitExec.js";
 
 const PUSH_TIMEOUT_MS = 60_000;
 
@@ -144,20 +149,42 @@ function tipAlreadyPublished(exclusion: readonly string[]): boolean {
  * Creating a missing chat branch is left to the workflow. With the sender's
  * `manualSideBranchPublish` flag on, side branches are left alone too; the
  * UI's "Commit & push" covers them.
+ * A read-only sandbox (`READ_ONLY_CHECKOUT_GIT_CONFIG`, a project
+ * coordinator's) never commits or pushes: its token cannot push, so a commit
+ * there could only strand. Its checkout resets to origin's chat branch
+ * instead, so a child-task branch the agent checked out, or a stray commit,
+ * never leaks into the next turn (project 8, Dec 2026).
  * Best-effort throughout: failure must never fail the turn.
  */
 export function persistTurnWork(): void {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
   try {
-    commitAndPushTurnWork();
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
   } finally {
     requestGitStateCheck();
   }
 }
 
-function readGitConfig(key: string): string {
-  const value = git(["config", "--get", key]);
-  return value.ok ? value.stdout : "";
+function restoreReadOnlyCheckout(): void {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  const fetch = git(
+    ["fetch", "--no-tags", "origin", `+refs/heads/${branch}:${remoteRef}`],
+    { timeoutMs: PUSH_TIMEOUT_MS },
+  );
+  if (!fetch.ok) {
+    log(`persistTurnWork: read-only fetch failed: ${fetch.out.slice(0, 200)}`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    `persistTurnWork: read-only checkout ${from} -> origin/${branch} ${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}`,
+  );
 }
 
 function settleTurnCheckout(): string | null {

@@ -16,6 +16,14 @@ export const AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
 export const CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
 
 /**
+ * Sandbox repo git config key, "true" in a read-only sandbox (a project
+ * coordinator's, `isReadOnlySandboxOwner`). Written every turn by
+ * `applyBranchPublishPolicy`. The turn-end step then never commits or pushes:
+ * it resets the checkout to origin's chat branch, so the next turn starts there.
+ */
+export const READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
+
+/**
  * Pathspecs every Eva-made commit excludes. Captures are chat deliverables and
  * `plan.md` is scratch, never commits. Mirrors the agent-facing convention in
  * convex/_sessions/prompts.ts.
