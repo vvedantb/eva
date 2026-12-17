@@ -60,7 +60,6 @@ function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
   );
 }
 
-/** Created time, plus last-updated time when it is known and differs. */
 function HoverCardDates({
   createdAt,
   updatedAt,
