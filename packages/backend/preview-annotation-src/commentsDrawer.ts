@@ -27,7 +27,9 @@ import {
   PREVIEW_COMMENTS_DRAWER,
   PREVIEW_OVERLAY_Z,
 } from "@eva/shared/previewOverlay";
+import type { PickerItem } from "@eva/shared/mentionPicker";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
+import { MENTION_CSS, mentionList } from "./mentionList";
 import { LIGHTBOX_STYLES, openImageLightbox } from "./lightbox";
 import { attachmentTray, TRAY_CSS } from "./attachmentTray";
 
@@ -46,7 +48,7 @@ const REVEAL_KEY = "eva-preview-comments-reveal";
 const INSET_PX = PREVIEW_COMMENTS_DRAWER.insetPx;
 const RESIZE_KEY_STEP_PX = 16;
 
-const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}
+const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 :host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
@@ -118,7 +120,7 @@ button.page:active { transform: none; }
 .post .working { margin-top: 4px; padding-left: 28px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
 .root-actions { display: flex; margin: 6px 0 0 -8px; }
 .footer { padding: 0 12px 12px; }
-.compose { padding: 8px 12px; border-radius: var(--tip-radius); background: var(--disc); }
+.compose { position: relative; padding: 8px 12px; border-radius: var(--tip-radius); background: var(--disc); }
 .compose .line { display: flex; align-items: center; gap: 6px; }
 .compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
 .compose textarea::placeholder { color: var(--idle-text); }
@@ -230,6 +232,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 export function openCommentsDrawer({
   session,
+  people,
   scope: initialScope,
   onClose,
   onCount,
@@ -240,6 +243,7 @@ export function openCommentsDrawer({
   selectShortcutLabel,
 }: {
   session: EvaSession;
+  people: Promise<PickerItem[]>;
   scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
@@ -467,7 +471,7 @@ export function openCommentsDrawer({
 
   function renderThread(comment: EvaComment): void {
     if (!pane || pane.id !== comment.id) {
-      pane = openThreadPane(session, shadow, comment.id, {
+      pane = openThreadPane(session, people, shadow, comment.id, {
         onBack: showList,
         onStep: openThread,
         onClose: () => {
@@ -802,6 +806,7 @@ interface ThreadPane {
 
 function openThreadPane(
   session: EvaSession,
+  people: Promise<PickerItem[]>,
   shadow: ShadowRoot,
   id: string,
   handlers: {
@@ -843,6 +848,7 @@ function openThreadPane(
   field.placeholder = PREVIEW_COMMENTS_COPY.threadReplyPlaceholder;
   field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.threadReplyPlaceholder);
   const send = iconButton(SEND, PREVIEW_COMMENTS_COPY.sendReply);
+  const mentions = mentionList(field, people, () => {});
   const error = el("p", "error");
   error.hidden = true;
   const showError = (message: string): void => {
@@ -857,7 +863,7 @@ function openThreadPane(
   });
   const line = el("div", "line");
   line.append(tray.plus, field, send);
-  compose.append(tray.strip, line);
+  compose.append(mentions.list, tray.strip, line);
   footer.append(compose, error);
 
   let shown = "";
@@ -891,7 +897,7 @@ function openThreadPane(
   }
 
   function submit(): void {
-    const content = field.value.trim();
+    const content = mentions.note();
     const files = tray.files();
     if ((!content && files.length === 0) || send.disabled) return;
     send.disabled = true;
@@ -909,7 +915,7 @@ function openThreadPane(
       .then(
         () => {
           done();
-          field.value = "";
+          mentions.load("");
           tray.clear();
           refresh();
           handlers.onSent();
@@ -922,6 +928,7 @@ function openThreadPane(
   }
   send.addEventListener("click", submit);
   field.addEventListener("keydown", (event) => {
+    if (mentions.keydown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
