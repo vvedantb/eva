@@ -1,6 +1,7 @@
 import { api, DEFAULT_AI_MODEL } from "@eva/backend";
 import { formatDuration } from "@eva/shared/duration";
 import {
+  BUBBLE_CHAT_NAME,
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
@@ -24,14 +25,24 @@ import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
+import { chatTypers } from "@eva/shared/typingPresence";
+import { AssistantMessage } from "@/chat/AssistantMessage";
+import { TypingBubble } from "@/chat/TypingIndicator";
 import { AttachButton } from "@/chat/AttachButton";
 import { AttachmentChips } from "@/chat/ComposerFooter";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import {
+  EvaReply,
+  EvaSenderRow,
+  markdownFillsRow,
+  TEAMMATE_FOOTER_INSET,
+  TEAMMATE_SIDE,
+  TeammateBubble,
+  TeammateName,
+} from "@/chat/TeammateTurn";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
@@ -135,13 +146,14 @@ export default function ReplyThreadScreen() {
   const openPreviewPage = chatPreviewOpener(chat);
   const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
+      const typing = message._id === liveId && streamingEntityId !== undefined;
       return (
         <View className="gap-1">
-          {multiplePeople ? <EvaSenderRow /> : null}
-          <EvaReply>
-            {message._id === liveId && streamingEntityId ? (
-              <LiveAssistantMessage streamingEntityId={streamingEntityId} messageId={message._id} />
-            ) : (
+          {multiplePeople && !typing ? <EvaSenderRow /> : null}
+          {typing ? (
+            <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
+          ) : (
+            <EvaReply fit={!markdownFillsRow(message.content)}>
               <AssistantMessage
                 messageId={message._id}
                 content={message.content}
@@ -149,8 +161,8 @@ export default function ReplyThreadScreen() {
                 duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
                 hideTrace
               />
-            )}
-          </EvaReply>
+            </EvaReply>
+          )}
         </View>
       );
     }
