@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { IconChecklist } from "@tabler/icons-react";
 import { cn, Markdown, Message as AIMessage, MessageContent } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
+import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
 
@@ -28,8 +30,9 @@ export function sideBubbleRadius(joinsNext: boolean): string {
 }
 
 /**
- * The frame of a coordinator reply bubble in the chat: `content` in a
- * fit-width column, under the Eva sender row when `showSender`.
+ * The frame of a coordinator reply bubble in the chat (a reply that is not
+ * plain text): `content` in a fit-width column, under the Eva sender row when
+ * `showSender`.
  */
 export function EvaReplyFrame({
   showSender,
@@ -46,21 +49,79 @@ export function EvaReplyFrame({
   );
 }
 
-/**
- * Eva's reply as the coordinator chat shows it (`EvaReplyFrame`, tinted
- * bubble, chat markdown), for read-only views. No time, no extra styling.
- */
-export function EvaChatReply({ content }: { content: string }) {
+/** A teammate's first name above their bubble, 36px in so it lines up with the bubble. */
+export function TeammateName({
+  name,
+  pii = false,
+}: {
+  name: string;
+  pii?: boolean;
+}) {
   return (
-    <AIMessage from="assistant">
-      <EvaReplyFrame showSender>
-        <MessageContent className={TINTED_BUBBLE_CLASS}>
-          <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
-            {content}
-          </Markdown>
-        </MessageContent>
-      </EvaReplyFrame>
-    </AIMessage>
+    <span
+      {...(pii ? { "data-pii": true } : {})}
+      className="pl-9 text-2xs font-medium text-muted-foreground"
+    >
+      {name}
+    </span>
+  );
+}
+
+/**
+ * A teammate's bubble with their avatar at the bottom left, as the chat draws
+ * every message from someone else. Eva's plain-text replies use it too.
+ */
+export function TeammateBubbleRow({
+  avatar,
+  joinsNext,
+  children,
+}: {
+  avatar: ReactNode;
+  joinsNext: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 max-w-full items-end gap-2">
+      <div className="size-4 shrink-0">{joinsNext ? null : avatar}</div>
+      <MessageContent
+        className={cn(USER_BUBBLE_CLASS, SIDE_BUBBLE_CLASS)}
+        style={{ borderRadius: sideBubbleRadius(joinsNext) }}
+      >
+        {children}
+      </MessageContent>
+    </div>
+  );
+}
+
+/**
+ * Eva's plain-text reply as a teammate's message (`isPlainTextReply`): the
+ * name above (when `showName`), the Eva mark at the bottom left, the same
+ * side bubble. The fixed Eva profile; no user record.
+ */
+export function EvaTeammateTurn({
+  showName = true,
+  joinsNext = false,
+  capWidth = false,
+  children,
+}: {
+  showName?: boolean;
+  joinsNext?: boolean;
+  capWidth?: boolean;
+  children: ReactNode;
+}) {
+  const row = (
+    <TeammateBubbleRow
+      avatar={<IconEva title="Eva" size={16} />}
+      joinsNext={joinsNext}
+    >
+      {children}
+    </TeammateBubbleRow>
+  );
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+      {capWidth ? <div className="min-w-0 max-w-[70%]">{row}</div> : row}
+    </div>
   );
 }
 
@@ -71,12 +132,24 @@ export function EvaChatReply({ content }: { content: string }) {
 export function ViewedMessage({
   sender,
   at,
-  children,
+  content,
 }: {
   sender: ViewedMessageSender;
   at?: number;
-  children: ReactNode;
+  content: string;
 }) {
+  const prose = (
+    <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+      {content}
+    </Markdown>
+  );
+  if (sender.kind === "eva" && isPlainTextReply({ content })) {
+    return (
+      <AIMessage from="user" className="ml-0 mr-auto justify-start gap-1.5">
+        <EvaTeammateTurn>{prose}</EvaTeammateTurn>
+      </AIMessage>
+    );
+  }
   const tinted = sender.kind === "eva" || sender.kind === "ave";
   return (
     <AIMessage from="assistant" className="gap-1">
@@ -90,15 +163,13 @@ export function ViewedMessage({
       ) : null}
       <div className="w-fit min-w-0 max-w-full">
         {tinted ? (
-          <MessageContent className={TINTED_BUBBLE_CLASS}>
-            {children}
-          </MessageContent>
+          <MessageContent className={TINTED_BUBBLE_CLASS}>{prose}</MessageContent>
         ) : (
           <MessageContent
             className={cn(SIDE_BUBBLE_CLASS, "py-2 group-[.is-assistant]:px-3")}
             style={{ borderRadius: sideBubbleRadius(true) }}
           >
-            {children}
+            {prose}
           </MessageContent>
         )}
       </div>
