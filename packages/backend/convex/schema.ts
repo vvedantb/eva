@@ -456,7 +456,6 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   connectedAccounts: defineTable(connectedAccountFields)
     .index("by_user", ["userId"])
-    .index("by_user_provider_team", ["userId", "provider", "teamId"])
     .index("by_team_and_provider", ["teamId", "provider"]),
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import { encryptValue } from "../convex/encryption";
 import schema from "../convex/schema";
+import type { Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 import {
   connectorMcpEntry as gatewayEntry,
   connectorUpstream,
@@ -36,6 +38,21 @@ function connectorMcpEntry(
         readTools: upstream.readTools ?? [],
       }
     : null;
+}
+
+async function ownTeam(ctx: MutationCtx, userId: Id<"users">) {
+  const teamId = await ctx.db.insert("teams", {
+    name: "Evalucom",
+    createdBy: userId,
+    createdAt: Date.now(),
+  });
+  await ctx.db.insert("teamMembers", {
+    teamId,
+    userId,
+    role: "owner",
+    joinedAt: Date.now(),
+  });
+  return teamId;
 }
 
 async function fixture() {
@@ -234,9 +251,7 @@ describe("repo connectors", () => {
         readOnly: false,
         scope: "evalucom/carepulse-web",
         status: {
-          source: "team",
-          teamName: "Evalucom",
-          accountLabel: "ops@evalucom.co.uk",
+          source: "oauth",
         },
       });
     },
@@ -274,7 +289,7 @@ describe("repo connectors", () => {
       expect(seen?.canManage).toBe(false);
       expect(
         seen?.statuses.find((status) => status.provider === "sentry"),
-      ).toMatchObject({ source: "oauth", accountLabel: "ops@evalucom.co.uk" });
+      ).toMatchObject({ source: "oauth" });
       unstubAllEnvs();
     },
     TIMEOUT_MS,
@@ -314,12 +329,14 @@ describe("sandbox launch env", () => {
     async () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
       const t = convexTest(schema, modules);
-      const { alice, repoId } = await t.run(async (ctx) => {
+      const { repoId } = await t.run(async (ctx) => {
         const now = Date.now();
         const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        const teamId = await ownTeam(ctx, alice);
         for (const provider of ["linear", "paper"] as const) {
           await ctx.db.insert("connectedAccounts", {
             userId: alice,
+            teamId,
             provider,
             actor: "user",
             accessToken: encryptValue(`oauth-${provider}`),
@@ -333,12 +350,12 @@ describe("sandbox launch env", () => {
           name: "carepulse-ts",
           installationId: 1,
           connectedBy: alice,
+          teamId,
         });
-        return { alice, repoId };
+        return { repoId };
       });
 
       const env = await t.action(internal._connectors.resolve.resolveLaunchEnv, {
-        userId: alice,
         repoId,
         gateway: GATEWAY,
       });
@@ -354,11 +371,11 @@ describe("sandbox launch env", () => {
   );
 
   test(
-    "uses the repo team's connection, never another team's or a teammate's own sign-in",
+    "uses the repo team's connection, never another team's or a legacy personal sign-in",
     async () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
       const t = convexTest(schema, modules);
-      const { alice, repoId } = await t.run(async (ctx) => {
+      const repoId = await t.run(async (ctx) => {
         const now = Date.now();
         const alice = await ctx.db.insert("users", { clerkId: ALICE });
         const bob = await ctx.db.insert("users", { clerkId: BOB });
@@ -416,13 +433,12 @@ describe("sandbox launch env", () => {
           teamId,
           connectors: [{ provider: "sentry", scope: "evalucom/web" }],
         });
-        return { alice, repoId };
+        return repoId;
       });
 
       const env = await t.action(
         internal._connectors.resolve.resolveLaunchEnv,
         {
-          userId: alice,
           repoId,
           gateway: GATEWAY,
         },
@@ -447,29 +463,6 @@ describe("sandbox launch env", () => {
         auth: "evalucom-sentry",
         readTools: [],
       });
-
-      await t.run(async (ctx) => {
-        const now = Date.now();
-        await ctx.db.insert("connectedAccounts", {
-          userId: alice,
-          provider: "sentry",
-          actor: "user",
-          accessToken: encryptValue("alice-own-sentry"),
-          accessTokenExpiresAt: now + 60 * 60_000,
-          createdAt: now,
-          updatedAt: now,
-        });
-      });
-      expect(
-        (
-          await t.action(internal._connectors.resolve.resolveGatewayTarget, {
-            clerkUserId: ALICE,
-            repoId,
-            provider: "sentry",
-            rejected: null,
-          })
-        )?.auth,
-      ).toBe("alice-own-sentry");
     },
     TIMEOUT_MS,
   );
@@ -504,8 +497,10 @@ describe("sandbox launch env", () => {
       const repoId = await t.run(async (ctx) => {
         const now = Date.now();
         const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        const teamId = await ownTeam(ctx, alice);
         await ctx.db.insert("connectedAccounts", {
           userId: alice,
+          teamId,
           provider: "paper",
           actor: "user",
           accessToken: encryptValue("paper-live"),
@@ -518,6 +513,7 @@ describe("sandbox launch env", () => {
           name: "carepulse-ts",
           installationId: 1,
           connectedBy: alice,
+          teamId,
         });
       });
       const jwt = await new SignJWT({ repoId: String(repoId) })
@@ -578,8 +574,10 @@ describe("sandbox launch env", () => {
       const repoId = await t.run(async (ctx) => {
         const now = Date.now();
         const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        const teamId = await ownTeam(ctx, alice);
         await ctx.db.insert("connectedAccounts", {
           userId: alice,
+          teamId,
           provider: "paper",
           actor: "user",
           accessToken: encryptValue("paper-expired"),
@@ -593,6 +591,7 @@ describe("sandbox launch env", () => {
           name: "carepulse-ts",
           installationId: 1,
           connectedBy: alice,
+          teamId,
         });
       });
       const target = (rejected: string | null) =>
@@ -622,11 +621,13 @@ describe("sign-in lifecycle", () => {
     stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
     stubEnv("CONVEX_SITE_URL", "https://eva.example");
     const t = convexTest(schema, modules);
-    const { rowId, repoId } = await t.run(async (ctx) => {
+    const { rowId, repoId, teamId } = await t.run(async (ctx) => {
       const now = Date.now();
       const userId = await ctx.db.insert("users", { clerkId: ALICE });
+      const teamId = await ownTeam(ctx, userId);
       const rowId = await ctx.db.insert("connectedAccounts", {
         userId,
+        teamId,
         provider: "paper",
         actor: "user",
         accessToken: encryptValue("paper-expired"),
@@ -640,8 +641,9 @@ describe("sign-in lifecycle", () => {
         name: "carepulse-ts",
         installationId: 1,
         connectedBy: userId,
+        teamId,
       });
-      return { rowId, repoId };
+      return { rowId, repoId, teamId };
     });
     const resolve = () =>
       t.action(internal._connectors.resolve.resolveGatewayTarget, {
@@ -653,10 +655,10 @@ describe("sign-in lifecycle", () => {
     const paperStatus = async () =>
       (
         await t.withIdentity({ subject: ALICE }).query(
-          api.connectedAccounts.listStatuses,
-          {},
+          api.connectedAccounts.listTeamConnections,
+          { teamId },
         )
-      ).find((row) => row.provider === "paper");
+      )?.statuses.find((row) => row.provider === "paper");
     return { t, rowId, resolve, paperStatus };
   }
 
@@ -699,7 +701,7 @@ describe("sign-in lifecycle", () => {
   test(
     "an unrelated edit during a refresh does not discard the new token",
     async () => {
-      const { t, rowId, resolve, paperStatus } = await expiredPaper();
+      const { t, rowId, resolve } = await expiredPaper();
       spyOn(globalThis, "fetch").mockImplementation(async () => {
         await t.run((ctx) =>
           ctx.db.patch(rowId, {
@@ -714,10 +716,60 @@ describe("sign-in lifecycle", () => {
         });
       });
       expect((await resolve())?.auth).toBe("paper-1");
-      expect(await paperStatus()).toMatchObject({
+      expect(await t.run((ctx) => ctx.db.get(rowId))).toMatchObject({
         workspaceName: "Evalucom",
-        needsReconnect: false,
+        status: "active",
       });
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("movePersonalConnectionsToTeams", () => {
+  test(
+    "moves a personal sign-in to the owner's Personal team, or drops it when taken",
+    async () => {
+      const t = convexTest(schema, modules);
+      const { personalId, kept } = await t.run(async (ctx) => {
+        const now = Date.now();
+        const userId = await ctx.db.insert("users", { clerkId: ALICE });
+        const personalId = await ctx.db.insert("teams", {
+          name: "Personal",
+          createdBy: userId,
+          createdAt: now,
+          isPersonal: true,
+        });
+        const row = {
+          userId,
+          actor: "user" as const,
+          accessToken: "cipher",
+          accessTokenExpiresAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const kept = await ctx.db.insert("connectedAccounts", {
+          ...row,
+          provider: "paper",
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...row,
+          provider: "sentry",
+          teamId: personalId,
+        });
+        await ctx.db.insert("connectedAccounts", { ...row, provider: "sentry" });
+        return { personalId, kept };
+      });
+      expect(
+        await t.mutation(internal.migrations.movePersonalConnectionsToTeams, {}),
+      ).toEqual({ moved: 1, deleted: 1 });
+      const rows = await t.run((ctx) =>
+        ctx.db.query("connectedAccounts").collect(),
+      );
+      expect(rows.map((row) => [row.provider, row.teamId])).toEqual([
+        ["paper", personalId],
+        ["sentry", personalId],
+      ]);
+      expect(rows[0]?._id).toBe(kept);
     },
     TIMEOUT_MS,
   );

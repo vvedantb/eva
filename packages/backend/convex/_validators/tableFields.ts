@@ -206,8 +206,9 @@ export const connectedAccountStatusValidator = v.union(
 );
 
 /**
- * One sign-in to a connector. Without `teamId` it is the user's own; with
- * `teamId` it is that team's connection and `userId` is the owner who made it.
+ * A team's sign-in to a connector; `userId` is the owner who made it. A row
+ * without `teamId` is a legacy personal sign-in, until
+ * `migrations:movePersonalConnectionsToTeams` moves it.
  * Tokens are ciphertext (`encryption.ts`); plaintext exists only inside a node
  * action. Env-var API keys stay on team/repo env vars as the fallback.
  */

@@ -548,7 +548,7 @@ export function EnvVarsTable({
               onReveal={onReveal}
               onRemove={onRemove}
               readOnly={readOnly}
-              removeDialogDescription="Agents fall back to this key until someone connects Linear or Figma in Settings → Connections."
+              removeDialogDescription="Agents fall back to this key until a team owner connects Linear on the team's Connections tab."
             />
           </SettingsSection>
           <SettingsSection title="Infrastructure">
