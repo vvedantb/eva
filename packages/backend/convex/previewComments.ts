@@ -14,6 +14,7 @@ import {
 import { sendChatMessage } from "./chats";
 import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
+import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -280,8 +281,10 @@ export const setResolved = authMutation({
 
 /**
  * The user and chat a preview comments token is minted for: the grant's user
- * and the main chat of the session that owns `sandboxId`. Null when the
- * sandbox has no session or the user may not open it.
+ * and the main chat of the session that owns `sandboxId`. A project preview's
+ * hidden session has no chat of its own in Eva: its comments go to the
+ * project's Eva chat, as in the embedded Preview tab. Null when the sandbox
+ * has no session or the user may not open it.
  */
 export const linkTarget = internalQuery({
   args: {
@@ -310,7 +313,16 @@ export const linkTarget = internalQuery({
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
     if (!session || session.repoId !== args.repoId) return null;
-    const chat = await findMainChat(ctx.db, session._id);
+    const owner = sessionOwner(session);
+    const chatSession =
+      owner.kind === "projectPreview"
+        ? await findOwnedSession(ctx.db, {
+            kind: "project",
+            projectId: owner.projectId,
+          })
+        : session;
+    if (!chatSession) return null;
+    const chat = await findMainChat(ctx.db, chatSession._id);
     if (!chat) return null;
     const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
@@ -356,12 +368,18 @@ export const sendForUser = internalMutation({
     feedback: v.string(),
     prompt: v.string(),
     ref: previewAnnotationValidator,
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const feedback = args.feedback.trim();
     if (!feedback) throw new Error("Write a note first");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const attachmentStorageIds = args.attachments.map((raw) => {
+      const id = ctx.db.system.normalizeId("_storage", raw);
+      if (!id) throw new Error("Attachment not found");
+      return id;
+    });
     return sendChatMessage(
       { ...ctx, userId },
       {
@@ -369,6 +387,8 @@ export const sendForUser = internalMutation({
         message: args.prompt,
         displayContent: buildAnnotationDisplay(feedback, args.ref),
         annotation: args.ref,
+        attachmentStorageIds:
+          attachmentStorageIds.length > 0 ? attachmentStorageIds : undefined,
         timeZone: undefined,
       },
     );

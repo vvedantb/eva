@@ -22,10 +22,12 @@ import {
   listComments,
   loadEvaSession,
   sendComment,
+  uploadAttachment,
   type EvaSession,
 } from "./evaApi";
 import type { ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
+import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
@@ -801,7 +803,9 @@ function evaPreviewAnnotationScript(): void {
 
   function setMode(active: boolean): void {
     modeActive = active;
+    if (active) void loadHtml2Canvas().catch(() => {});
     toolbar?.update({ selecting: active });
+    if (window === window.top) setSelectGlow(active);
     document.documentElement.style.cursor = active ? "crosshair" : "";
     if (!active) {
       clearAll();
@@ -874,6 +878,87 @@ function evaPreviewAnnotationScript(): void {
     toolbar?.update({ notice });
   }
 
+  function openCard(
+    target: HTMLElement,
+    context: EvaAnnotationContext,
+    rect: DOMRect,
+    draft: { note: string; files: File[]; error: string } | undefined,
+  ): void {
+    selectionCard?.close();
+    const session = evaSession;
+    selectionCard = openSelectionCard({
+      info: {
+        chip: elementChip(target),
+        reactName: context.reactComponents[0] ?? "",
+        text: context.textContent,
+        accessibility: context.accessibility,
+        html: context.outerHTML,
+        styles: styleLines(context.stylesSummary),
+      },
+      rect,
+      placeholder: session
+        ? PREVIEW_COMMENTS_COPY.notePlaceholder
+        : "What should Eva change?",
+      submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
+      requireNote: session !== null,
+      draft,
+      acceptsFiles: session !== null,
+      onSubmit: async (note, files) => {
+        if (session) {
+          sendOptimistically(session, target, context, note, files);
+          return null;
+        }
+        const ok = await copyToClipboard(formatContextForClipboard(context, note));
+        if (!ok) return "Couldn't copy";
+        finishSelection("Copied for Eva");
+        return null;
+      },
+      onCancel: clearAll,
+    });
+  }
+
+  function sendOptimistically(
+    session: EvaSession,
+    target: HTMLElement,
+    context: EvaAnnotationContext,
+    note: string,
+    files: File[],
+  ): void {
+    const snapshot = captureSelectionSnapshot(target).catch(() => undefined);
+    const uploads = Promise.all(
+      files.map((file) => uploadAttachment(session, file)),
+    ).catch(() => {
+      throw new Error("Couldn't upload the attachments. Try again.");
+    });
+    finishSelection(
+      previewCommentRoute(note) === "wake"
+        ? PREVIEW_COMMENTS_COPY.sentToEva
+        : PREVIEW_COMMENTS_COPY.posted,
+    );
+    void Promise.all([snapshot, uploads])
+      .then(([image, attachments]) =>
+        sendComment(session, { feedback: note, context, snapshot: image, attachments }),
+      )
+      .then(
+        () => commentsDrawer?.refresh(),
+        (error) => {
+          const message = error instanceof Error ? error.message : "Couldn't send";
+          if (selectionCard || !target.isConnected) {
+            toolbar?.open();
+            toolbar?.update({ notice: message });
+            return;
+          }
+          selectedEl = target;
+          paintBox(target, chipLabel(target), true);
+          openCard(target, context, target.getBoundingClientRect(), {
+            note,
+            files,
+            error: message,
+          });
+        },
+      );
+  }
+
   function onClick(event: MouseEvent): void {
     if (!modeActive) return;
     const target = event.target;
@@ -892,49 +977,7 @@ function evaPreviewAnnotationScript(): void {
     const rect = target.getBoundingClientRect();
     paintBox(target, chipLabel(target), true);
     if (!embedded) {
-      selectionCard?.close();
-      const session = evaSession;
-      selectionCard = openSelectionCard({
-        info: {
-          chip: elementChip(target),
-          reactName: context.reactComponents[0] ?? "",
-          text: context.textContent,
-          accessibility: context.accessibility,
-          html: context.outerHTML,
-          styles: styleLines(context.stylesSummary),
-        },
-        rect,
-        placeholder: session
-          ? PREVIEW_COMMENTS_COPY.notePlaceholder
-          : "What should Eva change?",
-        submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
-        requireNote: session !== null,
-        onSubmit: async (note) => {
-          if (session) {
-            const snapshot = await captureSelectionSnapshot(target).catch(
-              () => undefined,
-            );
-            try {
-              await sendComment(session, { feedback: note, context, snapshot });
-            } catch (error) {
-              return error instanceof Error ? error.message : "Couldn't send";
-            }
-            finishSelection(
-              previewCommentRoute(note) === "wake"
-                ? PREVIEW_COMMENTS_COPY.sentToEva
-                : PREVIEW_COMMENTS_COPY.posted,
-            );
-            return null;
-          }
-          const ok = await copyToClipboard(
-            formatContextForClipboard(context, note),
-          );
-          if (!ok) return "Couldn't copy";
-          finishSelection("Copied for Eva");
-          return null;
-        },
-        onCancel: clearAll,
-      });
+      openCard(target, context, rect, undefined);
       return;
     }
     post({
@@ -1551,11 +1594,13 @@ function evaPreviewAnnotationScript(): void {
     throw new Error(`Unknown WebMCP tool: ${name}`);
   }
 
+  let html2canvasLoad: Promise<void> | null = null;
+
   function loadHtml2Canvas(): Promise<void> {
     if (typeof Reflect.get(window, "html2canvas") === "function") {
       return Promise.resolve();
     }
-    return new Promise((resolve, reject) => {
+    html2canvasLoad ??= new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "/__eva_preview_proxy/html2canvas.js";
       script.onload = () => {
@@ -1569,7 +1614,11 @@ function evaPreviewAnnotationScript(): void {
         reject(new Error("Couldn't render this page as an image"));
       };
       document.documentElement.appendChild(script);
+    }).catch((error) => {
+      html2canvasLoad = null;
+      throw error;
     });
+    return html2canvasLoad;
   }
 
   function renderViewportCanvas(): Promise<HTMLCanvasElement> {
@@ -1998,7 +2047,7 @@ function evaPreviewAnnotationScript(): void {
             toolbar?.update({ commentsActive: false });
             return;
           }
-          openDrawer("page");
+          openDrawer("all");
         },
         freeze: () => setFrozen(!frozen),
         sketch: () =>

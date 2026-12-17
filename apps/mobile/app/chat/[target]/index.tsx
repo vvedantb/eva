@@ -14,6 +14,7 @@ import {
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
+  previewCommentAttachments,
   type ResolvedMediaEntry,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
@@ -32,8 +33,6 @@ import {
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
-  previewWakePath,
-  type PreviewWakeKind,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
@@ -44,10 +43,9 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
-import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
-import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
   Conversation,
@@ -76,6 +74,7 @@ import { View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
+import { InlineQuestion } from "@/chat/InlineQuestion";
 import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
@@ -86,6 +85,9 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
+import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { chatPreviewOpener } from "@/chat/chatPreview";
+import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
@@ -178,6 +180,7 @@ export default function ChatScreen() {
   const convex = useConvex();
   const turn = useQuery(api.turns.getChatStatus, parentId ? { entityId: parentId } : "skip");
   const chatQuestion = useQuery(api.pendingQuestions.getActive, parentId ? { entityId: parentId } : "skip");
+  const pinned = useQuery(api.pendingQuestions.getPinned, parentId ? { entityId: parentId } : "skip");
   const sessionRow = useQuery(api.sessions.get, chat?.session ? { id: chat.session.id } : "skip");
   const feedbackRows = useQuery(api.feedback.listForChat, parentId ? { parentId } : "skip");
   const taskEventRows = useTaskEvents(parentId);
@@ -283,6 +286,14 @@ export default function ChatScreen() {
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
+  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
+  const inlineQuestion =
+    pinned && pinnedQuestions && parentId && canReply && !transcriptLoading ? (
+      <View className={THREAD_INSET}>
+        <InlineQuestion key={pinned.askedAt} target={chat.target} parentId={parentId} askedAt={pinned.askedAt} questions={pinnedQuestions} />
+      </View>
+    ) : null;
+  const questionAnchorId = pinned ? findQuestionAnchorId(shownRows, pinned.askedAt) : undefined;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
@@ -393,21 +404,12 @@ export default function ChatScreen() {
         router.push({ pathname: "/project/[projectId]", params: { projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" } }),
     });
   }
-  const previewOwner: { kind: PreviewWakeKind; id: string } | null = chat.session
-    ? { kind: "session", id: chat.session.id }
-    : chat.task
-      ? { kind: "task", id: chat.task.id }
-      : chat.project
-        ? { kind: "project", id: chat.project.id }
-        : null;
-  if (previewOwner) {
+  const openPreviewPage = chatPreviewOpener(chat);
+  if (openPreviewPage) {
     leadingMenu.push({
       label: "Open preview",
       icon: IconWorld,
-      onSelect: () =>
-        void WebBrowser.openBrowserAsync(
-          webUrl(previewWakePath({ kind: previewOwner.kind, id: previewOwner.id, path: sessionRow?.previewPath })),
-        ),
+      onSelect: () => openPreviewPage(sessionRow?.previewPath),
     });
   }
   if (previewComments.length > 0) {
@@ -480,6 +482,9 @@ export default function ChatScreen() {
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
           rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
+          reaching={transcript.isReaching}
+          onReach={transcript.reachMessage}
+          onShown={showQuoted}
           onOpenThread={openThread}
         />
         {findOpen ? (
@@ -551,6 +556,7 @@ export default function ChatScreen() {
                   <TurnOutputs outputs={outputs.trailing} />
                 </View>
               ) : null}
+              {questionAnchorId === undefined && inlineQuestion ? <View className="pt-3">{inlineQuestion}</View> : null}
             </>
           }
           renderItem={({ item: message }) => {
@@ -587,11 +593,13 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
+                onOpenPreviewPage={openPreviewPage}
                 quotedRowIndex={(messageId) => listRows.findIndex((row) => row._id === messageId)}
                 onShowQuoted={showQuoted}
               />
             );
-            if (eventsAfter.length === 0 && eventsBefore.length === 0) return row;
+            const question = message._id === questionAnchorId ? inlineQuestion : null;
+            if (eventsAfter.length === 0 && eventsBefore.length === 0 && question === null) return row;
             return (
               <View className="gap-3">
                 {eventsBefore.length > 0 ? (
@@ -600,6 +608,7 @@ export default function ChatScreen() {
                   </View>
                 ) : null}
                 {row}
+                {question}
                 {eventsAfter.length > 0 ? (
                   <View className={THREAD_INSET}>
                     <TaskEventLines events={eventsAfter} />
@@ -716,9 +725,6 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
-  const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
-  const closePinned = useMutation(api.pendingQuestions.closePinned);
-  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const draft = useDraftSync(
@@ -840,24 +846,6 @@ function ChatDock({
         />
       ) : null}
       {panels}
-      {pinned && pinnedQuestions ? (
-        <View className="px-3 pb-2">
-          <ChoiceQuestion
-            key={pinned.askedAt}
-            questions={pinnedQuestions}
-            buttonWeight="semibold"
-            onSubmit={async (answers) => {
-              if (!chat.parentId) return;
-              try {
-                await send({ target: chat.target, message: formatQuestionAnswers(pinnedQuestions, answers), attachmentStorageIds: [] });
-                await closePinned({ entityId: chat.parentId, askedAt: pinned.askedAt });
-              } catch {
-                toast.error("Couldn't send your answer");
-              }
-            }}
-          />
-        </View>
-      ) : null}
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>
@@ -964,6 +952,7 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
+  onOpenPreviewPage,
   changes,
   quotedRowIndex,
   onShowQuoted,
@@ -989,6 +978,7 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
+  onOpenPreviewPage?: (pagePath: string) => void;
   changes?: ReactNode;
   quotedRowIndex: (messageId: string) => number;
   onShowQuoted: (messageId: string) => void;
@@ -1018,7 +1008,8 @@ function ChatMessageRow({
   const failure = isUser
     ? null
     : turnErrorTitle({ errorType: message.errorType, turnModel: turn?.model, messageModel: message.model, providerLabel });
-  const attachments = isUser ? messageAttachments(message) : [];
+  const comment = isUser ? previewCommentDisplay(message) : null;
+  const attachments = isUser && !comment ? messageAttachments(message) : [];
   const cardList =
     cards && cards.length > 0 ? (
       <InlineCards cards={cards} rowKey={message._id} onReply={onPanelReply} onOpenWebChat={onOpenWebChat} />
@@ -1028,7 +1019,11 @@ function ChatMessageRow({
   const userBody = (
     <>
       <UserAttachments attachments={attachments} />
-      {message.content ? <UserMessageText content={message.content} /> : null}
+      {comment ? (
+        <UserMessageText content={comment.text} />
+      ) : message.content ? (
+        <UserMessageText content={message.content} />
+      ) : null}
     </>
   );
   const replyBody = isUser ? null : live && evaBubble ? (
@@ -1089,6 +1084,14 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
+        {comment ? (
+          <PreviewCommentMeta
+            comment={comment}
+            images={previewCommentAttachments(message)}
+            onOpenPage={onOpenPreviewPage}
+            className={fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}
+          />
+        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}

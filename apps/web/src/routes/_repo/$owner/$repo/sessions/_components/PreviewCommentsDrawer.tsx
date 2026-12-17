@@ -106,7 +106,7 @@ function DrawerPanel({
   onSelectElement: () => void;
   onClose: () => void;
 }) {
-  const [scope, setScope] = useState<"page" | "all">("page");
+  const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [shownFocus, setShownFocus] = useState(focus);
   if (focus && focus !== shownFocus) {

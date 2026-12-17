@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   cn,
   Spinner,
@@ -33,13 +33,16 @@ import {
   type PreviewMiniPlayerSource,
 } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import { registerPreviewPageHandler } from "@/lib/components/sandbox/previewCommentPage";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueryState } from "nuqs";
 import { api, type Id } from "@eva/backend";
 import { messageLinkParser } from "@/lib/search-params";
 import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { useShowChatPane } from "@/lib/components/ResizablePanelLayout";
 import {
   nextPreviewSelectMode,
+  PREVIEW_SELECT_GLOW_SHADOW,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -137,6 +140,7 @@ export function WebPreviewPanel({
     MESSAGE_LINK_PARAM,
     messageLinkParser,
   );
+  const showChatPane = useShowChatPane();
   const [sketchMode, setSketchMode] = useState(false);
   const canSketch = usePendingPreviewSnapshots() !== undefined;
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -272,8 +276,28 @@ export function WebPreviewPanel({
     navigatePreviewIframe(iframeElement, previewInfo.url, next);
   }
 
+  const openCommentPage = useEffectEvent((pagePath: string) =>
+    openPreviewPage(pagePath),
+  );
+  const commentIds = comments.map((comment) => comment.id).join(",");
+  const takesCommentPages =
+    isShown && isActive && !isFloating && iframeElement !== null && previewInfo !== null;
+  /* eslint-disable no-effect/no-event-handler --
+     A subscription: while this preview is shown and can navigate, a page chip
+     on one of its chat's comments opens the page here. */
+  useEffect(() => {
+    if (!takesCommentPages) return;
+    const ids = new Set(commentIds.split(","));
+    return registerPreviewPageHandler({
+      owns: (messageId) => ids.has(messageId),
+      open: openCommentPage,
+    });
+  }, [takesCommentPages, commentIds]);
+  /* eslint-enable no-effect/no-event-handler */
+
   function viewInChat(messageId: Id<"messages">) {
     if (isFullscreen) toggleFullscreen();
+    showChatPane();
     if (linkedMessageId === messageId) {
       void setLinkedMessageId(null).then(() => setLinkedMessageId(messageId));
       return;
@@ -446,6 +470,13 @@ export function WebPreviewPanel({
               }
             />
           </PreviewViewportFrame>
+          {selectMode !== "off" ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-20"
+              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
+            />
+          ) : null}
           {sketchMode ? (
             <PreviewSketchLayer
               iframeElement={iframeElement}

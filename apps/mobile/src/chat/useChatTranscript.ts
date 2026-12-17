@@ -28,7 +28,9 @@ type Reach = { parentId: TranscriptParentId; search: string } | { parentId: Tran
  * lands, so nothing above the view jumps. `reachSearch` is the web find
  * query's reach: the oldest older message that matches
  * (`messages.searchOlderByParent`) and every page down to it load, so Find in
- * chat counts the whole chat; an empty query stops it.
+ * chat counts the whole chat; an empty query stops it. `reachMessage` loads
+ * every page down to one message (Preview comments' View in chat), and
+ * `isReaching` is true until a reach target is loaded or out of range.
  */
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
@@ -99,5 +101,10 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
       if (!parentId) return;
       setReach(query.trim() === "" ? null : { parentId, search: query });
     },
+    reachMessage: (messageId: string) => {
+      if (!parentId) return;
+      setReach({ parentId, messageId });
+    },
+    isReaching: ownReach !== null,
   };
 }

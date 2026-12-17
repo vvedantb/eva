@@ -8,7 +8,10 @@ import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
-import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
+import {
+  PROJECT_PREVIEW_PANEL_TAB,
+  type ProjectSandboxTab,
+} from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectChatTaskLinks,
   type ProjectTaskTabRows,
@@ -189,6 +192,10 @@ export function ProjectDetailSandboxContent({
               onShowReview={() => taskTabs.showTab("task-review")}
               onOpenFile={taskTabs.openFile}
               onThreadOpen={taskTabs.openThread}
+              onShowPreview={(taken) => {
+                if (taken) taskTabs.revealPanel();
+                else taskTabs.showTab("task-preview");
+              }}
               headerLeft={chatTabs}
             />
           </div>
@@ -221,6 +228,10 @@ export function ProjectDetailSandboxContent({
     <SandboxSurfaceProviders
       onOpenFile={openFile}
       onOpenDiffsTab={() => openDiffs()}
+      onShowPreview={(taken) => {
+        if (taken) taskTabs.revealPanel();
+        else taskTabs.showTab(PROJECT_PREVIEW_PANEL_TAB);
+      }}
     >
       {owner ? (
         <SandboxWorkspace

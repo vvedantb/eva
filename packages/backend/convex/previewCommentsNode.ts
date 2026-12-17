@@ -9,6 +9,7 @@ import {
   buildAnnotationPrompt,
   parseAnnotationContext,
 } from "@eva/shared/previewAnnotationContext";
+import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
 import { verifyPreviewCommentsToken } from "./previewGrant";
 
 const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
@@ -22,6 +23,7 @@ const sendBody = z.object({
     .max(SNAPSHOT_MAX_CHARS)
     .startsWith(SNAPSHOT_PREFIX)
     .optional(),
+  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 const threadBody = z.object({ id: z.string() });
@@ -37,6 +39,7 @@ export const handle = internalAction({
     op: v.union(
       v.literal("list"),
       v.literal("send"),
+      v.literal("upload"),
       v.literal("resolve"),
       v.literal("thread"),
       v.literal("reply"),
@@ -61,6 +64,10 @@ export const handle = internalAction({
         );
         return { status: 200, json: JSON.stringify({ comments }) };
       }
+      if (args.op === "upload") {
+        const url = await ctx.storage.generateUploadUrl();
+        return { status: 200, json: JSON.stringify({ url }) };
+      }
       const raw: unknown = JSON.parse(args.body || "{}");
       if (args.op === "send") {
         const body = sendBody.parse(raw);
@@ -80,6 +87,7 @@ export const handle = internalAction({
           feedback: body.feedback,
           prompt: buildAnnotationPrompt(body.feedback, context),
           ref: { ...annotationRef(context), ...(snapshot ? { snapshot } : {}) },
+          attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }

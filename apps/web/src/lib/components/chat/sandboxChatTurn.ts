@@ -120,11 +120,16 @@ export function sandboxAnnotationSender(
 ): AnnotationSubmit {
   return annotationSender({
     isExecuting,
-    send: (display, full, annotation, expected) =>
+    send: (display, full, annotation, attachmentStorageIds, expected) =>
       sendSandboxTurn(
         ports,
         settings,
-        { message: full, displayContent: display, annotation },
+        {
+          message: full,
+          displayContent: display,
+          annotation,
+          attachmentStorageIds,
+        },
         expected,
       ),
     postError: ports.postError,

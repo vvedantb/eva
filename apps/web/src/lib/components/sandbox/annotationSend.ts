@@ -7,13 +7,15 @@ import type { SandboxTurnExpectation } from "@/lib/components/chat/sandboxChatTu
 export type SentAnnotation = PreviewAnnotation & { snapshot?: Id<"_storage"> };
 
 /**
- * Preview select-element → chat: compact display text, rich agent prompt, and
- * where it points (stored on the row for the preview comments drawer).
+ * Preview select-element → chat: compact display text, rich agent prompt,
+ * where it points (stored on the row for the preview comments drawer), and
+ * the files attached on the comment card, already uploaded.
  */
 export type AnnotationSubmit = (
   display: string,
   full: string,
   annotation: SentAnnotation,
+  attachments?: Id<"_storage">[],
 ) => Promise<void>;
 
 /**
@@ -30,6 +32,7 @@ type AnnotationSubmitPort = (
   display: string,
   full: string,
   annotation: SentAnnotation,
+  attachments: Id<"_storage">[] | undefined,
   expected: SandboxTurnExpectation,
 ) => Promise<void | null>;
 
@@ -50,14 +53,14 @@ export function annotationSender({
   send: AnnotationSubmitPort;
   postError: (content: string) => Promise<void | null>;
 }): AnnotationSubmit {
-  return async (display, full, annotation) => {
+  return async (display, full, annotation, attachments) => {
     const expected: SandboxTurnExpectation =
       previewCommentRoute(display) === "quiet"
         ? "post"
         : isExecuting
           ? "queue"
           : "start";
-    await send(display, full, annotation, expected).catch(async (error) => {
+    await send(display, full, annotation, attachments, expected).catch(async (error) => {
       const message =
         error instanceof Error ? error.message : "Failed to send annotation";
       await postError(`Error: ${message}`);

@@ -5,7 +5,9 @@ import {
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
   hasMultiplePeople,
+  previewCommentAttachments,
   threadAnswerContent,
+  type ResolvedMediaEntry,
   threadPendingQuestion,
 } from "@eva/shared";
 import { formatQuestionAnswers, parsePendingQuestion } from "@eva/shared/pendingQuestion";
@@ -16,6 +18,7 @@ import { CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/nat
 import { toast } from "@vvedantb/native-ui/toast";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -23,13 +26,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, EvaSenderRow, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { chatPreviewOpener } from "@/chat/chatPreview";
+import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { NewDivider } from "@/chat/DayDivider";
 import { MessageDetails } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { useAppActive } from "@/ui/appState";
+
+type ThreadMessage = NonNullable<FunctionReturnType<typeof api.messages.listReplies>>["root"] & {
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+  annotationSnapshotUrl?: string;
+};
 
 /**
  * A reply thread in any chat, as the web `ReplyThreadView`:
@@ -107,7 +119,8 @@ export default function ReplyThreadScreen() {
   };
 
   const multiplePeople = hasMultiplePeople([thread.root, ...thread.replies]);
-  const replyBubble = (message: (typeof thread.replies)[number]) => {
+  const openPreviewPage = chatPreviewOpener(chat);
+  const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
       return (
         <View className="gap-1">
@@ -129,12 +142,21 @@ export default function ReplyThreadScreen() {
       );
     }
     const mine = message.userId !== undefined && message.userId === me;
+    const comment = previewCommentDisplay(message);
+    const meta = comment ? (
+      <PreviewCommentMeta
+        comment={comment}
+        images={previewCommentAttachments(message)}
+        onOpenPage={openPreviewPage}
+        className={mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}
+      />
+    ) : null;
+    const text = <UserMessageText content={comment?.text ?? message.content} />;
     if (mine) {
       return (
         <View className="self-end" style={{ maxWidth: "95%" }}>
-          <MessageContent bubble="tint">
-            <UserMessageText content={message.content} />
-          </MessageContent>
+          <MessageContent bubble="tint">{text}</MessageContent>
+          {meta}
         </View>
       );
     }
@@ -143,8 +165,9 @@ export default function ReplyThreadScreen() {
       <View style={TEAMMATE_SIDE}>
         {sender?.firstName ? <TeammateName name={sender.firstName} /> : null}
         <TeammateBubble sender={sender} joinsNext={false}>
-          <UserMessageText content={message.content} />
+          {text}
         </TeammateBubble>
+        {meta}
       </View>
     );
   };
