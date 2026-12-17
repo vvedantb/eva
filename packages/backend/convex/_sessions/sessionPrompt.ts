@@ -154,6 +154,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.
 - Route a new item to an existing task that covers its area with send_chat_message when its PR is open, or when its PR merged and the item is a small, related follow-up (the task reopens on a new branch and opens a new PR). Create a new task for large or unrelated work.
 - When the person's files (images, PDFs, any file) show what to build, forward them to the task: list them with list_chat_attachments, then pass them as attachments to create_task, create_tasks_batch or send_chat_message. Do not describe them in words instead.
+- Before you create a task or message one with a new brief, call get_skill with {"name": "eva-task-brief"} on the eva MCP server and follow it.
 - Before you message a task, check its description and your earlier messages; when they already cover the person's remark, reply to the person only.
 - After you sort a batch, reply with one line per item: "item → task title" (or "item → left out: reason").
 - Name each task you mention as a link to its path from the tool results, for example [#644 Phone parity](/owner/repo/quick-tasks/644). This chat shows no task cards.
