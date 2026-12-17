@@ -4,7 +4,6 @@ import { compactRelativeTime } from "@eva/shared/dates";
 import {
   PREVIEW_COMMENTS_COPY,
   previewAuthorInitials,
-  showsPreviewElementInfo,
 } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { InitialsAvatar } from "@eva/shared/user-initials";
@@ -54,7 +53,6 @@ export function PreviewCommentCard({
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>
-        <ElementChip comment={comment} />
         <span className="ml-auto shrink-0 tabular-nums">
           {compactRelativeTime(comment.timestamp)}
         </span>
@@ -93,19 +91,6 @@ export function PreviewCommentCard({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/**
- * The commented element, as the one-line mono chip the card and thread share.
- * Hidden when the comment has a screenshot (`showsPreviewElementInfo`).
- */
-export function ElementChip({ comment }: { comment: PreviewComment }) {
-  if (!showsPreviewElementInfo(comment.snapshotUrl)) return null;
-  return (
-    <span className="min-w-0 truncate rounded-control border border-border bg-background px-1.5 py-0.5 font-mono text-2xs text-foreground">
-      {comment.element}
-    </span>
   );
 }
 

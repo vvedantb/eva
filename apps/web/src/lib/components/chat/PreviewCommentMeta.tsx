@@ -7,9 +7,8 @@ const CHIP_CLASS =
   "min-w-0 truncate rounded-control border border-border bg-background px-1.5 py-0.5 font-mono text-foreground";
 
 /**
- * The line under a preview comment's bubble: its page and element chips (the
- * comments card's chip look; no element chip when there is a screenshot), then
- * its screenshot and attachments as chat thumbs. The page chip opens that page in the surface's preview.
+ * The line under a preview comment's bubble: its page chip (the comments
+ * card's chip look), then its screenshot and attachments as chat thumbs. The page chip opens that page in the surface's preview.
  */
 export function PreviewCommentMeta({
   messageId,
@@ -45,9 +44,6 @@ export function PreviewCommentMeta({
         ) : (
           <span className={CHIP_CLASS}>{comment.pagePath}</span>
         )}
-        {comment.element !== null ? (
-          <span className={CHIP_CLASS}>{comment.element}</span>
-        ) : null}
       </div>
       <UserMessageAttachments attachments={images} className="mb-0" />
     </div>

@@ -6,8 +6,7 @@ import { useScheme } from "@/ui/theme";
 
 /**
  * The line under a preview comment's bubble, as the web `PreviewCommentMeta`:
- * its page and element chips (the comments sheet's chip look; no element chip
- * when there is a screenshot), then its screenshot and attachments as chat thumbs. The page chip opens that page in
+ * its page chip (the comments sheet's chip look), then its screenshot and attachments as chat thumbs. The page chip opens that page in
  * the preview (`onOpenPage`).
  */
 export function PreviewCommentMeta({
@@ -38,7 +37,6 @@ export function PreviewCommentMeta({
         ) : (
           page
         )}
-        {comment.element !== null ? <Chip label={comment.element} /> : null}
       </View>
       <UserAttachments attachments={images} />
     </View>

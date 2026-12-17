@@ -50,15 +50,6 @@ export function previewCommentMentionItems(teammates: readonly PickerItem[]): Pi
   return [EVA_MENTION_ITEM, ...teammates];
 }
 
-/**
- * Whether a preview comment's UI shows its element info (selector, tag,
- * component and the like): only when it has no screenshot, which already shows
- * where it points. The element info is still saved and sent to agents.
- */
-export function showsPreviewElementInfo(screenshotUrl: string | null | undefined): boolean {
-  return !screenshotUrl;
-}
-
 const FINGERPRINT_LENGTH = 120;
 
 /** The element text a comment saves, so a pin can tell when its element changed. */
