@@ -1,3 +1,4 @@
+import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
 import { PREVIEW_SELECT_GLOW_SHADOW } from "@eva/shared/previewComments";
 
 let glow: HTMLDivElement | null = null;
@@ -12,6 +13,6 @@ export function setSelectGlow(active: boolean): void {
   if (glow) return;
   glow = document.createElement("div");
   glow.setAttribute("data-eva-annotate-overlay", "1");
-  glow.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:2147483645;box-sizing:border-box;box-shadow:${PREVIEW_SELECT_GLOW_SHADOW};`;
+  glow.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:${PREVIEW_OVERLAY_Z.pins};box-sizing:border-box;box-shadow:${PREVIEW_SELECT_GLOW_SHADOW};`;
   document.documentElement.appendChild(glow);
 }

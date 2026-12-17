@@ -1,3 +1,4 @@
+import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
 import {
   applyTheme,
   getTheme,
@@ -24,6 +25,8 @@ export interface ToolbarView {
   sketchActive: boolean;
   capturing: boolean;
   notice: string;
+  /** Px from the right edge the comments drawer covers; the bar stays left of it. */
+  drawerInset: number;
 }
 
 export interface ToolbarActions {
@@ -95,7 +98,7 @@ const TOOL_ORDER: ToolName[] = [
 ];
 
 const STYLES = `
-:host { all: initial; position: fixed; z-index: 2147483647; font: 13px/1.3 var(--font); --ease: cubic-bezier(0.2, 0, 0, 1); }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.toolbar}; font: 13px/1.3 var(--font); --ease: cubic-bezier(0.2, 0, 0, 1); }
 .bar { display: flex; align-items: center; height: 40px; box-sizing: border-box; padding: 0; border-radius: 999px; background: var(--surface); color: var(--surface-text); box-shadow: var(--bar-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 button { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; cursor: pointer; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
@@ -204,6 +207,7 @@ export function mountToolbar(
     sketchActive: false,
     capturing: false,
     notice: "",
+    drawerInset: 0,
     ...initial,
   };
   const stored = readStored();
@@ -336,24 +340,27 @@ export function mountToolbar(
     return viewportWidth() - rect.right;
   }
 
-  function place(right: number, top: number): void {
-    host.style.right = `${right}px`;
-    host.style.top = `${top}px`;
-  }
+  let position = {
+    right: stored?.right ?? 16,
+    top: stored?.top ?? window.innerHeight - 40 - 16,
+  };
 
+  /**
+   * Places the bar where the person left it, kept in view and left of an open
+   * comments drawer. Only a drawer too wide for the page can still overlap it,
+   * and the bar's layer sits above the drawer's.
+   */
   function clampIntoView(): void {
     const rect = host.getBoundingClientRect();
     const maxRight = Math.max(EDGE_PX, viewportWidth() - rect.width - EDGE_PX);
+    const minRight = Math.min(maxRight, view.drawerInset + EDGE_PX);
     const maxTop = Math.max(EDGE_PX, window.innerHeight - rect.height - EDGE_PX);
-    place(
-      Math.min(Math.max(EDGE_PX, rightOf(rect)), maxRight),
-      Math.min(Math.max(EDGE_PX, rect.top), maxTop),
-    );
+    host.style.right = `${Math.min(Math.max(minRight, position.right), maxRight)}px`;
+    host.style.top = `${Math.min(Math.max(EDGE_PX, position.top), maxTop)}px`;
   }
 
   function save(): void {
-    const rect = host.getBoundingClientRect();
-    writeStored({ right: rightOf(rect), top: rect.top, expanded });
+    writeStored({ ...position, expanded });
   }
 
   let dragStart: {
@@ -384,13 +391,16 @@ export function mountToolbar(
     const dy = event.clientY - dragStart.y;
     if (!dragged && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
     dragged = true;
-    place(dragStart.right - dx, dragStart.top + dy);
+    position = { right: dragStart.right - dx, top: dragStart.top + dy };
     clampIntoView();
   });
   function endDrag(event: PointerEvent): void {
     if (!dragStart || event.pointerId !== dragStart.pointerId) return;
     dragStart = null;
-    if (dragged) save();
+    if (!dragged) return;
+    const rect = host.getBoundingClientRect();
+    position = { right: rightOf(rect), top: rect.top };
+    save();
   }
   handle.addEventListener("pointerup", endDrag);
   handle.addEventListener("pointercancel", endDrag);
@@ -415,8 +425,6 @@ export function mountToolbar(
   applyTheme(host, getTheme());
 
   render();
-  const size = 40;
-  place(stored?.right ?? 16, stored?.top ?? window.innerHeight - size - 16);
   document.documentElement.appendChild(host);
   clampIntoView();
 

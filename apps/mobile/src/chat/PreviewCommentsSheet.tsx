@@ -17,7 +17,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useState } from "react";
-import { BackHandler, Text, View } from "react-native";
+import { BackHandler, Text, useWindowDimensions, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
@@ -31,6 +31,20 @@ type PostedComment = Extract<PreviewComment, { kind: "message" }>;
 type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number];
 
 type SheetScreen = { kind: "list" } | { kind: "thread"; id: Id<"messages"> };
+
+/**
+ * The sheet opens at this share of the window, on the list and in a thread, so
+ * comments get room to read and the reply box sits at the bottom. The shared
+ * `SheetBody` caps itself at 60% of the window; the body here fills the sheet
+ * instead. With the keyboard up the sheet still shrinks to fit.
+ */
+const SHEET_HEIGHT_SHARE = 0.85;
+
+/** Props that make a `SheetBody` fill the tall sheet instead of its 60% cap. */
+function useFillSheetBody() {
+  const { height } = useWindowDimensions();
+  return { maxHeight: height, style: { flexGrow: 1 } };
+}
 
 const THREAD_COPY = {
   title: "Replies",
@@ -92,9 +106,11 @@ export function PreviewCommentsSheet({
     });
   const openThread = (id: Id<"messages">) => setScreen({ kind: "thread", id });
   const backToList = () => setScreen({ kind: "list" });
+  const { height: windowHeight } = useWindowDimensions();
+  const fillBody = useFillSheetBody();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="gap-3 px-3">
+      <SheetContent className="gap-3 px-3" style={{ height: windowHeight * SHEET_HEIGHT_SHARE }}>
         {threadComment ? (
           <CommentThread
             key={threadComment.id}
@@ -117,7 +133,7 @@ export function PreviewCommentsSheet({
               ]}
               onChange={setStatus}
             />
-            <SheetBody>
+            <SheetBody {...fillBody}>
               {shown.length === 0 ? (
                 <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
               ) : (
@@ -289,6 +305,7 @@ function CommentThread({
   const reply = useMutation(api.previewComments.reply);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const fillBody = useFillSheetBody();
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
@@ -327,7 +344,7 @@ function CommentThread({
           </View>
         ) : null}
       </SheetHeader>
-      <SheetBody>
+      <SheetBody {...fillBody}>
         <View className="gap-4 pb-2">
           <View className="gap-2">
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />

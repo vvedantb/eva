@@ -26,6 +26,11 @@ import {
   EVA_MARK_PURPLE,
   EVA_MARK_TOP_POINTS,
 } from "@eva/shared/evaMark";
+import {
+  clampPreviewCommentsDrawerWidth,
+  PREVIEW_COMMENTS_DRAWER,
+  PREVIEW_OVERLAY_Z,
+} from "@eva/shared/previewOverlay";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
 import { LIGHTBOX_STYLES, openImageLightbox } from "./lightbox";
 
@@ -41,14 +46,17 @@ export type DrawerScope = "page" | "all";
 const POLL_MS = 3_000;
 const REOPEN_KEY = "eva-preview-comments-reopen";
 const REVEAL_KEY = "eva-preview-comments-reveal";
-const MAX_WIDTH_PX = 320;
-const MAX_SHARE = 0.62;
-const INSET_PX = 8;
+const INSET_PX = PREVIEW_COMMENTS_DRAWER.insetPx;
+const RESIZE_KEY_STEP_PX = 16;
 
 const STYLES = `${SCROLLBAR_CSS}
-:host { all: initial; position: fixed; z-index: 2147483647; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
+.resize { position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; cursor: ew-resize; touch-action: none; outline: none; }
+.resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5.5px; width: 1px; transition: background-color 150ms; }
+.resize:hover::after, .resize:focus-visible::after { background: color-mix(in oklab, var(--primary) 50%, transparent); }
+.resize.active::after { background: var(--primary); transition: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
 .filters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 6px; }
 .seg { box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 4px; border-radius: var(--tip-radius); background: var(--tab-track); color: var(--idle-text); }
@@ -190,6 +198,27 @@ function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   window.location.assign(path);
 }
 
+function readStoredWidth(): number {
+  try {
+    const stored = Number(
+      window.localStorage.getItem(PREVIEW_COMMENTS_DRAWER.storageKey),
+    );
+    return stored > 0 ? stored : PREVIEW_COMMENTS_DRAWER.defaultPx;
+  } catch {
+    return PREVIEW_COMMENTS_DRAWER.defaultPx;
+  }
+}
+
+function writeStoredWidth(widthPx: number): void {
+  try {
+    window.localStorage.setItem(
+      PREVIEW_COMMENTS_DRAWER.storageKey,
+      String(widthPx),
+    );
+  } catch {
+  }
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
@@ -209,6 +238,7 @@ export function openCommentsDrawer({
   onSelectElement,
   onComments,
   onReveal,
+  onWidth,
   selectShortcutLabel,
 }: {
   session: EvaSession;
@@ -218,14 +248,20 @@ export function openCommentsDrawer({
   onComments: (comments: EvaComment[]) => void;
   onReveal: (comment: EvaComment) => void;
   onSelectElement: () => void;
+  onWidth: (widthPx: number) => void;
   selectShortcutLabel: string;
 }): CommentsDrawer {
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
   applyTheme(host, getTheme());
+  let wantedWidth = readStoredWidth();
+  let width = 0;
   const resize = (): void => {
-    const width = Math.min(MAX_WIDTH_PX, Math.round(window.innerWidth * MAX_SHARE));
+    const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
+    if (next === width) return;
+    width = next;
     host.style.setProperty("--drawer-width", `${width}px`);
+    onWidth(width);
   };
   resize();
   window.addEventListener("resize", resize);
@@ -263,7 +299,44 @@ export function openCommentsDrawer({
   const filters = el("div", "filters");
   const list = el("div", "list");
   drawer.append(head, filters, list);
-  shadow.append(style, drawer);
+  const handle = el("div", "resize");
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.setAttribute("aria-label", PREVIEW_COMMENTS_DRAWER.resizeLabel);
+  handle.tabIndex = 0;
+  shadow.append(style, drawer, handle);
+
+  function setWidth(wanted: number, persist: boolean): void {
+    wantedWidth = clampPreviewCommentsDrawerWidth(wanted, window.innerWidth);
+    resize();
+    if (persist) writeStoredWidth(wantedWidth);
+  }
+  let resizeStart: { pointerId: number; x: number; width: number } | null = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    resizeStart = { pointerId: event.pointerId, x: event.clientX, width };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("active");
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
+    setWidth(resizeStart.width + resizeStart.x - event.clientX, false);
+  });
+  function endResize(event: PointerEvent): void {
+    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
+    resizeStart = null;
+    handle.classList.remove("active");
+    writeStoredWidth(wantedWidth);
+  }
+  handle.addEventListener("pointerup", endResize);
+  handle.addEventListener("pointercancel", endResize);
+  handle.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") setWidth(width + RESIZE_KEY_STEP_PX, true);
+    else if (event.key === "ArrowRight") setWidth(width - RESIZE_KEY_STEP_PX, true);
+    else return;
+    event.preventDefault();
+  });
 
   function segment<T extends string>(
     label: string,

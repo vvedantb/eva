@@ -1,3 +1,4 @@
+import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
 import {
   previewPagePathname,
   previewPinMatches,
@@ -32,7 +33,7 @@ const REVEAL_TIMEOUT_MS = 6_000;
 const RING_MS = 1_600;
 
 const STYLES = `
-:host { all: initial; position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
+:host { all: initial; position: fixed; inset: 0; z-index: ${PREVIEW_OVERLAY_Z.pins}; pointer-events: none; }
 button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; pointer-events: auto; cursor: pointer; transform-origin: 0 0; transition: transform 120ms ease; }
 button:hover { transform: var(--at) scale(1.1); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; border-radius: 0 999px 999px 999px; }

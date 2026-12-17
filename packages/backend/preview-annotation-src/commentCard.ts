@@ -1,3 +1,4 @@
+import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
 import {
   chatAttachmentErrorMessage,
   isImageContentType,
@@ -45,7 +46,7 @@ const GAP_PX = 8;
 const PICKER_MAX_HEIGHT_PX = 200;
 
 const STYLES = `${SCROLLBAR_CSS}
-:host { all: initial; position: fixed; z-index: 2147483647; font: 16px/24px var(--font); letter-spacing: -0.02em; }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.commentCard}; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .card { box-sizing: border-box; width: min(${CARD_WIDTH_PX}px, calc(100vw - ${GUTTER_PX * 2}px)); padding: 12px; border-radius: var(--tip-radius); background: var(--popover); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.96); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .card.in { opacity: 1; transform: none; }
 .chips { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--idle-text); min-width: 0; }
