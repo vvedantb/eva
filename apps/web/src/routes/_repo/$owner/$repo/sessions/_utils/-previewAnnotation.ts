@@ -9,7 +9,6 @@ export {
   annotationRef,
   buildAnnotationDisplay,
   buildAnnotationPrompt,
-  elementChip,
   type PreviewAnnotationContext,
 } from "@eva/shared/previewAnnotationContext";
 

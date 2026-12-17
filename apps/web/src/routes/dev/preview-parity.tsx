@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { tempId } from "@vvedantb/server";
-import type { PreviewAnnotationContext } from "@eva/shared/previewAnnotationContext";
 import { AnnotationCommentCard } from "@/routes/_repo/$owner/$repo/sessions/_components/AnnotationCommentCard";
 import {
   PreviewCommentsDrawer,
@@ -28,37 +27,6 @@ export const Route = createFileRoute("/dev/preview-parity")({
 Reflect.set(window, "evaPreviewParity", { readTheme: readPreviewToolbarTheme });
 
 const NOW = Date.now();
-
-const CONTEXT: PreviewAnnotationContext = {
-  tagName: "button",
-  id: "",
-  classNames: ["btn-primary"],
-  selector: "button.btn-primary",
-  textContent: "Save changes",
-  outerHTML:
-    // design-check-ignore-next-line — sample element HTML in a string, not a rendered button
-    '<button class="btn-primary" aria-label="Save changes">Save changes</button>',
-  attributes: {},
-  boundingRect: { top: 0, left: 0, width: 100, height: 30 },
-  computedStyles: {
-    color: "rgb(255, 255, 255)",
-    backgroundColor: "rgb(37, 99, 235)",
-    fontSize: "13px",
-    fontWeight: "400",
-    fontFamily: "Inter",
-    display: "block",
-    position: "static",
-    margin: "0px",
-    padding: "10px 18px",
-    borderRadius: "8px",
-  },
-  reactComponents: [],
-  accessibility: 'aria-label="Save changes", focusable',
-  stylesSummary: "background-color: rgb(37, 99, 235); color: rgb(255, 255, 255)",
-  pageUrl: "https://example.test/",
-  pagePath: "/",
-  capturedAt: NOW,
-};
 
 const COMMENTS: PreviewComment[] = [
   {
@@ -114,7 +82,6 @@ function PreviewParity() {
       />
       <AnnotationCommentCard
         cardRef={() => {}}
-        context={CONTEXT}
         position={{ left: 24, top: 24 }}
         repoId={undefined}
         onSubmit={() => {}}

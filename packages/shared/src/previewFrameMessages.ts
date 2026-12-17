@@ -37,6 +37,7 @@ export const PREVIEW_FRAME_MESSAGE = {
   toast: "eva-preview-toast",
   commentPins: "eva-preview-comment-pins",
   commentPinOpen: "eva-preview-comment-pin-open",
+  commentPinResolve: "eva-preview-comment-pin-resolve",
   commentPinsDetached: "eva-preview-comment-pins-detached",
   commentReveal: "eva-preview-comment-reveal",
 } as const;

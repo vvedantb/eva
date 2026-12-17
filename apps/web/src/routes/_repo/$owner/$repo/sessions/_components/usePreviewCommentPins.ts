@@ -1,17 +1,25 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useMutation } from "convex/react";
 import { z } from "zod";
+import { api } from "@eva/backend";
 import {
+  PREVIEW_COMMENTS_COPY,
   previewCommentAnchor,
   previewThreadMessageCount,
   type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { isResolved } from "./PreviewCommentsDrawer";
 import type { PreviewComment } from "./PreviewCommentCard";
 
 const pinOpenMessage = z.object({
   type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinOpen),
+  id: z.string(),
+});
+const pinResolveMessage = z.object({
+  type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinResolve),
   id: z.string(),
 });
 const anchorSchema = z.object({
@@ -27,6 +35,9 @@ const pinsSchema = z.array(
     label: z.string(),
     pagePath: z.string(),
     messages: z.number(),
+    text: z.string(),
+    at: z.number(),
+    canResolve: z.boolean(),
   }),
 );
 const pinsDetachedMessage = z.object({
@@ -85,6 +96,16 @@ export function usePreviewCommentPins({
   const [focus, setFocus] = useState<PinFocus | null>(null);
   const pendingReveal = useRef<PendingReveal | null>(null);
   const handlePinOpen = useEffectEvent(onPinOpen);
+  const setResolved = useMutation(api.previewComments.setResolved);
+  const handlePinResolve = useEffectEvent((id: string) => {
+    const comment = comments.find((entry) => entry.id === id);
+    if (comment?.kind !== "message") return;
+    void catchMutationError(
+      setResolved({ id: comment.id, resolved: true }),
+      PREVIEW_COMMENTS_COPY.resolveFailed,
+      "preview-comment-resolve",
+    ).catch(() => {});
+  });
   const pins = shown
     ? comments.flatMap((comment) => {
         const anchor = previewCommentAnchor(comment);
@@ -96,6 +117,9 @@ export function usePreviewCommentPins({
                 label: comment.author,
                 pagePath: comment.pagePath,
                 messages: previewThreadMessageCount(comment),
+                text: comment.feedback,
+                at: comment.timestamp,
+                canResolve: comment.kind === "message",
               },
             ]
           : [];
@@ -130,6 +154,11 @@ export function usePreviewCommentPins({
         handlePinOpen();
         setFocus((last) => ({ id: open.data.id, seq: (last?.seq ?? 0) + 1 }));
         window.requestAnimationFrame(() => showCard(open.data.id));
+        return;
+      }
+      const resolve = pinResolveMessage.safeParse(event.data);
+      if (resolve.success) {
+        handlePinResolve(resolve.data.id);
         return;
       }
       const lost = pinsDetachedMessage.safeParse(event.data);
