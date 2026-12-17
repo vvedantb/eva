@@ -1,13 +1,8 @@
 /**
- * Eva's mark: the four-point star from the UI kit (`IconEva` in `@vvedantb/ui/brand`
- * and `@vvedantb/native-ui/brand`), drawn in one colour.
- *
- * Single source of truth for the geometry the kit components cannot serve: the
- * favicon data URI, `LogoMark`, the Manager Ave disc and the mobile Ave disc.
- * The two static files in apps/web/public (`icon.svg`, `favicon.svg`) mirror
- * these numbers by hand — edit them alongside anything here.
+ * Eva's mark: the four-point star from the UI kit, drawn in one colour. Single source of
+ * truth for the favicon, `LogoMark`, both Ave discs and the preview drawer. `icon.svg` and
+ * `favicon.svg` in apps/web/public mirror these numbers by hand.
  */
-/** Star outline in the kit's 1024 grid (`APP_MARKS.eva`). Fill only. */
 export const EVA_STAR_PATH =
   "M232 512Q450 450 512 232Q574 450 792 512Q574 574 512 792Q450 574 232 512Z";
 /** Kit's square frame around the star (`APP_MARK_VIEWBOX.eva`). */
