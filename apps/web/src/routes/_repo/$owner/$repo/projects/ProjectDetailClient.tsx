@@ -20,11 +20,13 @@ import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxL
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
-import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
+import type {
+  ProjectSandboxTab,
+  ProjectView,
+} from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectTaskTabRows,
   useProjectTaskTabs,
-  type ProjectView,
 } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import {
