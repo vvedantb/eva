@@ -215,11 +215,6 @@ function writeStored(key: string, px: number): void {
   }
 }
 
-/**
- * A drawer edge the person drags (pointer) or steps (arrow keys) to resize:
- * the left edge for the width (`vertical`), the bottom edge for the height.
- * `size` reads the shown size; `set` clamps, shows and, with `persist`, saves.
- */
 function resizeHandle(
   vertical: boolean,
   label: string,
