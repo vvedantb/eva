@@ -250,33 +250,32 @@ export function taskThreadEntries(
 }
 
 /**
- * The messages of an expanded project update line, oldest first. Each update
- * shows its event lines (never the coordinator instructions) as a system
- * message, then Eva's quiet reply as Eva.
+ * One item of an expanded project update line: an event as a plain system
+ * line, or Eva's quiet reply as one of her normal chat messages.
+ */
+export type ProjectUpdateEntry =
+  | { id: string; kind: "event"; text: string }
+  | { id: string; kind: "reply"; content: string };
+
+/**
+ * The items of an expanded project update line, oldest first. Each update
+ * shows its event lines (never the coordinator instructions), then Eva's
+ * quiet reply.
  */
 export function projectUpdateEntries(
-  updates: ReadonlyArray<
-    ProjectUpdate<{ _id: string; content: string; timestamp?: number }>
-  >,
-): TaskThreadEntry[] {
+  updates: ReadonlyArray<ProjectUpdate<{ _id: string; content: string }>>,
+): ProjectUpdateEntry[] {
   return updates.flatMap(({ update, reply }) => {
-    const events = wakeMessageLines(update.content);
-    const entries: TaskThreadEntry[] = [];
-    if (events && events.length > 0) {
-      entries.push({
-        id: update._id,
-        sender: { kind: "other" },
-        content: events.join("\n"),
-        at: update.timestamp,
-      });
-    }
+    const events = (wakeMessageLines(update.content) ?? [])
+      .map((line) => line.replace(/^[-*]\s+/, "").trim())
+      .filter((line) => line.length > 0);
+    const entries: ProjectUpdateEntry[] = events.map((text, index) => ({
+      id: `${update._id}:${index}`,
+      kind: "event",
+      text,
+    }));
     if (reply) {
-      entries.push({
-        id: reply._id,
-        sender: { kind: "eva" },
-        content: reply.content,
-        at: reply.timestamp,
-      });
+      entries.push({ id: reply._id, kind: "reply", content: reply.content });
     }
     return entries;
   });

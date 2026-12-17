@@ -31,7 +31,6 @@ import {
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
-import { EvaSenderRow } from "@/lib/components/chat/EvaSenderRow";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
@@ -87,6 +86,7 @@ import {
   TaskThreadLine,
 } from "@/lib/components/chat/UpdateFold";
 import {
+  EvaReplyFrame,
   OWN_BUBBLE_CLASS,
   SIDE_BUBBLE_CLASS,
   sideBubbleRadius,
@@ -728,16 +728,11 @@ function AssistantTurnContent({
     </MessageContent>
   );
 
-  return bubble ? (
+  return bubble === "coordinator" ? (
+    <EvaReplyFrame showSender={showEvaSender === true}>{content}</EvaReplyFrame>
+  ) : bubble ? (
     <div className="w-full min-w-0">
-      {bubble === "coordinator" && showEvaSender ? (
-        <EvaSenderRow />
-      ) : null}
-      <div
-        className={cn("min-w-0 w-fit max-w-full", bubble === "coordinator" && "mt-1")}
-      >
-        {content}
-      </div>
+      <div className="min-w-0 w-fit max-w-full">{content}</div>
     </div>
   ) : (
     content

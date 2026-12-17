@@ -36,7 +36,7 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
-import { ViewedMessage } from "./MessageBubble";
+import { EvaChatReply, ViewedMessage } from "./MessageBubble";
 import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
@@ -179,7 +179,7 @@ export function ProjectUpdateLine({
   updates,
 }: {
   updates: ReadonlyArray<
-    ProjectUpdate<{ _id: string; content: string; timestamp?: number }>
+    ProjectUpdate<{ _id: string; content: string }>
   >;
 }) {
   return (
@@ -188,11 +188,18 @@ export function ProjectUpdateLine({
       viewLabel={VIEW_UPDATE_LABEL}
       body={
         <div className="flex w-full flex-col gap-3">
-          {projectUpdateEntries(updates).map((entry) => (
-            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-              <Markdown>{entry.content}</Markdown>
-            </ViewedMessage>
-          ))}
+          {projectUpdateEntries(updates).map((entry) =>
+            entry.kind === "event" ? (
+              <p
+                key={entry.id}
+                className="px-1.5 text-center text-xs text-muted-foreground"
+              >
+                {entry.text}
+              </p>
+            ) : (
+              <EvaChatReply key={entry.id} content={entry.content} />
+            ),
+          )}
         </div>
       }
     >
