@@ -23,7 +23,7 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { DEFAULT_PREVIEW_PORT, previewWakePath } from "@eva/shared";
+import { DEFAULT_PREVIEW_PORT, previewWakeUrl } from "@eva/shared";
 
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
@@ -60,12 +60,12 @@ function wakePreviewUrl(
 ): string | undefined {
   if (mode !== "on") return undefined;
   try {
-    return `${getEvaBaseUrl()}${previewWakePath({
+    return previewWakeUrl(getEvaBaseUrl(), {
       kind: target.kind,
       id: target.targetId,
       port: target.devPort,
       path,
-    })}`;
+    });
   } catch {
     return undefined;
   }

@@ -3,7 +3,16 @@ import { z } from "zod";
 /** Mirrors the backend's `sandboxIdlePauseModeValidator`. */
 export type SandboxIdlePauseMode = "off" | "on";
 
-export const PREVIEW_WAKE_KINDS = ["session", "task", "project"] as const;
+/**
+ * `project` wakes the coordinator's sandbox; `project-preview` wakes the
+ * project's shared preview (the project branch app), keyed by project id.
+ */
+export const PREVIEW_WAKE_KINDS = [
+  "session",
+  "task",
+  "project",
+  "project-preview",
+] as const;
 export type PreviewWakeKind = (typeof PREVIEW_WAKE_KINDS)[number];
 
 export interface PreviewWakeParams {
@@ -32,4 +41,12 @@ export function previewWakePath(params: PreviewWakeParams): string {
   if (path && path !== "/") search.set("path", path);
   const query = search.toString();
   return `/p/${params.kind}/${encodeURIComponent(params.id)}${query ? `?${query}` : ""}`;
+}
+
+/** `previewWakePath` on an Eva origin (the web app's, or `WEB_URL` on the phone). */
+export function previewWakeUrl(
+  evaOrigin: string,
+  params: PreviewWakeParams,
+): string {
+  return `${evaOrigin}${previewWakePath(params)}`;
 }

@@ -7,6 +7,7 @@ import {
   PROJECT_PREVIEW_START_LABEL,
   projectPreviewPanel,
 } from "@eva/shared/projectPreview";
+import { previewWakeUrl } from "@eva/shared/previewWake";
 import type { FunctionReturnType } from "convex/server";
 import { Button, CenteredSpinner } from "@vvedantb/ui";
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
@@ -35,8 +36,9 @@ type ProjectPreviewMiniPlayer = Omit<
  * previews. `active` while the tab shows; the running app floats in the mini
  * player (`miniPlayer`, back to this tab) as a session preview does. Off or paused shows Start, starting or syncing a spinner, failed
  * the last log lines with Retry (both call `projects.startPreview`), ready the
- * sessions' own preview panel (`WebPreviewPanel`). Preview comments go to
- * Eva's chat. A Done or deleted project has no Start.
+ * sessions' own preview panel (`WebPreviewPanel`), whose Copy link and open
+ * in new tab use the stable `project-preview` wake link. Preview comments go
+ * to Eva's chat. A Done or deleted project has no Start.
  */
 export function ProjectPreviewTab({
   projectId,
@@ -165,6 +167,14 @@ function ProjectPreviewFrame({
       onPathChange={(path) => void setPreviewPath({ owner, path })}
       annotation={annotation}
       miniPlayer={miniPlayer && { ...miniPlayer, owner }}
+      externalHrefForPath={(path) =>
+        previewWakeUrl(window.location.origin, {
+          kind: "project-preview",
+          id: projectId,
+          port: preview.effectivePort,
+          path,
+        })
+      }
     />
   );
 }

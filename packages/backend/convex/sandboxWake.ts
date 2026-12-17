@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
   internalQuery,
@@ -11,11 +11,13 @@ import {
 import { BG_HEAL_MIN_INTERVAL_MS } from "./sandboxHeal";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 import { authQuery, hasRepoAccess } from "./functions";
-import { chatEntityKindValidator } from "./_validators/enums";
+import type { PreviewWakeKind } from "@eva/shared/previewWake";
+import { previewWakeKindValidator } from "./_validators/enums";
 import { awaitSandboxActive } from "./mcp/orchestratorDelivery";
 import { sleep } from "./_shared/async";
 import {
   findOwnedSession,
+  findProjectPreviewSession,
   ownedSessionOwnerValidator,
   workSessionOwner,
   type OwnedSessionOwner,
@@ -25,15 +27,20 @@ import { loadOwnerEntityWithAccess } from "./_sessions/queries";
 const wakeTargetValidator = v.union(
   v.object({ kind: v.literal("session"), id: v.id("sessions") }),
   v.object({ kind: v.literal("owner"), owner: ownedSessionOwnerValidator }),
+  v.object({ kind: v.literal("projectPreview"), projectId: v.id("projects") }),
 );
 
 type WakeTarget = Infer<typeof wakeTargetValidator>;
 
 async function resolveWakeTarget(
   ctx: QueryCtx,
-  kind: "session" | "task" | "project",
+  kind: PreviewWakeKind,
   id: string,
 ): Promise<WakeTarget | null> {
+  if (kind === "project-preview") {
+    const projectId = ctx.db.normalizeId("projects", id);
+    return projectId ? { kind: "projectPreview", projectId } : null;
+  }
   if (kind === "session") {
     const normalized = ctx.db.normalizeId("sessions", id);
     return normalized ? { kind, id: normalized } : null;
@@ -60,53 +67,46 @@ async function wakeOwnerTarget(
 }
 
 export const resolveTarget = internalQuery({
-  args: { kind: chatEntityKindValidator, id: v.string() },
+  args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.union(wakeTargetValidator, v.null()),
   handler: async (ctx, args) =>
     await resolveWakeTarget(ctx, args.kind, args.id),
 });
 
+const wakeViewValidator = v.object({
+  status: v.string(),
+  sandboxId: v.optional(v.string()),
+  repoId: v.id("githubRepos"),
+  devPort: v.optional(v.number()),
+  title: v.string(),
+  previewOrigin: v.optional(v.string()),
+});
+type WakeView = Infer<typeof wakeViewValidator>;
+
 /**
  * What the wake page needs to show progress and hand off: status, the sandbox
  * to poll for readiness and the dev port. Null when the id is malformed, the
- * entity is gone, or the caller may not see it. A task or project without a
- * session yet reads as closed.
+ * entity is gone, or the caller may not see it. A task, project or project
+ * preview without a session yet reads as closed.
  */
 export const getWakeTarget = authQuery({
-  args: { kind: chatEntityKindValidator, id: v.string() },
-  returns: v.union(
-    v.object({
-      status: v.string(),
-      sandboxId: v.optional(v.string()),
-      repoId: v.id("githubRepos"),
-      devPort: v.optional(v.number()),
-      title: v.string(),
-      previewOrigin: v.optional(v.string()),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args) => {
+  args: { kind: previewWakeKindValidator, id: v.string() },
+  returns: v.union(wakeViewValidator, v.null()),
+  handler: async (ctx, args): Promise<WakeView | null> => {
     const target = await resolveWakeTarget(ctx, args.kind, args.id);
     if (!target) return null;
     if (target.kind === "session") {
       const session = await ctx.db.get(target.id);
-      if (!session) return null;
-      const sandboxId = session.sandboxId;
-      const access = await readPreviewAccess(
-        ctx,
-        ctx.userId,
-        session.repoId,
-        sandboxId,
-      );
-      if (!access) return null;
-      return {
-        previewOrigin: access.origin,
-        status: session.status,
-        sandboxId: session.sandboxId,
-        repoId: session.repoId,
-        devPort: session.devPort,
-        title: session.title,
-      };
+      return session ? await sessionWakeView(ctx, ctx.userId, session) : null;
+    }
+    if (target.kind === "projectPreview") {
+      const project = await ctx.db.get(target.projectId);
+      if (!project) return null;
+      const session = await findProjectPreviewSession(ctx.db, project._id);
+      if (session) return await sessionWakeView(ctx, ctx.userId, session);
+      if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
+        return null;
+      return { status: "closed", repoId: project.repoId, title: project.title };
     }
     const entity = await loadOwnerEntityWithAccess(
       ctx.db,
@@ -120,15 +120,59 @@ export const getWakeTarget = authQuery({
   },
 });
 
-async function wakeSessionId(
+async function sessionWakeView(
+  ctx: Pick<QueryCtx, "db">,
+  userId: Id<"users">,
+  session: Doc<"sessions">,
+): Promise<WakeView | null> {
+  const access = await readPreviewAccess(
+    ctx,
+    userId,
+    session.repoId,
+    session.sandboxId,
+  );
+  if (!access) return null;
+  return {
+    previewOrigin: access.origin,
+    status: session.status,
+    sandboxId: session.sandboxId,
+    repoId: session.repoId,
+    devPort: session.devPort,
+    title: session.title,
+  };
+}
+
+async function wakeSession(
   ctx: ActionCtx,
   target: WakeTarget,
-): Promise<Id<"sessions">> {
-  if (target.kind === "session") return target.id;
-  const { sessionId } = await ctx.runMutation(api.sessions.ensureOwned, {
-    owner: target.owner,
-  });
-  return sessionId;
+): Promise<{ sessionId: Id<"sessions">; start: () => Promise<unknown> }> {
+  if (target.kind === "projectPreview") {
+    const start = () =>
+      ctx.runMutation(api.projects.startPreview, {
+        projectId: target.projectId,
+      });
+    const readView = () =>
+      ctx.runQuery(api.projects.getPreview, { projectId: target.projectId });
+    let view = await readView();
+    if (view && !view.sandbox) {
+      await start();
+      view = await readView();
+    }
+    if (!view?.sandbox) throw new Error("You cannot access this preview.");
+    return { sessionId: view.sandbox.sessionId, start };
+  }
+  const sessionId =
+    target.kind === "session"
+      ? target.id
+      : (
+          await ctx.runMutation(api.sessions.ensureOwned, {
+            owner: target.owner,
+          })
+        ).sessionId;
+  return {
+    sessionId,
+    start: () => ctx.runMutation(api.sessions.startSandbox, { sessionId }),
+  };
 }
 
 async function readStatus(
@@ -146,7 +190,7 @@ async function readStatus(
  * a saved link follows the Start button's path, including stop/start races.
  */
 export const ensureEntitySandboxActive = action({
-  args: { kind: chatEntityKindValidator, id: v.string() },
+  args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.object({ startRequested: v.boolean() }),
   handler: async (ctx, args): Promise<{ startRequested: boolean }> => {
     const identity = await ctx.auth.getUserIdentity();
@@ -156,13 +200,13 @@ export const ensureEntitySandboxActive = action({
       args,
     );
     if (!target) throw new Error("This preview link is not valid.");
-    const sessionId = await wakeSessionId(ctx, target);
+    const { sessionId, start } = await wakeSession(ctx, target);
     let misses = 0;
     return await awaitSandboxActive({
       kind: "session",
       readStatus: () => readStatus(ctx, sessionId),
       start: async () => {
-        await ctx.runMutation(api.sessions.startSandbox, { sessionId });
+        await start();
       },
       sleep: (delay) => sleep(Math.min(delay, 250 * 2 ** misses++)),
     });
