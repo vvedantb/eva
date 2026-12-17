@@ -59,7 +59,6 @@ export interface McpCredentials {
   chatId?: string;
   aveThreadId?: string;
   owner?: McpCallerOwner;
-  /** The MCP client's product name from its User-Agent, e.g. "claude-code". */
   client?: string;
 }
 
