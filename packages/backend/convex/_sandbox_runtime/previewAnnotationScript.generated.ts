@@ -6,10 +6,10 @@
  */
 export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 (() => {
-  // ../shared/src/previewFrameMessages.ts
+  // packages/shared/src/previewFrameMessages.ts
   var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
-  // ../shared/src/evaMention.ts
+  // packages/shared/src/evaMention.ts
   var EVA_MENTION_ID = "eva_coordinator_mention";
   function mentionsEva(content) {
     return content.includes(\`](\${EVA_MENTION_ID})\`);
@@ -19,7 +19,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     return content.replace(PLAIN_EVA_MENTION, \`\$1@[Eva](\${EVA_MENTION_ID})\`);
   }
 
-  // ../shared/src/previewComments.ts
+  // packages/shared/src/previewComments.ts
   function previewPagePathname(path) {
     const pathname = path.split(/[?#]/)[0] ?? "/";
     return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
@@ -55,7 +55,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     working: "Working\\u2026",
     resolve: "Resolve",
     reopen: "Reopen",
-    viewInChat: "View in chat",
+    view: "View",
     resolveFailed: "Could not resolve the comment",
     reopenFailed: "Could not reopen the comment"
   };
@@ -78,7 +78,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
   }
   var PREVIEW_SELECT_GLOW_SHADOW = "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
 
-  // ../shared/src/attachmentLabels.ts
+  // packages/shared/src/attachmentLabels.ts
   function filenameExtension(name) {
     const lower = name.toLowerCase();
     const dot = lower.lastIndexOf(".");
@@ -162,7 +162,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     return "Attachment";
   }
 
-  // preview-annotation-src/themeFallback.generated.ts
+  // packages/backend/preview-annotation-src/themeFallback.generated.ts
   var LIGHT_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     surface: "oklab(1 0 0 / 0.95)",
@@ -189,6 +189,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     inputBorder: "oklch(0.9 0 0)",
     focusBorder: "oklab(0.2103 0 0 / 0.5)",
     secondaryText: "oklch(0.2103 0 0)",
+    avatarBg: "oklab(0.9524 0 0)",
+    avatarText: "oklab(0.2103 0 0)",
     tabTrack: "oklch(0.94 0 0)",
     tabPill: "oklch(1 0 0)",
     colorScheme: "light"
@@ -219,12 +221,14 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     inputBorder: "rgb(78, 79, 82)",
     focusBorder: "oklab(0.9911 0 0 / 0.5)",
     secondaryText: "oklch(0.9911 0 0)",
+    avatarBg: "oklab(0.352463 0.000133812 -0.00533339)",
+    avatarText: "oklab(0.985098 0.0000447631 0.0000197291)",
     tabTrack: "rgb(48, 49, 52)",
     tabPill: "rgb(68, 69, 72)",
     colorScheme: "dark"
   };
 
-  // preview-annotation-src/theme.ts
+  // packages/backend/preview-annotation-src/theme.ts
   var current = null;
   function getTheme() {
     if (current) return current;
@@ -260,6 +264,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
       "--input-border": theme.inputBorder,
       "--focus-border": theme.focusBorder,
       "--secondary-text": theme.secondaryText,
+      "--avatar-bg": theme.avatarBg,
+      "--avatar-text": theme.avatarText,
       "--tab-track": theme.tabTrack,
       "--tab-pill": theme.tabPill
     };
@@ -277,7 +283,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 52%, transparent); background-clip: padding-box; }
 \`;
 
-  // preview-annotation-src/commentCard.ts
+  // packages/backend/preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
@@ -619,7 +625,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     };
   }
 
-  // preview-annotation-src/evaApi.ts
+  // packages/backend/preview-annotation-src/evaApi.ts
   var SESSION_PATH = "/__eva_preview_proxy/eva-comments";
   function str(value, key) {
     if (typeof value !== "object" || value === null) return "";
@@ -638,7 +644,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       const data = await response.json();
       const token = str(data, "token");
       const site = str(data, "site");
-      return token && site ? { token, site, view: str(data, "view") } : null;
+      return token && site ? { token, site } : null;
     } catch {
       return null;
     }
@@ -730,18 +736,23 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     await call(session, "reply", { id, content });
   }
 
-  // ../shared/src/messageLink.ts
-  var MESSAGE_LINK_PARAM = "message";
-  var PATH_BASE = "http://eva.invalid";
-  function messageLinkHref(href, messageId) {
-    const url = new URL(href, PATH_BASE);
-    url.searchParams.set(MESSAGE_LINK_PARAM, messageId);
-    return url.origin === PATH_BASE ? \`\${url.pathname}\${url.search}\${url.hash}\` : url.href;
+  // packages/shared/src/components/userInitials.ts
+  function firstLetter(text) {
+    return Array.from(text)[0] ?? "";
+  }
+  function userInitials(user) {
+    const name = \`\${user.firstName ?? ""} \${user.lastName ?? ""}\`.trim() || user.fullName || "";
+    const parts = name.split(/\\s+/).filter(Boolean);
+    const first = parts[0];
+    const last = parts.length > 1 ? parts[parts.length - 1] : void 0;
+    const letters = first ? firstLetter(first) + (last ? firstLetter(last) : "") : firstLetter(user.email?.trim() ?? "");
+    return letters.toUpperCase() || "?";
   }
 
-  // preview-annotation-src/commentsDrawer.ts
+  // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var REOPEN_KEY = "eva-preview-comments-reopen";
+  var REVEAL_KEY = "eva-preview-comments-reveal";
   var MAX_WIDTH_PX = 320;
   var MAX_SHARE = 0.62;
   var INSET_PX = 8;
@@ -787,6 +798,7 @@ button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
 .author { flex: none; font-weight: 500; color: var(--surface-text); }
+.avatar { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); font-size: 10px; line-height: 1; font-weight: 500; user-select: none; }
 .thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
 .thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
@@ -821,18 +833,21 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     const pathname = path.split(/[?#]/)[0] ?? "/";
     return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
   }
-  function takeReopenScope() {
+  function takeReopen() {
     try {
-      const saved = window.sessionStorage.getItem(REOPEN_KEY);
+      const scope = window.sessionStorage.getItem(REOPEN_KEY);
+      const reveal = window.sessionStorage.getItem(REVEAL_KEY);
       window.sessionStorage.removeItem(REOPEN_KEY);
-      return saved === "page" || saved === "all" ? saved : null;
+      window.sessionStorage.removeItem(REVEAL_KEY);
+      return scope === "page" || scope === "all" ? { scope, reveal } : null;
     } catch {
       return null;
     }
   }
-  function openPage(path, scope) {
+  function openPage(path, scope, reveal) {
     try {
       window.sessionStorage.setItem(REOPEN_KEY, scope);
+      if (reveal) window.sessionStorage.setItem(REVEAL_KEY, reveal);
     } catch {
     }
     window.location.assign(path);
@@ -850,6 +865,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     onCount,
     onSelectElement,
     onComments,
+    onReveal,
     selectShortcutLabel
   }) {
     const host = document.createElement("div");
@@ -867,6 +883,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     let comments = [];
     let shownJson = "";
     let loaded = false;
+    let pendingFocus = null;
     const threads = /* @__PURE__ */ new Map();
     let scope = initialScope;
     let status = "open";
@@ -913,7 +930,10 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
       }
       item.dataset.id = comment.id;
       const meta = el("div", "meta");
+      const avatar = el("span", "avatar", userInitials({ fullName: comment.author }));
+      avatar.setAttribute("aria-hidden", "true");
       meta.append(
+        avatar,
         el("span", "author", comment.author),
         el("span", "chip", comment.element),
         el("span", "time", ago(comment.timestamp))
@@ -990,17 +1010,18 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
         });
       });
       row.appendChild(toggle);
-      const view = session.view;
-      if (view) {
-        const open = el("button", "secondary");
-        open.type = "button";
-        open.append(document.createTextNode("View in chat"));
-        open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
-        open.addEventListener("click", () => {
-          window.open(messageLinkHref(view, comment.id), "_blank", "noopener");
-        });
-        row.appendChild(open);
-      }
+      const open = el("button", "secondary");
+      open.type = "button";
+      open.append(document.createTextNode(PREVIEW_COMMENTS_COPY.view));
+      open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
+      open.addEventListener("click", () => {
+        if (pathOnly(comment.pagePath) === pathOnly(window.location.pathname)) {
+          onReveal(comment);
+        } else {
+          openPage(comment.pagePath, scope, comment.id);
+        }
+      });
+      row.appendChild(open);
       item.appendChild(row);
       return item;
     }
@@ -1105,6 +1126,11 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
           if (changed) {
             render();
             onComments(next);
+          }
+          if (pendingFocus !== null) {
+            const id = pendingFocus;
+            pendingFocus = null;
+            focus(id);
           } else for (const thread of threads.values()) thread.refresh();
         },
         () => {
@@ -1113,6 +1139,18 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
         }
       );
     }
+    function focus(id) {
+      const comment = comments.find((c) => c.id === id);
+      if (!comment) return;
+      status = comment.resolved ? "resolved" : "open";
+      render();
+      const item = list.querySelector(\`[data-id="\${CSS.escape(id)}"]\`);
+      if (!item) return;
+      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      item.classList.remove("focus");
+      void item.offsetWidth;
+      item.classList.add("focus");
+    }
     let closed = false;
     function close() {
       if (closed) return;
@@ -1120,7 +1158,6 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
       window.clearInterval(timer);
       window.removeEventListener("resize", resize);
       host.remove();
-      onComments([]);
     }
     closeButton.addEventListener("click", () => {
       close();
@@ -1150,16 +1187,8 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
         render();
       },
       focusComment(id) {
-        const comment = comments.find((c) => c.id === id);
-        if (!comment) return;
-        status = comment.resolved ? "resolved" : "open";
-        render();
-        const item = list.querySelector(\`[data-id="\${CSS.escape(id)}"]\`);
-        if (!item) return;
-        item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        item.classList.remove("focus");
-        void item.offsetWidth;
-        item.classList.add("focus");
+        if (loaded) focus(id);
+        else pendingFocus = id;
       },
       refresh: () => void refresh(),
       close
@@ -1237,13 +1266,13 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     return { node, refresh, focus: () => field.focus() };
   }
 
-  // ../shared/src/evaMark.ts
+  // packages/shared/src/evaMark.ts
   var EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
   var EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
   var EVA_MARK_PURPLE = "#8B3FB8";
   var EVA_MARK_BLUE = "#3B7DD8";
 
-  // preview-annotation-src/toolbar.ts
+  // packages/backend/preview-annotation-src/toolbar.ts
   var STORAGE_KEY = "eva-preview-toolbar";
   var DRAG_THRESHOLD_PX = 4;
   var TIP_DELAY_MS = 300;
@@ -1595,7 +1624,7 @@ svg.mark { width: 100%; height: 100%; }
     };
   }
 
-  // preview-annotation-src/selectGlow.ts
+  // packages/backend/preview-annotation-src/selectGlow.ts
   var glow = null;
   function setSelectGlow(active) {
     if (!active) {
@@ -1610,14 +1639,21 @@ svg.mark { width: 100%; height: 100%; }
     document.documentElement.appendChild(glow);
   }
 
-  // preview-annotation-src/pins.ts
+  // packages/backend/preview-annotation-src/pins.ts
   var SIZE_PX = 24;
   var RECHECK_MS = 1e3;
+  var REVEAL_TIMEOUT_MS = 6e3;
+  var RING_MS = 1600;
   var STYLES4 = \`
 :host { all: initial; position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
 button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: \${SIZE_PX}px; height: \${SIZE_PX}px; border-radius: 999px 999px 999px 4px; background: var(--primary); color: var(--primary-text); box-shadow: var(--tip-shadow); font: 600 11px/1 var(--font); pointer-events: auto; cursor: pointer; transition: transform 120ms ease; }
 button:hover { transform: var(--at) scale(1.1); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
+button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
+.ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring \${RING_MS}ms ease-out forwards; }
+@keyframes eva-pin-pulse { 50% { scale: 1.35; } }
+@keyframes eva-ring { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { button.pulse { animation: none; } .ring { animation: none; } }
 \`;
   function initialOf(label) {
     return (label.trim()[0] ?? "?").toUpperCase();
@@ -1669,6 +1705,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
     let reported = "";
     let raf = 0;
     let timer = 0;
+    let revealing = null;
     function elementFor(pin) {
       const cached = found.get(pin.id);
       if (cached?.isConnected) return cached;
@@ -1677,8 +1714,40 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       else found.delete(pin.id);
       return element;
     }
+    function highlight(id, element) {
+      element.scrollIntoView({ block: "center", inline: "nearest" });
+      window.requestAnimationFrame(() => {
+        const rect = element.getBoundingClientRect();
+        const ring = document.createElement("div");
+        ring.className = "ring";
+        ring.style.transform = \`translate(\${Math.round(rect.left) - 3}px, \${Math.round(rect.top) - 3}px)\`;
+        ring.style.width = \`\${Math.round(rect.width) + 6}px\`;
+        ring.style.height = \`\${Math.round(rect.height) + 6}px\`;
+        shadow.appendChild(ring);
+        window.setTimeout(() => ring.remove(), RING_MS);
+        const button = buttons.get(id);
+        if (!button) return;
+        button.classList.remove("pulse");
+        void button.offsetWidth;
+        button.classList.add("pulse");
+      });
+    }
+    function tryReveal() {
+      if (!revealing) return;
+      const { target, until } = revealing;
+      if (Date.now() > until) {
+        revealing = null;
+        if (inputs.length === 0) stop();
+        return;
+      }
+      const element = findElement(target.selector);
+      if (!element) return;
+      revealing = null;
+      highlight(target.id, element);
+    }
     function place() {
       raf = 0;
+      tryReveal();
       const detached = [];
       const here = previewPagePathname(window.location.pathname);
       for (const pin of inputs) {
@@ -1760,7 +1829,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
           buttons.set(pin.id, button);
           shadow.appendChild(button);
         }
-        if (next.length === 0) {
+        if (next.length === 0 && !revealing) {
           stop();
           if (reported !== "") {
             reported = "";
@@ -1770,11 +1839,17 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         }
         start();
         schedule();
+      },
+      reveal(target) {
+        revealing = { target, until: Date.now() + REVEAL_TIMEOUT_MS };
+        applyTheme(host, getTheme());
+        start();
+        schedule();
       }
     };
   }
 
-  // preview-annotation-src/index.ts
+  // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
     const STYLE_DEFAULTS = [
@@ -1967,8 +2042,12 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
     let evaSession = null;
     const pins = mountPins({
       onOpen: (id) => {
-        if (embedded) post({ type: "eva-preview-comment-pin-open", id });
-        else commentsDrawer?.focusComment(id);
+        if (embedded) {
+          post({ type: "eva-preview-comment-pin-open", id });
+          return;
+        }
+        if (!commentsDrawer) openDrawer("page");
+        commentsDrawer?.focusComment(id);
       },
       onDetached: (ids) => {
         if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
@@ -2416,7 +2495,10 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       void Promise.all([snapshot, uploads]).then(
         ([image, attachments]) => sendComment(session, { feedback: note, context, snapshot: image, attachments })
       ).then(
-        () => commentsDrawer?.refresh(),
+        () => {
+          if (commentsDrawer) commentsDrawer.refresh();
+          else pollComments(session);
+        },
         (error) => {
           const message = error instanceof Error ? error.message : "Couldn't send";
           if (selectionCard || !target.isConnected) {
@@ -3064,6 +3146,8 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         inputBorder: read("inputBorder"),
         focusBorder: read("focusBorder"),
         secondaryText: read("secondaryText"),
+        avatarBg: read("avatarBg"),
+        avatarText: read("avatarText"),
         tabTrack: read("tabTrack"),
         tabPill: read("tabPill"),
         colorScheme: read("colorScheme") === "dark" ? "dark" : "light"
@@ -3167,6 +3251,14 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         if (typeof notice === "string" && notice !== "") {
           toolbar?.open();
           toolbar?.update({ notice });
+        }
+        return;
+      }
+      if (type === "eva-preview-comment-reveal") {
+        const id = Reflect.get(data, "id");
+        const selector = Reflect.get(data, "selector");
+        if (typeof id === "string" && typeof selector === "string" && selector) {
+          pins.reveal({ id, selector });
         }
         return;
       }
@@ -3330,37 +3422,61 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         },
         onCount: (commentCount) => toolbar?.update({ commentCount }),
         onSelectElement: () => changeSelect("drawer"),
-        onComments: (comments) => pins.set(
-          comments.flatMap(
-            (comment) => comment.resolved === null && comment.selector ? [
-              {
-                id: comment.id,
-                selector: comment.selector,
-                text: comment.text,
-                label: comment.author,
-                pagePath: comment.pagePath
-              }
-            ] : []
-          )
-        ),
+        onComments: showComments,
+        onReveal: revealComment,
         selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
       });
       toolbar?.update({ commentsActive: true });
     }
+    const PINS_POLL_MS = 5e3;
+    let pendingReveal = null;
+    function revealComment(comment) {
+      if (comment.selector) pins.reveal({ id: comment.id, selector: comment.selector });
+    }
+    function showComments(comments) {
+      pins.set(
+        comments.flatMap(
+          (comment) => comment.resolved === null && comment.selector ? [
+            {
+              id: comment.id,
+              selector: comment.selector,
+              text: comment.text,
+              label: comment.author,
+              pagePath: comment.pagePath
+            }
+          ] : []
+        )
+      );
+      const reveal = comments.find((comment) => comment.id === pendingReveal);
+      if (reveal) {
+        pendingReveal = null;
+        revealComment(reveal);
+      }
+    }
+    function pollComments(session) {
+      if (commentsDrawer || document.hidden) return;
+      listComments(session).then(
+        (comments) => {
+          if (commentsDrawer) return;
+          showComments(comments);
+          toolbar?.update({
+            commentCount: comments.filter((c) => c.resolved === null).length
+          });
+        },
+        () => {
+        }
+      );
+    }
     if (ownsToolbar && !embedded) {
-      void loadEvaSession().then(async (session) => {
+      void loadEvaSession().then((session) => {
         if (!session) return;
         evaSession = session;
         toolbar?.update({ commentsEnabled: true });
-        const reopenScope = takeReopenScope();
-        if (reopenScope) openDrawer(reopenScope);
-        try {
-          const existing = await listComments(session);
-          toolbar?.update({
-            commentCount: existing.filter((c) => c.resolved === null).length
-          });
-        } catch {
-        }
+        const reopen = takeReopen();
+        pendingReveal = reopen?.reveal ?? null;
+        if (reopen) openDrawer(reopen.scope);
+        pollComments(session);
+        window.setInterval(() => pollComments(session), PINS_POLL_MS);
       });
     }
     post({ type: "eva-preview-annotate-ready" });
