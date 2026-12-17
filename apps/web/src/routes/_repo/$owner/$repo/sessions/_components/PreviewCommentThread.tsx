@@ -33,28 +33,30 @@ import {
 
 type MessageComment = Extract<PreviewComment, { kind: "message" }>;
 
+/** Back to the list and previous / next thread: only the drawer has a list to step through. */
+export interface ThreadSteps {
+  previous: string | null;
+  next: string | null;
+  onBack: () => void;
+  onStep: (id: string) => void;
+}
+
 /**
- * One comment's thread, full height inside the comments drawer: the root
- * comment, its chat thread replies, and a reply box pinned at the bottom. The
- * replies are the chat's own thread (`previewComments.thread` / `.reply`), so
- * a reply here shows in the chat and the other way round.
+ * One comment's thread, inside the comments drawer or a pin's popover: the
+ * root comment, its chat thread replies, and a reply box pinned at the bottom.
+ * The replies are the chat's own thread (`previewComments.thread` / `.reply`),
+ * so a reply here shows in the chat and the other way round.
  */
 export function PreviewCommentThread({
   comment,
   detached,
-  previous,
-  next,
-  onBack,
-  onStep,
+  steps,
   onOpenPage,
   onClose,
 }: {
   comment: MessageComment;
   detached: boolean;
-  previous: string | null;
-  next: string | null;
-  onBack: () => void;
-  onStep: (id: string) => void;
+  steps: ThreadSteps | undefined;
   onOpenPage: ((comment: MessageComment) => void) | undefined;
   onClose: () => void;
 }) {
@@ -64,36 +66,42 @@ export function PreviewCommentThread({
   return (
     <>
       <div className="flex items-center gap-1 px-3 pt-2 pb-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="-ml-1.5 h-7 px-1.5 text-sm font-medium"
-          onClick={onBack}
-        >
-          <IconArrowLeft className="size-3.5" aria-hidden />
-          {PREVIEW_COMMENTS_COPY.back}
-        </Button>
+        {steps ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="-ml-1.5 h-7 px-1.5 text-sm font-medium"
+            onClick={steps.onBack}
+          >
+            <IconArrowLeft className="size-3.5" aria-hidden />
+            {PREVIEW_COMMENTS_COPY.back}
+          </Button>
+        ) : null}
         <div className="ml-auto flex items-center gap-1">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="sm:size-6"
-            aria-label={PREVIEW_COMMENTS_COPY.previousThread}
-            disabled={previous === null}
-            onClick={() => previous && onStep(previous)}
-          >
-            <IconChevronUp size={14} aria-hidden />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="sm:size-6"
-            aria-label={PREVIEW_COMMENTS_COPY.nextThread}
-            disabled={next === null}
-            onClick={() => next && onStep(next)}
-          >
-            <IconChevronDown size={14} aria-hidden />
-          </Button>
+          {steps ? (
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="sm:size-6"
+                aria-label={PREVIEW_COMMENTS_COPY.previousThread}
+                disabled={steps.previous === null}
+                onClick={() => steps.previous && steps.onStep(steps.previous)}
+              >
+                <IconChevronUp size={14} aria-hidden />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="sm:size-6"
+                aria-label={PREVIEW_COMMENTS_COPY.nextThread}
+                disabled={steps.next === null}
+                onClick={() => steps.next && steps.onStep(steps.next)}
+              >
+                <IconChevronDown size={14} aria-hidden />
+              </Button>
+            </>
+          ) : null}
           <Button
             size="icon-sm"
             variant="ghost"

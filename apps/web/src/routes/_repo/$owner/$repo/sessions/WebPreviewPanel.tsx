@@ -51,6 +51,7 @@ import {
   isResolved,
 } from "./_components/PreviewCommentsDrawer";
 import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
+import { PreviewPinThreadPopover } from "./_components/PreviewPinThreadPopover";
 import type { PreviewComment } from "./_components/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
@@ -155,6 +156,7 @@ export function WebPreviewPanel({
     iframeElement,
     comments,
     shown: annotation !== undefined && !sketchMode && !isFloating,
+    drawerOpen: drawerShown,
     onPinOpen: () => setCommentsOpen(true),
   });
   usePreviewToolbarBridge({
@@ -288,6 +290,14 @@ export function WebPreviewPanel({
     });
   }, [takesCommentPages, commentIds]);
   /* eslint-enable no-effect/no-event-handler */
+
+  const popover = pins.popover;
+  const pinThread = popover
+    ? comments.find(
+        (comment): comment is Extract<PreviewComment, { kind: "message" }> =>
+          comment.kind === "message" && comment.id === popover.id,
+      )
+    : undefined;
 
   function viewComment(comment: PreviewComment) {
     const onOtherPage =
@@ -480,6 +490,16 @@ export function WebPreviewPanel({
               repoId={annotation.repoId}
               onCommentSent={() => changeSelect("commentSent")}
               onSubmit={annotation.submit}
+            />
+          ) : null}
+          {popover && pinThread && iframeElement ? (
+            <PreviewPinThreadPopover
+              key={pinThread.id}
+              iframeElement={iframeElement}
+              comment={pinThread}
+              rect={popover.rect}
+              detached={pins.detached.has(pinThread.id)}
+              onClose={pins.closePopover}
             />
           ) : null}
           {drawerShown ? (

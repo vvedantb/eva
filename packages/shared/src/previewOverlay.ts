@@ -1,7 +1,9 @@
 /**
  * Comments drawer size in CSS px. The person drags its left edge for the
  * width and its bottom edge for the height. A stored height of 0 (the
- * default) means the full preview height.
+ * default) means the full preview height. A pin opens its thread in a
+ * popover beside the pin instead: `popoverPx` wide, at most
+ * `popoverMaxHeightPx` tall.
  */
 export const PREVIEW_COMMENTS_DRAWER = {
   defaultPx: 400,
@@ -14,6 +16,8 @@ export const PREVIEW_COMMENTS_DRAWER = {
   minHeightPx: 240,
   heightStorageKey: "eva-preview-comments-drawer-height",
   heightResizeLabel: "Resize comments height",
+  popoverPx: 360,
+  popoverMaxHeightPx: 480,
 } as const;
 
 /** The widest the drawer may be over a preview `viewportPx` wide. */

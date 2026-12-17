@@ -59,6 +59,9 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 .resize.y::after { top: 5.5px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; }
 .resize:hover::after, .resize:focus-visible::after { background: color-mix(in oklab, var(--primary) 50%, transparent); }
 .resize.active::after { background: var(--primary); transition: none; }
+:host(.pop) { height: auto; }
+:host(.pop) .drawer { height: auto; max-height: min(${PREVIEW_COMMENTS_DRAWER.popoverMaxHeightPx}px, var(--drawer-height)); }
+:host(.pop) .resize, :host(.pop) .back, :host(.pop) .filters, :host(.pop) .actions > :not(:last-child) { display: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
 .filters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 6px; }
 .seg { box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 4px; border-radius: var(--tip-radius); background: var(--tab-track); color: var(--idle-text); }
@@ -271,9 +274,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * The comments drawer, docked at the right of the page. With `at` (a pin's
+ * box) it opens instead as a popover beside that pin: the thread only, no
+ * Back, thread steps, filters or resize; Escape or a click outside closes it.
+ */
 export function openCommentsDrawer({
   session,
   people,
+  at,
   scope: initialScope,
   onClose,
   onCount,
@@ -285,6 +294,7 @@ export function openCommentsDrawer({
 }: {
   session: EvaSession;
   people: Promise<PickerItem[]>;
+  at: DOMRect | null;
   scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
@@ -297,21 +307,43 @@ export function openCommentsDrawer({
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
   applyTheme(host, getTheme());
-  let wantedWidth = readStored(PREVIEW_COMMENTS_DRAWER.storageKey, PREVIEW_COMMENTS_DRAWER.defaultPx);
-  let wantedHeight = readStored(PREVIEW_COMMENTS_DRAWER.heightStorageKey, 0);
+  if (at) host.className = "pop";
+  let wantedWidth = at
+    ? PREVIEW_COMMENTS_DRAWER.popoverPx
+    : readStored(PREVIEW_COMMENTS_DRAWER.storageKey, PREVIEW_COMMENTS_DRAWER.defaultPx);
+  let wantedHeight = at ? 0 : readStored(PREVIEW_COMMENTS_DRAWER.heightStorageKey, 0);
   let width = 0;
   let height = 0;
+  const drawer = el("div", "drawer");
+  const place = (): void => {
+    if (!at) return;
+    const right = at.right + INSET_PX;
+    host.style.left = `${right + width <= window.innerWidth ? right : Math.max(INSET_PX, at.left - width - INSET_PX)}px`;
+    host.style.top = `${Math.max(INSET_PX, Math.min(at.top, window.innerHeight - drawer.offsetHeight - INSET_PX))}px`;
+    host.style.right = "auto";
+  };
+  const placer = new ResizeObserver(place);
+  placer.observe(drawer);
   const resize = (): void => {
     height = clampPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight);
     host.style.setProperty("--drawer-height", `${height}px`);
     const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
-    if (next === width) return;
-    width = next;
-    host.style.setProperty("--drawer-width", `${width}px`);
-    onWidth(width);
+    if (next !== width) {
+      width = next;
+      host.style.setProperty("--drawer-width", `${width}px`);
+      if (!at) onWidth(width);
+    }
+    place();
   };
   resize();
   window.addEventListener("resize", resize);
+  const outside = (event: Event): void => {
+    if (!event.composedPath().includes(host)) {
+      close();
+      onClose();
+    }
+  };
+  if (at) document.addEventListener("pointerdown", outside, true);
   const shadow = host.attachShadow({ mode: "open" });
   const style = el("style", "");
   style.textContent = STYLES;
@@ -327,7 +359,6 @@ export function openCommentsDrawer({
   let detached = new Set<string>();
   const entered = new Set<string>();
 
-  const drawer = el("div", "drawer");
   const head = el("div", "head");
   head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
   const closeButton = el("button", "icon");
@@ -699,6 +730,8 @@ export function openCommentsDrawer({
     closed = true;
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
+    document.removeEventListener("pointerdown", outside, true);
+    placer.disconnect();
     host.remove();
   }
   closeButton.addEventListener("click", () => {
@@ -710,7 +743,7 @@ export function openCommentsDrawer({
   }
   shadow.addEventListener("keydown", (event) => {
     if (event instanceof KeyboardEvent && event.key === "Escape") {
-      if (view.kind === "thread") {
+      if (view.kind === "thread" && !at) {
         showList();
         return;
       }

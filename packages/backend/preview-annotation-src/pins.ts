@@ -17,7 +17,7 @@ export interface PinInput {
   messages: number;
   text: string;
   at: number;
-  canResolve: boolean;
+  thread: boolean;
 }
 
 export interface RevealTarget {
@@ -125,14 +125,15 @@ function contentRight(element: Element, rect: DOMRect): number {
  * rings it and pulses its pin, waiting up to 6 s for the element after a page
  * load; a comment with no element scrolls to its saved point instead.
  * Hovering a pin with a mouse shows a small card (author, time, text, Resolve
- * and Open icons); a click or tap opens the comment's thread (`onOpen`).
+ * and Open icons); a click or tap opens the comment's thread (`onOpen`), with
+ * the pin's box for a posted comment so its thread can open beside the pin.
  */
 export function mountPins({
   onOpen,
   onResolve,
   onDetached,
 }: {
-  onOpen: (id: string) => void;
+  onOpen: (id: string, at: DOMRect | null) => void;
   onResolve: (id: string) => void;
   onDetached: (ids: string[]) => void;
 }): Pins {
@@ -148,6 +149,12 @@ export function mountPins({
   shadow.appendChild(peek);
   let peekId = "";
   let hideTimer = 0;
+
+  function openPin(id: string): void {
+    hidePeek();
+    const button = buttons.get(id);
+    onOpen(id, button && inputs.find((pin) => pin.id === id)?.thread ? button.getBoundingClientRect() : null);
+  }
 
   function iconButton(svg: string, label: string, onPress: () => void): HTMLButtonElement {
     const button = document.createElement("button");
@@ -186,8 +193,8 @@ export function mountPins({
       time.textContent = ago(pin.at);
       const top = document.createElement("div");
       top.append(avatar, name, time);
-      if (pin.canResolve) top.append(iconButton(CHECK, "Resolve", () => onResolve(pin.id)));
-      top.append(iconButton(MORE, "Open thread", () => onOpen(pin.id)));
+      if (pin.thread) top.append(iconButton(CHECK, "Resolve", () => onResolve(pin.id)));
+      top.append(iconButton(MORE, "Open thread", () => openPin(pin.id)));
       const text = document.createElement("p");
       text.textContent = pin.text;
       peek.replaceChildren(top, text);
@@ -203,9 +210,7 @@ export function mountPins({
   peek.addEventListener("pointerenter", () => window.clearTimeout(hideTimer));
   peek.addEventListener("pointerleave", hidePeekSoon);
   peek.addEventListener("click", () => {
-    const id = peekId;
-    hidePeek();
-    if (id) onOpen(id);
+    if (peekId) openPin(peekId);
   });
 
   let inputs: PinInput[] = [];
@@ -371,8 +376,7 @@ export function mountPins({
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          hidePeek();
-          onOpen(pin.id);
+          openPin(pin.id);
         });
         button.addEventListener("pointerenter", (event) => {
           const latest = inputs.find((entry) => entry.id === pin.id);

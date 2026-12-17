@@ -14,9 +14,16 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 import { isResolved } from "./PreviewCommentsDrawer";
 import type { PreviewComment } from "./PreviewCommentCard";
 
+const frameRectSchema = z.object({
+  top: z.number(),
+  left: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
 const pinOpenMessage = z.object({
   type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinOpen),
   id: z.string(),
+  rect: frameRectSchema.nullable(),
 });
 const pinResolveMessage = z.object({
   type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinResolve),
@@ -37,7 +44,7 @@ const pinsSchema = z.array(
     messages: z.number(),
     text: z.string(),
     at: z.number(),
-    canResolve: z.boolean(),
+    thread: z.boolean(),
   }),
 );
 const pinsDetachedMessage = z.object({
@@ -67,6 +74,15 @@ export interface PinFocus {
   seq: number;
 }
 
+/** A pin's box in the iframe's own CSS px, as the page measured it. */
+export type FrameRect = z.infer<typeof frameRectSchema>;
+
+/** The thread a pin opened in a popover beside it, while the drawer is closed. */
+export interface PinPopover {
+  id: string;
+  rect: FrameRect;
+}
+
 interface PendingReveal {
   id: string;
   anchor: PreviewCommentAnchor;
@@ -76,26 +92,42 @@ interface PendingReveal {
  * Shows every open comment of the chat as a pin in the previewed page, with
  * the drawer open or closed. The page draws and places them; it reports which
  * comments' elements it cannot find on the current page (detached) and which
- * pin was clicked (`onPinOpen` opens the drawer at it). `reveal` (a comment's
- * View) has the page scroll to the element, or to the saved click point when
- * the element is not found, and ring it; with `afterLoad` it waits for the
- * page the preview is navigating to.
+ * pin was clicked. With the drawer open, the click shows that comment in the
+ * drawer (`focus`); with it closed, a posted comment's thread opens in a
+ * popover beside the pin (`popover`), and a queued one opens the drawer at it
+ * (`onPinOpen`). `reveal` (a comment's View) has the page scroll to the
+ * element, or to the saved click point when the element is not found, and
+ * ring it; with `afterLoad` it waits for the page the preview is navigating to.
  */
 export function usePreviewCommentPins({
   iframeElement,
   comments,
   shown,
+  drawerOpen,
   onPinOpen,
 }: {
   iframeElement: HTMLIFrameElement | null;
   comments: readonly PreviewComment[];
   shown: boolean;
+  drawerOpen: boolean;
   onPinOpen: () => void;
 }) {
   const [detached, setDetached] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<PinFocus | null>(null);
+  const [popover, setPopover] = useState<PinPopover | null>(null);
+  if (popover && (!shown || drawerOpen)) setPopover(null);
+  const handleOpen = useEffectEvent((id: string, rect: FrameRect | null) => {
+    const comment = comments.find((entry) => entry.id === id);
+    if (!drawerOpen && rect && comment?.kind === "message") {
+      setPopover({ id, rect });
+      return;
+    }
+    setPopover(null);
+    onPinOpen();
+    setFocus((last) => ({ id, seq: (last?.seq ?? 0) + 1 }));
+    window.requestAnimationFrame(() => showCard(id));
+  });
   const pendingReveal = useRef<PendingReveal | null>(null);
-  const handlePinOpen = useEffectEvent(onPinOpen);
   const setResolved = useMutation(api.previewComments.setResolved);
   const handlePinResolve = useEffectEvent((id: string) => {
     const comment = comments.find((entry) => entry.id === id);
@@ -119,7 +151,7 @@ export function usePreviewCommentPins({
                 messages: previewThreadMessageCount(comment),
                 text: comment.feedback,
                 at: comment.timestamp,
-                canResolve: comment.kind === "message",
+                thread: comment.kind === "message",
               },
             ]
           : [];
@@ -151,9 +183,7 @@ export function usePreviewCommentPins({
       }
       const open = pinOpenMessage.safeParse(event.data);
       if (open.success) {
-        handlePinOpen();
-        setFocus((last) => ({ id: open.data.id, seq: (last?.seq ?? 0) + 1 }));
-        window.requestAnimationFrame(() => showCard(open.data.id));
+        handleOpen(open.data.id, open.data.rect);
         return;
       }
       const resolve = pinResolveMessage.safeParse(event.data);
@@ -182,5 +212,11 @@ export function usePreviewCommentPins({
     });
   };
 
-  return { detached, focus, reveal };
+  return {
+    detached,
+    focus,
+    popover,
+    closePopover: () => setPopover(null),
+    reveal,
+  };
 }

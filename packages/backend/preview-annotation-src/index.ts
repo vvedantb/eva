@@ -212,12 +212,16 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return peopleLoad;
   }
   const pins = mountPins({
-    onOpen: (id) => {
+    onOpen: (id, at) => {
       if (embedded) {
-        post({ type: "eva-preview-comment-pin-open", id });
+        post({
+          type: "eva-preview-comment-pin-open",
+          id,
+          rect: at && { top: at.top, left: at.left, width: at.width, height: at.height },
+        });
         return;
       }
-      if (!commentsDrawer) openDrawer("page");
+      if (!commentsDrawer) openDrawer("page", at);
       commentsDrawer?.focusComment(id);
     },
     onResolve: (id) => {
@@ -263,7 +267,12 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         }
       | { type: Msg["annotateDismissed"] }
       | { type: Msg["toast"]; message: string; tone: PreviewToastTone }
-      | { type: Msg["commentPinOpen"] | Msg["commentPinResolve"]; id: string }
+      | {
+          type: Msg["commentPinOpen"];
+          id: string;
+          rect: { top: number; left: number; width: number; height: number } | null;
+        }
+      | { type: Msg["commentPinResolve"]; id: string }
       | { type: Msg["commentPinsDetached"]; ids: string[] }
       | {
           type: Msg["toolbarAction"];
@@ -1621,7 +1630,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         messages: typeof messages === "number" && messages > 0 ? messages : 1,
         text: read("text") ?? "",
         at: typeof at === "number" ? at : Date.now(),
-        canResolve: Reflect.get(value, "canResolve") === true,
+        thread: Reflect.get(value, "thread") === true,
       },
     ];
   }
@@ -1985,12 +1994,13 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     );
   }
 
-  function openDrawer(scope: DrawerScope): void {
+  function openDrawer(scope: DrawerScope, at: DOMRect | null = null): void {
     if (!evaSession) return;
     commentsDrawer = openCommentsDrawer({
       session: evaSession,
       people: commentPeople(evaSession),
       scope,
+      at,
       onClose: () => {
         commentsDrawer = null;
         toolbar?.update({ commentsActive: false, drawerInset: 0 });
@@ -2026,7 +2036,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 messages: previewThreadMessageCount(comment),
                 text: comment.feedback,
                 at: comment.timestamp,
-                canResolve: comment.kind === "message",
+                thread: comment.kind === "message",
               },
             ]
           : [],

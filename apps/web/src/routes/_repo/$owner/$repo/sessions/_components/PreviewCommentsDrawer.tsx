@@ -330,12 +330,14 @@ function DrawerPanel({
           key={threadComment.id}
           comment={threadComment}
           detached={detached.has(threadComment.id)}
-          previous={previewThreadStep(threadIds, threadComment.id, -1)}
-          next={previewThreadStep(threadIds, threadComment.id, 1)}
-          onBack={() => setView({ kind: "list" })}
-          onStep={(id) => {
-            const target = comments.find((comment) => comment.id === id);
-            if (target?.kind === "message") openThread(target.id);
+          steps={{
+            previous: previewThreadStep(threadIds, threadComment.id, -1),
+            next: previewThreadStep(threadIds, threadComment.id, 1),
+            onBack: () => setView({ kind: "list" }),
+            onStep: (id) => {
+              const target = comments.find((comment) => comment.id === id);
+              if (target?.kind === "message") openThread(target.id);
+            },
           }}
           onOpenPage={
             pagePathname(threadComment.pagePath) === currentPage
