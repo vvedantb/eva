@@ -485,7 +485,7 @@ export default function ChatScreen() {
           reaching={transcript.isReaching}
           onReach={transcript.reachMessage}
           onShown={showQuoted}
-          onOpenThread={openThread}
+          onOpenPage={openPreviewPage}
         />
         {findOpen ? (
           <ThreadFindBar
