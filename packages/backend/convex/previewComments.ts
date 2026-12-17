@@ -12,7 +12,6 @@ import {
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
-import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
 import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -28,6 +27,7 @@ import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
 import { previewAnnotationValidator } from "./_validators/tableFields";
+import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -136,7 +136,7 @@ function nameOf(
 }
 
 function feedbackOf(content: string): string {
-  return parseAnnotationDisplay(content)?.feedback ?? content;
+  return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }
 
 async function pinOf(
@@ -305,7 +305,6 @@ export const linkTarget = internalQuery({
     v.object({
       userId: v.id("users"),
       chatId: v.id("sessionChats"),
-      webPath: v.string(),
     }),
     v.null(),
   ),
@@ -333,11 +332,9 @@ export const linkTarget = internalQuery({
     if (!chatSession) return null;
     const chat = await findMainChat(ctx.db, chatSession._id);
     if (!chat) return null;
-    const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
       userId: user._id,
       chatId: chat._id,
-      webPath: resolved?.chat.webPath ?? "",
     };
   },
 });
@@ -367,6 +364,18 @@ export const setResolvedForUser = internalMutation({
       normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
       args.resolved,
     ),
+});
+
+/** The direct link card's `@` picker: the teammates of the chat's repo. */
+export const peopleForUser = internalQuery({
+  args: { userId: v.string(), chatId: v.string() },
+  returns: v.array(teammateValidator),
+  handler: async (ctx, args) => {
+    const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const chatId = normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat");
+    const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+    return listRepoTeammates(ctx.db, session.repoId, userId);
+  },
 });
 
 /** Sends a comment from a direct link: the same path as the Eva page's card. */

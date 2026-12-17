@@ -16,7 +16,6 @@ import {
   PreviewCommentCard,
   type PreviewComment,
 } from "./PreviewCommentCard";
-import type { Id } from "@eva/backend";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
@@ -57,7 +56,7 @@ export function PreviewCommentsDrawer({
   detached,
   focus,
   previewPath,
-  onViewInChat,
+  onView,
   onOpenPage,
   onSelectElement,
   onClose,
@@ -67,7 +66,7 @@ export function PreviewCommentsDrawer({
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
   previewPath: string;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: (comment: PreviewComment) => void;
   onOpenPage: (pagePath: string) => void;
   onSelectElement: () => void;
   onClose: () => void;
@@ -81,7 +80,7 @@ export function PreviewCommentsDrawer({
       detached={detached}
       focus={focus}
       previewPath={previewPath}
-      onViewInChat={onViewInChat}
+      onView={onView}
       onOpenPage={onOpenPage}
       onSelectElement={onSelectElement}
       onClose={onClose}
@@ -95,7 +94,7 @@ function DrawerPanel({
   detached,
   focus,
   previewPath,
-  onViewInChat,
+  onView,
   onOpenPage,
   onSelectElement,
   onClose,
@@ -105,7 +104,7 @@ function DrawerPanel({
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
   previewPath: string;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: (comment: PreviewComment) => void;
   onOpenPage: (pagePath: string) => void;
   onSelectElement: () => void;
   onClose: () => void;
@@ -289,7 +288,7 @@ function DrawerPanel({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        onViewInChat={onViewInChat}
+                        onView={onView}
                         onOpenThread={openThread}
                       />
                     </ListEnter>

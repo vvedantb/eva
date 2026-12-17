@@ -108,10 +108,12 @@ export function useSandboxChatTranscript(binding: SandboxChatBinding) {
 
 /**
  * Sends a preview annotation into the chat as display text + rich agent
- * prompt. Queues while a turn runs (see `annotationSender`).
+ * prompt. Queues while a turn runs (see `annotationSender`). `repoId` is the
+ * previewed repo, whose teammates the comment card's `@` picker offers.
  */
 export function useSandboxAnnotationSend(
   binding: SandboxChatBinding,
+  repoId: Id<"githubRepos">,
 ): PreviewAnnotationTarget {
   const { isExecuting } = useSandboxChatTranscript(binding);
   return {
@@ -121,5 +123,6 @@ export function useSandboxAnnotationSend(
       isExecuting,
     ),
     chatId: binding.entity?.chatId,
+    repoId,
   };
 }

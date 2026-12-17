@@ -3,7 +3,7 @@ import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { groupPreviewCommentsByPage, isPreviewCommentResolved, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
-import { PromptInput, useConversation } from "@vvedantb/native-ui/ai";
+import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -12,7 +12,6 @@ import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, Image, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -39,36 +38,27 @@ const THREAD_COPY = {
  * The web preview comments drawer on the phone ("Preview comments" in the chat
  * ⋯ menu): the chat's top-level annotations grouped by page, as the web's "All
  * comments" (a phone chat has no preview page beside it), switched Open /
- * Resolved with the web counts. Each card shows the author, the element, the
- * note, Eva's reply, "View replies (N)" or Reply, Resolve or Reopen
- * (`previewComments.setResolved`) and View in chat. View in chat closes the
- * sheet, loads older history down to the message when it is not loaded yet
- * (`onReach`), scrolls it to the middle and flashes it (`onShown`), as a tapped
- * quote does. View replies and Reply push the comment's thread inside the sheet
+ * Resolved with the web counts. Each card shows the author's initials avatar
+ * and name, the element, the note, Eva's reply, "View replies (N)" or Reply,
+ * Resolve or Reopen (`previewComments.setResolved`) and View. View closes the
+ * sheet and opens the preview at the page the comment was left on, where its
+ * pin shows (`onOpenPage`). View replies and Reply push the comment's thread inside the sheet
  * (`CommentThread`): Back and previous / next thread, the comment with
  * `PreviewCommentMeta` (the page chip calls `onOpenPage`), its replies
  * (`previewComments.thread`) and a reply box the sheet keeps above the
  * keyboard, posting into the comment's chat reply thread
  * (`previewComments.reply`). Back, or Android back, returns to the list; the
- * sheet opens on the list each time. Render it inside `Conversation`.
+ * sheet opens on the list each time.
  */
 export function PreviewCommentsSheet({
   open,
   onOpenChange,
   comments,
-  rowIndex,
-  reaching,
-  onReach,
-  onShown,
   onOpenPage,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   comments: readonly PreviewComment[];
-  rowIndex: (messageId: string) => number;
-  reaching: boolean;
-  onReach: (messageId: string) => void;
-  onShown: (messageId: string) => void;
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
@@ -78,11 +68,6 @@ export function PreviewCommentsSheet({
     setShownOpen(open);
     if (open) setScreen({ kind: "list" });
   }
-  const { scrollRef } = useConversation();
-  const reduceMotion = useReducedMotion();
-  const [jump, setJump] = useState<string | null>(null);
-  const jumpRow = jump === null ? -1 : rowIndex(jump);
-  if (jump !== null && jumpRow < 0 && !reaching) setJump(null);
   const resolvedCount = comments.filter(isPreviewCommentResolved).length;
   const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
   const groups = groupPreviewCommentsByPage(shown);
@@ -91,69 +76,59 @@ export function PreviewCommentsSheet({
     screen.kind === "thread"
       ? comments.find((comment): comment is PostedComment => comment.kind === "message" && comment.id === screen.id)
       : undefined;
-  const viewInChat = (messageId: Id<"messages">) => {
-    onOpenChange(false);
-    if (rowIndex(messageId) < 0) onReach(messageId);
-    setJump(messageId);
-  };
-  const scrollToJump = (mounted: boolean) => {
-    if (!mounted || jump === null || jumpRow < 0) return;
-    scrollRef.current?.scrollToIndex?.({ index: jumpRow, animated: !reduceMotion, viewPosition: 0.5 });
-    onShown(jump);
-    setJump(null);
-  };
+  const view =
+    onOpenPage &&
+    ((comment: PreviewComment) => {
+      onOpenChange(false);
+      onOpenPage(comment.pagePath);
+    });
   const openThread = (id: Id<"messages">) => setScreen({ kind: "thread", id });
   const backToList = () => setScreen({ kind: "list" });
   return (
-    <>
-      {jump !== null && jumpRow >= 0 ? (
-        <View key={jump} ref={(node) => scrollToJump(node !== null)} pointerEvents="none" style={{ position: "absolute", width: 0, height: 0 }} />
-      ) : null}
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="gap-3 px-3">
-          {threadComment ? (
-            <CommentThread
-              key={threadComment.id}
-              comment={threadComment}
-              threads={threads}
-              onBack={backToList}
-              onStep={openThread}
-              onOpenPage={onOpenPage}
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="gap-3 px-3">
+        {threadComment ? (
+          <CommentThread
+            key={threadComment.id}
+            comment={threadComment}
+            threads={threads}
+            onBack={backToList}
+            onStep={openThread}
+            onOpenPage={onOpenPage}
+          />
+        ) : (
+          <>
+            <SheetHeader>
+              <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
+            </SheetHeader>
+            <SegmentedTabs
+              value={status}
+              options={[
+                { value: "open", label: `Open (${comments.length - resolvedCount})` },
+                { value: "resolved", label: `Resolved (${resolvedCount})` },
+              ]}
+              onChange={setStatus}
             />
-          ) : (
-            <>
-              <SheetHeader>
-                <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
-              </SheetHeader>
-              <SegmentedTabs
-                value={status}
-                options={[
-                  { value: "open", label: `Open (${comments.length - resolvedCount})` },
-                  { value: "resolved", label: `Resolved (${resolvedCount})` },
-                ]}
-                onChange={setStatus}
-              />
-              <SheetBody>
-                {shown.length === 0 ? (
-                  <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
-                ) : (
-                  <View className="gap-3 pb-2">
-                    {groups.map((group) => (
-                      <View key={group.pagePath} className="gap-2">
-                        <PagePath path={group.pagePath} />
-                        {group.comments.map((comment) => (
-                          <CommentCard key={comment.id} comment={comment} onViewInChat={viewInChat} onOpenThread={openThread} />
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </SheetBody>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
-    </>
+            <SheetBody>
+              {shown.length === 0 ? (
+                <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
+              ) : (
+                <View className="gap-3 pb-2">
+                  {groups.map((group) => (
+                    <View key={group.pagePath} className="gap-2">
+                      <PagePath path={group.pagePath} />
+                      {group.comments.map((comment) => (
+                        <CommentCard key={comment.id} comment={comment} onView={view} onOpenThread={openThread} />
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </SheetBody>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -177,11 +152,11 @@ function PagePath({ path }: { path: string }) {
 
 function CommentCard({
   comment,
-  onViewInChat,
+  onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -196,6 +171,7 @@ function CommentCard({
   return (
     <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
       <View className="flex-row items-center gap-1.5">
+        <InitialsAvatar user={{ fullName: comment.author }} size={16} />
         <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
           {comment.author}
         </Text>
@@ -248,15 +224,17 @@ function CommentCard({
             {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
           </Button>
           <View className="flex-1" />
-          <Button
-            size="sm"
-            variant="secondary"
-            fullWidth={false}
-            leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
-            onPress={() => onViewInChat(comment.id)}
-          >
-            {PREVIEW_COMMENTS_COPY.viewInChat}
-          </Button>
+          {onView ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              fullWidth={false}
+              leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
+              onPress={() => onView(comment)}
+            >
+              {PREVIEW_COMMENTS_COPY.view}
+            </Button>
+          ) : null}
         </View>
       ) : null}
     </View>

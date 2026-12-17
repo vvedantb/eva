@@ -55,10 +55,12 @@ async function uploadCommentFiles(
 
 export function PreviewAnnotationLayer({
   mode,
+  repoId,
   onCommentSent,
   onSubmit,
 }: {
   mode: boolean;
+  repoId: Id<"githubRepos">;
   onCommentSent: () => void;
   onSubmit: AnnotationSubmit;
 }) {
@@ -128,6 +130,7 @@ export function PreviewAnnotationLayer({
                   cardRef={setCardEl}
                   context={pending.context}
                   position={cardPosition}
+                  repoId={repoId}
                   isSubmitting={isSubmitting}
                   onCancel={clearPending}
                   onSubmit={(feedback, files) => {

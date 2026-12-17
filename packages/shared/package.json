@@ -73,6 +73,8 @@
     "./gitDefaults": "./src/gitDefaults.ts",
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
+    "./mentionDraft": "./src/mentionDraft.ts",
+    "./mentionPicker": "./src/mentionPicker.ts",
     "./evaMention": "./src/evaMention.ts",
     "./messageLink": "./src/messageLink.ts",
     "./messageMenu": "./src/messageMenu.ts",
@@ -111,7 +113,8 @@
     "./uiTaskPrompt": "./src/uiTaskPrompt.ts",
     "./usageLimitRecovery": "./src/usageLimitRecovery.ts",
     "./usageLimits": "./src/usageLimits.ts",
-    "./user-initials": "./src/components/user-initials.tsx"
+    "./user-initials": "./src/components/user-initials.tsx",
+    "./userInitials": "./src/components/userInitials.ts"
   },
   "peerDependencies": {
     "@eva/backend": "workspace:*",

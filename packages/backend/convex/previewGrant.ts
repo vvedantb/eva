@@ -16,7 +16,6 @@ import {
 } from "./previewGrantConfig";
 import { assertActionSandboxAccess } from "./functions";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
-import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 
 function readPrivateJwk(): JWK {
@@ -108,7 +107,6 @@ export async function verifyPreviewCommentsToken(
 interface PreviewGrantComments {
   token: string;
   site: string;
-  view: string;
 }
 
 async function previewGrantComments(
@@ -119,10 +117,8 @@ async function previewGrantComments(
   if (!site) return undefined;
   const target = await ctx.runQuery(internal.previewComments.linkTarget, args);
   if (!target) return undefined;
-  const webUrl = tryGetEvaBaseUrl();
   return {
     site,
-    view: webUrl && target.webPath ? webUrl + target.webPath : "",
     token: await signPreviewCommentsToken({
       userId: target.userId,
       chatId: target.chatId,
@@ -177,7 +173,6 @@ export async function signPreviewGrant(params: {
       ? {
           ct: params.comments.token,
           site: params.comments.site,
-          view: params.comments.view,
         }
       : {}),
   })

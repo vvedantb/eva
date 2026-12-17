@@ -113,6 +113,7 @@ function PreviewParity() {
         cardRef={() => {}}
         context={CONTEXT}
         position={{ left: 24, top: 24 }}
+        repoId={undefined}
         onSubmit={() => {}}
         onCancel={() => {}}
         isSubmitting={false}
@@ -124,7 +125,7 @@ function PreviewParity() {
           detached={new Set()}
           focus={null}
           previewPath="/"
-          onViewInChat={() => {}}
+          onView={() => {}}
           onOpenPage={() => {}}
           onSelectElement={() => {}}
           onClose={() => {}}

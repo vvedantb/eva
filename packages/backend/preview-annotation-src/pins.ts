@@ -2,6 +2,7 @@ import {
   previewPagePathname,
   previewPinMatches,
 } from "@eva/shared/previewComments";
+import { userInitials } from "@eva/shared/userInitials";
 import { applyTheme, getTheme } from "./theme";
 
 export interface PinInput {
@@ -10,24 +11,55 @@ export interface PinInput {
   text: string | undefined;
   label: string;
   pagePath: string;
+  messages: number;
+}
+
+export interface RevealTarget {
+  id: string;
+  selector: string;
 }
 
 export interface Pins {
   set(pins: PinInput[]): void;
+  reveal(target: RevealTarget): void;
 }
 
 const SIZE_PX = 24;
+const AVATAR_PX = 22;
+const AVATAR_OVERLAP_PX = 6;
 const RECHECK_MS = 1_000;
+const REVEAL_TIMEOUT_MS = 6_000;
+const RING_MS = 1_600;
 
 const STYLES = `
 :host { all: initial; position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; }
-button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: ${SIZE_PX}px; height: ${SIZE_PX}px; border-radius: 999px 999px 999px 4px; background: var(--primary); color: var(--primary-text); box-shadow: var(--tip-shadow); font: 600 11px/1 var(--font); pointer-events: auto; cursor: pointer; transition: transform 120ms ease; }
+button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; display: flex; align-items: center; pointer-events: auto; cursor: pointer; transform-origin: 0 0; transition: transform 120ms ease; }
 button:hover { transform: var(--at) scale(1.1); }
-button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
+button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; border-radius: 0 999px 999px 999px; }
+.drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: 2px solid #fff; border-radius: 0 999px 999px 999px; background: #3f3f46; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
+.avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
+button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
+.ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
+@keyframes eva-pin-pulse { 50% { scale: 1.35; } }
+@keyframes eva-ring { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { button.pulse { animation: none; } .ring { animation: none; } }
 `;
 
-function initialOf(label: string): string {
-  return (label.trim()[0] ?? "?").toUpperCase();
+function drawPin(button: HTMLButtonElement, pin: PinInput): void {
+  const drawn = `${pin.messages}|${pin.label}`;
+  if (button.dataset.drawn === drawn) return;
+  button.dataset.drawn = drawn;
+  const count = pin.messages > 99 ? "99+" : String(pin.messages);
+  const noun = pin.messages === 1 ? "message" : "messages";
+  const drop = document.createElement("span");
+  drop.className = "drop";
+  drop.textContent = count;
+  const avatar = document.createElement("span");
+  avatar.className = "avatar";
+  avatar.textContent = userInitials({ fullName: pin.label });
+  button.replaceChildren(drop, avatar);
+  button.title = `${pin.label} · ${pin.messages} ${noun}`;
+  button.setAttribute("aria-label", `Open comment by ${pin.label}, ${pin.messages} ${noun}`);
 }
 
 function findElement(selector: string): Element | null {
@@ -69,12 +101,15 @@ function contentRight(element: Element, rect: DOMRect): number {
 }
 
 /**
- * Comment pins on the live page, for the comments on the current path. Each pin sits on the top-right
- * corner of its element's content, not its box: a full-width block's box edge sits under the comments
- * drawer. It follows the element through window and inner scrolling, and hides while a
+ * Comment pins on the live page, for the comments on the current path. Each pin is a teardrop whose
+ * point marks the top-right corner of its element's content, not its box: a full-width block's box
+ * edge sits under the comments drawer. It shows the thread's message count, with the author's
+ * initials avatar behind its right side. It follows the element through window and inner scrolling, and hides while a
  * scroll area clips the element. A pin whose element is gone or whose text
  * changed is detached: it is not drawn, and `onDetached` reports it so the
- * comment can show its screenshot instead.
+ * comment can show its screenshot instead. `reveal` (a comment's View)
+ * scrolls its element to the middle, rings it and pulses its pin, waiting up
+ * to 6 s for the element after a page load.
  */
 export function mountPins({
   onOpen,
@@ -96,6 +131,7 @@ export function mountPins({
   let reported = "";
   let raf = 0;
   let timer = 0;
+  let revealing: { target: RevealTarget; until: number } | null = null;
 
   function elementFor(pin: PinInput): Element | null {
     const cached = found.get(pin.id);
@@ -106,8 +142,42 @@ export function mountPins({
     return element;
   }
 
+  function highlight(id: string, element: Element): void {
+    element.scrollIntoView({ block: "center", inline: "nearest" });
+    window.requestAnimationFrame(() => {
+      const rect = element.getBoundingClientRect();
+      const ring = document.createElement("div");
+      ring.className = "ring";
+      ring.style.transform = `translate(${Math.round(rect.left) - 3}px, ${Math.round(rect.top) - 3}px)`;
+      ring.style.width = `${Math.round(rect.width) + 6}px`;
+      ring.style.height = `${Math.round(rect.height) + 6}px`;
+      shadow.appendChild(ring);
+      window.setTimeout(() => ring.remove(), RING_MS);
+      const button = buttons.get(id);
+      if (!button) return;
+      button.classList.remove("pulse");
+      void button.offsetWidth;
+      button.classList.add("pulse");
+    });
+  }
+
+  function tryReveal(): void {
+    if (!revealing) return;
+    const { target, until } = revealing;
+    if (Date.now() > until) {
+      revealing = null;
+      if (inputs.length === 0) stop();
+      return;
+    }
+    const element = findElement(target.selector);
+    if (!element) return;
+    revealing = null;
+    highlight(target.id, element);
+  }
+
   function place(): void {
     raf = 0;
+    tryReveal();
     const detached: string[] = [];
     const here = previewPagePathname(window.location.pathname);
     for (const pin of inputs) {
@@ -128,15 +198,15 @@ export function mountPins({
         button.style.display = "none";
         continue;
       }
+      button.style.display = "";
       const x = Math.min(
-        Math.max(contentRight(element, rect) - SIZE_PX / 2, 0),
-        window.innerWidth - SIZE_PX,
+        Math.max(contentRight(element, rect), 0),
+        window.innerWidth - button.offsetWidth,
       );
-      const y = Math.max(rect.top - SIZE_PX / 2, 0);
+      const y = Math.max(rect.top, 0);
       const at = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       button.style.setProperty("--at", at);
       button.style.transform = at;
-      button.style.display = "";
     }
     const key = detached.join(",");
     if (key !== reported) {
@@ -178,12 +248,14 @@ export function mountPins({
         found.delete(id);
       }
       for (const pin of next) {
-        if (buttons.has(pin.id)) continue;
+        const drawn = buttons.get(pin.id);
+        if (drawn) {
+          drawPin(drawn, pin);
+          continue;
+        }
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = initialOf(pin.label);
-        button.title = `Comment by ${pin.label}`;
-        button.setAttribute("aria-label", `Open comment by ${pin.label}`);
+        drawPin(button, pin);
         button.style.display = "none";
         button.addEventListener("click", (event) => {
           event.preventDefault();
@@ -193,7 +265,7 @@ export function mountPins({
         buttons.set(pin.id, button);
         shadow.appendChild(button);
       }
-      if (next.length === 0) {
+      if (next.length === 0 && !revealing) {
         stop();
         if (reported !== "") {
           reported = "";
@@ -201,6 +273,12 @@ export function mountPins({
         }
         return;
       }
+      start();
+      schedule();
+    },
+    reveal(target) {
+      revealing = { target, until: Date.now() + REVEAL_TIMEOUT_MS };
+      applyTheme(host, getTheme());
       start();
       schedule();
     },

@@ -10,7 +10,7 @@ const CORS = {
   "access-control-max-age": "600",
 };
 
-const OPS = ["list", "send", "upload", "resolve", "thread", "reply"] as const;
+const OPS = ["list", "send", "upload", "resolve", "thread", "reply", "people"] as const;
 
 export function registerPreviewCommentRoutes(http: HttpRouter): void {
   for (const op of OPS) {
