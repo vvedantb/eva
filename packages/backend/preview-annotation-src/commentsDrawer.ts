@@ -21,12 +21,7 @@ import {
   labelForAttachment,
   previewCommentImages,
 } from "@eva/shared/attachmentLabels";
-import {
-  EVA_MARK_BLUE,
-  EVA_MARK_BOTTOM_POINTS,
-  EVA_MARK_PURPLE,
-  EVA_MARK_TOP_POINTS,
-} from "@eva/shared/evaMark";
+import { EVA_STAR_PATH, EVA_STAR_VIEWBOX } from "@eva/shared/evaMark";
 import {
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
@@ -158,7 +153,7 @@ const CLOSE =
   '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
 const WORLD =
   '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>';
-const EVA = `<svg viewBox="0 0 512 512" aria-hidden="true"><polygon points="${EVA_MARK_TOP_POINTS}" fill="${EVA_MARK_PURPLE}"/><polygon points="${EVA_MARK_BOTTOM_POINTS}" fill="${EVA_MARK_BLUE}"/></svg>`;
+const EVA = `<svg viewBox="${EVA_STAR_VIEWBOX}" aria-hidden="true"><path d="${EVA_STAR_PATH}" fill="currentColor"/></svg>`;
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 

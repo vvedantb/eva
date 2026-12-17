@@ -12,13 +12,12 @@ function markGeometry(svg: string) {
       (match) => match.slice(1, 4).join(","),
     ),
     transform: svg.match(/transform="([^"]+)"/)?.[1],
-    polygons: [...svg.matchAll(/points="([^"]+)"/g)].map((match) => match[1]),
+    paths: [...svg.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]),
   };
 }
 
 test("runtime favicon disc fills the whole 512 canvas", () => {
   expect(markGeometry(runtimeSvg(null)).circles).toEqual([
-    "256,256,256",
     "256,256,256",
   ]);
 });
@@ -27,6 +26,6 @@ test("unread badge leaves the mark geometry unchanged", () => {
   const plain = markGeometry(runtimeSvg(null));
   const badged = markGeometry(runtimeSvg("3"));
   expect(badged.transform).toBe(plain.transform);
-  expect(badged.polygons).toEqual(plain.polygons);
-  expect(badged.circles.slice(0, 2)).toEqual(plain.circles);
+  expect(badged.paths).toEqual(plain.paths);
+  expect(badged.circles.slice(0, 1)).toEqual(plain.circles);
 });

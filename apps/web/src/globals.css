@@ -1123,7 +1123,7 @@ html[data-page-hidden] .question-nudge,
   }
 }
 .logo-draw-poly {
-  stroke-width: 10;
+  stroke-width: 12;
   stroke-linejoin: round;
   stroke-linecap: round;
   stroke-dasharray: 1;
