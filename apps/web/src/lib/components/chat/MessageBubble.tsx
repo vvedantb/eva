@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { IconChecklist } from "@tabler/icons-react";
-import { cn, Message as AIMessage, MessageContent } from "@vvedantb/ui";
+import { cn, Markdown, Message as AIMessage, MessageContent } from "@vvedantb/ui";
 import type { ViewedMessageSender } from "@eva/shared";
+import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
 
 /** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
@@ -24,6 +25,43 @@ export const SIDE_BUBBLE_CLASS =
 export function sideBubbleRadius(joinsNext: boolean): string {
   const r = "clamp(0.75rem, var(--radius), 1rem)";
   return joinsNext ? r : `${r} ${r} ${r} 0`;
+}
+
+/**
+ * The frame of a coordinator reply bubble in the chat: `content` in a
+ * fit-width column, under the Eva sender row when `showSender`.
+ */
+export function EvaReplyFrame({
+  showSender,
+  children,
+}: {
+  showSender: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="w-full min-w-0">
+      {showSender ? <EvaSenderRow /> : null}
+      <div className="mt-1 min-w-0 w-fit max-w-full">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Eva's reply as the coordinator chat shows it (`EvaReplyFrame`, tinted
+ * bubble, chat markdown), for read-only views. No time, no extra styling.
+ */
+export function EvaChatReply({ content }: { content: string }) {
+  return (
+    <AIMessage from="assistant">
+      <EvaReplyFrame showSender>
+        <MessageContent className={TINTED_BUBBLE_CLASS}>
+          <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+            {content}
+          </Markdown>
+        </MessageContent>
+      </EvaReplyFrame>
+    </AIMessage>
+  );
 }
 
 /**

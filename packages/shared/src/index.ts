@@ -191,6 +191,7 @@ export {
   projectUpdateEntries,
   type ConversationOpener,
   type ProjectUpdate,
+  type ProjectUpdateEntry,
   type SystemLine,
   VIEW_CONVERSATION_LABEL,
   VIEW_UPDATE_LABEL,

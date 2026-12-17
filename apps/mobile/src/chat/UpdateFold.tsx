@@ -40,7 +40,7 @@ import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages"
 import { AgentMedia } from "@/chat/media/AgentMedia";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
-import { ViewedMessage } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, markdownFillsRow, ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
@@ -124,17 +124,27 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
 }
 
 function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<LineMessage>> }) {
+  const theme = EVA_THEME[useScheme()];
   return (
     <SystemMessageLine
       title={PROJECT_UPDATE_LABEL}
       viewLabel={VIEW_UPDATE_LABEL}
       body={
         <View className="gap-3">
-          {projectUpdateEntries(updates).map((entry) => (
-            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-              <Markdown>{entry.content}</Markdown>
-            </ViewedMessage>
-          ))}
+          {projectUpdateEntries(updates).map((entry) =>
+            entry.kind === "event" ? (
+              <Text key={entry.id} className="font-instrument-sans px-2 text-center text-xs" style={{ color: theme.mutedForeground }}>
+                {entry.text}
+              </Text>
+            ) : (
+              <View key={entry.id} className="gap-1">
+                <EvaSenderRow />
+                <EvaReply fit={!markdownFillsRow(entry.content)}>
+                  <Markdown>{entry.content}</Markdown>
+                </EvaReply>
+              </View>
+            ),
+          )}
         </View>
       }
     >
