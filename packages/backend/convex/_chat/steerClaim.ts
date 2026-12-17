@@ -13,7 +13,22 @@ export const steerClaimArgs = {
 
 const steerClaimValidator = v.object(steerClaimArgs);
 
-type SteerHandoff = { id: string; text: string };
+/** `text` shows in the activity timeline; `prompt` is what the agent gets. */
+type SteerHandoff = { id: string; text: string; prompt: string };
+
+/**
+ * The text a steer injects into a live turn. It names the sent bubbles it
+ * stands for, in the turn header's form, so a coordinator can answer each
+ * in its own reply part.
+ */
+export function steerPrompt(
+  content: string,
+  messageIds: readonly string[] | undefined,
+): string {
+  if (!messageIds || messageIds.length === 0) return content;
+  const names = messageIds.map((id) => `message ${id}`).join(", ");
+  return `The person sent this while you were working (${names}):\n\n${content}`;
+}
 
 /**
  * The steer half of every daemon claim: applies the daemon's acks, then hands
@@ -54,7 +69,11 @@ export async function drainSteers(
   for (const row of queued) {
     if (row.steer !== "requested") continue;
     await ctx.db.patch(row._id, { steer: "delivering" });
-    handoffs.push({ id: row._id, text: row.content });
+    handoffs.push({
+      id: row._id,
+      text: row.content,
+      prompt: steerPrompt(row.content, row.sentMessageIds),
+    });
   }
   return handoffs;
 }

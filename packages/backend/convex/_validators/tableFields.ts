@@ -1253,6 +1253,8 @@ export const queuedMessageFields = {
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
   /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */
   shownAsSent: v.optional(v.boolean()),
+  /** The sent bubbles this row stands for, so a steer names them to the agent. */
+  sentMessageIds: v.optional(v.array(v.id("messages"))),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };

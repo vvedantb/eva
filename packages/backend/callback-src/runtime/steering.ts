@@ -9,7 +9,7 @@ import { isJsonObject } from "../utils.js";
  * each into its live turn and acks the outcome on its next claim. A rejected
  * ack leaves the message at the front of the queue, so it runs next.
  */
-export type SteerHandoff = { id: string; text: string };
+export type SteerHandoff = { id: string; text: string; prompt: string };
 type SteerAck = { id: string; delivered: boolean };
 
 const pendingAcks: SteerAck[] = [];
@@ -24,9 +24,9 @@ export function readSteers(result: JsonValue): SteerHandoff[] {
     if (!isJsonObject(item)) {
       continue;
     }
-    const { id, text } = item;
+    const { id, text, prompt } = item;
     if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text });
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
     }
   }
   return steers;
@@ -62,7 +62,7 @@ export async function deliverSteers(
   inject: (text: string) => Promise<boolean>,
 ): Promise<void> {
   for (const steer of steers) {
-    const delivered = await inject(steer.text).catch(() => false);
+    const delivered = await inject(steer.prompt).catch(() => false);
     if (delivered) pushSteerStep(steer.text);
     pendingAcks.push({ id: steer.id, delivered });
   }
