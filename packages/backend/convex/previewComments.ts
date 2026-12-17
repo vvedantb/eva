@@ -134,7 +134,6 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
-/** The comment's note as people read it: picked mentions as `@Name`. */
 function feedbackOf(content: string): string {
   return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }

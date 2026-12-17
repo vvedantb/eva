@@ -161,12 +161,9 @@ export function openSelectionCard({
   placeholder: string;
   submitLabel: string;
   requireNote: boolean;
-  /** A failed send's note (wire text), files and error, put back in the card. */
   draft?: { note: string; files: File[]; error: string };
   acceptsFiles: boolean;
-  /** The `@` picker's rows (Eva and the teammates); null on a copy-only card. */
   people: Promise<PickerItem[]> | null;
-  /** `note` is the wire text: picked mentions as `@[Name](id)` tokens. */
   onSubmit: (note: string, files: File[]) => Promise<string | null>;
   onCancel: () => void;
 }): SelectionCard {

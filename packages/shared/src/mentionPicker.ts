@@ -1,11 +1,5 @@
 import { MENTION_CHIP_CHAR, type MentionChipKind } from "./mentionText";
 
-/*
- * The `@`, `#` and `/` picker rules every composer shares (chat on the web
- * and the phone, the preview comment cards). No backend types, so the
- * injected preview script can bundle it.
- */
-
 /**
  * What a `#` entry points at. Mirrors the backend `DataMentionKind` union — a
  * new kind there fails to assign here until it is added.

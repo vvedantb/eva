@@ -69,11 +69,6 @@ function styleLines(
     .map(([prop, value]) => ({ prop, value }));
 }
 
-/**
- * The card's `@` picker over a plain textarea: Eva and the repo's teammates,
- * with the chat's trigger, filter and pick rules (`mentionDraftMenu`). The
- * injected direct-link card runs the same draft functions.
- */
 function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
   const people: MentionItem[] = previewCommentMentionItems(
     usePeopleMentionItems(repoId),
@@ -105,7 +100,6 @@ function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
     });
   };
 
-  /** Arrow keys move, Enter or Tab picks, Esc closes; true when the picker took the key. */
   const handleKey = (
     event: KeyboardEvent<HTMLTextAreaElement>,
   ): boolean => {
@@ -150,9 +144,7 @@ interface AnnotationCommentCardProps {
   cardRef: (node: HTMLDivElement | null) => void;
   context: PreviewAnnotationContext;
   position: { left: number; top: number };
-  /** Undefined only on the parity dev page: Eva is then the one `@` row. */
   repoId: Id<"githubRepos"> | undefined;
-  /** `feedback` is the wire text: picked mentions as `@[Name](id)` tokens. */
   onSubmit: (feedback: string, files: PromptInputMessage["files"]) => void;
   onCancel: () => void;
   isSubmitting: boolean;
