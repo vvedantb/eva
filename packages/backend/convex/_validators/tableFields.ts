@@ -621,7 +621,6 @@ export const agentTaskFields = {
   createdAt: v.number(),
   updatedAt: v.number(),
   createdBy: v.id("users"),
-  assignedTo: v.optional(v.id("users")),
   baseBranch: v.optional(v.string()),
   branchName: v.optional(v.string()),
   run: v.optional(taskRunValidator),
