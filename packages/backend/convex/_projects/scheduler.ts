@@ -12,9 +12,8 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { filterUnarchived, isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
-  hasActiveTaskRun,
-  hasOpenTaskTurn,
   lastTaskRunOutcome,
+  taskRunState,
 } from "../_agentTasks/taskRunStatus";
 import {
   cancelTaskRunSchedule,
@@ -104,11 +103,9 @@ export async function projectTaskFacts(
   task: Doc<"agentTasks">,
 ): Promise<ProjectTaskFacts> {
   const { project, now } = context;
-  const [latest, ask, active, turnOpen] = await Promise.all([
-    task.status === "todo" ? lastTaskRunOutcome(db, task) : null,
+  const [{ latest, active, turnOpen }, ask] = await Promise.all([
+    taskRunState(db, task, task.status === "todo"),
     findOpenAsk(db, task._id),
-    hasActiveTaskRun(db, task),
-    hasOpenTaskTurn(db, task),
   ]);
   const scheduled = taskScheduledAt(task) !== undefined;
   const runPending = active;
