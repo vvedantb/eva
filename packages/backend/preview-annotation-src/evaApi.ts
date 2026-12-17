@@ -28,7 +28,6 @@ export interface EvaComment {
   element: string;
   pagePath: string;
   pageTitle: string;
-  /** Where its pin goes; null when nothing can place one. */
   anchor: PreviewCommentAnchor | null;
   snapshotUrl: string;
   attachments: EvaAttachment[];

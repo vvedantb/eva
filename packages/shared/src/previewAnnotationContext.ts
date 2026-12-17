@@ -16,9 +16,7 @@ export interface PreviewAnnotationContext {
   id: string;
   classNames: string[];
   selector: string;
-  /** `previewElementPath`; absent from scripts older than pin anchors. */
   path?: string;
-  /** Where the person clicked, in page pixels. */
   point?: PreviewPagePoint;
   textContent: string;
   outerHTML: string;

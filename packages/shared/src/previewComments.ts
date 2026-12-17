@@ -163,13 +163,7 @@ function uniqueMatch(root: Document, selector: string | undefined, text: string 
   return match;
 }
 
-/**
- * The one element whose fingerprint equals `text`, or null when none or more
- * than one has it. It walks the text nodes that could start that fingerprint
- * and climbs from each to the nearest element whose fingerprint matches, so
- * it reads each text node once instead of every element's whole text.
- */
-function textMatch(root: Document, text: string): Element | null {
+function uniqueTextMatch(root: Document, text: string): Element | null {
   if (!root.body) return null;
   const found = new Set<Element>();
   const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
@@ -201,7 +195,7 @@ export function resolvePreviewAnchor(anchor: PreviewCommentAnchor, root: Documen
   const element =
     uniqueMatch(root, anchor.selector, anchor.text) ??
     (anchor.path
-      ? (uniqueMatch(root, anchor.path, anchor.text) ?? (anchor.text ? textMatch(root, anchor.text) : null))
+      ? (uniqueMatch(root, anchor.path, anchor.text) ?? (anchor.text ? uniqueTextMatch(root, anchor.text) : null))
       : null);
   if (element) return { kind: "element", element };
   return anchor.point ? { kind: "point", point: anchor.point } : { kind: "missing" };

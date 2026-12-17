@@ -130,8 +130,7 @@ export function mountPins({
   let timer = 0;
   let revealing: { target: RevealTarget; since: number } | null = null;
 
-  /** The pin's match, resolved again once a second (the text search walks the page) or when its element leaves the page. */
-  function matchFor(pin: PinInput): PreviewAnchorMatch {
+  function cachedMatchFor(pin: PinInput): PreviewAnchorMatch {
     const cached = matches.get(pin.id);
     if (
       cached &&
@@ -170,11 +169,6 @@ export function mountPins({
     });
   }
 
-  /**
-   * An element is revealed as soon as it shows. The saved point waits 1.5 s
-   * first, so a page still loading after navigation can draw the element; a
-   * comment already placed at its point on this page skips the wait.
-   */
   function tryReveal(): void {
     if (!revealing) return;
     const { target, since } = revealing;
@@ -191,8 +185,7 @@ export function mountPins({
     }
   }
 
-  /** Where the pin's tip goes in the viewport, or null while it is out of view. */
-  function spot(match: PreviewAnchorMatch, button: HTMLButtonElement): { x: number; y: number } | null {
+  function pinTipInViewport(match: PreviewAnchorMatch, button: HTMLButtonElement): { x: number; y: number } | null {
     if (match.kind === "missing") return null;
     if (match.kind === "point") {
       const x = match.point.x - window.scrollX;
@@ -220,11 +213,11 @@ export function mountPins({
         button.style.display = "none";
         continue;
       }
-      const match = matchFor(pin);
+      const match = cachedMatchFor(pin);
       if (match.kind !== "element") detached.push(pin.id);
       button.classList.toggle("loose", match.kind === "point");
       button.style.display = "";
-      const at = spot(match, button);
+      const at = pinTipInViewport(match, button);
       if (!at) {
         button.style.display = "none";
         continue;

@@ -34,12 +34,6 @@ if (typecheck.status !== 0) {
 
 mkdirSync(dirname(outJs), { recursive: true });
 
-/**
- * esbuild leaves template strings alone, so the shadow-root CSS (`STYLES`,
- * `*_CSS`) ships with its source spacing. This drops whitespace that CSS
- * ignores: line breaks, and spaces around `{ } ; , >` and after `:`. Only the
- * literal parts change; `${…}` interpolations stay as written.
- */
 const CSS_TEMPLATE = /(\b[A-Z_]*(?:STYLES|CSS) = `)([^`]*)`/g;
 const minifyCss = (css) =>
   css
