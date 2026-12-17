@@ -16,11 +16,14 @@ import { useScheme } from "@/ui/theme";
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  /** The sheet's header when it is more than `title`, such as a task link. */
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -46,7 +49,7 @@ export function SystemMessageLine({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="gap-3 px-3">
           <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
+            <SheetTitle>{heading}</SheetTitle>
           </SheetHeader>
           <SheetBody>{open ? <View className="pb-2">{body}</View> : null}</SheetBody>
         </SheetContent>
