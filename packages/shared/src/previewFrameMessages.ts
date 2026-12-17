@@ -91,6 +91,8 @@ export interface PreviewToolbarTheme {
   inputBorder: string;
   focusBorder: string;
   secondaryText: string;
+  avatarBg: string;
+  avatarText: string;
   tabTrack: string;
   tabPill: string;
   colorScheme: "light" | "dark";

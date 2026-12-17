@@ -1767,6 +1767,8 @@ function evaPreviewAnnotationScript(): void {
       inputBorder: read("inputBorder"),
       focusBorder: read("focusBorder"),
       secondaryText: read("secondaryText"),
+      avatarBg: read("avatarBg"),
+      avatarText: read("avatarText"),
       tabTrack: read("tabTrack"),
       tabPill: read("tabPill"),
       colorScheme: read("colorScheme") === "dark" ? "dark" : "light",

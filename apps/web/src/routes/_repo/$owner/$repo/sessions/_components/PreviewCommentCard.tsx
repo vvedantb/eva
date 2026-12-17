@@ -5,6 +5,8 @@ import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { userInitials } from "@eva/shared";
+import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
 import { cn, Button } from "@vvedantb/ui";
 import {
@@ -46,6 +48,7 @@ export function PreviewCommentCard({
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+        <InitialsAvatar initials={userInitials({ fullName: comment.author })} />
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>

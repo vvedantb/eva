@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { ThreadSummary } from "@/chat/ThreadSummary";
+import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 
@@ -19,7 +20,7 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
  * The web preview comments drawer on the phone ("Preview comments" in the chat
  * ⋯ menu): the chat's annotations grouped by page, as the web's "All comments"
  * (a phone chat has no preview page beside it), switched Open / Resolved with
- * the web counts. Each card shows the author, the element, the note, Eva's
+ * the web counts. Each card shows the author's initials avatar and name, the element, the note, Eva's
  * reply, its thread ("N replies", or Reply, which closes the sheet and opens
  * the chat's thread screen), and Resolve or Reopen
  * (`previewComments.setResolved`); View closes the sheet and opens the
@@ -125,6 +126,7 @@ function CommentCard({
   return (
     <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
       <View className="flex-row items-center gap-1.5">
+        <InitialsAvatar user={{ fullName: comment.author }} size={16} />
         <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
           {comment.author}
         </Text>

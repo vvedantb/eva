@@ -7,6 +7,7 @@ import {
   type EvaSession,
 } from "./evaApi";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { userInitials } from "@eva/shared/userInitials";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
 
 export interface CommentsDrawer {
@@ -67,6 +68,7 @@ button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
 .author { flex: none; font-weight: 500; color: var(--surface-text); }
+.avatar { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); font-size: 10px; line-height: 1; font-weight: 500; user-select: none; }
 .thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
 .thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
@@ -237,7 +239,10 @@ export function openCommentsDrawer({
     }
     item.dataset.id = comment.id;
     const meta = el("div", "meta");
+    const avatar = el("span", "avatar", userInitials({ fullName: comment.author }));
+    avatar.setAttribute("aria-hidden", "true");
     meta.append(
+      avatar,
       el("span", "author", comment.author),
       el("span", "chip", comment.element),
       el("span", "time", ago(comment.timestamp)),

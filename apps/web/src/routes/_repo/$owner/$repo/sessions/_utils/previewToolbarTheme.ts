@@ -38,6 +38,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
   focus.className = "border border-ring/50";
   focus.style.cssText = input.style.cssText;
   const secondary = probe("text-secondary-foreground");
+  const avatar = probe("bg-accent-soft text-accent-soft-foreground");
   const tabTrack = probe("");
   tabTrack.style.backgroundColor = document.documentElement.classList.contains("dark")
     ? "var(--surface-card)"
@@ -64,6 +65,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
     input,
     focus,
     secondary,
+    avatar,
   ];
   document.body.append(...probes);
   try {
@@ -97,6 +99,8 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
       inputBorder: getComputedStyle(input).borderTopColor,
       focusBorder: getComputedStyle(focus).borderTopColor,
       secondaryText: getComputedStyle(secondary).color,
+      avatarBg: getComputedStyle(avatar).backgroundColor,
+      avatarText: getComputedStyle(avatar).color,
       tabTrack: getComputedStyle(tabTrack).backgroundColor,
       tabPill: getComputedStyle(tabPill).backgroundColor,
       colorScheme: document.documentElement.classList.contains("dark")

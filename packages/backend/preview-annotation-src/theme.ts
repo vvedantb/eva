@@ -45,6 +45,8 @@ export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
     "--input-border": theme.inputBorder,
     "--focus-border": theme.focusBorder,
     "--secondary-text": theme.secondaryText,
+    "--avatar-bg": theme.avatarBg,
+    "--avatar-text": theme.avatarText,
     "--tab-track": theme.tabTrack,
     "--tab-pill": theme.tabPill,
   };
