@@ -1,5 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
+import { EVA_MENTION_ITEM } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
@@ -20,6 +21,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, Text, useWindowDimensions, View } from "react-native";
 import { AttachButton } from "@/chat/AttachButton";
 import { AttachmentChips } from "@/chat/ComposerFooter";
+import { MentionMenu } from "@/chat/MentionMenu";
+import { useMentionComposer } from "@/chat/useMentionComposer";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
@@ -73,11 +76,13 @@ export function PreviewCommentsSheet({
   open,
   onOpenChange,
   comments,
+  repoId,
   onOpenPage,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   comments: readonly PreviewComment[];
+  repoId: Id<"githubRepos">;
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
@@ -113,6 +118,7 @@ export function PreviewCommentsSheet({
             key={threadComment.id}
             comment={threadComment}
             threads={threads}
+            repoId={repoId}
             onBack={backToList}
             onStep={openThread}
             onOpenPage={onOpenPage}
@@ -287,12 +293,14 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
 function CommentThread({
   comment,
   threads,
+  repoId,
   onBack,
   onStep,
   onOpenPage,
 }: {
   comment: PostedComment;
   threads: readonly PostedComment[];
+  repoId: Id<"githubRepos">;
   onBack: () => void;
   onStep: (id: Id<"messages">) => void;
   onOpenPage: ((pagePath: string) => void) | undefined;
@@ -300,7 +308,7 @@ function CommentThread({
   const theme = EVA_THEME[useScheme()];
   const replies = useQuery(api.previewComments.thread, { id: comment.id });
   const reply = useMutation(api.previewComments.reply);
-  const [draft, setDraft] = useState("");
+  const composer = useMentionComposer(repoId, undefined, undefined, [EVA_MENTION_ITEM]);
   const [phase, setPhase] = useState<"editing" | "sending">("editing");
   const sending = phase === "sending";
   const attachments = useAttachments();
@@ -317,7 +325,7 @@ function CommentThread({
   const previous = index > 0 ? threads[index - 1] : undefined;
   const next = index >= 0 ? threads[index + 1] : undefined;
   const send = (text: string) => {
-    const content = text.trim();
+    const content = composer.tokenize(text).trim();
     if (!content || sending) return;
     if (attachments.uploading) {
       toast.error(THREAD_COPY.waitForUploads);
@@ -326,7 +334,7 @@ function CommentThread({
     setPhase("sending");
     reply({ id: comment.id, content, attachments: attachments.storageIds })
       .then(() => {
-        setDraft("");
+        composer.setText("");
         attachments.clear();
       })
       .catch(() => toast.error(THREAD_COPY.replyFailed, { id: "preview-comment-reply" }))
@@ -375,9 +383,10 @@ function CommentThread({
         shape="pill"
         disabled={sending}
         status={sending ? "submitted" : "ready"}
-        value={draft}
-        onChangeText={setDraft}
+        value={composer.text}
+        onChangeText={composer.setText}
         onSubmit={send}
+        menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
         placeholder={PREVIEW_COMMENTS_COPY.replyPlaceholder}
         onPasteImages={attachments.pasteFiles}
         leading={<AttachButton attachments={attachments} />}

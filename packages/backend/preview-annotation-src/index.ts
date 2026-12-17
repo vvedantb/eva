@@ -1995,6 +1995,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     if (!evaSession) return;
     commentsDrawer = openCommentsDrawer({
       session: evaSession,
+      people: commentPeople(evaSession),
       scope,
       onClose: () => {
         commentsDrawer = null;

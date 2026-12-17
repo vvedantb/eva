@@ -1,18 +1,8 @@
 import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
-import { MENTION_TRIGGERS, type PickerItem } from "@eva/shared/mentionPicker";
-import {
-  EMPTY_MENTION_DRAFT,
-  dismissMentionDraft,
-  editMentionDraft,
-  mentionDraftFromTokenized,
-  mentionDraftMenu,
-  pickMention,
-  tokenizeMentionDraft,
-  type MentionDraft,
-  type MentionDraftMenu,
-} from "@eva/shared/mentionDraft";
+import type { PickerItem } from "@eva/shared/mentionPicker";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
 import { attachmentTray, TRAY_CSS } from "./attachmentTray";
+import { MENTION_CSS, mentionList } from "./mentionList";
 
 export interface SelectionCardInfo {
   chip: string;
@@ -38,9 +28,8 @@ interface Rect {
 const CARD_WIDTH_PX = 320;
 const GUTTER_PX = 16;
 const GAP_PX = 8;
-const PICKER_MAX_HEIGHT_PX = 200;
 
-const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}
+const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 :host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.commentCard}; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .card { box-sizing: border-box; width: min(${CARD_WIDTH_PX}px, calc(100vw - ${GUTTER_PX * 2}px)); padding: 12px; border-radius: var(--tip-radius); background: var(--popover); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.96); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .card.in { opacity: 1; transform: none; }
@@ -68,15 +57,6 @@ textarea::placeholder { color: var(--idle-text); }
 textarea:focus-visible { border-color: var(--focus-border); outline: none; }
 .actions .plus { margin-right: auto; }
 .field { position: relative; }
-.picker { position: absolute; z-index: 1; left: 0; right: 0; top: calc(100% + 4px); max-height: ${PICKER_MAX_HEIGHT_PX}px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; border-radius: var(--tip-radius); background: var(--popover); box-shadow: var(--bar-shadow); }
-.picker.above { top: auto; bottom: calc(100% + 4px); }
-.picker[hidden] { display: none; }
-.picker .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 0 4px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 14px; line-height: 20px; color: var(--surface-text); }
-.picker .row[aria-selected="true"] { background: var(--active-bg); font-weight: 500; }
-.picker .row .at { flex: none; color: var(--idle-text); }
-.picker .row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker .row .badge { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--disc); font-size: 10px; line-height: 12px; font-weight: 500; color: var(--idle-text); }
-.picker .empty { padding: 8px 12px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
 .error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--destructive); }
 .error[hidden] { display: none; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
@@ -198,12 +178,8 @@ export function openSelectionCard({
   const field = document.createElement("textarea");
   field.placeholder = placeholder;
   field.setAttribute("aria-label", placeholder);
-  const mentionList = div("picker");
-  mentionList.hidden = true;
-  mentionList.id = "eva-comment-mentions";
-  mentionList.setAttribute("role", "listbox");
-  mentionList.setAttribute("aria-label", MENTION_TRIGGERS.at.title);
-  fieldWrap.append(field, mentionList);
+  const mentions = mentionList(field, people, () => syncEnabled());
+  fieldWrap.append(field, mentions.list);
   const tray = acceptsFiles
     ? attachmentTray({
         field,
@@ -232,80 +208,13 @@ export function openSelectionCard({
   card.append(error, actions);
   shadow.append(style, card);
 
-  let rows: PickerItem[] = [];
-  let draft: MentionDraft = refill
-    ? mentionDraftFromTokenized(refill.note)
-    : EMPTY_MENTION_DRAFT;
-  field.value = draft.text;
+  mentions.load(refill?.note ?? "");
 
-  const syncEnabled = (): void => {
+  function syncEnabled(): void {
     submitButton.disabled = requireNote && field.value.trim() === "";
-  };
+  }
   syncEnabled();
-
-  let menu: MentionDraftMenu | null = null;
-  let selected = 0;
-  function renderPicker(): void {
-    menu = people ? mentionDraftMenu(draft, { mentions: rows, skills: [] }) : null;
-    mentionList.replaceChildren();
-    mentionList.hidden = menu === null;
-    field.setAttribute("aria-expanded", String(menu !== null));
-    if (!menu) {
-      field.removeAttribute("aria-controls");
-      return;
-    }
-    field.setAttribute("aria-controls", mentionList.id);
-    const fieldRect = field.getBoundingClientRect();
-    mentionList.classList.toggle(
-      "above",
-      fieldRect.bottom + PICKER_MAX_HEIGHT_PX > window.innerHeight &&
-        fieldRect.top > window.innerHeight - fieldRect.bottom,
-    );
-    selected = Math.min(selected, Math.max(0, menu.rows.length - 1));
-    if (menu.rows.length === 0) {
-      const empty = div("empty");
-      empty.textContent = "No matches.";
-      mentionList.appendChild(empty);
-      return;
-    }
-    menu.rows.forEach((item, index) => {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "row";
-      row.setAttribute("role", "option");
-      row.setAttribute("aria-selected", String(index === selected));
-      row.append(span("at", MENTION_TRIGGERS.at.char), span("label", item.label));
-      if (item.badge) row.append(span("badge", item.badge));
-      row.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        pick(item);
-      });
-      mentionList.appendChild(row);
-    });
-    mentionList
-      .querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
-  }
-  function pick(item: PickerItem): void {
-    if (!menu) return;
-    draft = pickMention(draft, menu.trigger, item);
-    field.value = draft.text;
-    const caret = (draft.inserted?.startIndex ?? 0) + (draft.inserted?.token.length ?? 0) + 1;
-    field.setSelectionRange(caret, caret);
-    selected = 0;
-    renderPicker();
-    syncEnabled();
-  }
-  void people?.then((items) => {
-    rows = items;
-    renderPicker();
-  });
-  field.addEventListener("input", () => {
-    draft = editMentionDraft(draft, field.value);
-    selected = 0;
-    renderPicker();
-    syncEnabled();
-  });
+  field.addEventListener("input", syncEnabled);
 
   let lastRect = rect;
   function reposition(next: Rect): void {
@@ -345,8 +254,7 @@ export function openSelectionCard({
     submitButton.disabled = true;
     tray?.lock(true);
     error.hidden = true;
-    const note = tokenizeMentionDraft(editMentionDraft(draft, field.value)).trim();
-    void onSubmit(note, tray?.files() ?? []).then((message) => {
+    void onSubmit(mentions.note(), tray?.files() ?? []).then((message) => {
       tray?.lock(false);
       if (message === null) {
         finish();
@@ -365,33 +273,7 @@ export function openSelectionCard({
     shadow.addEventListener(type, (event) => event.stopPropagation());
   }
   field.addEventListener("keydown", (event) => {
-    if (menu) {
-      const count = menu.rows.length;
-      if (event.key === "ArrowDown" && count > 0) {
-        event.preventDefault();
-        selected = (selected + 1) % count;
-        renderPicker();
-        return;
-      }
-      if (event.key === "ArrowUp" && count > 0) {
-        event.preventDefault();
-        selected = (selected - 1 + count) % count;
-        renderPicker();
-        return;
-      }
-      const row = menu.rows[selected];
-      if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && row) {
-        event.preventDefault();
-        pick(row);
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        draft = dismissMentionDraft(draft);
-        renderPicker();
-        return;
-      }
-    }
+    if (mentions.keydown(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       finish();

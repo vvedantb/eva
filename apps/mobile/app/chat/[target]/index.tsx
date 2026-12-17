@@ -494,6 +494,7 @@ export default function ChatScreen() {
           open={previewCommentsOpen}
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
+          repoId={chat.repoId}
           onOpenPage={openPreviewPage}
         />
         {findOpen ? (
