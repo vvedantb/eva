@@ -3,6 +3,7 @@ import { compactRelativeTime } from "@eva/shared/dates";
 import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
+import { tokens } from "@vvedantb/native-ui/theme";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { IconEva } from "@vvedantb/native-ui/brand";
@@ -78,15 +79,21 @@ export function EvaSenderRow({ at }: { at?: number }) {
 }
 
 /**
- * Ave's reply in Manager Ave's chat, as the web `bubbleChat="ave"`: its own
- * filled bubble with no reasoning trace. It takes the full row width: a bubble
- * that shrinks to its text (`self-start`) measures 0 wide around the markdown's
- * `flex: 1` blocks, so the text wrapped one character per line.
+ * Ave's and Eva's reply bubble, as the web `TINTED_BUBBLE_CLASS`
+ * (`rounded-surface bg-surface-secondary px-3 py-2`): `EVA_THEME.surfaceSecondary` fill, radius 16 on
+ * every corner, `px-3 py-2`. `MessageContent` draws a fill and radius only for a user message, so
+ * both are set here. The bubble takes the full row width unless `EvaReply` fits it: a bubble that
+ * shrinks to its text (`self-start`) measures 0 wide around the markdown's `flex: 1` blocks, so the
+ * text wrapped one character per line.
  */
 export function AveReply({ children }: { children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <MessageContent bubble="tint" className="px-3 py-2" style={{ backgroundColor: theme.secondary }}>
+    <MessageContent
+      bubble="tint"
+      className="px-3 py-2"
+      style={{ backgroundColor: theme.surfaceSecondary, borderRadius: tokens.radius.lg }}
+    >
       {children}
     </MessageContent>
   );
@@ -134,7 +141,11 @@ export function ViewedMessage({ sender, at, children }: { sender: ViewedMessageS
       {sender.kind === "eva" || sender.kind === "ave" ? (
         <AveReply>{children}</AveReply>
       ) : (
-        <MessageContent bubble="tint" className="px-4 py-3" style={{ backgroundColor: theme.secondary }}>
+        <MessageContent
+          bubble="tint"
+          className="px-3 py-2"
+          style={{ backgroundColor: theme.secondary, borderRadius: tokens.radius.lg }}
+        >
           {children}
         </MessageContent>
       )}
