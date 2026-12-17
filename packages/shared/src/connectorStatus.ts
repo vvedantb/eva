@@ -18,26 +18,16 @@ export interface ConnectorStatus {
   needsReconnect: boolean;
 }
 
-/** A connection's badge: Reconnect needed, Connected, Env key, Unavailable or Not connected. */
-export function connectorSourceLabel({
+/** True when Eva cannot sign in to this connector and nothing else covers it; the only state with a badge. */
+export function isConnectorUnavailable({
   source,
-  needsReconnect,
   oauthConfigured,
-}: ConnectorStatus): string {
-  if (needsReconnect) return "Reconnect needed";
-  if (source === "oauth") return "Connected";
-  if (source === "env") return "Env key";
-  if (!oauthConfigured) return "Unavailable";
-  return "Not connected";
+}: ConnectorStatus): boolean {
+  return !oauthConfigured && source === "none";
 }
 
-/** The source badge's variant, the same on web and phone. */
-export function connectorBadgeVariant({
-  source,
-  needsReconnect,
-}: ConnectorStatus): "default" | "secondary" | "outline" | "destructive" {
-  if (needsReconnect) return "destructive";
-  if (source === "oauth") return "default";
-  if (source === "none") return "outline";
-  return "secondary";
+/** A team's "Allow writes" choice for one connector that can opt in to writes. */
+export interface ConnectorWritesChoice {
+  provider: ConnectorProviderId;
+  allowWrites: boolean;
 }
