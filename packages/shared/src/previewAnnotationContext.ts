@@ -51,6 +51,7 @@ export interface PreviewAnnotationContext {
   };
   pageUrl: string;
   pagePath: string;
+  pageTitle?: string;
   capturedAt: number;
 }
 
@@ -218,6 +219,7 @@ export function parseAnnotationContext(
     environment: parseEnvironment(value),
     pageUrl: value.pageUrl,
     pagePath: value.pagePath,
+    pageTitle: parseOptionalString(value, "pageTitle"),
     capturedAt: value.capturedAt,
   };
 }
@@ -234,6 +236,8 @@ export function elementChip(ctx: PreviewAnnotationContext): string {
   return `<${ctx.tagName}${cls}>`;
 }
 
+const PAGE_TITLE_LENGTH = 120;
+
 /** Where an annotation points, stored on its chat row (comments drawer). */
 export function annotationRef(
   ctx: PreviewAnnotationContext,
@@ -243,6 +247,7 @@ export function annotationRef(
     element: elementChip(ctx),
     selector: ctx.selector,
     text: elementFingerprint(ctx.textContent),
+    ...(ctx.pageTitle?.trim() ? { pageTitle: ctx.pageTitle.trim().slice(0, PAGE_TITLE_LENGTH) } : {}),
   };
 }
 

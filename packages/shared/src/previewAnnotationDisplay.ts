@@ -8,6 +8,7 @@ export interface PreviewAnnotationRef {
 export interface PreviewAnnotation extends PreviewAnnotationRef {
   selector?: string;
   text?: string;
+  pageTitle?: string;
 }
 
 const SUFFIX_RE = /\n\n\[Annotated (<[^>\n]+>) on ([^\n]+)\]$/;

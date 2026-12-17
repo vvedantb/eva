@@ -84,6 +84,7 @@ interface EvaAnnotationContext {
   };
   pageUrl: string;
   pagePath: string;
+  pageTitle: string;
   capturedAt: number;
 }
 
@@ -581,6 +582,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       },
       pageUrl: window.location.href,
       pagePath: window.location.pathname + window.location.search,
+      pageTitle: document.title,
       capturedAt: Date.now(),
     };
   }

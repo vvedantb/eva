@@ -22,7 +22,10 @@ import {
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
   previewPagePathname,
+  previewThreadStep,
+  type PreviewCommentsView,
 } from "@eva/shared/previewComments";
+import { PreviewCommentThread } from "./PreviewCommentThread";
 import { useIframeBox, type IframeBox } from "./useIframeBox";
 import type { PinFocus } from "./usePreviewCommentPins";
 
@@ -43,9 +46,10 @@ const groupByPage = groupPreviewCommentsByPage<PreviewComment>;
 export const isResolved = isPreviewCommentResolved;
 
 /**
- * Lists the chat's preview annotations over the right of the preview. A body
- * portal on the iframe box, like the action bar: the iframe paints in the
- * fixed z-40 host overlay, above the pane.
+ * Lists the chat's top-level preview comments over the right of the preview,
+ * and swaps to one comment's thread in place. A body portal on the iframe box,
+ * like the action bar: the iframe paints in the fixed z-40 host overlay, above
+ * the pane.
  */
 export function PreviewCommentsDrawer({
   iframeElement,
@@ -108,10 +112,12 @@ function DrawerPanel({
 }) {
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [view, setView] = useState<PreviewCommentsView>({ kind: "list" });
   const [shownFocus, setShownFocus] = useState(focus);
   if (focus && focus !== shownFocus) {
     setShownFocus(focus);
     setStatus("open");
+    setView({ kind: "list" });
   }
   const currentPage = pagePathname(previewPath);
   const inScope = (comment: PreviewComment) =>
@@ -130,6 +136,19 @@ function DrawerPanel({
     scope === "all"
       ? groupByPage(shown)
       : [{ pagePath: currentPage, comments: shown }];
+  const threadIds = groups.flatMap((group) =>
+    group.comments.flatMap((comment) =>
+      comment.kind === "message" ? [comment.id] : [],
+    ),
+  );
+  const threadComment =
+    view.kind === "thread"
+      ? comments.find(
+          (comment): comment is Extract<PreviewComment, { kind: "message" }> =>
+            comment.kind === "message" && comment.id === view.id,
+        )
+      : undefined;
+  const openThread = (id: string) => setView({ kind: "thread", id });
 
   return createPortal(
     <div
@@ -142,120 +161,146 @@ function DrawerPanel({
         height: box.height - DRAWER_INSET * 2,
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key !== "Escape") return;
+        if (threadComment) setView({ kind: "list" });
+        else onClose();
       }}
     >
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
-        <span className="text-sm font-medium">{PREVIEW_COMMENTS_COPY.title}</span>
-        <div className="flex items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="sm:size-6"
-                aria-label={PREVIEW_COMMENTS_COPY.selectElement}
-                onClick={onSelectElement}
-              >
-                <IconClick size={14} aria-hidden />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              {PREVIEW_COMMENTS_COPY.selectElement}
-              <ShortcutKbd id="previewSelectElement" />
-            </TooltipContent>
-          </Tooltip>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="sm:size-6"
-            aria-label="Close comments"
-            onClick={onClose}
-          >
-            <IconX size={14} aria-hidden />
-          </Button>
-        </div>
-      </div>
-      <div className="flex flex-col items-start gap-1.5 px-3 pb-1.5">
-        <Tabs
-          value={scope}
-          onValueChange={(value) => {
-            if (value === "page" || value === "all") setScope(value);
+      {threadComment ? (
+        <PreviewCommentThread
+          key={threadComment.id}
+          comment={threadComment}
+          detached={detached.has(threadComment.id)}
+          previous={previewThreadStep(threadIds, threadComment.id, -1)}
+          next={previewThreadStep(threadIds, threadComment.id, 1)}
+          onBack={() => setView({ kind: "list" })}
+          onStep={(id) => {
+            const target = comments.find((comment) => comment.id === id);
+            if (target?.kind === "message") openThread(target.id);
           }}
-        >
-          <TabsList
-            size="sm"
-            variant="segmented"
-            aria-label="Which pages"
-          >
-            <TabsTrigger value="page">On this page ({onPageCount})</TabsTrigger>
-            <TabsTrigger value="all">
-              All comments ({withStatus.length})
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Tabs
-          value={status}
-          onValueChange={(value) => {
-            if (value === "open" || value === "resolved") setStatus(value);
-          }}
-        >
-          <TabsList
-            size="sm"
-            variant="segmented"
-            aria-label="Open or resolved"
-          >
-            <TabsTrigger value="open">
-              Open ({withScope.length - resolvedCount})
-            </TabsTrigger>
-            <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-      <div className="scrollbar scroll-fade flex-1 overflow-y-auto p-3">
-        {shown.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-            {status === "resolved"
-              ? PREVIEW_COMMENTS_COPY.noResolved
-              : scope === "page"
-                ? PREVIEW_COMMENTS_COPY.noOpenOnPage
-                : PREVIEW_COMMENTS_COPY.noOpen}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {groups.map((group) => (
-              <section key={group.pagePath} className="flex flex-col gap-2">
-                {scope === "all" ? (
-                  <h3 className="truncate px-0.5 font-mono text-2xs text-muted-foreground">
-                    {group.pagePath === currentPage ? (
-                      group.pagePath
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="xs"
-                        className="h-auto max-w-full justify-start truncate p-0 font-mono text-2xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
-                        onClick={() => onOpenPage(group.pagePath)}
-                      >
-                        {group.pagePath}
-                      </Button>
-                    )}
-                  </h3>
-                ) : null}
-                {group.comments.map((comment, index) => (
-                  <ListEnter key={comment.id} index={index} fast>
-                    <PreviewCommentCard
-                      comment={comment}
-                      detached={detached.has(comment.id)}
-                      onViewInChat={onViewInChat}
-                    />
-                  </ListEnter>
-                ))}
-              </section>
-            ))}
+          onOpenPage={
+            pagePathname(threadComment.pagePath) === currentPage
+              ? undefined
+              : (comment) => onOpenPage(comment.pagePath)
+          }
+          onClose={onClose}
+        />
+      ) : (
+        <>
+        <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
+          <span className="text-sm font-medium">{PREVIEW_COMMENTS_COPY.title}</span>
+          <div className="flex items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="sm:size-6"
+                  aria-label={PREVIEW_COMMENTS_COPY.selectElement}
+                  onClick={onSelectElement}
+                >
+                  <IconClick size={14} aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                {PREVIEW_COMMENTS_COPY.selectElement}
+                <ShortcutKbd id="previewSelectElement" />
+              </TooltipContent>
+            </Tooltip>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="sm:size-6"
+              aria-label={PREVIEW_COMMENTS_COPY.close}
+              onClick={onClose}
+            >
+              <IconX size={14} aria-hidden />
+            </Button>
           </div>
-        )}
-      </div>
+        </div>
+        <div className="flex flex-col items-start gap-1.5 px-3 pb-1.5">
+          <Tabs
+            value={scope}
+            onValueChange={(value) => {
+              if (value === "page" || value === "all") setScope(value);
+            }}
+          >
+            <TabsList
+              size="sm"
+              variant="segmented"
+              aria-label="Which pages"
+            >
+              <TabsTrigger value="page">On this page ({onPageCount})</TabsTrigger>
+              <TabsTrigger value="all">
+                All comments ({withStatus.length})
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Tabs
+            value={status}
+            onValueChange={(value) => {
+              if (value === "open" || value === "resolved") setStatus(value);
+            }}
+          >
+            <TabsList
+              size="sm"
+              variant="segmented"
+              aria-label="Open or resolved"
+            >
+              <TabsTrigger value="open">
+                Open ({withScope.length - resolvedCount})
+              </TabsTrigger>
+              <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+        <div className="scrollbar scroll-fade flex-1 overflow-y-auto p-3">
+          {shown.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {status === "resolved"
+                ? PREVIEW_COMMENTS_COPY.noResolved
+                : scope === "page"
+                  ? PREVIEW_COMMENTS_COPY.noOpenOnPage
+                  : PREVIEW_COMMENTS_COPY.noOpen}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {groups.map((group) => (
+                <section key={group.pagePath} className="flex flex-col gap-2">
+                  {scope === "all" ? (
+                    <h3 className="truncate px-0.5 font-mono text-2xs text-muted-foreground">
+                      {group.pagePath === currentPage ? (
+                        group.pagePath
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          className="h-auto max-w-full justify-start truncate p-0 font-mono text-2xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
+                          onClick={() => onOpenPage(group.pagePath)}
+                        >
+                          {group.pagePath}
+                        </Button>
+                      )}
+                    </h3>
+                  ) : null}
+                  {group.comments.map((comment, index) => (
+                    <ListEnter key={comment.id} index={index} fast>
+                      <PreviewCommentCard
+                        comment={comment}
+                        detached={detached.has(comment.id)}
+                        onViewInChat={onViewInChat}
+                        onOpenThread={openThread}
+                      />
+                    </ListEnter>
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+        </>
+      )}
     </div>,
     document.body,
   );

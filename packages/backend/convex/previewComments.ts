@@ -49,6 +49,7 @@ const commentFields = {
   feedback: v.string(),
   element: v.string(),
   pagePath: v.string(),
+  pageTitle: v.optional(v.string()),
   timestamp: v.number(),
   selector: v.optional(v.string()),
   text: v.optional(v.string()),
@@ -148,6 +149,9 @@ async function pinOf(
   return {
     element: annotation.element,
     pagePath: annotation.pagePath,
+    ...(annotation.pageTitle !== undefined
+      ? { pageTitle: annotation.pageTitle }
+      : {}),
     ...(annotation.selector !== undefined
       ? { selector: annotation.selector }
       : {}),
@@ -179,7 +183,12 @@ async function listComments(
         .take(LIST_LIMIT),
     ]);
     const newest = rows
-      .filter((row) => row.role === "user" && row.annotation !== undefined)
+      .filter(
+        (row) =>
+          row.role === "user" &&
+          row.annotation !== undefined &&
+          row.replyTo === undefined,
+      )
       .sort((a, b) => b._creationTime - a._creationTime)
       .slice(0, MAX_COMMENTS);
     const names = await namesOf(ctx, [

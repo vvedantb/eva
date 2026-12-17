@@ -24,6 +24,7 @@ export interface EvaComment {
   feedback: string;
   element: string;
   pagePath: string;
+  pageTitle: string;
   selector: string;
   text: string | undefined;
   snapshotUrl: string;
@@ -109,6 +110,7 @@ function parseComment(raw: unknown): EvaComment | null {
     feedback: str(raw, "feedback"),
     element: str(raw, "element"),
     pagePath: str(raw, "pagePath"),
+    pageTitle: str(raw, "pageTitle"),
     selector: str(raw, "selector"),
     text:
       typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string"

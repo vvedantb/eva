@@ -7,7 +7,19 @@ import {
   type EvaSession,
 } from "./evaApi";
 import { messageLinkHref } from "@eva/shared/messageLink";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import {
+  PREVIEW_COMMENTS_COPY,
+  previewAuthorInitials,
+  previewCommentTextParts,
+  previewThreadStep,
+  type PreviewCommentsView,
+} from "@eva/shared/previewComments";
+import {
+  EVA_MARK_BLUE,
+  EVA_MARK_BOTTOM_POINTS,
+  EVA_MARK_PURPLE,
+  EVA_MARK_TOP_POINTS,
+} from "@eva/shared/evaMark";
 import { applyTheme, getTheme } from "./theme";
 
 export interface CommentsDrawer {
@@ -56,7 +68,8 @@ const STYLES = `
 @keyframes pulse { 50% { opacity: 0.5; } }
 .queued { margin: 8px 0 0; padding: 6px 8px; border-radius: 10px; background: var(--muted); font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--warning); }
 .note { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.row button.secondary { margin-left: auto; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
@@ -67,13 +80,33 @@ button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
 .author { flex: none; font-weight: 500; color: var(--surface-text); }
-.thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
-.thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
-.post .meta { margin-bottom: 2px; }
-.post p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.compose { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: var(--tip-radius); background: var(--field); }
-.compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
+.thread-head { display: flex; align-items: center; gap: 4px; padding: 8px 12px 4px; }
+.thread-head .actions { margin-left: auto; }
+button.back { gap: 6px; margin-left: -6px; padding: 0 6px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--surface-text); }
+.thread-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
+.who .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--surface-text); }
+.who .when { flex: none; font-variant-numeric: tabular-nums; }
+.avatar { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--muted); color: var(--surface-text); font-size: 10px; line-height: 1; font-weight: 500; letter-spacing: 0; }
+.avatar svg { width: 16px; height: 16px; stroke: none; }
+.quote { display: flex; min-width: 0; margin-top: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; }
+.text { margin: 6px 0 0; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.post .text { margin-top: 4px; padding-left: 28px; }
+.mention { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--active-bg); color: var(--surface-text); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; }
+.page { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: var(--muted); color: var(--surface-text); }
+button.page { height: auto; justify-content: flex-start; font-weight: 400; letter-spacing: 0; white-space: normal; text-align: left; }
+button.page:hover { background: var(--hover-bg); color: var(--surface-text); }
+button.page:active { transform: none; }
+.page svg { color: var(--idle-text); }
+.page span { display: flex; flex-direction: column; min-width: 0; }
+.page b, .page small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page b { font-size: 12px; line-height: 16px; font-weight: 500; }
+.page small { font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
+.post .working { margin-top: 4px; padding-left: 28px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
+.root-actions { display: flex; margin: 6px 0 0 -8px; }
+.footer { padding: 0 12px 12px; }
+.compose { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; border-radius: var(--tip-radius); background: var(--disc); }
+.compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
 .compose textarea::placeholder { color: var(--idle-text); }
 .item.focus { animation: nudge 300ms ease-out; }
 @keyframes nudge { 50% { transform: scale(1.02); } }
@@ -93,6 +126,15 @@ const REPLY =
   '<svg viewBox="0 0 24 24"><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12"/><path d="M11 8l-3 3l3 3"/><path d="M16 11h-8"/></svg>';
 const SEND =
   '<svg viewBox="0 0 24 24"><path d="M12 5l0 14"/><path d="M18 11l-6 -6"/><path d="M6 11l6 -6"/></svg>';
+const BACK =
+  '<svg viewBox="0 0 24 24"><path d="M5 12l14 0"/><path d="M5 12l6 6"/><path d="M5 12l6 -6"/></svg>';
+const CHEVRON_UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6 -6l6 6"/></svg>';
+const CHEVRON_DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6l6 -6"/></svg>';
+const CLOSE =
+  '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
+const WORLD =
+  '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>';
+const EVA = `<svg viewBox="0 0 512 512" aria-hidden="true"><polygon points="${EVA_MARK_TOP_POINTS}" fill="${EVA_MARK_PURPLE}"/><polygon points="${EVA_MARK_BOTTOM_POINTS}" fill="${EVA_MARK_BLUE}"/></svg>`;
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
@@ -173,7 +215,8 @@ export function openCommentsDrawer({
   let comments: EvaComment[] = [];
   let shownJson = "";
   let loaded = false;
-  const threads = new Map<string, CommentThread>();
+  let view: PreviewCommentsView = { kind: "list" };
+  let pane: ThreadPane | null = null;
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
   let detached = new Set<string>();
@@ -184,9 +227,8 @@ export function openCommentsDrawer({
   head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
   const closeButton = el("button", "icon");
   closeButton.type = "button";
-  closeButton.setAttribute("aria-label", "Close comments");
-  closeButton.innerHTML =
-    '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
+  closeButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.close);
+  closeButton.innerHTML = CLOSE;
   const selectButton = el("button", "icon");
   selectButton.type = "button";
   selectButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.selectElement);
@@ -233,7 +275,7 @@ export function openCommentsDrawer({
       el("span", "chip", comment.element),
       el("span", "time", ago(comment.timestamp)),
     );
-    item.append(meta, el("p", "feedback", comment.feedback));
+    item.append(meta, textWithChips(comment.feedback, "feedback"));
     if (detached.has(comment.id)) {
       item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
       if (comment.snapshotUrl) {
@@ -246,74 +288,39 @@ export function openCommentsDrawer({
       }
     }
     if (comment.kind === "queued") {
-      item.appendChild(el("p", "queued", "Queued, sends when Eva finishes"));
+      item.appendChild(el("p", "queued", PREVIEW_COMMENTS_COPY.queued));
       return item;
     }
     const reply = comment.reply;
     if (reply && (reply.status === "working" || reply.status === "done")) {
-      const box = el("div", "reply");
-      box.appendChild(el("b", "", "Eva"));
-      if (reply.status === "working") {
-        const working = el("p", "working");
-        working.append(el("i", ""), document.createTextNode("Working…"));
-        box.appendChild(working);
-      } else {
-        box.appendChild(el("p", "", reply.excerpt));
-      }
-      item.appendChild(box);
-    }
-    const thread = threads.get(comment.id);
-    if (comment.replies > 0) {
-      const link = el(
-        "button",
-        "thread-link",
-        comment.replies === 1 ? "1 reply" : `${comment.replies} replies`,
-      );
-      link.type = "button";
-      link.addEventListener("click", () => toggleThread(comment.id));
-      item.appendChild(link);
-    }
-    if (thread) {
-      thread.refresh();
-      item.appendChild(thread.node);
+      item.appendChild(evaReplyBox(reply));
     }
     if (comment.resolved) {
-      item.appendChild(
-        el(
-          "p",
-          "note",
-          `Resolved by ${comment.resolved.byName} · ${ago(comment.resolved.at)}`,
-        ),
-      );
+      item.appendChild(resolvedNote(comment.resolved));
     }
     const row = el("div", "row");
-    if (comment.replies === 0 && !thread) {
-      const replyButton = el("button", "");
-      replyButton.type = "button";
-      replyButton.innerHTML = REPLY;
-      replyButton.append(document.createTextNode(PREVIEW_COMMENTS_COPY.reply));
-      replyButton.addEventListener("click", () => toggleThread(comment.id));
-      row.appendChild(replyButton);
-    }
-    const toggle = el("button", "");
-    toggle.type = "button";
-    toggle.innerHTML = comment.resolved ? UNDO : CHECK;
-    toggle.append(document.createTextNode(comment.resolved ? "Reopen" : "Resolve"));
-    toggle.addEventListener("click", () => {
-      toggle.disabled = true;
-      void setCommentResolved(session, comment.id, !comment.resolved)
-        .then(refresh)
-        .catch(() => {});
-    });
+    const threadButton = el("button", "");
+    threadButton.type = "button";
+    threadButton.innerHTML = REPLY;
+    threadButton.append(
+      document.createTextNode(
+        comment.replies > 0
+          ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
+          : PREVIEW_COMMENTS_COPY.reply,
+      ),
+    );
+    threadButton.addEventListener("click", () => openThread(comment.id));
+    row.appendChild(threadButton);
+    const toggle = resolveButton(comment);
     row.appendChild(toggle);
-    const view = session.view;
-    if (view) {
+    const chatView = session.view;
+    if (chatView) {
       const open = el("button", "secondary");
       open.type = "button";
       open.append(document.createTextNode("View in chat"));
       open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
       open.addEventListener("click", () => {
-        window.open(messageLinkHref(view, comment.id), "_blank", "noopener");
+        window.open(messageLinkHref(chatView, comment.id), "_blank", "noopener");
       });
       row.appendChild(open);
     }
@@ -321,20 +328,125 @@ export function openCommentsDrawer({
     return item;
   }
 
-  function toggleThread(id: string): void {
-    const open = threads.get(id);
-    if (open) {
-      threads.delete(id);
-    } else {
-      const created = openThread(session, id, () => void refresh());
-      threads.set(id, created);
-    }
+  function resolveButton(comment: EvaComment): HTMLButtonElement {
+    const toggle = el("button", "");
+    toggle.type = "button";
+    toggle.innerHTML = comment.resolved ? UNDO : CHECK;
+    toggle.append(
+      document.createTextNode(
+        comment.resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve,
+      ),
+    );
+    toggle.addEventListener("click", () => {
+      toggle.disabled = true;
+      void setCommentResolved(session, comment.id, !comment.resolved)
+        .then(refresh)
+        .catch(() => {});
+    });
+    return toggle;
+  }
+
+  function openThread(id: string): void {
+    view = { kind: "thread", id };
     render();
-    threads.get(id)?.focus();
+  }
+
+  function showList(): void {
+    view = { kind: "list" };
+    render();
+  }
+
+  function threadIds(): string[] {
+    const here = pathOnly(window.location.pathname + window.location.search);
+    const shown = comments.filter(
+      (c) =>
+        c.kind === "message" &&
+        (c.resolved !== null) === (status === "resolved") &&
+        (scope === "all" || pathOnly(c.pagePath) === here),
+    );
+    if (scope === "page") return shown.map((c) => c.id);
+    const groups = new Map<string, string[]>();
+    for (const c of shown) {
+      const key = pathOnly(c.pagePath);
+      groups.set(key, [...(groups.get(key) ?? []), c.id]);
+    }
+    return [...groups.values()].flat();
+  }
+
+  function renderThread(comment: EvaComment): void {
+    if (!pane || pane.id !== comment.id) {
+      pane = openThreadPane(session, comment.id, {
+        onBack: showList,
+        onStep: openThread,
+        onClose: () => {
+          close();
+          onClose();
+        },
+        onSent: () => void refresh(),
+      });
+    }
+    if (drawer.firstChild !== pane.head) {
+      drawer.replaceChildren(pane.head, pane.body, pane.footer);
+    }
+    const ids = threadIds();
+    const here = pathOnly(window.location.pathname);
+    pane.update({
+      root: threadRoot(comment, pathOnly(comment.pagePath) === here),
+      previous: previewThreadStep(ids, comment.id, -1),
+      next: previewThreadStep(ids, comment.id, 1),
+    });
+  }
+
+  function threadRoot(comment: EvaComment, onThisPage: boolean): HTMLElement {
+    const root = el("div", "");
+    root.append(
+      who(el("span", "avatar", previewAuthorInitials(comment.author)), comment.author, comment.timestamp),
+    );
+    const quote = el("div", "quote");
+    quote.appendChild(el("span", "chip", comment.element));
+    root.append(quote, textWithChips(comment.feedback, "text"));
+    if (detached.has(comment.id)) {
+      root.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
+    }
+    const page = el(onThisPage ? "div" : "button", "page");
+    page.innerHTML = WORLD;
+    const label = el("span", "");
+    if (comment.pageTitle) label.appendChild(el("b", "", comment.pageTitle));
+    label.appendChild(el("small", "", comment.pagePath));
+    page.appendChild(label);
+    if (page instanceof HTMLButtonElement) {
+      page.type = "button";
+      page.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.pageCard(comment.pagePath));
+      page.addEventListener("click", () => openPage(comment.pagePath, scope));
+    }
+    root.appendChild(page);
+    const reply = comment.reply;
+    if (reply && (reply.status === "working" || reply.status === "done")) {
+      root.appendChild(evaReplyBox(reply));
+    }
+    if (comment.resolved) root.appendChild(resolvedNote(comment.resolved));
+    const actions = el("div", "root-actions");
+    actions.appendChild(resolveButton(comment));
+    root.appendChild(actions);
+    return root;
   }
 
   function render(): void {
     const active = shadow.activeElement;
+    const current = view;
+    const threadComment =
+      current.kind === "thread" ? comments.find((c) => c.id === current.id) : undefined;
+    if (view.kind === "thread" && !threadComment) view = { kind: "list" };
+    if (threadComment) {
+      renderThread(threadComment);
+      onCount(comments.filter((c) => c.resolved === null).length);
+      if (active instanceof HTMLElement && active.isConnected) active.focus();
+      return;
+    }
+    if (drawer.firstChild !== head) {
+      pane = null;
+      drawer.replaceChildren(head, filters, list);
+    }
     const here = pathOnly(window.location.pathname + window.location.search);
     const isDone = (c: EvaComment) => c.resolved !== null;
     const inScope = (c: EvaComment) => scope === "all" || pathOnly(c.pagePath) === here;
@@ -431,7 +543,7 @@ export function openCommentsDrawer({
           render();
           onComments(next);
         }
-        else for (const thread of threads.values()) thread.refresh();
+        if (pane) pane.refresh();
       },
       () => {
         loaded = true;
@@ -458,6 +570,10 @@ export function openCommentsDrawer({
   }
   shadow.addEventListener("keydown", (event) => {
     if (event instanceof KeyboardEvent && event.key === "Escape") {
+      if (view.kind === "thread") {
+        showList();
+        return;
+      }
       close();
       onClose();
     }
@@ -481,6 +597,7 @@ export function openCommentsDrawer({
     focusComment(id) {
       const comment = comments.find((c) => c.id === id);
       if (!comment) return;
+      view = { kind: "list" };
       status = comment.resolved ? "resolved" : "open";
       render();
       const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
@@ -495,33 +612,102 @@ export function openCommentsDrawer({
   };
 }
 
-interface CommentThread {
-  node: HTMLElement;
-  refresh(): void;
-  focus(): void;
+function who(avatar: HTMLElement, name: string, at: number): HTMLElement {
+  const row = el("div", "who");
+  row.append(avatar, el("span", "name", name), el("span", "when", ago(at)));
+  return row;
 }
 
-function openThread(
+function textWithChips(text: string, className: string): HTMLElement {
+  const node = el("p", className);
+  for (const part of previewCommentTextParts(text)) {
+    node.append(
+      part.kind === "chip" ? el("span", "mention", part.text) : document.createTextNode(part.text),
+    );
+  }
+  return node;
+}
+
+function evaReplyBox(reply: { status: string; excerpt: string }): HTMLElement {
+  const box = el("div", "reply");
+  box.appendChild(el("b", "", "Eva"));
+  if (reply.status === "working") {
+    const working = el("p", "working");
+    working.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+    box.appendChild(working);
+  } else {
+    box.appendChild(el("p", "", reply.excerpt));
+  }
+  return box;
+}
+
+function resolvedNote(resolved: { at: number; byName: string }): HTMLElement {
+  return el("p", "note", `Resolved by ${resolved.byName} · ${ago(resolved.at)}`);
+}
+
+function iconButton(svg: string, label: string): HTMLButtonElement {
+  const button = el("button", "icon");
+  button.type = "button";
+  button.innerHTML = svg;
+  button.setAttribute("aria-label", label);
+  return button;
+}
+
+interface ThreadPane {
+  id: string;
+  head: HTMLElement;
+  body: HTMLElement;
+  footer: HTMLElement;
+  update(next: { root: HTMLElement; previous: string | null; next: string | null }): void;
+  refresh(): void;
+}
+
+function openThreadPane(
   session: EvaSession,
   id: string,
-  onSent: () => void,
-): CommentThread {
-  const node = el("div", "thread");
-  const posts = el("div", "thread");
-  posts.style.marginTop = "0";
+  handlers: {
+    onBack: () => void;
+    onStep: (id: string) => void;
+    onClose: () => void;
+    onSent: () => void;
+  },
+): ThreadPane {
+  const head = el("div", "thread-head");
+  const back = el("button", "back");
+  back.type = "button";
+  back.innerHTML = BACK;
+  back.append(document.createTextNode(PREVIEW_COMMENTS_COPY.back));
+  back.addEventListener("click", handlers.onBack);
+  const up = iconButton(CHEVRON_UP, PREVIEW_COMMENTS_COPY.previousThread);
+  const down = iconButton(CHEVRON_DOWN, PREVIEW_COMMENTS_COPY.nextThread);
+  const close = iconButton(CLOSE, PREVIEW_COMMENTS_COPY.close);
+  close.addEventListener("click", handlers.onClose);
+  let previous: string | null = null;
+  let next: string | null = null;
+  up.addEventListener("click", () => previous && handlers.onStep(previous));
+  down.addEventListener("click", () => next && handlers.onStep(next));
+  const actions = el("div", "actions");
+  actions.append(up, down, close);
+  head.append(back, actions);
+
+  const body = el("div", "thread-body");
+  const rootSlot = el("div", "");
+  const posts = el("div", "thread-body");
+  posts.style.padding = "0";
+  posts.style.overflow = "visible";
+  body.append(rootSlot, posts);
+
+  const footer = el("div", "footer");
   const compose = el("div", "compose");
   const field = el("textarea", "");
   field.rows = 1;
-  field.placeholder = PREVIEW_COMMENTS_COPY.replyPlaceholder;
-  field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.replyPlaceholder);
-  const send = el("button", "icon");
-  send.type = "button";
-  send.setAttribute("aria-label", "Send reply");
-  send.innerHTML = SEND;
+  field.placeholder = PREVIEW_COMMENTS_COPY.threadReplyPlaceholder;
+  field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.threadReplyPlaceholder);
+  const send = iconButton(SEND, PREVIEW_COMMENTS_COPY.sendReply);
   const error = el("p", "error");
   error.hidden = true;
   compose.append(field, send);
-  node.append(posts, compose, error);
+  footer.append(compose, error);
 
   let shown = "";
   function refresh(): void {
@@ -533,15 +719,17 @@ function openThread(
         posts.replaceChildren(
           ...replies.map((reply) => {
             const post = el("div", "post");
-            const meta = el("div", "meta");
-            meta.append(el("span", "author", reply.author), el("span", "time", ago(reply.timestamp)));
-            const body = reply.working
-              ? el("p", "working")
-              : el("p", "", reply.text);
+            const avatar = el("span", "avatar");
+            if (reply.eva) avatar.innerHTML = EVA;
+            else avatar.textContent = previewAuthorInitials(reply.author);
+            post.appendChild(who(avatar, reply.author, reply.timestamp));
             if (reply.working) {
-              body.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+              const working = el("p", "working");
+              working.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+              post.appendChild(working);
+            } else {
+              post.appendChild(textWithChips(reply.text, "text"));
             }
-            post.append(meta, body);
             return post;
           }),
         );
@@ -560,7 +748,7 @@ function openThread(
         field.value = "";
         send.disabled = false;
         refresh();
-        onSent();
+        handlers.onSent();
       },
       (reason: unknown) => {
         send.disabled = false;
@@ -577,5 +765,18 @@ function openThread(
     }
   });
   refresh();
-  return { node, refresh, focus: () => field.focus() };
+  return {
+    id,
+    head,
+    body,
+    footer,
+    update(state) {
+      rootSlot.replaceChildren(state.root);
+      previous = state.previous;
+      next = state.next;
+      up.disabled = previous === null;
+      down.disabled = next === null;
+    },
+    refresh,
+  };
 }
