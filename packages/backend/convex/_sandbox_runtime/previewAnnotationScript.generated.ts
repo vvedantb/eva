@@ -190,7 +190,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     focusBorder: "oklab(0.2103 0 0 / 0.5)",
     secondaryText: "oklch(0.2103 0 0)",
     tabTrack: "oklch(0.94 0 0)",
-    tabPill: "oklch(1 0 0)"
+    tabPill: "oklch(1 0 0)",
+    colorScheme: "light"
   };
   var DARK_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
@@ -219,7 +220,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     focusBorder: "oklab(0.9911 0 0 / 0.5)",
     secondaryText: "oklch(0.9911 0 0)",
     tabTrack: "rgb(48, 49, 52)",
-    tabPill: "rgb(68, 69, 72)"
+    tabPill: "rgb(68, 69, 72)",
+    colorScheme: "dark"
   };
 
   // preview-annotation-src/theme.ts
@@ -264,13 +266,22 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     for (const [name, value] of Object.entries(vars)) {
       host.style.setProperty(name, value);
     }
+    host.style.colorScheme = theme.colorScheme;
   }
+  var SCROLLBAR_CSS = \`
+* { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--muted) 35%, transparent) transparent; }
+*:hover { scrollbar-color: color-mix(in oklab, var(--muted) 55%, transparent) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--muted) 32%, transparent); border: 2px solid transparent; border-radius: 999px; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 52%, transparent); background-clip: padding-box; }
+\`;
 
   // preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
-  var STYLES = \`
+  var STYLES = \`\${SCROLLBAR_CSS}
 :host { all: initial; position: fixed; z-index: 2147483647; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .card { box-sizing: border-box; width: min(\${CARD_WIDTH_PX}px, calc(100vw - \${GUTTER_PX * 2}px)); padding: 12px; border-radius: var(--tip-radius); background: var(--popover); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.96); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .card.in { opacity: 1; transform: none; }
@@ -734,7 +745,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
   var MAX_WIDTH_PX = 320;
   var MAX_SHARE = 0.62;
   var INSET_PX = 8;
-  var STYLES2 = \`
+  var STYLES2 = \`\${SCROLLBAR_CSS}
 :host { all: initial; position: fixed; z-index: 2147483647; top: \${INSET_PX}px; right: \${INSET_PX}px; bottom: \${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
@@ -3054,7 +3065,8 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         focusBorder: read("focusBorder"),
         secondaryText: read("secondaryText"),
         tabTrack: read("tabTrack"),
-        tabPill: read("tabPill")
+        tabPill: read("tabPill"),
+        colorScheme: read("colorScheme") === "dark" ? "dark" : "light"
       };
       return Object.values(theme).some((entry) => entry === "") ? null : theme;
     }

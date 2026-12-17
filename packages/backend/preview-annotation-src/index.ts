@@ -1769,6 +1769,7 @@ function evaPreviewAnnotationScript(): void {
       secondaryText: read("secondaryText"),
       tabTrack: read("tabTrack"),
       tabPill: read("tabPill"),
+      colorScheme: read("colorScheme") === "dark" ? "dark" : "light",
     };
     return Object.values(theme).some((entry) => entry === "") ? null : theme;
   }

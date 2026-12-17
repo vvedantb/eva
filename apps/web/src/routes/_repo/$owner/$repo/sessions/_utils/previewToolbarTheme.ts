@@ -99,6 +99,9 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
       secondaryText: getComputedStyle(secondary).color,
       tabTrack: getComputedStyle(tabTrack).backgroundColor,
       tabPill: getComputedStyle(tabPill).backgroundColor,
+      colorScheme: document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light",
     };
   } finally {
     for (const element of probes) element.remove();

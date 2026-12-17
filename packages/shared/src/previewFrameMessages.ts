@@ -93,4 +93,5 @@ export interface PreviewToolbarTheme {
   secondaryText: string;
   tabTrack: string;
   tabPill: string;
+  colorScheme: "light" | "dark";
 }

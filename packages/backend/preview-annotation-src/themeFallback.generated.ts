@@ -28,6 +28,7 @@ export const LIGHT_THEME: ToolbarTheme = {
   secondaryText: "oklch(0.2103 0 0)",
   tabTrack: "oklch(0.94 0 0)",
   tabPill: "oklch(1 0 0)",
+  colorScheme: "light",
 };
 
 export const DARK_THEME: ToolbarTheme = {
@@ -58,4 +59,5 @@ export const DARK_THEME: ToolbarTheme = {
   secondaryText: "oklch(0.9911 0 0)",
   tabTrack: "rgb(48, 49, 52)",
   tabPill: "rgb(68, 69, 72)",
+  colorScheme: "dark",
 };

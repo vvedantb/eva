@@ -7,7 +7,7 @@ import {
   type EvaSession,
 } from "./evaApi";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
-import { applyTheme, getTheme } from "./theme";
+import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
 
 export interface CommentsDrawer {
   setDetached(ids: string[]): void;
@@ -25,7 +25,7 @@ const MAX_WIDTH_PX = 320;
 const MAX_SHARE = 0.62;
 const INSET_PX = 8;
 
-const STYLES = `
+const STYLES = `${SCROLLBAR_CSS}
 :host { all: initial; position: fixed; z-index: 2147483647; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
