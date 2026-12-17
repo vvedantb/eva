@@ -104,12 +104,6 @@ function docDescriptionPreview(doc: {
 const HOME_REPO_CAP = 200;
 const OTHER_REPO_CAP = 25;
 
-/**
- * One repo's `#` candidates: its newest `cap` documents, sessions, projects
- * and open quick tasks. Lightweight fields only for the picker. The cap keeps
- * a large repo from streaming every historical doc (full `docs.content`
- * bodies especially) into the picker.
- */
 async function repoMentionItems(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,

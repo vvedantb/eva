@@ -17,7 +17,6 @@ export interface PickerItem<TId extends string = string> {
   badge?: string;
   kind?: MentionKind;
   numId?: number;
-  /** Set on `#` rows from a repo other than the chat's own; they list last. */
   repoLabel?: string;
 }
 
