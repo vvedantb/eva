@@ -1,8 +1,21 @@
 import { useEffect } from "react";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
+import { useConvexAuth } from "convex/react";
+import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { useStableAuth } from "@vvedantb/ui";
+import { convex } from "./lib/convex";
 import { useAuth } from "@clerk/react";
 import { AuthLoadingScreen } from "./lib/components/AuthLoadingScreen";
 import { writeSignedInHint } from "./lib/authHint";
+
+function AuthTiming() {
+  const { isAuthenticated } = useConvexAuth();
+  useEffect(() => {
+    if (isAuthenticated && !performance.getEntriesByName("eva-convex-ready").length)
+      performance.mark("eva-convex-ready");
+  }, [isAuthenticated]);
+  return null;
+}
 
 export function InnerApp({
   hadSession,
@@ -18,6 +31,7 @@ export function InnerApp({
      the cookie write and the router invalidation both have to follow it. */
   useEffect(() => {
     if (!isLoaded) return;
+    if (!performance.getEntriesByName("eva-clerk-ready").length) performance.mark("eva-clerk-ready");
     writeSignedInHint(isSignedIn ?? false);
     if (!hadSession && isSignedIn) {
       void router.invalidate();
@@ -30,9 +44,12 @@ export function InnerApp({
   }
 
   return (
-    <RouterProvider
-      router={router}
-      context={{ isSignedIn: isSignedIn ?? false }}
-    />
+    <ConvexProviderWithClerk client={convex} useAuth={useStableAuth}>
+      <AuthTiming />
+      <RouterProvider
+        router={router}
+        context={{ isSignedIn: isSignedIn ?? false }}
+      />
+    </ConvexProviderWithClerk>
   );
 }

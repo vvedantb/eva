@@ -7,20 +7,6 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Eva</title>
-    <!-- Start TLS while the handoff entry and Clerk load. -->
-    <link rel="preconnect" href="%VITE_CONVEX_URL%" crossorigin />
-    <script>
-      try {
-        const host = atob("%VITE_CLERK_PUBLISHABLE_KEY%".split("_")[2]).replace(/\$$/, "");
-        if (/^[a-z0-9.-]+$/i.test(host)) {
-          const link = document.createElement("link");
-          link.rel = "preconnect";
-          link.href = "https://" + host;
-          link.crossOrigin = "anonymous";
-          document.head.append(link);
-        }
-      } catch {}
-    </script>
   </head>
   <body>
     <div id="root"></div>
