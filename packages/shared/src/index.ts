@@ -122,6 +122,7 @@ export {
 export {
   PREVIEW_WAKE_KINDS,
   previewWakePath,
+  previewWakeUrl,
   previewWakeSearchSchema,
   type PreviewWakeKind,
   type PreviewWakeParams,

@@ -9,7 +9,7 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { action, internalAction } from "../_generated/server";
 import { api, internal } from "../_generated/api";
-import { chatEntityKindValidator } from "../_validators/enums";
+import { previewWakeKindValidator } from "../_validators/enums";
 import {
   getAIModelProvider,
   launchReasoningLevel,
@@ -940,7 +940,7 @@ async function loadAppPreview(
 /** Resolves an authorized shared link and wakes its owner only when needed. */
 export const openPreviewLink = action({
   args: {
-    kind: chatEntityKindValidator,
+    kind: previewWakeKindValidator,
     id: v.string(),
     port: v.optional(v.number()),
     poll: v.optional(v.boolean()),

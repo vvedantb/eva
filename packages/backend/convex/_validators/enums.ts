@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 
 /**
  * A Convex union of string literals built from one tuple, so a runtime list
@@ -209,6 +210,11 @@ export const chatEntityKindValidator = v.union(
   ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
 export type ChatEntityKind = Infer<typeof chatEntityKindValidator>;
+
+/** The `/p/$kind/$id` wake route's kinds (`previewWakePath`). */
+export const previewWakeKindValidator = v.union(
+  ...PREVIEW_WAKE_KINDS.map((kind) => v.literal(kind)),
+);
 
 /** The chat a routed question came from. */
 export const routedSourceKindValidator = chatEntityKindValidator;

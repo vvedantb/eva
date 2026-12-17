@@ -1,5 +1,4 @@
 import { api, type Id } from "@eva/backend";
-import { DEFAULT_PREVIEW_PORT } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   PROJECT_PREVIEW_FAILED_LABEL,
@@ -10,40 +9,35 @@ import {
 import { IconAlertTriangle, IconWorld } from "@tabler/icons-react-native";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { ScrollView, Text } from "react-native";
+import { previewWakeLink } from "@/chat/chatPreview";
 import { useScheme } from "@/ui/theme";
 
 const OPEN_PREVIEW_LABEL = "Open preview";
+const COPY_LINK_LABEL = "Copy link";
 const READY_TITLE = "The preview is running";
 
 /**
  * A project's Preview tab, as the web `ProjectPreviewTab`: the project branch
  * running in its own sandbox. Off or paused shows Start, starting or syncing
  * a spinner, failed the last log lines with Retry (both call
- * `projects.startPreview`), and ready "Open preview", which opens the signed
- * preview URL in the in-app browser, as a chat's "Open preview" does. The URL
- * comes from `sandbox.getPreviewUrl` on the preview's sandbox, as the web tab's. A Done or deleted project has no Start.
+ * `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
+ * the stable `project-preview` wake link, as the web tab's Copy link: it wakes
+ * or starts the preview before it opens the app. A Done or deleted project has
+ * no Start.
  */
 export function ProjectPreview({ projectId, canStart }: { projectId: Id<"projects">; canStart: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
-  const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
 
   const start = () => void startPreview({ projectId }).catch(() => toast.error("Couldn't start the preview"));
-  const sandbox = view?.sandbox;
-  const open = () => {
-    if (!sandbox?.sandboxId) return;
-    void getPreviewUrl({
-      sandboxId: sandbox.sandboxId,
-      port: sandbox.devPort ?? DEFAULT_PREVIEW_PORT,
-      repoId: sandbox.repoId,
-    })
-      .then((preview) => WebBrowser.openBrowserAsync(preview.url))
-      .catch(() => toast.error("Couldn't open the preview"));
-  };
+  const link = previewWakeLink({ kind: "project-preview", id: projectId });
+  const open = () => void WebBrowser.openBrowserAsync(link).catch(() => toast.error("Couldn't open the preview"));
+  const copy = () => void Clipboard.setStringAsync(link).then(() => toast.success("Link copied"));
 
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
   if (view === null) return null;
@@ -92,6 +86,9 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
           <EmptyState.Title>{READY_TITLE}</EmptyState.Title>
           <EmptyState.Actions>
             <Button onPress={open}>{OPEN_PREVIEW_LABEL}</Button>
+            <Button variant="secondary" onPress={copy}>
+              {COPY_LINK_LABEL}
+            </Button>
           </EmptyState.Actions>
         </EmptyState.Root>
       );
