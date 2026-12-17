@@ -13,7 +13,7 @@ Each browser scenario discards one warmup, then takes 20 measurements. The media
 
 - App startup runs the returning-user path, React, InnerApp, the Convex client, the router and the authenticated frame marker. Clerk resolves after a fixed 25 ms and a local WebSocket fixture acknowledges authentication. The route renders a minimal signed-in screen. It excludes the full production bundle, remote services, page data and actual sidebar rendering.
 - Iframe open and refresh end at first contentful paint in the child, using Eva's cross-origin timing messages. The content is a fixed document with a 100 KiB script.
-- External links run the handoff entry with and without a connected tab. The action and connected-tab reply are local fixtures. A local redirect stands in for the grant exchange. Link-to-paint includes the handoff. Navigation-to-paint starts at the destination navigation.
+- External links run the handoff entry with and without a connected tab. The action and connected-tab reply are local fixtures. In the connected case the fallback action waits 500 ms so the test measures the peer path. A fallback win fails the test. A local redirect stands in for the grant exchange. Link-to-paint includes the handoff. Navigation-to-paint starts at the destination navigation.
 - The real generated Node proxy runs on loopback. This excludes remote authentication, sandbox wake and dev-server startup. The proxy measures request handling before forwarding and the wait for upstream headers. The asset round trip includes Brotli decoding and reading the body.
 - Playwright routing disables the browser HTTP cache. These runs exercise proxy reuse independently of browser disk caching.
 

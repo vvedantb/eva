@@ -26,6 +26,7 @@ async function listen(server) {
 
 const asset = Array.from({ length: 10000 }, (_, i) => "void " + i + ";").join("\n");
 const bundles = new Map();
+let connectedScenario = false;
 const server = createServer((req, res) => {
   const path = req.url.split("?")[0];
   if (path.startsWith("/live/") && server.listenerCount("fixture")) return server.emit("fixture", req, res);
@@ -36,7 +37,9 @@ const server = createServer((req, res) => {
   }
   if (path === "/api/action") {
     res.setHeader("content-type", "application/json");
-    return res.end(JSON.stringify({ status: "success", value: { ready: true, url: "https://fixture.vercel.run/?__eva_grant=fixture" } }));
+    const respond = () => res.end(JSON.stringify({ status: "success", value: { ready: true, url: "https://fixture.vercel.run/?__eva_grant=fixture" } }));
+    if (connectedScenario) return setTimeout(respond, 500);
+    return respond();
   }
   res.setHeader("content-type", "text/html");
   if (path === "/result") return res.end("<!doctype html><title>Result</title>");
@@ -156,6 +159,7 @@ try {
   }
   for (const mode of ["standalone", "connected"]) {
     if (mode === "connected") {
+      connectedScenario = true;
       const peer = await context.newPage();
       await peer.goto(origin + "/peer");
       await page.bringToFront();
