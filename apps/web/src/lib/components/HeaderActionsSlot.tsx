@@ -1,14 +1,22 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
 
-type SetHeaderActionsElement = (element: HTMLDivElement | null) => void;
+type RegisterHeaderActionsElement = (element: HTMLDivElement) => () => void;
 
 const HeaderActionsElementContext = createContext<HTMLDivElement | null>(null);
-const SetHeaderActionsElementContext =
-  createContext<SetHeaderActionsElement | null>(null);
+const RegisterHeaderActionsElementContext =
+  createContext<RegisterHeaderActionsElement | null>(null);
 
 /**
  * Lets a page body put its actions in the page header row
- * (`HeaderActionsSlot`) with `createPortal`.
+ * (`HeaderActionsSlot`) with `createPortal`. A slot that unmounts clears the
+ * target only if it is still the current one, so an outgoing page that
+ * overlaps an incoming one (tab transitions) does not null the new slot.
  */
 export function HeaderActionsSlotProvider({
   children,
@@ -16,12 +24,16 @@ export function HeaderActionsSlotProvider({
   children: ReactNode;
 }) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const register = useCallback((next: HTMLDivElement) => {
+    setElement(next);
+    return () => setElement((current) => (current === next ? null : current));
+  }, []);
   return (
-    <SetHeaderActionsElementContext value={setElement}>
+    <RegisterHeaderActionsElementContext value={register}>
       <HeaderActionsElementContext value={element}>
         {children}
       </HeaderActionsElementContext>
-    </SetHeaderActionsElementContext>
+    </RegisterHeaderActionsElementContext>
   );
 }
 
@@ -32,11 +44,11 @@ export function useHeaderActionsElement(): HTMLDivElement | null {
 
 /** Mount point in the header row for the page body's actions. */
 export function HeaderActionsSlot() {
-  const setElement = useContext(SetHeaderActionsElementContext);
-  if (setElement === null) return null;
+  const register = useContext(RegisterHeaderActionsElementContext);
+  if (register === null) return null;
   return (
     <div
-      ref={setElement}
+      ref={register}
       className="flex max-sm:min-w-0 shrink-0 items-center gap-1.5 sm:gap-2"
     />
   );

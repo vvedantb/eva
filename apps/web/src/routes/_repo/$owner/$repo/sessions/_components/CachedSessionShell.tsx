@@ -184,8 +184,9 @@ function CachedSessionShellInner({
               routeTab={sandboxTab}
               isActiveRoute={isActiveRoute}
               onSurfaceChange={onSurfaceChange}
-              sandbox={
+              sandbox={(header) => (
                 <SessionDetailClient
+                  header={header}
                   sessionId={sessionDoc._id}
                   activeSandboxTab={sandboxTab ?? "preview"}
                   onSandboxTabChange={onSandboxTabChange}
@@ -195,7 +196,7 @@ function CachedSessionShellInner({
                   onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
                   isRouteActive={isTreeActive}
                 />
-              }
+              )}
             />
           );
         }}
