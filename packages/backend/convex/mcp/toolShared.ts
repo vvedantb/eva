@@ -5,23 +5,38 @@ import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
 import type { McpCallerOwner } from "./projectScope";
-import type { SystemSender } from "../validators";
+import {
+  AI_MODEL_OPTIONS,
+  findAIModel,
+  normalizeAIModel,
+  type SystemSender,
+} from "../validators";
+
+const MCP_MODEL_CHOICES = `"opus", "sonnet", "haiku", "fable", or a full Eva model id (${AI_MODEL_OPTIONS.map((option) => option.id).join(", ")})`;
 
 /**
- * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
- * (`claude:claude-fable-5-2`); opus/sonnet/haiku keep their existing aliases.
- * Kept as a tuple so every tool schema stays in lockstep.
+ * A model pick on any MCP tool: a short Claude name or any id or legacy alias
+ * in Eva's catalog (`AI_MODEL_ALIASES`), parsed to its canonical `AIModel`.
+ * An unknown string fails with the list, instead of silently running on the
+ * default. A pick from another provider is allowed: the next turn inserts the
+ * handoff alert and catches that provider up (`_shared/modelHandoff.ts`).
  */
-export const MCP_CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
-export type McpClaudeModel = (typeof MCP_CLAUDE_MODELS)[number];
+export function mcpModelArg(usage: string) {
+  return z
+    .string()
+    .refine((model) => findAIModel(model) !== undefined, {
+      error: (issue) =>
+        `Unknown model ${JSON.stringify(issue.input)}. Use ${MCP_MODEL_CHOICES}.`,
+    })
+    .transform(normalizeAIModel)
+    .optional()
+    .describe(`Model: ${MCP_MODEL_CHOICES}. ${usage}`);
+}
 
 /** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
-export const mcpTaskModelArg = z
-  .enum(MCP_CLAUDE_MODELS)
-  .optional()
-  .describe(
-    "Project coordinator only: the Claude model this task runs on, for this run and every later one. sonnet: small, clear, low-risk changes (copy, a flag, one component); opus: multi-file, backend + UI, or risky changes; fable: planning-heavy or design work with open questions. Omit for the default.",
-  );
+export const mcpTaskModelArg = mcpModelArg(
+  "Project coordinator only: the model this task runs on, for this run and every later one. sonnet: small, clear, low-risk changes (copy, a flag, one component); opus: multi-file, backend + UI, or risky changes; fable: planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the task is caught up on its conversation. Omit for the default.",
+);
 
 /**
  * Which AI account runs a turn: the caller's own, a teammate's shared one, or

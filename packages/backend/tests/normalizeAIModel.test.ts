@@ -3,6 +3,7 @@ import {
   AI_MODEL_ALIASES,
   AI_MODEL_OPTIONS,
   buildTraitsExecutionPayload,
+  findAIModel,
   getAIModelProvider,
   getModelTraits,
   modelHasTraits,
@@ -194,4 +195,12 @@ test("every model alias is listed once", () => {
   const aliases = AI_MODEL_ALIASES.flatMap(([, list]) => list);
   const repeated = aliases.filter((alias, i) => aliases.indexOf(alias) !== i);
   expect(repeated).toEqual([]);
+});
+
+test("every catalog model is found by its own id, and unknown strings are not", () => {
+  for (const option of AI_MODEL_OPTIONS) {
+    expect(findAIModel(option.id)).toBe(option.id);
+  }
+  expect(findAIModel("sonnet")).toBe("claude:sonnet");
+  expect(findAIModel("grok")).toBeUndefined();
 });

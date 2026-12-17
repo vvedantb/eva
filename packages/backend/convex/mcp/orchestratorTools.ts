@@ -10,8 +10,8 @@ import {
   mcpListUserRepos,
   repoRefLabel,
   resolveAveThreadId,
-  MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpModelArg,
   mcpCallerSender,
   type McpCredentials,
   type RepoInfo,
@@ -29,12 +29,9 @@ const agentIdArg = z
   .string()
   .describe("The agent's Convex id, as returned by list_agents.");
 
-const modelArg = z
-  .enum(MCP_CLAUDE_MODELS)
-  .optional()
-  .describe(
-    'Claude model ("opus", "sonnet", "haiku", or "fable"). Sessions are locked to the provider they were created with, so omit this to reuse the agent\'s own model — passing a model from another provider is rejected.',
-  );
+const modelArg = mcpModelArg(
+  "Omit to reuse the agent's own model. A model from another provider switches the agent to it, and its next turn is caught up on the conversation so far.",
+);
 
 function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
   const { clerkUserId, aveThreadId } = credentials;
