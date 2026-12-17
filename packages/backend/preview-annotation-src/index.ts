@@ -913,12 +913,6 @@ function evaPreviewAnnotationScript(): void {
     });
   }
 
-  /**
-   * Closes the card at once and saves in the background. The snapshot starts
-   * now, so it shows the page as it was when the person pressed send. If the
-   * save fails, the card comes back on the same element with the note and the
-   * reason, so nothing typed is lost.
-   */
   function sendOptimistically(
     session: EvaSession,
     target: HTMLElement,
@@ -1586,7 +1580,6 @@ function evaPreviewAnnotationScript(): void {
 
   let html2canvasLoad: Promise<void> | null = null;
 
-  /** Loads html2canvas once; comment mode starts it so a send never waits on it. */
   function loadHtml2Canvas(): Promise<void> {
     if (typeof Reflect.get(window, "html2canvas") === "function") {
       return Promise.resolve();

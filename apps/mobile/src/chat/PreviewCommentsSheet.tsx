@@ -61,8 +61,6 @@ export function PreviewCommentsSheet({
     if (rowIndex(messageId) < 0) onReach(messageId);
     setJump(messageId);
   };
-  // A ref callback, not an effect: the marker mounts in the commit where the
-  // row is in the list, older history included, so the scroll finds it.
   const scrollToJump = (mounted: boolean) => {
     if (!mounted || jump === null || jumpRow < 0) return;
     scrollRef.current?.scrollToIndex?.({ index: jumpRow, animated: !reduceMotion, viewPosition: 0.5 });

@@ -96,7 +96,6 @@ export function openSelectionCard({
   placeholder: string;
   submitLabel: string;
   requireNote: boolean;
-  /** A note that failed to send, with the reason, to put back in the card. */
   draft?: { note: string; error: string };
   onSubmit: (note: string) => Promise<string | null>;
   onCancel: () => void;
