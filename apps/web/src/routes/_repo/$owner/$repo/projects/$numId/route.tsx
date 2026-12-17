@@ -22,7 +22,7 @@ import {
   projectTaskPanelFromSegment,
   type ProjectSandboxTab,
 } from "@/lib/components/projects/projectSandboxTabs";
-import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
+import type { ProjectView } from "@/lib/components/projects/projectSandboxTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
 const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";

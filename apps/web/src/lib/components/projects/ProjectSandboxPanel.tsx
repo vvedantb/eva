@@ -41,12 +41,13 @@ import {
   PROJECT_ROUTINES_TAB_LABEL,
 } from "@eva/shared/projectView";
 import {
+  isCoordinatorHiddenTab,
   isProjectSandboxTab,
-  defaultProjectTaskTab,
   isProjectTaskTab,
   PROJECT_PREVIEW_PANEL_TAB,
   projectEvaPanel,
-  visibleProjectTaskTabs,
+  projectPanelTabs,
+  type ProjectPanelLeadingTab,
   type ProjectSandboxTab,
 } from "./projectSandboxTabs";
 import {
@@ -54,16 +55,7 @@ import {
   type ProjectTaskListRow,
 } from "./useProjectStatus";
 import { ProjectTaskPane } from "./ProjectTaskPane";
-import { projectTaskRailTabs } from "./useProjectTaskTabs";
-
-const COORDINATOR_HIDDEN_TABS: ReadonlySet<string> = new Set([
-  "preview",
-  "browser",
-  "review",
-  "computer",
-  "editor",
-  "files",
-]);
+import { projectTaskRailTab } from "./useProjectTaskTabs";
 
 const PREVIEW_TAB: SandboxTabDescriptor = {
   value: PROJECT_PREVIEW_PANEL_TAB,
@@ -144,19 +136,14 @@ export function ProjectSandboxPanel({
     repoId,
   );
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
-  const taskTabs = selectedTask
-    ? visibleProjectTaskTabs(selectedTask, sandboxTab)
-    : [];
-  const activeTab: ProjectSandboxTab = taskSelected
-    ? sandboxTab === "tasks" ||
-      (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
-      ? sandboxTab
-      : selectedTask
-        ? defaultProjectTaskTab(selectedTask)
-        : "tasks"
-    : COORDINATOR_HIDDEN_TABS.has(sandboxTab) || isProjectTaskTab(sandboxTab)
-      ? "tasks"
-      : sandboxTab;
+  const { active: activeTab, leading } = projectPanelTabs(
+    selectedTask
+      ? { kind: "loaded", task: selectedTask }
+      : selectedTaskLoading
+        ? { kind: "loading" }
+        : { kind: "none" },
+    sandboxTab,
+  );
   const rail = useSandboxRail({
     owner,
     sandboxId,
@@ -186,12 +173,19 @@ export function ProjectSandboxPanel({
 
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
 
+  const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
+    if (tab === "tasks") return tasksTab;
+    if (tab === PROJECT_PREVIEW_PANEL_TAB) return PREVIEW_TAB;
+    if (tab === "replies") return REPLIES_TAB;
+    return projectTaskRailTab(tab);
+  };
+
   const handleTabChange = (tab: string) => {
     if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
-    (tab) => !COORDINATOR_HIDDEN_TABS.has(tab),
+    (tab) => !isCoordinatorHiddenTab(tab),
   );
   const { owner: ownerParam, repo: repoParam } = useParams({ strict: false });
 
@@ -221,11 +215,7 @@ export function ProjectSandboxPanel({
             onToggle={onToggle}
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
-            leadingTabs={
-              taskSelected
-                ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
-                : [tasksTab, PREVIEW_TAB, REPLIES_TAB]
-            }
+            leadingTabs={leading.map(leadingTab)}
             trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
