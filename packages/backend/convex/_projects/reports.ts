@@ -169,6 +169,7 @@ async function resumeWithAnswer(
     userId: Id<"users">;
     answer: string;
     note: string;
+    attachmentStorageIds?: Id<"_storage">[];
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
@@ -177,6 +178,7 @@ async function resumeWithAnswer(
       userId: p.userId,
       note: p.note,
       displayContent: p.answer,
+      attachmentStorageIds: p.attachmentStorageIds,
       sentViaOrchestrator: p.coordinatorLink !== undefined,
       coordinatorLink: p.coordinatorLink,
     });
@@ -208,6 +210,7 @@ export async function routePersonChatMessage(
     context: SessionChatContext;
     userId: Id<"users">;
     message: string;
+    attachmentStorageIds?: Id<"_storage">[];
   },
 ): Promise<PersonChatRoute> {
   const owner = sessionOwner(params.context.session);
@@ -218,6 +221,7 @@ export async function routePersonChatMessage(
     await reopenMergedTask(ctx, task, {
       userId: params.userId,
       message: params.message,
+      attachmentStorageIds: params.attachmentStorageIds,
     })
   ) {
     return "started";
@@ -229,6 +233,7 @@ export async function routePersonChatMessage(
     userId: params.userId,
     answer: params.message,
     note: answerNote(ask, "a person", params.message),
+    attachmentStorageIds: params.attachmentStorageIds,
   });
   return "started";
 }
@@ -250,6 +255,7 @@ export const answerAskAsCoordinator = internalMutation({
     projectId: v.string(),
     userId: v.string(),
     message: v.string(),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.union(
     v.literal("answered"),
@@ -278,6 +284,7 @@ export const answerAskAsCoordinator = internalMutation({
         userId,
         answer: args.message,
         note: answerNote(ask, "the project coordinator", args.message),
+        attachmentStorageIds: args.attachmentStorageIds,
         coordinatorLink,
       });
       return "answered";
@@ -286,6 +293,7 @@ export const answerAskAsCoordinator = internalMutation({
       await reopenMergedTask(ctx, task, {
         userId,
         message: args.message,
+        attachmentStorageIds: args.attachmentStorageIds,
         coordinatorLink,
       })
     ) {

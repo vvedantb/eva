@@ -597,6 +597,7 @@ export const sendFromMcp = internalMutation({
     sentViaOrchestrator: v.boolean(),
     systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: sendOutcomeValidator,
   handler: async (ctx, args) => {
@@ -617,6 +618,7 @@ export const sendFromMcp = internalMutation({
       settings: {
         model: args.model,
         providerAccountId: args.providerAccountId,
+        attachmentStorageIds: args.attachmentStorageIds,
       },
       personTyped: false,
       sentViaOrchestrator: args.sentViaOrchestrator,
@@ -810,6 +812,7 @@ export async function sendSessionChatMessage(
     context: params.context,
     userId: params.userId,
     message: params.content,
+    attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
   const queuedId = await enqueueChatMessage(ctx, params);

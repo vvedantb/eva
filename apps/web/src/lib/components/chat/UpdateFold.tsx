@@ -5,6 +5,7 @@ import { IconEva } from "@vvedantb/ui/brand";
 import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
+  forwardedAttachments,
   PROJECT_UPDATE_LABEL,
   systemLineKey,
   systemLines,
@@ -34,6 +35,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
 import { ViewedMessage } from "./MessageBubble";
+import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
@@ -311,6 +313,24 @@ export function ForwardedTaskMedia({
       </div>
     );
   });
+}
+
+/**
+ * The files forwarded with these rows (`forwardedAttachments`), centered
+ * under their line as the thumbs and chips of a person's upload.
+ */
+export function ForwardedAttachments({
+  messages,
+}: {
+  messages: ChatBodyMessage[];
+}) {
+  return forwardedAttachments(messages).map((row) => (
+    <UserMessageAttachments
+      key={row.messageId}
+      attachments={row.attachments}
+      className="mb-0 justify-center"
+    />
+  ));
 }
 
 function TaskLink({

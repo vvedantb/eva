@@ -78,6 +78,7 @@ import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
+  ForwardedAttachments,
   ForwardedTaskMedia,
   SystemLines,
   TaskThreadLine,
@@ -419,6 +420,7 @@ function SystemSentTurn({
         <SystemLines rows={rows} />
       )}
       <ForwardedTaskMedia messages={rows} />
+      <ForwardedAttachments messages={rows} />
       {belowContent}
       {artifacts}
     </div>

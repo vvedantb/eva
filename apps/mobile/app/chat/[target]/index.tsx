@@ -81,7 +81,7 @@ import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
+import { ForwardedAttachments, ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
 import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
@@ -1017,6 +1017,7 @@ function ChatMessageRow({
         {newStart ? <NewDivider /> : null}
         {taskThread ? <TaskThreadLine thread={taskThread} /> : <SystemLines rows={updateFold ?? [message]} />}
         <ForwardedTaskMedia messages={taskThread?.rows ?? updateFold ?? [message]} />
+        <ForwardedAttachments messages={taskThread?.rows ?? updateFold ?? [message]} />
       </SwipeDetailsRow>
     );
   }

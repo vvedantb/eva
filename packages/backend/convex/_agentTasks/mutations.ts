@@ -447,7 +447,9 @@ export async function createTodoTask(
     taskNumber,
     tags: normalizeTaskTags(args.tags),
     priority: args.priority,
-    attachmentStorageIds: args.attachmentStorageIds,
+    attachmentStorageIds: args.attachmentStorageIds?.length
+      ? args.attachmentStorageIds
+      : undefined,
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
     approvedAt:
@@ -535,6 +537,7 @@ export const createAgentTask = internalMutation({
     description: v.string(),
     baseBranch: v.optional(v.string()),
     phaseLabel: v.optional(v.string()),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.object({
     taskId: v.id("agentTasks"),
@@ -563,6 +566,7 @@ export const createAgentTask = internalMutation({
         description: args.description,
         baseBranch: args.baseBranch,
         phaseLabel: args.phaseLabel,
+        attachmentStorageIds: args.attachmentStorageIds,
       },
       { start: args.run && !(args.fromProjectTask === true && projectId !== undefined) },
     );
@@ -679,6 +683,7 @@ export const createTasksBatch = authMutation({
       v.object({
         title: v.optional(v.string()),
         description: v.optional(v.string()),
+        attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
       }),
     ),
     projectTitle: v.optional(v.string()),
@@ -731,6 +736,7 @@ export const createTasksBatch = authMutation({
         baseBranch,
         numId,
         projectId,
+        attachmentStorageIds: task.attachmentStorageIds,
       });
       await createTaskRunSummary(ctx, taskId, args.repoId);
       if (args.model !== undefined) {
