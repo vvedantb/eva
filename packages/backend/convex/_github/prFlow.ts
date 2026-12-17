@@ -90,6 +90,7 @@ export const createSessionPr = action({
         prUrl,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
+        owner: { kind: "session", sessionId: args.sessionId },
       });
     }
 
