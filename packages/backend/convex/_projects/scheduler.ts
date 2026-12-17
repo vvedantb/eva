@@ -14,6 +14,7 @@ import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
   lastTaskRunOutcome,
   taskRunState,
+  taskTurnOpen,
 } from "../_agentTasks/taskRunStatus";
 import {
   cancelTaskRunSchedule,
@@ -97,11 +98,26 @@ async function runsOnEvaAccount(
   return own?.chat.providerAccountId === eva?.providerAccountId;
 }
 
+/**
+ * One task's facts. A launched or cancelled task reads only whether a turn
+ * is open: it shows as archived, never needs you and never starts, so its
+ * runs and asks change nothing.
+ */
 export async function projectTaskFacts(
   db: DatabaseReader,
   context: ProjectFactsContext,
   task: Doc<"agentTasks">,
 ): Promise<ProjectTaskFacts> {
+  const stage = projectTaskStage(task);
+  if (stage === "launched" || stage === "cancelled") {
+    return {
+      ...taskOwnFacts(task),
+      usageLimited: false,
+      runPending: false,
+      turnOpen: await taskTurnOpen(db, task),
+      scheduled: taskScheduledAt(task) !== undefined,
+    };
+  }
   const { project, now } = context;
   const [{ latest, active, turnOpen }, ask] = await Promise.all([
     taskRunState(db, task, task.status === "todo"),
@@ -127,6 +143,19 @@ export async function projectTaskFacts(
           ? "cancelled"
           : undefined;
   return {
+    ...taskOwnFacts(task),
+    halted,
+    usageLimited,
+    runPending,
+    turnOpen,
+    scheduled,
+    openAsk: openAskHolder(ask, context),
+  };
+}
+
+/** The facts read from the task row itself. */
+function taskOwnFacts(task: Doc<"agentTasks">) {
+  return {
     id: String(task._id),
     taskNumber: task.taskNumber,
     status: task.status,
@@ -134,13 +163,7 @@ export async function projectTaskFacts(
     approved: task.approvedAt !== undefined,
     withCoordinator:
       task.status === "todo" && task.handedToCoordinatorAt !== undefined,
-    halted,
-    usageLimited,
-    runPending,
-    turnOpen,
-    scheduled,
     coordinatorRetries: task.coordinatorRetries,
-    openAsk: openAskHolder(ask, context),
   };
 }
 

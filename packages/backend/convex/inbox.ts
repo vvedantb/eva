@@ -109,7 +109,7 @@ function needsYouInboxRow(row: NeedsYouRow, fromNotification: boolean): InboxRow
 }
 
 type InboxChat =
-  | { kind: "task"; doc: Doc<"agentTasks">; href: string }
+  | { kind: "task"; doc: Doc<"agentTasks"> }
   | { kind: "project"; doc: Doc<"projects"> }
   | { kind: "session"; doc: Doc<"sessions"> };
 
@@ -121,8 +121,7 @@ async function loadInboxChat(
   if (taskId) {
     const doc = await db.get(taskId);
     if (!doc || doc.archivedAt !== undefined || doc.repoId === undefined) return null;
-    const repo = await db.get(doc.repoId);
-    return repo ? { kind: "task", doc, href: await taskHref(db, repo, doc) } : null;
+    return { kind: "task", doc };
   }
   const projectId = db.normalizeId("projects", parentId);
   if (projectId) {
@@ -198,16 +197,16 @@ async function newChatRows(
   return await Promise.all(
     waiting.map(async ({ repo, chat, row, activityAt }): Promise<InboxRow> => {
       const unread = activityAt > row.lastReadAt;
-      const [latest, projectTitle] = await Promise.all([
+      const [latest, identity] = await Promise.all([
         latestMessages(db, chat, unread ? INBOX_NEW_COUNT_CAP + 1 : 1),
-        chatProjectTitle(db, chat),
+        chatIdentity(db, repo, chat),
       ]);
       const newCount = latest.filter((m) => m.timestamp > row.lastReadAt).length;
       return {
         key: String(chat.doc._id),
         group: "new",
         kind: "chat",
-        ...chatIdentity(repo, chat, projectTitle),
+        ...identity,
         preview: latest[0] ? inboxPreview(latest[0].content) : undefined,
         at: activityAt,
         newCount: newCount > 0 ? newCount : undefined,
@@ -219,11 +218,14 @@ async function newChatRows(
   );
 }
 
-function chatIdentity(
+/** A shown row's label, title and link: read only for the rows the Inbox keeps. */
+async function chatIdentity(
+  db: DatabaseReader,
   repo: Doc<"githubRepos">,
   chat: InboxChat,
-  projectTitle: string | undefined,
-): Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "taskId"> {
+): Promise<
+  Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "taskId">
+> {
   if (chat.kind === "session") {
     return {
       contextLabel: inboxContextLabel({ source: "session", numId: chat.doc.numId }),
@@ -241,14 +243,18 @@ function chatIdentity(
     };
   }
   const task = chat.doc;
+  const [href, project] = await Promise.all([
+    taskHref(db, repo, task),
+    task.projectId === undefined ? null : db.get(task.projectId),
+  ]);
   return {
     contextLabel: inboxContextLabel({
       source: task.projectId === undefined ? "quick_task" : "project",
-      projectTitle,
+      projectTitle: project?.title,
       numId: task.numId,
     }),
     title: task.title,
-    href: chat.href,
+    href,
     chatTarget: String(task._id),
     taskId: task._id,
   };
@@ -304,12 +310,9 @@ async function alertRows(
       const chat = repo ? await notificationChat(db, repo, n) : null;
       if (!repo || !chat) return inboxHistoryRow(n);
       const { event } = splitNotificationTitle(n);
-      const [read, projectTitle] = await Promise.all([
-        getReadRow(db, userId, chat.doc._id),
-        chatProjectTitle(db, chat),
-      ]);
+      const read = await getReadRow(db, userId, chat.doc._id);
       if ((read?.doneAt ?? 0) >= (n.remindedAt ?? n.createdAt)) return null;
-      const identity = chatIdentity(repo, chat, projectTitle);
+      const identity = await chatIdentity(db, repo, chat);
       return {
         key: String(chat.doc._id),
         group: "new",
@@ -337,14 +340,6 @@ function noticeOf(n: Doc<"notifications">): InboxRow["notice"] {
 function alertLine(event: string | undefined, message: string | undefined): string | undefined {
   const text = message ? inboxPreview(message) : undefined;
   return joinInboxLine(event, text, ": ");
-}
-
-async function chatProjectTitle(
-  db: DatabaseReader,
-  chat: InboxChat,
-): Promise<string | undefined> {
-  if (chat.kind !== "task" || chat.doc.projectId === undefined) return undefined;
-  return (await db.get(chat.doc.projectId))?.title;
 }
 
 async function notificationChat(

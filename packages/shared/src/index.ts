@@ -528,6 +528,7 @@ export {
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
+  DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,
   decideDraftPull,
   rememberOwnSave,

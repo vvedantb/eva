@@ -4917,6 +4917,15 @@ var flushRequested = false;
 var forceRequested = false;
 var lastSentShape = "";
 var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+var heartbeatChain = Promise.resolve();
+function oneAtATime(send) {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
 function streamingShape() {
   const complete = callbackState.accumulatedSteps.filter(
     (step) => step.status === "complete"
@@ -4978,11 +4987,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      callbackState.currentStreamedContent,
-      callbackState.pendingQuestionData || void 0
+    await oneAtATime(
+      () => callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        callbackState.currentStreamedContent,
+        callbackState.pendingQuestionData || void 0
+      )
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -5022,7 +5033,7 @@ async function flushStreamingPass(force) {
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       callbackState.lastStreamingSentAt = Date.now();
     }
   }
@@ -5081,7 +5092,7 @@ async function heartbeatPing() {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     callbackState.lastStreamingSentAt = Date.now();
     callbackState.consecutiveHeartbeatFailures = 0;
     callbackState.heartbeatFailureStreakStartedAt = 0;

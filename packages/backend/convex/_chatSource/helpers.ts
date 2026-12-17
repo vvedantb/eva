@@ -279,53 +279,67 @@ export async function resolveChatSource(
 
 type ChatSourceTable = "docs" | "artifacts" | "chatLogEntries";
 
-/** Rows of `table` created from one chat, via its `by_source_*` index. */
+/**
+ * Rows of `table` created from one chat, via its `by_source_*` index; with
+ * `createdAfter`, only rows created after that time.
+ */
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "docs",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"docs">[]>;
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "artifacts",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"artifacts">[]>;
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "chatLogEntries",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"chatLogEntries">[]>;
 export async function listRowsForChatSource(
   ctx: QueryCtx,
   table: ChatSourceTable,
   source: ChatSourceArg,
+  createdAfter = 0,
 ): Promise<Doc<ChatSourceTable>[]> {
-  return sourceRows(ctx, table, source);
+  return sourceRows(ctx, table, source, createdAfter);
 }
 
 async function sourceRows(
   ctx: QueryCtx,
   table: ChatSourceTable,
   source: ChatSourceArg,
+  createdAfter = 0,
 ): Promise<Doc<ChatSourceTable>[]> {
   const query = ctx.db.query(table);
   if (source.kind === "session") {
     return query
       .withIndex("by_source_session", (q) =>
-        q.eq("sourceSessionId", source.sessionId),
+        q
+          .eq("sourceSessionId", source.sessionId)
+          .gt("_creationTime", createdAfter),
       )
       .order("desc")
       .collect();
   }
   if (source.kind === "task") {
     return query
-      .withIndex("by_source_task", (q) => q.eq("sourceTaskId", source.taskId))
+      .withIndex("by_source_task", (q) =>
+        q.eq("sourceTaskId", source.taskId).gt("_creationTime", createdAfter),
+      )
       .order("desc")
       .collect();
   }
   return query
     .withIndex("by_source_project", (q) =>
-      q.eq("sourceProjectId", source.projectId),
+      q
+        .eq("sourceProjectId", source.projectId)
+        .gt("_creationTime", createdAfter),
     )
     .order("desc")
     .collect();

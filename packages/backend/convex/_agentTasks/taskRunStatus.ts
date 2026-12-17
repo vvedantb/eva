@@ -160,6 +160,16 @@ export async function taskRunState(
   return { latest, active, turnOpen: openTurns.length > 0 };
 }
 
+/** Whether the task's chat has any turn in flight now. */
+export async function taskTurnOpen(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<boolean> {
+  const session = await findWorkSession(db, { kind: "task", task });
+  if (!session) return false;
+  return (await openReplyTurns(db, session._id)).length > 0;
+}
+
 /** The task's open or queued task-mode run, if any. */
 export async function hasActiveTaskRun(
   db: DatabaseReader,
