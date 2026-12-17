@@ -1171,6 +1171,7 @@ Name the chat by its Convex "id", by its GitHub "prUrl", or by "numId" plus "kin
 
 Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done with it so the VM does not keep running.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         message: z.string().describe("The message to post into the chat."),
         ...entityRefArgs,

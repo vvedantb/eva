@@ -1,5 +1,5 @@
 import { toolErrorResult } from "@vvedantb/server";
-import type { EvaTool } from "./registry";
+import { registerFlatTool, type EvaTool } from "./registry";
 
 /** The task or project a sandbox chat speaks for (`chatOwner`). */
 export type McpCallerOwner =
@@ -149,7 +149,14 @@ function refusingTool(tool: EvaTool, message: string): EvaTool {
   return {
     ...tool,
     registerFlat: (server) => {
-      server.tool(tool.name, tool.description, tool.inputShape, refuse);
+      registerFlatTool(
+        server,
+        tool.name,
+        tool.description,
+        tool.inputShape,
+        tool.alwaysLoad,
+        refuse,
+      );
     },
     invoke: refuse,
   };
