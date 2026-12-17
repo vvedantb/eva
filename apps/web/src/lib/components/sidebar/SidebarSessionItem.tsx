@@ -307,6 +307,7 @@ export function SidebarSessionItem({
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}
+          updatedAt={updatedAt}
           userId={userId}
           baseBranch={baseBranch}
         />

@@ -475,7 +475,8 @@ function SidebarProjectRow({
               <SidebarListHoverCard
                 title={project.title}
                 preview={project.description}
-                createdAt={project.updatedAt ?? project._creationTime}
+                createdAt={project._creationTime}
+                updatedAt={project.updatedAt}
                 userId={project.projectLead ?? project.userId}
                 details={
                   status ? (
