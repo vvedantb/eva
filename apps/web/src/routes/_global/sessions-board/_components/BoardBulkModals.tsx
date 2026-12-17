@@ -3,7 +3,6 @@ import type { FunctionReturnType } from "convex/server";
 import { GroupTasksModal } from "@/lib/components/quick-tasks/GroupTasksModal";
 import { ArchiveTasksModal } from "@/lib/components/quick-tasks/ArchiveTasksModal";
 import { AddLabelsModal } from "@/lib/components/quick-tasks/AddLabelsModal";
-import { AssignTasksModal } from "@/lib/components/quick-tasks/AssignTasksModal";
 import { ChangeStatusModal } from "@/lib/components/quick-tasks/ChangeStatusModal";
 import { RunTasksModal } from "@/lib/components/quick-tasks/RunTasksModal";
 import { ScheduleTasksModal } from "@/lib/components/quick-tasks/ScheduleTasksModal";
@@ -45,20 +44,6 @@ export function BoardBulkModals({
         onClose={onCloseBulkAction}
         selectedTasks={selectedTasks}
         onSuccess={onSuccess}
-      />
-      <AssignTasksModal
-        isOpen={activeBulkAction === "assign"}
-        onClose={onCloseBulkAction}
-        selectedTaskIds={selectedTaskIds}
-        onSuccess={onSuccess}
-        mode="pick"
-      />
-      <AssignTasksModal
-        isOpen={activeBulkAction === "assignMe"}
-        onClose={onCloseBulkAction}
-        selectedTaskIds={selectedTaskIds}
-        onSuccess={onSuccess}
-        mode="me"
       />
       <ChangeStatusModal
         isOpen={activeBulkAction === "changeStatus"}

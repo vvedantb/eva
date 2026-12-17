@@ -47,7 +47,6 @@ export function TaskDescription({
         id: _id,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       patchLoadedQuery(
@@ -63,9 +62,6 @@ export function TaskDescription({
               : {}),
             ...(projectId !== undefined
               ? { projectId: projectId ?? undefined }
-              : {}),
-            ...(assignedTo !== undefined
-              ? { assignedTo: assignedTo ?? undefined }
               : {}),
           },
       );

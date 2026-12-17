@@ -137,8 +137,6 @@ function ActiveTaskMenu({
   onKebabOpenChange: (open: boolean) => void;
 }) {
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
-  const users = useQuery(api.users.listAll);
-  const currentUserId = useQuery(api.auth.me);
   const projects = usePerAppRows<Project>(
     api.projects.list,
     "projects",
@@ -150,12 +148,9 @@ function ActiveTaskMenu({
     status: task.status,
     href: placement.hrefFor(task),
     showOpenInNewTab: true,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
     groupedCodebases: groupedCodebases ?? undefined,
-    users: users ?? undefined,
-    currentUserId: currentUserId ?? undefined,
     projects: projects ?? undefined,
     archived,
   });

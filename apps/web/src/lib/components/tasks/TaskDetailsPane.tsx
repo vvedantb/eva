@@ -14,7 +14,6 @@ import type { useTaskDetail } from "./useTaskDetail";
 type TaskDetailsData = Pick<
   ReturnType<typeof useTaskDetail>,
   | "status"
-  | "users"
   | "projects"
   | "hasActiveRun"
   | "isArchived"
@@ -43,7 +42,6 @@ export function TaskDetailsPane({
   const [showMobileProperties, setShowMobileProperties] = useState(false);
   const {
     status,
-    users,
     projects,
     hasActiveRun,
     isArchived,
@@ -122,7 +120,6 @@ export function TaskDetailsPane({
               taskId={taskId}
               task={task}
               status={status}
-              users={users}
               projects={projects}
               baseBranch={baseBranch}
               deploymentStatus={deploymentStatus}

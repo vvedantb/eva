@@ -28,7 +28,7 @@ import { BaseBranchChip } from "@/chat/BranchChips";
 import { useAttachments } from "@/chat/useAttachments";
 import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
-import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
+import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { newTaskSubmitLabels } from "@eva/shared/newWork";
 import dayjs from "@eva/shared/dates";
@@ -48,7 +48,7 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * on a phone: a full screen in
  * place of the dialog. The repo (the web takes it from the page), one prompt
  * ("Describe the task…"; the server titles the task from it), then the web
- * option chips, each opening a bottom sheet: priority, code reviewer, model
+ * option chips, each opening a bottom sheet: priority, model
  * and traits with its provider account (own, teammates' shared, or Team, as
  * the web `useProviderAccounts`), base branch (locked to the project's when a project is
  * picked), tags and project. "Save" and "Save and Run" sit at the bottom in
@@ -114,7 +114,6 @@ function NewSessionFromPromptForm({
   const repoArgs = { repoId: repo._id };
   const tasks = useQuery(api.agentTasks.getAllTasks, repoArgs);
   const projects = useQuery(api.projects.list, repoArgs);
-  const users = useQuery(api.users.listAll, {});
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
@@ -125,7 +124,6 @@ function NewSessionFromPromptForm({
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const submitLabels = newTaskSubmitLabels(scheduledAt);
-  const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(undefined);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
   const [projectId, setProjectId] = useState<Id<"projects"> | undefined>(initialDraft?.projectId);
@@ -187,7 +185,6 @@ function NewSessionFromPromptForm({
   const resetForm = () => {
     composer.load("");
     setPriority(undefined);
-    setAssignedTo(undefined);
     setTags([]);
     setProjectId(undefined);
     setPickedModel(null);
@@ -216,7 +213,6 @@ function NewSessionFromPromptForm({
       use1mContext: traits.use1mContext,
       fastMode: traits.fastMode,
       tags: tags.length > 0 ? tags : undefined,
-      assignedTo,
       attachmentStorageIds: attachments.storageIds.length > 0 ? attachments.storageIds : undefined,
       ...(run ? { run: true } : { scheduledAt: scheduledAt ?? undefined }),
     };
@@ -259,7 +255,6 @@ function NewSessionFromPromptForm({
           <View className="flex-row flex-wrap items-center gap-1.5 pt-2">
             <AttachButton attachments={attachments} />
             <PriorityChip value={priority} onChange={setPriority} />
-            <ReviewerChip users={users} value={assignedTo} onChange={setAssignedTo} />
             {simpleModelPicker ? null : (
               <OptionPillFrame>
                 <ModelChip

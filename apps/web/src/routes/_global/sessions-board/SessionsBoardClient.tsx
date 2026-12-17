@@ -289,7 +289,6 @@ export function SessionsBoardClient() {
             isOpen
             initialDraft={initialDraft}
             onClose={closeNewTask}
-            users={users ?? undefined}
             projects={(projects ?? []).filter(
               (project) => project.repoId === newTaskApp._id,
             )}

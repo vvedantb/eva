@@ -1,6 +1,5 @@
 import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -9,7 +8,7 @@ import {
 
 /**
  * Seeds taskSubscribers for tasks that predate the subscribers feature: each
- * task's creator and current assignee become active subscribers so historical
+ * task's creator becomes an active subscriber so historical
  * tasks keep notifying the right people. Safe to re-run; skips any (task, user)
  * pair that already has a row. Delete this export once it has run in dev/prod.
  */
@@ -29,12 +28,7 @@ export const backfillTaskSubscribers = internalMutation({
     const now = Date.now();
 
     for (const task of tasks) {
-      const candidates: Id<"users">[] = [task.createdBy];
-      if (task.assignedTo && task.assignedTo !== task.createdBy) {
-        candidates.push(task.assignedTo);
-      }
-
-      for (const userId of candidates) {
+      for (const userId of [task.createdBy]) {
         const existing = await ctx.db
           .query("taskSubscribers")
           .withIndex("by_task_and_user", (q) =>

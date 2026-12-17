@@ -186,7 +186,8 @@ export const priorityValidator = v.union(
 /**
  * What a notification is about. Task comment types left with task comments
  * (schema-narrowing-ok: retargetCommentNotifications,
- * schema-narrowing-ok: dropStaleCommentNotifications).
+ * schema-narrowing-ok: dropStaleCommentNotifications). `task_assigned` stays
+ * for old rows only: nothing creates it since task Code Reviewers were removed.
  */
 export const notificationTypeValidator = v.union(
   v.literal("task_complete"),
@@ -368,6 +369,7 @@ export const findingSeverityValidator = v.union(
 );
 export type FindingSeverity = Infer<typeof findingSeverityValidator>;
 
+/** Task event fields. `assignee` stays for old rows only: nothing writes it. */
 export const taskActivityFieldValidator = v.union(
   v.literal("status"),
   v.literal("assignee"),

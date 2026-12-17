@@ -40,7 +40,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
   const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
   const hasRuns = runFacts?.hasRuns ?? false;
-  const users = useQuery(api.users.listAll);
   const projects = useQuery(
     api.projects.list,
     task?.repoId ? { repoId: task.repoId } : "skip",
@@ -64,7 +63,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     hasActiveRun,
     hasRuns,
     isArchived,
-    users,
     projects,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),
