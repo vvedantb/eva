@@ -13,12 +13,10 @@ import {
   onProjectTasksChanged,
 } from "../functions";
 import { allocateNumId } from "../numId";
-import { createNotification } from "../notifications";
 import { ensureSubscribed } from "../taskSubscribers";
 import {
   agentTaskValidator,
   normalizeTaskTags,
-  buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -156,7 +154,6 @@ export const activateDraft = authMutation({
     ),
     ...runTraitFields,
     tags: v.optional(v.array(v.string())),
-    assignedTo: v.optional(v.id("users")),
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
     run: v.optional(v.boolean()),
     scheduledAt: v.optional(v.number()),
@@ -185,7 +182,6 @@ export const activateDraft = authMutation({
       approvedAt: approved ? Date.now() : undefined,
       updatedAt: Date.now(),
       tags: normalizeTaskTags(args.tags),
-      assignedTo: args.assignedTo,
       attachmentStorageIds: args.attachmentStorageIds,
     });
     if (repo) {
@@ -211,23 +207,6 @@ export const activateDraft = authMutation({
       description: args.description,
       existingTags: normalizeTaskTags(args.tags) ?? [],
     });
-    if (args.assignedTo) {
-      await ensureSubscribed(ctx, args.id, args.assignedTo);
-    }
-    if (args.assignedTo && args.assignedTo !== ctx.userId) {
-      await createNotification(ctx, {
-        userId: args.assignedTo,
-        type: "task_assigned",
-        title: `Assigned: "${title}"`,
-        repoId: task.repoId,
-        projectId: task.projectId,
-        taskId: args.id,
-        message: buildTaskNotificationMessage(
-          { ...task, status: "todo" },
-          "assigned",
-        ),
-      });
-    }
     if (task.projectId && approved) {
       await ctx.scheduler.runAfter(
         0,

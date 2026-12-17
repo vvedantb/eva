@@ -5,8 +5,6 @@ import {
   IconRefresh,
   IconTags,
   IconTrash,
-  IconUser,
-  IconUserCheck,
 } from "@tabler/icons-react";
 import {
   useRequestConfirm,
@@ -19,8 +17,6 @@ export type BulkAction =
   | "group"
   | "archive"
   | "addLabels"
-  | "assign"
-  | "assignMe"
   | "changeStatus"
   | "run"
   | "schedule";
@@ -54,17 +50,10 @@ const primaryActions: ActionDef[] = [
     shortLabel: "Status",
     icon: IconRefresh,
   },
-  {
-    key: "assign",
-    label: "Assign to...",
-    shortLabel: "Assign",
-    icon: IconUser,
-  },
   { key: "run", label: "Run Tasks", shortLabel: "Run", icon: IconPlayerPlay },
 ];
 
 const moreActions: ActionDef[] = [
-  { key: "assignMe", label: "Assign to Me", icon: IconUserCheck },
   { key: "addLabels", label: "Add Labels", icon: IconTags },
   { key: "group", label: "Group into Project", icon: IconFolders },
   { key: "schedule", label: "Schedule Run", icon: IconCalendarClock },

@@ -43,8 +43,6 @@ export function TaskHeaderMenu({
 }: TaskHeaderMenuProps) {
   const { basePath } = useRepo();
   const navigate = useNavigate();
-  const users = useQuery(api.users.listAll);
-  const currentUserId = useQuery(api.auth.me);
   const projects = useQuery(
     api.projects.list,
     task.repoId ? { repoId: task.repoId } : "skip",
@@ -64,12 +62,9 @@ export function TaskHeaderMenu({
       sessionNumId !== undefined
         ? `${basePath}/sessions/${sessionNumId}`
         : undefined,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
     groupedCodebases: groupedCodebases ?? undefined,
-    users: users ?? undefined,
-    currentUserId: currentUserId ?? undefined,
     projects: projects ?? undefined,
     archived: task.archivedAt !== undefined,
     onRemoved: () => {

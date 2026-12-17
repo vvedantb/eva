@@ -3,12 +3,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { priorityValidator } from "../validators";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { createNotification } from "../notifications";
-import { ensureSubscribed } from "../taskSubscribers";
 import { logTaskEvent } from "./taskEvents";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { findPrimaryPullRequest, taskPrOwner } from "../_pullRequests/store";
-import { normalizeTaskTags, buildTaskNotificationMessage } from "./helpers";
+import { normalizeTaskTags } from "./helpers";
 
 /** Args for `agentTasks.update`. */
 export const updateTaskArgs = {
@@ -19,7 +17,6 @@ export const updateTaskArgs = {
   projectId: v.optional(v.union(v.id("projects"), v.null())),
   tags: v.optional(v.array(v.string())),
   taskNumber: v.optional(v.number()),
-  assignedTo: v.optional(v.union(v.id("users"), v.null())),
   baseBranch: v.optional(v.string()),
   priority: v.optional(v.union(priorityValidator, v.null())),
 };
@@ -80,8 +77,6 @@ function applyPlainFieldUpdates(
   if (args.repoId !== undefined) updates.repoId = args.repoId;
   if (args.tags !== undefined) updates.tags = normalizeTaskTags(args.tags);
   if (args.taskNumber !== undefined) updates.taskNumber = args.taskNumber;
-  if (args.assignedTo !== undefined)
-    updates.assignedTo = args.assignedTo ?? undefined;
   if (args.baseBranch !== undefined) updates.baseBranch = args.baseBranch;
   if (args.priority !== undefined)
     updates.priority = args.priority ?? undefined;
@@ -140,17 +135,6 @@ async function logDetailChanges(
     );
   }
   if (
-    args.assignedTo !== undefined &&
-    (args.assignedTo ?? undefined) !== task.assignedTo
-  ) {
-    await logTaskEvent(
-      ctx,
-      args.id,
-      { kind: "person", userId: ctx.userId },
-      { field: "assignee", oldValue: task.assignedTo, newValue: args.assignedTo ?? undefined },
-    );
-  }
-  if (
     args.projectId !== undefined &&
     (args.projectId ?? undefined) !== task.projectId
   ) {
@@ -199,29 +183,5 @@ async function logTagsBranchChanges(
       { kind: "person", userId: ctx.userId },
       { field: "baseBranch", oldValue: task.baseBranch, newValue: args.baseBranch },
     );
-  }
-}
-
-/** Subscribes and notifies a newly assigned user. */
-export async function notifyTaskAssignee(
-  ctx: AuthMutationCtx,
-  task: Doc<"agentTasks">,
-  args: UpdateTaskArgs,
-): Promise<void> {
-  if (args.assignedTo === undefined || args.assignedTo === task.assignedTo)
-    return;
-  if (args.assignedTo) {
-    await ensureSubscribed(ctx, args.id, args.assignedTo);
-  }
-  if (args.assignedTo && args.assignedTo !== ctx.userId) {
-    await createNotification(ctx, {
-      userId: args.assignedTo,
-      type: "task_assigned",
-      title: `Assigned: "${task.title}"`,
-      repoId: task.repoId,
-      projectId: task.projectId,
-      taskId: args.id,
-      message: buildTaskNotificationMessage(task, "assigned"),
-    });
   }
 }

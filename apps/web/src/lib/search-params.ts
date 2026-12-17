@@ -69,10 +69,6 @@ export const quickTaskUserParser = parseAsString
   .withDefault(QUICK_TASK_FILTER_DEFAULTS.user)
   .withOptions(searchOptions);
 
-export const quickTaskAssigneeParser = parseAsString
-  .withDefault(QUICK_TASK_FILTER_DEFAULTS.assignee)
-  .withOptions(searchOptions);
-
 export const quickTaskTagsParser = parseAsArrayOf(parseAsString)
   .withDefault([])
   .withOptions(searchOptions);

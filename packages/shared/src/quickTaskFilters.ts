@@ -46,14 +46,12 @@ const TIME_RANGE_MS: Record<Exclude<QuickTaskTimeRange, "all">, number> = {
 };
 
 /**
- * What the list shows. `user` (the creator) is "all" or a user id; `assignee`
- * (the code reviewer) is "all", "unassigned" or a user id. Project tasks never
+ * What the list shows. `user` (the creator) is "all" or a user id. Project tasks never
  * reach the list (`agentTasks.listQuickTaskPage`), so there is no project filter.
  */
 export interface QuickTaskListFilters {
   q: string;
   user: string;
-  assignee: string;
   tags: string[];
   statuses: DisplayTaskStatus[];
   timeRange: QuickTaskTimeRange;
@@ -61,12 +59,11 @@ export interface QuickTaskListFilters {
   sortDir: QuickTaskSortDir;
 }
 
-export type QuickTaskFilterKey = "user" | "assignee" | "statuses" | "tags" | "timeRange";
+export type QuickTaskFilterKey = "user" | "statuses" | "tags" | "timeRange";
 
 /** The filters "no filters applied" means. Read-only: spread or copy before handing the arrays on. */
 export const QUICK_TASK_FILTER_DEFAULTS: Readonly<Pick<QuickTaskListFilters, QuickTaskFilterKey>> = {
   user: "all",
-  assignee: "all",
   tags: [],
   statuses: [...TASK_STATUSES],
   timeRange: "all",
@@ -92,7 +89,6 @@ export type FilterableQuickTask = {
   status: TaskStatus;
   projectId?: string;
   createdBy?: string;
-  assignedTo?: string;
   tags?: string[];
   priority?: Priority;
   createdAt: number;
@@ -108,7 +104,6 @@ export function quickTaskQueryFilters(filters: QuickTaskListFilters): QuickTaskQ
   return {
     q: filters.q,
     user: filters.user,
-    assignee: filters.assignee,
     tags: filters.tags,
     timeRange: filters.timeRange,
     sortField: filters.sortField,
@@ -141,9 +136,6 @@ export function quickTaskMatchesSearch(task: Pick<FilterableQuickTask, "title" |
 export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
   if (!quickTaskMatchesSearch(task, filters.q)) return false;
   if (filters.user !== "all" && task.createdBy !== filters.user) return false;
-  if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
-    return false;
-  }
   if (task.status === "draft" || !filters.statuses.some((status) => status === task.status)) return false;
   if (filters.tags.length > 0 && !task.tags?.some((tag) => filters.tags.includes(tag))) return false;
   return filters.timeRange === "all" || task.createdAt >= now - TIME_RANGE_MS[filters.timeRange];
@@ -204,7 +196,6 @@ export function hasActiveQuickTaskFilters(filters: QuickTaskListFilters): boolea
 export function activeQuickTaskFilterKeys(filters: QuickTaskListFilters): QuickTaskFilterKey[] {
   const keys: QuickTaskFilterKey[] = [];
   if (filters.user !== QUICK_TASK_FILTER_DEFAULTS.user) keys.push("user");
-  if (filters.assignee !== QUICK_TASK_FILTER_DEFAULTS.assignee) keys.push("assignee");
   if (filters.statuses.length !== TASK_STATUSES.length) keys.push("statuses");
   if (filters.tags.length > 0) keys.push("tags");
   if (filters.timeRange !== QUICK_TASK_FILTER_DEFAULTS.timeRange) keys.push("timeRange");
@@ -216,8 +207,6 @@ export function clearedQuickTaskFilter(key: QuickTaskFilterKey): Partial<QuickTa
   switch (key) {
     case "user":
       return { user: QUICK_TASK_FILTER_DEFAULTS.user };
-    case "assignee":
-      return { assignee: QUICK_TASK_FILTER_DEFAULTS.assignee };
     case "statuses":
       return { statuses: [...TASK_STATUSES] };
     case "tags":
@@ -247,10 +236,6 @@ export function quickTaskFilterChips(
     switch (key) {
       case "user":
         return { key, text: "Created by: ", person: names.user(filters.user) ?? "User" };
-      case "assignee":
-        return filters.assignee === "unassigned"
-          ? { key, text: "Code reviewer: Unassigned" }
-          : { key, text: "Code reviewer: ", person: names.user(filters.assignee) ?? "Code Reviewer" };
       case "statuses":
         return { key, text: `${filters.statuses.length} Status${filters.statuses.length !== 1 ? "es" : ""}` };
       case "tags":

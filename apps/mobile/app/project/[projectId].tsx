@@ -152,7 +152,6 @@ function ProjectTab({
     <ProjectTasks
       project={project}
       repo={repo}
-      users={users}
       tasks={tasks}
       failedTaskIds={failedTaskIds}
     />

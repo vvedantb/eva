@@ -28,7 +28,6 @@ const toggledProjectTaskStatuses = persistedIdSet("projectTaskDisplayStatusesTog
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type ProjectPr = FunctionReturnType<typeof api.pullRequests.listForProject>[number];
 type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; pr: ProjectPr };
 
@@ -47,13 +46,11 @@ const PULL_REQUESTS = "pull_requests";
 export function ProjectTasks({
   project,
   repo,
-  users,
   tasks,
   failedTaskIds,
 }: {
   project: Project;
   repo: Repo;
-  users: User[] | undefined;
   tasks: ProjectTaskListRow[] | undefined;
   failedTaskIds: ReadonlySet<string>;
 }) {
@@ -64,7 +61,7 @@ export function ProjectTasks({
   const notesByTask = useProjectTaskNotes(project._id);
   const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
   const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
-  const actions = useQuickTaskActions({ repos: [repo], users, projects });
+  const actions = useQuickTaskActions({ repos: [repo], projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
 
   if (

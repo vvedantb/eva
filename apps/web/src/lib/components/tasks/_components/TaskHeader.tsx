@@ -28,7 +28,6 @@ export function TaskHeader({
         id: _id,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       patchLoadedQuery(
@@ -44,9 +43,6 @@ export function TaskHeader({
               : {}),
             ...(projectId !== undefined
               ? { projectId: projectId ?? undefined }
-              : {}),
-            ...(assignedTo !== undefined
-              ? { assignedTo: assignedTo ?? undefined }
               : {}),
           },
       );

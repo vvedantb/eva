@@ -74,7 +74,6 @@ import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
-import { AssigneeSelector } from "./_components/AssigneeSelector";
 import { ProjectPicker } from "./_components/ProjectPicker";
 import { TaskFilesSection } from "./_components/TaskFilesSection";
 import { useTaskAttachments } from "./useTaskAttachments";
@@ -92,7 +91,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
@@ -105,7 +103,6 @@ function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
 interface QuickTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  users?: User[];
   projects?: Project[];
   allTags?: string[];
   initialDraft?: QuickTaskDraft;
@@ -547,7 +544,6 @@ function DraftsMenu({
 export function QuickTaskModal({
   isOpen,
   onClose,
-  users,
   projects,
   allTags,
   initialDraft,
@@ -573,9 +569,6 @@ export function QuickTaskModal({
   const [selectedProjectId, setSelectedProjectId] = useState<
     Id<"projects"> | undefined
   >(initialDraft?.projectId);
-  const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(
-    undefined,
-  );
   const [selectedTags, setSelectedTags] = useState<string[]>(
     initialDraft?.tags ?? [],
   );
@@ -656,7 +649,6 @@ export function QuickTaskModal({
     setAccountDefaulted(accounts.length > 0);
     setActiveDraftId(null);
     setSelectedProjectId(undefined);
-    setAssignedTo(undefined);
     setSelectedTags([]);
     setTagSearch("");
     setPriority(undefined);
@@ -710,7 +702,6 @@ export function QuickTaskModal({
             providerAccountId: taskAccountId,
             ...taskTraits,
             tags: taskTags,
-            assignedTo,
             attachmentStorageIds: taskAttachmentIds,
             ...submit,
           }),
@@ -728,7 +719,6 @@ export function QuickTaskModal({
             ...taskTraits,
             projectId: selectedProjectId,
             tags: taskTags,
-            assignedTo,
             priority,
             attachmentStorageIds: taskAttachmentIds,
             ...submit,
@@ -891,12 +881,6 @@ export function QuickTaskModal({
               value={priority}
               onChange={setPriority}
               className={QUICK_TASK_OPTION_BADGE_CLASS}
-            />
-
-            <AssigneeSelector
-              users={users}
-              assignedTo={assignedTo}
-              setAssignedTo={setAssignedTo}
             />
 
             {simpleModelPicker ? null : (
