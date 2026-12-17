@@ -3,7 +3,7 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { DEFAULT_AI_MODEL } from "../convex/validators";
+import { DEFAULT_AI_MODEL, PROJECT_TASK_DEFAULT_MODEL } from "../convex/validators";
 import { openTurn } from "../convex/_chat/turnStore";
 import { ensureWorkSession, ownedSessionBusy } from "../convex/_sessions/ownedSession";
 import { sessionAccountHolder } from "../convex/_projects/projectAccount";
@@ -206,7 +206,29 @@ describe("projects on sessions", () => {
   );
 
   test(
-    "a person chatting in a child task runs on Eva's account, unlocked as the project owner",
+    "a project task whose coordinator runs Opus still starts on Sonnet",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        const project = await ctx.db.get(f.projectId);
+        if (!project) throw new Error("project missing");
+        await ensureWorkSession(
+          ctx,
+          { kind: "project", project },
+          { lastModel: "claude:opus" },
+        );
+      });
+      const { chatId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "task", taskId: f.taskId },
+      });
+      const chat = await f.t.run((ctx) => ctx.db.get(chatId));
+      expect(chat?.lastModel).toBe("claude:sonnet");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a person chatting in a child task keeps an explicit account, unlocked as the project owner",
     async () => {
       const f = await fixture();
       const { creatorId, accountId } = await f.t.run(async (ctx) => {
@@ -237,8 +259,8 @@ describe("projects on sessions", () => {
         { owner: { kind: "task", taskId: f.taskId } },
       );
       const seeded = await f.t.run((ctx) => ctx.db.get(chatId));
-      expect(seeded?.providerAccountId).toBe(accountId);
-      expect(seeded?.lastModel).toBe(DEFAULT_AI_MODEL);
+      expect(seeded?.providerAccountId).toBeUndefined();
+      expect(seeded?.lastModel).toBe(PROJECT_TASK_DEFAULT_MODEL);
       const holders = await f.t.run(async (ctx) => {
         const session = await ctx.db.get(sessionId);
         if (!session) throw new Error("session missing");

@@ -12,9 +12,9 @@ import {
   aiModelValidator,
   getAIModelProvider,
   normalizeAIModel,
+  PROJECT_TASK_DEFAULT_MODEL,
   reasoningLevelValidator,
 } from "../validators";
-import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   resolveProjectBranchName,
   taskBranchName,
@@ -49,7 +49,6 @@ import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
-import { evaChatSettings } from "../_projects/projectAccount";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
 /** A task's or project's session and its Main chat. */
@@ -248,34 +247,26 @@ export type ChatSeed = typeof chatSeedValidator.type;
  * `getOwnedWithSeed` and the mobile chat target return it, so clients show it
  * before the chat exists. From then on the chat keeps its own picks.
  *
- * A project child task starts on Eva's chat (its project's coordinator chat);
- * anything else, and a child task before Eva's chat exists, on the repo's
- * defaults, then `DEFAULT_AI_MODEL`, and on the session creator's own account
- * for that model (`resolveDefaultProviderAccountId`, as a new session or
- * quick task does): the project owner's for Eva's chat, the task creator's for
- * a task. Team only when they have none; the picker then shows Team.
+ * A project child task starts on `PROJECT_TASK_DEFAULT_MODEL` (Sonnet), not
+ * its coordinator's model; the coordinator names another one when the work
+ * needs it. Anything else starts on the repo's defaults, then
+ * `DEFAULT_AI_MODEL`. Traits come from the repo's defaults. The account is the
+ * session creator's own for that model (`resolveDefaultProviderAccountId`, as
+ * a new session or quick task does): the project owner's for Eva's chat, the
+ * task creator's for a task. Team only when they have none; the picker then
+ * shows Team.
  */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
 ): Promise<ChatSeed> {
-  if (entity.kind === "task" && entity.task.projectId !== undefined) {
-    const project = await db.get(entity.task.projectId);
-    const eva = project ? await evaChatSettings(db, project) : null;
-    if (eva?.lastModel !== undefined) {
-      return {
-        model: normalizeAIModel(eva.lastModel),
-        traits: storedComposerTraits(eva),
-        ...(eva.providerAccountId !== undefined
-          ? { providerAccountId: eva.providerAccountId }
-          : {}),
-      };
-    }
-  }
   const repoId =
     entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
   const repo = repoId !== undefined ? await db.get(repoId) : null;
-  const model = normalizeAIModel(repo?.defaultModel);
+  const model =
+    entity.kind === "task" && entity.task.projectId !== undefined
+      ? PROJECT_TASK_DEFAULT_MODEL
+      : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,
     entity.kind === "task" ? entity.task.createdBy : entity.project.userId,

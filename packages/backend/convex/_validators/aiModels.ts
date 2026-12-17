@@ -271,6 +271,9 @@ export interface AIProviderAvailability {
 
 export const DEFAULT_AI_MODEL: AIModel = "claude:sonnet";
 
+/** A project task whose coordinator names no model runs on this one, to save usage. */
+export const PROJECT_TASK_DEFAULT_MODEL: AIModel = "claude:sonnet";
+
 export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
   {
     id: "claude:claude-fable-5-2",
