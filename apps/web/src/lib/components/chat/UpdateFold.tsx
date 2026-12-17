@@ -205,8 +205,8 @@ export function ProjectUpdateLine({
 
 /**
  * "#83 Fix lint · <latest status> · View": every automatic row about one
- * task (`TaskThread`). The name links to the task; "View" shows the rows
- * below as a short conversation, oldest first.
+ * task (`TaskThread`). The name links to the task; "View" opens the rows in a
+ * dialog as a short conversation, oldest first. The chat stays compact.
  */
 export function TaskThreadLine({
   thread,
@@ -223,39 +223,52 @@ export function TaskThreadLine({
   const name = coordinatorExchangeTaskLabel(task);
   const status = taskThreadStatus(thread);
   return (
-    <FoldedLines
-      label={
-        <>
-          {task.path ? (
-            <TaskLink
-              taskId={task._id}
-              path={task.path}
-              className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
-            >
-              {name}
-            </TaskLink>
-          ) : (
-            <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
-              {name}
-            </span>
-          )}
-          {status ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className="min-w-0 truncate">{status}</span>
-            </>
-          ) : null}
-        </>
+    <SystemMessageLine
+      title={name}
+      heading={
+        task.path ? (
+          <TaskLink
+            taskId={task._id}
+            path={task.path}
+            className="underline-offset-2 hover:underline"
+          >
+            {name}
+          </TaskLink>
+        ) : (
+          name
+        )
+      }
+      viewLabel={UPDATE_FOLD_EXPAND_LABEL}
+      body={
+        <div className="flex w-full flex-col gap-3">
+          {taskThreadEntries(thread, name).map((entry) => (
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
+              <Markdown>{entry.content}</Markdown>
+            </ViewedMessage>
+          ))}
+        </div>
       }
     >
-      <div className="flex w-full flex-col gap-3">
-        {taskThreadEntries(thread, name).map((entry) => (
-          <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-            <Markdown>{entry.content}</Markdown>
-          </ViewedMessage>
-        ))}
-      </div>
-    </FoldedLines>
+      {task.path ? (
+        <TaskLink
+          taskId={task._id}
+          path={task.path}
+          className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+        >
+          {name}
+        </TaskLink>
+      ) : (
+        <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
+          {name}
+        </span>
+      )}
+      {status ? (
+        <>
+          <span aria-hidden>·</span>
+          <span className="min-w-0 truncate">{status}</span>
+        </>
+      ) : null}
+    </SystemMessageLine>
   );
 }
 

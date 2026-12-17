@@ -145,55 +145,29 @@ function ProjectUpdateLine({ update, reply }: { update: string; reply: string })
 
 /**
  * "#83 Fix lint · <latest status> · View", as the web `TaskThreadLine`: every
- * automatic row about one task. The name opens the task; "View" shows the
- * rows below as a short conversation, oldest first.
+ * automatic row about one task. "View" opens the rows in a sheet as a short
+ * conversation, oldest first; the sheet title opens the task.
  */
 export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
   const taskId = taskThreadTaskId(thread);
   const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskId === undefined ? "skip" : { taskIds: [taskId] });
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
   const status = taskThreadStatus(thread);
+  const openTask = () => router.push({ pathname: "/chat/[target]", params: { target: task._id } });
   return (
-    <View className="items-center gap-1">
-      <View className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1">
-        <Pressable
-          accessibilityRole="link"
-          hitSlop={8}
-          className="shrink"
-          style={{ maxWidth: "50%" }}
-          onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
-        >
-          <SystemMessageLabel strong>{name}</SystemMessageLabel>
-        </Pressable>
-        {status ? (
-          <>
-            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-              ·
-            </Text>
-            <SystemMessageLabel>{status}</SystemMessageLabel>
-          </>
-        ) : null}
-        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-          ·
+    <SystemMessageLine
+      title={name}
+      heading={
+        <Text onPress={openTask} accessibilityRole="link" className="font-instrument-sans-medium text-base" style={{ color: theme.foreground }}>
+          {name}
         </Text>
-        <Pressable
-          onPress={() => setExpanded(!expanded)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          hitSlop={8}
-          className="shrink-0"
-        >
-          <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
-            {expanded ? UPDATE_FOLD_COLLAPSE_LABEL : UPDATE_FOLD_EXPAND_LABEL}
-          </Text>
-        </Pressable>
-      </View>
-      {expanded ? (
+      }
+      viewLabel={UPDATE_FOLD_EXPAND_LABEL}
+      body={
         <View className="w-full gap-3">
           {taskThreadEntries(thread, name).map((entry) => (
             <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
@@ -201,8 +175,18 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
             </ViewedMessage>
           ))}
         </View>
+      }
+    >
+      <SystemMessageLabel strong>{name}</SystemMessageLabel>
+      {status ? (
+        <>
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            ·
+          </Text>
+          <SystemMessageLabel>{status}</SystemMessageLabel>
+        </>
       ) : null}
-    </View>
+    </SystemMessageLine>
   );
 }
 
