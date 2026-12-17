@@ -197,8 +197,9 @@ async function newChatRows(
     .slice(0, NEW_ROW_LIMIT);
   return await Promise.all(
     waiting.map(async ({ repo, chat, row, activityAt }): Promise<InboxRow> => {
+      const unread = activityAt > row.lastReadAt;
       const [latest, projectTitle] = await Promise.all([
-        latestMessages(db, chat),
+        latestMessages(db, chat, unread ? INBOX_NEW_COUNT_CAP + 1 : 1),
         chatProjectTitle(db, chat),
       ]);
       const newCount = latest.filter((m) => m.timestamp > row.lastReadAt).length;
@@ -210,7 +211,7 @@ async function newChatRows(
         preview: latest[0] ? inboxPreview(latest[0].content) : undefined,
         at: activityAt,
         newCount: newCount > 0 ? newCount : undefined,
-        unread: activityAt > row.lastReadAt,
+        unread,
         doneChatId: chat.doc._id,
         repoId: repo._id,
       };
@@ -253,9 +254,11 @@ function chatIdentity(
   };
 }
 
+/** The chat's newest `count` top-level messages: 1 for a read chat, enough to count new ones otherwise. */
 async function latestMessages(
   db: DatabaseReader,
   chat: InboxChat,
+  count: number,
 ): Promise<Doc<"messages">[]> {
   const mainChat =
     chat.kind === "session"
@@ -269,7 +272,7 @@ async function latestMessages(
           )
         )?.chat;
   if (!mainChat) return [];
-  return await newestChatRows(db, mainChat._id, INBOX_NEW_COUNT_CAP + 1, {
+  return await newestChatRows(db, mainChat._id, count, {
     kind: "topLevel",
   });
 }

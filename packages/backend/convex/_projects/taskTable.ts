@@ -69,7 +69,8 @@ export { projectTaskFactsValidator, projectTaskRowValidator };
 
 export type ProjectTaskRow = Infer<typeof projectTaskRowValidator>;
 
-function clip(text: string): string {
+/** Cuts a task's ask or report to the length a list row shows. */
+export function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
@@ -143,22 +144,15 @@ async function taskRow(
 
 /**
  * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row. With `include`, only the tasks
- * it keeps get a row, so a caller that needs a few rows skips the facts of
- * the rest.
+ * repo that user cannot open is a locked row.
  */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
-  include?: (task: Doc<"agentTasks">) => Promise<boolean>,
 ): Promise<ProjectTaskRow[]> {
   const [tasks, context, coordinator] = await Promise.all([
-    listProjectTasks(db, project._id).then(async (all) => {
-      if (!include) return all;
-      const kept = await Promise.all(all.map(include));
-      return all.filter((_, index) => kept[index]);
-    }),
+    listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
     findOwnedSession(db, { kind: "project", projectId: project._id }),
   ]);
