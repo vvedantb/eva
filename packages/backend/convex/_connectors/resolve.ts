@@ -19,7 +19,6 @@ import {
   connectorMcpEntry,
   connectorUpstream,
   EVA_CONNECTOR_MCP_ENV,
-  isConnectorEnabled,
   type ConnectorUpstream,
   type AppConnectorSetting,
 } from "./launchEntry";
@@ -157,11 +156,8 @@ export async function resolveConnectorLaunchEnv(
     internal._connectors.repoSettings.getRepoConnectorSettings,
     { repoId },
   );
-  const enabled = CONNECTOR_PROVIDERS.filter((provider) =>
-    isConnectorEnabled(provider, settings),
-  );
   const picked = await Promise.all(
-    enabled.map(async (provider) => ({
+    CONNECTOR_PROVIDERS.map(async (provider) => ({
       provider,
       token: await pickToken(ctx, { userId, teamId }, provider, envVars),
     })),

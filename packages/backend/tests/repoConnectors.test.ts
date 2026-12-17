@@ -110,19 +110,21 @@ describe("connector launch entries", () => {
     });
   });
 
-  test("defaults: Paper read-only proxy, Sentry and PostHog off", () => {
+  test("defaults: any connector with a sign-in is on and read-only", () => {
     expect(connectorMcpEntry("paper", oauth, [])).toMatchObject({
       url: "https://mcp.paper.design",
       readOnlyProxy: true,
     });
-    expect(connectorMcpEntry("sentry", oauth, [])).toBeNull();
-    expect(connectorMcpEntry("posthog", oauth, [])).toBeNull();
+    expect(connectorMcpEntry("sentry", oauth, [])).toMatchObject({
+      url: "https://mcp.sentry.dev/mcp",
+      readOnlyProxy: true,
+    });
   });
 
   test("repo scope, writes and env keys shape the entry", () => {
     expect(
       connectorMcpEntry("sentry", oauth, [
-        { provider: "sentry", enabled: true, scope: "evalucom/web" },
+        { provider: "sentry", scope: "evalucom/web" },
       ]),
     ).toMatchObject({
       url: "https://mcp.sentry.dev/mcp/evalucom/web",
@@ -130,24 +132,19 @@ describe("connector launch entries", () => {
     });
     expect(
       connectorMcpEntry("sentry", oauth, [
-        { provider: "sentry", enabled: true, allowWrites: true },
+        { provider: "sentry", allowWrites: true },
       ])?.readOnlyProxy,
     ).toBe(false);
     expect(
       connectorMcpEntry("posthog", oauth, [
-        { provider: "posthog", enabled: true, scope: "123" },
+        { provider: "posthog", scope: "123" },
       ]),
     ).toMatchObject({
       url: "https://mcp.posthog.com/mcp?readonly=true&project_id=123",
       readOnlyProxy: false,
     });
     expect(
-      connectorMcpEntry("paper", oauth, [
-        { provider: "paper", enabled: false },
-      ]),
-    ).toBeNull();
-    expect(
-      connectorMcpEntry("axiom", oauth, [{ provider: "axiom", enabled: true }]),
+      connectorMcpEntry("axiom", oauth, [{ provider: "axiom" }]),
     ).toMatchObject({
       url: "https://mcp.axiom.co/mcp",
       readOnlyProxy: true,
@@ -155,7 +152,7 @@ describe("connector launch entries", () => {
     });
     expect(
       connectorMcpEntry("vercel", oauth, [
-        { provider: "vercel", enabled: true, scope: "evalucom/web" },
+        { provider: "vercel", scope: "evalucom/web" },
       ]),
     ).toMatchObject({
       url: "https://mcp.vercel.com/evalucom/web",
@@ -163,7 +160,6 @@ describe("connector launch entries", () => {
     });
     const supabase = {
       provider: "supabase",
-      enabled: true,
       scope: "abcdefghijklmnopqrst",
     } as const;
     expect(connectorMcpEntry("supabase", oauth, [supabase])).toMatchObject({
@@ -206,20 +202,20 @@ describe("read-only gate", () => {
 
 describe("repo connectors", () => {
   test(
-    "the team owner turns Sentry on for all apps; an app sets its project",
+    "the team owner allows Sentry writes for all apps; an app sets its project",
     async () => {
       const { t, alice, bob, repoId, teamId } = await fixture();
       await expect(
-        alice.mutation(api.connectedAccounts.setTeamConnector, {
+        alice.mutation(api.connectedAccounts.setTeamConnectorWrites, {
           teamId,
           provider: "sentry",
-          enabled: true,
+          allowWrites: true,
         }),
       ).rejects.toThrow("Only team owners");
-      await bob.mutation(api.connectedAccounts.setTeamConnector, {
+      await bob.mutation(api.connectedAccounts.setTeamConnectorWrites, {
         teamId,
         provider: "sentry",
-        enabled: true,
+        allowWrites: true,
       });
       await alice.mutation(api.connectedAccounts.setRepoConnectorScope, {
         repoId,
@@ -235,8 +231,7 @@ describe("repo connectors", () => {
       });
       const sentry = rows.find((row) => row.status.provider === "sentry");
       expect(sentry).toMatchObject({
-        enabled: true,
-        readOnly: true,
+        readOnly: false,
         scope: "evalucom/carepulse-web",
         status: {
           source: "team",
@@ -297,7 +292,7 @@ describe("repo connectors", () => {
         }),
       ).rejects.toThrow("Project ID");
       await expect(
-        bob.mutation(api.connectedAccounts.setTeamConnector, {
+        bob.mutation(api.connectedAccounts.setTeamConnectorWrites, {
           teamId,
           provider: "posthog",
           allowWrites: true,
@@ -372,8 +367,8 @@ describe("sandbox launch env", () => {
           createdBy: alice,
           createdAt: now,
           connectors: [
-            { provider: "sentry", enabled: true },
-            { provider: "posthog", enabled: true },
+            { provider: "sentry" },
+            { provider: "posthog" },
           ],
         });
         for (const userId of [alice, bob]) {

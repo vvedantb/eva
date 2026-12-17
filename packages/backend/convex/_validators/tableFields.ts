@@ -165,10 +165,13 @@ export const connectorProviderValidator = v.union(
   v.literal("supabase"),
 );
 
-/** A team's choice for one connector, for all its apps; absent rows use the connector default. */
+/**
+ * Whether one connector may write in all the team's apps. `enabled` is legacy,
+ * unused, until `migrations:dropTeamConnectorEnabled` clears it.
+ */
 export const teamConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
-  enabled: v.boolean(),
+  enabled: v.optional(v.boolean()),
   allowWrites: v.optional(v.boolean()),
 });
 
@@ -181,10 +184,9 @@ export const repoConnectorSettingValidator = v.object({
   scope: v.optional(v.string()),
 });
 
-/** One connector's effective choice for an app: the team's on/off and writes, the app's scope. */
+/** One connector's effective choice for an app: the team's writes, the app's scope. */
 export const appConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
-  enabled: v.optional(v.boolean()),
   allowWrites: v.optional(v.boolean()),
   scope: v.optional(v.string()),
 });
