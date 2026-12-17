@@ -73,7 +73,6 @@ export async function startTaskRunTurn(
     userId: Id<"users"> | undefined;
     note?: string;
     displayContent?: string;
-    /** Files sent with this run's message, after the task's new files. */
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
