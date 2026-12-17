@@ -662,11 +662,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   let pinCursor: HTMLStyleElement | null = null;
-  /**
-   * The pin cursor over the whole page while select mode is on. A stylesheet
-   * rather than the root's inline cursor, so links and inputs that set their
-   * own cursor show the pin too. Eva's own overlays keep their cursors.
-   */
   function setPinCursor(active: boolean): void {
     if (!active) {
       pinCursor?.remove();

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- The drawer syncs its width to the preview iframe over postMessage, an external system.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
@@ -109,11 +110,6 @@ export function PreviewCommentsDrawer({
   );
 }
 
-/**
- * Tells the page's toolbar how far from the right edge the drawer reaches, in
- * the page's own CSS px (the iframe can be scaled in a device frame), and
- * clears it when the drawer closes. Re-sent when the page reloads.
- */
 function useToolbarDrawerInset(
   iframeElement: HTMLIFrameElement | null,
   box: IframeBox | null,

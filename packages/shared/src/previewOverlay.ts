@@ -1,19 +1,10 @@
-/**
- * Layout of Eva's preview comment overlays, shared by the web drawer and the
- * annotation script the proxy injects. Keep this file free of imports: the
- * annotation script's tsconfig resolves it directly.
- */
-
 /** Comments drawer width in CSS px. The person drags its left edge. */
 export const PREVIEW_COMMENTS_DRAWER = {
   defaultPx: 400,
   minPx: 280,
   maxPx: 640,
-  /** The drawer never covers more than this share of the preview. */
   maxShare: 0.62,
-  /** Gap between the drawer and the preview's edges. */
   insetPx: 8,
-  /** localStorage key; the web app and the preview origin each keep one. */
   storageKey: "eva-preview-comments-drawer-width",
   resizeLabel: "Resize comments",
 } as const;
@@ -58,11 +49,11 @@ export function previewCommentsDrawerReserve(drawerPx: number): number {
   return drawerPx + PREVIEW_COMMENTS_DRAWER.insetPx;
 }
 
+const TOP_Z = 2147483647;
 /**
  * Stacking order of the injected overlays, lowest first. The toolbar is on
  * top so the comments drawer never covers it.
  */
-const TOP_Z = 2147483647;
 export const PREVIEW_OVERLAY_Z = {
   pins: TOP_Z - 4,
   hover: TOP_Z - 3,

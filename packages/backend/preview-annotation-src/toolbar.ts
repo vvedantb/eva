@@ -25,7 +25,6 @@ export interface ToolbarView {
   sketchActive: boolean;
   capturing: boolean;
   notice: string;
-  /** Px from the right edge the comments drawer covers; the bar stays left of it. */
   drawerInset: number;
 }
 
@@ -345,11 +344,6 @@ export function mountToolbar(
     top: stored?.top ?? window.innerHeight - 40 - 16,
   };
 
-  /**
-   * Places the bar where the person left it, kept in view and left of an open
-   * comments drawer. Only a drawer too wide for the page can still overlap it,
-   * and the bar's layer sits above the drawer's.
-   */
   function clampIntoView(): void {
     const rect = host.getBoundingClientRect();
     const maxRight = Math.max(EDGE_PX, viewportWidth() - rect.width - EDGE_PX);

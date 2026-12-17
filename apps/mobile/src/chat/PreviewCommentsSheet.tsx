@@ -32,16 +32,9 @@ type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number]
 
 type SheetScreen = { kind: "list" } | { kind: "thread"; id: Id<"messages"> };
 
-/**
- * The sheet opens at this share of the window, on the list and in a thread, so
- * comments get room to read and the reply box sits at the bottom. The shared
- * `SheetBody` caps itself at 60% of the window; the body here fills the sheet
- * instead. With the keyboard up the sheet still shrinks to fit.
- */
 const SHEET_HEIGHT_SHARE = 0.85;
 
-/** Props that make a `SheetBody` fill the tall sheet instead of its 60% cap. */
-function useFillSheetBody() {
+function useSheetBodyFillingTallSheet() {
   const { height } = useWindowDimensions();
   return { maxHeight: height, style: { flexGrow: 1 } };
 }
@@ -107,7 +100,7 @@ export function PreviewCommentsSheet({
   const openThread = (id: Id<"messages">) => setScreen({ kind: "thread", id });
   const backToList = () => setScreen({ kind: "list" });
   const { height: windowHeight } = useWindowDimensions();
-  const fillBody = useFillSheetBody();
+  const fillBody = useSheetBodyFillingTallSheet();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="gap-3 px-3" style={{ height: windowHeight * SHEET_HEIGHT_SHARE }}>
@@ -305,7 +298,7 @@ function CommentThread({
   const reply = useMutation(api.previewComments.reply);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const fillBody = useFillSheetBody();
+  const fillBody = useSheetBodyFillingTallSheet();
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
