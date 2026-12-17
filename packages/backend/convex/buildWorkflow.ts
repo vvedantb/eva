@@ -7,12 +7,12 @@ import {
   scheduleReadyProjectTasks,
   startHandedTask,
 } from "./_projects/scheduler";
-import { setTaskChatModel } from "./_agentTasks/taskChatSeed";
+import { setWorkChatModel } from "./_agentTasks/taskChatSeed";
 
 /**
  * Starts the project's ready child tasks: approved `todo` tasks, not halted
- * and with no run pending, with no cap on how many run.
- * Idempotent.
+ * and with no run pending; an Opus task waits while the project's Opus cap
+ * is reached (`tasksToStart`). Idempotent.
  */
 export const scheduleReadyTasks = internalMutation({
   args: { projectId: v.id("projects") },
@@ -43,7 +43,9 @@ export const retryFailedTaskAsCoordinator = internalMutation({
     if (!task || String(task.projectId) !== args.projectId) {
       throw new Error("That task is not part of this project.");
     }
-    if (args.model !== undefined) await setTaskChatModel(ctx, task, args.model);
+    if (args.model !== undefined) {
+      await setWorkChatModel(ctx, { kind: "task", task }, args.model);
+    }
     await retryFailedTask(ctx, taskId, args.note);
     return null;
   },
@@ -67,7 +69,7 @@ export const startTaskAsCoordinator = internalMutation({
       if (!task || String(task.projectId) !== args.projectId) {
         throw new Error("That task is not part of this project.");
       }
-      await setTaskChatModel(ctx, task, args.model);
+      await setWorkChatModel(ctx, { kind: "task", task }, args.model);
     }
     await startHandedTask(
       ctx,

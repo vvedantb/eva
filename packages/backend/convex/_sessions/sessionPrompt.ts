@@ -2,6 +2,7 @@ import {
   REPLY_PART_CLOSE_TAG,
   replyPartOpenTag,
 } from "@eva/shared/coordinatorReplyParts";
+import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -137,7 +138,7 @@ export async function childTaskProjectBlock(
 }
 
 function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
-  return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs.
+  return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs when the repo has it.
 - Merging a child PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the task in its brief; otherwise ask the person before a task merges.
 - Never merge ${projectBranch} into ${baseBranch} unless the person asks.`;
 }
@@ -154,13 +155,14 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.
 - Route a new item to an existing task that covers its area with send_chat_message when its PR is open, or when its PR merged and the item is a small, related follow-up (the task reopens on a new branch and opens a new PR). Create a new task for large or unrelated work.
 - When the person's files (images, PDFs, any file) show what to build, forward them to the task: list them with list_chat_attachments, then pass them as attachments to create_task, create_tasks_batch or send_chat_message. Do not describe them in words instead.
+- Before you create a task or message one with a new brief, call get_skill with {"name": "eva-task-brief"} on the eva MCP server and follow it.
 - Before you message a task, check its description and your earlier messages; when they already cover the person's remark, reply to the person only.
 - After you sort a batch, reply with one line per item: "item → task title" (or "item → left out: reason").
-- Name each task you mention as a link to its path from the tool results, for example [#644 Phone parity](/owner/repo/quick-tasks/644). This chat shows no task cards.
+- Name each task you mention as a link to its path from the tool results, for example [#644 Order export](/owner/repo/quick-tasks/644). This chat shows no task cards.
 - A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
 - Plan each task so its PR is safe to merge alone. Put a feature flag, schema rule or release step in a brief only when the repo uses one or the person asks.
-- Tasks you create start at once: the scheduler starts them all, in task-number order. Create them in the order they should run.
+- Tasks you create start at once: the scheduler starts them all, in task-number order, except an Opus task while the Opus cap below is reached. Create them in the order they should run.
 - To start a task later ("in 2 days", "Friday at 9"), pass startAt to create_task or create_tasks_batch. Convert the relative time to an exact ISO time with the offset of the person's time zone (given below). Reply with the date and time it starts.
 - A scheduled task starts days later, when the code may have changed. Write its brief so it stands alone and checks the current state first, for example "If the flag is already gone, report that and stop."
 - Move a scheduled task with update_scheduled_task, cancel it (the task is cancelled) with cancel_scheduled_task, or run it now with start_task.
@@ -220,6 +222,7 @@ async function ownerPromptContext(
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         COORDINATOR_RULES,
+        modelBudgetLine(project),
         project.usesProjectBranch === true
           ? coordinatorBranchRules(
               resolveProjectBranchName(project._id, project),
@@ -267,7 +270,7 @@ export async function buildSessionPrompt(
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
     ctx,
     args.message,
-    session.repoId,
+    { repoId: session.repoId, userId: session.userId },
   );
   const rootDirectory = repo.rootDirectory ?? "";
   const customInstructionsBlock = buildCustomInstructionsBlock(

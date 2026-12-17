@@ -29,16 +29,22 @@ import {
   type PreviewCommentsView,
 } from "@eva/shared/previewComments";
 import {
+  clampPreviewCommentsDrawerHeight,
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
+  previewCommentsDrawerMaxHeight,
   previewCommentsDrawerMaxWidth,
+  previewCommentsDrawerMinHeight,
   previewCommentsDrawerMinWidth,
   previewCommentsDrawerReserve,
+  storedPreviewCommentsDrawerHeight,
 } from "@eva/shared/previewOverlay";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import {
+  BOTTOM_PANEL_ID,
   LEFT_PANEL_ID,
   RIGHT_PANEL_ID,
+  TOP_PANEL_ID,
 } from "@/lib/hooks/usePersistentPanelSize";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { PreviewCommentThread } from "./PreviewCommentThread";
@@ -57,7 +63,8 @@ export const isResolved = isPreviewCommentResolved;
  * Lists the chat's top-level preview comments over the right of the preview,
  * and swaps to one comment's thread in place. A body portal on the iframe box:
  * the iframe paints in the fixed z-40 host overlay, above the pane. The person
- * drags its left edge to resize it; the width is kept per browser.
+ * drags its left edge to change the width and its bottom edge to change the
+ * height; both are kept per browser.
  *
  * The toolbar lives inside the iframe, so no z-index here can lift it above
  * this portal. The drawer instead tells the page how much of its right edge it
@@ -89,6 +96,10 @@ export function PreviewCommentsDrawer({
     PREVIEW_COMMENTS_DRAWER.storageKey,
     PREVIEW_COMMENTS_DRAWER.defaultPx,
   );
+  const [storedHeight, setStoredHeight] = useLocalStorage<number>(
+    PREVIEW_COMMENTS_DRAWER.heightStorageKey,
+    0,
+  );
   const width = box
     ? clampPreviewCommentsDrawerWidth(storedWidth, box.width)
     : 0;
@@ -99,6 +110,10 @@ export function PreviewCommentsDrawer({
       box={box}
       width={width}
       onWidthChange={setStoredWidth}
+      height={clampPreviewCommentsDrawerHeight(storedHeight, box.height)}
+      onHeightChange={(heightPx) =>
+        setStoredHeight(storedPreviewCommentsDrawerHeight(heightPx, box.height))
+      }
       comments={comments}
       detached={detached}
       focus={focus}
@@ -150,6 +165,8 @@ function DrawerPanel({
   box,
   width,
   onWidthChange,
+  height,
+  onHeightChange,
   comments,
   detached,
   focus,
@@ -162,6 +179,8 @@ function DrawerPanel({
   box: IframeBox;
   width: number;
   onWidthChange: (widthPx: number) => void;
+  height: number;
+  onHeightChange: (heightPx: number) => void;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
@@ -179,7 +198,12 @@ function DrawerPanel({
   if (focus && focus !== shownFocus) {
     setShownFocus(focus);
     setStatus("open");
-    setView({ kind: "list" });
+    const focused = comments.find((comment) => comment.id === focus.id);
+    setView(
+      focused?.kind === "message"
+        ? { kind: "thread", id: focus.id }
+        : { kind: "list" },
+    );
   }
   const currentPage = pagePathname(previewPath);
   const inScope = (comment: PreviewComment) =>
@@ -231,6 +255,20 @@ function DrawerPanel({
   const markResized = () => {
     resizedRef.current = true;
   };
+  const groupHeight = box.height - DRAWER_INSET * 2;
+  const heightResizedRef = useRef(false);
+  const onHeightLayoutChanged = (layout: Layout) => {
+    if (!heightResizedRef.current) return;
+    heightResizedRef.current = false;
+    const share = layout[TOP_PANEL_ID];
+    if (share === undefined || !Number.isFinite(share)) return;
+    onHeightChange(
+      clampPreviewCommentsDrawerHeight((share / 100) * groupHeight, box.height),
+    );
+  };
+  const markHeightResized = () => {
+    heightResizedRef.current = true;
+  };
 
   return createPortal(
     <Group
@@ -240,7 +278,7 @@ function DrawerPanel({
         left: box.left + DRAWER_INSET,
         top: box.top + DRAWER_INSET,
         width: groupWidth,
-        height: box.height - DRAWER_INSET * 2,
+        height: groupHeight,
         overflow: "visible",
       }}
       onLayoutChanged={onLayoutChanged}
@@ -259,6 +297,21 @@ function DrawerPanel({
         defaultSize={`${width}px`}
         minSize={`${previewCommentsDrawerMinWidth(box.width)}px`}
         maxSize={`${previewCommentsDrawerMaxWidth(box.width)}px`}
+        groupResizeBehavior="preserve-pixel-size"
+        className="flex flex-col"
+        style={{ overflow: "visible" }}
+      >
+      <Group
+        orientation="vertical"
+        className="min-h-0 flex-1"
+        style={{ overflow: "visible" }}
+        onLayoutChanged={onHeightLayoutChanged}
+      >
+      <Panel
+        id={TOP_PANEL_ID}
+        defaultSize={`${height}px`}
+        minSize={`${previewCommentsDrawerMinHeight(box.height)}px`}
+        maxSize={`${previewCommentsDrawerMaxHeight(box.height)}px`}
         groupResizeBehavior="preserve-pixel-size"
         className="pointer-events-auto flex flex-col"
         style={{ overflow: "visible" }}
@@ -414,6 +467,17 @@ function DrawerPanel({
       onIndexChange={() => {}}
       onClose={() => setScreenshot(null)}
     />
+      </Panel>
+      <Separator
+        aria-label={PREVIEW_COMMENTS_DRAWER.heightResizeLabel}
+        className="pointer-events-auto relative h-px transition-colors hover:bg-primary/50 focus-visible:bg-primary/50 focus-visible:outline-none data-[separator=active]:bg-primary data-[separator=active]:transition-none"
+        onPointerDown={markHeightResized}
+        onKeyDown={markHeightResized}
+      >
+        <div aria-hidden className="absolute inset-x-0 -top-1.5 h-3" />
+      </Separator>
+      <Panel id={BOTTOM_PANEL_ID} />
+      </Group>
       </Panel>
     </Group>,
     document.body,

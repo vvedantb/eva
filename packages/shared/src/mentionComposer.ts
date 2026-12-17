@@ -51,7 +51,15 @@ export function peopleMentionItems(
 
 /** `#` candidates (`mentions.listData`): docs, sessions, projects, quick tasks. */
 export function dataMentionItems(
-  data: ReadonlyArray<{ id: string; label: string; badge: string; kind: MentionKind; description?: string; numId?: number }>,
+  data: ReadonlyArray<{
+    id: string;
+    label: string;
+    badge: string;
+    kind: MentionKind;
+    description?: string;
+    numId?: number;
+    repoLabel?: string;
+  }>,
 ): MentionItem[] {
   return data.map((item) => ({
     id: item.id,
@@ -60,6 +68,7 @@ export function dataMentionItems(
     kind: item.kind,
     ...(item.description !== undefined ? { description: item.description } : {}),
     ...(item.numId !== undefined ? { numId: item.numId } : {}),
+    ...(item.repoLabel !== undefined ? { repoLabel: item.repoLabel } : {}),
   }));
 }
 

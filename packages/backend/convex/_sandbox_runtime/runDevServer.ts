@@ -1,5 +1,6 @@
 "use node";
 
+import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
@@ -43,7 +44,9 @@ export const runDevServerInSandbox = internalAction({
       repo,
     );
 
+    const started = Date.now();
     await launchDevServerInBackground(handle, devCommand, devPort);
+    await measureServer(ctx, "devLaunch", started);
 
     await ctx.runMutation(internal.sessions.patchSessionDevServer, {
       sessionId: owner.sessionId,

@@ -15,9 +15,11 @@
     "build": "pnpm --filter @eva/web build",
     "ci": "bun run --parallel lint typecheck build test",
     "compiler:check": "node scripts/compiler-check.mjs",
+    "perf:production": "pnpm --filter @eva/backend exec convex run performanceMetrics:summary --prod",
     "bench:startup": "node packages/backend/scripts/bench-startup.mjs",
     "preview:parity": "node scripts/preview-parity.mjs",
     "design:check": "node scripts/design-check.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
     "test": "pnpm --parallel --filter @eva/web --filter @eva/backend test && pnpm test:schema-narrowing && pnpm test:no-comments-exemptions",
     "test:no-comments-exemptions": "node --test scripts/check-no-comments-exemptions.test.mjs",
     "test:timings": "pnpm --parallel --filter @eva/web --filter @eva/backend test --update-timings",
@@ -82,7 +84,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.28.0",
+    "@vvedantb/config": "^0.30.0",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",

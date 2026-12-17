@@ -38,7 +38,7 @@ export const AGENT_MEMORY_DIR = ".eva/memory";
  */
 export const AGENT_MEMORY_FORMAT = `- \`${AGENT_MEMORY_DIR}/MEMORY.md\` is the short entry point: one-line bullets plus \`[[path]]\` links to topic files in the same folder (e.g. \`[[billing/pricing.md]]\`). Keep it under ~100 lines.
 - One fact per bullet, stated once and linked from elsewhere, with metadata: \`- Fact. [source: <PR, file or chat>, added: YYYY-MM-DD]\`.
-- Worth saving: non-obvious lessons, gotchas, decisions and the reason for them, user preferences, useful queries or commands. Not worth saving: anything the code, git history or CLAUDE.md already records.
+- Worth saving: non-obvious lessons, gotchas, decisions and the reason for them, user preferences, useful queries or commands. Not worth saving: anything the code, git history or CLAUDE.md or AGENTS.md already records.
 - Never save secrets, tokens, credentials, customer or client data, or anything that identifies a person. Describe the pattern instead.`;
 
 /** Per-turn memory instructions; empty unless the repo opted in. */

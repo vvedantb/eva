@@ -271,8 +271,14 @@ export interface AIProviderAvailability {
 
 export const DEFAULT_AI_MODEL: AIModel = "claude:sonnet";
 
-/** A project task whose coordinator names no model runs on this one, to save usage. */
+/** A project task whose coordinator names no model runs on this one, unless the project sets `taskModel`. */
 export const PROJECT_TASK_DEFAULT_MODEL: AIModel = "claude:sonnet";
+
+/** Whether a model spends Opus usage on a Claude account: every Opus id, Opus Plan too. */
+export function isOpusModel(model: string | null | undefined): boolean {
+  const normalized = normalizeAIModel(model);
+  return normalized.startsWith("claude:") && normalized.includes("opus");
+}
 
 export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
   {

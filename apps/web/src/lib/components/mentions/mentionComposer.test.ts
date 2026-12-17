@@ -140,6 +140,20 @@ describe("picker lists", () => {
     );
   });
 
+  it("lists other repos' rows after this repo's, and matches their repo name", () => {
+    const items = [
+      { id: "other", label: "Auth", kind: "session" as const, repoLabel: "carepulse" },
+      { id: "home", label: "Billing", kind: "session" as const },
+    ];
+    expect(filterMentionItems(items, "").map((item) => item.id)).toEqual([
+      "home",
+      "other",
+    ]);
+    expect(filterMentionItems(items, "carep").map((item) => item.id)).toEqual([
+      "other",
+    ]);
+  });
+
   it("builds people, data and skill rows from the query results", () => {
     expect(
       peopleMentionItems([

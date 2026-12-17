@@ -16,7 +16,6 @@ import { MentionKindIcon } from "./MentionRow";
 
 interface DataMentionHoverCardBodyProps {
   entityId: string;
-  repoId: Id<"githubRepos">;
 }
 
 const KIND_PILL_CLASS = "bg-surface-secondary/60 text-muted-foreground";
@@ -29,9 +28,8 @@ const KIND_PILL_CLASS = "bg-surface-secondary/60 text-muted-foreground";
  */
 export function DataMentionHoverCardBody({
   entityId,
-  repoId,
 }: DataMentionHoverCardBodyProps) {
-  const entity = useQuery(api.mentions.getEntity, { id: entityId, repoId });
+  const entity = useQuery(api.mentions.getEntity, { id: entityId });
 
   if (entity === undefined) {
     return (
@@ -71,7 +69,7 @@ export function DataMentionHoverCardBody({
       <ProjectTaskLinkCard
         entity={entity}
         projectId={entity.projectId}
-        repoId={repoId}
+        repoId={entity.repoId}
         kindPill={kindPill}
       />
     );

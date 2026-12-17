@@ -3,6 +3,7 @@ import {
   conversationLinePrefix,
   forwardedAttachments,
   PROJECT_UPDATE_LABEL,
+  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
@@ -17,6 +18,7 @@ import {
   VIEW_UPDATE_LABEL,
   type ConversationOpener,
   type ResolvedMediaEntry,
+  type ProjectUpdate,
   type SystemLine,
   type TaskThread,
 } from "@eva/shared";
@@ -29,7 +31,6 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { Doc } from "@eva/backend";
 import { IconEva } from "@vvedantb/native-ui/brand";
-import { Markdown } from "@vvedantb/native-ui/markdown";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -95,11 +96,8 @@ export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
 
 function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
   if (line.kind === "conversation") return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
-  if (line.kind === "projectUpdate" && line.reply) {
-    return <ProjectUpdateLine update={line.update.content} reply={line.reply.content} />;
-  }
-  const row = line.kind === "single" ? line.row : line.update;
-  return <SentMessageLine label={systemMessageLabel(row)} content={row.content} sender={systemMessageSender(row)} />;
+  if (line.kind === "projectUpdate") return <ProjectUpdateLine updates={line.updates} />;
+  return <SentMessageLine label={systemMessageLabel(line.row)} content={line.row.content} sender={systemMessageSender(line.row)} />;
 }
 
 function TaskConversationLine({ row, opener }: { row: LineMessage; opener: ConversationOpener }) {
@@ -124,19 +122,23 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
   );
 }
 
-function ProjectUpdateLine({ update, reply }: { update: string; reply: string }) {
+function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<LineMessage>> }) {
+  const theme = EVA_THEME[useScheme()];
   return (
     <SystemMessageLine
       title={PROJECT_UPDATE_LABEL}
       viewLabel={VIEW_UPDATE_LABEL}
       body={
         <View className="gap-3">
-          <ViewedMessage sender={{ kind: "other" }}>
-            <Markdown>{update}</Markdown>
-          </ViewedMessage>
-          <ViewedMessage sender={{ kind: "eva" }}>
-            <Markdown>{reply}</Markdown>
-          </ViewedMessage>
+          {projectUpdateEntries(updates).map((entry) =>
+            entry.kind === "event" ? (
+              <Text key={entry.id} className="font-instrument-sans px-2 text-center text-xs" style={{ color: theme.mutedForeground }}>
+                {entry.text}
+              </Text>
+            ) : (
+              <ViewedMessage key={entry.id} sender={{ kind: "eva" }} content={entry.content} />
+            ),
+          )}
         </View>
       }
     >
@@ -172,9 +174,7 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
       body={
         <View className="w-full gap-3">
           {taskThreadEntries(thread, name).map((entry) => (
-            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-              <Markdown>{entry.content}</Markdown>
-            </ViewedMessage>
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at} content={entry.content} />
           ))}
         </View>
       }

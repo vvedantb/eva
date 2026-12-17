@@ -3,17 +3,11 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, m } from "motion/react";
 import {
   Button,
-  CodeBlock,
-  CodeBlockCopyButton,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   PromptInputProvider,
   Textarea,
   springTransition,
   type PromptInputMessage,
 } from "@vvedantb/ui";
-import { IconChevronRight } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import {
   EMPTY_MENTION_DRAFT,
@@ -40,31 +34,6 @@ import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useCommentFiles } from "@/lib/components/attachments/useCommentFiles";
 import { ChatAttachmentPreview } from "@/lib/components/chat/imageAttachments";
 import { ComposerPlusMenu } from "@/lib/components/chat/_components/ComposerPlusMenu";
-import {
-  elementChip,
-  type PreviewAnnotationContext,
-} from "../_utils/-previewAnnotation";
-
-function styleLines(
-  context: PreviewAnnotationContext,
-): { prop: string; value: string }[] {
-  if (context.stylesSummary) {
-    const out: { prop: string; value: string }[] = [];
-    for (const entry of context.stylesSummary.split("; ")) {
-      const separator = entry.indexOf(": ");
-      const prop = separator === -1 ? entry : entry.slice(0, separator);
-      if (prop.length === 0) continue;
-      out.push({
-        prop,
-        value: separator === -1 ? "" : entry.slice(separator + 2),
-      });
-    }
-    return out;
-  }
-  return Object.entries(context.computedStyles)
-    .filter(([, value]) => value.length > 0)
-    .map(([prop, value]) => ({ prop, value }));
-}
 
 function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
   const people: MentionItem[] = previewCommentMentionItems(
@@ -139,7 +108,6 @@ function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
 
 interface AnnotationCommentCardProps {
   cardRef: (node: HTMLDivElement | null) => void;
-  context: PreviewAnnotationContext;
   position: { left: number; top: number };
   repoId: Id<"githubRepos"> | undefined;
   onSubmit: (feedback: string, files: PromptInputMessage["files"]) => void;
@@ -163,7 +131,6 @@ export function AnnotationCommentCard(props: AnnotationCommentCardProps) {
 
 function CommentCard({
   cardRef,
-  context,
   position,
   repoId,
   onSubmit,
@@ -173,15 +140,7 @@ function CommentCard({
   const mentions = useCommentMentions(repoId);
   const [field, setField] = useState<HTMLTextAreaElement | null>(null);
   const files = useCommentFiles(isSubmitting);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const listboxId = useId();
-  const reactName = context.reactComponents[0];
-  const previewText =
-    context.textContent.length > 60
-      ? `${context.textContent.slice(0, 57)}...`
-      : context.textContent;
-  const prettyHtml = context.outerHTML.replace(/></g, ">\n<");
-  const styles = styleLines(context);
 
   function handleSubmit() {
     const trimmed = mentions.tokenized.trim();
@@ -200,60 +159,6 @@ function CommentCard({
       style={{ left: position.left, top: position.top }}
       {...files.dropProps}
     >
-      <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <div className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CollapsibleTrigger className="motion-press flex min-w-0 shrink-0 items-center gap-1.5 active:scale-[0.98] [&[data-state=open]>svg]:rotate-90">
-            <IconChevronRight
-              size={13}
-              aria-hidden
-              className="shrink-0 transition-transform duration-[var(--motion-base)]"
-            />
-            <span className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-foreground">
-              {elementChip(context)}
-            </span>
-            {reactName ? (
-              <span className="rounded-md border border-border bg-card px-1.5 py-0.5">
-                {reactName}
-              </span>
-            ) : null}
-          </CollapsibleTrigger>
-          {previewText ? (
-            <span className="min-w-0 truncate italic">{previewText}</span>
-          ) : null}
-        </div>
-
-        {context.accessibility ? (
-          <p className="mb-2 truncate text-2xs text-muted-foreground">
-            {context.accessibility}
-          </p>
-        ) : null}
-
-        <CollapsibleContent>
-          <div className="mb-2 space-y-2">
-            <CodeBlock code={prettyHtml} language="html" className="text-xs">
-              <CodeBlockCopyButton />
-              <pre className="max-h-40 overflow-auto p-3 text-xs">
-                <code>{prettyHtml}</code>
-              </pre>
-            </CodeBlock>
-            {styles.length > 0 ? (
-              <div className="max-h-32 space-y-0.5 overflow-auto font-mono text-xs">
-                {styles.map((line, index) => (
-                  <div key={`${line.prop}-${index}`} className="flex gap-1.5">
-                    <span className="shrink-0 text-muted-foreground">
-                      {line.prop}:
-                    </span>
-                    <span className="min-w-0 break-all text-foreground">
-                      {line.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-
       <ChatAttachmentPreview className="mb-2" />
       <Textarea
         ref={setField}

@@ -36,7 +36,7 @@ export function TaskDescription({
   taskId: Id<"agentTasks">;
   inline: boolean;
 }) {
-  const { repo, basePath } = useRepo();
+  const { basePath } = useRepo();
   const [isEditing, setIsEditing] = useState(false);
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
   const addFiles = useAddTaskFiles(taskId);
@@ -127,7 +127,6 @@ export function TaskDescription({
           <MarkdownMentionText
             text={desc}
             repoBasePath={basePath}
-            repoId={repo._id}
             className="text-sm text-muted-foreground wrap-break-word [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
           />
         ) : canEditTaskText ? (

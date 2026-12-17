@@ -241,6 +241,7 @@ function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) 
                         badge={item.badge}
                         provider={item.provider}
                         kind={item.kind}
+                        repoLabel={item.repoLabel}
                         personUserId={item.personUserId}
                       />
                     </DropdownMenuItem>

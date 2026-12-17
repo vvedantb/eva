@@ -1,46 +1,51 @@
-const message =
-  "Do not throw `redirect({ href })` from a route. A hover preload follows the redirect with `buildLocation`, which ignores `href`, so it loads the same route again and loops until the tab freezes. Pass `to` (and `search`) instead, for example with `hrefToNavigateOptions(href)`.";
+const loaderMessage =
+  "Do not use `async` or `await` in a route `loader` or `beforeLoad`. A hover preload runs every loader and waits for it, so an awaited read freezes the page. Keep the function synchronous: throw `redirect({ to })` or return plain values, and read data in components with Convex hooks.";
 
-function isHrefProperty(property) {
+const LOADER_KEYS = new Set(["loader", "beforeLoad"]);
+
+function isFunction(node) {
   return (
-    property.type === "Property" &&
-    !property.computed &&
-    ((property.key.type === "Identifier" && property.key.name === "href") ||
-      (property.key.type === "Literal" && property.key.value === "href"))
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
   );
 }
 
-/** Repo-local oxlint rules. `no-href-redirect` flags TanStack Router `redirect()` calls that pass `href`. */
+function isRouteLoaderFunction(node) {
+  const property = node.parent;
+  if (property?.type !== "Property" || property.value !== node) return false;
+  if (property.computed) return false;
+  const key = property.key;
+  const name = key.type === "Identifier" ? key.name : String(key.value);
+  return LOADER_KEYS.has(name);
+}
+
+function enclosingFunction(node) {
+  let current = node.parent;
+  while (current && !isFunction(current)) current = current.parent;
+  return current;
+}
+
+/** Repo-local oxlint rules. `no-async-route-loader` flags `async` and `await` directly inside a route `loader` or `beforeLoad` function. */
 export default {
   meta: { name: "eva" },
   rules: {
-    "no-href-redirect": {
-      meta: { type: "problem", docs: { description: message } },
+    "no-async-route-loader": {
+      meta: { type: "problem", docs: { description: loaderMessage } },
       create(context) {
-        const routerRedirects = new Set();
+        const check = (node) => {
+          if (node.async && isRouteLoaderFunction(node)) {
+            context.report({ node, message: loaderMessage });
+          }
+        };
         return {
-          ImportDeclaration(node) {
-            if (node.source.value !== "@tanstack/react-router") return;
-            for (const specifier of node.specifiers) {
-              if (
-                specifier.type === "ImportSpecifier" &&
-                specifier.imported.name === "redirect"
-              ) {
-                routerRedirects.add(specifier.local.name);
-              }
+          ArrowFunctionExpression: check,
+          FunctionExpression: check,
+          AwaitExpression(node) {
+            const fn = enclosingFunction(node);
+            if (fn && isRouteLoaderFunction(fn)) {
+              context.report({ node, message: loaderMessage });
             }
-          },
-          CallExpression(node) {
-            if (
-              node.callee.type !== "Identifier" ||
-              !routerRedirects.has(node.callee.name)
-            ) {
-              return;
-            }
-            const options = node.arguments[0];
-            if (options?.type !== "ObjectExpression") return;
-            const href = options.properties.find(isHrefProperty);
-            if (href) context.report({ node: href, message });
           },
         };
       },

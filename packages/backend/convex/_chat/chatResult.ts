@@ -4,10 +4,8 @@ import {
   clearStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
-import {
-  isUsageLimitError,
-  parseUsageLimitResetTime,
-} from "../_queues/usageLimitReset";
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
+import { usageLimitResetAt } from "../_queues/usageLimitReset";
 import {
   assistantReplyContent,
   delayedPublishFailureError,
@@ -217,12 +215,14 @@ export async function applyChatTurnResult(
       }),
     ...args.extraPatch,
   };
-  const isUsageLimit =
-    !args.success && args.error !== null && isUsageLimitError(args.error);
-  patch.errorType = isUsageLimit ? "rate_limit" : undefined;
+  const usageLimitError =
+    !args.success && args.error !== null && isUsageLimitError(args.error)
+      ? args.error
+      : null;
+  patch.errorType = usageLimitError !== null ? "rate_limit" : undefined;
   patch.limitResetAt =
-    isUsageLimit && args.error !== null
-      ? (parseUsageLimitResetTime(args.error) ?? undefined)
+    usageLimitError !== null
+      ? usageLimitResetAt(usageLimitError, Date.now())
       : undefined;
   if (activityLog) patch.activityLog = activityLog;
   if (args.pendingQuestion) patch.pendingQuestion = args.pendingQuestion;

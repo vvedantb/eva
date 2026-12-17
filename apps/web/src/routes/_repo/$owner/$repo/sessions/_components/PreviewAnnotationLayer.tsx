@@ -128,7 +128,6 @@ export function PreviewAnnotationLayer({
               {pending && cardPosition ? (
                 <AnnotationCommentCard
                   cardRef={setCardEl}
-                  context={pending.context}
                   position={cardPosition}
                   repoId={repoId}
                   isSubmitting={isSubmitting}

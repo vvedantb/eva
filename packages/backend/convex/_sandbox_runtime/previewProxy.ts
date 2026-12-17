@@ -39,7 +39,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v54";
+const SCRIPT_VERSION = "stream-v55";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -762,7 +762,10 @@ const injectedScript = "(" + function (evaOrigin) {
       observer.disconnect();
       performance.measure("eva-preview-navigation-to-paint", { start: 0, end: paint.startTime });
       if (window.parent !== window && evaOrigin) {
+        const timings = performance.getEntriesByType("navigation")[0]?.serverTiming ?? [];
         window.parent.postMessage({
+          proxyMs: timings.find(t => t.name === "eva-proxy")?.duration,
+          upstreamMs: timings.find(t => t.name === "eva-upstream")?.duration,
           type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.paint)},
           timeOrigin: performance.timeOrigin,
           paintMs: paint.startTime,

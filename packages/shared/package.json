@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./performanceMetrics": "./src/performanceMetrics.ts",
     "./activityTrace": "./src/activityTrace.ts",
+    "./evaReply": "./src/evaReply.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
     "./previewComments": "./src/previewComments.ts",

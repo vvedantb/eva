@@ -165,27 +165,4 @@ export function findLastUserMessageIndex(messages: ChatBodyMessage[]): number {
   return -1;
 }
 
-/** User turns a chat renders when it opens; older turns load on scroll. */
-export const TRANSCRIPT_TURN_WINDOW = 25;
-
-/**
- * Index of the row that starts the window of `turns` user turns ending before
- * `endIndex`. Zero when no older turn is left, so the window then covers the
- * whole transcript, including any rows before the first user turn.
- */
-export function findTurnWindowStart(
-  messages: ReadonlyArray<Pick<ChatBodyMessage, "role" | "isSystemAlert">>,
-  turns: number,
-  endIndex: number = messages.length,
-): number {
-  let seen = 0;
-  let start = 0;
-  for (let i = endIndex - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (message?.role !== "user" || message.isSystemAlert) continue;
-    if (seen === turns) return start;
-    seen++;
-    start = i;
-  }
-  return 0;
-}
+export { TRANSCRIPT_TURN_WINDOW, findTurnWindowStart } from "./turnWindow";

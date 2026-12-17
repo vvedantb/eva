@@ -972,6 +972,10 @@ export const projectFields = {
   watchedByAve: v.optional(v.id("aveThreads")),
   /** The shared preview's last sync; unset until its first start. */
   preview: v.optional(projectPreviewSyncValidator),
+  /** The model a child task starts on when its coordinator names none (`projectTaskModel`). */
+  taskModel: v.optional(aiModelValidator),
+  /** How many Opus child tasks the scheduler runs at once (`projectMaxOpusTasks`). */
+  maxOpusTasks: v.optional(v.number()),
 };
 
 /**

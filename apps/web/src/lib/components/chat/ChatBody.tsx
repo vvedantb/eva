@@ -1,3 +1,4 @@
+import { useChatTiming } from "@/lib/hooks/usePerformance";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
@@ -324,6 +325,7 @@ function ChatBodyInner({
       withSnapshots,
       sentWebMcp.map((item) => item.discovery),
     );
+    timing.sent();
     void onSend(withWebMcp, attachmentStorageIds, {
       draftContent: content,
     }).then(
@@ -333,8 +335,7 @@ function ChatBodyInner({
         for (const item of sentWebMcp) webmcp?.remove(item.id);
         for (const pr of sentPullRequests) pullRequests?.remove(pr.url);
       },
-      () => {
-      },
+      timing.failed,
     );
   };
   const hasComposerContext =
@@ -834,6 +835,10 @@ function ChatBodyInner({
   const backlogReady = useDeferredValue(transcriptShown, false);
   const showTranscript =
     transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
+  const timing = useChatTiming(
+    chatParentId, showTranscript || (!isLoadingMessages && !chatDataLoading && !messages.length),
+    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent,
+  );
   const rowsAnimateIn = useDeferredValue(
     !isLoadingMessages && !chatDataLoading,
     false,
@@ -963,6 +968,7 @@ function ChatBodyInner({
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
+          joinsPrevious={joinsPrevious}
           showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}

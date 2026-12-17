@@ -71,7 +71,6 @@ export function ChatRecapCard({
         <MarkdownMentionText
           text={text}
           repoBasePath={repo.basePath}
-          repoId={repo.id}
           className="text-sm"
         />
       )}

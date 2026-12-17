@@ -198,6 +198,7 @@ export function projectTaskFactsFromRow(
     turnOpen: false,
     scheduled,
     coordinatorRetries: row.coordinatorRetries,
+    opus: false,
   };
 }
 
@@ -881,3 +882,11 @@ export function canSwitchToProjectBranch(project: {
 }): boolean {
   return project.usesProjectBranch !== true && project.archivedAt === undefined;
 }
+
+/** The project fields' model budget rows, the same words on the web and the phone. */
+export const MODEL_BUDGET_LABELS = {
+  section: "Models",
+  coordinatorModel: "Eva",
+  taskModel: "Tasks",
+  maxOpusTasks: "Opus tasks at once",
+} as const;

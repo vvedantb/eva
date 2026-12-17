@@ -580,6 +580,31 @@ describe("project tool rules", () => {
     expect(projectTargetRefusal(undefined, sibling, "write")).toBeNull();
   });
 
+  test("a coordinator renames and messages other projects, and nothing else there", () => {
+    const otherProject: ProjectTargetFacts = {
+      kind: "project",
+      targetId: "p2",
+      projectId: "p2",
+    };
+    const otherTask: ProjectTargetFacts = {
+      kind: "task",
+      targetId: "t9",
+      projectId: "p2",
+    };
+    expect(projectTargetRefusal(coordinator, otherProject, "rename")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "message")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "write")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "rename")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "message")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(child, otherProject, "message")).toBeNull();
+  });
+
   test(
     "a token's chat resolves to the coordinator's project or the child task",
     async () => {

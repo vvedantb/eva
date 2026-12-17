@@ -207,10 +207,7 @@ function EvaEntityCardBody({ link }: { link: EvaEntityLink }) {
     );
   }
   return (
-    <DataMentionHoverCardBody
-      entityId={target.entityId}
-      repoId={target.repoId}
-    />
+<DataMentionHoverCardBody entityId={target.entityId} />
   );
 }
 

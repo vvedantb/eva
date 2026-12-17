@@ -3,7 +3,6 @@ import { Children } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
 import {
   Markdown,
   ScreenshotPreview,
@@ -27,7 +26,6 @@ import { ChatMarkdownLink } from "./ChatMarkdownLink";
 interface MarkdownMentionTextProps {
   text: string;
   repoBasePath: string;
-  repoId: Id<"githubRepos">;
   className?: string;
   atKind?: "doc" | "user";
 }
@@ -79,18 +77,16 @@ function childrenToText(children: ReactNode): string {
 export function AtMentionChip({
   id,
   label,
-  repoId,
   onNavigateToData,
 }: {
   id: string;
   label: string;
-  repoId: Id<"githubRepos">;
   onNavigateToData: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const isEva = id === EVA_MENTION_ID;
   const entity = useQuery(
     api.mentions.getEntity,
-    isEva ? "skip" : { id, repoId },
+    isEva ? "skip" : { id },
   );
 
   if (isEva || entity === undefined) {
@@ -102,7 +98,6 @@ export function AtMentionChip({
   return (
     <DataMentionChip
       entityId={id}
-      repoId={repoId}
       label={label}
       prefix="@"
       onClick={onNavigateToData}
@@ -118,12 +113,11 @@ export function AtMentionChip({
 export function MarkdownMentionText({
   text,
   repoBasePath,
-  repoId,
   className,
   atKind = "doc",
 }: MarkdownMentionTextProps) {
   const navigate = useNavigate();
-  const navigateToData = useDataMentionNavigate(repoBasePath, repoId);
+  const navigateToData = useDataMentionNavigate();
 
   return (
     <Markdown
@@ -210,7 +204,6 @@ export function MarkdownMentionText({
             return (
               <DataMentionChip
                 entityId={id}
-                repoId={repoId}
                 label={label}
                 onClick={onNavigateToData}
               />
@@ -222,7 +215,6 @@ export function MarkdownMentionText({
               <AtMentionChip
                 id={id}
                 label={label}
-                repoId={repoId}
                 onNavigateToData={onNavigateToData}
               />
             );
@@ -231,7 +223,6 @@ export function MarkdownMentionText({
           return (
             <DataMentionChip
               entityId={id}
-              repoId={repoId}
               label={label}
               prefix="@"
               onClick={onNavigateToData}

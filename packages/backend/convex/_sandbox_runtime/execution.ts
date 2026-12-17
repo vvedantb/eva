@@ -1,5 +1,7 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
 import { DEFAULT_PREVIEW_PORT, DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
@@ -2131,6 +2133,7 @@ async function launchAgentOnSandbox(
       enableMcp: true,
     },
   );
+  await measureServer(ctx, "agentLaunch", launchStartedAt);
   console.log(
     `[sandbox][execution] launchOnExistingSandbox finished in ${Date.now() - launchStartedAt}ms entityId=${args.entityId} sandboxId=${args.sandboxId}`,
   );

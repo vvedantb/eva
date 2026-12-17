@@ -90,13 +90,16 @@ test("the injected browser timer reports buffered content paint only to Eva", ()
     navigationScript(origin),
   )(page, { addEventListener() {} }, Observer, {
     timeOrigin: 1000,
+    getEntriesByType: () => [{ serverTiming: [
+      { name: "eva-proxy", duration: 0.3 }, { name: "eva-upstream", duration: 5 },
+    ] }],
     measure(name: string) {
       measures.push(name);
     },
   });
   expect(measures).toEqual(["eva-preview-navigation-to-paint"]);
   expect(messages.at(-1)).toEqual({
-    data: { type: PREVIEW_FRAME_MESSAGE.paint, timeOrigin: 1000, paintMs: 83 },
+    data: { type: PREVIEW_FRAME_MESSAGE.paint, timeOrigin: 1000, paintMs: 83, proxyMs: 0.3, upstreamMs: 5 },
     target: origin,
   });
 });

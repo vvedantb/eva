@@ -1,4 +1,7 @@
-import { ConvexReactClient } from "convex/react";
+import { count, record, sampled } from "./rum";
+import { getFunctionName, type ArgsAndOptions, type FunctionReference } from "convex/server";
+import { convexToJson } from "convex/values";
+import { ConvexReactClient, type WatchQueryOptions } from "convex/react";
 import { clientEnv } from "@/env/client";
 import { convexDeploymentUrl } from "./convexDeploymentUrl";
 
@@ -6,6 +9,61 @@ if (!clientEnv.VITE_CONVEX_URL) {
   throw new Error("Missing VITE_CONVEX_URL in your .env file");
 }
 
-export const convex = new ConvexReactClient(
+class MeasuredClient extends ConvexReactClient {
+  private active = new Map<string, number>();
+
+  override watchQuery<Q extends FunctionReference<"query">>(
+    query: Q, ...args: ArgsAndOptions<Q, WatchQueryOptions>
+  ) {
+    const watch = super.watchQuery(query, ...args);
+    const subscribe = watch.onUpdate;
+    watch.onUpdate = callback => {
+      const key = getFunctionName(query) + JSON.stringify(convexToJson(args[0] ?? {}));
+      const started = performance.now();
+      let first = true;
+      try {
+        if (watch.localQueryResult() !== undefined) {
+          record("queryFirstResult", 0);
+          first = false;
+        }
+      } catch {
+        first = false;
+      }
+      const stop = subscribe(() => {
+        if (first) record("queryFirstResult", performance.now() - started);
+        first = false;
+        callback();
+      });
+      const active = this.active.get(key) ?? 0;
+      count("subscriptionStarts");
+      count("duplicateSubscriptions", active > 0 ? 1 : 0);
+      this.active.set(key, active + 1);
+      return () => {
+        stop();
+        const left = (this.active.get(key) ?? 1) - 1;
+        if (left) this.active.set(key, left);
+        else this.active.delete(key);
+      };
+    };
+    return watch;
+  }
+}
+
+const Client = sampled ? MeasuredClient : ConvexReactClient;
+export const convex = new Client(
   convexDeploymentUrl(clientEnv.VITE_CONVEX_URL, window.location.origin),
+  sampled ? {
+    webSocketConstructor: class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        this.addEventListener("message", event => {
+          if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
+        });
+      }
+      override send(data: Parameters<WebSocket["send"]>[0]) {
+        super.send(data);
+        if (typeof data === "string") count("convexSentBytes", new Blob([data]).size);
+      }
+    },
+  } : {},
 );

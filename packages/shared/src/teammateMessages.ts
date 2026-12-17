@@ -249,6 +249,38 @@ export function taskThreadEntries(
   }));
 }
 
+/**
+ * One item of an expanded project update line: an event as a plain system
+ * line, or Eva's quiet reply as one of her normal chat messages.
+ */
+export type ProjectUpdateEntry =
+  | { id: string; kind: "event"; text: string }
+  | { id: string; kind: "reply"; content: string };
+
+/**
+ * The items of an expanded project update line, oldest first. Each update
+ * shows its event lines (never the coordinator instructions), then Eva's
+ * quiet reply.
+ */
+export function projectUpdateEntries(
+  updates: ReadonlyArray<ProjectUpdate<{ _id: string; content: string }>>,
+): ProjectUpdateEntry[] {
+  return updates.flatMap(({ update, reply }) => {
+    const events = (wakeMessageLines(update.content) ?? [])
+      .map((line) => line.replace(/^[-*]\s+/, "").trim())
+      .filter((line) => line.length > 0);
+    const entries: ProjectUpdateEntry[] = events.map((text, index) => ({
+      id: `${update._id}:${index}`,
+      kind: "event",
+      text,
+    }));
+    if (reply) {
+      entries.push({ id: reply._id, kind: "reply", content: reply.content });
+    }
+    return entries;
+  });
+}
+
 /** The first row of a fold that a divider sits on; it shows above the fold. */
 export function foldDividerRow<TMessage extends { _id: string }>(
   rows: ReadonlyArray<TMessage>,
@@ -269,8 +301,8 @@ export type ConversationOpener = "messaged" | "fromTask" | "fromCoordinator";
  * One centered line in a chat for one or more automatic rows.
  * - `conversation`: consecutive messages to and from one task. Its view is
  *   the whole coordinator ↔ task conversation.
- * - `projectUpdate`: a "[project-update]" wake and Eva's quiet reply to it,
- *   if the reply is loaded and quiet.
+ * - `projectUpdate`: every back-to-back "[project-update]" wake, each with
+ *   Eva's quiet reply to it if the reply is loaded and quiet.
  * - `single`: any other automatic row (PR checks, automations, MCP sends).
  */
 export type SystemLine<TMessage> =
@@ -279,8 +311,11 @@ export type SystemLine<TMessage> =
       opener: ConversationOpener;
       rows: [TMessage, ...TMessage[]];
     }
-  | { kind: "projectUpdate"; update: TMessage; reply?: TMessage }
+  | { kind: "projectUpdate"; updates: [ProjectUpdate<TMessage>, ...ProjectUpdate<TMessage>[]] }
   | { kind: "single"; row: TMessage };
+
+/** One automatic wake and Eva's quiet reply to it, if loaded. */
+export type ProjectUpdate<TMessage> = { update: TMessage; reply?: TMessage };
 
 function conversationTaskId(row: FoldableChatRow): string | undefined {
   return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
@@ -323,7 +358,8 @@ function openConversation<TMessage extends FoldableChatRow>(
  * The lines a run of automatic rows shows, in order. Consecutive messages to
  * and from one task make one conversation line; a project update line between
  * them does not split it (a task's report wakes Eva, and Eva answers that task
- * in the same turn). A wake and its quiet reply make one project update line.
+ * in the same turn). Back-to-back wakes, each with its quiet reply, make one
+ * project update line.
  * The "N updates" fold counts these lines.
  */
 export function systemLines<TMessage extends FoldableChatRow>(
@@ -350,7 +386,12 @@ export function systemLines<TMessage extends FoldableChatRow>(
     if (isProjectUpdate(row)) {
       const reply = quietReplyTo(rows, index);
       if (reply) pairedReplies.add(reply);
-      lines.push({ kind: "projectUpdate", update: row, reply });
+      const last = lines[lines.length - 1];
+      if (last?.kind === "projectUpdate") {
+        last.updates.push({ update: row, reply });
+      } else {
+        lines.push({ kind: "projectUpdate", updates: [{ update: row, reply }] });
+      }
       return;
     }
     lines.push({ kind: "single", row });
@@ -363,7 +404,9 @@ export function systemLineKey<TMessage extends { _id: string }>(
   line: SystemLine<TMessage>,
 ): string {
   if (line.kind === "conversation") return line.rows[0]._id;
-  return line.kind === "projectUpdate" ? line.update._id : line.row._id;
+  return line.kind === "projectUpdate"
+    ? line.updates[0].update._id
+    : line.row._id;
 }
 
 /** "Messaged" or "Message from": the text before a conversation line's name. */

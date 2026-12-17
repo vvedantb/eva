@@ -8,7 +8,7 @@ import {
 } from "../functions";
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
-import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
 import { scheduleTaskRun } from "../_agentTasks/runState";
 import { linkCoordinatorThreadToTasks } from "./exchange";
 
@@ -129,7 +129,9 @@ export async function createCoordinatorTasks(
     );
     if (task.model !== undefined) {
       const created = await ctx.db.get(taskId);
-      if (created) await setTaskChatModel(ctx, created, task.model);
+      if (created) {
+        await setWorkChatModel(ctx, { kind: "task", task: created }, task.model);
+      }
     }
     taskIds.push(taskId);
     if (task.startAt === undefined) {

@@ -66,13 +66,15 @@ const MEASURE = String.raw`(() => {
   const first = (root, sel) => root.querySelector(sel);
   const text = (root, sel, t) => [...root.querySelectorAll(sel)].find((e) => e.textContent.trim().startsWith(t));
   const out = {};
+  document.activeElement?.blur?.();
+  for (const host of document.querySelectorAll('[data-eva-annotate-overlay]')) host.shadowRoot?.activeElement?.blur?.();
   if (document.querySelector('[data-testid=preview-comments-drawer]')) {
     const card = [...document.querySelectorAll('div')].find((d) => d.querySelector('textarea') && d.className.includes('smooth-shadow-ring-lg'));
     const drawer = document.querySelector('[data-testid=preview-comments-drawer]');
     const item = [...drawer.querySelectorAll('div')].find((d) => d.className.includes('smooth-shadow-ring') && d.textContent.includes('darker blue'));
     Object.assign(out, {
-      card: m(card), chipRow: m(first(card, '.mb-2.flex')), chipMono: m(first(card, 'span.font-mono')), chipText: m(first(card, '.italic')),
-      a11y: m(first(card, 'p')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
+      card: m(card),
+      textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(drawer), head: m(text(drawer, 'span', 'Comments')), tabsTrack: m(first(drawer, '[role=tablist]')), tabIdle: m(first(drawer, '[role=tab][data-state=inactive]')),
       item: m(item), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
       reply: m(first(item, '.bg-surface-secondary')), replyTitle: m(first(item, '.bg-surface-secondary p')), replyBody: m(first(item, '.bg-surface-secondary p:last-child')),
@@ -85,8 +87,8 @@ const MEASURE = String.raw`(() => {
     const drawer = hosts.find((h) => h.shadowRoot.querySelector('.drawer')).shadowRoot;
     const item = drawer.querySelector('.item');
     Object.assign(out, {
-      card: m(first(card, '.card')), chipRow: m(first(card, '.chips')), chipMono: m(first(card, '.chip.mono')), chipText: m(first(card, '.text')),
-      a11y: m(first(card, '.a11y')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
+      card: m(first(card, '.card')),
+      textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(first(drawer, '.drawer')), head: m(first(drawer, '.head span')), tabsTrack: m(first(drawer, '.seg')), tabIdle: m(first(drawer, '.seg button[aria-pressed=false]')),
       item: m(item), itemTime: m(first(item, '.time')), feedback: m(first(item, '.feedback')),
       reply: m(first(item, '.reply')), replyTitle: m(first(item, '.reply b')), replyBody: m(first(item, '.reply p')),

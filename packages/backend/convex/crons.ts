@@ -4,6 +4,8 @@ import { DIGEST_CRON } from "./_notifications/digestWindow";
 
 const crons = cronJobs();
 
+crons.interval("expire performance samples", { hours: 1 }, internal.performanceMetrics.expire, {});
+
 crons.cron(
   "daily notification digest",
   DIGEST_CRON,

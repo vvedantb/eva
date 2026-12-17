@@ -5,7 +5,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Markdown,
 } from "@vvedantb/ui";
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { ViewedMessage } from "./MessageBubble";
@@ -75,9 +74,7 @@ export function SentMessageLine({
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <span className="min-w-0 truncate">{label}</span>

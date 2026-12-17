@@ -1,4 +1,5 @@
 import { useAuth, useClerk } from "@clerk/react";
+import { publishSamples } from "@/lib/rum";
 import { servePreviewLinks } from "@/previewAuth/connectedTab";
 import { restorePreview } from "./sandbox/previewPrefetch";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -47,11 +48,19 @@ function TrackConvexAuth() {
       restorePreview(sessionId, (args) =>
         convex.action(api.sandbox.getPreviewUrl, args),
       );
-      return servePreviewLinks(async (args) => {
+      const stopMetrics = publishSamples(async samples => {
+        if (clerk.session?.id === sessionId)
+          await convex.mutation(api.performanceMetrics.collect, { compact: window.innerWidth < 768, samples });
+      });
+      const stopLinks = servePreviewLinks(async (args) => {
         if (clerk.session?.id !== sessionId || clerk.session.status !== "active")
           return { ready: false, url: "" };
         return convex.action(api.sandbox.openPreviewLink, args);
       });
+      return () => {
+        stopMetrics?.();
+        stopLinks?.();
+      };
     }
   }, [clerk, isAuthenticated, sessionId]);
   return null;

@@ -34,6 +34,9 @@ export const RECAP_AWAY_MS = 30 * 60 * 1000;
 export const RECAP_REVISIT_MS = 4 * 60 * 60 * 1000;
 
 const MESSAGES_PER_CHAT = 60;
+const TASK_CHATS_MAX = 20;
+const MESSAGES_PER_TASK_CHAT = 10;
+const MESSAGE_START_MARGIN_MS = 60 * 60 * 1000;
 const MESSAGE_CLIP = 1_200;
 const DIGEST_BUDGET = 16_000;
 
@@ -192,6 +195,7 @@ interface RecapChat {
 async function recapChats(
   ctx: QueryCtx,
   parentId: ChatParentId,
+  since: number,
 ): Promise<{ chats: RecapChat[]; taskIds: Id<"agentTasks">[] }> {
   const chatId = ctx.db.normalizeId("sessionChats", parentId);
   const chat = chatId ? await ctx.db.get(chatId) : null;
@@ -201,7 +205,10 @@ async function recapChats(
   }
   const chats: RecapChat[] = [{ parentId: chat._id, label: "Project chat" }];
   const taskIds: Id<"agentTasks">[] = [];
-  const childTasks = await listProjectTasks(ctx.db, session.owner.projectId);
+  const childTasks = (await listProjectTasks(ctx.db, session.owner.projectId))
+    .filter((task) => (task.lastTurnFinishedAt ?? 0) > since)
+    .sort((a, b) => (b.lastTurnFinishedAt ?? 0) - (a.lastTurnFinishedAt ?? 0))
+    .slice(0, TASK_CHATS_MAX);
   const childChats = await Promise.all(
     childTasks.map(async (task) => {
       const taskSession = await findWorkSession(ctx.db, task);
@@ -245,15 +252,22 @@ export const recapContext = internalQuery({
   handler: async (ctx, args) => {
     const recap = await ctx.db.get(args.recapId);
     if (!recap) return null;
-    const { chats, taskIds } = await recapChats(ctx, recap.parentId);
+    const { chats, taskIds } = await recapChats(
+      ctx,
+      recap.parentId,
+      recap.since,
+    );
     const lines: { at: number; text: string }[] = [];
+    const createdAfter = recap.since - MESSAGE_START_MARGIN_MS;
     const chatRows = await Promise.all(
-      chats.map((chat) =>
+      chats.map((chat, index) =>
         ctx.db
           .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", chat.parentId))
+          .withIndex("by_parent", (q) =>
+            q.eq("parentId", chat.parentId).gt("_creationTime", createdAfter),
+          )
           .order("desc")
-          .take(MESSAGES_PER_CHAT),
+          .take(index === 0 ? MESSAGES_PER_CHAT : MESSAGES_PER_TASK_CHAT),
       ),
     );
     for (const [index, chat] of chats.entries()) {
@@ -283,7 +297,12 @@ export const recapContext = internalQuery({
     const fields = await chatSourceFieldsForEntityId(ctx.db, recap.parentId);
     const source = fields ? chatSourceArgFromFields(fields) : null;
     const logRows = source
-      ? await listRowsForChatSource(ctx, "chatLogEntries", source)
+      ? await listRowsForChatSource(
+          ctx,
+          "chatLogEntries",
+          source,
+          createdAfter,
+        )
       : [];
     const log = logRows
       .filter((row) => row.createdAt > recap.since)

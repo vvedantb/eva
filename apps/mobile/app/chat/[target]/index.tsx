@@ -86,12 +86,14 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
-import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
+import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import {
   EvaReply,
   EvaSenderRow,
+  EvaTeammateBubble,
   markdownFillsRow,
   TEAMMATE_FOOTER_INSET,
   TEAMMATE_SIDE,
@@ -1037,12 +1039,28 @@ function ChatMessageRow({
     <>
       <UserAttachments attachments={attachments} />
       {comment ? (
-        <UserMessageText content={comment.text} />
+        <>
+          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
+          <UserMessageText content={comment.text} />
+        </>
       ) : message.content ? (
         <UserMessageText content={message.content} />
       ) : null}
     </>
   );
+  const evaTeammate =
+    !isUser &&
+    live === undefined &&
+    !failure &&
+    cardList === null &&
+    outputList === null &&
+    !changes &&
+    isPlainTextReply({
+      content: message.content,
+      activityLog: message.activityLog,
+      errorType: message.errorType,
+      hasMedia: (message.media?.length ?? 0) > 0,
+    });
   const replyBody = isUser ? null : live && evaBubble ? (
     <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
   ) : live ? (
@@ -1053,7 +1071,7 @@ function ChatMessageRow({
       content={message.content}
       activityLog={message.activityLog}
       duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
-      hideTrace={evaBubble}
+      hideTrace={evaBubble || evaTeammate}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
       tabPanels={tabbed ? cardList : undefined}
@@ -1087,16 +1105,24 @@ function ChatMessageRow({
       {newStart ? <NewDivider /> : null}
       <Message
         from={message.role}
-        className={message.role === "user" ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
-        style={fromTeammate ? TEAMMATE_SIDE : undefined}
+        className={message.role === "user" || evaTeammate ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
+        style={fromTeammate || evaTeammate ? TEAMMATE_SIDE : undefined}
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} /> : null}
-        {evaReply && !evaTyping && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
+        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
           </TeammateBubble>
+        ) : evaTeammate ? (
+          <EvaTeammateBubble joinsNext={joinsNext} fill={markdownFillsRow(message.content)}>
+            {message.replyQuote ? (
+              <ReplyQuote quote={message.replyQuote} rowIndex={quotedRowIndex} onShown={onShowQuoted} />
+            ) : null}
+            {replyBody}
+          </EvaTeammateBubble>
         ) : evaTyping ? (
           replyBody
         ) : evaReply ? (
@@ -1111,20 +1137,17 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
-        {comment ? (
-          <PreviewCommentMeta
-            comment={comment}
-            images={previewCommentAttachments(message)}
-            onOpenPage={onOpenPreviewPage}
-            className={fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}
-          />
+        {comment && previewCommentAttachments(message).length > 0 ? (
+          <View className={`mt-1 max-w-full ${fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}`}>
+            <UserAttachments attachments={previewCommentAttachments(message)} />
+          </View>
         ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
         {changes ? <View className="mt-1 px-1">{changes}</View> : null}
         {threadControl ? (
-          <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
+          <View className={fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
         ) : null}
       </Message>
     </SwipeDetailsRow>

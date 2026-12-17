@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { HashPickerPreview } from "./_components/HashPickerPreview";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ActivityTasks, Button, Markdown, WebPreview } from "@vvedantb/ui";
+import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -10,7 +10,14 @@ import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath, updateFoldLabel, type DiffSize } from "@eva/shared";
+import {
+  coordinatorWakeMessage,
+  toSandboxFilePath,
+  updateFoldLabel,
+  type DiffSize,
+} from "@eva/shared";
+
+const demoRow = (_id: string, content: string) => ({ _id, content });
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -740,15 +747,16 @@ const DEMO_LONG_TASK =
 function DemoConversation({ task }: { task: string }) {
   return (
     <div className="flex flex-col gap-3">
-      <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
-        <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
-      </ViewedMessage>
+      <ViewedMessage
+        sender={{ kind: "eva" }}
+        at={Date.now() - 600_000}
+        content={DEMO_SENT_TO_TASK}
+      />
       <ViewedMessage
         sender={{ kind: "task", label: task }}
         at={Date.now() - 120_000}
-      >
-        <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
-      </ViewedMessage>
+        content={"Done. The button reads **Save draft** and `tsc` passes."}
+      />
     </div>
   );
 }
@@ -785,8 +793,16 @@ function ViewMessagePreview() {
             conversation={<DemoConversation task={DEMO_TASK} />}
           />
           <ProjectUpdateLine
-            update="[project-update] #83 Fix main's failing lint finished its turn. PR #1993 is open and its checks pass."
-            reply="Noted. #83 is ready to merge."
+            updates={[
+              {
+                update: demoRow("u1", coordinatorWakeMessage(["- #83 Fix main's failing lint finished a turn."])),
+                reply: demoRow("r1", "Noted. #83 is ready to merge."),
+              },
+              {
+                update: demoRow("u2", coordinatorWakeMessage(["- PR #1993 checks pass."])),
+                reply: demoRow("r2", "Noted. Nothing needs you."),
+              },
+            ]}
           />
         </FoldedLines>
       </div>

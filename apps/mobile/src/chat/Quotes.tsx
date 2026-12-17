@@ -18,7 +18,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useConversation } from "@vvedantb/native-ui/ai";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
@@ -145,23 +145,34 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
 /**
  * A quote of another chat message, as the web `QuoteCard`: the quote in a
  * card, muted with a quote mark, at most `lines` lines. Used for a citation
- * in a sent message, and for the message a coordinator reply part answers;
- * there a tap shows that message (`onPress`).
+ * in a sent message, for the message a coordinator reply part answers
+ * (a tap shows that message, `onPress`), and for a preview comment's page
+ * (`icon`, `pressLabel`).
  */
-export function QuoteCard({ text, lines = 4, onPress }: { text: string; lines?: number; onPress?: () => void }) {
+export function QuoteCard({
+  text,
+  lines = 4,
+  onPress,
+  icon,
+  pressLabel = `Show quoted message: ${text}`,
+}: {
+  text: string;
+  lines?: number;
+  onPress?: () => void;
+  icon?: ReactNode;
+  pressLabel?: string;
+}) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
+      accessibilityLabel={onPress ? pressLabel : undefined}
       className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5 active:opacity-70"
       style={{ backgroundColor: theme.card, borderColor: theme.border }}
     >
-      <View className="pt-0.5">
-        <IconQuote size={14} color={theme.mutedForeground} />
-      </View>
+      <View className="pt-0.5">{icon ?? <IconQuote size={14} color={theme.mutedForeground} />}</View>
       <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>

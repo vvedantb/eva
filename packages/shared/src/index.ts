@@ -188,7 +188,10 @@ export {
   conversationLinePrefix,
   systemLineKey,
   systemLines,
+  projectUpdateEntries,
   type ConversationOpener,
+  type ProjectUpdate,
+  type ProjectUpdateEntry,
   type SystemLine,
   VIEW_CONVERSATION_LABEL,
   VIEW_UPDATE_LABEL,
@@ -526,6 +529,7 @@ export {
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
+  DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,
   decideDraftPull,
   rememberOwnSave,

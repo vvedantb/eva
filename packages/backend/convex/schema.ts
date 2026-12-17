@@ -79,6 +79,10 @@ import {
 } from "./validators";
 
 const schema = defineSchema({
+  performanceSamples: defineTable({
+    source: v.union(v.literal("web"), v.literal("compact"), v.literal("server")),
+    samples: v.array(v.object({ name: v.string(), value: v.number() })),
+  }),
   users: defineTable(userFields)
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),

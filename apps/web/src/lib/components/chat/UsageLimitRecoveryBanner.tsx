@@ -17,12 +17,12 @@ import {
 import { AnimatePresence, m } from "motion/react";
 import { IconAlertTriangle, IconClock, IconX } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {
   findAutoResumeMessage,
   isUsageLimitFailure,
   resolveCredentialSourceLabel,
   USAGE_LIMIT_CANCEL_RESUME_FAILED,
-  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
@@ -53,9 +53,10 @@ interface ResolvedCandidate {
  * the retry stages a fresh assistant placeholder, which becomes the newest
  * message and dismisses the card without any extra state.
  *
- * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` on the same credential.
- * The server holds it until just after the reset, then sends it — the t3code
- * auto-resume. The queued message is the only state: removing it cancels.
+ * The server queues `USAGE_LIMIT_RESUME_PROMPT` on the same credential when
+ * the turn fails (`queueAutomaticContinue`), holds it until just after the
+ * reset, then sends it. The queued message is the only state: removing it
+ * cancels, and "Resume at reset" queues it again.
  *
  * Each account is a row with its own headroom, because the choice between them
  * is exactly the number the rows carry — switching to an account that is also
@@ -117,7 +118,7 @@ export function UsageLimitRecoveryBanner({
     const sendCommand = surface.sendCommand;
     const subtitle =
       resumeAt !== undefined && autoResume !== undefined
-        ? usageLimitAutoResumeSubtitle(resumeAt, now)
+        ? usageLimitAutoResumeSubtitle(resumeAt)
         : usageLimitRecoverySubtitle(newest.content, now);
 
     const handleToggleResume = (send: (command: string) => Promise<void>) => {

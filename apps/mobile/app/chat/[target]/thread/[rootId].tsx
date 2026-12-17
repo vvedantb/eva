@@ -1,5 +1,6 @@
 import { api, DEFAULT_AI_MODEL } from "@eva/backend";
 import { formatDuration } from "@eva/shared/duration";
+import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import {
   BUBBLE_CHAT_NAME,
   chatStreamingEntityId,
@@ -37,13 +38,14 @@ import { UserMessageText } from "@/chat/MentionChip";
 import {
   EvaReply,
   EvaSenderRow,
+  EvaTeammateBubble,
   markdownFillsRow,
   TEAMMATE_FOOTER_INSET,
   TEAMMATE_SIDE,
   TeammateBubble,
   TeammateName,
 } from "@/chat/TeammateTurn";
-import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { useMentionComposer } from "@/chat/useMentionComposer";
@@ -147,38 +149,50 @@ export default function ReplyThreadScreen() {
   const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
       const typing = message._id === liveId && streamingEntityId !== undefined;
+      const reply = (
+        <AssistantMessage
+          messageId={message._id}
+          content={message.content}
+          activityLog={message.activityLog}
+          duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
+          hideTrace
+        />
+      );
+      if (!typing && isPlainTextReply({ content: message.content, activityLog: message.activityLog, errorType: message.errorType })) {
+        return (
+          <View className="gap-0.5" style={TEAMMATE_SIDE}>
+            <TeammateName name={EVA_TEAMMATE_NAME} />
+            <EvaTeammateBubble joinsNext={false} fill={markdownFillsRow(message.content)}>
+              {reply}
+            </EvaTeammateBubble>
+          </View>
+        );
+      }
       return (
         <View className="gap-1">
           {multiplePeople && !typing ? <EvaSenderRow /> : null}
           {typing ? (
             <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
           ) : (
-            <EvaReply fit={!markdownFillsRow(message.content)}>
-              <AssistantMessage
-                messageId={message._id}
-                content={message.content}
-                activityLog={message.activityLog}
-                duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
-                hideTrace
-              />
-            </EvaReply>
+            <EvaReply fit={!markdownFillsRow(message.content)}>{reply}</EvaReply>
           )}
         </View>
       );
     }
     const mine = message.userId !== undefined && message.userId === me;
     const comment = previewCommentDisplay(message);
-    const meta = comment ? (
-      <PreviewCommentMeta
-        comment={comment}
-        images={previewCommentAttachments(message)}
-        onOpenPage={openPreviewPage}
-        className={mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}
-      />
+    const meta = comment && previewCommentAttachments(message).length > 0 ? (
+      <View className={`mt-1 max-w-full ${mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}`}>
+        <UserAttachments attachments={previewCommentAttachments(message)} />
+      </View>
     ) : null;
     const text = (
       <>
-        {comment ? null : <UserAttachments attachments={messageAttachments(message)} />}
+        {comment ? (
+          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} />
+        ) : (
+          <UserAttachments attachments={messageAttachments(message)} />
+        )}
         <UserMessageText content={comment?.text ?? message.content} />
       </>
     );

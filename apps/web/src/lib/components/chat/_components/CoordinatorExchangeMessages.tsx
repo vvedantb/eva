@@ -1,6 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconMessages } from "@tabler/icons-react";
-import { ConversationEmptyState, Markdown } from "@vvedantb/ui";
+import { ConversationEmptyState } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import { coordinatorExchangeSender } from "@eva/shared/coordinatorExchange";
 import { ViewedMessage } from "../MessageBubble";
@@ -29,9 +29,8 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
           key={message._id}
           sender={coordinatorExchangeSender(message.direction, exchange.task)}
           at={message.timestamp}
-        >
-          <Markdown>{message.content}</Markdown>
-        </ViewedMessage>
+          content={message.content}
+        />
       ))}
     </div>
   );

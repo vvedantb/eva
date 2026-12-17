@@ -22,9 +22,13 @@ import {
 } from "@eva/shared/attachmentLabels";
 import { EVA_STAR_PATH, EVA_STAR_VIEWBOX } from "@eva/shared/evaMark";
 import {
+  clampPreviewCommentsDrawerHeight,
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
   PREVIEW_OVERLAY_Z,
+  previewThreadPopoverBox,
+  storedPreviewCommentsDrawerHeight,
+  type PreviewPinRect,
 } from "@eva/shared/previewOverlay";
 import type { PickerItem } from "@eva/shared/mentionPicker";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
@@ -48,17 +52,19 @@ const INSET_PX = PREVIEW_COMMENTS_DRAWER.insetPx;
 const RESIZE_KEY_STEP_PX = 16;
 
 const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
-:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; height: var(--drawer-height); font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
 .resize { position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; cursor: ew-resize; touch-action: none; outline: none; }
 .resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5.5px; width: 1px; transition: background-color 150ms; }
+.resize.y { top: auto; bottom: -6px; left: 0; right: 0; width: auto; height: 12px; cursor: ns-resize; }
+.resize.y::after { top: 5.5px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; }
 .resize:hover::after, .resize:focus-visible::after { background: color-mix(in oklab, var(--primary) 50%, transparent); }
 .resize.active::after { background: var(--primary); transition: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
 .filters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 6px; }
-.seg { box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 4px; border-radius: var(--tip-radius); background: var(--tab-track); color: var(--idle-text); }
-.seg button { gap: 0; height: 24px; padding: 0 10px; border-radius: 16px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
+.seg { box-sizing: border-box; display: inline-flex; align-items: center; gap: 3px; height: 32px; padding: 3px; border-radius: 48px; background: var(--tab-track); color: var(--surface-text); }
+.seg button { gap: 6px; height: 24px; padding: 0 10px; border-radius: 48px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
 .seg button[aria-pressed="true"] { background: var(--tab-pill); color: var(--surface-text); }
 .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
@@ -83,7 +89,7 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 .note { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 .row button.secondary { margin-left: auto; }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
@@ -135,7 +141,7 @@ button.page:active { transform: none; }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 ${LIGHTBOX_STYLES}`;
 
-const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
+export const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 const UNDO =
   '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
 const CLICK =
@@ -156,7 +162,7 @@ const EVA = `<svg viewBox="${EVA_STAR_VIEWBOX}" aria-hidden="true"><path d="${EV
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
-function ago(timestamp: number): string {
+export function ago(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   if (seconds < 60) return "now";
   const minutes = Math.floor(seconds / 60);
@@ -195,25 +201,65 @@ function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   window.location.assign(path);
 }
 
-function readStoredWidth(): number {
+function readStored(key: string, fallback: number): number {
   try {
-    const stored = Number(
-      window.localStorage.getItem(PREVIEW_COMMENTS_DRAWER.storageKey),
-    );
-    return stored > 0 ? stored : PREVIEW_COMMENTS_DRAWER.defaultPx;
+    const stored = Number(window.localStorage.getItem(key));
+    return stored > 0 ? stored : fallback;
   } catch {
-    return PREVIEW_COMMENTS_DRAWER.defaultPx;
+    return fallback;
   }
 }
 
-function writeStoredWidth(widthPx: number): void {
+function writeStored(key: string, px: number): void {
   try {
-    window.localStorage.setItem(
-      PREVIEW_COMMENTS_DRAWER.storageKey,
-      String(widthPx),
-    );
+    window.localStorage.setItem(key, String(px));
   } catch {
   }
+}
+
+function resizeHandle(
+  vertical: boolean,
+  label: string,
+  size: () => number,
+  set: (px: number, persist: boolean) => void,
+): HTMLDivElement {
+  const handle = el("div", vertical ? "resize" : "resize y");
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+  handle.setAttribute("aria-label", label);
+  handle.tabIndex = 0;
+  const along = (event: PointerEvent): number => (vertical ? -event.clientX : event.clientY);
+  let start: { pointerId: number; at: number; size: number } | null = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    start = { pointerId: event.pointerId, at: along(event), size: size() };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("active");
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (start && event.pointerId === start.pointerId) set(start.size + along(event) - start.at, false);
+  });
+  const end = (event: PointerEvent): void => {
+    if (!start || event.pointerId !== start.pointerId) return;
+    start = null;
+    handle.classList.remove("active");
+    set(size(), true);
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("keydown", (event) => {
+    const step =
+      event.key === (vertical ? "ArrowLeft" : "ArrowDown")
+        ? RESIZE_KEY_STEP_PX
+        : event.key === (vertical ? "ArrowRight" : "ArrowUp")
+          ? -RESIZE_KEY_STEP_PX
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    set(size() + step, true);
+  });
+  return handle;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -227,6 +273,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * The comments drawer at the right of the page, or with `at` a thread popover
+ * beside that pin: no resize, closes on an outside press, Back calls `onExpand`.
+ */
 export function openCommentsDrawer({
   session,
   people,
@@ -238,6 +288,8 @@ export function openCommentsDrawer({
   onReveal,
   onWidth,
   selectShortcutLabel,
+  at,
+  onExpand,
 }: {
   session: EvaSession;
   people: Promise<PickerItem[]>;
@@ -249,13 +301,28 @@ export function openCommentsDrawer({
   onSelectElement: () => void;
   onWidth: (widthPx: number) => void;
   selectShortcutLabel: string;
+  at?: PreviewPinRect;
+  onExpand?: () => void;
 }): CommentsDrawer {
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
   applyTheme(host, getTheme());
-  let wantedWidth = readStoredWidth();
+  let wantedWidth = readStored(PREVIEW_COMMENTS_DRAWER.storageKey, PREVIEW_COMMENTS_DRAWER.defaultPx);
+  let wantedHeight = readStored(PREVIEW_COMMENTS_DRAWER.heightStorageKey, 0);
   let width = 0;
+  let height = 0;
   const resize = (): void => {
+    if (at) {
+      const box = previewThreadPopoverBox(at, window.innerWidth, window.innerHeight);
+      host.style.left = `${box.left}px`;
+      host.style.top = `${box.top}px`;
+      host.style.right = "auto";
+      host.style.setProperty("--drawer-width", `${box.width}px`);
+      host.style.setProperty("--drawer-height", `${box.height}px`);
+      return;
+    }
+    height = clampPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight);
+    host.style.setProperty("--drawer-height", `${height}px`);
     const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
     if (next === width) return;
     width = next;
@@ -298,44 +365,26 @@ export function openCommentsDrawer({
   const filters = el("div", "filters");
   const list = el("div", "list");
   drawer.append(head, filters, list);
-  const handle = el("div", "resize");
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "vertical");
-  handle.setAttribute("aria-label", PREVIEW_COMMENTS_DRAWER.resizeLabel);
-  handle.tabIndex = 0;
-  shadow.append(style, drawer, handle);
-
-  function setWidth(wanted: number, persist: boolean): void {
-    wantedWidth = clampPreviewCommentsDrawerWidth(wanted, window.innerWidth);
-    resize();
-    if (persist) writeStoredWidth(wantedWidth);
+  shadow.append(style, drawer);
+  if (!at) {
+    shadow.append(
+      resizeHandle(true, PREVIEW_COMMENTS_DRAWER.resizeLabel, () => width, (px, persist) => {
+        wantedWidth = clampPreviewCommentsDrawerWidth(px, window.innerWidth);
+        resize();
+        if (persist) writeStored(PREVIEW_COMMENTS_DRAWER.storageKey, wantedWidth);
+      }),
+      resizeHandle(false, PREVIEW_COMMENTS_DRAWER.heightResizeLabel, () => height, (px, persist) => {
+        wantedHeight = clampPreviewCommentsDrawerHeight(px, window.innerHeight);
+        resize();
+        if (persist) {
+          writeStored(
+            PREVIEW_COMMENTS_DRAWER.heightStorageKey,
+            storedPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight),
+          );
+        }
+      }),
+    );
   }
-  let resizeStart: { pointerId: number; x: number; width: number } | null = null;
-  handle.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    resizeStart = { pointerId: event.pointerId, x: event.clientX, width };
-    handle.setPointerCapture(event.pointerId);
-    handle.classList.add("active");
-  });
-  handle.addEventListener("pointermove", (event) => {
-    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
-    setWidth(resizeStart.width + resizeStart.x - event.clientX, false);
-  });
-  function endResize(event: PointerEvent): void {
-    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
-    resizeStart = null;
-    handle.classList.remove("active");
-    writeStoredWidth(wantedWidth);
-  }
-  handle.addEventListener("pointerup", endResize);
-  handle.addEventListener("pointercancel", endResize);
-  handle.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") setWidth(width + RESIZE_KEY_STEP_PX, true);
-    else if (event.key === "ArrowRight") setWidth(width - RESIZE_KEY_STEP_PX, true);
-    else return;
-    event.preventDefault();
-  });
 
   function segment<T extends string>(
     label: string,
@@ -466,7 +515,13 @@ export function openCommentsDrawer({
   function renderThread(comment: EvaComment): void {
     if (!pane || pane.id !== comment.id) {
       pane = openThreadPane(session, people, shadow, comment.id, {
-        onBack: showList,
+        onBack: onExpand
+          ? () => {
+              close();
+              onClose();
+              onExpand();
+            }
+          : showList,
         onStep: openThread,
         onClose: () => {
           close();
@@ -649,6 +704,10 @@ export function openCommentsDrawer({
   function focus(id: string): void {
     const comment = comments.find((c) => c.id === id);
     if (!comment) return;
+    if (comment.kind === "message") {
+      openThread(id);
+      return;
+    }
     view = { kind: "list" };
     status = comment.resolved ? "resolved" : "open";
     render();
@@ -666,8 +725,16 @@ export function openCommentsDrawer({
     closed = true;
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
+    document.removeEventListener("pointerdown", outside, true);
     host.remove();
   }
+  function outside(event: PointerEvent): void {
+    if (!event.composedPath().includes(host)) {
+      close();
+      onClose();
+    }
+  }
+  if (at) document.addEventListener("pointerdown", outside, true);
   closeButton.addEventListener("click", () => {
     close();
     onClose();
@@ -677,7 +744,7 @@ export function openCommentsDrawer({
   }
   shadow.addEventListener("keydown", (event) => {
     if (event instanceof KeyboardEvent && event.key === "Escape") {
-      if (view.kind === "thread") {
+      if (view.kind === "thread" && !at) {
         showList();
         return;
       }

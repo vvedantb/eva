@@ -3,6 +3,7 @@ import {
   PREVIEW_OVERLAY_Z,
   PREVIEW_PIN_CURSOR,
   previewCommentsDrawerReserve,
+  type PreviewPinRect,
 } from "@eva/shared/previewOverlay";
 import {
   PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
@@ -38,6 +39,7 @@ import {
   listPeople,
   loadEvaSession,
   sendComment,
+  setCommentResolved,
   type EvaComment,
   uploadAttachment,
   type EvaSession,
@@ -211,13 +213,25 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return peopleLoad;
   }
   const pins = mountPins({
-    onOpen: (id) => {
+    onOpen: (id, { left, top, right }) => {
       if (embedded) {
-        post({ type: "eva-preview-comment-pin-open", id });
+        post({ type: "eva-preview-comment-pin-open", id, pin: { left, top, right } });
         return;
       }
-      if (!commentsDrawer) openDrawer("page");
+      if (!commentsDrawer) openDrawer("page", { left, top, right });
       commentsDrawer?.focusComment(id);
+    },
+    onResolve: (id) => {
+      if (embedded) {
+        post({ type: "eva-preview-comment-pin-resolve", id });
+        return;
+      }
+      const session = evaSession;
+      if (!session) return;
+      void setCommentResolved(session, id, true).then(() => {
+        if (commentsDrawer) commentsDrawer.refresh();
+        else pollComments(session);
+      }, () => {});
     },
     onDetached: (ids) => {
       if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
@@ -250,7 +264,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         }
       | { type: Msg["annotateDismissed"] }
       | { type: Msg["toast"]; message: string; tone: PreviewToastTone }
-      | { type: Msg["commentPinOpen"]; id: string }
+      | { type: Msg["commentPinOpen"]; id: string; pin: PreviewPinRect }
+      | { type: Msg["commentPinResolve"]; id: string }
       | { type: Msg["commentPinsDetached"]; ids: string[] }
       | {
           type: Msg["toolbarAction"];
@@ -745,21 +760,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     paintBox(target, chipLabel(target), false);
   }
 
-  function styleLines(summary: string): { prop: string; value: string }[] {
-    const out: { prop: string; value: string }[] = [];
-    for (const entry of summary.split("; ")) {
-      const separator = entry.indexOf(": ");
-      const prop = separator === -1 ? entry : entry.slice(0, separator);
-      if (prop) {
-        out.push({
-          prop,
-          value: separator === -1 ? "" : entry.slice(separator + 2),
-        });
-      }
-    }
-    return out;
-  }
-
   function finishSelection(message: string): void {
     clearAll();
     changeSelect("commentSent");
@@ -775,14 +775,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     selectionCard?.close();
     const session = evaSession;
     selectionCard = openSelectionCard({
-      info: {
-        chip: elementChip(target),
-        reactName: context.reactComponents[0] ?? "",
-        text: context.textContent,
-        accessibility: context.accessibility,
-        html: context.outerHTML,
-        styles: styleLines(context.stylesSummary),
-      },
       rect,
       placeholder: session
         ? PREVIEW_COMMENTS_COPY.notePlaceholder
@@ -1621,6 +1613,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     const anchor = anchorOf(value);
     if (!id || !anchor || pagePath === undefined) return [];
     const messages = Reflect.get(value, "messages");
+    const at = Reflect.get(value, "at");
     return [
       {
         id,
@@ -1628,6 +1621,9 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         pagePath,
         label: read("label") ?? "",
         messages: typeof messages === "number" && messages > 0 ? messages : 1,
+        text: read("text") ?? "",
+        at: typeof at === "number" ? at : Date.now(),
+        canResolve: Reflect.get(value, "canResolve") === true,
       },
     ];
   }
@@ -1668,6 +1664,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       avatarText: read("avatarText"),
       tabTrack: read("tabTrack"),
       tabPill: read("tabPill"),
+      inputBackground: read("inputBackground"),
       colorScheme: read("colorScheme") === "dark" ? "dark" : "light",
     };
     return Object.values(theme).some((entry) => entry === "") ? null : theme;
@@ -1991,7 +1988,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     );
   }
 
-  function openDrawer(scope: DrawerScope): void {
+  function openDrawer(scope: DrawerScope, at?: PreviewPinRect): void {
     if (!evaSession) return;
     commentsDrawer = openCommentsDrawer({
       session: evaSession,
@@ -2008,8 +2005,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       onComments: showComments,
       onReveal: revealComment,
       selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+      at,
+      onExpand: at && (() => openDrawer("page")),
     });
-    toolbar?.update({ commentsActive: true });
+    if (!at) toolbar?.update({ commentsActive: true });
   }
 
   const PINS_POLL_MS = 5_000;
@@ -2030,6 +2029,9 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 label: comment.author,
                 pagePath: comment.pagePath,
                 messages: previewThreadMessageCount(comment),
+                text: comment.feedback,
+                at: comment.timestamp,
+                canResolve: comment.kind === "message",
               },
             ]
           : [],

@@ -17,8 +17,11 @@ import {
   messageAttachments,
   previewCommentAttachments,
 } from "@eva/shared";
-import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
-import { PreviewCommentMeta } from "@/lib/components/chat/PreviewCommentMeta";
+import {
+  previewCommentDisplay,
+  type PreviewCommentDisplay,
+} from "@eva/shared/previewAnnotationDisplay";
+import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import {
@@ -28,10 +31,10 @@ import {
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
-import { EvaSenderRow } from "@/lib/components/chat/EvaSenderRow";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { isPlainTextReply } from "@eva/shared/evaReply";
 import {
   ChatMessageContextMenu,
   type ChatMessageActionItem,
@@ -84,9 +87,11 @@ import {
   TaskThreadLine,
 } from "@/lib/components/chat/UpdateFold";
 import {
+  EvaReplyFrame,
+  EvaTeammateTurn,
   OWN_BUBBLE_CLASS,
-  SIDE_BUBBLE_CLASS,
-  sideBubbleRadius,
+  TeammateBubbleRow,
+  TeammateName,
   TINTED_BUBBLE_CLASS,
   USER_BUBBLE_CLASS,
 } from "@/lib/components/chat/MessageBubble";
@@ -138,6 +143,7 @@ interface ChatMessageProps {
   sender?: UserInitialsFields;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
+  joinsPrevious?: boolean;
   showEvaSender?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
@@ -180,6 +186,7 @@ export function ChatMessage({
   sender,
   bubbleChat,
   joinsNext = false,
+  joinsPrevious = false,
   showEvaSender = false,
   isHandoffBoundary = false,
   turnModel,
@@ -255,6 +262,22 @@ export function ChatMessage({
       />
     ) : null;
   const systemSent = isSystemSentMessage(message);
+  const evaTeammate =
+    message.role === "assistant" &&
+    bubbleChat !== "ave" &&
+    !systemSent &&
+    !streaming &&
+    isPlainTextReply({
+      content: message.content,
+      activityLog: message.activityLog,
+      errorType: message.errorType,
+      hasMedia: (message.media?.length ?? 0) > 0,
+      hasCards:
+        belowContent !== undefined ||
+        artifacts !== undefined ||
+        (showScopeCheck && message.scopeCheck !== undefined),
+    });
+  const sideTurn = isOtherUser || evaTeammate;
 
   return (
     <>
@@ -293,9 +316,9 @@ export function ChatMessage({
             />
           ) : (
             <AIMessage
-              from={message.role}
+              from={evaTeammate ? "user" : message.role}
               className={
-                isOtherUser ? "ml-0 mr-auto justify-start gap-1.5" : undefined
+                sideTurn ? "ml-0 mr-auto justify-start gap-1.5" : undefined
               }
             >
               {message.role === "user" ? (
@@ -311,6 +334,14 @@ export function ChatMessage({
                   artifacts={artifacts}
                   bubble={bubbleChat}
                 />
+              ) : evaTeammate ? (
+                <EvaTeammateTurn
+                  showName={!joinsPrevious}
+                  joinsNext={joinsNext}
+                  capWidth={bubbleChat !== undefined}
+                >
+                  <PlainReplyBody message={message} />
+                </EvaTeammateTurn>
               ) : (
                 <AssistantTurn
                   message={message}
@@ -341,7 +372,7 @@ export function ChatMessage({
                     ? "justify-end"
                     : cn(
                         "justify-start",
-                        (isOtherUser || bubbleChat) && "pl-6",
+                        (sideTurn || bubbleChat) && "pl-6",
                       ),
               )}
             >
@@ -459,19 +490,11 @@ function UserTurn({
       )}
     >
       {isOtherUser && senderFirstName ? (
-        <span
-          data-pii
-          className={cn(
-            "text-2xs font-medium text-muted-foreground",
-            "pl-9",
-          )}
-        >
-          {senderFirstName}
-        </span>
+        <TeammateName name={senderFirstName} pii />
       ) : null}
       <UserTurnBubble
         message={message}
-        commentText={comment?.text}
+        comment={comment}
         repo={repo}
         isOtherUser={isOtherUser}
         sender={sender}
@@ -479,11 +502,9 @@ function UserTurn({
         bubble={bubble}
       />
       {comment ? (
-        <PreviewCommentMeta
-          messageId={message._id}
-          comment={comment}
-          images={previewCommentAttachments(message)}
-          className={cn("mt-1", isOtherUser ? "items-start pl-6" : "items-end")}
+        <UserMessageAttachments
+          attachments={previewCommentAttachments(message)}
+          className={cn("mt-1 mb-0", isOtherUser && "pl-6")}
         />
       ) : null}
       {isHandoffBoundary && message.model !== undefined ? (
@@ -504,7 +525,7 @@ function UserTurn({
 
 function UserTurnBubble({
   message,
-  commentText,
+  comment,
   repo,
   isOtherUser,
   sender,
@@ -512,36 +533,36 @@ function UserTurnBubble({
   bubble,
 }: {
   message: ChatBodyMessage;
-  commentText: string | undefined;
+  comment: PreviewCommentDisplay | null;
   repo?: ChatRepo;
   isOtherUser: boolean;
   sender?: UserInitialsFields;
   joinsNext: boolean;
   bubble: BubbleChat | undefined;
 }) {
-  const content = (
+  const body =
+    comment === null ? (
+      <UserMessageBody message={message} repo={repo} />
+    ) : (
+      <>
+        <PreviewCommentPage
+          messageId={message._id}
+          pagePath={comment.pagePath}
+        />
+        <UserMessageText text={comment.text} repo={repo} />
+      </>
+    );
+  const content = isOtherUser ? (
+    <TeammateBubbleRow
+      avatar={<UserMessageAvatar userId={message.userId} user={sender} />}
+      joinsNext={joinsNext}
+    >
+      {body}
+    </TeammateBubbleRow>
+  ) : (
     <div className="flex min-w-0 max-w-full items-end gap-2">
-      {isOtherUser ? (
-        <div className="size-4 shrink-0">
-          {joinsNext ? null : (
-            <UserMessageAvatar userId={message.userId} user={sender} />
-          )}
-        </div>
-      ) : null}
-      <MessageContent
-        className={cn(
-          USER_BUBBLE_CLASS,
-          isOtherUser ? SIDE_BUBBLE_CLASS : OWN_BUBBLE_CLASS,
-        )}
-        style={
-          isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined
-        }
-      >
-        {commentText === undefined ? (
-          <UserMessageBody message={message} repo={repo} />
-        ) : (
-          <UserMessageText text={commentText} repo={repo} />
-        )}
+      <MessageContent className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}>
+        {body}
       </MessageContent>
     </div>
   );
@@ -721,19 +742,31 @@ function AssistantTurnContent({
     </MessageContent>
   );
 
-  return bubble ? (
+  return bubble === "coordinator" ? (
+    <EvaReplyFrame showSender={showEvaSender === true}>{content}</EvaReplyFrame>
+  ) : bubble ? (
     <div className="w-full min-w-0">
-      {bubble === "coordinator" && showEvaSender ? (
-        <EvaSenderRow />
-      ) : null}
-      <div
-        className={cn("min-w-0 w-fit max-w-full", bubble === "coordinator" && "mt-1")}
-      >
-        {content}
-      </div>
+      <div className="min-w-0 w-fit max-w-full">{content}</div>
     </div>
   ) : (
     content
+  );
+}
+
+function PlainReplyBody({ message }: { message: ChatBodyMessage }) {
+  return (
+    <div data-assistant-cite-source={message._id}>
+      {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+      <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+        {message.content}
+      </Markdown>
+      {message.stopped ? (
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          <IconPlayerStop size={12} />
+          Stopped
+        </p>
+      ) : null}
+    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { measureServer } from "./_measure";
 import { v, type Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -202,7 +203,8 @@ export const ensureEntitySandboxActive = action({
     if (!target) throw new Error("This preview link is not valid.");
     const { sessionId, start } = await wakeSession(ctx, target);
     let misses = 0;
-    return await awaitSandboxActive({
+    const started = Date.now();
+    const result = await awaitSandboxActive({
       kind: "session",
       readStatus: () => readStatus(ctx, sessionId),
       start: async () => {
@@ -210,6 +212,8 @@ export const ensureEntitySandboxActive = action({
       },
       sleep: (delay) => sleep(Math.min(delay, 250 * 2 ** misses++)),
     });
+    if (result.startRequested) await measureServer(ctx, "sandboxWake", started);
+    return result;
   },
 });
 
