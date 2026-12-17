@@ -5,6 +5,7 @@ import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
 import { View } from "react-native";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 
 /**
@@ -23,7 +24,7 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
     <View className="gap-3">
       {exchange.messages.map((message) => (
         <ViewedMessage key={message._id} sender={coordinatorExchangeSender(message.direction, exchange.task)} at={message.timestamp}>
-          <Markdown>{message.content}</Markdown>
+          <Markdown renderLink={renderChatLink}>{message.content}</Markdown>
         </ViewedMessage>
       ))}
     </View>

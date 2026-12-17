@@ -2,11 +2,13 @@ import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, projectLinkedTaskNumId } from "@eva/shared/projectView";
 import { parseEvaDocLink, parseEvaTaskLink, type EvaEntityLink } from "@eva/shared";
+import { withAlpha } from "@vvedantb/native-ui/theme";
+import { IconBrandGithub } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { createContext, use, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { WEB_URL } from "@/config";
 import { useScheme } from "@/ui/theme";
 
@@ -18,12 +20,16 @@ export function ProjectChatProvider({ value, children }: { value: ProjectChat | 
   return <ProjectChatContext value={value}>{children}</ProjectChatContext>;
 }
 
+const GITHUB_HREF = /^https:\/\/(?:gist\.)?github\.com(?:[/?#]|$)/;
+
 /**
  * The `renderLink` of chat markdown. An Eva doc link opens that doc in the project's Documents tab in a
  * project chat, and in the in-app doc view for any other doc the viewer can read. A link to one of the
- * project's tasks opens that task's chat, as its Tasks list row does.
+ * project's tasks opens that task's chat, as its Tasks list row does. A GitHub link keeps the web's
+ * GitHub mark before its text and opens in the browser.
  */
 export function renderChatLink(href: string, text: string) {
+  if (GITHUB_HREF.test(href)) return <LinkText text={text} onPress={() => openOnWeb(href)} icon="github" />;
   const origin = new URL(WEB_URL).origin;
   const docLink = parseEvaDocLink(href, origin);
   if (docLink !== null) return <DocLinkText href={href} text={text} link={docLink} />;
@@ -55,10 +61,26 @@ function TaskLinkText({ href, text, link }: { href: string; text: string; link: 
   return <LinkText text={text} onPress={open} />;
 }
 
-function LinkText({ text, onPress }: { text: string; onPress: () => void }) {
+/** The web `.markdown-link`: `primary`, weight 500, underlined at 30%, and for GitHub the muted mark before the text. */
+function LinkText({ text, onPress, icon }: { text: string; onPress: () => void; icon?: "github" }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <Text onPress={onPress} accessibilityRole="link" style={{ color: theme.primary, textDecorationLine: "underline" }}>
+    <Text
+      onPress={onPress}
+      accessibilityRole="link"
+      className="font-instrument-sans-medium"
+      style={{
+        color: theme.primary,
+        fontWeight: "500",
+        textDecorationLine: "underline",
+        textDecorationColor: withAlpha(theme.primary, 0.3),
+      }}
+    >
+      {icon ? (
+        <View style={{ marginRight: 4 }}>
+          <IconBrandGithub size={14} color={theme.mutedForeground} />
+        </View>
+      ) : null}
       {text}
     </Text>
   );

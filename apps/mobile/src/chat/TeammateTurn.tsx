@@ -92,9 +92,29 @@ export function AveReply({ children }: { children: ReactNode }) {
   );
 }
 
-/** Eva's reply in the project coordinator chat: the same tinted bubble as `AveReply`, under its `EvaSenderRow`. */
-export function EvaReply({ children }: { children: ReactNode }) {
-  return <AveReply>{children}</AveReply>;
+/**
+ * Whether markdown has a list item, a table or a code fence. The phone draws
+ * list items and table cells with `flex: 1`, which measures 0 wide inside a
+ * bubble that fits its text, so a reply with one needs the full row width.
+ */
+export function markdownFillsRow(content: string): boolean {
+  return /^\s*(?:[-*+]|\d+[.)])\s|^\s*\||\|\s*:?-{3}|^\s*(?:```|~~~)/m.test(content);
+}
+
+/**
+ * Eva's reply in the project coordinator chat, under its `EvaSenderRow`: the
+ * same tinted bubble as `AveReply`. As the web (`w-fit max-w-full`), it fits
+ * its text with `fit`. Without it, the bubble takes the full row width (see
+ * `markdownFillsRow`).
+ */
+export function EvaReply({ fit, children }: { fit: boolean; children: ReactNode }) {
+  return fit ? (
+    <View className="min-w-0 max-w-full self-start">
+      <AveReply>{children}</AveReply>
+    </View>
+  ) : (
+    <AveReply>{children}</AveReply>
+  );
 }
 
 /**

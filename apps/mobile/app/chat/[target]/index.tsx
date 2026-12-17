@@ -88,7 +88,15 @@ import { useChatTeammates } from "@/chat/useChatTeammates";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
-import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import {
+  EvaReply,
+  EvaSenderRow,
+  markdownFillsRow,
+  TEAMMATE_FOOTER_INSET,
+  TEAMMATE_SIDE,
+  TeammateBubble,
+  TeammateName,
+} from "@/chat/TeammateTurn";
 import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
@@ -1040,6 +1048,13 @@ function ChatMessageRow({
     />
   );
   const evaReply = evaBubble && !isUser;
+  const evaTyping = evaReply && live !== undefined;
+  const evaFits =
+    !failure &&
+    !message.replyQuote &&
+    !message.media?.length &&
+    !tabbed &&
+    !markdownFillsRow(message.content);
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
@@ -1063,13 +1078,15 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} /> : null}
-        {evaReply && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
+        {evaReply && !evaTyping && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
           </TeammateBubble>
+        ) : evaTyping ? (
+          replyBody
         ) : evaReply ? (
-          <EvaReply>
+          <EvaReply fit={evaFits}>
             {message.replyQuote && !live ? (
               <ReplyQuote quote={message.replyQuote} rowIndex={quotedRowIndex} onShown={onShowQuoted} />
             ) : null}
