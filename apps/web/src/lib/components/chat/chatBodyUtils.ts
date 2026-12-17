@@ -45,6 +45,7 @@ export type ChatBodyMessage = Omit<Doc<"messages">, "_id" | "parentId"> & {
     url: string | null;
     contentType: string | null;
   }[];
+  annotationSnapshotUrl?: string;
 };
 
 /**

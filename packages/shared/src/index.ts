@@ -495,6 +495,7 @@ export {
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
+  previewCommentAttachments,
   splitAgentMedia,
   splitAttachmentFiles,
   type AgentMediaItem,
