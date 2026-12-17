@@ -306,6 +306,10 @@ export default function ChatScreen() {
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
+  const openQuestionRowId =
+    pinnedQuestions || questions || savedQuestion
+      ? (questionAnchorId ?? shownRows.filter((row) => row.role === "assistant").at(-1)?._id)
+      : undefined;
   const newestMessage = messages?.[messages.length - 1];
   const webUrl = (path: string) => `${WEB_URL}${path}`;
   const sessionTarget = chat.session
@@ -580,6 +584,7 @@ export default function ChatScreen() {
                 findActive={message._id === findActiveId || message._id === shownQuoteId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
+                hideOpenQuestion={message._id === openQuestionRowId}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
                 multiplePeople={multiplePeople}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
@@ -945,6 +950,7 @@ function ChatMessageRow({
   findActive,
   fromTeammate,
   evaBubble,
+  hideOpenQuestion,
   joinsPrevious,
   multiplePeople,
   joinsNext,
@@ -990,6 +996,7 @@ function ChatMessageRow({
   changes?: ReactNode;
   quotedRowIndex: (messageId: string) => number;
   onShowQuoted: (messageId: string) => void;
+  hideOpenQuestion: boolean;
 }) {
   const scheme = useScheme();
   const findBand = findActive ? { backgroundColor: withAlpha(EVA_THEME[scheme].primary, 0.1) } : undefined;
@@ -1045,6 +1052,7 @@ function ChatMessageRow({
       activityLog={message.activityLog}
       duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
       hideTrace={evaBubble}
+      hideOpenQuestion={hideOpenQuestion}
       media={message.media}
       tabPanels={tabbed ? cardList : undefined}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
