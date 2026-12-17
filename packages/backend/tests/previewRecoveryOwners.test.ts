@@ -20,9 +20,10 @@ type OwnerState = {
   devCommand?: string;
 };
 
+// `devPort` is the logical port the UI uses; the app listens on EXPECTED_PORT.
 const RECOVERABLE: OwnerState = {
   status: "active",
-  devPort: EXPECTED_PORT,
+  devPort: 3000,
   devCommand: DEV_COMMAND,
 };
 

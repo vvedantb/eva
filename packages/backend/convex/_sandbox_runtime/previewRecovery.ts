@@ -7,6 +7,7 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { getSandboxHandle } from "./helpers";
 import { launchPreviewDevServer } from "./sessions";
+import { vercelAppListenPort } from "./vercelAppPorts";
 import { sandboxOwnerKey } from "@eva/shared";
 
 async function recoverSessionPreview(
@@ -20,7 +21,9 @@ async function recoverSessionPreview(
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;
-  if (devPort !== args.expectedPort) return null;
+  // `devPort` is the logical (UI) port; `expectedPort` is where the app
+  // listens in the sandbox (3000 → 13000). Compare like with like.
+  if (vercelAppListenPort(devPort) !== args.expectedPort) return null;
 
   const [handle, repo] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
