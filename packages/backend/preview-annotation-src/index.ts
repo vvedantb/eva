@@ -3,6 +3,7 @@ import {
   PREVIEW_OVERLAY_Z,
   PREVIEW_PIN_CURSOR,
   previewCommentsDrawerReserve,
+  type PreviewPinRect,
 } from "@eva/shared/previewOverlay";
 import {
   PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
@@ -212,12 +213,12 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return peopleLoad;
   }
   const pins = mountPins({
-    onOpen: (id) => {
+    onOpen: (id, { left, top, right }) => {
       if (embedded) {
-        post({ type: "eva-preview-comment-pin-open", id });
+        post({ type: "eva-preview-comment-pin-open", id, pin: { left, top, right } });
         return;
       }
-      if (!commentsDrawer) openDrawer("page");
+      if (!commentsDrawer) openDrawer("page", { left, top, right });
       commentsDrawer?.focusComment(id);
     },
     onResolve: (id) => {
@@ -263,7 +264,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         }
       | { type: Msg["annotateDismissed"] }
       | { type: Msg["toast"]; message: string; tone: PreviewToastTone }
-      | { type: Msg["commentPinOpen"] | Msg["commentPinResolve"]; id: string }
+      | { type: Msg["commentPinOpen"]; id: string; pin: PreviewPinRect }
+      | { type: Msg["commentPinResolve"]; id: string }
       | { type: Msg["commentPinsDetached"]; ids: string[] }
       | {
           type: Msg["toolbarAction"];
@@ -1985,7 +1987,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     );
   }
 
-  function openDrawer(scope: DrawerScope): void {
+  function openDrawer(scope: DrawerScope, at?: PreviewPinRect): void {
     if (!evaSession) return;
     commentsDrawer = openCommentsDrawer({
       session: evaSession,
@@ -2002,8 +2004,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       onComments: showComments,
       onReveal: revealComment,
       selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+      at,
+      onExpand: at && (() => openDrawer("page")),
     });
-    toolbar?.update({ commentsActive: true });
+    if (!at) toolbar?.update({ commentsActive: true });
   }
 
   const PINS_POLL_MS = 5_000;
