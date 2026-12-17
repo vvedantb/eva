@@ -10,6 +10,7 @@ import {
   previewCommentModeNotice,
   previewCommentMentionItems,
   previewCommentRoute,
+  previewThreadMessageCount,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -1576,8 +1577,16 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     const selector = read("selector");
     const pagePath = read("pagePath");
     if (!id || !selector || pagePath === undefined) return [];
+    const messages = Reflect.get(value, "messages");
     return [
-      { id, selector, pagePath, text: read("text"), label: read("label") ?? "" },
+      {
+        id,
+        selector,
+        pagePath,
+        text: read("text"),
+        label: read("label") ?? "",
+        messages: typeof messages === "number" && messages > 0 ? messages : 1,
+      },
     ];
   }
 
@@ -1971,6 +1980,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 text: comment.text,
                 label: comment.author,
                 pagePath: comment.pagePath,
+                messages: previewThreadMessageCount(comment),
               },
             ]
           : [],

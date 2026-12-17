@@ -16,6 +16,11 @@ export function isPreviewCommentResolved(comment: PreviewCommentLike): boolean {
   return comment.kind === "message" && comment.resolved !== undefined;
 }
 
+/** Messages in a comment's thread, the number on its pin: the comment and its replies. Queued comments have none yet. */
+export function previewThreadMessageCount(comment: { kind: "queued" } | { kind: "message"; replies: number }): number {
+  return comment.kind === "message" ? 1 + comment.replies : 1;
+}
+
 /** Comments grouped by their page, in first-seen order. */
 export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comments: readonly T[]): { pagePath: string; comments: T[] }[] {
   const groups = new Map<string, T[]>();
