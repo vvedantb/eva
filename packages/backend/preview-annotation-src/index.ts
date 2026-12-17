@@ -1,6 +1,7 @@
 import type { installPreviewHooks } from "./early";
 import {
   PREVIEW_OVERLAY_Z,
+  PREVIEW_PIN_CURSOR,
   previewCommentsDrawerReserve,
 } from "@eva/shared/previewOverlay";
 import {
@@ -660,12 +661,31 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     paintBox(null, "", false);
   }
 
+  let pinCursor: HTMLStyleElement | null = null;
+  /**
+   * The pin cursor over the whole page while select mode is on. A stylesheet
+   * rather than the root's inline cursor, so links and inputs that set their
+   * own cursor show the pin too. Eva's own overlays keep their cursors.
+   */
+  function setPinCursor(active: boolean): void {
+    if (!active) {
+      pinCursor?.remove();
+      pinCursor = null;
+      return;
+    }
+    if (pinCursor) return;
+    pinCursor = document.createElement("style");
+    pinCursor.setAttribute("data-eva-annotate-overlay", "1");
+    pinCursor.textContent = `html, html *:not([data-eva-annotate-overlay]) { cursor: ${PREVIEW_PIN_CURSOR} !important; }`;
+    document.documentElement.appendChild(pinCursor);
+  }
+
   function setMode(active: boolean): void {
     modeActive = active;
     if (active) void loadHtml2Canvas().catch(() => {});
     toolbar?.update({ selecting: active });
     if (window === window.top) setSelectGlow(active);
-    document.documentElement.style.cursor = active ? "crosshair" : "";
+    setPinCursor(active);
     if (!active) {
       clearAll();
     }

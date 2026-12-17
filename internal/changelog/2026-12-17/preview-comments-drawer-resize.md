@@ -5,3 +5,4 @@
 - The preview toolbar keeps left of an open drawer, on web and on a direct link. The web drawer sends its width to the page with `eva-preview-toolbar-drawer-inset`.
 - The injected overlays take their z-index from `PREVIEW_OVERLAY_Z`, with the toolbar on top.
 - Phone: the comments sheet opens at 85% of the screen, and its list or thread fills the sheet.
+- Select-element mode shows the comment pin as the cursor, with the hotspot on its point. `PREVIEW_PIN` holds the pin size and colours for both the pins and the cursor.

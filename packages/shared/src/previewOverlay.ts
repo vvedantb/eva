@@ -70,3 +70,30 @@ export const PREVIEW_OVERLAY_Z = {
   commentCard: TOP_Z - 1,
   toolbar: TOP_Z,
 } as const;
+
+/** The comment pin: a grey teardrop with a white border, point at top left. */
+export const PREVIEW_PIN = {
+  sizePx: 24,
+  fill: "#3f3f46",
+  border: "#fff",
+  borderPx: 2,
+} as const;
+
+/**
+ * The bare pin (no count or avatar) as an SVG: a circle whose top-left quarter
+ * is a square corner, which is what the pin's `border-radius: 0 50% 50% 50%`
+ * draws.
+ */
+export function previewPinSvg(): string {
+  const { sizePx: size, fill, border, borderPx: stroke } = PREVIEW_PIN;
+  const edge = stroke / 2;
+  const radius = size / 2 - edge;
+  const centre = size / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><path d="M${edge} ${edge}H${centre}A${radius} ${radius} 0 1 1 ${edge} ${centre}Z" fill="${fill}" stroke="${border}" stroke-width="${stroke}" stroke-linejoin="miter"/></svg>`;
+}
+
+/**
+ * The select-element cursor: the bare pin, hotspot on its point. Falls back to
+ * a crosshair where custom cursors are not drawn.
+ */
+export const PREVIEW_PIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(previewPinSvg())}") ${PREVIEW_PIN.borderPx / 2} ${PREVIEW_PIN.borderPx / 2}, crosshair`;
