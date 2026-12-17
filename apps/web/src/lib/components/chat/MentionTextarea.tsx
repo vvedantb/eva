@@ -155,6 +155,7 @@ export const MentionTextarea = forwardRef<
       }
       onDismissSuggestion={dismiss}
       items={items}
+      otherReposFrom={repo?.id}
       slashItems={skillItems}
       popupLayout="panel"
       onMentionChipClick={handleMentionChipClick}

@@ -58,6 +58,7 @@ export const CommentMentionInput = forwardRef<
       onValueChange={onValueChange}
       onEnterSubmit={onEnterSubmit}
       items={items}
+      otherReposFrom={repo._id}
       onMentionChipClick={(id) => {
         if (peopleIds.has(id)) return;
         void navigateToData(id);
