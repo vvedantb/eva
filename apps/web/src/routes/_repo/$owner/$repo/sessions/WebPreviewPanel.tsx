@@ -41,6 +41,7 @@ import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
 import { useShowChatPane } from "@/lib/components/ResizablePanelLayout";
 import {
   nextPreviewSelectMode,
+  PREVIEW_SELECT_GLOW_SHADOW,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -449,6 +450,13 @@ export function WebPreviewPanel({
               }
             />
           </PreviewViewportFrame>
+          {selectMode !== "off" ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-20"
+              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
+            />
+          ) : null}
           {sketchMode ? (
             <PreviewSketchLayer
               iframeElement={iframeElement}

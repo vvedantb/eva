@@ -27,6 +27,7 @@ import {
 } from "./evaApi";
 import type { ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
+import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
@@ -804,6 +805,7 @@ function evaPreviewAnnotationScript(): void {
     modeActive = active;
     if (active) void loadHtml2Canvas().catch(() => {});
     toolbar?.update({ selecting: active });
+    if (window === window.top) setSelectGlow(active);
     document.documentElement.style.cursor = active ? "crosshair" : "";
     if (!active) {
       clearAll();
