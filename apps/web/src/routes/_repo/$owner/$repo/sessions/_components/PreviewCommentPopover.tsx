@@ -1,3 +1,5 @@
+// oxlint-disable-next-line no-restricted-imports -- Closing on a press outside, or on a click into the iframe, listens to the document and window, an external system.
+import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   previewPagePathname,
@@ -10,10 +12,18 @@ import { PreviewCommentThread } from "./PreviewCommentThread";
 import { useIframeBox } from "./useIframeBox";
 import type { PinPopover } from "./usePreviewCommentPins";
 
+const pressesInsidePopoverTree = new WeakSet<Event>();
+
+function focusOnMount(node: HTMLDivElement | null) {
+  node?.focus({ preventScroll: true });
+}
+
 /**
  * A pin's thread beside the pin, over the preview, while the drawer is closed.
  * The arrows step through the page's open threads in place; Back opens the
- * drawer list (`onExpand`).
+ * drawer list (`onExpand`). It takes focus when it opens, so Escape reaches it
+ * and a click into the page (the iframe taking focus) closes it, as does a
+ * press anywhere else outside it.
  */
 export function PreviewCommentPopover({
   iframeElement,
@@ -39,6 +49,7 @@ export function PreviewCommentPopover({
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
   );
+  usePopoverDismiss(iframeElement, onClose);
   if (!box || !iframeElement || !comment || iframeElement.clientWidth === 0) {
     return null;
   }
@@ -62,13 +73,19 @@ export function PreviewCommentPopover({
   );
   return createPortal(
     <div
+      key={comment.id}
+      ref={focusOnMount}
+      tabIndex={-1}
       data-testid="preview-comment-popover"
-      className="fixed z-50 flex flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
+      className="fixed z-50 flex flex-col outline-none overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
       style={{
         left: box.left + place.left,
         top: box.top + place.top,
         width: place.width,
         height: place.height,
+      }}
+      onPointerDown={(event) => {
+        pressesInsidePopoverTree.add(event.nativeEvent);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
@@ -88,4 +105,27 @@ export function PreviewCommentPopover({
     </div>,
     document.body,
   );
+}
+
+function usePopoverDismiss(
+  iframeElement: HTMLIFrameElement | null,
+  onClose: () => void,
+) {
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    function onPress(event: PointerEvent) {
+      if (!pressesInsidePopoverTree.has(event)) close();
+    }
+    function onBlur() {
+      window.setTimeout(() => {
+        if (iframeElement && document.activeElement === iframeElement) close();
+      });
+    }
+    document.addEventListener("pointerdown", onPress);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [iframeElement]);
 }
