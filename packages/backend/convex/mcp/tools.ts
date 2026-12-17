@@ -1188,7 +1188,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         }
 
         const { userId } = await getContext();
-        const resolved = await resolveEntityTarget(ref, userId);
+        const resolved = await resolveEntityTarget(ref, userId, "message");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         if (entityId !== undefined && target.targetId === entityId) {
@@ -1203,10 +1203,24 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             message,
           });
 
-        if (caller?.role === "coordinator" && target.kind !== "task") {
+        const coordinatorToTask =
+          caller?.role === "coordinator" && target.kind === "task";
+        const crossProject =
+          caller?.role === "coordinator" &&
+          target.kind === "project" &&
+          target.targetId !== caller.projectId;
+        if (caller?.role === "coordinator" && !coordinatorToTask && !crossProject) {
           return toolErrorResult(
-            "The project coordinator messages only its project's tasks.",
+            "The project coordinator messages its project's tasks and other projects' coordinator chats.",
           );
+        }
+        let outgoing = message;
+        if (caller?.role === "coordinator" && crossProject) {
+          const number = await ctx.runQuery(
+            internal.mcp.projectQueries.projectNumber,
+            { projectId: caller.projectId },
+          );
+          outgoing = `From project ${number ?? caller.projectId} coordinator: ${message}`;
         }
 
         return withForwardedAttachments(
@@ -1216,7 +1230,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           async ([attachmentStorageIds = []]) => {
             const files =
               attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
-            if (caller?.role === "coordinator") {
+            if (coordinatorToTask && caller?.role === "coordinator") {
               const answer = await guarded(async () => {
                 const outcome = await ctx.runMutation(
                   internal._projects.reports.answerAskAsCoordinator,
@@ -1252,7 +1266,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                 clerkUserId,
                 kind: target.kind,
                 id: target.targetId,
-                message,
+                message: outgoing,
                 model,
                 account,
                 ...files,
@@ -1262,7 +1276,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                 aveThreadId,
                 sentViaOrchestrator: true,
                 systemSender: await mcpCallerSender(ctx, credentials),
-                ...(caller?.role === "coordinator"
+                ...(coordinatorToTask && caller?.role === "coordinator"
                   ? {
                       coordinatorTask: {
                         projectId: caller.projectId,
@@ -1272,7 +1286,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                   : {}),
               },
             );
-            if (caller?.role === "coordinator") {
+            if (coordinatorToTask && caller?.role === "coordinator") {
               await recordCoordinatorSend(caller.projectId, target.targetId);
             }
 

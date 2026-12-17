@@ -175,16 +175,20 @@ export interface ProjectTargetFacts {
   projectId?: string;
 }
 
+export type TargetIntent = "read" | "write" | "rename" | "message";
+
 /**
  * Why `caller` may not change `target`, or null when it may. Reads are
  * always allowed (a child task reads its siblings, decision 14). A child
  * task changes only itself and work outside its project: never a sibling or
- * its project. A coordinator changes only its own project and its tasks.
+ * its project. A coordinator changes its own project and its tasks. In other
+ * projects it may only rename a project ("rename") and message a project's
+ * coordinator chat ("message"); every other write there is refused.
  */
 export function projectTargetRefusal(
   caller: ProjectCaller | undefined,
   target: ProjectTargetFacts,
-  intent: "read" | "write",
+  intent: TargetIntent,
 ): string | null {
   if (caller === undefined || intent === "read") return null;
   if (caller.role === "child") {
@@ -195,7 +199,9 @@ export function projectTargetRefusal(
       ? "A project task cannot change its sibling tasks or its project. Tell the coordinator with report_to_coordinator."
       : null;
   }
-  return target.projectId === caller.projectId
-    ? null
-    : "The project coordinator acts only on its own project and its tasks.";
+  if (target.projectId === caller.projectId) return null;
+  if (target.kind === "project" && (intent === "rename" || intent === "message")) {
+    return null;
+  }
+  return "The project coordinator acts only on its own project and its tasks. In other projects it can only rename a project (rename_chat) and message a project's coordinator chat (send_chat_message).";
 }
