@@ -9,6 +9,7 @@ import {
   filterProjectsOwnedBy,
   PROJECT_LIST_STAGES,
   PROJECT_STAGE_LABELS,
+  projectActivityAt,
   projectListLeadingMark,
   projectListStage,
   sortProjectAppsForList,
@@ -18,6 +19,7 @@ import type { ProjectStage } from "@eva/shared/projectStatus";
 import { useLocalStorage } from "usehooks-ts";
 import {
   CenteredSpinner,
+  cn,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -41,7 +43,11 @@ import {
   showsSandboxStatusDot,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
-import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
+import {
+  SessionFolderAuthor,
+  SidebarListHoverCard,
+} from "@/lib/components/sidebar/SidebarListHoverCard";
+import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -56,6 +62,7 @@ import {
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
+import { useProjectsSidebarLayout } from "@/lib/components/sidebar/useProjectsSidebarLayout";
 import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
@@ -407,6 +414,7 @@ function SidebarProjectRow({
   leading: ReactNode;
 }) {
   const href = projectHref(repo, project);
+  const [layout] = useProjectsSidebarLayout();
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const projectArchive = useProjectArchive(
     () => project.repoId,
@@ -438,30 +446,58 @@ function SidebarProjectRow({
             isActive={isSelected}
             className="group"
           >
-            <SidebarListHoverCard
-              title={project.title}
-              preview={project.description}
-              createdAt={project.updatedAt ?? project._creationTime}
-              userId={project.projectLead ?? project.userId}
-              details={
-                status ? (
-                  <div className="flex flex-col items-start gap-2">
-                    <ProjectStageBadge stage={status.stage} />
-                    <ProjectStageCounts status={status} />
-                  </div>
-                ) : null
-              }
-            >
+            {layout === "folder" ? (
               <Link
                 to={href}
                 onClick={onNavigate}
-                className={sidebarNavLinkClass(isSelected)}
+                className={cn(
+                  sidebarNavLinkClass(isSelected),
+                  "flex-col items-stretch gap-1",
+                )}
               >
-                {leading}
-                <span className="min-w-0 flex-1 truncate">{project.title}</span>
-                <UnreadDot show={project.hasUnread} />
+                <div className="flex min-w-0 items-center gap-2">
+                  {leading}
+                  <span className="min-w-0 flex-1 truncate">
+                    {project.title}
+                  </span>
+                  <UnreadDot show={project.hasUnread} />
+                </div>
+                <div className="flex min-w-0 items-center gap-2 opacity-60">
+                  <div className="min-w-0 flex-1">
+                    <SessionFolderAuthor
+                      userId={project.projectLead ?? project.userId}
+                    />
+                  </div>
+                  <SidebarRowTime at={projectActivityAt(project)} />
+                </div>
               </Link>
-            </SidebarListHoverCard>
+            ) : (
+              <SidebarListHoverCard
+                title={project.title}
+                preview={project.description}
+                createdAt={project.updatedAt ?? project._creationTime}
+                userId={project.projectLead ?? project.userId}
+                details={
+                  status ? (
+                    <div className="flex flex-col items-start gap-2">
+                      <ProjectStageBadge stage={status.stage} />
+                      <ProjectStageCounts status={status} />
+                    </div>
+                  ) : null
+                }
+              >
+                <Link
+                  to={href}
+                  onClick={onNavigate}
+                  className={sidebarNavLinkClass(isSelected)}
+                >
+                  {leading}
+                  <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                  <UnreadDot show={project.hasUnread} />
+                </Link>
+              </SidebarListHoverCard>
+
+            )}
           </SharedLayoutNavSurface>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
