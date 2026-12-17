@@ -96,7 +96,7 @@ type OpenTextAttachment = {
  * divided top row).
  */
 export function ChatAttachmentPreview({
-  className = "p-3",
+  className = "border-b border-border p-3",
 }: {
   className?: string;
 }) {

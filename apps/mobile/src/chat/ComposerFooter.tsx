@@ -32,23 +32,21 @@ function mutedFooterFill(theme: { muted: string; background: string }): string {
 
 /**
  * The composer's `header`: the quotes (a chat only), the pending review
- * comments (`reviewChips`, null when there are none), the attachments and the
- * `@` / `#` / `/` picks as chips (`ComposerMentionChips`), or `undefined` when there
- * is nothing. `PromptInput` pads a header row for any header it gets, so an
+ * comments (`reviewChips`, null when there are none) and the `@` / `#` / `/`
+ * picks as chips (`ComposerMentionChips`), or `undefined` when there is
+ * nothing. Attachments float above the field instead (`FloatingAttachmentChips`). `PromptInput` pads a header row for any header it gets, so an
  * empty one must not be passed at all.
  */
 export function composerHeader(
-  attachments: ComposerAttachments,
   composer: Composer,
   quotes?: Pick<Quotes, "items" | "remove">,
   reviewChips: ReactNode = null,
 ): ReactNode {
-  if (reviewChips === null && attachments.items.length === 0 && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
+  if (reviewChips === null && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
   return (
     <>
       {quotes ? <QuoteChips quotes={quotes} /> : null}
       {reviewChips}
-      <AttachmentChips attachments={attachments} />
       <ComposerMentionChips picks={composer.picks} onRemove={composer.removePick} />
     </>
   );
@@ -63,6 +61,20 @@ export function AttachmentChips({ attachments }: { attachments: Pick<ComposerAtt
         <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
       ))}
     </Attachments>
+  );
+}
+
+/**
+ * The attachment chips over the composer, on no backdrop: the chat shows
+ * around them, as the web's floating chips row. Each chip keeps its own fill.
+ * Nothing while there are no attachments.
+ */
+export function FloatingAttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <View className="px-3 pb-2">
+      <AttachmentChips attachments={attachments} />
+    </View>
   );
 }
 

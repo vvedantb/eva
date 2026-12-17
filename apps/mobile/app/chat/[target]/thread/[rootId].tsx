@@ -29,7 +29,7 @@ import { chatTypers } from "@eva/shared/typingPresence";
 import { AssistantMessage } from "@/chat/AssistantMessage";
 import { TypingBubble } from "@/chat/TypingIndicator";
 import { AttachButton } from "@/chat/AttachButton";
-import { AttachmentChips } from "@/chat/ComposerFooter";
+import { FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -262,6 +262,7 @@ export default function ReplyThreadScreen() {
         </View>
       ) : (
         <View className="px-3 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+          <FloatingAttachmentChips attachments={attachments} />
           <PromptInput
             layout="inline"
             shape="pill"
@@ -274,7 +275,6 @@ export default function ReplyThreadScreen() {
             placeholder="Reply…"
             onPasteImages={attachments.pasteFiles}
             leading={<AttachButton attachments={attachments} />}
-            header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
           />
         </View>
       )}
