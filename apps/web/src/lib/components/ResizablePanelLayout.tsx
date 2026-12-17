@@ -1,5 +1,7 @@
 import {
+  createContext,
   type ReactNode,
+  use,
   // oxlint-disable-next-line vvedantb/no-manual-memo -- This file opts out with "use no memo", so the compiler does not memoise the toggle.
   useCallback,
   useEffect,
@@ -41,6 +43,17 @@ import {
   useMediaQuery,
 } from "@vvedantb/ui";
 
+const ShowChatPaneContext = createContext<() => void>(() => {});
+
+/**
+ * Brings the chat pane into view. On a phone-width layout the side panel
+ * covers the chat, so a "View in chat" there must switch back to it; side by
+ * side the chat is already in view.
+ */
+export function useShowChatPane(): () => void {
+  return use(ShowChatPaneContext);
+}
+
 interface PanelContext {
   rightPanelCollapsed: boolean;
   onToggleRightPanel: () => void;
@@ -58,7 +71,6 @@ interface ResizablePanelLayoutProps {
   rightCollapsedSizePx?: number;
   seamlessSeparator?: boolean;
   expandRightSignal?: number;
-  collapseRightSignal?: number;
   mobilePaneLabels?: MobilePaneLabels;
   hotkeyEnabled?: boolean;
   chatPane?: "left" | "right";
@@ -82,7 +94,6 @@ export function ResizablePanelLayout({
   rightCollapsedSizePx = 0,
   seamlessSeparator = false,
   expandRightSignal,
-  collapseRightSignal,
   mobilePaneLabels = DEFAULT_MOBILE_PANE_LABELS,
   hotkeyEnabled = true,
   chatPane,
@@ -124,15 +135,6 @@ export function ResizablePanelLayout({
   const restoredLeftSize = initialCollapsed
     ? "100%"
     : complementaryPercentage(initialRightSize, leftDefaultSize);
-
-  const [prevCollapseSignal, setPrevCollapseSignal] =
-    useState(collapseRightSignal);
-  if (collapseRightSignal !== prevCollapseSignal) {
-    setPrevCollapseSignal(collapseRightSignal);
-    if (isMobile && collapseRightSignal !== undefined) {
-      setMobileShowsRight(false);
-    }
-  }
 
   const railMinSizePx = rightCollapsedSizePx > 0 ? rightMinWidthPx : 0;
 
@@ -265,46 +267,51 @@ export function ResizablePanelLayout({
   }
 
   if (isMobile) {
+    const showChatPane = () => {
+      if (chatPane) setMobileShowsRight(chatPane === "right");
+    };
     const panelTransition = { duration: 0.22, ease: motionEase };
     const panelEnter = { opacity: 0, y: "8%" };
     const panelRest = { opacity: 1, y: "0%" };
     const panelExit = { opacity: 0, y: "8%" };
 
     return (
-      <div className="flex h-full max-sm:min-h-0 flex-col">
-        <MobilePaneSwitcher
-          labels={mobilePaneLabels}
-          showingRight={!rightCollapsed}
-          onSelect={(pane) => {
-            if (pane === "left" ? !rightCollapsed : rightCollapsed) {
-              handleToggle();
-            }
-          }}
-        />
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            className={
-              rightCollapsed ? "flex min-h-0 flex-1 flex-col" : "hidden"
-            }
-          >
-            {leftPanel(ctx)}
+      <ShowChatPaneContext value={showChatPane}>
+        <div className="flex h-full max-sm:min-h-0 flex-col">
+          <MobilePaneSwitcher
+            labels={mobilePaneLabels}
+            showingRight={!rightCollapsed}
+            onSelect={(pane) => {
+              if (pane === "left" ? !rightCollapsed : rightCollapsed) {
+                handleToggle();
+              }
+            }}
+          />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <div
+              className={
+                rightCollapsed ? "flex min-h-0 flex-1 flex-col" : "hidden"
+              }
+            >
+              {leftPanel(ctx)}
+            </div>
+            <AnimatePresence initial={false}>
+              {!rightCollapsed ? (
+                <m.div
+                  key="mobile-right-panel"
+                  className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background"
+                  initial={panelEnter}
+                  animate={panelRest}
+                  exit={panelExit}
+                  transition={panelTransition}
+                >
+                  {rightPanel(ctx)}
+                </m.div>
+              ) : null}
+            </AnimatePresence>
           </div>
-          <AnimatePresence initial={false}>
-            {!rightCollapsed ? (
-              <m.div
-                key="mobile-right-panel"
-                className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background"
-                initial={panelEnter}
-                animate={panelRest}
-                exit={panelExit}
-                transition={panelTransition}
-              >
-                {rightPanel(ctx)}
-              </m.div>
-            ) : null}
-          </AnimatePresence>
         </div>
-      </div>
+      </ShowChatPaneContext>
     );
   }
 

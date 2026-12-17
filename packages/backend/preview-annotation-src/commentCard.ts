@@ -87,6 +87,7 @@ export function openSelectionCard({
   placeholder,
   submitLabel,
   requireNote,
+  draft,
   onSubmit,
   onCancel,
 }: {
@@ -95,6 +96,7 @@ export function openSelectionCard({
   placeholder: string;
   submitLabel: string;
   requireNote: boolean;
+  draft?: { note: string; error: string };
   onSubmit: (note: string) => Promise<string | null>;
   onCancel: () => void;
 }): SelectionCard {
@@ -165,11 +167,13 @@ export function openSelectionCard({
   const field = document.createElement("textarea");
   field.placeholder = placeholder;
   field.setAttribute("aria-label", placeholder);
+  field.value = draft?.note ?? "";
   card.appendChild(field);
 
   const error = document.createElement("p");
   error.className = "error";
-  error.hidden = true;
+  error.textContent = draft?.error ?? "";
+  error.hidden = !draft;
   const actions = div("actions");
   const cancel = document.createElement("button");
   cancel.type = "button";

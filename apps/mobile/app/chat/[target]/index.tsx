@@ -490,6 +490,9 @@ export default function ChatScreen() {
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
           rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
+          reaching={transcript.isReaching}
+          onReach={transcript.reachMessage}
+          onShown={showQuoted}
           onOpenThread={openThread}
         />
         {findOpen ? (

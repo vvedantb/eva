@@ -10,6 +10,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
@@ -23,67 +24,90 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
  * the web counts. Each card shows the author, the element, the note, Eva's
  * reply, its thread ("N replies", or Reply, which closes the sheet and opens
  * the chat's thread screen), and Resolve or Reopen
- * (`previewComments.setResolved`); View in chat closes the sheet and brings
- * the message into view. Render it inside `Conversation`.
+ * (`previewComments.setResolved`); View in chat closes the sheet, loads
+ * older history down to the message when it is not loaded yet (`onReach`),
+ * scrolls it to the middle and flashes it (`onShown`), as a tapped quote does.
+ * Render it inside `Conversation`.
  */
 export function PreviewCommentsSheet({
   open,
   onOpenChange,
   comments,
   rowIndex,
+  reaching,
+  onReach,
+  onShown,
   onOpenThread,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   comments: readonly PreviewComment[];
   rowIndex: (messageId: string) => number;
+  reaching: boolean;
+  onReach: (messageId: string) => void;
+  onShown: (messageId: string) => void;
   onOpenThread: (rootId: string) => void;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const { scrollRef } = useConversation();
+  const reduceMotion = useReducedMotion();
+  const [jump, setJump] = useState<string | null>(null);
+  const jumpRow = jump === null ? -1 : rowIndex(jump);
+  if (jump !== null && jumpRow < 0 && !reaching) setJump(null);
   const resolvedCount = comments.filter(isPreviewCommentResolved).length;
   const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
   const viewInChat = (messageId: Id<"messages">) => {
     onOpenChange(false);
-    const row = rowIndex(messageId);
-    if (row >= 0) scrollRef.current?.scrollToIndex?.({ index: row, animated: true, viewPosition: 1 });
+    if (rowIndex(messageId) < 0) onReach(messageId);
+    setJump(messageId);
+  };
+  const scrollToJump = (mounted: boolean) => {
+    if (!mounted || jump === null || jumpRow < 0) return;
+    scrollRef.current?.scrollToIndex?.({ index: jumpRow, animated: !reduceMotion, viewPosition: 0.5 });
+    onShown(jump);
+    setJump(null);
   };
   const openThread = (rootId: string) => {
     onOpenChange(false);
     onOpenThread(rootId);
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="gap-3 px-3">
-        <SheetHeader>
-          <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
-        </SheetHeader>
-        <SegmentedTabs
-          value={status}
-          options={[
-            { value: "open", label: `Open (${comments.length - resolvedCount})` },
-            { value: "resolved", label: `Resolved (${resolvedCount})` },
-          ]}
-          onChange={setStatus}
-        />
-        <SheetBody>
-          {shown.length === 0 ? (
-            <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
-          ) : (
-            <View className="gap-3 pb-2">
-              {groupPreviewCommentsByPage(shown).map((group) => (
-                <View key={group.pagePath} className="gap-2">
-                  <PagePath path={group.pagePath} />
-                  {group.comments.map((comment) => (
-                    <CommentCard key={comment.id} comment={comment} onViewInChat={viewInChat} onOpenThread={openThread} />
-                  ))}
-                </View>
-              ))}
-            </View>
-          )}
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
+    <>
+      {jump !== null && jumpRow >= 0 ? (
+        <View key={jump} ref={(node) => scrollToJump(node !== null)} pointerEvents="none" style={{ position: "absolute", width: 0, height: 0 }} />
+      ) : null}
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent className="gap-3 px-3">
+          <SheetHeader>
+            <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
+          </SheetHeader>
+          <SegmentedTabs
+            value={status}
+            options={[
+              { value: "open", label: `Open (${comments.length - resolvedCount})` },
+              { value: "resolved", label: `Resolved (${resolvedCount})` },
+            ]}
+            onChange={setStatus}
+          />
+          <SheetBody>
+            {shown.length === 0 ? (
+              <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
+            ) : (
+              <View className="gap-3 pb-2">
+                {groupPreviewCommentsByPage(shown).map((group) => (
+                  <View key={group.pagePath} className="gap-2">
+                    <PagePath path={group.pagePath} />
+                    {group.comments.map((comment) => (
+                      <CommentCard key={comment.id} comment={comment} onViewInChat={viewInChat} onOpenThread={openThread} />
+                    ))}
+                  </View>
+                ))}
+              </View>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 
