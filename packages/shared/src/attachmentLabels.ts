@@ -217,15 +217,18 @@ export function messageAttachments(message: {
 
 /**
  * A preview comment's images, in the one order every surface shows them: the
- * screenshot the comment took, then the comment's own attachments.
+ * screenshot the comment took, then the comment's own attachments. The
+ * screenshot is also sent as an attachment (so Eva sees it); one storage id
+ * gives one URL, so that copy is dropped here.
  */
 export function previewCommentImages(
   screenshotUrl: string | undefined,
   attachments: ReadonlyArray<{ url: string; contentType: string | null }>,
 ): Array<{ url: string; contentType: string | null }> {
+  if (!screenshotUrl) return [...attachments];
   return [
-    ...(screenshotUrl ? [{ url: screenshotUrl, contentType: "image/*" }] : []),
-    ...attachments,
+    { url: screenshotUrl, contentType: "image/*" },
+    ...attachments.filter((item) => item.url !== screenshotUrl),
   ];
 }
 

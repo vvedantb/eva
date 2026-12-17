@@ -4,3 +4,4 @@
 - `previewComments.list` gives each comment `attachments`, and `previewComments.thread` gives each reply `attachments` (url and content type; blobs that are gone are left out).
 - A comment with a screenshot no longer shows its element chip in the drawers, the phone sheet or the chat bubble meta. The one rule is `showsPreviewElementInfo` in `@eva/shared/previewComments`. `previewCommentDisplay(...).element` is null in that case. The element, selector and text are still saved and sent to agents as before.
 - The screenshot now shows on every drawer card as a thumb. It no longer shows as a wide image only when the element changed. `previewCommentImages` in `@eva/shared/attachmentLabels` gives the order: screenshot, then attachments.
+- The screenshot is also sent as an attachment (#2039), so chat showed it twice. `previewCommentImages` now drops the attachment with the screenshot's URL, in chat and in the drawers.
