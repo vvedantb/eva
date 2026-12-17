@@ -59,7 +59,6 @@ async function teamEnvKey(
   return doc?.vars.some((entry) => keys.includes(entry.key)) ?? false;
 }
 
-/** The team's connection for one connector, else its env key. Never returns token material. */
 async function connectorStatus(
   ctx: QueryCtx,
   teamId: Id<"teams"> | null,
