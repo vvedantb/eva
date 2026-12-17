@@ -34,6 +34,7 @@ const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "delete_routine",
   "list_routines",
   "start_project_preview",
+  "use_project_branch",
   "run_project_preview_command",
   "get_project_preview_logs",
   "restart_project_preview",

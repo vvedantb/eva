@@ -860,3 +860,16 @@ export function sortProjectAppsForList<
   }
   return sortAppsForSidebar(apps, order, latestByAppId);
 }
+
+/**
+ * The Details tab's "Use project branch" row: shown on an older project whose
+ * child-task PRs still target the base branch (`usesProjectBranch` unset),
+ * until it switches (`projects.switchToProjectBranch`). Not on an archived one.
+ */
+export const USE_PROJECT_BRANCH_LABEL = "Use project branch";
+export function canSwitchToProjectBranch(project: {
+  usesProjectBranch?: boolean;
+  archivedAt?: number;
+}): boolean {
+  return project.usesProjectBranch !== true && project.archivedAt === undefined;
+}

@@ -11,7 +11,14 @@ export {
   listAwakeProjectOwners,
 } from "./_projects/queries";
 
-export { create, update, archive, unarchive, setCompleted } from "./_projects/mutations";
+export {
+  create,
+  update,
+  archive,
+  unarchive,
+  setCompleted,
+  switchToProjectBranch,
+} from "./_projects/mutations";
 
 export { createFromTasks } from "./_projects/development";
 

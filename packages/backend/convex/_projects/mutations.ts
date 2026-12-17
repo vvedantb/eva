@@ -145,6 +145,21 @@ export const update = authMutation({
 });
 
 /**
+ * The Details tab's "Use project branch": moves an older project (created
+ * before project branches) to its own branch (`startProjectBranch`).
+ */
+export const switchToProjectBranch = authMutation({
+  args: { id: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    await startProjectBranch(ctx, project._id);
+    return null;
+  },
+});
+
+/**
  * Archives a project as one unit: its tasks stay in it, the coordinator
  * session retires and the scheduler skips it. Hidden from lists; its page
  * still opens read-only. Refused while one of its tasks runs.

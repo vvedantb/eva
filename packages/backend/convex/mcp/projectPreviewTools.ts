@@ -23,7 +23,8 @@ type RunningPreview = {
 
 /**
  * The coordinator's tools for its own project's preview: the one sandbox
- * that runs the project branch (`_projects/preview.ts`). All four are in
+ * that runs the project branch (`_projects/preview.ts`), and the switch to
+ * that branch for older projects. All are in
  * `COORDINATOR_ONLY_TOOLS` (`projectScope.ts`). Each acts only on
  * the caller's project; no tool takes a project id. Eva runs no migration on
  * a sync: the coordinator decides that and runs it here.
@@ -89,6 +90,22 @@ Every start ends in a sync: it pulls the branch head and checks the background c
           );
           return toolJsonResult(await view());
         }),
+    }),
+
+    defineTool({
+      name: "use_project_branch",
+      description: `Switch this project to its own project branch. Coordinator only. Projects created before project branches send child-task PRs to the base branch, so the preview never gets their changes. After this call, new child-task PRs target the project branch, and Eva creates it on GitHub from the base if it is missing. PRs already open stay on their base. Safe to call again. Call it before start_project_preview when the project prompt has no "Branches:" rule.`,
+      mutating: true,
+      input: {},
+      handler: async () =>
+        guarded(async () =>
+          toolJsonResult(
+            await ctx.runMutation(
+              internal._projects.projectBranch.startProjectBranchForCoordinator,
+              { projectId },
+            ),
+          ),
+        ),
     }),
 
     defineTool({
