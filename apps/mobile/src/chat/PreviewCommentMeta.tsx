@@ -1,13 +1,35 @@
 import type { PreviewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconWorld } from "@tabler/icons-react-native";
 import { Pressable, Text, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";
+import { QuoteCard } from "@/chat/Quotes";
 import { useScheme } from "@/ui/theme";
 
 /**
- * The line under a preview comment's bubble, as the web `PreviewCommentMeta`:
- * its page chip (the comments sheet's chip look), then its screenshot and attachments as chat thumbs. The page chip opens that page in
+ * A preview comment's page inside its chat bubble, above the note, in the
+ * quote card's look, as the web `PreviewCommentPage`. A tap opens that page in
  * the preview (`onOpenPage`).
+ */
+export function PreviewCommentPage({ pagePath, onOpenPage }: { pagePath: string; onOpenPage?: (pagePath: string) => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="mb-2">
+      <QuoteCard
+        text={pagePath}
+        lines={2}
+        icon={<IconWorld size={14} color={theme.mutedForeground} />}
+        pressLabel={`Open ${pagePath} in preview`}
+        onPress={onOpenPage ? () => onOpenPage(pagePath) : undefined}
+      />
+    </View>
+  );
+}
+
+/**
+ * A preview comment's page chip, then its screenshot and attachments as chat
+ * thumbs, under the comment in the comments sheet. The page chip opens that
+ * page in the preview (`onOpenPage`).
  */
 export function PreviewCommentMeta({
   comment,

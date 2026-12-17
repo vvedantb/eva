@@ -86,7 +86,7 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
-import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import {
@@ -1037,7 +1037,10 @@ function ChatMessageRow({
     <>
       <UserAttachments attachments={attachments} />
       {comment ? (
-        <UserMessageText content={comment.text} />
+        <>
+          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
+          <UserMessageText content={comment.text} />
+        </>
       ) : message.content ? (
         <UserMessageText content={message.content} />
       ) : null}
@@ -1111,13 +1114,10 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
-        {comment ? (
-          <PreviewCommentMeta
-            comment={comment}
-            images={previewCommentAttachments(message)}
-            onOpenPage={onOpenPreviewPage}
-            className={fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}
-          />
+        {comment && previewCommentAttachments(message).length > 0 ? (
+          <View className={`mt-1 max-w-full ${fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}`}>
+            <UserAttachments attachments={previewCommentAttachments(message)} />
+          </View>
         ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
