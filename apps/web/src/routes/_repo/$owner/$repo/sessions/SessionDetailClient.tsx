@@ -122,10 +122,6 @@ export function SessionDetailClient({
     onOpenThread(rootId);
     setExpandRightSignal((n) => n + 1);
   };
-  const openAgentsTab = () => {
-    onSandboxTabChange("agents");
-    setExpandRightSignal((n) => n + 1);
-  };
 
   useAgentBrowsingAutoSwitch(
     session?.agentBrowsingAt,
@@ -170,7 +166,6 @@ export function SessionDetailClient({
       isRouteActive={isRouteActive}
       onOpenFile={onOpenFile}
       onViewDiff={handleViewDiff}
-      onOpenAgentsTab={openAgentsTab}
       onOpenDocument={handleOpenDocument}
       onThreadOpen={handleOpenThread}
     />

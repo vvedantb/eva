@@ -88,11 +88,6 @@ async function fixture() {
     await ctx.db.insert("connectedAccounts", {
       ...sentry,
       userId: bob,
-      accountLabel: "bob@evalucom.co.uk",
-    });
-    await ctx.db.insert("connectedAccounts", {
-      ...sentry,
-      userId: bob,
       teamId,
       accountLabel: "ops@evalucom.co.uk",
     });
@@ -420,11 +415,6 @@ describe("sandbox launch env", () => {
           teamId: otherTeamId,
           provider: "posthog",
         });
-        await ctx.db.insert("connectedAccounts", {
-          ...token("bob-own-paper"),
-          userId: bob,
-          provider: "paper",
-        });
         const repoId = await ctx.db.insert("githubRepos", {
           owner: "evalucom",
           name: "carepulse-ts",
@@ -720,56 +710,6 @@ describe("sign-in lifecycle", () => {
         workspaceName: "Evalucom",
         status: "active",
       });
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("movePersonalConnectionsToTeams", () => {
-  test(
-    "moves a personal sign-in to the owner's Personal team, or drops it when taken",
-    async () => {
-      const t = convexTest(schema, modules);
-      const { personalId, kept } = await t.run(async (ctx) => {
-        const now = Date.now();
-        const userId = await ctx.db.insert("users", { clerkId: ALICE });
-        const personalId = await ctx.db.insert("teams", {
-          name: "Personal",
-          createdBy: userId,
-          createdAt: now,
-          isPersonal: true,
-        });
-        const row = {
-          userId,
-          actor: "user" as const,
-          accessToken: "cipher",
-          accessTokenExpiresAt: now,
-          createdAt: now,
-          updatedAt: now,
-        };
-        const kept = await ctx.db.insert("connectedAccounts", {
-          ...row,
-          provider: "paper",
-        });
-        await ctx.db.insert("connectedAccounts", {
-          ...row,
-          provider: "sentry",
-          teamId: personalId,
-        });
-        await ctx.db.insert("connectedAccounts", { ...row, provider: "sentry" });
-        return { personalId, kept };
-      });
-      expect(
-        await t.mutation(internal.migrations.movePersonalConnectionsToTeams, {}),
-      ).toEqual({ moved: 1, deleted: 1 });
-      const rows = await t.run((ctx) =>
-        ctx.db.query("connectedAccounts").collect(),
-      );
-      expect(rows.map((row) => [row.provider, row.teamId])).toEqual([
-        ["paper", personalId],
-        ["sentry", personalId],
-      ]);
-      expect(rows[0]?._id).toBe(kept);
     },
     TIMEOUT_MS,
   );

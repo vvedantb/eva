@@ -118,7 +118,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ChatBody.tsx, rowsAnimateIn: Rows present on open render in place and only later rows animate, because fading the last turn in on every open read as a flicker.
 - apps/web/src/lib/components/chat/ChatBody.tsx, scrollClassName: Native scroll anchoring is off, because ChatEarlierTurnsLoader holds the reader's place. Until the backlog commits, the scroll thumb is transparent, because the thumb would fill the track and then jump.
 - apps/web/src/lib/components/chat/ChatBody.tsx, serverForkPrefix: The fork prefix is built on the server while older history is not loaded, because the client does not hold the messages up to the fork point.
-- apps/web/src/lib/components/chat/ChatBody.tsx, simpleChatActivity: Simple view's chat activity part hides sandbox banners, system alerts, diffs and the sub-agent row, because it has no Agents tab; one gate covers all chat surfaces.
+- apps/web/src/lib/components/chat/ChatBody.tsx, simpleChatActivity: Simple view's chat activity part hides sandbox banners, system alerts and diffs; one gate covers all chat surfaces.
 - apps/web/src/lib/components/chat/ChatBody.tsx, streamingTarget: The oldest unfinished Working bubble owns the streaming row, because turns run first in, first out and a newer placeholder must not take an older turn's tokens.
 - apps/web/src/lib/components/chat/ChatBody.tsx, transcriptTail: The tail is bottom-anchored, so it sits in the same place above the composer whether or not messages exist.
 - apps/web/src/lib/components/chat/ChatBody.tsx, useAgentReplyChime isOwnTurn: The reply chime checks whether the last user message is the viewer's own, and treats unattributed legacy or optimistic rows as own, to match how the transcript attributes them.
@@ -199,7 +199,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, BackgroundAgentsChip: Simple view hides the background agents chip, because the subagent chip belongs to agent internals such as reasoning and tool detail.
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, GoalBanner and UsageLimitRecoveryBanner: The goal and the recovery card are not gated by simple view. The user set the goal and can clear it, and recovery is a user action, not an internal detail.
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, stopDialog placement: The stop dialog sits outside the chip popover, because the popover closes when the dialog opens.
-- apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, canStop: Only a backgrounded run can be stopped from the thread, the same rule as the Agents tab.
+- apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, canStop: Only a backgrounded run can be stopped from the thread.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, hidden chat container: The chat is aria-hidden as well as inert, because isComposerVisible reads aria-hidden, so type-to-focus cannot write keystrokes into the hidden draft.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, liveActivity: A streaming payload is read only while its turn runs, because a payload can outlive its turn. The surface's isExecuting is the same turn rule the composer uses.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, onClose: Closing replaces the history entry, so Back from the parent chat does not reopen the thread.
@@ -220,7 +220,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/UsageLimitRecoveryBanner.tsx, handleRetry: The account switch completes before the retry stages the turn, because the replacement daemon would otherwise still run the exhausted credential.
 - apps/web/src/lib/components/chat/UsageLimitRecoveryBanner.tsx, showsCard: The card is decided before the usage query runs, so a chat that never hit a limit does not subscribe to usage readings it will not show. The card waits for the entity, because offering a switch to the account already in use is worse than waiting.
 - apps/web/src/lib/components/chat/UserMessageAttachments.tsx, galleryImages: Only images join the lightbox, so a thumb's gallery position counts images only, not all attachments.
-- apps/web/src/lib/components/chat/_components/AgentSpawnCtaRow.tsx, dotClass: Eva has no info colour token, so a live batch uses the primary colour.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, canScroll check: The loader does not load while the chat is locked to the bottom, because the marker can pass through view before the chat settles. Loading then added 25 turns per visit and froze the page for about a second. Scrolling up releases the lock, and a chat too short to scroll still loads.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, marker class: The marker has zero height, and -mb-3 cancels the transcript gap, so it takes no space and the first row sits where it would without the marker.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, reached check: A hidden transcript in a cached shell has a zero-size viewport, and IntersectionObserver counts a zero-area edge touch as intersecting. The height check stops every switch away from loading 25 more turns into the hidden chat.
@@ -645,7 +644,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sandbox/useSandboxPreview.ts | setIsLoading(true) | The on-screen iframe is stale while the dev server is unreachable, so the spinner shows during polling.
 - apps/web/src/lib/components/sandbox/useSandboxPreview.ts | target compare | getPreviewUrl mints a fresh grant on each call, so grant-stripped targets are compared; otherwise every return reloads the app.
 - apps/web/src/lib/components/sandbox/useSandboxRailLabels.ts | STORAGE_KEY | One fixed key gives every sandbox rail the same label preference.
-- apps/web/src/lib/components/sandbox/useSubagentRoster.ts | isExecuting | Streams fold only while a turn runs, since payloads can outlive their turn; a quick task's first-run stream is excluded.
 - apps/web/src/lib/components/sandboxes/SandboxStatusClient.tsx | formatClock | An absolute time is shown, because the page re-renders only when data changes and a relative time would go stale.
 - apps/web/src/lib/components/sandboxes/SandboxStatusClient.tsx | turnOffLabel | The sweep runs every 5 minutes, so a passed deadline means the next tick.
 - apps/web/src/lib/components/settings/ExperimentalSettingsClient.tsx | GROUP_START_INDEX | Each group's first row index lets the enter stagger flow down the page.

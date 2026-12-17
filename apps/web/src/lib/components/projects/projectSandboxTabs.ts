@@ -10,7 +10,6 @@ const PROJECT_TASK_TABS = [
   "task-browser",
   "task-review",
   "task-files",
-  "task-agents",
   "task-replies",
 ] as const;
 export type ProjectTaskTab = (typeof PROJECT_TASK_TABS)[number];
@@ -62,7 +61,7 @@ export function closeProjectTaskTab(
 /**
  * The selected task's tabs that have content: Preview, Browser and Files while
  * its sandbox runs; Review once it has a PR; Replies always. Files also shows
- * while a file link opened it (`open`), and Agents only then.
+ * while a file link opened it (`open`).
  */
 export function visibleProjectTaskTabs(
   task: { sandboxStatus?: string; prUrl?: string },
@@ -72,7 +71,6 @@ export function visibleProjectTaskTabs(
   return PROJECT_TASK_TABS.filter((tab) => {
     if (tab === open) return true;
     if (tab === "task-review") return task.prUrl !== undefined;
-    if (tab === "task-agents") return false;
     if (tab === "task-replies") return true;
     return running;
   });
