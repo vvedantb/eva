@@ -17,7 +17,7 @@ import {
   type ChatAttachmentUploads,
 } from "@/lib/components/chat/imageAttachments";
 import { requestPreviewScreenshot } from "../_utils/previewScreenshot";
-import { AnnotationCommentCard } from "./AnnotationCommentCard";
+import { AnnotationCommentCard } from "@/lib/components/previewComments/AnnotationCommentCard";
 import { useAnnotationBridge } from "./useAnnotationBridge";
 
 const CARD_WIDTH = 320;

@@ -9,8 +9,10 @@ import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
 import type { PreviewComment } from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
 import { PreviewCommentThread } from "./PreviewCommentThread";
-import { useIframeBox } from "./useIframeBox";
-import type { PinPopover } from "./usePreviewCommentPins";
+import type { PreviewBox } from "./useIframeBox";
+import type { Id } from "@eva/backend";
+import { usePortalTarget } from "@/lib/portalTarget";
+import type { PinPopover } from "./pinTargets";
 
 const pressesInsidePopoverTree = new WeakSet<Event>();
 
@@ -19,14 +21,17 @@ function focusOnMount(node: HTMLDivElement | null) {
 }
 
 /**
- * A pin's thread beside the pin, over the preview, while the drawer is closed.
+ * A pin's thread beside the pin, over the preview box, while the drawer is
+ * closed.
  * The arrows step through the page's open threads in place; Back opens the
  * drawer list (`onExpand`). It takes focus when it opens, so Escape reaches it
  * and a click into the page (the iframe taking focus) closes it, as does a
  * press anywhere else outside it.
  */
 export function PreviewCommentPopover({
-  iframeElement,
+  box,
+  frameElement,
+  repoId,
   popover,
   comments,
   detached,
@@ -35,7 +40,9 @@ export function PreviewCommentPopover({
   onExpand,
   onClose,
 }: {
-  iframeElement: HTMLIFrameElement | null;
+  box: PreviewBox;
+  frameElement: HTMLIFrameElement | null;
+  repoId: Id<"githubRepos"> | undefined;
   popover: PinPopover;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
@@ -44,16 +51,14 @@ export function PreviewCommentPopover({
   onExpand: () => void;
   onClose: () => void;
 }) {
-  const box = useIframeBox(iframeElement);
+  const portalTarget = usePortalTarget();
   const comment = comments.find(
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
   );
-  usePopoverDismiss(iframeElement, onClose);
-  if (!box || !iframeElement || !comment || iframeElement.clientWidth === 0) {
-    return null;
-  }
-  const scale = box.width / iframeElement.clientWidth;
+  usePopoverDismiss(frameElement, onClose);
+  if (!comment) return null;
+  const { scale } = box;
   const place = previewThreadPopoverBox(
     {
       left: popover.pin.left * scale,
@@ -93,6 +98,7 @@ export function PreviewCommentPopover({
     >
       <PreviewCommentThread
         key={comment.id}
+        repoId={repoId}
         comment={comment}
         detached={detached.has(comment.id)}
         previous={previewThreadStep(ids, comment.id, -1)}
@@ -103,12 +109,12 @@ export function PreviewCommentPopover({
         onClose={onClose}
       />
     </div>,
-    document.body,
+    portalTarget,
   );
 }
 
 function usePopoverDismiss(
-  iframeElement: HTMLIFrameElement | null,
+  frameElement: HTMLIFrameElement | null,
   onClose: () => void,
 ) {
   const close = useEffectEvent(onClose);
@@ -118,7 +124,7 @@ function usePopoverDismiss(
     }
     function onBlur() {
       window.setTimeout(() => {
-        if (iframeElement && document.activeElement === iframeElement) close();
+        if (frameElement && document.activeElement === frameElement) close();
       });
     }
     document.addEventListener("pointerdown", onPress);
@@ -127,5 +133,5 @@ function usePopoverDismiss(
       document.removeEventListener("pointerdown", onPress);
       window.removeEventListener("blur", onBlur);
     };
-  }, [iframeElement]);
+  }, [frameElement]);
 }

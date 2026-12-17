@@ -9,6 +9,8 @@ import { NuqsAdapter } from "@/lib/nuqsTanstackAdapter";
 import { Analytics } from "@vercel/analytics/react";
 import { TooltipProvider } from "@vvedantb/ui";
 import { ClientProvider } from "@/lib/components/ClientProvider";
+import { ReplyMentionInputProvider } from "@/lib/components/chat/replies/ReplyComposer";
+import { renderCommentMentionInput } from "@/lib/components/tasks/_components/CommentMentionInput";
 import { AppToaster } from "@/lib/components/AppToaster";
 import { AppShell } from "@/lib/components/AppShell";
 import { ChangelogDialogGate } from "@/lib/components/ChangelogDialogGate";
@@ -62,6 +64,7 @@ function RootComponent() {
 
   return (
     <TooltipProvider>
+      <ReplyMentionInputProvider input={renderCommentMentionInput}>
       {anonymousLanding ? (
         app
       ) : (
@@ -71,6 +74,7 @@ function RootComponent() {
           <PrCloseDialogHost />
         </ClientProvider>
       )}
+      </ReplyMentionInputProvider>
     </TooltipProvider>
   );
 }

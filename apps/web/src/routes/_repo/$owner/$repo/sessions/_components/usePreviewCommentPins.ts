@@ -10,10 +10,14 @@ import {
 } from "@eva/shared/previewComments";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import type { PreviewPinRect } from "@eva/shared/previewOverlay";
+import type {
+  PinFocus,
+  PinPopover,
+} from "@/lib/components/previewComments/pinTargets";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { isResolved } from "./PreviewCommentsDrawer";
-import type { PreviewComment } from "./PreviewCommentCard";
+import { isResolved } from "@/lib/components/previewComments/PreviewCommentsDrawer";
+import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 
 const pinOpenMessage = z.object({
   type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinOpen),
@@ -61,18 +65,6 @@ function showCard(id: string): void {
     ],
     { duration: 300, easing: "ease-out" },
   );
-}
-
-/** A pin click: which comment to show, and a count so the same pin can be clicked again. */
-export interface PinFocus {
-  id: string;
-  seq: number;
-}
-
-/** A pin's thread popover: the comment and its pin's box in the page. */
-export interface PinPopover {
-  id: string;
-  pin: PreviewPinRect;
 }
 
 interface PendingReveal {

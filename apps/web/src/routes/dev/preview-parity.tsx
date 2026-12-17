@@ -1,11 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { tempId } from "@vvedantb/server";
-import { AnnotationCommentCard } from "@/routes/_repo/$owner/$repo/sessions/_components/AnnotationCommentCard";
-import {
-  PreviewCommentsDrawer,
-} from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewCommentsDrawer";
-import type { PreviewComment } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewCommentCard";
+import { AnnotationCommentCard } from "@/lib/components/previewComments/AnnotationCommentCard";
+import { HostedPreviewCommentsDrawer } from "@/routes/_repo/$owner/$repo/sessions/_components/HostedPreviewComments";
+import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 import { readPreviewToolbarTheme } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewToolbarTheme";
 
 /**
@@ -89,8 +87,9 @@ function PreviewParity() {
         isSubmitting={false}
       />
       {frame ? (
-        <PreviewCommentsDrawer
+        <HostedPreviewCommentsDrawer
           iframeElement={frame}
+          repoId={undefined}
           comments={COMMENTS}
           detached={new Set()}
           focus={null}

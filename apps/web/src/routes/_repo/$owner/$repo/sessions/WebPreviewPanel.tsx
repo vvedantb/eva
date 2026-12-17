@@ -46,13 +46,13 @@ import {
 import { usePreviewScreenshot } from "./_components/usePreviewScreenshot";
 import { usePreviewToolbarBridge } from "./_components/usePreviewToolbarBridge";
 import { PreviewAnnotationLayer } from "./_components/PreviewAnnotationLayer";
+import { isResolved } from "@/lib/components/previewComments/PreviewCommentsDrawer";
 import {
-  PreviewCommentsDrawer,
-  isResolved,
-} from "./_components/PreviewCommentsDrawer";
+  HostedPreviewCommentPopover,
+  HostedPreviewCommentsDrawer,
+} from "./_components/HostedPreviewComments";
 import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
-import { PreviewCommentPopover } from "./_components/PreviewCommentPopover";
-import type { PreviewComment } from "./_components/PreviewCommentCard";
+import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
 import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext";
@@ -485,8 +485,9 @@ export function WebPreviewPanel({
             />
           ) : null}
           {drawerShown ? (
-            <PreviewCommentsDrawer
+            <HostedPreviewCommentsDrawer
               iframeElement={iframeElement}
+              repoId={annotation?.repoId}
               comments={comments}
               detached={pins.detached}
               focus={pins.focus}
@@ -498,8 +499,9 @@ export function WebPreviewPanel({
             />
           ) : null}
           {pins.popover ? (
-            <PreviewCommentPopover
+            <HostedPreviewCommentPopover
               iframeElement={iframeElement}
+              repoId={annotation?.repoId}
               popover={pins.popover}
               comments={comments}
               detached={pins.detached}

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -20,7 +20,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { MentionText } from "@/lib/components/mentions";
-import { ReplyComposer } from "@/lib/components/chat/replies/ReplyThreadView";
+import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import {
   CommentAttachments,
   CommentImages,
@@ -40,6 +40,7 @@ type MessageComment = Extract<PreviewComment, { kind: "message" }>;
  * a reply here shows in the chat and the other way round.
  */
 export function PreviewCommentThread({
+  repoId,
   comment,
   detached,
   previous,
@@ -49,6 +50,7 @@ export function PreviewCommentThread({
   onOpenPage,
   onClose,
 }: {
+  repoId: Id<"githubRepos"> | undefined;
   comment: MessageComment;
   detached: boolean;
   previous: string | null;
@@ -164,6 +166,7 @@ export function PreviewCommentThread({
       <div className="p-3 pt-0">
         <ReplyComposer
           key={comment.id}
+          repoId={repoId}
           placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
           onSend={(content, attachments) =>
             reply({ id: comment.id, content, attachments })
