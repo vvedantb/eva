@@ -108,6 +108,19 @@ async function projectOfOwner(
   return await ctx.db.get(task.projectId);
 }
 
+/** Live project the source already owns, or the one reserved while it is still mid-turn. */
+async function projectForSpawnSource(
+  ctx: MutationCtx,
+  source: Doc<"sessions">,
+): Promise<Doc<"projects"> | null> {
+  const owned = await projectOfOwner(ctx, source.owner);
+  if (owned && !isEntityArchived(owned)) return owned;
+  if (source.groupingProjectId === undefined) return null;
+  const pending = await ctx.db.get(source.groupingProjectId);
+  if (!pending || isEntityArchived(pending)) return null;
+  return pending;
+}
+
 export async function groupSpawnedSession(
   ctx: MutationCtx,
   params: {
@@ -118,8 +131,8 @@ export async function groupSpawnedSession(
 ): Promise<void> {
   const spawned = await ctx.db.get(params.spawnedId);
   if (!spawned) return;
-  const sourceProject = await projectOfOwner(ctx, params.source.owner);
-  if (sourceProject && !isEntityArchived(sourceProject)) {
+  const sourceProject = await projectForSpawnSource(ctx, params.source);
+  if (sourceProject) {
     await moveSessionIntoProject(ctx, {
       session: spawned,
       project: sourceProject,
@@ -135,6 +148,9 @@ export async function groupSpawnedSession(
     sessions: [params.source, spawned],
     userId: params.userId,
   });
+  // Remember the project on the still-standalone source so later spawns join
+  // it instead of each creating another project with the same title.
+  await ctx.db.patch(params.source._id, { groupingProjectId: project._id });
   await moveSessionIntoProject(ctx, {
     session: spawned,
     project,
@@ -160,7 +176,12 @@ export const addSessionWhenIdle = internalMutation({
       ctx.db.get(args.projectId),
     ]);
     if (!session || !project || isEntityArchived(project)) return null;
-    if (!isStandaloneSession(session)) return null;
+    if (!isStandaloneSession(session)) {
+      if (session.groupingProjectId !== undefined) {
+        await ctx.db.patch(session._id, { groupingProjectId: undefined });
+      }
+      return null;
+    }
     if (isEntityDeleted(session) || session.archive !== undefined) return null;
     if (await sessionHasOpenTurn(ctx, session._id)) {
       if (args.attempt >= IDLE_RETRY_LIMIT) return null;
@@ -176,6 +197,7 @@ export const addSessionWhenIdle = internalMutation({
       project,
       creator: session.createdBy ?? session.userId,
     });
+    await ctx.db.patch(args.sessionId, { groupingProjectId: undefined });
     return null;
   },
 });

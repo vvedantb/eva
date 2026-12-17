@@ -189,6 +189,9 @@ export async function moveSessionIntoProject(
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },
     updatedAt: now,
+    ...(session.groupingProjectId !== undefined
+      ? { groupingProjectId: undefined }
+      : {}),
   });
 
   const prs = await listOwnerPullRequests(ctx.db, {
