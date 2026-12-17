@@ -331,7 +331,9 @@ export function SandboxChatPanel({
         }
         composerChips={
           <SandboxChatStatusChips surface={chatSurface}>
-            <ViewPrsChip owner={binding.prOwner} />
+            {binding.prOwner.kind === "project" ? null : (
+              <ViewPrsChip owner={binding.prOwner} />
+            )}
             {statusChips}
           </SandboxChatStatusChips>
         }
