@@ -1,8 +1,16 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { measureBundles, bundleLimits } from "./bundles.mjs";
 import { parseArgs } from "node:util";
 
 export const runs = 20;
 const budgets = {
+  "route.navigation": [100, 220],
+  "workspace.localSetup": [3000, 3000],
+  "devServer.firstRender": [3500, 3500],
+  "devServer.hotReload": [300, 700],
+  "file.read": [10, 30],
+  "file.write": [10, 30],
+  "git.status": [200, 400],
   "proxy.start": [1000, 1000],
   "proxy.uploadKiB": [95, 95],
   "eva-clerk-ready": [200, 400],
@@ -21,6 +29,20 @@ const budgets = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
+budgets.heapGrowthKiB = [2048, 2048];
+for (const device of ["desktop", "mobile"]) {
+  const multiplier = device === "mobile" ? 3 : 1;
+  for (const [key, median] of Object.entries({
+    query: 100, sidebar: 150, chatOpen: 150, tabSwitch: 50, send: 50, stream: 25, search: 100,
+  })) {
+    budgets[device + "." + key] = [median * multiplier, median * multiplier * 2];
+  }
+  budgets[device + ".reads"] = [1, 1];
+  budgets[device + ".bytes"] = [1500, 2000];
+  budgets[device + ".streamRows"] = [1, 2];
+  budgets[device + ".slowFrames"] = [1, 4];
+}
+
 export function checkMetric(samples, limits, base) {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
@@ -37,30 +59,37 @@ export function report(data, browser) {
   const { values } = parseArgs({ options: {
     baseline: { type: "string" }, output: { type: "string" },
   } });
+  if (process.env.EVA_BUNDLE_DIR) {
+    for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
+      budgets[name] = [bundleLimits[name], bundleLimits[name]];
+      data.set(name, [size]);
+    }
+  }
   const previous = values.baseline && JSON.parse(readFileSync(values.baseline, "utf8"));
   const metrics = {};
   const rows = [
     "### Eva startup benchmarks",
     "",
-    "Local Chromium " + browser + ", 20 measured navigations after one warmup. Fixed auth and app fixtures. Milliseconds except upload size.",
+    "Local Chromium " + browser + ", 20 measured navigations after one warmup. Fixed auth and app fixtures. Milliseconds except KiB, bytes and counts (reads, streamRows and slowFrames).",
     "",
     "| Metric | Median | p95 | Median change | Limits (median / p95) | Result |",
     "|---|---:|---:|---:|---:|---|",
   ];
   for (const [name, [medianLimit, tailLimit]] of Object.entries(budgets)) {
     const all = data.get(name);
-    const single = name === "proxy.start" || name === "proxy.uploadKiB";
+    const single = name.startsWith("bundle.") || ["heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "workspace.localSetup", "devServer.firstRender"].includes(name);
     if (all?.length !== (single ? 1 : runs + 1)) throw new Error("Missing samples for " + name);
     const samples = single ? all : all.slice(1);
     const base = previous?.metrics[name]?.median;
-    const { median, p95, fail } = checkMetric(samples, budgets[name], base);
+    const { median, p95, fail: overBudget } = checkMetric(samples, budgets[name], base);
+    const fail = overBudget || (name.startsWith("bundle.") && base != null && median - base > Math.max(10, base * 0.05));
     const delta = base == null ? "-" : (median - base).toFixed(2);
     if (fail) process.exitCode = 1;
     metrics[name] = { median, p95, samples };
     rows.push(["", name, median.toFixed(2), p95?.toFixed(2) ?? "-", delta,
       single ? medianLimit : medianLimit + " / " + tailLimit, fail ? "FAIL" : "pass", ""].join(" | ").trim());
   }
-  rows.push("", "A median increase over both 50 ms and 50% also fails. Proxy start and upload are single samples.");
+  rows.push("", "A median increase over both 50 ms and 50% also fails. Bundle growth over both 10 KiB and 5% also fails. A dash for p95 indicates a single measurement.");
   const markdown = rows.join("\n") + "\n";
   console.log(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);

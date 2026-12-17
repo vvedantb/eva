@@ -1,5 +1,6 @@
 "use node";
 
+import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { formatDurationMsShort } from "@eva/shared/duration";
 import { internalAction } from "../_generated/server";
@@ -944,6 +945,7 @@ async function prepareSessionSandboxInternal(
   );
 
   let earlyReadyEmitted = false;
+  const preparingAt = Date.now();
   const preparing = runLoggedSessionStep(
     "createSessionSandboxAndPrepareRepo",
     `${actionDetails}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}`,
@@ -1003,6 +1005,7 @@ async function prepareSessionSandboxInternal(
         }),
       )
     : await preparing;
+  await measureServer(ctx, "workspacePrepare", preparingAt);
   const handle = prepared.sandbox;
   const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}, usedSnapshot=${prepared.usedSnapshot ? "true" : "false"}`;
   let resolvedDevPort: number | undefined;
@@ -1031,6 +1034,7 @@ async function prepareSessionSandboxInternal(
       completedSteps,
       "Syncing repository refs...",
     );
+    const syncingAt = Date.now();
     await runLoggedSessionStep(
       "newSessionSandbox.syncSessionRefsForRestore",
       sandboxDetails,
@@ -1067,6 +1071,7 @@ async function prepareSessionSandboxInternal(
           args.baseBranch,
         ),
     );
+    await measureServer(ctx, "gitSync", syncingAt);
     completedSteps.push({
       type: "tool",
       label: "Checking out branch...",

@@ -1,6 +1,8 @@
+import { observeStartup } from "./rum";
 import { readSignedInHint } from "./authHint";
 import { convex } from "./convex";
 
+observeStartup();
 export { convex };
 export const hadSession = readSignedInHint();
 

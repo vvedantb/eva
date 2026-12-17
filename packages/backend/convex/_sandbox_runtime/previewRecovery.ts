@@ -1,5 +1,7 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
@@ -32,6 +34,7 @@ async function recoverSessionPreview(
   console.log(
     `[sandbox] preview recovery: relaunching dev server sandbox=${args.sandboxId} port=${devPort}`,
   );
+  const started = Date.now();
   await launchPreviewDevServer(
     handle,
     sandboxOwnerKey({ kind: "session", sessionId: session._id }),
@@ -39,6 +42,7 @@ async function recoverSessionPreview(
     devPort,
     repo?.rootDirectory ?? "",
   );
+  await measureServer(ctx, "devLaunch", started);
   return null;
 }
 

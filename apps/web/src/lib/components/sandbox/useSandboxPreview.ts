@@ -1,3 +1,4 @@
+import { record } from "@/lib/rum";
 import { useAuth } from "@clerk/react";
 import { rememberVisiblePreview, takePreview } from "./previewPrefetch";
 import { previewRetryDelay } from "@/lib/utils/previewRetry";
@@ -105,6 +106,7 @@ export function useSandboxPreview({
   /* eslint-enable no-effect/no-event-handler */
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
+  const pollingStarted = useRef(0);
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
   const loadedUrlRef = useRef<string | null>(seed?.strippedTarget ?? null);
@@ -149,6 +151,7 @@ export function useSandboxPreview({
   };
 
   const fetchPreview = async (misses = 0) => {
+    if (!misses) pollingStarted.current = performance.now();
     if (!sandboxId || !isActive) return;
     const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
@@ -180,6 +183,7 @@ export function useSandboxPreview({
       if (generation !== generationRef.current) return;
       if (data.ready) {
         if (generation !== generationRef.current) return;
+        if (misses) record("previewDevReady", performance.now() - pollingStarted.current);
         const target = stripPreviewGrant(data.url);
         if (loadedUrlRef.current !== target) {
           loadedUrlRef.current = target;

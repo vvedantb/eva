@@ -1,3 +1,4 @@
+import { begin, finish, sampled } from "./lib/rum";
 import { convex, hadSession } from "./lib/appStartup";
 import { MotionProvider } from "@vvedantb/ui";
 import { StrictMode } from "react";
@@ -69,6 +70,21 @@ const router = createRouter({
     },
   },
 });
+
+if (sampled) {
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
+    begin("pageNavigation");
+    if (toLocation.pathname.includes("/sessions/")) {
+      begin("chatOpen");
+      if (fromLocation.pathname.includes("/sessions/")) begin("tabSwitch");
+    }
+  });
+  router.subscribe("onResolved", () => {
+    finish("pageNavigation");
+    finish("tabSwitch");
+  });
+}
 
 const ENTITY_PREFIX =
   /^(.*?\/(?:sessions|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;

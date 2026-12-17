@@ -1,3 +1,4 @@
+import { sandboxBench } from "./startup/sandbox.mjs";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
@@ -27,6 +28,7 @@ const asset = Array.from({ length: 10000 }, (_, i) => "void " + i + ";").join("\
 const bundles = new Map();
 const server = createServer((req, res) => {
   const path = req.url.split("?")[0];
+  if (path.startsWith("/live/") && server.listenerCount("fixture")) return server.emit("fixture", req, res);
   if (path === "/asset.js" || bundles.has(path)) {
     const body = path === "/asset.js" ? asset : bundles.get(path);
     res.writeHead(200, { "content-type": "application/javascript", "content-length": body.length });
@@ -69,6 +71,7 @@ try {
   sample("proxy.uploadKiB", gzipSync(js, { level: 3 }).length / 1024);
   const fixture = await build({
     entryPoints: {
+      interactions: resolve(dir, "interactions.jsx"),
       app: resolve(dir, "app.jsx"), iframe: resolve(dir, "iframe.js"),
       handoff: resolve(web, "src/previewAuth/main.tsx"), peer: resolve(dir, "peer.js"),
     },
@@ -105,11 +108,29 @@ try {
   page.setDefaultTimeout(6000);
   page.on("pageerror", error => errors.push(error.message.slice(0, 250)));
   await page.addInitScript(() => localStorage.setItem("eva:signed-in-hint", "1"));
+  const traffic = { reads: 0, bytes: 0 };
   await page.routeWebSocket("**/sync", socket => {
+    let querySet = 0;
+    let identity = 0;
     socket.onMessage(raw => {
       const message = JSON.parse(raw);
+      if (message.type === "ModifyQuerySet") {
+        const additions = message.modifications.filter(change => change.type === "Add");
+        const result = JSON.stringify({
+          type: "Transition",
+          startVersion: { querySet, identity, ts: "AAAAAAAAAAA=" },
+          endVersion: { querySet: message.newVersion, identity, ts: "AAAAAAAAAAA=" },
+          modifications: additions.map(({ queryId }) => ({ type: "QueryUpdated", queryId, value: 100, logLines: [], journal: null })),
+        });
+        traffic.reads += additions.length;
+        traffic.bytes += Buffer.byteLength(raw) + Buffer.byteLength(result);
+        querySet = message.newVersion;
+        socket.send(result);
+        return;
+      }
       if (message.type !== "Authenticate") return;
-      const version = identity => ({ querySet: 0, identity, ts: "AAAAAAAAAAA=" });
+      identity = message.baseVersion + 1;
+      const version = current => ({ querySet, identity: current, ts: "AAAAAAAAAAA=" });
       socket.send(JSON.stringify({ type: "Transition", startVersion: version(message.baseVersion),
         endVersion: version(message.baseVersion + 1), modifications: [] }));
     });
@@ -129,6 +150,7 @@ try {
   for (let i = 0; i <= runs; i++) {
     await page.goto(origin + "/app");
     await timings("eva-shell-frame", ["eva-clerk-ready", "eva-convex-connected", "eva-convex-ready", "eva-shell-frame"]);
+    sample("route.navigation", await page.evaluate(() => window.navigateNext()));
     await page.goto(origin + "/iframe?" + preview);
     await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
   }
@@ -168,6 +190,35 @@ try {
       throw new Error("Proxy did not serve the Brotli fixture");
     sample("proxy.assetRoundTrip", performance.now() - started);
   }
+  await page.goto(origin + "/interactions");
+  const cdp = await context.newCDPSession(page);
+  const heap = async () => {
+    await cdp.send("HeapProfiler.collectGarbage");
+    return (await cdp.send("Runtime.getHeapUsage")).usedSize;
+  };
+  for (const device of ["desktop", "mobile"]) {
+    if (device === "mobile") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false, latency: 100, downloadThroughput: 200000, uploadThroughput: 100000,
+      });
+      await page.goto(origin + "/interactions");
+    }
+    for (let i = 0; i <= runs; i++) {
+      const previous = { ...traffic };
+      const result = await page.evaluate(i => window.interact(i), i);
+      for (const [key, value] of Object.entries(result)) sample(device + "." + key, value);
+      sample(device + ".reads", traffic.reads - previous.reads);
+      sample(device + ".bytes", traffic.bytes - previous.bytes);
+    }
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await page.evaluate(() => window.cycle(3));
+  const before = await heap();
+  await page.evaluate(() => window.cycle(50));
+  sample("heapGrowthKiB", Math.max(0, (await heap() - before) / 1024));
+  await sandboxBench(web, server, preview, browser, sample);
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {

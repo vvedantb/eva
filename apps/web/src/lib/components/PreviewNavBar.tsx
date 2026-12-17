@@ -1,3 +1,4 @@
+import { record } from "@/lib/rum";
 import { measurePreviewPaint, startPreviewReload } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
@@ -206,6 +207,8 @@ export function PreviewNavBar({
       if (event.data.type === PREVIEW_FRAME_MESSAGE.paint &&
           "timeOrigin" in event.data && typeof event.data.timeOrigin === "number" &&
           "paintMs" in event.data && typeof event.data.paintMs === "number") {
+        if ("proxyMs" in event.data && typeof event.data.proxyMs === "number") record("proxyBeforeUpstream", event.data.proxyMs);
+        if ("upstreamMs" in event.data && typeof event.data.upstreamMs === "number") record("proxyUpstream", event.data.upstreamMs);
         measurePreviewPaint(source, event.data.timeOrigin, event.data.paintMs);
         return;
       }

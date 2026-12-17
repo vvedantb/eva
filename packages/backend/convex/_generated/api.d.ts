@@ -210,6 +210,7 @@ import type * as _mentions_resolveDocMentions from "../_mentions/resolveDocMenti
 import type * as _mentions_resolveMessageTokens from "../_mentions/resolveMessageTokens.js";
 import type * as _mentions_routingUrgency from "../_mentions/routingUrgency.js";
 import type * as _mentions_skillToken from "../_mentions/skillToken.js";
+import type * as _measure from "../_measure.js";
 import type * as _messages_activityLog from "../_messages/activityLog.js";
 import type * as _messages_chatPost from "../_messages/chatPost.js";
 import type * as _messages_media from "../_messages/media.js";
@@ -567,6 +568,7 @@ import type * as presence from "../presence.js";
 import type * as previewComments from "../previewComments.js";
 import type * as previewCommentsHttp from "../previewCommentsHttp.js";
 import type * as previewCommentsNode from "../previewCommentsNode.js";
+import type * as performanceMetrics from "../performanceMetrics.js";
 import type * as previewGrant from "../previewGrant.js";
 import type * as previewGrantConfig from "../previewGrantConfig.js";
 import type * as previewToolCalls from "../previewToolCalls.js";
@@ -847,6 +849,7 @@ declare const fullApi: ApiFromModules<{
   "_mentions/resolveMessageTokens": typeof _mentions_resolveMessageTokens;
   "_mentions/routingUrgency": typeof _mentions_routingUrgency;
   "_mentions/skillToken": typeof _mentions_skillToken;
+  _measure: typeof _measure;
   "_messages/activityLog": typeof _messages_activityLog;
   "_messages/chatPost": typeof _messages_chatPost;
   "_messages/media": typeof _messages_media;
@@ -1204,6 +1207,7 @@ declare const fullApi: ApiFromModules<{
   previewComments: typeof previewComments;
   previewCommentsHttp: typeof previewCommentsHttp;
   previewCommentsNode: typeof previewCommentsNode;
+  performanceMetrics: typeof performanceMetrics;
   previewGrant: typeof previewGrant;
   previewGrantConfig: typeof previewGrantConfig;
   previewToolCalls: typeof previewToolCalls;

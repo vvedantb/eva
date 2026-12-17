@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./performanceMetrics": "./src/performanceMetrics.ts",
     "./activityTrace": "./src/activityTrace.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",

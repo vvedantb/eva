@@ -1,11 +1,22 @@
 import { hadSession } from "@/lib/appStartup";
 import { createRoot } from "react-dom/client";
-import { createRootRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
 import { Authenticated } from "convex/react";
 import { InnerApp } from "@/InnerApp";
 import { ShellTiming } from "@/lib/components/ShellTiming";
 const root = document.getElementById("root");
 const routeTree = createRootRoute({
-  component: () => <Authenticated><ShellTiming />Signed in</Authenticated>,
+  component: () => <Authenticated><ShellTiming /><Outlet />Signed in</Authenticated>,
 });
-createRoot(root).render(<InnerApp hadSession={hadSession} router={createRouter({ routeTree })} />);
+const next = createRoute({ getParentRoute: () => routeTree, path: "/next", component: () => <div id="next">Next</div> });
+const router = createRouter({ routeTree: routeTree.addChildren([next]) });
+window.navigateNext = async () => {
+  const start = performance.now();
+  await router.navigate({ to: "/next" });
+  for (let i = 0; i < 20; i++) {
+    await new Promise(requestAnimationFrame);
+    if (document.getElementById("next")) return performance.now() - start;
+  }
+  throw new Error("Navigation did not commit");
+};
+createRoot(root).render(<InnerApp hadSession={hadSession} router={router} />);

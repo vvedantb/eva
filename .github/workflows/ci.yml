@@ -62,7 +62,14 @@ jobs:
           fi
         continue-on-error: true
       - run: node --test packages/backend/scripts/startup/report.test.mjs
-      - name: Measure startup, previews and proxy
+      - name: Build web assets for size budgets
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
+          VITE_CONVEX_URL: https://sample.convex.cloud
+        run: pnpm --filter @eva/web build
+      - name: Measure startup, interactions and sandbox performance
+        env:
+          EVA_BUNDLE_DIR: apps/web/dist
         run: |
           args=()
           previous="$RUNNER_TEMP/previous/startup.json"
