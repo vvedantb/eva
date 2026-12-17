@@ -6,9 +6,10 @@ Link previews for `eva.vedantb.com` had no dedicated `og:image` / Twitter large-
 
 ## After
 
-`apps/web/public/og.png` is a 1200×630 dark-shell mark + wordmark preview (vhub-style), and `apps/web/index.html` sets absolute Open Graph and Twitter Card tags pointing at `https://eva.vedantb.com/og.png`.
+`apps/web/public/og.png` is a 1200×630 Synara-style preview: icon tile row (Eva + Claude/OpenAI/Cursor/Vercel/GitHub), landing headline “Think it. Sleep. / Eva gets it done.”, compact lede subline, purple→blue halftone dome, and footer mark. `apps/web/index.html` sets absolute Open Graph and Twitter Card tags pointing at `https://eva.vedantb.com/og.png`.
 
 ## Decisions
 
-- Match vhub's centered squircle + wordmark composition with Eva's real disc-star geometry and Geist wordmark, plus one short tagline.
-- Render once with headless Chrome from a throwaway HTML template; commit only the PNG and meta tags.
+- Match Synara’s craft (tiles, two-line headline, halftone horizon) rather than a minimal centered logo card.
+- Use real brand SVGs from `public/brands` / stageshow and landing copy from `LANDING_HERO`.
+- Render with headless Chrome from a throwaway HTML template; commit only the PNG and meta tags.
