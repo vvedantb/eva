@@ -1,4 +1,5 @@
 import { parseUsageLimitResetTime } from "@eva/backend";
+import { USAGE_LIMIT_RESUME_PROMPT } from "./agentTurnLimits";
 import {
   formatResetDistanceMs,
   formatUtilization,
@@ -92,12 +93,6 @@ export const USAGE_LIMIT_WAKE_HINT = "Wake the sandbox to retry.";
 /** The toast when the switch or the retry fails. */
 export const USAGE_LIMIT_RETRY_FAILED = "Couldn't retry on that account";
 
-/**
- * The message auto-resume queues, as t3code sends at reset. The server holds
- * it with the rest of the queue until just after the reset (`findUsageLimitHold`),
- * then sends it, waking the sandbox when it sleeps.
- */
-export const USAGE_LIMIT_RESUME_PROMPT = "Continue where you left off.";
 /** The toast when cancelling auto-resume fails. Arming is a send, with its own toast. */
 export const USAGE_LIMIT_CANCEL_RESUME_FAILED = "Couldn't cancel auto-resume";
 
@@ -113,9 +108,9 @@ export function usageLimitAutoResumeLabel(armed: boolean): string {
   return armed ? "Cancel auto-resume" : "Resume at reset";
 }
 
-/** Replaces the card's second line while auto-resume is armed. */
-export function usageLimitAutoResumeSubtitle(resumeAt: number, now: number): string {
-  return `Resumes in ${formatResetDistanceMs(resumeAt - now)}`;
+/** Replaces the card's second line while auto-resume is armed: "Resumes at 16:10 UTC". */
+export function usageLimitAutoResumeSubtitle(resumeAt: number): string {
+  return `Resumes at ${new Date(resumeAt).toISOString().slice(11, 16)} UTC`;
 }
 
 /** In place of the rows when no other account of the provider is shared. */

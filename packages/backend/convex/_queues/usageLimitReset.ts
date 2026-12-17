@@ -1,24 +1,6 @@
 import { getAIModelProvider, normalizeAIModel } from "../_validators/aiModels";
 
 /**
- * Checks whether an error message indicates a Claude API usage limit.
- * Covers the wordings Claude ships today: "You're out of extra usage",
- * "You've hit your session limit", "You've hit your individual spend limit",
- * plus generic rate-limit, usage-limit and token-limit copy.
- */
-export function isUsageLimitError(errorMsg: string): boolean {
-  const message = errorMsg.toLowerCase();
-  return (
-    message.includes("out of extra usage") ||
-    message.includes("rate limit") ||
-    message.includes("usage limit") ||
-    message.includes("session limit") ||
-    message.includes("spend limit") ||
-    message.includes("token limit exceeded")
-  );
-}
-
-/**
  * Parses a usage-limit error message for the reset time.
  * Handles messages like "You're out of extra usage · resets 4pm (UTC)"
  * Returns the reset timestamp (ms since epoch) or null if unparseable.
@@ -64,6 +46,19 @@ export function parseUsageLimitResetTime(errorMsg: string): number | null {
   }
 
   return resetDate.getTime() + 2 * 60 * 1000;
+}
+
+const USAGE_LIMIT_FALLBACK_RESET_MS = 60 * 60 * 1000;
+
+/**
+ * When a usage limit resets: the time the provider stated, or an hour from
+ * `now` when the error names none. A turn that fails again at the fallback
+ * gets a new reset, so an unparsed limit retries hourly, never in a loop.
+ */
+export function usageLimitResetAt(errorMsg: string, now: number): number {
+  return (
+    parseUsageLimitResetTime(errorMsg) ?? now + USAGE_LIMIT_FALLBACK_RESET_MS
+  );
 }
 
 /**
