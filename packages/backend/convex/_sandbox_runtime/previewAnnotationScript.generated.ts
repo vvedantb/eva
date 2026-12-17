@@ -6,57 +6,10 @@
  */
 export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 (() => {
-  // ../shared/src/previewFrameMessages.ts
+  // packages/shared/src/previewFrameMessages.ts
   var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
-  // ../shared/src/mentionText.ts
-  var MENTION_CHIP_CHAR = {
-    at: "@",
-    hash: "#",
-    slash: "/"
-  };
-  var CHIP_KIND_BY_CHAR = {
-    "@": "at",
-    "#": "hash",
-    "/": "slash"
-  };
-  function chipKindOfToken(token) {
-    return CHIP_KIND_BY_CHAR[token.charAt(0)] ?? null;
-  }
-  var TOKEN_BODY = String.raw\`\\[([^\\]]{1,200})\\]\\(([a-z0-9_]{16,40})\\)\`;
-  var MENTION_TOKEN_REGEX = new RegExp(\`@\${TOKEN_BODY}\`, "g");
-  var SKILL_TOKEN_REGEX = new RegExp(\`\\\\/\${TOKEN_BODY}\`, "g");
-  var CHIP_TOKEN_REGEX = new RegExp(\`([@#/])\${TOKEN_BODY}\`, "g");
-  function formatChipToken(kind, label, id) {
-    return \`\${MENTION_CHIP_CHAR[kind]}[\${label}](\${id})\`;
-  }
-  function tokenizedToDisplayText(content) {
-    return content.replace(CHIP_TOKEN_REGEX, (_match, char, label) => \`\${char}\${label}\`);
-  }
-  function escapeRegExp(s) {
-    return s.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\\$&");
-  }
-  function chipTokenPattern(tokens) {
-    const sorted = [...tokens].sort((a, b) => b.length - a.length);
-    return new RegExp(sorted.map(escapeRegExp).join("|"), "g");
-  }
-  function tokenizeMentionText(text, tokenMap) {
-    if (tokenMap.size === 0) return text;
-    return text.replace(chipTokenPattern(tokenMap.keys()), (match) => {
-      const id = tokenMap.get(match);
-      const kind = chipKindOfToken(match);
-      return id && kind ? formatChipToken(kind, match.slice(1), id) : match;
-    });
-  }
-  function tokenizedToEditable(content) {
-    const tokenMap = /* @__PURE__ */ new Map();
-    for (const [, char, label, id] of content.matchAll(CHIP_TOKEN_REGEX)) {
-      if (char !== void 0 && label !== void 0 && id !== void 0) tokenMap.set(\`\${char}\${label}\`, id);
-    }
-    return { displayText: tokenizedToDisplayText(content), tokenMap };
-  }
-
-  // ../shared/src/evaMention.ts
+  // packages/shared/src/evaMention.ts
   var EVA_MENTION_ID = "eva_coordinator_mention";
   function mentionsEva(content) {
     return content.includes(\`](\${EVA_MENTION_ID})\`);
@@ -66,23 +19,13 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     return content.replace(PLAIN_EVA_MENTION, \`\$1@[Eva](\${EVA_MENTION_ID})\`);
   }
 
-  // ../shared/src/chatMessageRoute.ts
-  var EVA_MENTION_ITEM = {
-    id: EVA_MENTION_ID,
-    label: "Eva",
-    badge: "Agent"
-  };
-
-  // ../shared/src/previewComments.ts
+  // packages/shared/src/previewComments.ts
   function previewPagePathname(path) {
     const pathname = path.split(/[?#]/)[0] ?? "/";
     return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
   }
   function previewCommentRoute(content) {
     return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
-  }
-  function previewCommentMentionItems(teammates) {
-    return [EVA_MENTION_ITEM, ...teammates];
   }
   var FINGERPRINT_LENGTH = 120;
   function elementFingerprint(text) {
@@ -135,7 +78,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
   }
   var PREVIEW_SELECT_GLOW_SHADOW = "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
 
-  // ../shared/src/attachmentLabels.ts
+  // packages/shared/src/attachmentLabels.ts
   function filenameExtension(name) {
     const lower = name.toLowerCase();
     const dot = lower.lastIndexOf(".");
@@ -219,109 +162,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     return "Attachment";
   }
 
-  // ../shared/src/mentionPicker.ts
-  var MENTION_TRIGGERS = {
-    at: { char: MENTION_CHIP_CHAR.at, title: "Mentions" },
-    hash: { char: MENTION_CHIP_CHAR.hash, title: "Data" },
-    slash: { char: MENTION_CHIP_CHAR.slash, title: "Skills" }
-  };
-  var TRIGGER_KINDS = ["at", "hash", "slash"];
-  function mentionItemChipKind(item) {
-    return item.kind === void 0 ? "at" : "hash";
-  }
-  function triggerPool(kind, pools) {
-    if (kind === "slash") return pools.skills;
-    return pools.mentions.filter((item) => mentionItemChipKind(item) === kind);
-  }
-  function isValidTrigger(value, triggerIndex) {
-    if (/\\s/.test(value.slice(triggerIndex + 1))) return false;
-    const charBefore = triggerIndex > 0 ? value[triggerIndex - 1] : "";
-    return triggerIndex === 0 || charBefore !== void 0 && /\\s/.test(charBefore);
-  }
-  function findMentionTrigger(value, enabled) {
-    let active = null;
-    for (const kind of TRIGGER_KINDS) {
-      if (!enabled[kind]) continue;
-      const index = value.lastIndexOf(MENTION_TRIGGERS[kind].char);
-      if (index === -1 || !isValidTrigger(value, index)) continue;
-      if (active === null || index >= active.index) active = { kind, index };
-    }
-    if (active === null) return null;
-    return { kind: active.kind, query: value.slice(active.index + 1), startIndex: active.index };
-  }
-  function enabledTriggers(pools, hasEmptySkills) {
-    return {
-      at: triggerPool("at", pools).length > 0,
-      hash: triggerPool("hash", pools).length > 0,
-      slash: pools.skills.length > 0 || hasEmptySkills
-    };
-  }
-  function isInsertedTokenTrigger(value, triggerStartIndex, inserted) {
-    if (inserted === null) return false;
-    if (triggerStartIndex !== inserted.startIndex) return false;
-    return value.startsWith(inserted.token, inserted.startIndex);
-  }
-  function matchesMentionQuery(item, query) {
-    const needle = query.toLowerCase();
-    if (needle.length === 0) return true;
-    if (item.numId !== void 0 && String(item.numId) === needle) return true;
-    return \`\${item.label} \${item.description ?? ""}\`.toLowerCase().includes(needle);
-  }
-  function numberRank(item, query) {
-    if (!/^\\d+\$/.test(query) || item.numId === void 0 || String(item.numId) !== query) return 2;
-    return item.kind === "quickTask" || item.kind === "session" ? 0 : 1;
-  }
-  function filterMentionItems(items, query, matches = matchesMentionQuery) {
-    return items.filter((item) => matches(item, query)).sort((a, b) => numberRank(a, query) - numberRank(b, query) || a.label.localeCompare(b.label));
-  }
-  function acceptMentionTrigger(value, trigger, label) {
-    const token = \`\${MENTION_TRIGGERS[trigger.kind].char}\${label}\`;
-    const before = value.slice(0, trigger.startIndex);
-    const after = value.slice(trigger.startIndex + trigger.query.length + 1);
-    return { value: \`\${before}\${token} \${after}\`, inserted: { startIndex: trigger.startIndex, token } };
-  }
-
-  // ../shared/src/mentionDraft.ts
-  var EMPTY_MENTION_DRAFT = {
-    text: "",
-    tokenMap: /* @__PURE__ */ new Map(),
-    inserted: null,
-    dismissed: false
-  };
-  function mentionDraftFromTokenized(tokenized) {
-    if (tokenized === "") return EMPTY_MENTION_DRAFT;
-    const { displayText, tokenMap } = tokenizedToEditable(tokenized);
-    return { text: displayText, tokenMap, inserted: null, dismissed: false };
-  }
-  function mentionDraftMenu(draft, pools, hasEmptySkills = false) {
-    if (draft.dismissed) return null;
-    const found = findMentionTrigger(draft.text, enabledTriggers(pools, hasEmptySkills));
-    if (!found || isInsertedTokenTrigger(draft.text, found.startIndex, draft.inserted)) return null;
-    const pool = triggerPool(found.kind, pools);
-    return { trigger: found, rows: filterMentionItems(pool, found.query), hasAny: pool.length > 0 };
-  }
-  function pickMention(draft, trigger, item) {
-    const accepted = acceptMentionTrigger(draft.text, trigger, item.label);
-    return {
-      text: accepted.value,
-      inserted: accepted.inserted,
-      dismissed: false,
-      tokenMap: new Map(draft.tokenMap).set(accepted.inserted.token, item.id)
-    };
-  }
-  function editMentionDraft(draft, text) {
-    if (text === "") return EMPTY_MENTION_DRAFT;
-    const inserted = draft.inserted && text.startsWith(draft.inserted.token, draft.inserted.startIndex) ? draft.inserted : null;
-    return { ...draft, text, inserted, dismissed: false };
-  }
-  function dismissMentionDraft(draft) {
-    return { ...draft, dismissed: true };
-  }
-  function tokenizeMentionDraft(draft) {
-    return tokenizeMentionText(draft.text, draft.tokenMap);
-  }
-
-  // preview-annotation-src/themeFallback.generated.ts
+  // packages/backend/preview-annotation-src/themeFallback.generated.ts
   var LIGHT_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     surface: "oklab(1 0 0 / 0.95)",
@@ -387,7 +228,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     colorScheme: "dark"
   };
 
-  // preview-annotation-src/theme.ts
+  // packages/backend/preview-annotation-src/theme.ts
   var current = null;
   function getTheme() {
     if (current) return current;
@@ -442,11 +283,10 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 52%, transparent); background-clip: padding-box; }
 \`;
 
-  // preview-annotation-src/commentCard.ts
+  // packages/backend/preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
-  var PICKER_MAX_HEIGHT_PX = 200;
   var STYLES = \`\${SCROLLBAR_CSS}
 :host { all: initial; position: fixed; z-index: 2147483647; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .card { box-sizing: border-box; width: min(\${CARD_WIDTH_PX}px, calc(100vw - \${GUTTER_PX * 2}px)); padding: 12px; border-radius: var(--tip-radius); background: var(--popover); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.96); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
@@ -489,16 +329,6 @@ textarea:focus-visible { border-color: var(--focus-border); outline: none; }
 button.attach { width: 32px; padding: 0; margin-right: auto; }
 button.attach svg { width: 16px; height: 16px; }
 input[type="file"] { display: none; }
-.field { position: relative; }
-.picker { position: absolute; z-index: 1; left: 0; right: 0; top: calc(100% + 4px); max-height: \${PICKER_MAX_HEIGHT_PX}px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; border-radius: var(--tip-radius); background: var(--popover); box-shadow: var(--bar-shadow); }
-.picker.above { top: auto; bottom: calc(100% + 4px); }
-.picker[hidden] { display: none; }
-.picker .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 0 4px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 14px; line-height: 20px; color: var(--surface-text); }
-.picker .row[aria-selected="true"] { background: var(--active-bg); font-weight: 500; }
-.picker .row .at { flex: none; color: var(--idle-text); }
-.picker .row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker .row .badge { flex: none; padding: 2px 6px; border-radius: 6px; background: var(--disc); font-size: 10px; line-height: 12px; font-weight: 500; color: var(--idle-text); }
-.picker .empty { padding: 8px 12px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
 .error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--destructive); }
 .error[hidden] { display: none; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
@@ -539,9 +369,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     placeholder,
     submitLabel,
     requireNote,
-    draft: refill,
+    draft,
     acceptsFiles,
-    people,
     onSubmit,
     onCancel
   }) {
@@ -609,21 +438,15 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     const strip = div("files");
     strip.hidden = true;
     card.appendChild(strip);
-    const fieldWrap = div("field");
     const field = document.createElement("textarea");
     field.placeholder = placeholder;
     field.setAttribute("aria-label", placeholder);
-    const mentionList = div("picker");
-    mentionList.hidden = true;
-    mentionList.id = "eva-comment-mentions";
-    mentionList.setAttribute("role", "listbox");
-    mentionList.setAttribute("aria-label", MENTION_TRIGGERS.at.title);
-    fieldWrap.append(field, mentionList);
-    card.appendChild(fieldWrap);
+    field.value = draft?.note ?? "";
+    card.appendChild(field);
     const error = document.createElement("p");
     error.className = "error";
-    error.textContent = refill?.error ?? "";
-    error.hidden = !refill;
+    error.textContent = draft?.error ?? "";
+    error.hidden = !draft;
     const actions = div("actions");
     if (acceptsFiles) {
       const picker = document.createElement("input");
@@ -651,73 +474,11 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     actions.append(cancel, submitButton);
     card.append(error, actions);
     shadow.append(style, card);
-    let rows = [];
-    let draft = refill ? mentionDraftFromTokenized(refill.note) : EMPTY_MENTION_DRAFT;
-    field.value = draft.text;
     const syncEnabled = () => {
       submitButton.disabled = requireNote && field.value.trim() === "";
     };
     syncEnabled();
-    let menu = null;
-    let selected = 0;
-    function renderPicker() {
-      menu = people ? mentionDraftMenu(draft, { mentions: rows, skills: [] }) : null;
-      mentionList.replaceChildren();
-      mentionList.hidden = menu === null;
-      field.setAttribute("aria-expanded", String(menu !== null));
-      if (!menu) {
-        field.removeAttribute("aria-controls");
-        return;
-      }
-      field.setAttribute("aria-controls", mentionList.id);
-      const fieldRect = field.getBoundingClientRect();
-      mentionList.classList.toggle(
-        "above",
-        fieldRect.bottom + PICKER_MAX_HEIGHT_PX > window.innerHeight && fieldRect.top > window.innerHeight - fieldRect.bottom
-      );
-      selected = Math.min(selected, Math.max(0, menu.rows.length - 1));
-      if (menu.rows.length === 0) {
-        const empty = div("empty");
-        empty.textContent = "No matches.";
-        mentionList.appendChild(empty);
-        return;
-      }
-      menu.rows.forEach((item, index) => {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.className = "row";
-        row.setAttribute("role", "option");
-        row.setAttribute("aria-selected", String(index === selected));
-        row.append(span("at", MENTION_TRIGGERS.at.char), span("label", item.label));
-        if (item.badge) row.append(span("badge", item.badge));
-        row.addEventListener("mousedown", (event) => {
-          event.preventDefault();
-          pick(item);
-        });
-        mentionList.appendChild(row);
-      });
-      mentionList.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    }
-    function pick(item) {
-      if (!menu) return;
-      draft = pickMention(draft, menu.trigger, item);
-      field.value = draft.text;
-      const caret = (draft.inserted?.startIndex ?? 0) + (draft.inserted?.token.length ?? 0) + 1;
-      field.setSelectionRange(caret, caret);
-      selected = 0;
-      renderPicker();
-      syncEnabled();
-    }
-    void people?.then((items) => {
-      rows = items;
-      renderPicker();
-    });
-    field.addEventListener("input", () => {
-      draft = editMentionDraft(draft, field.value);
-      selected = 0;
-      renderPicker();
-      syncEnabled();
-    });
+    field.addEventListener("input", syncEnabled);
     let lastRect = rect;
     function reposition(next) {
       lastRect = next;
@@ -781,8 +542,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       files = [...files, ...accepted.map(cardFile)];
       renderFiles();
     }
-    if (refill && refill.files.length > 0) {
-      files = refill.files.map(cardFile);
+    if (draft && draft.files.length > 0) {
+      files = draft.files.map(cardFile);
       renderFiles();
     }
     if (acceptsFiles) {
@@ -821,9 +582,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       submitButton.disabled = true;
       sending = true;
       error.hidden = true;
-      const note = tokenizeMentionDraft(editMentionDraft(draft, field.value)).trim();
       void onSubmit(
-        note,
+        field.value.trim(),
         files.map((entry) => entry.file)
       ).then((message) => {
         sending = false;
@@ -844,33 +604,6 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       shadow.addEventListener(type, (event) => event.stopPropagation());
     }
     field.addEventListener("keydown", (event) => {
-      if (menu) {
-        const count = menu.rows.length;
-        if (event.key === "ArrowDown" && count > 0) {
-          event.preventDefault();
-          selected = (selected + 1) % count;
-          renderPicker();
-          return;
-        }
-        if (event.key === "ArrowUp" && count > 0) {
-          event.preventDefault();
-          selected = (selected - 1 + count) % count;
-          renderPicker();
-          return;
-        }
-        const row = menu.rows[selected];
-        if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && row) {
-          event.preventDefault();
-          pick(row);
-          return;
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          draft = dismissMentionDraft(draft);
-          renderPicker();
-          return;
-        }
-      }
       if (event.key === "Escape") {
         event.preventDefault();
         finish();
@@ -892,7 +625,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     };
   }
 
-  // preview-annotation-src/evaApi.ts
+  // packages/backend/preview-annotation-src/evaApi.ts
   var SESSION_PATH = "/__eva_preview_proxy/eva-comments";
   function str(value, key) {
     if (typeof value !== "object" || value === null) return "";
@@ -1002,19 +735,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
   async function sendReply(session, id, content) {
     await call(session, "reply", { id, content });
   }
-  async function listPeople(session) {
-    const data = await call(session, "people", {});
-    const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((item) => {
-      const id = str(item, "id");
-      const label = str(item, "label");
-      const badge = str(item, "badge");
-      return id && label ? [{ id, label, ...badge ? { badge } : {} }] : [];
-    });
-  }
 
-  // ../shared/src/components/userInitials.ts
+  // packages/shared/src/components/userInitials.ts
   function firstLetter(text) {
     return Array.from(text)[0] ?? "";
   }
@@ -1027,7 +749,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     return letters.toUpperCase() || "?";
   }
 
-  // preview-annotation-src/commentsDrawer.ts
+  // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var REOPEN_KEY = "eva-preview-comments-reopen";
   var REVEAL_KEY = "eva-preview-comments-reveal";
@@ -1544,13 +1266,13 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     return { node, refresh, focus: () => field.focus() };
   }
 
-  // ../shared/src/evaMark.ts
+  // packages/shared/src/evaMark.ts
   var EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
   var EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
   var EVA_MARK_PURPLE = "#8B3FB8";
   var EVA_MARK_BLUE = "#3B7DD8";
 
-  // preview-annotation-src/toolbar.ts
+  // packages/backend/preview-annotation-src/toolbar.ts
   var STORAGE_KEY = "eva-preview-toolbar";
   var DRAG_THRESHOLD_PX = 4;
   var TIP_DELAY_MS = 300;
@@ -1902,7 +1624,7 @@ svg.mark { width: 100%; height: 100%; }
     };
   }
 
-  // preview-annotation-src/selectGlow.ts
+  // packages/backend/preview-annotation-src/selectGlow.ts
   var glow = null;
   function setSelectGlow(active) {
     if (!active) {
@@ -1917,7 +1639,7 @@ svg.mark { width: 100%; height: 100%; }
     document.documentElement.appendChild(glow);
   }
 
-  // preview-annotation-src/pins.ts
+  // packages/backend/preview-annotation-src/pins.ts
   var SIZE_PX = 24;
   var RECHECK_MS = 1e3;
   var REVEAL_TIMEOUT_MS = 6e3;
@@ -2127,7 +1849,7 @@ button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
     };
   }
 
-  // preview-annotation-src/index.ts
+  // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
     const STYLE_DEFAULTS = [
@@ -2318,11 +2040,6 @@ button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
     let toolbar = null;
     let selectionCard = null;
     let evaSession = null;
-    let peopleLoad = null;
-    function commentPeople(session) {
-      peopleLoad ?? (peopleLoad = listPeople(session).catch(() => []).then(previewCommentMentionItems));
-      return peopleLoad;
-    }
     const pins = mountPins({
       onOpen: (id) => {
         if (embedded) {
@@ -2752,7 +2469,6 @@ button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
         requireNote: session !== null,
         draft,
         acceptsFiles: session !== null,
-        people: session ? commentPeople(session) : null,
         onSubmit: async (note, files) => {
           if (session) {
             sendOptimistically(session, target, context, note, files);
