@@ -75,11 +75,12 @@ export function useMentionComposer(
   const items = [...extraPeople, ...merged.items];
   const peopleIds = new Set([...merged.peopleIds, ...extraPeople.map((item) => item.id)]);
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
-  const typing = mentionDraftMenu(draft, { mentions: items, skills }, true);
+  const extras = { hasEmptySkills: true, searchesOtherRepos: repoId !== undefined };
+  const typing = mentionDraftMenu(draft, { mentions: items, skills }, extras);
   const otherRepoData = useOtherRepoMentionData(repoId, typing?.trigger.kind === "hash" ? typing.trigger.query : null);
   const pools = { mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items, skills };
 
-  const open = mentionDraftMenu(draft, pools, true);
+  const open = mentionDraftMenu(draft, pools, extras);
   const menu: MentionMenuState | null = open ? { ...open, peopleIds } : null;
 
   const pick = (item: MentionItem) => {

@@ -651,7 +651,10 @@ export function MentionEditor(props: MentionEditorProps) {
     at: atEnabled,
     hash: hashEnabled,
     slash: slashEnabled,
-  } = enabledTriggers(pools, hasEmptySkills);
+  } = enabledTriggers(pools, {
+    hasEmptySkills,
+    searchesOtherRepos: otherReposFrom !== undefined,
+  });
   const popupPool = trigger ? triggerPool(trigger.kind, pools) : [];
   const popupItems = trigger
     ? filterMentionItems(
