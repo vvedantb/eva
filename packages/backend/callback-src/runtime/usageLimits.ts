@@ -1,3 +1,4 @@
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
 import { PROVIDER_ACCOUNT_ID, REPO_ID } from "../config.js";
 import { callConvexWithRetry } from "../http/convexClient.js";
 import type {
@@ -339,17 +340,7 @@ export async function captureClaudeUsage(
 /** Folds provider refusal copy into the plan snapshot shown by the UI. */
 export function captureClaudeUsageLimitError(error: string | undefined): void {
   if (!error) return;
-  const message = error.toLowerCase();
-  if (
-    !message.includes("out of extra usage") &&
-    !message.includes("rate limit") &&
-    !message.includes("usage limit") &&
-    !message.includes("session limit") &&
-    !message.includes("spend limit") &&
-    !message.includes("token limit exceeded")
-  ) {
-    return;
-  }
+  if (!isUsageLimitError(error)) return;
   const snapshot = ensureSnapshot();
   snapshot.status = "rejected";
 }

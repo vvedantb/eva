@@ -2,7 +2,7 @@ import { bumpThreadRoot } from "../_messages/replies";
 import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
-  queueRuntimeContinue,
+  queueAutomaticContinue,
   type StickyComposerTraits,
 } from "../_chat/runtimeContinue";
 import { internalMutation } from "../_generated/server";
@@ -254,7 +254,7 @@ async function startNextQueuedChatMessage<
   const entity = await config.getEntity(ctx, id);
   if (!entity) return false;
   if (trigger === "turn-ended") {
-    await queueRuntimeContinue(ctx, id, config.stickyTraits(entity));
+    await queueAutomaticContinue(ctx, id, config.stickyTraits(entity));
   }
   if (await isSurfaceBusy(ctx, entity, config)) {
     await scheduleDrainAtBackgroundAgentExpiry(ctx, id, entity, config);
