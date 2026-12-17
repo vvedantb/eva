@@ -6,10 +6,10 @@
  */
 export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 (() => {
-  // ../shared/src/previewFrameMessages.ts
+  // packages/shared/src/previewFrameMessages.ts
   var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
-  // ../shared/src/evaMention.ts
+  // packages/shared/src/evaMention.ts
   var EVA_MENTION_ID = "eva_coordinator_mention";
   function mentionsEva(content) {
     return content.includes(\`](\${EVA_MENTION_ID})\`);
@@ -19,7 +19,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     return content.replace(PLAIN_EVA_MENTION, \`\$1@[Eva](\${EVA_MENTION_ID})\`);
   }
 
-  // ../shared/src/previewComments.ts
+  // packages/shared/src/previewComments.ts
   function previewPagePathname(path) {
     const pathname = path.split(/[?#]/)[0] ?? "/";
     return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
@@ -77,7 +77,91 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     }
   }
 
-  // preview-annotation-src/themeFallback.generated.ts
+  // packages/shared/src/attachmentLabels.ts
+  function filenameExtension(name) {
+    const lower = name.toLowerCase();
+    const dot = lower.lastIndexOf(".");
+    if (dot < 0) return "";
+    return lower.slice(dot);
+  }
+  function normalizeContentType(contentType) {
+    return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  }
+  function isImageContentType(contentType) {
+    return normalizeContentType(contentType).startsWith("image/");
+  }
+  var MAX_CHAT_ATTACHMENTS = 5;
+  var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+  function splitAttachmentFiles(files, currentCount) {
+    const rejections = /* @__PURE__ */ new Set();
+    const accepted = [];
+    for (const file of files) {
+      if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+        rejections.add("max_file_size");
+      } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
+        rejections.add("max_files");
+      } else {
+        accepted.push(file);
+      }
+    }
+    return { accepted, rejections: [...rejections] };
+  }
+  function chatAttachmentErrorMessage(err) {
+    switch (err.code) {
+      case "max_files":
+        return \`You can attach up to \${MAX_CHAT_ATTACHMENTS} files.\`;
+      case "max_file_size":
+        return "Attachments must be 10 MB or smaller.";
+      case "accept":
+        return "Only images can be attached here.";
+    }
+  }
+  function contentTypeForUpload(file, blobType) {
+    const declared = file.mediaType?.trim();
+    if (declared) return declared;
+    if (blobType) return blobType;
+    const ext = filenameExtension(file.filename ?? "");
+    if (ext === ".htm") return "text/html";
+    const match = Object.entries(SANDBOX_EXTENSIONS).find(
+      ([, known]) => known === ext
+    );
+    return match?.[0] ?? "application/octet-stream";
+  }
+  var SANDBOX_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/svg+xml": ".svg",
+    "image/png": ".png",
+    "text/html": ".html",
+    "text/markdown": ".md",
+    "text/plain": ".txt",
+    "text/csv": ".csv",
+    "application/json": ".json",
+    "application/pdf": ".pdf",
+    "application/zip": ".zip",
+    "application/x-zip-compressed": ".zip",
+    "application/gzip": ".gz",
+    "application/x-tar": ".tar",
+    "application/msword": ".doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/vnd.ms-excel": ".xls",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.ms-powerpoint": ".ppt",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+    "application/rtf": ".rtf"
+  };
+  function labelForAttachment(filename, contentType) {
+    if (filename?.trim()) return filename.trim();
+    const type = normalizeContentType(contentType);
+    if (type === "text/html") return "design.html";
+    if (type === "text/markdown") return "spec.md";
+    if (type === "text/plain") return "notes.txt";
+    if (type.startsWith("image/")) return "Image";
+    return "Attachment";
+  }
+
+  // packages/backend/preview-annotation-src/themeFallback.generated.ts
   var LIGHT_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     surface: "oklab(1 0 0 / 0.95)",
@@ -137,7 +221,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     tabPill: "rgb(68, 69, 72)"
   };
 
-  // preview-annotation-src/theme.ts
+  // packages/backend/preview-annotation-src/theme.ts
   var current = null;
   function getTheme() {
     if (current) return current;
@@ -181,7 +265,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     }
   }
 
-  // preview-annotation-src/commentCard.ts
+  // packages/backend/preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
@@ -211,9 +295,25 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 textarea { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 80px; padding: 10px 14px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--disc); color: var(--surface-text); font: 14px/20px var(--font); letter-spacing: 0; white-space: pre-wrap; resize: none; }
 textarea::placeholder { color: var(--idle-text); }
 textarea:focus-visible { border-color: var(--focus-border); outline: none; }
+.files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.files[hidden] { display: none; }
+.thumb, .file { position: relative; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--tip-radius); background: var(--muted); }
+.thumb { width: 64px; height: 64px; overflow: hidden; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.file { display: flex; align-items: center; gap: 8px; max-width: 192px; padding: 6px 8px; }
+.file svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--idle-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--surface-text); }
+.files button.remove { position: absolute; top: 2px; right: 2px; height: auto; padding: 2px; background: color-mix(in oklab, var(--popover) 80%, transparent); color: var(--surface-text); opacity: 0; transition: opacity 120ms ease, transform 120ms ease; }
+.files button.remove:hover { background: var(--popover); }
+.files button.remove svg { width: 12px; height: 12px; }
+.thumb:hover button.remove, .file:hover button.remove, .files button.remove:focus-visible { opacity: 1; }
+@media (hover: none) { .files button.remove { opacity: 1; } }
+button.attach { width: 32px; padding: 0; margin-right: auto; }
+button.attach svg { width: 16px; height: 16px; }
+input[type="file"] { display: none; }
 .error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--destructive); }
 .error[hidden] { display: none; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
@@ -225,6 +325,15 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
 \`;
   var CHEVRON = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></svg>';
   var COPY_ICON = '<svg viewBox="0 0 24 24"><path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/></svg>';
+  var PAPERCLIP_ICON = '<svg viewBox="0 0 24 24"><path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"/></svg>';
+  var FILE_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/></svg>';
+  var X_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
+  function cardFile(file) {
+    return {
+      file,
+      previewUrl: isImageContentType(file.type) ? URL.createObjectURL(file) : null
+    };
+  }
   function span(className, text) {
     const element = document.createElement("span");
     element.className = className;
@@ -243,6 +352,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     submitLabel,
     requireNote,
     draft,
+    acceptsFiles,
     onSubmit,
     onCancel
   }) {
@@ -307,6 +417,9 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       toggle.setAttribute("aria-expanded", String(open));
       reposition(lastRect);
     });
+    const strip = div("files");
+    strip.hidden = true;
+    card.appendChild(strip);
     const field = document.createElement("textarea");
     field.placeholder = placeholder;
     field.setAttribute("aria-label", placeholder);
@@ -317,6 +430,22 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     error.textContent = draft?.error ?? "";
     error.hidden = !draft;
     const actions = div("actions");
+    if (acceptsFiles) {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.multiple = true;
+      picker.addEventListener("change", () => {
+        addFiles([...picker.files ?? []]);
+        picker.value = "";
+      });
+      const attach = document.createElement("button");
+      attach.type = "button";
+      attach.className = "attach";
+      attach.setAttribute("aria-label", "Attach files");
+      attach.innerHTML = PAPERCLIP_ICON;
+      attach.addEventListener("click", () => picker.click());
+      actions.append(attach, picker);
+    }
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = "Cancel";
@@ -346,23 +475,105 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
       host.style.left = \`\${left}px\`;
       host.style.top = \`\${top}px\`;
     }
+    let files = [];
+    let sending = false;
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = false;
+      reposition(lastRect);
+    }
+    function renderFiles() {
+      strip.replaceChildren();
+      strip.hidden = files.length === 0;
+      for (const entry of files) {
+        const label = labelForAttachment(entry.file.name, entry.file.type);
+        const chip = div(entry.previewUrl ? "thumb" : "file");
+        if (entry.previewUrl) {
+          const image = document.createElement("img");
+          image.src = entry.previewUrl;
+          image.alt = entry.file.name || "Attached image";
+          chip.appendChild(image);
+        } else {
+          chip.insertAdjacentHTML("beforeend", FILE_ICON);
+          chip.appendChild(span("", label));
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "remove";
+        remove.setAttribute("aria-label", "Remove attachment");
+        remove.innerHTML = X_ICON;
+        remove.addEventListener("click", () => {
+          if (sending) return;
+          if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+          files = files.filter((other) => other !== entry);
+          renderFiles();
+        });
+        chip.appendChild(remove);
+        strip.appendChild(chip);
+      }
+      reposition(lastRect);
+    }
+    function addFiles(incoming) {
+      if (!acceptsFiles || sending || incoming.length === 0) return;
+      const { accepted, rejections } = splitAttachmentFiles(incoming, files.length);
+      error.hidden = true;
+      if (rejections.length > 0) {
+        showError(rejections.map((code2) => chatAttachmentErrorMessage({ code: code2 })).join(" "));
+      }
+      if (accepted.length === 0) return;
+      files = [...files, ...accepted.map(cardFile)];
+      renderFiles();
+    }
+    if (draft && draft.files.length > 0) {
+      files = draft.files.map(cardFile);
+      renderFiles();
+    }
+    if (acceptsFiles) {
+      field.addEventListener("paste", (event) => {
+        const images = [...event.clipboardData?.files ?? []].filter(
+          (file) => isImageContentType(file.type)
+        );
+        if (images.length === 0) return;
+        event.preventDefault();
+        addFiles(images);
+      });
+      card.addEventListener("dragover", (event) => {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      card.addEventListener("drop", (event) => {
+        const dropped = [...event.dataTransfer?.files ?? []];
+        if (dropped.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        addFiles(dropped);
+      });
+    }
     let done = false;
     function finish() {
       if (done) return;
       done = true;
+      for (const entry of files) {
+        if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+      }
       host.remove();
     }
     function submit() {
       if (done || submitButton.disabled) return;
       submitButton.disabled = true;
+      sending = true;
       error.hidden = true;
-      void onSubmit(field.value.trim()).then((message) => {
+      void onSubmit(
+        field.value.trim(),
+        files.map((entry) => entry.file)
+      ).then((message) => {
+        sending = false;
         if (message === null) {
           finish();
           return;
         }
-        error.textContent = message;
-        error.hidden = false;
+        showError(message);
         syncEnabled();
       });
     }
@@ -396,7 +607,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     };
   }
 
-  // preview-annotation-src/evaApi.ts
+  // packages/backend/preview-annotation-src/evaApi.ts
   var SESSION_PATH = "/__eva_preview_proxy/eva-comments";
   function str(value, key) {
     if (typeof value !== "object" || value === null) return "";
@@ -470,6 +681,23 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
   async function sendComment(session, input) {
     await call(session, "send", input);
   }
+  async function uploadAttachment(session, file) {
+    const url = str(await call(session, "upload", {}), "url");
+    if (!url) throw new Error("Eva could not be reached");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": contentTypeForUpload(
+          { mediaType: file.type, filename: file.name },
+          file.type
+        )
+      },
+      body: file
+    });
+    const storageId = str(await response.json().catch(() => null), "storageId");
+    if (!response.ok || !storageId) throw new Error("Upload failed");
+    return storageId;
+  }
   async function setCommentResolved(session, id, resolved) {
     await call(session, "resolve", { id, resolved });
   }
@@ -490,7 +718,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     await call(session, "reply", { id, content });
   }
 
-  // ../shared/src/messageLink.ts
+  // packages/shared/src/messageLink.ts
   var MESSAGE_LINK_PARAM = "message";
   var PATH_BASE = "http://eva.invalid";
   function messageLinkHref(href, messageId) {
@@ -499,7 +727,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     return url.origin === PATH_BASE ? \`\${url.pathname}\${url.search}\${url.hash}\` : url.href;
   }
 
-  // preview-annotation-src/commentsDrawer.ts
+  // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var REOPEN_KEY = "eva-preview-comments-reopen";
   var MAX_WIDTH_PX = 320;
@@ -997,13 +1225,13 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     return { node, refresh, focus: () => field.focus() };
   }
 
-  // ../shared/src/evaMark.ts
+  // packages/shared/src/evaMark.ts
   var EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
   var EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
   var EVA_MARK_PURPLE = "#8B3FB8";
   var EVA_MARK_BLUE = "#3B7DD8";
 
-  // preview-annotation-src/toolbar.ts
+  // packages/backend/preview-annotation-src/toolbar.ts
   var STORAGE_KEY = "eva-preview-toolbar";
   var DRAG_THRESHOLD_PX = 4;
   var TIP_DELAY_MS = 300;
@@ -1355,7 +1583,7 @@ svg.mark { width: 100%; height: 100%; }
     };
   }
 
-  // preview-annotation-src/pins.ts
+  // packages/backend/preview-annotation-src/pins.ts
   var SIZE_PX = 24;
   var RECHECK_MS = 1e3;
   var STYLES4 = \`
@@ -1519,7 +1747,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
     };
   }
 
-  // preview-annotation-src/index.ts
+  // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
     const STYLE_DEFAULTS = [
@@ -2133,9 +2361,10 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
         requireNote: session !== null,
         draft,
-        onSubmit: async (note) => {
+        acceptsFiles: session !== null,
+        onSubmit: async (note, files) => {
           if (session) {
-            sendOptimistically(session, target, context, note);
+            sendOptimistically(session, target, context, note, files);
             return null;
           }
           const ok = await copyToClipboard(formatContextForClipboard(context, note));
@@ -2146,12 +2375,19 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
         onCancel: clearAll
       });
     }
-    function sendOptimistically(session, target, context, note) {
+    function sendOptimistically(session, target, context, note, files) {
       const snapshot = captureSelectionSnapshot(target).catch(() => void 0);
+      const uploads = Promise.all(
+        files.map((file) => uploadAttachment(session, file))
+      ).catch(() => {
+        throw new Error("Couldn't upload the attachments. Try again.");
+      });
       finishSelection(
         previewCommentRoute(note) === "wake" ? PREVIEW_COMMENTS_COPY.sentToEva : PREVIEW_COMMENTS_COPY.posted
       );
-      void snapshot.then((image) => sendComment(session, { feedback: note, context, snapshot: image })).then(
+      void Promise.all([snapshot, uploads]).then(
+        ([image, attachments]) => sendComment(session, { feedback: note, context, snapshot: image, attachments })
+      ).then(
         () => commentsDrawer?.refresh(),
         (error) => {
           const message = error instanceof Error ? error.message : "Couldn't send";
@@ -2162,7 +2398,11 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
           }
           selectedEl = target;
           paintBox(target, chipLabel(target), true);
-          openCard(target, context, target.getBoundingClientRect(), { note, error: message });
+          openCard(target, context, target.getBoundingClientRect(), {
+            note,
+            files,
+            error: message
+          });
         }
       );
     }

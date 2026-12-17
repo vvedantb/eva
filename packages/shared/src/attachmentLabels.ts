@@ -33,6 +33,32 @@ export type AttachmentFileMeta = {
   filename?: string;
 };
 
+/** Why a picked, pasted or dropped file was not attached. */
+export type AttachmentRejection = "max_files" | "max_file_size";
+
+/**
+ * Splits new files into the ones a composer accepts, given how many it already
+ * holds, and the kinds of rejection (each once). Every composer, the preview
+ * comment cards included, applies this one rule.
+ */
+export function splitAttachmentFiles<T extends { size: number }>(
+  files: readonly T[],
+  currentCount: number,
+): { accepted: T[]; rejections: AttachmentRejection[] } {
+  const rejections = new Set<AttachmentRejection>();
+  const accepted: T[] = [];
+  for (const file of files) {
+    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      rejections.add("max_file_size");
+    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
+      rejections.add("max_files");
+    } else {
+      accepted.push(file);
+    }
+  }
+  return { accepted, rejections: [...rejections] };
+}
+
 /**
  * Toast copy for a rejected attachment. `accept` comes only from a picker
  * given an accept list (the image-only ones).

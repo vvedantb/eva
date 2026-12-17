@@ -368,12 +368,18 @@ export const sendForUser = internalMutation({
     feedback: v.string(),
     prompt: v.string(),
     ref: previewAnnotationValidator,
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const feedback = args.feedback.trim();
     if (!feedback) throw new Error("Write a note first");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const attachmentStorageIds = args.attachments.map((raw) => {
+      const id = ctx.db.system.normalizeId("_storage", raw);
+      if (!id) throw new Error("Attachment not found");
+      return id;
+    });
     return sendChatMessage(
       { ...ctx, userId },
       {
@@ -381,6 +387,8 @@ export const sendForUser = internalMutation({
         message: args.prompt,
         displayContent: buildAnnotationDisplay(feedback, args.ref),
         annotation: args.ref,
+        attachmentStorageIds:
+          attachmentStorageIds.length > 0 ? attachmentStorageIds : undefined,
         timeZone: undefined,
       },
     );

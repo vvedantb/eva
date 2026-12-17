@@ -496,8 +496,10 @@ export {
   messageAttachments,
   normalizeContentType,
   splitAgentMedia,
+  splitAttachmentFiles,
   type AgentMediaItem,
   type AttachmentFileKind,
+  type AttachmentRejection,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
