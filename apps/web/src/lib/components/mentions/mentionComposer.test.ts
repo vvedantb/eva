@@ -111,11 +111,17 @@ describe("picker lists", () => {
       "t64",
       "t7",
     ]);
-    expect(enabledTriggers(pools, false)).toEqual({
+    expect(enabledTriggers(pools)).toEqual({
       at: true,
       hash: true,
       slash: false,
     });
+  });
+
+  it("opens # with no rows of its own when other repos are searched", () => {
+    const empty = { mentions: [], skills: [] };
+    expect(enabledTriggers(empty).hash).toBe(false);
+    expect(enabledTriggers(empty, { searchesOtherRepos: true }).hash).toBe(true);
   });
 
   it("puts the task with an exact #number first", () => {

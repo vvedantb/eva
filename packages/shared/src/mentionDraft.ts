@@ -9,6 +9,7 @@ import {
   type MentionTrigger,
   type PickerItem,
   type PickerPools,
+  type TriggerExtras,
 } from "./mentionPicker";
 import { tokenizeMentionText, tokenizedToEditable, type ChipTokenMap } from "./mentionText";
 
@@ -52,10 +53,10 @@ export type MentionDraftMenu<TItem extends PickerItem = PickerItem> = {
 export function mentionDraftMenu<TItem extends PickerItem>(
   draft: MentionDraft,
   pools: PickerPools<TItem>,
-  hasEmptySkills = false,
+  extras: TriggerExtras = {},
 ): MentionDraftMenu<TItem> | null {
   if (draft.dismissed) return null;
-  const found = findMentionTrigger(draft.text, enabledTriggers(pools, hasEmptySkills));
+  const found = findMentionTrigger(draft.text, enabledTriggers(pools, extras));
   if (!found || isInsertedTokenTrigger(draft.text, found.startIndex, draft.inserted)) return null;
   const pool = triggerPool(found.kind, pools);
   return { trigger: found, rows: filterMentionItems(pool, found.query), hasAny: pool.length > 0 };

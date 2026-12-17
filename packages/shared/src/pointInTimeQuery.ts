@@ -93,7 +93,9 @@ const OTHER_REPO_SEARCH_MIN_LENGTH = 2;
 /**
  * `#` candidates from the user's other repos for the query typed after `#`
  * (`mentions.searchOtherRepos`). Waits 200 ms after the last keystroke and
- * needs 2 or more characters; `null` while no `#` picker is open.
+ * needs 2 or more characters; `null` while no `#` picker is open. While the
+ * next query loads it keeps the last results, which the picker filters by
+ * the current query, so rows do not blink out on each keystroke.
  */
 export function useOtherRepoMentionData(
   repoId: Id<"githubRepos"> | undefined,
@@ -107,7 +109,11 @@ export function useOtherRepoMentionData(
   }, [typed]);
   const searching =
     repoId !== undefined && settled.length >= OTHER_REPO_SEARCH_MIN_LENGTH;
-  return useOtherRepoMentionSearch(
+  const result = useOtherRepoMentionSearch(
     searching ? { repoId, query: settled } : "skip",
   );
+  const [lastResult, setLastResult] = useState(result);
+  if (result !== undefined && result !== lastResult) setLastResult(result);
+  if (!searching) return undefined;
+  return result ?? lastResult;
 }
