@@ -24,7 +24,6 @@ export interface ToolbarView {
   sketchEnabled: boolean;
   sketchActive: boolean;
   capturing: boolean;
-  notice: string;
   drawerInset: number;
 }
 
@@ -48,7 +47,6 @@ const STORAGE_KEY = "eva-preview-toolbar";
 const DRAG_THRESHOLD_PX = 4;
 const TIP_DELAY_MS = 300;
 const EDGE_PX = 8;
-const NOTICE_MS = 2500;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const TOOL_ICONS: Record<ToolName, string[]> = {
@@ -105,7 +103,7 @@ button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; }
 button[aria-pressed="true"] { background: var(--active-bg); color: var(--active-text); }
 button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
-button[hidden], .notice[hidden], .badge[hidden], .tip[hidden] { display: none; }
+button[hidden], .badge[hidden], .tip[hidden] { display: none; }
 .handle, .handle:hover { cursor: grab; touch-action: none; background: none; }
 .handle { width: 40px; height: 40px; }
 .bar.open { padding: 4px; }
@@ -120,7 +118,6 @@ button[hidden], .notice[hidden], .badge[hidden], .tip[hidden] { display: none; }
 svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 svg.mark { width: 100%; height: 100%; }
 .badge { position: absolute; top: -2px; right: -2px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--badge-bg); color: var(--badge-text); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.notice { padding: 0 8px 0 6px; font-size: 13px; white-space: nowrap; color: var(--idle-text); }
 .tip { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 6px 10px; border-radius: var(--tip-radius); background: var(--surface); color: var(--surface-text); box-shadow: var(--tip-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 `;
 
@@ -205,13 +202,11 @@ export function mountToolbar(
     sketchEnabled: false,
     sketchActive: false,
     capturing: false,
-    notice: "",
     drawerInset: 0,
     ...initial,
   };
   const stored = readStored();
   let expanded = stored?.expanded ?? false;
-  let noticeTimer = 0;
 
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
@@ -279,9 +274,6 @@ export function mountToolbar(
     buttons.set(tool, button);
     tools.appendChild(button);
   }
-  const notice = document.createElement("span");
-  notice.className = "notice";
-  tools.appendChild(notice);
   const reveal = document.createElement("div");
   reveal.className = "reveal";
   reveal.appendChild(tools);
@@ -327,8 +319,6 @@ export function mountToolbar(
       badge.textContent =
         view.commentCount > 99 ? "99+" : String(view.commentCount);
     }
-    notice.hidden = view.notice === "";
-    notice.textContent = view.notice;
   }
 
   function viewportWidth(): number {
@@ -429,13 +419,6 @@ export function mountToolbar(
     update(patch) {
       Object.assign(view, patch);
       render();
-      if (patch.notice) {
-        window.clearTimeout(noticeTimer);
-        noticeTimer = window.setTimeout(() => {
-          view.notice = "";
-          render();
-        }, NOTICE_MS);
-      }
       clampIntoView();
     },
     setTheme(theme) {

@@ -8,10 +8,12 @@ import {
   PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
   type PREVIEW_FRAME_MESSAGE,
   type PreviewHotkey,
+  type PreviewToastTone,
 } from "@eva/shared/previewFrameMessages";
 import {
   nextPreviewSelectMode,
   PREVIEW_COMMENTS_COPY,
+  PREVIEW_TOAST_COPY,
   previewCommentModeNotice,
   previewCommentMentionItems,
   previewCommentRoute,
@@ -40,6 +42,7 @@ import type { ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
 import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
+import { mountToast } from "./toast";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
 
@@ -51,7 +54,6 @@ type InboundType = Msg[
   | "webMcpList"
   | "webMcpInvoke"
   | "toolbarState"
-  | "toolbarNotice"
   | "toolbarDrawerInset"
   | "commentPins"
   | "commentReveal"];
@@ -241,6 +243,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
           } | null;
         }
       | { type: Msg["annotateDismissed"] }
+      | { type: Msg["toast"]; message: string; tone: PreviewToastTone }
       | { type: Msg["commentPinOpen"]; id: string }
       | { type: Msg["commentPinsDetached"]; ids: string[] }
       | {
@@ -746,10 +749,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return out;
   }
 
-  function finishSelection(notice: string): void {
+  function finishSelection(message: string): void {
     clearAll();
     changeSelect("commentSent");
-    toolbar?.update({ notice });
+    notify(message, "success");
   }
 
   function openCard(
@@ -785,7 +788,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         }
         const ok = await copyToClipboard(formatContextForClipboard(context, note));
         if (!ok) return "Couldn't copy";
-        finishSelection("Copied for Eva");
+        finishSelection(PREVIEW_TOAST_COPY.copiedForEva);
         return null;
       },
       onCancel: clearAll,
@@ -807,8 +810,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
     finishSelection(
       previewCommentRoute(note) === "wake"
-        ? PREVIEW_COMMENTS_COPY.sentToEva
-        : PREVIEW_COMMENTS_COPY.posted,
+        ? PREVIEW_TOAST_COPY.sentToEva
+        : PREVIEW_TOAST_COPY.posted,
     );
     void Promise.all([snapshot, uploads])
       .then(([image, attachments]) =>
@@ -822,8 +825,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         (error) => {
           const message = error instanceof Error ? error.message : "Couldn't send";
           if (selectionCard || !target.isConnected) {
-            toolbar?.open();
-            toolbar?.update({ notice: message });
+            notify(message, "error");
             return;
           }
           selectedEl = target;
@@ -1667,6 +1669,21 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   let selectMode: PreviewSelectMode = "off";
 
+  let showLocalToast: ReturnType<typeof mountToast> | null = null;
+
+  /**
+   * Shows a short status as a toast, never inline in the toolbar. Inside Eva
+   * the parent shows it with its own toaster; a direct link draws one here.
+   */
+  function notify(message: string, tone: PreviewToastTone): void {
+    if (embedded && parentOrigin) {
+      post({ type: "eva-preview-toast", message, tone });
+      return;
+    }
+    showLocalToast ??= mountToast();
+    showLocalToast(message, tone);
+  }
+
   function changeSelect(event: PreviewSelectEvent): void {
     if (embedded) {
       post({ type: "eva-preview-toolbar-action", action: "select", event });
@@ -1675,13 +1692,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     selectMode = nextPreviewSelectMode(selectMode, event);
     setMode(selectMode !== "off");
     if (event === "shortcut") {
-      toolbar?.open();
-      toolbar?.update({
-        notice: previewCommentModeNotice(
-          selectMode,
-          PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
-        ),
-      });
+      notify(
+        previewCommentModeNotice(selectMode, PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY),
+        "success",
+      );
     }
   }
 
@@ -1735,23 +1749,23 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
           await navigator.clipboard.write([
             new ClipboardItem({ [blob.type || "image/png"]: blob }),
           ]);
-          toolbar?.update({ notice: "Screenshot copied" });
+          notify(PREVIEW_TOAST_COPY.screenshotCopied, "success");
         } catch {
           const link = document.createElement("a");
           link.href = URL.createObjectURL(blob);
           link.download = "preview-screenshot.png";
           link.click();
           URL.revokeObjectURL(link.href);
-          toolbar?.update({ notice: "Screenshot downloaded" });
+          notify(PREVIEW_TOAST_COPY.screenshotDownloaded, "success");
         }
       })
       .catch((error) => {
-        toolbar?.update({
-          notice:
-            error instanceof Error
-              ? error.message
-              : "Couldn't render this page as an image",
-        });
+        notify(
+          error instanceof Error
+            ? error.message
+            : "Couldn't render this page as an image",
+          "error",
+        );
       })
       .finally(() => toolbar?.update({ capturing: false }));
   }
@@ -1771,14 +1785,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       toolbar?.update({
         drawerInset: typeof inset === "number" && inset > 0 ? inset : 0,
       });
-      return;
-    }
-    if (type === ("eva-preview-toolbar-notice" satisfies InboundType)) {
-      const notice = Reflect.get(data, "notice");
-      if (typeof notice === "string" && notice !== "") {
-        toolbar?.open();
-        toolbar?.update({ notice });
-      }
       return;
     }
     if (type === ("eva-preview-comment-reveal" satisfies InboundType)) {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "@vvedantb/ui";
+import { PREVIEW_TOAST_COPY } from "@eva/shared/previewComments";
 import {
   downloadPreviewScreenshot,
   requestPreviewScreenshot,
@@ -12,7 +13,7 @@ async function copyOrDownloadScreenshot(dataUrl: string): Promise<void> {
     await navigator.clipboard.write([
       new ClipboardItem({ [blob.type || "image/png"]: blob }),
     ]);
-    toast.success("Screenshot copied", {
+    toast.success(PREVIEW_TOAST_COPY.screenshotCopied, {
       action: {
         label: "Download",
         onClick: () => downloadPreviewScreenshot(blob),
@@ -20,7 +21,7 @@ async function copyOrDownloadScreenshot(dataUrl: string): Promise<void> {
     });
   } catch {
     downloadPreviewScreenshot(blob);
-    toast.success("Screenshot downloaded");
+    toast.success(PREVIEW_TOAST_COPY.screenshotDownloaded);
   }
 }
 
