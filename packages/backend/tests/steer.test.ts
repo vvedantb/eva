@@ -3,12 +3,20 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { decideSteerDelivery } from "../convex/_chat/steer";
+import { steerPrompt } from "../convex/_chat/steerClaim";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|steer-test";
 const MODEL = "claude:sonnet";
+
+test("steerPrompt names each sent message so the agent can reply to it", () => {
+  const prompt = steerPrompt("also check the logs", ["m1", "m2"]);
+  expect(prompt).toContain("message m1, message m2");
+  expect(prompt.endsWith("also check the logs")).toBe(true);
+  expect(steerPrompt("plain", undefined)).toBe("plain");
+});
 
 describe("decideSteerDelivery", () => {
   const base = {
@@ -161,7 +169,9 @@ describe("native steer through the daemon claim", () => {
         acceptTurn: false,
         acceptSteer: true,
       });
-      expect(live.steers).toEqual([{ id: steerId, text: "use the other API" }]);
+      expect(live.steers).toEqual([
+        { id: steerId, text: "use the other API", prompt: "use the other API" },
+      ]);
       state = await readState(fixture);
       expect(state.steerRequestedAt).toBeUndefined();
       expect(state.queue[0]).toEqual({ id: steerId, steer: "delivering" });

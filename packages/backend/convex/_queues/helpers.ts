@@ -391,7 +391,7 @@ export async function insertQueuedUserMessage(
     providerAccountId: Id<"userProviderAccounts"> | undefined;
     now: number;
   },
-): Promise<void> {
+): Promise<Id<"messages">> {
   const { next, session, providerAccountId } = params;
   const messageId = await ctx.db.insert("messages", {
     parentId: params.chatId,
@@ -415,6 +415,7 @@ export async function insertQueuedUserMessage(
   });
   const row = await ctx.db.get(messageId);
   if (row) await recordChatPoster(ctx, params.chatId, row);
+  return messageId;
 }
 
 type SessionQueuePrepared = {

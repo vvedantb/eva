@@ -6499,9 +6499,9 @@ function readSteers(result) {
     if (!isJsonObject(item)) {
       continue;
     }
-    const { id, text } = item;
+    const { id, text, prompt } = item;
     if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text });
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
     }
   }
   return steers;
@@ -6514,7 +6514,7 @@ function confirmSteerAcks(sent) {
 }
 async function deliverSteers(steers, inject) {
   for (const steer of steers) {
-    const delivered = await inject(steer.text).catch(() => false);
+    const delivered = await inject(steer.prompt).catch(() => false);
     if (delivered) pushSteerStep(steer.text);
     pendingAcks.push({ id: steer.id, delivered });
   }
