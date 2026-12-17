@@ -22,6 +22,10 @@ import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
  */
 export type ProjectChatTabSelection = "overview" | "eva" | number | null;
 
+/** The tab row's placement under a page header; shared with the session page's Task | Sandbox row. */
+export const TAB_ROW_CLASS =
+  "flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5";
+
 const OVERVIEW_VALUE = "overview";
 const EVA_VALUE = "eva";
 
@@ -72,7 +76,7 @@ export function ProjectChatTabs({
         const row = rows.find(({ numId }) => taskValue(numId) === next);
         if (row) onSelect(row.numId);
       }}
-      className="flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5"
+      className={TAB_ROW_CLASS}
     >
       <TabsList
         aria-label="Project tabs"
