@@ -52,8 +52,8 @@ export function feedbackFromLabel(row: FeedbackListRow): string {
   return `Eva, in ${row.userName ?? "a user"}'s chat`;
 }
 
-/** Where a row came from: "owner/repo · Task #12 · Fix login", or "owner/repo · Outside Eva". */
+/** Where a row came from: "owner/repo · Task #12 · Fix login", or "owner/repo · Outside Eva · claude-code". */
 export function feedbackSourceLabel(source: FeedbackListRow["source"]): string {
   if (source.kind !== "external") return `${source.owner}/${source.repo} · ${chatSourceLabel(source)}`;
-  return source.repoFullName ? `${source.repoFullName} · Outside Eva` : "Outside Eva";
+  return [source.repoFullName, "Outside Eva", source.client].filter(Boolean).join(" · ");
 }

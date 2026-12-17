@@ -279,6 +279,7 @@ export const createExternalFromAgent = internalMutation({
   args: {
     userId: v.string(),
     repoId: v.optional(v.string()),
+    client: v.optional(v.string()),
     sentiment: feedbackSentimentValidator,
     comment: v.string(),
   },
@@ -312,6 +313,7 @@ export const createExternalFromAgent = internalMutation({
       author: "agent",
       userId,
       ...(repoId ? { repoId } : {}),
+      ...(args.client ? { client: args.client } : {}),
       sentiment: args.sentiment,
       ...(comment ? { comment } : {}),
       createdAt: now,
@@ -325,6 +327,7 @@ const feedbackListSourceValidator = v.union(
   v.object({
     kind: v.literal("external"),
     repoFullName: v.optional(v.string()),
+    client: v.optional(v.string()),
   }),
 );
 
@@ -401,6 +404,7 @@ export const list = authQuery({
         source = {
           kind: "external",
           ...(repo ? { repoFullName: `${repo.owner}/${repo.name}` } : {}),
+          ...(row.client ? { client: row.client } : {}),
         };
       }
       const userKey = String(row.userId);

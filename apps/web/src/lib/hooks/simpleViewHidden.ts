@@ -62,7 +62,7 @@ export function isSimpleViewHiddenGlobalSettingsPath(
   );
 }
 
-const SIMPLE_VIEW_HIDDEN_TEAM_TABS = new Set(["codebases", "env", "connections"]);
+const SIMPLE_VIEW_HIDDEN_TEAM_TABS = new Set(["codebases", "env"]);
 
 /** Team detail tabs that Simple view's navigation part hides (bounce to Activity). */
 export function isSimpleViewHiddenTeamTab(tab: string): boolean {

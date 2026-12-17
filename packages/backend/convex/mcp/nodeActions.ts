@@ -1457,6 +1457,7 @@ export const handleMcpRequest = internalAction({
     entityId: v.optional(v.string()),
     entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
+    client: v.optional(v.string()),
     body: v.string(),
   },
   returns: v.object({
@@ -1465,7 +1466,7 @@ export const handleMcpRequest = internalAction({
   }),
   handler: async (
     ctx,
-    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, body },
+    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, client, body },
   ) => {
     return runSdkMcpRequest({
       body,
@@ -1484,6 +1485,7 @@ export const handleMcpRequest = internalAction({
           entityId,
           entityKind,
           chatId,
+          ...(client !== undefined ? { client } : {}),
           ...(owner !== null ? { owner } : {}),
         };
         const user = await ctx.runQuery(internal.auth.getUserByClerkId, {

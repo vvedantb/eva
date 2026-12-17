@@ -1444,6 +1444,7 @@ export const feedbackChatFields = {
 export const feedbackExternalFields = {
   origin: v.literal("external"),
   author: v.literal("agent"),
+  client: v.optional(v.string()),
   ...feedbackSharedFields,
 };
 
