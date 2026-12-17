@@ -10,10 +10,6 @@ import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 const SANDBOX_ID = "sbx-preview-relaunch";
 const LISTEN_PORT = 13000;
 
-/**
- * A sandbox whose only state is "is the app port listening". The port probe
- * reads it; the tmux `send-keys` that runs the launch script sets it.
- */
 const sandbox = { listening: false, launches: 0 };
 
 const actualHelpers = { ...Helpers };
@@ -67,20 +63,12 @@ test("opening the Preview relaunches a dev server that died after a resume", asy
     });
     return repoId;
   });
-
-  // First open: nothing listens yet, so the server starts.
   await openPreview(t, repoId);
   expect(sandbox.launches).toBe(1);
   expect(sandbox.listening).toBe(true);
-
-  // A further open while the server runs does nothing.
   await openPreview(t, repoId);
   expect(sandbox.launches).toBe(1);
-
-  // The sandbox resumes: the filesystem is back, the process is gone.
   sandbox.listening = false;
-
-  // Opening the Preview starts the server again.
   await openPreview(t, repoId);
   expect(sandbox.launches).toBe(2);
   expect(sandbox.listening).toBe(true);

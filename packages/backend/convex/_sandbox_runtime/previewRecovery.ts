@@ -21,8 +21,6 @@ async function recoverSessionPreview(
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;
-  // `devPort` is the logical (UI) port; `expectedPort` is where the app
-  // listens in the sandbox (3000 → 13000). Compare like with like.
   if (vercelAppListenPort(devPort) !== args.expectedPort) return null;
 
   const [handle, repo] = await Promise.all([
