@@ -28,11 +28,11 @@ export type PreviewComment = FunctionReturnType<
 export function PreviewCommentCard({
   comment,
   detached,
-  onViewInChat,
+  onView,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: (comment: PreviewComment) => void;
 }) {
   const setResolved = useMutation(api.previewComments.setResolved);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -134,9 +134,9 @@ export function PreviewCommentCard({
             size="sm"
             variant="secondary"
             className="ml-auto h-7 px-2 text-xs"
-            onClick={() => onViewInChat(comment.id)}
+            onClick={() => onView(comment)}
           >
-            {PREVIEW_COMMENTS_COPY.viewInChat}
+            {PREVIEW_COMMENTS_COPY.view}
             <IconArrowUpRight className="size-3.5" aria-hidden />
           </Button>
         </div>

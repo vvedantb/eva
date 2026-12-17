@@ -1,16 +1,14 @@
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { groupPreviewCommentsByPage, isPreviewCommentResolved, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconMessageReply } from "@tabler/icons-react-native";
-import { useConversation } from "@vvedantb/native-ui/ai";
 import { Button, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
@@ -24,90 +22,67 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
  * the web counts. Each card shows the author, the element, the note, Eva's
  * reply, its thread ("N replies", or Reply, which closes the sheet and opens
  * the chat's thread screen), and Resolve or Reopen
- * (`previewComments.setResolved`); View in chat closes the sheet, loads
- * older history down to the message when it is not loaded yet (`onReach`),
- * scrolls it to the middle and flashes it (`onShown`), as a tapped quote does.
- * Render it inside `Conversation`.
+ * (`previewComments.setResolved`); View closes the sheet and opens the
+ * preview at the page the comment was left on, where its pin shows.
  */
 export function PreviewCommentsSheet({
   open,
   onOpenChange,
   comments,
-  rowIndex,
-  reaching,
-  onReach,
-  onShown,
+  onView,
   onOpenThread,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   comments: readonly PreviewComment[];
-  rowIndex: (messageId: string) => number;
-  reaching: boolean;
-  onReach: (messageId: string) => void;
-  onShown: (messageId: string) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenThread: (rootId: string) => void;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const { scrollRef } = useConversation();
-  const reduceMotion = useReducedMotion();
-  const [jump, setJump] = useState<string | null>(null);
-  const jumpRow = jump === null ? -1 : rowIndex(jump);
-  if (jump !== null && jumpRow < 0 && !reaching) setJump(null);
   const resolvedCount = comments.filter(isPreviewCommentResolved).length;
   const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
-  const viewInChat = (messageId: Id<"messages">) => {
-    onOpenChange(false);
-    if (rowIndex(messageId) < 0) onReach(messageId);
-    setJump(messageId);
-  };
-  const scrollToJump = (mounted: boolean) => {
-    if (!mounted || jump === null || jumpRow < 0) return;
-    scrollRef.current?.scrollToIndex?.({ index: jumpRow, animated: !reduceMotion, viewPosition: 0.5 });
-    onShown(jump);
-    setJump(null);
-  };
+  const view =
+    onView &&
+    ((comment: PreviewComment) => {
+      onOpenChange(false);
+      onView(comment);
+    });
   const openThread = (rootId: string) => {
     onOpenChange(false);
     onOpenThread(rootId);
   };
   return (
-    <>
-      {jump !== null && jumpRow >= 0 ? (
-        <View key={jump} ref={(node) => scrollToJump(node !== null)} pointerEvents="none" style={{ position: "absolute", width: 0, height: 0 }} />
-      ) : null}
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="gap-3 px-3">
-          <SheetHeader>
-            <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
-          </SheetHeader>
-          <SegmentedTabs
-            value={status}
-            options={[
-              { value: "open", label: `Open (${comments.length - resolvedCount})` },
-              { value: "resolved", label: `Resolved (${resolvedCount})` },
-            ]}
-            onChange={setStatus}
-          />
-          <SheetBody>
-            {shown.length === 0 ? (
-              <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
-            ) : (
-              <View className="gap-3 pb-2">
-                {groupPreviewCommentsByPage(shown).map((group) => (
-                  <View key={group.pagePath} className="gap-2">
-                    <PagePath path={group.pagePath} />
-                    {group.comments.map((comment) => (
-                      <CommentCard key={comment.id} comment={comment} onViewInChat={viewInChat} onOpenThread={openThread} />
-                    ))}
-                  </View>
-                ))}
-              </View>
-            )}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-    </>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="gap-3 px-3">
+        <SheetHeader>
+          <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
+        </SheetHeader>
+        <SegmentedTabs
+          value={status}
+          options={[
+            { value: "open", label: `Open (${comments.length - resolvedCount})` },
+            { value: "resolved", label: `Resolved (${resolvedCount})` },
+          ]}
+          onChange={setStatus}
+        />
+        <SheetBody>
+          {shown.length === 0 ? (
+            <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
+          ) : (
+            <View className="gap-3 pb-2">
+              {groupPreviewCommentsByPage(shown).map((group) => (
+                <View key={group.pagePath} className="gap-2">
+                  <PagePath path={group.pagePath} />
+                  {group.comments.map((comment) => (
+                    <CommentCard key={comment.id} comment={comment} onView={view} onOpenThread={openThread} />
+                  ))}
+                </View>
+              ))}
+            </View>
+          )}
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -131,11 +106,11 @@ function PagePath({ path }: { path: string }) {
 
 function CommentCard({
   comment,
-  onViewInChat,
+  onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenThread: (rootId: string) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -205,15 +180,17 @@ function CommentCard({
             {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
           </Button>
           <View className="flex-1" />
-          <Button
-            size="sm"
-            variant="secondary"
-            fullWidth={false}
-            leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
-            onPress={() => onViewInChat(comment.id)}
-          >
-            {PREVIEW_COMMENTS_COPY.viewInChat}
-          </Button>
+          {onView ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              fullWidth={false}
+              leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
+              onPress={() => onView(comment)}
+            >
+              {PREVIEW_COMMENTS_COPY.view}
+            </Button>
+          ) : null}
         </View>
       ) : null}
     </View>

@@ -6,7 +6,6 @@ import {
   type EvaComment,
   type EvaSession,
 } from "./evaApi";
-import { messageLinkHref } from "@eva/shared/messageLink";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { applyTheme, getTheme } from "./theme";
 
@@ -21,6 +20,7 @@ export type DrawerScope = "page" | "all";
 
 const POLL_MS = 3_000;
 const REOPEN_KEY = "eva-preview-comments-reopen";
+const REVEAL_KEY = "eva-preview-comments-reveal";
 const MAX_WIDTH_PX = 320;
 const MAX_SHARE = 0.62;
 const INSET_PX = 8;
@@ -110,20 +110,26 @@ function pathOnly(path: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-/** The drawer scope saved by a page link before the page loads, once. */
-export function takeReopenScope(): DrawerScope | null {
+/**
+ * What a page link saved before the page loaded, read once: the drawer scope
+ * to reopen, and the comment a View should reveal on the new page.
+ */
+export function takeReopen(): { scope: DrawerScope; reveal: string | null } | null {
   try {
-    const saved = window.sessionStorage.getItem(REOPEN_KEY);
+    const scope = window.sessionStorage.getItem(REOPEN_KEY);
+    const reveal = window.sessionStorage.getItem(REVEAL_KEY);
     window.sessionStorage.removeItem(REOPEN_KEY);
-    return saved === "page" || saved === "all" ? saved : null;
+    window.sessionStorage.removeItem(REVEAL_KEY);
+    return scope === "page" || scope === "all" ? { scope, reveal } : null;
   } catch {
     return null;
   }
 }
 
-function openPage(path: string, scope: DrawerScope): void {
+function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   try {
     window.sessionStorage.setItem(REOPEN_KEY, scope);
+    if (reveal) window.sessionStorage.setItem(REVEAL_KEY, reveal);
   } catch {
   }
   window.location.assign(path);
@@ -147,6 +153,7 @@ export function openCommentsDrawer({
   onCount,
   onSelectElement,
   onComments,
+  onReveal,
   selectShortcutLabel,
 }: {
   session: EvaSession;
@@ -154,6 +161,7 @@ export function openCommentsDrawer({
   onClose: () => void;
   onCount: (count: number) => void;
   onComments: (comments: EvaComment[]) => void;
+  onReveal: (comment: EvaComment) => void;
   onSelectElement: () => void;
   selectShortcutLabel: string;
 }): CommentsDrawer {
@@ -173,6 +181,7 @@ export function openCommentsDrawer({
   let comments: EvaComment[] = [];
   let shownJson = "";
   let loaded = false;
+  let pendingFocus: string | null = null;
   const threads = new Map<string, CommentThread>();
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
@@ -306,17 +315,18 @@ export function openCommentsDrawer({
         .catch(() => {});
     });
     row.appendChild(toggle);
-    const view = session.view;
-    if (view) {
-      const open = el("button", "secondary");
-      open.type = "button";
-      open.append(document.createTextNode("View in chat"));
-      open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
-      open.addEventListener("click", () => {
-        window.open(messageLinkHref(view, comment.id), "_blank", "noopener");
-      });
-      row.appendChild(open);
-    }
+    const open = el("button", "secondary");
+    open.type = "button";
+    open.append(document.createTextNode(PREVIEW_COMMENTS_COPY.view));
+    open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
+    open.addEventListener("click", () => {
+      if (pathOnly(comment.pagePath) === pathOnly(window.location.pathname)) {
+        onReveal(comment);
+      } else {
+        openPage(comment.pagePath, scope, comment.id);
+      }
+    });
+    row.appendChild(open);
     item.appendChild(row);
     return item;
   }
@@ -431,6 +441,11 @@ export function openCommentsDrawer({
           render();
           onComments(next);
         }
+        if (pendingFocus !== null) {
+          const id = pendingFocus;
+          pendingFocus = null;
+          focus(id);
+        }
         else for (const thread of threads.values()) thread.refresh();
       },
       () => {
@@ -440,6 +455,19 @@ export function openCommentsDrawer({
     );
   }
 
+  function focus(id: string): void {
+    const comment = comments.find((c) => c.id === id);
+    if (!comment) return;
+    status = comment.resolved ? "resolved" : "open";
+    render();
+    const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    if (!item) return;
+    item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    item.classList.remove("focus");
+    void item.offsetWidth;
+    item.classList.add("focus");
+  }
+
   let closed = false;
   function close(): void {
     if (closed) return;
@@ -447,7 +475,6 @@ export function openCommentsDrawer({
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
     host.remove();
-    onComments([]);
   }
   closeButton.addEventListener("click", () => {
     close();
@@ -479,16 +506,8 @@ export function openCommentsDrawer({
       render();
     },
     focusComment(id) {
-      const comment = comments.find((c) => c.id === id);
-      if (!comment) return;
-      status = comment.resolved ? "resolved" : "open";
-      render();
-      const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
-      if (!item) return;
-      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      item.classList.remove("focus");
-      void item.offsetWidth;
-      item.classList.add("focus");
+      if (loaded) focus(id);
+      else pendingFocus = id;
     },
     refresh: () => void refresh(),
     close,

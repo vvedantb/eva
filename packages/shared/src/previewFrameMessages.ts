@@ -37,6 +37,7 @@ export const PREVIEW_FRAME_MESSAGE = {
   commentPins: "eva-preview-comment-pins",
   commentPinOpen: "eva-preview-comment-pin-open",
   commentPinsDetached: "eva-preview-comment-pins-detached",
+  commentReveal: "eva-preview-comment-reveal",
 } as const;
 
 /**
