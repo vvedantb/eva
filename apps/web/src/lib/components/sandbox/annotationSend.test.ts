@@ -43,6 +43,20 @@ describe("annotationSender", () => {
     expect(calls).toEqual(["post:ask ruth@eva.dev:rich:/home"]);
   });
 
+  test("posts a comment that picks only a teammate for the team", async () => {
+    const { calls, submit } = harness(false);
+    await submit("@[Ada](k17abcdefghijklmnop) look", "rich", ANNOTATION);
+    expect(calls).toEqual([
+      "post:@[Ada](k17abcdefghijklmnop) look:rich:/home",
+    ]);
+  });
+
+  test("starts a turn for a picked @Eva", async () => {
+    const { calls, submit } = harness(false);
+    await submit("@[Eva](eva_coordinator_mention) fix", "rich", ANNOTATION);
+    expect(calls).toEqual(["start:@[Eva](eva_coordinator_mention) fix:rich:/home"]);
+  });
+
   test("posts a failed send into the chat", async () => {
     const { calls, submit } = harness(false, true);
     await submit("@Eva go", "rich", ANNOTATION);

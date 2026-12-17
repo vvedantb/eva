@@ -12,7 +12,6 @@ import { Button, CenteredSpinner } from "@vvedantb/ui";
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import { useSandboxAnnotationSend } from "@/lib/components/chat/sandboxChatBinding";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
-import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
 import type { PreviewMiniPlayerSource } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import { useSandboxPreview } from "@/lib/components/sandbox/useSandboxPreview";
@@ -54,9 +53,6 @@ export function ProjectPreviewTab({
 }) {
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
-  const annotation = useSandboxAnnotationSend(
-    useProjectChatBinding(projectId, projectSession),
-  );
   const start = canStart
     ? () =>
         void catchMutationError(
@@ -104,7 +100,7 @@ export function ProjectPreviewTab({
           projectId={projectId}
           sandbox={view.sandbox}
           sandboxId={view.sandbox.sandboxId}
-          annotation={annotation}
+          projectSession={projectSession}
           active={active}
           miniPlayer={miniPlayer}
         />
@@ -118,18 +114,22 @@ function ProjectPreviewFrame({
   projectId,
   sandbox,
   sandboxId,
-  annotation,
+  projectSession,
   active,
   miniPlayer,
 }: {
   projectId: Id<"projects">;
   sandbox: ReadySandbox;
   sandboxId: string;
-  annotation: PreviewAnnotationTarget;
+  projectSession: OwnedSession;
   active: boolean;
   miniPlayer: ProjectPreviewMiniPlayer | undefined;
 }) {
   const owner: SandboxOwner = { kind: "session", sessionId: sandbox.sessionId };
+  const annotation = useSandboxAnnotationSend(
+    useProjectChatBinding(projectId, projectSession),
+    sandbox.repoId,
+  );
   const preview = useSandboxPreview({
     owner,
     sandboxId,

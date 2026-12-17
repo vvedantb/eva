@@ -61,7 +61,7 @@ export function useSandboxRail({
     repoId,
     devPort,
   });
-  const annotation = useSandboxAnnotationSend(binding);
+  const annotation = useSandboxAnnotationSend(binding, repoId);
   const { draftTarget } = sandboxChatKeys(binding.entity);
 
   return {

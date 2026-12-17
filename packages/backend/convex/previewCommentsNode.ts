@@ -10,6 +10,7 @@ import {
   parseAnnotationContext,
 } from "@eva/shared/previewAnnotationContext";
 import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
+import { peopleMentionItems } from "@eva/shared";
 import { verifyPreviewCommentsToken } from "./previewGrant";
 
 const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
@@ -43,6 +44,7 @@ export const handle = internalAction({
       v.literal("resolve"),
       v.literal("thread"),
       v.literal("reply"),
+      v.literal("people"),
     ),
     token: v.string(),
     body: v.string(),
@@ -67,6 +69,14 @@ export const handle = internalAction({
       if (args.op === "upload") {
         const url = await ctx.storage.generateUploadUrl();
         return { status: 200, json: JSON.stringify({ url }) };
+      }
+      if (args.op === "people") {
+        const teammates = await ctx.runQuery(
+          internal.previewComments.peopleForUser,
+          { userId, chatId },
+        );
+        const people = peopleMentionItems(teammates);
+        return { status: 200, json: JSON.stringify({ people }) };
       }
       const raw: unknown = JSON.parse(args.body || "{}");
       if (args.op === "send") {

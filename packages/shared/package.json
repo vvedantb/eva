@@ -73,6 +73,8 @@
     "./gitDefaults": "./src/gitDefaults.ts",
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
+    "./mentionDraft": "./src/mentionDraft.ts",
+    "./mentionPicker": "./src/mentionPicker.ts",
     "./evaMention": "./src/evaMention.ts",
     "./messageLink": "./src/messageLink.ts",
     "./messageMenu": "./src/messageMenu.ts",

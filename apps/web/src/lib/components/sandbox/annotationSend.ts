@@ -19,13 +19,15 @@ export type AnnotationSubmit = (
 ) => Promise<void>;
 
 /**
- * One chat's preview annotation wiring: how to send one, and the chat whose
- * annotations the preview comments drawer lists. `chatId` is undefined for a
- * quick task's or project's chat before its session exists.
+ * One chat's preview annotation wiring: how to send one, the chat whose
+ * annotations the preview comments drawer lists, and the repo whose
+ * teammates the card's `@` picker offers. `chatId` is undefined for a quick
+ * task's or project's chat before its session exists.
  */
 export interface PreviewAnnotationTarget {
   submit: AnnotationSubmit;
   chatId: Id<"sessionChats"> | undefined;
+  repoId: Id<"githubRepos">;
 }
 
 type AnnotationSubmitPort = (

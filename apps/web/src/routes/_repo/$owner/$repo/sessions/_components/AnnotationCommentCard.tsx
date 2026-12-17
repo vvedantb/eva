@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { m } from "motion/react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, m } from "motion/react";
 import {
   Button,
   CodeBlock,
@@ -14,7 +15,29 @@ import {
   type PromptInputMessage,
 } from "@vvedantb/ui";
 import { IconChevronRight, IconPaperclip } from "@tabler/icons-react";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import type { Id } from "@eva/backend";
+import {
+  EMPTY_MENTION_DRAFT,
+  MENTION_TRIGGERS,
+  dismissMentionDraft,
+  editMentionDraft,
+  mentionDraftMenu,
+  pickMention,
+  tokenizeMentionDraft,
+  type MentionDraft,
+  type MentionItem,
+} from "@eva/shared";
+import {
+  PREVIEW_COMMENTS_COPY,
+  previewCommentMentionItems,
+} from "@eva/shared/previewComments";
+import { MentionPickerPopup } from "@/lib/components/mentions/MentionPickerPopup";
+import { MentionRow } from "@/lib/components/mentions";
+import {
+  computeMentionPopupPlacement,
+  type MentionPopupPlacement,
+} from "@/lib/components/mentions/mentionPopupPosition";
+import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import {
   acceptAttachmentFiles,
   isImageContentType,
@@ -46,10 +69,90 @@ function styleLines(
     .map(([prop, value]) => ({ prop, value }));
 }
 
+/**
+ * The card's `@` picker over a plain textarea: Eva and the repo's teammates,
+ * with the chat's trigger, filter and pick rules (`mentionDraftMenu`). The
+ * injected direct-link card runs the same draft functions.
+ */
+function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
+  const people: MentionItem[] = previewCommentMentionItems(
+    usePeopleMentionItems(repoId),
+  );
+  const [draft, setDraft] = useState<MentionDraft>(EMPTY_MENTION_DRAFT);
+  const [selected, setSelected] = useState(0);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const menu = mentionDraftMenu(draft, { mentions: people, skills: [] });
+  const rows = menu?.rows ?? [];
+  const index = Math.min(selected, Math.max(0, rows.length - 1));
+
+  const edit = (next: MentionDraft, field: HTMLTextAreaElement) => {
+    setDraft(next);
+    setSelected(0);
+    setAnchor(field.getBoundingClientRect());
+  };
+
+  const pick = (item: MentionItem, field: HTMLTextAreaElement | null) => {
+    if (!menu) return;
+    const next = pickMention(draft, menu.trigger, item);
+    setDraft(next);
+    setSelected(0);
+    if (!field) return;
+    const caret =
+      (next.inserted?.startIndex ?? 0) + (next.inserted?.token.length ?? 0) + 1;
+    requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(caret, caret);
+    });
+  };
+
+  /** Arrow keys move, Enter or Tab picks, Esc closes; true when the picker took the key. */
+  const handleKey = (
+    event: KeyboardEvent<HTMLTextAreaElement>,
+  ): boolean => {
+    if (!menu) return false;
+    if (event.key === "ArrowDown" && rows.length > 0) {
+      setSelected((index + 1) % rows.length);
+      return true;
+    }
+    if (event.key === "ArrowUp" && rows.length > 0) {
+      setSelected((index - 1 + rows.length) % rows.length);
+      return true;
+    }
+    const row = rows[index];
+    if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && row) {
+      pick(row, event.currentTarget);
+      return true;
+    }
+    if (event.key === "Escape") {
+      setDraft(dismissMentionDraft(draft));
+      return true;
+    }
+    return false;
+  };
+
+  const placement: MentionPopupPlacement | null =
+    menu && anchor
+      ? { ...computeMentionPopupPlacement(anchor), width: anchor.width }
+      : null;
+
+  return {
+    text: draft.text,
+    tokenized: tokenizeMentionDraft(draft),
+    setText: (text: string, field: HTMLTextAreaElement) =>
+      edit(editMentionDraft(draft, text), field),
+    handleKey,
+    pick,
+    picker: placement ? { rows, index, placement } : null,
+  };
+}
+
 interface AnnotationCommentCardProps {
   cardRef: (node: HTMLDivElement | null) => void;
   context: PreviewAnnotationContext;
   position: { left: number; top: number };
+  /** Undefined only on the parity dev page: Eva is then the one `@` row. */
+  repoId: Id<"githubRepos"> | undefined;
+  /** `feedback` is the wire text: picked mentions as `@[Name](id)` tokens. */
   onSubmit: (feedback: string, files: PromptInputMessage["files"]) => void;
   onCancel: () => void;
   isSubmitting: boolean;
@@ -72,14 +175,17 @@ function CommentCard({
   cardRef,
   context,
   position,
+  repoId,
   onSubmit,
   onCancel,
   isSubmitting,
 }: AnnotationCommentCardProps) {
-  const [text, setText] = useState("");
+  const mentions = useCommentMentions(repoId);
+  const [field, setField] = useState<HTMLTextAreaElement | null>(null);
   const attachments = usePromptInputAttachments();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const listboxId = useId();
   const reactName = context.reactComponents[0];
   const previewText =
     context.textContent.length > 60
@@ -89,7 +195,7 @@ function CommentCard({
   const styles = styleLines(context);
 
   function handleSubmit() {
-    const trimmed = text.trim();
+    const trimmed = mentions.tokenized.trim();
     if (!trimmed || isSubmitting) return;
     onSubmit(trimmed, attachments.files);
   }
@@ -175,9 +281,12 @@ function CommentCard({
 
       <ChatAttachmentPreview className="mb-2" />
       <Textarea
+        ref={setField}
         autoFocus
-        value={text}
-        onChange={(event) => setText(event.target.value)}
+        value={mentions.text}
+        onChange={(event) =>
+          mentions.setText(event.target.value, event.currentTarget)
+        }
         onPaste={(event) => {
           const images = Array.from(event.clipboardData.files).filter((file) =>
             isImageContentType(file.type),
@@ -187,8 +296,14 @@ function CommentCard({
           addFiles(images);
         }}
         placeholder={PREVIEW_COMMENTS_COPY.notePlaceholder}
+        aria-expanded={mentions.picker !== null}
+        aria-controls={mentions.picker ? listboxId : undefined}
         className="min-h-20 resize-none text-sm"
         onKeyDown={(event) => {
+          if (mentions.handleKey(event)) {
+            event.preventDefault();
+            return;
+          }
           if (event.key === "Escape") {
             event.preventDefault();
             onCancel();
@@ -235,11 +350,35 @@ function CommentCard({
           type="button"
           size="sm"
           onClick={handleSubmit}
-          disabled={!text.trim() || isSubmitting}
+          disabled={!mentions.text.trim() || isSubmitting}
         >
           {PREVIEW_COMMENTS_COPY.submit}
         </Button>
       </div>
+      {createPortal(
+        <AnimatePresence>
+          {mentions.picker ? (
+            <MentionPickerPopup
+              key="mentions"
+              title={MENTION_TRIGGERS.at.title}
+              listboxId={listboxId}
+              placement={mentions.picker.placement}
+              items={mentions.picker.rows}
+              selectedIndex={mentions.picker.index}
+              onSelectItem={(item) => mentions.pick(item, field)}
+              renderItem={(item) => (
+                <MentionRow
+                  prefix={MENTION_TRIGGERS.at.char}
+                  label={item.label}
+                  badge={item.badge}
+                  personUserId={item.personUserId}
+                />
+              )}
+            />
+          ) : null}
+        </AnimatePresence>,
+        document.body,
+      )}
     </m.div>
   );
 }

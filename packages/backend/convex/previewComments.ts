@@ -27,6 +27,7 @@ import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
 import { previewAnnotationValidator } from "./_validators/tableFields";
+import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -133,8 +134,9 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
+/** The comment's note as people read it: picked mentions as `@Name`. */
 function feedbackOf(content: string): string {
-  return parseAnnotationDisplay(content)?.feedback ?? content;
+  return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }
 
 async function pinOf(
@@ -354,6 +356,18 @@ export const setResolvedForUser = internalMutation({
       normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
       args.resolved,
     ),
+});
+
+/** The direct link card's `@` picker: the teammates of the chat's repo. */
+export const peopleForUser = internalQuery({
+  args: { userId: v.string(), chatId: v.string() },
+  returns: v.array(teammateValidator),
+  handler: async (ctx, args) => {
+    const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const chatId = normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat");
+    const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+    return listRepoTeammates(ctx.db, session.repoId, userId);
+  },
 });
 
 /** Sends a comment from a direct link: the same path as the Eva page's card. */
