@@ -395,18 +395,3 @@ export const backfillChatPosters = dataMigrations.define({
     return { posterIds };
   },
 });
-
-/**
- * Unsets `agentTasks.assignedTo`: the task Code Reviewer is gone, so the field
- * is dead. A task without the key is skipped. Run once after the deploy, then
- * remove the field from the schema once no task has it:
- *
- *   npx convex run dataMigrations:clearTaskAssignedTo --prod
- */
-export const clearTaskAssignedTo = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: (_ctx, task) => {
-    if (task.assignedTo === undefined) return;
-    return { assignedTo: undefined };
-  },
-});
