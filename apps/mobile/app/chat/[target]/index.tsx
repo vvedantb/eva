@@ -29,6 +29,7 @@ import {
   hasMultiplePeople,
   findUpdateFolds,
   foldDividerRow,
+  type TaskThread,
   isSystemSentMessage,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
@@ -80,7 +81,7 @@ import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { ForwardedTaskMedia, SystemLines } from "@/chat/UpdateFold";
+import { ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
 import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
@@ -573,6 +574,7 @@ export default function ChatScreen() {
               <ChatMessageRow
                 message={message}
                 updateFold={updateFold}
+                taskThread={updateFolds.threads.get(message._id)}
                 dayRow={foldDividerRow(foldRows, dayStarts)}
                 newStart={foldRows.some((row) => row._id === newBoundaryId)}
                 findActive={message._id === findActiveId || message._id === shownQuoteId}
@@ -937,6 +939,7 @@ type ChatMessage = FunctionReturnType<typeof api.messages.listByParent>[number] 
 function ChatMessageRow({
   message,
   updateFold,
+  taskThread,
   dayRow,
   newStart,
   findActive,
@@ -963,6 +966,7 @@ function ChatMessageRow({
 }: {
   message: ChatMessage;
   updateFold: ChatMessage[] | undefined;
+  taskThread: TaskThread<ChatMessage> | undefined;
   dayRow: ChatMessage | undefined;
   newStart: boolean;
   findActive: boolean;
@@ -1003,8 +1007,8 @@ function ChatMessageRow({
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
         {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        <SystemLines rows={updateFold ?? [message]} />
-        <ForwardedTaskMedia messages={updateFold ?? [message]} />
+        {taskThread ? <TaskThreadLine thread={taskThread} /> : <SystemLines rows={updateFold ?? [message]} />}
+        <ForwardedTaskMedia messages={taskThread?.rows ?? updateFold ?? [message]} />
       </SwipeDetailsRow>
     );
   }

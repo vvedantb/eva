@@ -6,6 +6,9 @@ import {
   systemLines,
   systemMessageLabel,
   systemMessageSender,
+  taskThreadEntries,
+  taskThreadStatus,
+  taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
@@ -14,6 +17,7 @@ import {
   type ConversationOpener,
   type ResolvedMediaEntry,
   type SystemLine,
+  type TaskThread,
 } from "@eva/shared";
 import {
   COORDINATOR_SENDER_NAME,
@@ -38,7 +42,7 @@ import { useScheme } from "@/ui/theme";
 type LineMessage = Pick<
   Doc<"messages">,
   "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
-> & { _id: string };
+> & { _id: string; timestamp?: number };
 
 /**
  * One centered "<label> · View" line for a run of folded lines, as the web
@@ -136,6 +140,69 @@ function ProjectUpdateLine({ update, reply }: { update: string; reply: string })
     >
       <SystemMessageLabel fixed>{PROJECT_UPDATE_LABEL}</SystemMessageLabel>
     </SystemMessageLine>
+  );
+}
+
+/**
+ * "#83 Fix lint · <latest status> · View", as the web `TaskThreadLine`: every
+ * automatic row about one task. The name opens the task; "View" shows the
+ * rows below as a short conversation, oldest first.
+ */
+export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
+  const theme = EVA_THEME[useScheme()];
+  const router = useRouter();
+  const [expanded, setExpanded] = useState(false);
+  const taskId = taskThreadTaskId(thread);
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskId === undefined ? "skip" : { taskIds: [taskId] });
+  const task = tasks?.[0];
+  if (!task) return null;
+  const name = coordinatorExchangeTaskLabel(task);
+  const status = taskThreadStatus(thread);
+  return (
+    <View className="items-center gap-1">
+      <View className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1">
+        <Pressable
+          accessibilityRole="link"
+          hitSlop={8}
+          className="shrink"
+          style={{ maxWidth: "50%" }}
+          onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+        >
+          <SystemMessageLabel strong>{name}</SystemMessageLabel>
+        </Pressable>
+        {status ? (
+          <>
+            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+              ·
+            </Text>
+            <SystemMessageLabel>{status}</SystemMessageLabel>
+          </>
+        ) : null}
+        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+          ·
+        </Text>
+        <Pressable
+          onPress={() => setExpanded(!expanded)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          hitSlop={8}
+          className="shrink-0"
+        >
+          <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
+            {expanded ? UPDATE_FOLD_COLLAPSE_LABEL : UPDATE_FOLD_EXPAND_LABEL}
+          </Text>
+        </Pressable>
+      </View>
+      {expanded ? (
+        <View className="w-full gap-3">
+          {taskThreadEntries(thread, name).map((entry) => (
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
+              <Markdown>{entry.content}</Markdown>
+            </ViewedMessage>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 

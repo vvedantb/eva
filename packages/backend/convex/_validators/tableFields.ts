@@ -385,7 +385,11 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("ave") }),
   v.object({ kind: v.literal("agent"), name: v.string() }),
   v.object({ kind: v.literal("prCheck") }),
-  v.object({ kind: v.literal("projectUpdate") }),
+  v.object({
+    kind: v.literal("projectUpdate"),
+    /** The one task every line of the update is about; unset for batch or mixed updates. */
+    taskId: v.optional(v.id("agentTasks")),
+  }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
