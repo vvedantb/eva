@@ -161,9 +161,6 @@ async function measureReal(theme) {
 async function measureInjected(theme, origin) {
   await ab("set", "media", theme.media);
   await ab("open", `${origin}/`);
-  await sleep(1200);
-  await ab("eval", "localStorage.setItem('eva-preview-toolbar', JSON.stringify({left: 1100, top: 500, expanded: true}))");
-  await ab("open", `${origin}/`);
   await sleep(1500);
   const click = (label) => ab("eval", `document.querySelector('[data-eva-annotate-overlay]').shadowRoot.querySelector('button[aria-label="${label}"]').click()`);
   await click("Comments");
@@ -172,7 +169,6 @@ async function measureInjected(theme, origin) {
   await ab("mouse", "move", "60", "40"); await ab("mouse", "down"); await ab("mouse", "up");
   await sleep(900);
   const result = await evalJson(MEASURE);
-  await ab("eval", "localStorage.removeItem('eva-preview-toolbar')");
   return result;
 }
 
