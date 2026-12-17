@@ -22,9 +22,11 @@ import {
 } from "@eva/shared/attachmentLabels";
 import { EVA_STAR_PATH, EVA_STAR_VIEWBOX } from "@eva/shared/evaMark";
 import {
+  clampPreviewCommentsDrawerHeight,
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
   PREVIEW_OVERLAY_Z,
+  storedPreviewCommentsDrawerHeight,
 } from "@eva/shared/previewOverlay";
 import type { PickerItem } from "@eva/shared/mentionPicker";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
@@ -48,11 +50,13 @@ const INSET_PX = PREVIEW_COMMENTS_DRAWER.insetPx;
 const RESIZE_KEY_STEP_PX = 16;
 
 const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
-:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; height: var(--drawer-height); font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
 .resize { position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; cursor: ew-resize; touch-action: none; outline: none; }
 .resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5.5px; width: 1px; transition: background-color 150ms; }
+.resize.y { top: auto; bottom: -6px; left: 0; right: 0; width: auto; height: 12px; cursor: ns-resize; }
+.resize.y::after { top: 5.5px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; }
 .resize:hover::after, .resize:focus-visible::after { background: color-mix(in oklab, var(--primary) 50%, transparent); }
 .resize.active::after { background: var(--primary); transition: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
@@ -195,25 +199,70 @@ function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   window.location.assign(path);
 }
 
-function readStoredWidth(): number {
+function readStored(key: string, fallback: number): number {
   try {
-    const stored = Number(
-      window.localStorage.getItem(PREVIEW_COMMENTS_DRAWER.storageKey),
-    );
-    return stored > 0 ? stored : PREVIEW_COMMENTS_DRAWER.defaultPx;
+    const stored = Number(window.localStorage.getItem(key));
+    return stored > 0 ? stored : fallback;
   } catch {
-    return PREVIEW_COMMENTS_DRAWER.defaultPx;
+    return fallback;
   }
 }
 
-function writeStoredWidth(widthPx: number): void {
+function writeStored(key: string, px: number): void {
   try {
-    window.localStorage.setItem(
-      PREVIEW_COMMENTS_DRAWER.storageKey,
-      String(widthPx),
-    );
+    window.localStorage.setItem(key, String(px));
   } catch {
   }
+}
+
+/**
+ * A drawer edge the person drags (pointer) or steps (arrow keys) to resize:
+ * the left edge for the width (`vertical`), the bottom edge for the height.
+ * `size` reads the shown size; `set` clamps, shows and, with `persist`, saves.
+ */
+function resizeHandle(
+  vertical: boolean,
+  label: string,
+  size: () => number,
+  set: (px: number, persist: boolean) => void,
+): HTMLDivElement {
+  const handle = el("div", vertical ? "resize" : "resize y");
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+  handle.setAttribute("aria-label", label);
+  handle.tabIndex = 0;
+  const along = (event: PointerEvent): number => (vertical ? -event.clientX : event.clientY);
+  let start: { pointerId: number; at: number; size: number } | null = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    start = { pointerId: event.pointerId, at: along(event), size: size() };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("active");
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (start && event.pointerId === start.pointerId) set(start.size + along(event) - start.at, false);
+  });
+  const end = (event: PointerEvent): void => {
+    if (!start || event.pointerId !== start.pointerId) return;
+    start = null;
+    handle.classList.remove("active");
+    set(size(), true);
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("keydown", (event) => {
+    const step =
+      event.key === (vertical ? "ArrowLeft" : "ArrowDown")
+        ? RESIZE_KEY_STEP_PX
+        : event.key === (vertical ? "ArrowRight" : "ArrowUp")
+          ? -RESIZE_KEY_STEP_PX
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    set(size() + step, true);
+  });
+  return handle;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -253,9 +302,13 @@ export function openCommentsDrawer({
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
   applyTheme(host, getTheme());
-  let wantedWidth = readStoredWidth();
+  let wantedWidth = readStored(PREVIEW_COMMENTS_DRAWER.storageKey, PREVIEW_COMMENTS_DRAWER.defaultPx);
+  let wantedHeight = readStored(PREVIEW_COMMENTS_DRAWER.heightStorageKey, 0);
   let width = 0;
+  let height = 0;
   const resize = (): void => {
+    height = clampPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight);
+    host.style.setProperty("--drawer-height", `${height}px`);
     const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
     if (next === width) return;
     width = next;
@@ -298,44 +351,25 @@ export function openCommentsDrawer({
   const filters = el("div", "filters");
   const list = el("div", "list");
   drawer.append(head, filters, list);
-  const handle = el("div", "resize");
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "vertical");
-  handle.setAttribute("aria-label", PREVIEW_COMMENTS_DRAWER.resizeLabel);
-  handle.tabIndex = 0;
-  shadow.append(style, drawer, handle);
-
-  function setWidth(wanted: number, persist: boolean): void {
-    wantedWidth = clampPreviewCommentsDrawerWidth(wanted, window.innerWidth);
-    resize();
-    if (persist) writeStoredWidth(wantedWidth);
-  }
-  let resizeStart: { pointerId: number; x: number; width: number } | null = null;
-  handle.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    resizeStart = { pointerId: event.pointerId, x: event.clientX, width };
-    handle.setPointerCapture(event.pointerId);
-    handle.classList.add("active");
-  });
-  handle.addEventListener("pointermove", (event) => {
-    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
-    setWidth(resizeStart.width + resizeStart.x - event.clientX, false);
-  });
-  function endResize(event: PointerEvent): void {
-    if (!resizeStart || event.pointerId !== resizeStart.pointerId) return;
-    resizeStart = null;
-    handle.classList.remove("active");
-    writeStoredWidth(wantedWidth);
-  }
-  handle.addEventListener("pointerup", endResize);
-  handle.addEventListener("pointercancel", endResize);
-  handle.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") setWidth(width + RESIZE_KEY_STEP_PX, true);
-    else if (event.key === "ArrowRight") setWidth(width - RESIZE_KEY_STEP_PX, true);
-    else return;
-    event.preventDefault();
-  });
+  shadow.append(
+    style,
+    drawer,
+    resizeHandle(true, PREVIEW_COMMENTS_DRAWER.resizeLabel, () => width, (px, persist) => {
+      wantedWidth = clampPreviewCommentsDrawerWidth(px, window.innerWidth);
+      resize();
+      if (persist) writeStored(PREVIEW_COMMENTS_DRAWER.storageKey, wantedWidth);
+    }),
+    resizeHandle(false, PREVIEW_COMMENTS_DRAWER.heightResizeLabel, () => height, (px, persist) => {
+      wantedHeight = clampPreviewCommentsDrawerHeight(px, window.innerHeight);
+      resize();
+      if (persist) {
+        writeStored(
+          PREVIEW_COMMENTS_DRAWER.heightStorageKey,
+          storedPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight),
+        );
+      }
+    }),
+  );
 
   function segment<T extends string>(
     label: string,

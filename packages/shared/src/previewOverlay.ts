@@ -1,4 +1,8 @@
-/** Comments drawer width in CSS px. The person drags its left edge. */
+/**
+ * Comments drawer size in CSS px. The person drags its left edge for the
+ * width and its bottom edge for the height. A stored height of 0 (the
+ * default) means the full preview height.
+ */
 export const PREVIEW_COMMENTS_DRAWER = {
   defaultPx: 400,
   minPx: 280,
@@ -7,6 +11,9 @@ export const PREVIEW_COMMENTS_DRAWER = {
   insetPx: 8,
   storageKey: "eva-preview-comments-drawer-width",
   resizeLabel: "Resize comments",
+  minHeightPx: 240,
+  heightStorageKey: "eva-preview-comments-drawer-height",
+  heightResizeLabel: "Resize comments height",
 } as const;
 
 /** The widest the drawer may be over a preview `viewportPx` wide. */
@@ -39,6 +46,41 @@ export function clampPreviewCommentsDrawerWidth(
       Math.max(previewCommentsDrawerMinWidth(viewportPx), wanted),
     ),
   );
+}
+
+/** The tallest the drawer may be: the preview height less both insets. */
+export function previewCommentsDrawerMaxHeight(viewportPx: number): number {
+  return Math.max(0, viewportPx - PREVIEW_COMMENTS_DRAWER.insetPx * 2);
+}
+
+/** The shortest the drawer may be; never above the max on short previews. */
+export function previewCommentsDrawerMinHeight(viewportPx: number): number {
+  return Math.min(
+    PREVIEW_COMMENTS_DRAWER.minHeightPx,
+    previewCommentsDrawerMaxHeight(viewportPx),
+  );
+}
+
+/** A wanted drawer height clamped to the preview; 0 or less is full height. */
+export function clampPreviewCommentsDrawerHeight(
+  wantedPx: number,
+  viewportPx: number,
+): number {
+  const max = previewCommentsDrawerMaxHeight(viewportPx);
+  if (!(wantedPx > 0) || !Number.isFinite(wantedPx)) return max;
+  return Math.round(
+    Math.min(max, Math.max(previewCommentsDrawerMinHeight(viewportPx), wantedPx)),
+  );
+}
+
+/** The height to store: 0 when the drawer is at full height, so it stays full on a taller preview. */
+export function storedPreviewCommentsDrawerHeight(
+  heightPx: number,
+  viewportPx: number,
+): number {
+  return heightPx >= previewCommentsDrawerMaxHeight(viewportPx) - 1
+    ? 0
+    : Math.round(heightPx);
 }
 
 /**
