@@ -32,7 +32,7 @@ import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { useAppActive } from "@/ui/appState";
 
 /**
- * A reply thread in the project coordinator chat, as the web `ReplyThreadView`:
+ * A reply thread in any chat, as the web `ReplyThreadView`:
  * the message on top, its replies below in the chat's bubbles, and a composer
  * (people, data and @Eva). Pushed from "N replies" or the hold menu's Reply.
  */
@@ -67,7 +67,7 @@ export default function ReplyThreadScreen() {
       headerRight={<ThreadFollowButton rootId={rootId} state={readState} />}
     />
   );
-  if (thread === undefined || chat === undefined) {
+  if (thread === undefined || chat === undefined || users === undefined) {
     return (
       <View className="flex-1">
         {header}

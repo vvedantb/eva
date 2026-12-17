@@ -9,6 +9,7 @@ import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBindin
 import { useOwnedChatBinding } from "@/lib/components/chat/useOwnedChatBinding";
 import { useTaskOwnerProviderAccounts } from "@/lib/hooks/useAvailableAiModels";
 import { ProjectTaskPromptCard } from "@/lib/components/projects/ProjectTaskPromptCard";
+import { RepliesPane } from "@/lib/components/chat/replies/RepliesPane";
 import { useTaskSession } from "./useTaskSession";
 
 /**
@@ -32,6 +33,12 @@ export function TaskSandboxChatPanel({
       {...panel}
     />
   );
+}
+
+/** A project task chat's Replies tab, shown on its own (no keep-alive). */
+export function TaskRepliesPane({ taskId }: { taskId: Id<"agentTasks"> }) {
+  const binding = useTaskChatBinding(taskId);
+  return <RepliesPane binding={binding} active />;
 }
 
 /**

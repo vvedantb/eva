@@ -12,7 +12,6 @@ import { useTaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 import {
   type UseTaskDetailRouting,
-  useTaskDetailTab,
   useTaskExecutionControls,
   useTaskSandboxControls,
 } from "./useTaskDetailControls";
@@ -41,7 +40,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
   const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
   const hasRuns = runFacts?.hasRuns ?? false;
-  const users = useQuery(api.users.listAll);
   const projects = useQuery(
     api.projects.list,
     task?.repoId ? { repoId: task.repoId } : "skip",
@@ -52,9 +50,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
   );
   const isArchived =
     task?.archivedAt !== undefined || project?.archivedAt !== undefined;
-  const allComments = useQuery(api.taskComments.listByTask, { taskId });
-  const comments = allComments?.filter((c) => c.authorId);
-  const taskActivity = useQuery(api.taskActivity.listByTask, { taskId });
   const repoForTask = useQuery(
     api.githubRepos.get,
     task?.repoId ? { id: task.repoId } : "skip",
@@ -68,10 +63,7 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     hasActiveRun,
     hasRuns,
     isArchived,
-    users,
     projects,
-    comments,
-    taskActivity,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),
   };
@@ -85,8 +77,6 @@ function deriveRunSummary({
   hasRuns,
   hasActiveRun,
   isArchived,
-  comments,
-  users,
   projects,
 }: TaskDetailQueries) {
   const status = task?.status;
@@ -96,18 +86,12 @@ function deriveRunSummary({
         projects?.find((project) => project._id === task.projectId)?.prUrl,
       )
     : undefined;
-  const hasTabContent =
-    hasRuns || (comments !== undefined && comments.length > 0);
   return {
     status,
     canEditTaskText: !isArchived && canEditTaskText(status, hasActiveRun),
     latestPrUrl,
     deploymentStatus: runFacts?.deploymentStatus,
     canCreatePr: taskCanCreatePr({ latestPrUrl, hasRuns, hasActiveRun }),
-    showTabsColumn: status !== "todo" || hasTabContent,
-    creatorUser: task?.createdBy
-      ? users?.find((u) => u._id === task.createdBy)
-      : undefined,
   };
 }
 
@@ -124,12 +108,10 @@ export function useTaskDetail(
     hasRuns: data.hasRuns,
     routing,
   });
-  const tab = useTaskDetailTab(routing);
 
   return {
     ...data,
     ...deriveRunSummary(data),
-    ...tab,
     ...execution,
     ...sandbox,
     canStartSandbox: sandbox.canStartSandbox && !data.isArchived,

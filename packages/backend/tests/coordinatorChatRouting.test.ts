@@ -5,7 +5,14 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
-import { chatMessageRoute, EVA_MENTION_ID, mentionsEva } from "@eva/shared";
+import {
+  chatMessageRoute,
+  EVA_MENTION_ID,
+  expectedChatMessageRoute,
+  mentionsEva,
+  projectChatStage,
+} from "@eva/shared";
+import { PEOPLE_SAID_HEADING } from "../convex/_sessions/quietMessages";
 import { modules } from "./_helpers/convexModules";
 
 mock.module("../convex/_mentions/extractMentionedUserIds", () => ({
@@ -33,23 +40,94 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const SESSION = { kind: "session" } as const;
+const GROUP = { kind: "project", stage: "group" } as const;
+
 describe("chatMessageRoute", () => {
-  test("only teammates mentioned is quiet; anything else wakes Eva", () => {
-    expect(chatMessageRoute({ mentionsEva: false, mentionedPeople: 0 })).toBe(
-      "wake",
-    );
-    expect(chatMessageRoute({ mentionsEva: false, mentionedPeople: 2 })).toBe(
-      "quiet",
-    );
-    expect(chatMessageRoute({ mentionsEva: true, mentionedPeople: 1 })).toBe(
-      "wake",
-    );
+  test("a session chat is quiet only for teammates; @Eva always wakes", () => {
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: false, mentionedPeople: 0 }),
+    ).toBe("wake");
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: false, mentionedPeople: 2 }),
+    ).toBe("quiet");
+    expect(
+      chatMessageRoute({ surface: SESSION, mentionsEva: true, mentionedPeople: 1 }),
+    ).toBe("wake");
     expect(mentionsEva(`hi @[Eva](${EVA_MENTION_ID})`)).toBe(true);
     expect(mentionsEva("hi Eva")).toBe(false);
   });
+
+  test("a group project chat wakes only on @Eva; a one-on-one, new or answering chat follows the session rule", () => {
+    expect(
+      chatMessageRoute({ surface: GROUP, mentionsEva: false, mentionedPeople: 0 }),
+    ).toBe("quiet");
+    expect(
+      chatMessageRoute({ surface: GROUP, mentionsEva: true, mentionedPeople: 0 }),
+    ).toBe("wake");
+    for (const stage of ["new", "answering", "oneOnOne"] as const) {
+      const surface = { kind: "project", stage } as const;
+      expect(
+        chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 0 }),
+      ).toBe("wake");
+      expect(
+        chatMessageRoute({ surface, mentionsEva: false, mentionedPeople: 1 }),
+      ).toBe("quiet");
+    }
+  });
+
+  test("a project chat is a group once a second person posts, counting the author", () => {
+    const facts = {
+      pinnedQuestion: undefined,
+      evaFirstTurn: "done",
+      posterIds: ["ana"],
+    } as const;
+    expect(projectChatStage({ ...facts, authorId: "ana" })).toBe("oneOnOne");
+    expect(projectChatStage({ ...facts, authorId: "tom" })).toBe("group");
+    expect(
+      projectChatStage({ ...facts, posterIds: undefined, authorId: "ana" }),
+    ).toBe("oneOnOne");
+    expect(
+      projectChatStage({ ...facts, evaFirstTurn: "pending", authorId: "tom" }),
+    ).toBe("new");
+    expect(
+      projectChatStage({
+        ...facts,
+        pinnedQuestion: { askedAt: 1 },
+        authorId: "tom",
+      }),
+    ).toBe("answering");
+  });
+
+  test("the client's guess counts only picker teammates other than the sender", () => {
+    const tom = "tom_user_id_0000000000";
+    const ana = "ana_user_id_0000000000";
+    const doc = "doc_row_id_00000000000";
+    const people = new Set([tom, ana]);
+    expect(
+      expectedChatMessageRoute(`@[Tom](${tom}) look`, SESSION, people, ana),
+    ).toBe("quiet");
+    expect(
+      expectedChatMessageRoute(
+        `@[Eva](${EVA_MENTION_ID}) @[Tom](${tom})`,
+        SESSION,
+        people,
+        ana,
+      ),
+    ).toBe("wake");
+    expect(
+      expectedChatMessageRoute(`@[Ana](${ana}) me`, SESSION, people, ana),
+    ).toBe("wake");
+    expect(
+      expectedChatMessageRoute(`@[Spec](${doc}) read`, SESSION, people, ana),
+    ).toBe("wake");
+    expect(
+      expectedChatMessageRoute("plan the checkout", GROUP, people, ana),
+    ).toBe("quiet");
+  });
 });
 
-async function fixture() {
+async function fixture(owner: "project" | "quickTask" = "project") {
   const t = convexTest(schema, modules);
   workflow.register(t);
   const ids = await t.run(async (ctx) => {
@@ -89,14 +167,25 @@ async function fixture() {
       rawInput: "Checkout",
       numId: 1,
     });
-    return { authorId, teammateId, repoId, projectId };
+    const quickTaskId = await ctx.db.insert("agentTasks", {
+      repoId,
+      title: "Fix the promo box",
+      status: "in_progress",
+      numId: 2,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: authorId,
+    });
+    return { authorId, teammateId, repoId, projectId, quickTaskId };
   });
   const author = t.withIdentity({ subject: AUTHOR });
   const teammate = t.withIdentity({ subject: TEAMMATE });
-  const { sessionId, chatId } = await author.mutation(
-    api.sessions.ensureOwned,
-    { owner: { kind: "project", projectId: ids.projectId } },
-  );
+  const { sessionId, chatId } = await author.mutation(api.sessions.ensureOwned, {
+    owner:
+      owner === "project"
+        ? { kind: "project", projectId: ids.projectId }
+        : { kind: "task", taskId: ids.quickTaskId },
+  });
   await t.run((ctx) =>
     ctx.db.patch(sessionId, { status: "active", sandboxId: "sbx-test" }),
   );
@@ -104,6 +193,14 @@ async function fixture() {
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+function post(f: Fixture, clerkUserId: string, message: string) {
+  return f.t.withIdentity({ subject: clerkUserId }).mutation(api.chats.send, {
+    timeZone: "UTC",
+    target: f.chatId,
+    message,
+  });
+}
 
 function send(f: Fixture, clerkUserId: string, message: string) {
   return f.t.mutation(internal._sessions.execution.sendFromMcp, {
@@ -139,17 +236,39 @@ const chatState = (f: Fixture) =>
 
 const mentionToken = (name: string, id: Id<"users">) => `@[${name}](${id})`;
 
+const EVA = `@[Eva](${EVA_MENTION_ID})`;
+
+const addFinishedEvaTurn = (f: Fixture) =>
+  f.t.run((ctx) =>
+    ctx.db.insert("messages", {
+      parentId: f.chatId,
+      role: "assistant",
+      content: "Planned the work.",
+      timestamp: Date.now(),
+    }),
+  );
+
+const quietRows = (f: Fixture) =>
+  f.t.run(
+    async (ctx) =>
+      (
+        await ctx.db
+          .query("messages")
+          .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+          .collect()
+      ).filter((row) => row.quiet === true).length,
+  );
+
 describe("coordinator chat routing", () => {
   test(
     "a message for teammates only is posted quietly: no turn, nothing queued",
     async () => {
       const f = await fixture();
-      const result = await send(
+      await post(
         f,
         AUTHOR,
         `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
       );
-      expect(result).toBe("posted");
       expect(await chatState(f)).toEqual({
         users: 1,
         assistants: 0,
@@ -157,11 +276,11 @@ describe("coordinator chat routing", () => {
         turns: 0,
       });
 
-      await f.author.mutation(api.chats.send, {
-        timeZone: "UTC",
-        target: f.chatId,
-        message: `${mentionToken("Tom Mate", f.teammateId)} and the colours`,
-      });
+      await post(
+        f,
+        AUTHOR,
+        `${mentionToken("Tom Mate", f.teammateId)} and the colours`,
+      );
       expect(await chatState(f)).toEqual({
         users: 2,
         assistants: 0,
@@ -173,10 +292,18 @@ describe("coordinator chat routing", () => {
   );
 
   test(
-    "no mention, or @Eva with a teammate, still starts Eva's turn",
+    "no mention, @Eva with a teammate, or an agent's send still starts Eva's turn",
     async () => {
       const f = await fixture();
       expect(await send(f, AUTHOR, "Plan the checkout work")).toBe("started");
+      const h = await fixture();
+      expect(
+        await send(
+          h,
+          AUTHOR,
+          `${mentionToken("Tom Mate", h.teammateId)} can you check the copy?`,
+        ),
+      ).toBe("started");
       const g = await fixture();
       expect(
         await send(
@@ -191,12 +318,140 @@ describe("coordinator chat routing", () => {
   );
 });
 
+describe("quick task chat routing", () => {
+  test(
+    "a message for teammates only is quiet; @Eva with a teammate wakes Eva and she reads the quiet message",
+    async () => {
+      const f = await fixture("quickTask");
+      await addFinishedEvaTurn(f);
+      await post(
+        f,
+        AUTHOR,
+        `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
+      );
+      expect(await chatState(f)).toMatchObject({ queued: 0, turns: 0 });
+      expect(await quietRows(f)).toBe(1);
+      const mentioned = await f.teammate.query(api.needsYou.list, {});
+      expect(
+        mentioned.some((row) => row.key.startsWith("notification:")),
+      ).toBe(true);
+
+      await post(
+        f,
+        AUTHOR,
+        `${EVA} fix it, ${mentionToken("Tom Mate", f.teammateId)} reviews`,
+      );
+      expect(await chatState(f)).toMatchObject({ turns: 1 });
+      expect(await quietRows(f)).toBe(1);
+      const prompt = await f.t.run(
+        async (ctx) => (await ctx.db.get(f.chatId))?.pendingTurn?.prompt ?? "",
+      );
+      expect(prompt).toContain(PEOPLE_SAID_HEADING);
+      expect(prompt).toContain("Ana Author, ");
+      expect(prompt).toContain("can you check the copy?");
+      expect(prompt.indexOf("can you check the copy?")).toBeLessThan(
+        prompt.indexOf("fix it,"),
+      );
+    },
+    TIMEOUT_MS,
+  );
+});
+
+const posterIds = (f: Fixture) =>
+  f.t.run(async (ctx) => (await ctx.db.get(f.chatId))?.posterIds);
+
+const seedPosters = (f: Fixture, ids: Id<"users">[]) =>
+  f.t.run((ctx) => ctx.db.patch(f.chatId, { posterIds: ids }));
+
+describe("project chat: Eva answers only @Eva once more than one person posted", () => {
+  test(
+    "one person and Eva: every message wakes her, and the person is stored as a poster",
+    async () => {
+      const f = await fixture();
+      await addFinishedEvaTurn(f);
+      await post(f, AUTHOR, "I think checkout should ship first");
+      expect(await chatState(f)).toMatchObject({ turns: 1 });
+      expect(await quietRows(f)).toBe(0);
+      expect(await posterIds(f)).toEqual([f.authorId]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "two people: a message without @Eva is quiet; @Eva starts a main-chat turn that reads it",
+    async () => {
+      const f = await fixture();
+      await addFinishedEvaTurn(f);
+      await seedPosters(f, [f.authorId]);
+      await post(f, TEAMMATE, "I think checkout should ship first");
+      await post(f, AUTHOR, "Agreed, then the copy");
+      expect(await chatState(f)).toMatchObject({
+        assistants: 1,
+        queued: 0,
+        turns: 0,
+      });
+      expect(await quietRows(f)).toBe(2);
+      expect(await posterIds(f)).toEqual([f.authorId, f.teammateId]);
+
+      await post(f, AUTHOR, `${EVA} plan what we agreed`);
+      expect(await chatState(f)).toMatchObject({ assistants: 2, turns: 1 });
+      const { chat, eva } = await f.t.run(async (ctx) => ({
+        chat: await ctx.db.get(f.chatId),
+        eva: (
+          await ctx.db
+            .query("messages")
+            .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+            .collect()
+        ).filter((row) => row.role === "assistant"),
+      }));
+      expect(eva.every((row) => row.replyTo === undefined)).toBe(true);
+      const prompt = chat?.pendingTurn?.prompt ?? "";
+      expect(prompt).toContain(PEOPLE_SAID_HEADING);
+      expect(prompt).toContain("Ana Author, ");
+      expect(prompt).toContain("Tom Mate, ");
+      expect(prompt).toContain("> I think checkout should ship first");
+      expect(prompt.indexOf("Agreed, then the copy")).toBeLessThan(
+        prompt.indexOf("plan what we agreed"),
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "in a group, the chat's first message, an answer to a pinned question and an agent's send still wake Eva",
+    async () => {
+      const f = await fixture();
+      await seedPosters(f, [f.teammateId]);
+      await post(f, AUTHOR, "Plan the checkout work");
+      expect((await chatState(f)).turns).toBe(1);
+
+      const g = await fixture();
+      await addFinishedEvaTurn(g);
+      await seedPosters(g, [g.teammateId]);
+      await g.t.run((ctx) =>
+        ctx.db.patch(g.chatId, {
+          pinnedQuestion: { payload: "[]", askedAt: Date.now() },
+        }),
+      );
+      await post(g, AUTHOR, "Option A");
+      expect(await chatState(g)).toMatchObject({ turns: 1 });
+      expect(await quietRows(g)).toBe(0);
+
+      const h = await fixture();
+      await addFinishedEvaTurn(h);
+      await seedPosters(h, [h.teammateId]);
+      expect(await send(h, AUTHOR, "Plan the checkout work")).toBe("started");
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("mentions in Needs you", () => {
   test(
     "a teammate's mention waits under Questions until they post in that chat",
     async () => {
       const f = await fixture();
-      await send(
+      await post(
         f,
         AUTHOR,
         `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
@@ -212,7 +467,7 @@ describe("mentions in Needs you", () => {
         false,
       );
 
-      await send(
+      await post(
         f,
         TEAMMATE,
         `${mentionToken("Ana Author", f.authorId)} looks good`,

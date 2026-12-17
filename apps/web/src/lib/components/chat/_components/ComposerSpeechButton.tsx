@@ -54,7 +54,8 @@ function GatewaySpeechButton({
   value: string;
   setInput: (value: string) => void;
 }) {
-  const { isListening, isConnecting, toggle } = useGatewayDictation(setInput);
+  const { isListening, isConnecting, toggle, warm } =
+    useGatewayDictation(setInput);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value,
     setInput,
@@ -79,6 +80,8 @@ function GatewaySpeechButton({
       tooltip={label}
       aria-label={label}
       onClick={() => handleToggle({ isListening, toggle })}
+      onPointerEnter={warm}
+      onFocus={warm}
       disabled={disabled || isPolishing}
       className={isListening && !isConnecting ? "text-destructive" : undefined}
     >

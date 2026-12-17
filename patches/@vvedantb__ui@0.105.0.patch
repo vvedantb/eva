@@ -1,0 +1,260 @@
+diff --git a/dist/shell/src/SidePanelTabs.js b/dist/shell/src/SidePanelTabs.js
+index 9efdda2..fc6505f 100644
+--- a/dist/shell/src/SidePanelTabs.js
++++ b/dist/shell/src/SidePanelTabs.js
+@@ -288,6 +288,21 @@ function isReselectPress(event) {
+   const press = "button" in event ? event.button === 0 && !event.ctrlKey : !event.repeat && (event.key === "Enter" || event.key === " ");
+   return press && event.currentTarget.dataset.state === "active";
+ }
++const RESELECT_ARMED = "data-reselect-armed";
++function reselectOnPress(event, onReselect) {
++  const tab = event.currentTarget;
++  if (event.type === "mousedown") {
++    tab.toggleAttribute(RESELECT_ARMED, isReselectPress(event));
++    return;
++  }
++  if (!tab.hasAttribute(RESELECT_ARMED)) return;
++  tab.removeAttribute(RESELECT_ARMED);
++  onReselect?.();
++}
++function reselectOnKey(event, onReselect) {
++  event.currentTarget.removeAttribute(RESELECT_ARMED);
++  if (isReselectPress(event)) onReselect?.();
++}
+ function Tab(t0) {
+   const $ = _c(37);
+   const {
+@@ -320,16 +335,8 @@ function Tab(t0) {
+   let t5;
+   let t6;
+   if ($[3] !== onReselect) {
+-    t5 = event => {
+-      if (isReselectPress(event)) {
+-        onReselect?.();
+-      }
+-    };
+-    t6 = event_0 => {
+-      if (isReselectPress(event_0)) {
+-        onReselect?.();
+-      }
+-    };
++    t5 = event => reselectOnPress(event, onReselect);
++    t6 = event_0 => reselectOnKey(event_0, onReselect);
+     $[3] = onReselect;
+     $[4] = t5;
+     $[5] = t6;
+@@ -395,6 +402,7 @@ function Tab(t0) {
+       "aria-label": t2,
+       className: t4,
+       onMouseDown: t5,
++      onClick: t5,
+       onKeyDown: t6,
+       children: [t7, t8, t9, t10]
+     });
+diff --git a/dist/src/ui/tabs.js b/dist/src/ui/tabs.js
+index 72fced9..8ab61a4 100644
+--- a/dist/src/ui/tabs.js
++++ b/dist/src/ui/tabs.js
+@@ -27,11 +27,22 @@ function enabledTabs(list) {
+ function isActiveTab(tab) {
+   return tab.getAttribute("data-state") === "active" || tab.getAttribute("aria-selected") === "true";
+ }
+-function tabAxisItems(tabs) {
+-  return tabs.map(tab => ({
++function tabAxisItems(tabs, axis) {
++  return tabs.map(tab => axis === "x" ? {
+     offset: tab.offsetLeft,
+     size: tab.offsetWidth
+-  }));
++  } : {
++    offset: tab.offsetTop,
++    size: tab.offsetHeight
++  });
++}
++function pillDragAxis(tabs, tab) {
++  if (tabs.every(item => item.offsetTop === tab.offsetTop)) return "x";
++  if (tabs.every(item => item.offsetLeft === tab.offsetLeft)) return "y";
++  return null;
++}
++function clientAlong(event, axis) {
++  return axis === "x" ? event.clientX : event.clientY;
+ }
+ const TabsList = /*#__PURE__*/React.forwardRef((t0, ref) => {
+   const $ = _c(59);
+@@ -173,17 +184,18 @@ const TabsList = /*#__PURE__*/React.forwardRef((t0, ref) => {
+         return;
+       }
+       const tabs = enabledTabs(list_0);
+-      if (tabs.some(item => item.offsetTop !== tab.offsetTop)) {
++      const axis = pillDragAxis(tabs, tab);
++      if (!axis) {
+         return;
+       }
+       const drag = createPillDragState({
+         pointerId: event.pointerId,
+-        axis: "x",
+-        startClient: event.clientX,
+-        startOffset: tab.offsetLeft,
+-        crossOffset: tab.offsetTop,
+-        items: tabAxisItems(tabs),
+-        activeSize: tab.offsetWidth
++        axis,
++        startClient: clientAlong(event, axis),
++        startOffset: axis === "x" ? tab.offsetLeft : tab.offsetTop,
++        crossOffset: axis === "x" ? tab.offsetTop : tab.offsetLeft,
++        items: tabAxisItems(tabs, axis),
++        activeSize: axis === "x" ? tab.offsetWidth : tab.offsetHeight
+       });
+       if (!drag) {
+         return;
+@@ -209,7 +221,7 @@ const TabsList = /*#__PURE__*/React.forwardRef((t0, ref) => {
+       const {
+         offset,
+         crossed
+-      } = advancePillDrag(drag_0, event_0.clientX);
++      } = advancePillDrag(drag_0, clientAlong(event_0, drag_0.axis));
+       if (!drag_0.moved) {
+         return;
+       }
+@@ -243,7 +255,7 @@ const TabsList = /*#__PURE__*/React.forwardRef((t0, ref) => {
+         list_2.releasePointerCapture(event_1.pointerId);
+       }
+       const tabs_0 = enabledTabs(list_2);
+-      const index = commit ? nearestIndexFromDrag(drag_1, event_1.clientX, tabAxisItems(tabs_0), pill_2.offsetWidth) : -1;
++      const index = commit ? nearestIndexFromDrag(drag_1, clientAlong(event_1, drag_1.axis), tabAxisItems(tabs_0, drag_1.axis), drag_1.axis === "x" ? pill_2.offsetWidth : pill_2.offsetHeight) : -1;
+       const target = index >= 0 ? tabs_0[index] : undefined;
+       if (target && !isActiveTab(target)) {
+         target.dispatchEvent(new MouseEvent("mousedown", {
+diff --git a/shell/src/SidePanelTabs.tsx b/shell/src/SidePanelTabs.tsx
+index b15be13..3bdd5f9 100644
+--- a/shell/src/SidePanelTabs.tsx
++++ b/shell/src/SidePanelTabs.tsx
+@@ -169,6 +169,29 @@ function isReselectPress(event: MouseEvent<HTMLButtonElement> | KeyboardEvent<HT
+   return press && event.currentTarget.dataset.state === "active";
+ }
+ 
++const RESELECT_ARMED = "data-reselect-armed";
++
++/**
++ * A mouse press on the active tab arms reselect and the click fires it, so
++ * a press that turns into a pill drag (the click then lands on the list)
++ * does not reselect. Keys reselect on keydown.
++ */
++function reselectOnPress(event: MouseEvent<HTMLButtonElement>, onReselect?: () => void) {
++  const tab = event.currentTarget;
++  if (event.type === "mousedown") {
++    tab.toggleAttribute(RESELECT_ARMED, isReselectPress(event));
++    return;
++  }
++  if (!tab.hasAttribute(RESELECT_ARMED)) return;
++  tab.removeAttribute(RESELECT_ARMED);
++  onReselect?.();
++}
++
++function reselectOnKey(event: KeyboardEvent<HTMLButtonElement>, onReselect?: () => void) {
++  event.currentTarget.removeAttribute(RESELECT_ARMED);
++  if (isReselectPress(event)) onReselect?.();
++}
++
+ function Tab({
+   value,
+   label,
+@@ -193,12 +216,9 @@ function Tab({
+         TAB_LAYOUT_CLASS[layout],
+         className,
+       )}
+-      onMouseDown={(event) => {
+-        if (isReselectPress(event)) onReselect?.();
+-      }}
+-      onKeyDown={(event) => {
+-        if (isReselectPress(event)) onReselect?.();
+-      }}
++      onMouseDown={(event) => reselectOnPress(event, onReselect)}
++      onClick={(event) => reselectOnPress(event, onReselect)}
++      onKeyDown={(event) => reselectOnKey(event, onReselect)}
+     >
+       {activeIcon === undefined ? (
+         <span className={cn(ICON_SLOT_CLASS, "group-data-[state=active]/tab:[&_svg]:stroke-[2.75]")}>{icon}</span>
+diff --git a/src/ui/tabs.tsx b/src/ui/tabs.tsx
+index a9fa601..6aa0a2e 100644
+--- a/src/ui/tabs.tsx
++++ b/src/ui/tabs.tsx
+@@ -10,6 +10,7 @@ import {
+   placePillDragOffset,
+   syncTabsPill,
+   type PillAxisItem,
++  type PillDragAxis,
+   type PillDragState,
+   type TabsPillMotion,
+ } from "./tabsSliding";
+@@ -56,8 +57,21 @@ function isActiveTab(tab: HTMLElement) {
+   return tab.getAttribute("data-state") === "active" || tab.getAttribute("aria-selected") === "true";
+ }
+ 
+-function tabAxisItems(tabs: HTMLElement[]): PillAxisItem[] {
+-  return tabs.map((tab) => ({ offset: tab.offsetLeft, size: tab.offsetWidth }));
++function tabAxisItems(tabs: HTMLElement[], axis: PillDragAxis): PillAxisItem[] {
++  return tabs.map((tab) =>
++    axis === "x" ? { offset: tab.offsetLeft, size: tab.offsetWidth } : { offset: tab.offsetTop, size: tab.offsetHeight },
++  );
++}
++
++/** `x` when the tabs share one row, `y` when they share one column (a side rail), else no drag. */
++function pillDragAxis(tabs: HTMLElement[], tab: HTMLElement): PillDragAxis | null {
++  if (tabs.every((item) => item.offsetTop === tab.offsetTop)) return "x";
++  if (tabs.every((item) => item.offsetLeft === tab.offsetLeft)) return "y";
++  return null;
++}
++
++function clientAlong(event: { clientX: number; clientY: number }, axis: PillDragAxis) {
++  return axis === "x" ? event.clientX : event.clientY;
+ }
+ 
+ const TabsList = React.forwardRef<
+@@ -145,15 +159,16 @@ const TabsList = React.forwardRef<
+     const tab = (event.target as HTMLElement).closest<HTMLElement>(".t-tab");
+     if (!tab || !isActiveTab(tab)) return;
+     const tabs = enabledTabs(list);
+-    if (tabs.some((item) => item.offsetTop !== tab.offsetTop)) return;
++    const axis = pillDragAxis(tabs, tab);
++    if (!axis) return;
+     const drag = createPillDragState({
+       pointerId: event.pointerId,
+-      axis: "x",
+-      startClient: event.clientX,
+-      startOffset: tab.offsetLeft,
+-      crossOffset: tab.offsetTop,
+-      items: tabAxisItems(tabs),
+-      activeSize: tab.offsetWidth,
++      axis,
++      startClient: clientAlong(event, axis),
++      startOffset: axis === "x" ? tab.offsetLeft : tab.offsetTop,
++      crossOffset: axis === "x" ? tab.offsetTop : tab.offsetLeft,
++      items: tabAxisItems(tabs, axis),
++      activeSize: axis === "x" ? tab.offsetWidth : tab.offsetHeight,
+     });
+     if (!drag) return;
+     pillDragRef.current = drag;
+@@ -165,7 +180,7 @@ const TabsList = React.forwardRef<
+     const list = listRef.current;
+     const pill = pillRef.current;
+     if (!drag || drag.pointerId !== event.pointerId || !list || !pill) return;
+-    const { offset, crossed } = advancePillDrag(drag, event.clientX);
++    const { offset, crossed } = advancePillDrag(drag, clientAlong(event, drag.axis));
+     if (!drag.moved) return;
+     if (crossed) list.setPointerCapture(event.pointerId);
+     placePillDragOffset(pill, drag, offset);
+@@ -181,7 +196,12 @@ const TabsList = React.forwardRef<
+     if (!drag.moved || !list || !pill) return;
+     if (list.hasPointerCapture(event.pointerId)) list.releasePointerCapture(event.pointerId);
+     const tabs = enabledTabs(list);
+-    const index = commit ? nearestIndexFromDrag(drag, event.clientX, tabAxisItems(tabs), pill.offsetWidth) : -1;
++    const index = commit ? nearestIndexFromDrag(
++          drag,
++          clientAlong(event, drag.axis),
++          tabAxisItems(tabs, drag.axis),
++          drag.axis === "x" ? pill.offsetWidth : pill.offsetHeight,
++        ) : -1;
+     const target = index >= 0 ? tabs[index] : undefined;
+     if (target && !isActiveTab(target)) {
+       target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));

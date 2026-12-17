@@ -1,133 +1,113 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import {
   Button,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuCheckboxItem,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
   CrossfadeIcon,
-  tokenTransition,
 } from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
-import { IconBell, IconBellOff, IconUserPlus } from "@tabler/icons-react";
+import { IconBell, IconBellFilled } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
-import { getUserDisplayName } from "@eva/shared/taskDetail";
-
-type Users = FunctionReturnType<typeof api.users.listAll>;
+import { getUserDisplayName, taskSubscriptionView } from "@eva/shared/taskDetail";
 
 /**
- * Sits on the task detail tabs row and shows who follows the task. Subscribers
- * are notified of comments, meaningful status changes, and PR events. The self
- * toggle manages the current user's subscription; the picker adds or removes
- * teammates.
+ * The header bell: filled while you follow the task, outline otherwise. Its
+ * menu toggles your own subscription ("You") and, below, each teammate's.
+ * Subscribers hear about status changes and PR events.
  */
-export function TaskSubscribers({
-  taskId,
-  users,
-}: {
-  taskId: Id<"agentTasks">;
-  users: Users | undefined;
-}) {
+export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
   const currentUserId = useQuery(api.auth.me);
+  const users = useQuery(api.users.listAll);
   const subscribers = useQuery(api.taskSubscribers.listByTask, { taskId });
   const setSubscription = useMutation(api.taskSubscribers.setSubscription);
 
   if (subscribers === undefined) return null;
 
-  const subscriberIds = new Set(subscribers.map((sub) => sub.userId));
-  const subscribedUsers = (users ?? []).filter((user) =>
-    subscriberIds.has(user._id),
+  const { ids, isSubscribed, you, others } = taskSubscriptionView(
+    subscribers.map((sub) => sub.userId),
+    currentUserId,
+    users,
   );
-  const isSubscribed =
-    currentUserId !== undefined &&
-    currentUserId !== null &&
-    subscriberIds.has(currentUserId);
-  const manageableUsers = users ?? [];
+  const label = isSubscribed ? "Subscribed" : "Subscribe";
 
   return (
-    <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center gap-2">
-      <Button
-        variant={isSubscribed ? "secondary" : "outline"}
-        size="sm"
-        className="h-10 gap-1.5 sm:h-7"
-        disabled={currentUserId === undefined || currentUserId === null}
-        onClick={() =>
-          void setSubscription({ taskId, subscribed: !isSubscribed })
-        }
-      >
-        <CrossfadeIcon
-          show={isSubscribed}
-          variant="soft"
-          trueKey="subscribed"
-          falseKey="subscribe"
-          className="relative flex size-3.5 shrink-0 items-center justify-center"
-          whenTrue={<IconBellOff size={14} />}
-          whenFalse={<IconBell size={14} />}
-        />
-        {isSubscribed ? "Subscribed" : "Subscribe"}
-      </Button>
-
-      {subscribedUsers.length > 0 && (
-        <div className="flex items-center -space-x-1">
-          <AnimatePresence initial={false} mode="popLayout">
-            {subscribedUsers.map((user) => (
-              <m.span
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={label}>
+              <CrossfadeIcon
+                show={isSubscribed}
+                variant="soft"
+                trueKey="subscribed"
+                falseKey="subscribe"
+                className="relative flex size-4 items-center justify-center"
+                whenTrue={<IconBellFilled size={16} />}
+                whenFalse={<IconBell size={16} />}
+              />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuCheckboxItem
+          checked={isSubscribed}
+          disabled={!currentUserId}
+          onCheckedChange={(checked) =>
+            void setSubscription({ taskId, subscribed: checked })
+          }
+        >
+          <div className="flex items-center gap-1.5">
+            {you ? (
+              <UserInitials
+                user={you}
+                size="sm"
+                hideLastSeen
+                disableProfileCard
+              />
+            ) : null}
+            <span>You</span>
+          </div>
+        </DropdownMenuCheckboxItem>
+        {others.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Subscribers</DropdownMenuLabel>
+            {others.map((user) => (
+              <DropdownMenuCheckboxItem
                 key={user._id}
-                className="inline-flex"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={tokenTransition.fast}
+                checked={ids.has(user._id)}
+                onCheckedChange={(checked) =>
+                  void setSubscription({
+                    taskId,
+                    userId: user._id,
+                    subscribed: checked,
+                  })
+                }
               >
-                <UserInitials user={user} size="sm" hideLastSeen />
-              </m.span>
+                <div className="flex items-center gap-1.5">
+                  <UserInitials
+                    user={user}
+                    size="sm"
+                    hideLastSeen
+                    disableProfileCard
+                  />
+                  <span data-pii>{getUserDisplayName(user)}</span>
+                </div>
+              </DropdownMenuCheckboxItem>
             ))}
-          </AnimatePresence>
-        </div>
-      )}
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground sm:size-7"
-            aria-label="Manage subscribers"
-          >
-            <IconUserPlus size={15} />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel>Manage subscribers</DropdownMenuLabel>
-          {manageableUsers.map((user) => (
-            <DropdownMenuCheckboxItem
-              key={user._id}
-              checked={subscriberIds.has(user._id)}
-              onCheckedChange={(checked) =>
-                void setSubscription({
-                  taskId,
-                  userId: user._id,
-                  subscribed: checked,
-                })
-              }
-            >
-              <div className="flex items-center gap-1.5">
-                <UserInitials
-                  user={user}
-                  size="sm"
-                  hideLastSeen
-                  disableProfileCard
-                />
-                <span data-pii>{getUserDisplayName(user)}</span>
-              </div>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

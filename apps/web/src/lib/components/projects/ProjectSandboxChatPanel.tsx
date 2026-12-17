@@ -12,22 +12,14 @@ import { useProjectOwnerProviderAccounts } from "@/lib/hooks/useAvailableAiModel
 export function ProjectSandboxChatPanel({
   projectId,
   projectSession,
-  onThreadOpen,
   ...panel
 }: SandboxChatPanelProps & {
   projectId: Id<"projects">;
   projectSession: OwnedSession;
-  onThreadOpen?: (messageId: string) => void;
 }) {
   const binding = useProjectChatBinding(projectId, projectSession);
   return (
-    <SandboxChatPanel
-      binding={binding}
-      {...panel}
-      bubbleChat="coordinator"
-      replyThreads
-      onThreadOpen={onThreadOpen}
-    />
+    <SandboxChatPanel binding={binding} {...panel} bubbleChat="coordinator" />
   );
 }
 

@@ -13,7 +13,7 @@ const EVA_URL = "https://eva.example/pr";
 const DESCRIPTION = "### Why\nAdds the toggle.\n\n### Scope\n- `src/toggle.ts` is new.";
 
 test("insertPrDescription places the block above the footer of a task body", () => {
-  const body = buildPrBody(buildTaskPrSections("Ship the toggle", []), EVA_URL);
+  const body = buildPrBody(buildTaskPrSections("Ship the toggle"), EVA_URL);
   const result = insertPrDescription(body, DESCRIPTION);
 
   expect(result).toBe(
@@ -44,7 +44,7 @@ test("insertPrDescription handles a body that is only the footer", () => {
 });
 
 test("insertPrDescription replaces an existing block instead of stacking", () => {
-  const body = buildPrBody(buildTaskPrSections("Ship the toggle", []), EVA_URL);
+  const body = buildPrBody(buildTaskPrSections("Ship the toggle"), EVA_URL);
   const once = insertPrDescription(body, "old text");
   const twice = insertPrDescription(once, DESCRIPTION);
 
@@ -63,7 +63,7 @@ test("insertPrDescription appends when there is no footer", () => {
 });
 
 test("stripPrDescription removes the block and leaves the static body", () => {
-  const body = buildPrBody(buildTaskPrSections("Ship the toggle", []), EVA_URL);
+  const body = buildPrBody(buildTaskPrSections("Ship the toggle"), EVA_URL);
   expect(stripPrDescription(insertPrDescription(body, DESCRIPTION))).toBe(body);
   expect(stripPrDescription(body)).toBe(body);
 });

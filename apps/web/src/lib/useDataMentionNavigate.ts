@@ -4,6 +4,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import { entityPathSegment } from "@/lib/numId";
+import { sessionRowHref } from "@/lib/utils/sessionRowHref";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 
 /**
@@ -53,11 +54,6 @@ export function useDataMentionNavigate(
       navigate({ to: `${repoBasePath}/projects/${segment}` });
       return;
     }
-    navigate({
-      to:
-        entity.sessionNumId !== undefined
-          ? `${repoBasePath}/sessions/${entity.sessionNumId}`
-          : `${repoBasePath}/quick-tasks/${segment}`,
-    });
+    navigate({ to: sessionRowHref(repoBasePath, entity) });
   };
 }

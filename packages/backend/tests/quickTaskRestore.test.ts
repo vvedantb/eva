@@ -107,12 +107,6 @@ describe("an archived task", () => {
           title: "Renamed",
         }),
       ).rejects.toThrow("This task is deleted and read-only");
-      await expect(
-        f.asUser.mutation(api.taskComments.create, {
-          taskId: f.taskId,
-          content: "One more thing",
-        }),
-      ).rejects.toThrow("This task is deleted and read-only");
       const row = await f.t.run((ctx) => ctx.db.get(f.taskId));
       expect(row?.status).toBe("todo");
       expect(row?.title).toBe("Archived by mistake");

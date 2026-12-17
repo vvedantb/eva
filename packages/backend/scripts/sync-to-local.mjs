@@ -9,6 +9,7 @@ import { loadSandboxEnv, resolveSandboxEnv } from "./sandbox-env.mjs";
 const APPS = {
   backend: ".",
 };
+const DROPPED_COMPONENTS = ["workflow"];
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(scriptDir, "..");
@@ -29,7 +30,10 @@ Sync a cloud Convex deployment into the local Convex backend.
   --sandbox-env             Set only the vars .eva/sandbox-env.json allows for this
                             app, and remove every other one (an Eva sandbox).
   --skip-components         Do not import component data at all. Off by default:
-                            each component subtree is imported with --component.
+                            each component subtree is imported with --component,
+                            except ${DROPPED_COMPONENTS.join(", ")} (and its child components):
+                            prod workflow and workpool run state. Its journal is the
+                            largest table (~1 GB) and running it locally replays prod jobs.
   --local-url <url>         Override the target URL (must be loopback).
   --local-admin-key <key>   Override the target admin key. Required with --local-url.
   --out <path>              Where to write the snapshot zip (default: backups/).
@@ -303,6 +307,10 @@ const SPLIT_PY = [
   "        comp.append(parts[i + 1])",
   "        i += 2",
   "    return '/'.join(comp), '/'.join(parts[i:])",
+  "DROPPED_COMPONENTS = {" + DROPPED_COMPONENTS.map((c) => `'${c}'`).join(", ") + "}",
+  "dropped = {}",
+  "def is_dropped(path):",
+  "    return path.split('/')[0] in DROPPED_COMPONENTS",
   "import json",
   "LIVE_TURN = {'staged', 'launching', 'running', 'finalizing'}",
   "settled = {}",
@@ -346,6 +354,9 @@ const SPLIT_PY = [
   "                    stats['storage'] += 1",
   "            if not path:",
   "                zout.writestr(info, settle_file(info.filename, zin.read(info.filename)))",
+  "            elif is_dropped(path):",
+  "                if not info.is_dir():",
+  "                    dropped[path] = dropped.get(path, 0) + 1",
   "            elif mode == 'split' and rest:",
   "                buckets.setdefault(path, []).append((info, rest))",
   "    for path in sorted(buckets, key=lambda p: (p.count('/'), p)):",
@@ -360,6 +371,8 @@ const SPLIT_PY = [
   "print('SUMMARY\\t%d\\t%d\\t%d' % (stats['component'], stats['storage'], stats['root']))",
   "for table in sorted(settled):",
   "    print('SETTLED\\t' + table + '\\t' + str(settled[table]))",
+  "for path in sorted(dropped):",
+  "    print('DROPPED\\t' + path + '\\t' + str(dropped[path]))",
 ].join("\n");
 
 function splitComponents(zip, outDir, mode) {
@@ -391,6 +404,14 @@ function splitComponents(zip, outDir, mode) {
         return { path, zip: componentZip };
       });
 
+    let droppedEntries = 0;
+    for (const line of lines.filter((l) => l.startsWith("DROPPED\t"))) {
+      const [, path, entries] = line.split("\t");
+      droppedEntries += Number(entries);
+      console.log(
+        `  dropped component ${path}: ${entries} entries (prod run state, not seeded)`,
+      );
+    }
     for (const line of lines.filter((l) => l.startsWith("SETTLED\t"))) {
       const [, table, count] = line.split("\t");
       console.log(
@@ -411,7 +432,7 @@ function splitComponents(zip, outDir, mode) {
     );
     if (
       mode === "split" &&
-      Number(componentEntries) > 0 &&
+      Number(componentEntries) > droppedEntries &&
       components.length === 0
     ) {
       fail(

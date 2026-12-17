@@ -2,16 +2,10 @@ import type { ComponentType } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import {
-  filterSessionsStartedBy,
-  sortSessionsForSidebar,
-  standupEntryHeading,
-} from "@eva/shared";
+import { standupEntryHeading } from "@eva/shared";
 import { Button, Surface } from "@vvedantb/ui";
-import { IconHistory, IconSunrise } from "@tabler/icons-react";
+import { IconSunrise } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { entityPathSegment } from "@/lib/numId";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
 type ActionCard = {
@@ -23,17 +17,14 @@ type ActionCard = {
 };
 
 /**
- * Suggested next steps under the landing composer: Today (this app picked)
- * while the Daily standup is on, and the user's most recent session. Today
- * reuses the rail badge's `standupStatus` query, so the card and the badge
- * agree on unread; it stays after the standup is read and only its copy
- * changes.
+ * Suggested next step under the landing composer: Today (this app picked)
+ * while the Daily standup is on. It reuses the rail badge's
+ * `standupStatus` query, so the card and the badge agree on unread; it stays
+ * after the standup is read and only its copy changes.
  */
 export function ComposerActionCards() {
-  const { repo, repoId } = useRepo();
+  const { repoId } = useRepo();
   const status = useQuery(api.today.standupStatus, { repoId });
-  const sessions = useQuery(api.sessions.list, { repoId });
-  const me = useQuery(api.auth.me);
 
   const cards: ActionCard[] = [];
   if (status?.enabled === true) {
@@ -46,21 +37,6 @@ export function ComposerActionCards() {
           : `New standup · ${standupEntryHeading(status.unreadAt)}`,
       action: status.unreadAt === null ? "View Today" : "Open Today",
       href: `/today?app=${repoId}`,
-    });
-  }
-  const [lastSession] = sortSessionsForSidebar(
-    (filterSessionsStartedBy(sessions, me) ?? []).filter(
-      (session) => entityPathSegment(session) !== null,
-    ),
-    "updated_at",
-  );
-  if (lastSession) {
-    cards.push({
-      key: "last-session",
-      icon: IconHistory,
-      title: lastSession.title,
-      action: "Continue",
-      href: sessionHrefForRow(repo, lastSession),
     });
   }
   if (cards.length === 0) return null;

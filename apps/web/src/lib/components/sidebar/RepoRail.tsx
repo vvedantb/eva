@@ -5,7 +5,6 @@ import { useRailView } from "@/lib/components/sidebar/useRailView";
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
@@ -99,24 +98,6 @@ function TodayUnreadBadge() {
   return <UnreadCornerBadge count={unreadApps} />;
 }
 
-const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
-
-function useAwakeQuickTaskTotal(): number {
-  const repos = useQuery(api.githubRepos.list, {});
-  const counts: Record<string, number | Error | undefined> = useQueries(
-    Object.fromEntries(
-      (repos ?? []).map((repo) => [
-        repo._id,
-        { query: QUICK_TASKS_SANDBOX_COUNT, args: { repoId: repo._id } },
-      ]),
-    ),
-  );
-  return Object.values(counts).reduce<number>(
-    (sum, count) => sum + (typeof count === "number" ? count : 0),
-    0,
-  );
-}
-
 type AwakeProjectOwner = FunctionReturnType<
   typeof api.projects.listAwakeProjectOwners
 >[number];
@@ -146,13 +127,6 @@ function useActiveSessionCount(): number | undefined {
   return listed?.length;
 }
 
-function QuickTasksLiveBadge() {
-  const total = useAwakeQuickTaskTotal();
-  return (
-    <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
-  );
-}
-
 function AutomationsUnreadBadge() {
   return <UnreadCornerBadge count={useQuery(api.automations.countUnreadAll)} />;
 }
@@ -171,7 +145,7 @@ function RepoRailLiveData(props: RepoRailProps) {
 
 /**
  * Far-left icon rail: global destinations (Eva, Inbox, Sessions) at the top,
- * the cross-app pages (Projects, Quick Tasks, Documents, …) in the middle,
+ * the cross-app pages (Projects, Documents, …) in the middle,
  * then Automations / search / account / settings at the bottom. There are no
  * per-app icons: every page picks its app with the shared app filter, and
  * Alt+1–9 (by default) set that filter. Tiles are real Links so middle-click
@@ -287,10 +261,6 @@ function RepoRailView({
           {tile.section === "today" ? (
             <ErrorBoundary>
               <TodayUnreadBadge />
-            </ErrorBoundary>
-          ) : tile.section === "quick-tasks" && !simpleNavigation ? (
-            <ErrorBoundary>
-              <QuickTasksLiveBadge />
             </ErrorBoundary>
           ) : isProjects ? (
             <CountPop label={projectsLabel} className={RAIL_BADGE_LIVE_CLASS} />

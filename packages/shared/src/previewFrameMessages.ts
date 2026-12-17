@@ -10,6 +10,8 @@
 export const PREVIEW_FRAME_MESSAGE = {
   navigation: "navigation",
   unload: "eva-preview-unload",
+  reload: "eva-preview-reload",
+  paint: "eva-preview-paint",
   historyBack: "eva-preview-history-back",
   historyForward: "eva-preview-history-forward",
   annotateReady: "eva-preview-annotate-ready",
@@ -32,6 +34,9 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
   toolbarNotice: "eva-preview-toolbar-notice",
+  commentPins: "eva-preview-comment-pins",
+  commentPinOpen: "eva-preview-comment-pin-open",
+  commentPinsDetached: "eva-preview-comment-pins-detached",
 } as const;
 
 /**

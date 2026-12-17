@@ -19,13 +19,14 @@ export function ProjectChatProvider({ value, children }: { value: ProjectChat | 
 }
 
 /**
- * The `renderLink` of chat markdown, in a project chat: an Eva doc link opens that doc in the project's
- * Documents tab, and a link to one of the project's tasks opens that task's chat, as its Tasks list row does.
+ * The `renderLink` of chat markdown. An Eva doc link opens that doc in the project's Documents tab in a
+ * project chat, and in the in-app doc view for any other doc the viewer can read. A link to one of the
+ * project's tasks opens that task's chat, as its Tasks list row does.
  */
 export function renderChatLink(href: string, text: string) {
   const origin = new URL(WEB_URL).origin;
   const docLink = parseEvaDocLink(href, origin);
-  if (docLink !== null) return <DocLinkText href={href} text={text} numId={docLink.numId} />;
+  if (docLink !== null) return <DocLinkText href={href} text={text} link={docLink} />;
   const taskLink = parseEvaTaskLink(href, origin);
   if (taskLink !== null) return <TaskLinkText href={href} text={text} link={taskLink} />;
   return undefined;
@@ -63,17 +64,22 @@ function LinkText({ text, onPress }: { text: string; onPress: () => void }) {
   );
 }
 
-function DocLinkText({ href, text, numId }: { href: string; text: string; numId: number }) {
+function DocLinkText({ href, text, link }: { href: string; text: string; link: EvaEntityLink }) {
   const router = useRouter();
   const project = use(ProjectChatContext);
   const docs = useQuery(api.docs.listForSource, project ? { source: { kind: "project", projectId: project.projectId } } : "skip");
-  const doc = docs?.find((candidate) => candidate.numId === numId);
+  const target = useQuery(api.mentions.getEntityByPath, link);
+  const doc = target ? docs?.find((candidate) => candidate._id === target.entityId) : undefined;
   const open = () => {
     if (project && doc) {
       router.navigate({
         pathname: "/project/[projectId]",
         params: { projectId: project.projectId, repo: project.repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id },
       });
+      return;
+    }
+    if (target) {
+      router.push({ pathname: "/doc/[docId]", params: { docId: target.entityId, repo: target.repoId } });
       return;
     }
     openOnWeb(href);

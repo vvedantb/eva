@@ -1,3 +1,5 @@
+import { mentionsEva, withEvaMentionToken, type ChatMessageRoute } from "./evaMention";
+
 /** A preview annotation as the list shows it: queued until sent, then a message that can be resolved. */
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
 
@@ -24,9 +26,45 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
   return [...groups].map(([pagePath, group]) => ({ pagePath, comments: group }));
 }
 
+/**
+ * Who a preview comment is for: the team, unless it mentions Eva as the
+ * `@Eva` token or as a typed "@Eva" (the comment cards have no mention
+ * picker). A team comment starts no turn; Eva reads it when next woken.
+ */
+export function previewCommentRoute(content: string): ChatMessageRoute {
+  return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
+}
+
+const FINGERPRINT_LENGTH = 120;
+
+/** The element text a comment saves, so a pin can tell when its element changed. */
+export function elementFingerprint(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, FINGERPRINT_LENGTH);
+}
+
+/**
+ * Where a comment's pin stands on the live page: on its element, scrolled out
+ * of view, or detached because the element is gone or its text changed.
+ */
+export type PreviewPinState = "attached" | "hidden" | "detached";
+
+/** False when the element's first 120 characters of text differ from the saved ones. */
+export function previewPinMatches(liveText: string, savedText: string | undefined): boolean {
+  if (savedText === undefined) return true;
+  return elementFingerprint(liveText) === savedText;
+}
+
 /** The web comments drawer and card copy. */
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
+  notePlaceholder: "Comment, or @Eva to make the change",
+  submit: "Comment",
+  posted: "Comment posted",
+  sentToEva: "Sent to Eva",
+  reply: "Reply",
+  detached: "Element changed since this comment",
+  snapshotAlt: "The page when this comment was posted",
+  replyPlaceholder: "Reply, or @Eva to make the change",
   selectElement: "Select element",
   commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
   commentModeOff: "Comment mode off",

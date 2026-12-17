@@ -4,9 +4,12 @@ import type { Id } from "./_generated/dataModel";
 import {
   action,
   internalQuery,
+  internalMutation,
   type ActionCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { BG_HEAL_MIN_INTERVAL_MS } from "./sandboxHeal";
+import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 import { authQuery, hasRepoAccess } from "./functions";
 import { chatEntityKindValidator } from "./_validators/enums";
 import { awaitSandboxActive } from "./mcp/orchestratorDelivery";
@@ -78,6 +81,7 @@ export const getWakeTarget = authQuery({
       repoId: v.id("githubRepos"),
       devPort: v.optional(v.number()),
       title: v.string(),
+      previewOrigin: v.optional(v.string()),
     }),
     v.null(),
   ),
@@ -86,10 +90,17 @@ export const getWakeTarget = authQuery({
     if (!target) return null;
     if (target.kind === "session") {
       const session = await ctx.db.get(target.id);
-      if (!session || !(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-        return null;
-      }
+      if (!session) return null;
+      const sandboxId = session.sandboxId;
+      const access = await readPreviewAccess(
+        ctx,
+        ctx.userId,
+        session.repoId,
+        sandboxId,
+      );
+      if (!access) return null;
       return {
+        previewOrigin: access.origin,
         status: session.status,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
@@ -146,13 +157,97 @@ export const ensureEntitySandboxActive = action({
     );
     if (!target) throw new Error("This preview link is not valid.");
     const sessionId = await wakeSessionId(ctx, target);
+    let misses = 0;
     return await awaitSandboxActive({
       kind: "session",
       readStatus: () => readStatus(ctx, sessionId),
       start: async () => {
         await ctx.runMutation(api.sessions.startSandbox, { sessionId });
       },
-      sleep,
+      sleep: (delay) => sleep(Math.min(delay, 250 * 2 ** misses++)),
     });
   },
 });
+
+/** Stores only the provider-supplied app origin. Each use requires a fresh signed health check. */
+export const rememberOrigin = internalMutation({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    origin: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(args.origin)) return null;
+    const now = Date.now();
+    const prior = await ctx.db
+      .query("previewOrigins")
+      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
+      .unique();
+    const record = { ...args, expiresAt: now + 15 * 60_000 };
+    if (prior) await ctx.db.replace(prior._id, record);
+    else await ctx.db.insert("previewOrigins", record);
+    const expired = await ctx.db
+      .query("previewOrigins")
+      .withIndex("by_expiry", (q) => q.lt("expiresAt", now))
+      .take(5);
+    for (const row of expired) await ctx.db.delete(row._id);
+    return null;
+  },
+});
+
+/** Authorize an embedded app preview and locate its most recent provider origin. */
+export const iframeAccess = authQuery({
+  args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
+  returns: v.object({ origin: v.optional(v.string()), healDue: v.boolean() }),
+  handler: async (ctx, { sandboxId, repoId }) => {
+    const access = await readPreviewAccess(
+      ctx,
+      ctx.userId,
+      repoId,
+      sandboxId,
+      true,
+    );
+    if (!access) throw new Error("Not authorized to access this sandbox");
+    return access;
+  },
+});
+
+async function readPreviewAccess(
+  ctx: Pick<QueryCtx, "db">,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos">,
+  sandboxId: string | undefined,
+  checkHeal = false,
+) {
+  const [allowed, owner, cached, stamp] = await Promise.all([
+    hasRepoAccess(ctx.db, repoId, userId),
+    sandboxId ? findSandboxOwnerBySandboxId(ctx.db, sandboxId) : null,
+    sandboxId
+      ? ctx.db
+          .query("previewOrigins")
+          .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+          .unique()
+      : null,
+    sandboxId && checkHeal
+      ? ctx.db
+          .query("sandboxHealStamps")
+          .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+          .first()
+      : null,
+  ]);
+  if (!allowed || (sandboxId !== undefined && owner?.doc.repoId !== repoId))
+    return null;
+  const now = Date.now();
+  return {
+    origin:
+      owner?.doc.status === "active" &&
+      cached?.repoId === repoId &&
+      cached.expiresAt > now
+        ? cached.origin
+        : undefined,
+    healDue:
+      checkHeal &&
+      (!stamp || now - stamp.lastHealAt >= BG_HEAL_MIN_INTERVAL_MS),
+  };
+}

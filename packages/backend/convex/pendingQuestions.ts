@@ -10,6 +10,7 @@ import { resolveMobileChat } from "./_mobile/chatTarget";
 import { schedulePush } from "./push";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { pinnedQuestionValidator } from "./_validators/tableFields";
+import { newestChatRow } from "./_messages/taskEvents";
 
 async function listEntityQuestions(
   db: GenericDatabaseReader<DataModel>,
@@ -52,13 +53,7 @@ export async function detachPendingQuestions(
     b.createdAt > a.createdAt ? b : a,
   );
   const parentId = chatMessageParentId(db, entityId);
-  const last = parentId
-    ? await db
-        .query("messages")
-        .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-        .order("desc")
-        .first()
-    : null;
+  const last = parentId ? await newestChatRow(db, parentId) : null;
   if (last && last.role === "assistant" && last.isSystemAlert !== true) {
     await db.patch(last._id, { pendingQuestion: latestQuestion.payload });
   }
@@ -76,11 +71,7 @@ export async function findOpenChatQuestion(
   db: GenericDatabaseReader<DataModel>,
   parentId: Doc<"messages">["parentId"],
 ): Promise<Doc<"messages"> | null> {
-  const tail = await db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .first();
+  const tail = await newestChatRow(db, parentId);
   const open =
     tail !== null &&
     tail.role === "assistant" &&

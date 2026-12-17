@@ -161,7 +161,9 @@ async function siblingPullRequests(
 
 /**
  * Opens a draft PR for a session branch after the first successful push.
- * Idempotent: returns the existing prUrl when one is already stored.
+ * Idempotent: returns the existing prUrl when one is already stored for the
+ * session's current branch (a session reopened after a merge works on a new
+ * branch and gets a new PR).
  * Returns null (no alert) when the branch has no commits ahead of base —
  * plan-only turns push the branch tip but have nothing to review yet; later
  * turns with commits retry and open the draft.
@@ -180,7 +182,13 @@ export const createDraftSessionPr = internalAction({
     if (!session) return null;
     if (!session.branchName) return null;
     const existing = sessionRepoPullRequest(sessionPrs, undefined);
-    if (existing) return existing.prUrl;
+    if (
+      existing &&
+      (existing.headBranch === undefined ||
+        existing.headBranch === session.branchName)
+    ) {
+      return existing.prUrl;
+    }
 
     const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
       id: session.repoId,
@@ -312,7 +320,7 @@ export const createDraftSessionRepoPr = internalAction({
         );
     const body = appendRelatedPrsSection(
       buildPrBody(
-        task ? buildTaskPrSections(task.description, []) : [],
+        task ? buildTaskPrSections(task.description) : [],
         evaUrl,
       ),
       siblingPrs,

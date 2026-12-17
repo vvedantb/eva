@@ -1021,7 +1021,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/main.tsx | defaultPreloadDelay | The delay is 100 ms, because the 50 ms default queues a fetch for every link the pointer crosses.
 - apps/web/src/main.tsx | defaultViewTransition | Page swaps key on the leaf route, so param-only moves stay instant; rail clicks always animate and carry their direction; panel links animate only when they change the leaf route.
 - apps/web/src/main.tsx | hadSession | The signed-in hint is read at boot, because Clerk's handshake costs about 200 kB plus a round trip that anonymous visitors do not need.
-- apps/web/src/main.tsx | installStaleDeployReload | The stale-deploy param is _eva_reload, because the deployed index.html already strips that name.
+- apps/web/src/main.tsx | installStaleDeployReload | Uses the default stale-deploy param; the `staleDeployReload` Vite plugin from `@vvedantb/ui/vite` adds the matching boot script.
 - apps/web/src/main.tsx | router basepath | The app serves under the redline build prefix, so routes resolve inside BASE_URL.
 - apps/web/src/previewAuth/main.tsx | PreviewAuth render | The page stays blank during the handoff, because the handoff takes well under a second.
 - apps/web/src/previewAuth/main.tsx | module | The handshake is its own Vite entry, not a route, because every cold preview link waits on it and the main app would boot its whole shell first.

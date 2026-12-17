@@ -8,7 +8,7 @@ import type { Doc } from "@eva/backend";
  * it for its question rows.
  *
  * Urgency is a modifier on top of the table. Mention routing (Jev) sets it on
- * chat mentions; agent `notify_user` and comment mentions set it at creation.
+ * chat mentions; agent `notify_user` sets it at creation.
  * - `high`: push, toast and an instant email, whatever the type says.
  * - `normal`: the table, except a chat mention Jev judged fyi, which waits
  *   for the digest.
@@ -43,12 +43,6 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       push: true,
       email: "digest",
     },
-    comment_reply: {
-      inbox: "updates",
-      toast: true,
-      push: true,
-      email: "instant",
-    },
     thread_reply: {
       inbox: "updates",
       toast: true,
@@ -60,12 +54,6 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       toast: true,
       push: true,
       email: "instant",
-    },
-    comment_added: {
-      inbox: "updates",
-      toast: true,
-      push: false,
-      email: "digest",
     },
     changes_requested: {
       inbox: "updates",
@@ -98,14 +86,11 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
 export type RoutableNotification = {
   type: NotificationType;
   urgency?: Urgency;
-  commentId?: string;
   chatTarget?: string;
 };
 
 function isChatMention(notification: RoutableNotification): boolean {
-  return (
-    notification.type === "mention" && notification.commentId === undefined
-  );
+  return notification.type === "mention";
 }
 
 /**

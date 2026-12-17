@@ -229,6 +229,8 @@ describe("hostile payloads stay bounded", () => {
   });
 });
 
+const origin = "https://preview.example";
+
 function fakeHost() {
   const listeners = new Set<(event: WebMcpMessageEvent) => void>();
   const host: WebMcpHost = {
@@ -242,8 +244,8 @@ function fakeHost() {
   return {
     host,
     listeners,
-    deliver(event: WebMcpMessageEvent) {
-      for (const listener of listeners) listener(event);
+    deliver(event: Omit<WebMcpMessageEvent, "origin"> & { origin?: string }) {
+      for (const listener of listeners) listener({ origin, ...event });
     },
   };
 }
@@ -251,7 +253,8 @@ function fakeHost() {
 function fakeTarget() {
   const posted: Array<{ type: string; requestId: string }> = [];
   const target: WebMcpTarget = {
-    postMessage: (message) => {
+    postMessage: (message, targetOrigin) => {
+      expect(targetOrigin).toBe(origin);
       posted.push(message);
     },
   };
@@ -275,6 +278,7 @@ describe("requestWebMcp", () => {
     const { target, posted } = fakeTarget();
     const reply = requestWebMcp(
       target,
+      origin,
       {
         type: "invoke",
         name: "billing.refund",
@@ -296,6 +300,7 @@ describe("requestWebMcp", () => {
       result: { refunded: true },
     };
 
+    deliver({ source: target, origin: "https://other.example", data: result });
     deliver({ source: {}, data: result });
     deliver({ source: target, data: { ...result, requestId: "other" } });
     deliver({ source: target, data: "noise" });
@@ -314,7 +319,7 @@ describe("requestWebMcp", () => {
   test("a list request ignores a result and settles on the catalogue", async () => {
     const { host, listeners, deliver } = fakeHost();
     const { target, posted } = fakeTarget();
-    const reply = requestWebMcp(target, { type: "list" }, 1_000, host);
+    const reply = requestWebMcp(target, origin, { type: "list" }, 1_000, host);
     const requestId = onlyRequestId(posted);
     expect(posted[0]).toEqual({ type: "eva-preview-webmcp-list", requestId });
 
@@ -347,7 +352,7 @@ describe("requestWebMcp", () => {
   test("an error reply settles either kind of request", async () => {
     const { host, deliver } = fakeHost();
     const { target, posted } = fakeTarget();
-    const reply = requestWebMcp(target, { type: "list" }, 1_000, host);
+    const reply = requestWebMcp(target, origin, { type: "list" }, 1_000, host);
     const requestId = onlyRequestId(posted);
     deliver({
       source: target,
@@ -368,7 +373,7 @@ describe("requestWebMcp", () => {
     vi.useFakeTimers();
     const { host, listeners, deliver } = fakeHost();
     const { target, posted } = fakeTarget();
-    const reply = requestWebMcp(target, { type: "list" }, 30_000, host);
+    const reply = requestWebMcp(target, origin, { type: "list" }, 30_000, host);
     const requestId = onlyRequestId(posted);
     const settled = reply.catch((error: Error) => error.message);
     vi.advanceTimersByTime(30_000);

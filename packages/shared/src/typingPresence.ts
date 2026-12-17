@@ -9,16 +9,6 @@ export function chatTypingRoom(conversationId: string): string {
   return `typing:chat:${conversationId}`;
 }
 
-/** The presence room of a task's comment box. */
-export function taskTypingRoom(taskId: string): string {
-  return `typing:task:${taskId}`;
-}
-
-/** The presence room of a reply box under one comment. */
-export function taskReplyTypingRoom(parentCommentId: string): string {
-  return `typing:task-comment:${parentCommentId}`;
-}
-
 export interface TypingUser {
   userId: string;
   firstName: string;
@@ -154,18 +144,23 @@ export function typingAnnouncement(typers: readonly TypingUser[]): string {
  * Whether a live assistant turn shows as the typing bubble, not as its
  * message: in a bubble chat (Eva's coordinator chat, Ave) the whole turn,
  * until it asks you something; in any other chat only until its first step
- * or word, so a session's steps still show as they come.
+ * or word, so a session's steps still show as they come. In simple view
+ * (`simpleActivity`) steps are hidden, so the bubble stands in for them until
+ * the first word or a question.
  */
 export function liveTurnShowsTypingBubble({
   bubbleChat,
+  simpleActivity = false,
   activity,
   text,
 }: {
   bubbleChat: boolean;
+  simpleActivity?: boolean;
   activity: string | undefined;
   text: string | undefined;
 }): boolean {
   const steps = parseActivitySteps(activity) ?? [];
   if (bubbleChat) return collectQuestionSteps(steps).length === 0;
+  if (simpleActivity) return collectQuestionSteps(steps).length === 0 && !text;
   return steps.length === 0 && !text;
 }

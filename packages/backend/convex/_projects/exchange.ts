@@ -13,6 +13,7 @@ import {
   type coordinatorTaskArgValidator,
 } from "../validators";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
+import { linkThreadToTasks } from "../_messages/replies";
 
 export type CoordinatorLink = Infer<typeof coordinatorLinkValidator>;
 
@@ -67,6 +68,20 @@ export async function postTaskReportInCoordinatorChat(
 }
 
 /**
+ * Links the thread the coordinator is answering, if any, to the tasks it
+ * just created or messaged. A later reply in that thread then shows Eva the
+ * change those tasks made, so she can revert it through the same task.
+ */
+export async function linkCoordinatorThreadToTasks(
+  ctx: MutationCtx,
+  project: Doc<"projects">,
+  taskIds: readonly Id<"agentTasks">[],
+): Promise<void> {
+  const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
+  await linkThreadToTasks(ctx, chat._id, taskIds);
+}
+
+/**
  * Keeps a copy of the coordinator's message to one task in the coordinator's
  * own chat, so the chat shows what it sent ("Messaged #20"). No turn.
  */
@@ -91,6 +106,7 @@ export const recordCoordinatorSend = internalMutation({
       sentViaOrchestrator: true,
       sentToTask: { projectId: link.projectId, taskId: link.taskId },
     });
+    await linkThreadToTasks(ctx, chat._id, [link.taskId]);
     return null;
   },
 });

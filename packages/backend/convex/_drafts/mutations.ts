@@ -38,27 +38,15 @@ export const set = authMutation({
       return null;
     }
 
-    const base = {
+    await ctx.db.insert("drafts", {
       userId: ctx.userId,
       repoId,
       kind: args.target.kind,
       content: args.content,
       updatedAt: Date.now(),
-    } as const;
-
-    if (args.target.kind === "taskComment") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        taskId: args.target.taskId,
-        parentCommentId: args.target.parentCommentId,
-      });
-    } else {
-      await ctx.db.insert("drafts", {
-        ...base,
-        sessionId: args.target.sessionId,
-        chatId: args.target.chatId,
-      });
-    }
+      sessionId: args.target.sessionId,
+      chatId: args.target.chatId,
+    });
 
     return null;
   },

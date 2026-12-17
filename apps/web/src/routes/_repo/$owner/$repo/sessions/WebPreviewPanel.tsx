@@ -50,6 +50,7 @@ import {
   PreviewCommentsDrawer,
   isResolved,
 } from "./_components/PreviewCommentsDrawer";
+import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
 import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext";
@@ -151,6 +152,13 @@ export function WebPreviewPanel({
       : undefined;
   const iframeElement = usePreviewIframeElement(pathStorageKey);
   const screenshot = usePreviewScreenshot(iframeElement);
+  const drawerShown =
+    annotation !== undefined && commentsOpen && !sketchMode && !isFloating;
+  const pins = usePreviewCommentPins({
+    iframeElement,
+    comments,
+    shown: drawerShown,
+  });
   usePreviewToolbarBridge({
     iframeElement,
     shown: isShown && isActive && sandboxId !== undefined && !isFloating,
@@ -451,10 +459,12 @@ export function WebPreviewPanel({
               onSubmit={annotation.submit}
             />
           ) : null}
-          {annotation && commentsOpen && !sketchMode && !isFloating ? (
+          {drawerShown ? (
             <PreviewCommentsDrawer
               iframeElement={iframeElement}
               comments={comments}
+              detached={pins.detached}
+              focus={pins.focus}
               previewPath={previewPath}
               onViewInChat={viewInChat}
               onOpenPage={openPreviewPage}

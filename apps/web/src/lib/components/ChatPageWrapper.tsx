@@ -1,17 +1,4 @@
-import { IconArchive } from "@tabler/icons-react";
-import { cn, buttonTrackClass, tokenTransition } from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
-
-interface ChatPageWrapperProps {
-  title: string;
-  headerLeft?: React.ReactNode;
-  headerRight?: React.ReactNode;
-  readOnlyMessage?: string;
-  isArchived?: boolean;
-  children: React.ReactNode;
-}
-
-const ARCHIVED_MESSAGE = "This session is archived and read-only";
+import { cn, buttonTrackClass } from "@vvedantb/ui";
 
 /**
  * Chat header actions on one shared trough: the package `buttonTrackClass`.
@@ -61,59 +48,6 @@ export function ChatHeaderRow({
         </div>
       ) : null}
       {right}
-    </div>
-  );
-}
-
-export function ChatPageWrapper({
-  title: _title,
-  headerLeft,
-  headerRight,
-  readOnlyMessage,
-  isArchived,
-  children,
-}: ChatPageWrapperProps) {
-  const bannerMessage =
-    readOnlyMessage ?? (isArchived ? ARCHIVED_MESSAGE : undefined);
-
-  return (
-    <div className="flex h-full min-h-0 flex-col w-full">
-      <AnimatePresence mode="wait" initial={false}>
-        {bannerMessage ? (
-          <m.div
-            key="banner"
-            className="w-full flex items-center gap-2 px-3 py-3 bg-surface-secondary/50 sm:px-4 sm:py-5"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.base}
-          >
-            <IconArchive size={16} className="text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              {bannerMessage}
-            </span>
-          </m.div>
-        ) : (
-          <m.div
-            key="session-header"
-            className="w-full"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.base}
-          >
-            <ChatHeaderRow
-              left={headerLeft}
-              right={
-                headerRight ? (
-                  <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>
-                ) : null
-              }
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
-      {children}
     </div>
   );
 }

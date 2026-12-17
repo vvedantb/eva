@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
 import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconClock, IconFileText, IconPencil, IconTag, type IconProps } from "@tabler/icons-react-native";
+import { IconClock, IconFileText, IconTag, type IconProps } from "@tabler/icons-react-native";
 import { Checkbox, SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
@@ -96,12 +96,12 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
 }
 
 /**
- * One quick task, as the web `QuickTaskCard` at phone width: a card with the
+ * One session's task on the Board, as the web `QuickTaskCard` at phone width: a card with the
  * status stripe (red with a tinted border when the latest run failed), then
  * the number and title with the priority, live mark, unread dot and schedule
  * clock; the tags; and the creator and age. Sized for a thumb, not the web
  * board: a 14 title, 12 secondary text, `py-3`, at least 72 high and 8 apart
- * (`QuickTasksSection`). A tap opens the task overview; a
+ * (`SessionsBoard`). A tap opens its session; a
  * long press opens the row menu (`onLongPress`), as the web kebab and
  * right-click. The web hover tooltips are spoken in the row's hint instead.
  */
@@ -110,7 +110,6 @@ export function QuickTaskRow({
   status,
   hasError,
   creator,
-  hasDraftComment,
   app,
   onLongPress,
   selection,
@@ -119,7 +118,6 @@ export function QuickTaskRow({
   status: DisplayTaskStatus;
   hasError: boolean;
   creator: User | undefined;
-  hasDraftComment: boolean;
   app?: App;
   onLongPress?: () => void;
   selection?: { checked: boolean; onToggle: () => void };
@@ -146,7 +144,6 @@ export function QuickTaskRow({
     showError ? "Latest run failed" : undefined,
     task.isAwaitingAnswer ? "Eva asked you a question" : showWorking ? "Eva is replying" : showSandbox ? sandbox.label : undefined,
     showUnread ? "Unread" : undefined,
-    hasDraftComment ? "Draft comment" : undefined,
     scheduled,
   ]
     .filter(Boolean)
@@ -169,7 +166,7 @@ export function QuickTaskRow({
       onPress={
         selection
           ? selection.onToggle
-          : () => router.push({ pathname: "/quick-task/[taskId]", params: { taskId: task._id, repo: task.repoId } })
+          : () => router.push({ pathname: "/chat/[target]", params: { target: task._id } })
       }
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"
@@ -208,7 +205,7 @@ export function QuickTaskRow({
         </View>
       </View>
 
-      {(task.tags && task.tags.length > 0) || hasDraftComment ? (
+      {task.tags && task.tags.length > 0 ? (
         <View className="flex-row flex-wrap items-center gap-1">
           {(task.tags ?? []).slice(0, MAX_TAGS).map((tag) => (
             <View
@@ -233,7 +230,6 @@ export function QuickTaskRow({
               {`+${task.tags.length - MAX_TAGS}`}
             </Text>
           ) : null}
-          {hasDraftComment ? <MetaPill icon={IconPencil} label="Draft comment" /> : null}
         </View>
       ) : null}
 

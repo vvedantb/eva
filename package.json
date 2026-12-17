@@ -9,10 +9,6 @@
     "convex": "pnpm --filter @eva/backend dev",
     "convex:deploy": "pnpm --filter @eva/backend run deploy",
     "convex:all": "pnpm --filter @eva/backend run dev:all",
-    "ext:dev": "pnpm --filter eva-assist-extension dev",
-    "ext:dev:once": "pnpm --filter eva-assist-extension dev:once",
-    "ext:build": "pnpm --filter eva-assist-extension build",
-    "ext:release": "npx tsx scripts/release-extension.ts",
     "lint": "oxlint -c .oxlintrc.json .",
     "no-comments": "oxlint -c scripts/oxlint/no-comments.json --fix",
     "typecheck": "pnpm --parallel --filter @eva/web --filter @eva/backend --filter @eva/mobile typecheck",
@@ -65,7 +61,8 @@
     },
     "patchedDependencies": {
       "@convex-dev/presence@0.3.0": "patches/@convex-dev__presence@0.3.0.patch",
-      "@vercel/sandbox": "patches/@vercel__sandbox.patch"
+      "@vercel/sandbox": "patches/@vercel__sandbox.patch",
+      "@vvedantb/ui@0.105.0": "patches/@vvedantb__ui@0.105.0.patch"
     },
     "onlyBuiltDependencies": [
       "@swc/core",
@@ -85,7 +82,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.25.2",
+    "@vvedantb/config": "^0.28.0",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",

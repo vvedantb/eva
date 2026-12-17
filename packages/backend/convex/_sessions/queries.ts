@@ -148,6 +148,7 @@ async function gatherLinkedSessions(
   const sessions = fetched.filter(
     (session): session is Doc<"sessions"> =>
       session !== null &&
+      session.owner.kind === "standalone" &&
       session.deletedAt === undefined &&
       isSessionArchived(session) === archived,
   );

@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { parseAppHref } from "@eva/shared/appHref";
+import { quickTaskSessionPageArgs } from "@eva/shared/quickTaskSessionPage";
 import { IconExternalLink, IconLinkOff } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -13,9 +14,11 @@ import { WEB_URL } from "@/config";
 /**
  * Opens a web link inside a repo on its phone screen (`openAppLink`): a task,
  * a project, a session's chat or a doc, looked up by its per-repo number, as
- * the web route does. It replaces itself with that screen, so Back returns to
- * where the link was tapped. An item that is gone (or not yours) says so, with
- * the web as a way out. Routes as `/open?href=<path>&repo=<repoId>`.
+ * the web route does. A task with a session opens that session's chat
+ * (`sessionPageByNumId`, read beside the task); a project task, or a task
+ * with no session yet, opens its own chat by id. It replaces
+ * itself with that screen, so Back returns to where the link was tapped. An
+ * item that is gone (or not yours) says so, with the web as a way out. Routes as `/open?href=<path>&repo=<repoId>`.
  */
 export default function OpenLinkScreen() {
   const router = useRouter();
@@ -26,17 +29,22 @@ export default function OpenLinkScreen() {
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const args = (kind: string) => (repo && target?.kind === kind && "numId" in target ? { repoId: repo._id, numId: target.numId } : "skip");
   const task = useQuery(api.agentTasks.getByNumId, args("task"));
+  const taskSession = useQuery(
+    api.agentTasks.sessionPageByNumId,
+    repo && target?.kind === "task" ? quickTaskSessionPageArgs(repo, target.numId) : "skip",
+  );
   const project = useQuery(api.projects.getByNumId, args("project"));
   const session = useQuery(api.sessions.getByNumId, args("session"));
   const doc = useQuery(api.docs.getByNumId, args("doc"));
 
-  if (repo && task) return <Redirect href={{ pathname: "/quick-task/[taskId]", params: { taskId: task._id, repo: repo._id, numId: task.numId } }} />;
+  if (taskSession) return <Redirect href={{ pathname: "/chat/[target]", params: { target: taskSession.sessionId } }} />;
+  if (task && taskSession === null) return <Redirect href={{ pathname: "/chat/[target]", params: { target: task._id } }} />;
   if (repo && project) return <Redirect href={{ pathname: "/project/[projectId]", params: { projectId: project._id, repo: repo._id } }} />;
   if (session) return <Redirect href={{ pathname: "/chat/[target]", params: { target: session._id } }} />;
   if (repo && doc) return <Redirect href={{ pathname: "/doc/[docId]", params: { docId: doc._id, repo: repo._id } }} />;
 
   const looked =
-    target?.kind === "task" ? task : target?.kind === "project" ? project : target?.kind === "session" ? session : target?.kind === "doc" ? doc : null;
+    target?.kind === "task" ? (taskSession === undefined ? undefined : task) : target?.kind === "project" ? project : target?.kind === "session" ? session : target?.kind === "doc" ? doc : null;
   const loading = repos === undefined || (repo !== undefined && target !== null && looked === undefined);
   return (
     <View className="flex-1">

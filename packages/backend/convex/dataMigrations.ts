@@ -9,8 +9,8 @@ import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
-import { backfilledCloseTimes, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
-import { isLivePrState } from "@eva/shared";
+import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { chatPosterId, isLivePrState, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import {
   branchMerged,
@@ -18,6 +18,7 @@ import {
   taskRunPending,
 } from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
   listOwnerPullRequests,
@@ -187,21 +188,6 @@ export const handTriageToEva = dataMigrations.define({
 });
 
 /**
- * Stamps `shippedAt` / `closedAt` on project tasks closed before the progress
- * chart existed (`backfilledCloseTimes`). Open or already stamped tasks are
- * left alone, so it is safe to re-run. Run once after the deploy:
- *
- *   npx convex run dataMigrations:backfillTaskCloseTimes --prod
- */
-export const backfillTaskCloseTimes = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.projectId === undefined) return;
-    return (await backfilledCloseTimes(ctx, task)) ?? undefined;
-  },
-});
-
-/**
  * Drops `watch.passed` from PR watches: passing checks no longer wake the
  * agent. Safe to re-run. Run once after the deploy, then remove the field:
  *
@@ -358,5 +344,54 @@ export const backfillTaskRuns = dataMigrations.define({
       turn.finishedAt ?? turn.turnStartedAt,
       turn.state === "done",
     );
+  },
+});
+
+/**
+ * Converts the draft quick tasks that `quickTasksToSessions` skipped but that
+ * already had a task-owned session (10 in prod on 15 December 2026): the
+ * session becomes standalone and the task gets `origin: "session"`
+ * (`taskLeavesProject`). A deleted draft (`archivedAt`) and a draft with no
+ * session are left as is. Safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:draftQuickTasksToSessions --prod
+ */
+export const draftQuickTasksToSessions = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.projectId !== undefined || task.origin === "session") return;
+    if (task.status !== "draft" || task.archivedAt !== undefined) return;
+    await taskLeavesProject(ctx, task._id);
+  },
+});
+
+const CHAT_POSTERS_BATCH = 5;
+
+/**
+ * Fills `sessionChats.posterIds` (the first two people who posted in the
+ * main chat, `chatPosterId`) from the stored rows, for chats that predate
+ * the field. Until it runs, an old project chat counts as one person, so
+ * every message there wakes Eva. Stops a chat's scan at two people. Safe
+ * to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:backfillChatPosters --prod
+ */
+export const backfillChatPosters = dataMigrations.define({
+  table: "sessionChats",
+  batchSize: CHAT_POSTERS_BATCH,
+  migrateOne: async (ctx, chat) => {
+    if (chat.posterIds !== undefined) return;
+    let posterIds: Id<"users">[] = [];
+    for await (const row of ctx.db
+      .query("messages")
+      .withIndex("by_parent_and_role", (q) =>
+        q.eq("parentId", chat._id).eq("role", "user"),
+      )) {
+      if (row.replyTo !== undefined) continue;
+      const posterId = chatPosterId(row);
+      if (posterId !== undefined) posterIds = withChatPoster(posterIds, posterId);
+      if (posterIds.length === 2) break;
+    }
+    return { posterIds };
   },
 });

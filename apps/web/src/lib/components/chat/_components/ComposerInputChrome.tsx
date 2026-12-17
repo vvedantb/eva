@@ -81,8 +81,7 @@ export function ComposerInputChrome({
   onPromptSubmit,
   onCancel,
   sendsInstantly = false,
-  seedMentionMap,
-  seedSkillMap,
+  seedTokenMap,
   messageHistory,
   allowEmptySubmit,
   predictionTarget,
@@ -104,8 +103,7 @@ export function ComposerInputChrome({
   onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onCancel: () => Promise<void>;
   sendsInstantly?: boolean;
-  seedMentionMap?: Map<string, string>;
-  seedSkillMap?: Map<string, string>;
+  seedTokenMap?: Map<string, string>;
   messageHistory: string[];
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
@@ -260,8 +258,7 @@ export function ComposerInputChrome({
               mentionEva={mentionEva}
               skillItems={skillItems}
               placeholder={placeholder}
-              initialMentionMap={seedMentionMap}
-              initialSkillMap={seedSkillMap}
+              initialTokenMap={seedTokenMap}
               history={messageHistory}
               enableAttachmentPaste
               onBlockedSubmit={handleBlockedSubmit}

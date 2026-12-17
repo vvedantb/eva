@@ -4,12 +4,12 @@ import { sandboxTabIdFromParam } from "@/lib/search-params";
 const SESSION_REVIEW_PATH = /\/sessions\/[^/]+\/review(?:\/|$)/;
 
 /**
- * Active sandbox tab for the current session detail URL.
- *
- * Builtin tabs and custom-tab name slugs come from `$sandboxTab`; Review lives
- * under nested `/review/…` routes (no `$sandboxTab` param).
+ * The `$sandboxTab` segment of the current session URL: a sandbox tab, a
+ * custom-tab name slug or the Task surface (`SESSION_TASK_SEGMENT`). Review
+ * lives under nested `/review/…` routes. Undefined at `/sessions/N`, which
+ * names neither.
  */
-export function useSessionRouteSandboxTab(): string {
+export function useSessionRouteSandboxTab(): string | undefined {
   return useRouterState({
     select: (s) => {
       if (SESSION_REVIEW_PATH.test(s.location.pathname)) return "review";
@@ -20,7 +20,7 @@ export function useSessionRouteSandboxTab(): string {
           return sandboxTabIdFromParam(sandboxTab);
         }
       }
-      return "preview";
+      return undefined;
     },
   });
 }

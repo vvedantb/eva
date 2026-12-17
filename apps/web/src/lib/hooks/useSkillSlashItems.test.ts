@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   CLAUDE_HARNESS_SKILLS,
   SKILL_TOKEN_REGEX,
-  formatSkillToken,
+  formatChipToken,
   harnessSkillTokenId,
   harnessSlashItems,
   isClaudeSkillSourcePath,
@@ -120,7 +120,7 @@ describe("harnessSkillTokenId", () => {
   it("stays inside the token grammar for every built-in", () => {
     for (const skill of CLAUDE_HARNESS_SKILLS) {
       const id = harnessSkillTokenId(skill.name);
-      const token = formatSkillToken(skill.name, id);
+      const token = formatChipToken("slash", skill.name, id);
       const matches = [...token.matchAll(SKILL_TOKEN_REGEX)];
       expect(matches).toHaveLength(1);
       expect(matches[0]?.[2]).toBe(id);

@@ -42,7 +42,7 @@ describe("quick tasks on sessions", () => {
     vi.useRealTimers();
   });
   test(
-    "a quick task owns exactly one session, listed in the Sessions list once started",
+    "a quick task is exactly one standalone session, listed in the Sessions list once started",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -67,6 +67,7 @@ describe("quick tasks on sessions", () => {
       });
       expect(owned).toHaveLength(1);
       expect(owned[0]?.numId).toBeDefined();
+      expect(owned[0]?.owner).toEqual({ kind: "standalone", taskId: f.taskId });
 
       const listedTodo = await f.asUser.query(api.sessions.list, {
         repoId: f.repoId,
@@ -79,13 +80,13 @@ describe("quick tasks on sessions", () => {
       expect(listed.map((row) => row._id)).toContain(first.sessionId);
       expect(
         await f.asUser.query(api.sessions.countActive, { repoId: f.repoId }),
-      ).toBe(0);
+      ).toBe(1);
     },
     TIMEOUT_MS,
   );
 
   test(
-    "moving a quick task to another repo gives it that repo's next numId and retires its session",
+    "moving a quick task to another repo gives it that repo's next numId, retires its session and opens a new one there",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -114,13 +115,13 @@ describe("quick tasks on sessions", () => {
       const old = await f.t.run((ctx) => ctx.db.get(first.sessionId));
       expect(old?.deletedAt).toBeDefined();
       expect(old?.archive).toBeDefined();
-      expect(
-        (await f.asUser.query(api.sessions.getOwnedWithSeed, { owner: { kind: "task", taskId: f.taskId } }))?.session,
-      ).toBeNull();
       const next = await f.asUser.mutation(api.sessions.ensureOwned, {
         owner: { kind: "task", taskId: f.taskId },
       });
       expect(next.sessionId).not.toBe(first.sessionId);
+      expect(
+        (await f.asUser.query(api.sessions.getOwnedWithSeed, { owner: { kind: "task", taskId: f.taskId } }))?.session,
+      ).toEqual(next);
       const fresh = await f.t.run((ctx) => ctx.db.get(next.sessionId));
       expect(fresh?.repoId).toBe(otherRepoId);
     },

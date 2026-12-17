@@ -56,8 +56,6 @@ function iconForPageTitle(title: string): SpotlightIcon {
       return IconTerminal2;
     case "Projects":
       return IconLayoutKanban;
-    case "Quick Tasks":
-      return IconChecklist;
     case "Documents":
       return IconFileText;
     case "Testing Arena":

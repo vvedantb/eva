@@ -1,4 +1,5 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
   queueRuntimeContinue,
@@ -62,6 +63,7 @@ import {
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
+import { newestChatRows } from "../_messages/taskEvents";
 
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
@@ -208,11 +210,7 @@ export async function usageLimitHoldFor(
   next: Doc<"queuedMessages">,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<UsageLimitHold | null> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, parentId, 20);
   const hold = findUsageLimitHold(recent, Date.now());
   return isHeldByUsageLimit(
     hold,
@@ -395,7 +393,7 @@ export async function insertQueuedUserMessage(
   },
 ): Promise<void> {
   const { next, session, providerAccountId } = params;
-  await ctx.db.insert("messages", {
+  const messageId = await ctx.db.insert("messages", {
     parentId: params.chatId,
     role: "user",
     content: next.displayContent ?? next.content,
@@ -415,6 +413,8 @@ export async function insertQueuedUserMessage(
     coordinatorLink: next.coordinatorLink,
     taskRun: next.taskRun,
   });
+  const row = await ctx.db.get(messageId);
+  if (row) await recordChatPoster(ctx, params.chatId, row);
 }
 
 type SessionQueuePrepared = {

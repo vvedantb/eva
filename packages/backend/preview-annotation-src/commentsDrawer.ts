@@ -1,5 +1,7 @@
 import {
   listComments,
+  listThread,
+  sendReply,
   setCommentResolved,
   type EvaComment,
   type EvaSession,
@@ -9,7 +11,8 @@ import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { applyTheme, getTheme } from "./theme";
 
 export interface CommentsDrawer {
-  setHiddenForCapture(hidden: boolean): void;
+  setDetached(ids: string[]): void;
+  focusComment(id: string): void;
   close(): void;
 }
 
@@ -36,7 +39,8 @@ const STYLES = `
 .group h3 button:hover { background: none; color: var(--surface-text); text-decoration: underline; }
 .group h3 { margin: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
 .empty { margin: 0; padding: 24px 12px; text-align: center; font-size: 14px; line-height: 20px; color: var(--idle-text); }
-.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; animation: enter 200ms ease-out both; }
+.item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; }
+.item.enter { animation: enter 200ms ease-out both; }
 .item.done { opacity: 0.7; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
@@ -61,6 +65,21 @@ button.secondary:hover { opacity: 0.9; }
 button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
+.author { flex: none; font-weight: 500; color: var(--surface-text); }
+.thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
+.thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
+.post .meta { margin-bottom: 2px; }
+.post p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compose { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: var(--tip-radius); background: var(--field); }
+.compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
+.compose textarea::placeholder { color: var(--idle-text); }
+.item.focus { animation: nudge 300ms ease-out; }
+@keyframes nudge { 50% { transform: scale(1.02); } }
+@media (prefers-reduced-motion: reduce) { .item.focus { animation: none; } }
+.detached { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--warning); }
+.snap { display: block; width: 100%; max-height: 160px; margin-top: 6px; object-fit: cover; object-position: center; border-radius: 8px; background: var(--muted); }
+.error { margin: 0; font-size: 11px; line-height: 16px; color: var(--destructive); }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;
 
@@ -69,6 +88,10 @@ const UNDO =
   '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
 const CLICK =
   '<svg viewBox="0 0 24 24"><path d="M3 12l3 0"/><path d="M12 3l0 3"/><path d="M7.8 7.8l-2.2 -2.2"/><path d="M16.2 7.8l2.2 -2.2"/><path d="M7.8 16.2l-2.2 2.2"/><path d="M12 12l9 3l-4 2l-2 4l-3 -9"/></svg>';
+const REPLY =
+  '<svg viewBox="0 0 24 24"><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12"/><path d="M11 8l-3 3l3 3"/><path d="M16 11h-8"/></svg>';
+const SEND =
+  '<svg viewBox="0 0 24 24"><path d="M12 5l0 14"/><path d="M18 11l-6 -6"/><path d="M6 11l6 -6"/></svg>';
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
@@ -122,12 +145,14 @@ export function openCommentsDrawer({
   onClose,
   onCount,
   onSelectElement,
+  onComments,
   selectShortcutLabel,
 }: {
   session: EvaSession;
   scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
+  onComments: (comments: EvaComment[]) => void;
   onSelectElement: () => void;
   selectShortcutLabel: string;
 }): CommentsDrawer {
@@ -145,9 +170,13 @@ export function openCommentsDrawer({
   style.textContent = STYLES;
 
   let comments: EvaComment[] = [];
+  let shownJson = "";
   let loaded = false;
+  const threads = new Map<string, CommentThread>();
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
+  let detached = new Set<string>();
+  const entered = new Set<string>();
 
   const drawer = el("div", "drawer");
   const head = el("div", "head");
@@ -192,9 +221,29 @@ export function openCommentsDrawer({
 
   function card(comment: EvaComment): HTMLElement {
     const item = el("div", comment.resolved ? "item done" : "item");
+    if (!entered.has(comment.id)) {
+      entered.add(comment.id);
+      item.classList.add("enter");
+    }
+    item.dataset.id = comment.id;
     const meta = el("div", "meta");
-    meta.append(el("span", "chip", comment.element), el("span", "time", ago(comment.timestamp)));
+    meta.append(
+      el("span", "author", comment.author),
+      el("span", "chip", comment.element),
+      el("span", "time", ago(comment.timestamp)),
+    );
     item.append(meta, el("p", "feedback", comment.feedback));
+    if (detached.has(comment.id)) {
+      item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
+      if (comment.snapshotUrl) {
+        const snap = el("img", "snap");
+        snap.src = comment.snapshotUrl;
+        snap.alt = PREVIEW_COMMENTS_COPY.snapshotAlt;
+        snap.loading = "lazy";
+        snap.addEventListener("error", () => snap.remove());
+        item.appendChild(snap);
+      }
+    }
     if (comment.kind === "queued") {
       item.appendChild(el("p", "queued", "Queued, sends when Eva finishes"));
       return item;
@@ -212,6 +261,21 @@ export function openCommentsDrawer({
       }
       item.appendChild(box);
     }
+    const thread = threads.get(comment.id);
+    if (comment.replies > 0) {
+      const link = el(
+        "button",
+        "thread-link",
+        comment.replies === 1 ? "1 reply" : `${comment.replies} replies`,
+      );
+      link.type = "button";
+      link.addEventListener("click", () => toggleThread(comment.id));
+      item.appendChild(link);
+    }
+    if (thread) {
+      thread.refresh();
+      item.appendChild(thread.node);
+    }
     if (comment.resolved) {
       item.appendChild(
         el(
@@ -222,6 +286,14 @@ export function openCommentsDrawer({
       );
     }
     const row = el("div", "row");
+    if (comment.replies === 0 && !thread) {
+      const replyButton = el("button", "");
+      replyButton.type = "button";
+      replyButton.innerHTML = REPLY;
+      replyButton.append(document.createTextNode(PREVIEW_COMMENTS_COPY.reply));
+      replyButton.addEventListener("click", () => toggleThread(comment.id));
+      row.appendChild(replyButton);
+    }
     const toggle = el("button", "");
     toggle.type = "button";
     toggle.innerHTML = comment.resolved ? UNDO : CHECK;
@@ -248,7 +320,20 @@ export function openCommentsDrawer({
     return item;
   }
 
+  function toggleThread(id: string): void {
+    const open = threads.get(id);
+    if (open) {
+      threads.delete(id);
+    } else {
+      const created = openThread(session, id, () => void refresh());
+      threads.set(id, created);
+    }
+    render();
+    threads.get(id)?.focus();
+  }
+
   function render(): void {
+    const active = shadow.activeElement;
     const here = pathOnly(window.location.pathname + window.location.search);
     const isDone = (c: EvaComment) => c.resolved !== null;
     const inScope = (c: EvaComment) => scope === "all" || pathOnly(c.pagePath) === here;
@@ -330,14 +415,22 @@ export function openCommentsDrawer({
       }
     }
     onCount(comments.filter((c) => !isDone(c)).length);
+    if (active instanceof HTMLElement && active.isConnected) active.focus();
   }
 
   function refresh(): Promise<void> {
     return listComments(session).then(
       (next) => {
+        const json = JSON.stringify(next);
         comments = next;
+        const changed = !loaded || json !== shownJson;
+        shownJson = json;
         loaded = true;
-        render();
+        if (changed) {
+          render();
+          onComments(next);
+        }
+        else for (const thread of threads.values()) thread.refresh();
       },
       () => {
         loaded = true;
@@ -353,6 +446,7 @@ export function openCommentsDrawer({
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
     host.remove();
+    onComments([]);
   }
   closeButton.addEventListener("click", () => {
     close();
@@ -375,9 +469,111 @@ export function openCommentsDrawer({
   const timer = window.setInterval(() => void refresh(), POLL_MS);
 
   return {
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
+    setDetached(ids) {
+      const next = new Set(ids);
+      if (next.size === detached.size && ids.every((id) => detached.has(id))) {
+        return;
+      }
+      detached = next;
+      render();
+    },
+    focusComment(id) {
+      const comment = comments.find((c) => c.id === id);
+      if (!comment) return;
+      status = comment.resolved ? "resolved" : "open";
+      render();
+      const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+      if (!item) return;
+      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      item.classList.remove("focus");
+      void item.offsetWidth;
+      item.classList.add("focus");
     },
     close,
   };
+}
+
+interface CommentThread {
+  node: HTMLElement;
+  refresh(): void;
+  focus(): void;
+}
+
+function openThread(
+  session: EvaSession,
+  id: string,
+  onSent: () => void,
+): CommentThread {
+  const node = el("div", "thread");
+  const posts = el("div", "thread");
+  posts.style.marginTop = "0";
+  const compose = el("div", "compose");
+  const field = el("textarea", "");
+  field.rows = 1;
+  field.placeholder = PREVIEW_COMMENTS_COPY.replyPlaceholder;
+  field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.replyPlaceholder);
+  const send = el("button", "icon");
+  send.type = "button";
+  send.setAttribute("aria-label", "Send reply");
+  send.innerHTML = SEND;
+  const error = el("p", "error");
+  error.hidden = true;
+  compose.append(field, send);
+  node.append(posts, compose, error);
+
+  let shown = "";
+  function refresh(): void {
+    void listThread(session, id).then(
+      (replies) => {
+        const json = JSON.stringify(replies);
+        if (json === shown) return;
+        shown = json;
+        posts.replaceChildren(
+          ...replies.map((reply) => {
+            const post = el("div", "post");
+            const meta = el("div", "meta");
+            meta.append(el("span", "author", reply.author), el("span", "time", ago(reply.timestamp)));
+            const body = reply.working
+              ? el("p", "working")
+              : el("p", "", reply.text);
+            if (reply.working) {
+              body.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+            }
+            post.append(meta, body);
+            return post;
+          }),
+        );
+      },
+      () => {},
+    );
+  }
+
+  function submit(): void {
+    const content = field.value.trim();
+    if (!content || send.disabled) return;
+    send.disabled = true;
+    error.hidden = true;
+    sendReply(session, id, content).then(
+      () => {
+        field.value = "";
+        send.disabled = false;
+        refresh();
+        onSent();
+      },
+      (reason: unknown) => {
+        send.disabled = false;
+        error.textContent = reason instanceof Error ? reason.message : "Could not send";
+        error.hidden = false;
+      },
+    );
+  }
+  send.addEventListener("click", submit);
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  });
+  refresh();
+  return { node, refresh, focus: () => field.focus() };
 }

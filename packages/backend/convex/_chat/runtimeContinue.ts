@@ -6,6 +6,7 @@ import {
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { ComposerTraitFields } from "../_shared/composerTraits";
+import { newestChatRows } from "../_messages/taskEvents";
 
 export type StickyComposerTraits = ComposerTraitFields<
   NonNullable<Doc<"queuedMessages">["reasoningLevel"]>
@@ -22,11 +23,7 @@ export async function queueRuntimeContinue(
   parentId: Doc<"queuedMessages">["parentId"],
   sticky: StickyComposerTraits,
 ): Promise<void> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, parentId, 20);
   const replyIndex = recent.findIndex(
     (message) => message.role === "assistant" && message.isSystemAlert !== true,
   );

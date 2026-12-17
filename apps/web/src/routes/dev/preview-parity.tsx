@@ -64,6 +64,9 @@ const COMMENTS: PreviewComment[] = [
   {
     kind: "message",
     id: tempId("messages"),
+    author: "Ruth",
+    replies: 0,
+    replierIds: [],
     feedback: "Give this button more padding and a darker blue",
     element: "<button.btn-primary>",
     pagePath: "/",
@@ -77,6 +80,9 @@ const COMMENTS: PreviewComment[] = [
   {
     kind: "message",
     id: tempId("messages"),
+    author: "Ruth",
+    replies: 0,
+    replierIds: [],
     feedback: "Make the heading smaller",
     element: "<h1.title>",
     pagePath: "/",
@@ -86,6 +92,7 @@ const COMMENTS: PreviewComment[] = [
   {
     kind: "queued",
     id: tempId("queuedMessages"),
+    author: "Ruth",
     feedback: "Add a cancel button next to Save",
     element: "<div.actions>",
     pagePath: "/",
@@ -114,6 +121,8 @@ function PreviewParity() {
         <PreviewCommentsDrawer
           iframeElement={frame}
           comments={COMMENTS}
+          detached={new Set()}
+          focus={null}
           previewPath="/"
           onViewInChat={() => {}}
           onOpenPage={() => {}}

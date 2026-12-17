@@ -22,6 +22,10 @@ import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
  */
 export type ProjectChatTabSelection = "overview" | "eva" | number | null;
 
+/** The tab row's placement under a page header; shared with the session page's Task | Sandbox row. */
+export const TAB_ROW_CLASS =
+  "flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5";
+
 const OVERVIEW_VALUE = "overview";
 const EVA_VALUE = "eva";
 
@@ -35,8 +39,8 @@ function tabsValue(selected: ProjectChatTabSelection) {
 }
 
 /**
- * The project's tab row, on the UI kit's pill tabs: Project (the overview)
- * and Eva (the coordinator) first and never closed, then the open task tabs,
+ * The project's tab row, on the UI kit's pill tabs: Details (the overview),
+ * Eva (the coordinator) first and never closed, then the open task tabs,
  * each with ✕ and the running mark while its task works, then `+` (New task:
  * Eva's tab with her composer focused, `onAskEva`). An archived project has
  * no `+`. The row scrolls sideways; the selected tab scrolls into view.
@@ -72,7 +76,7 @@ export function ProjectChatTabs({
         const row = rows.find(({ numId }) => taskValue(numId) === next);
         if (row) onSelect(row.numId);
       }}
-      className="flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5"
+      className={TAB_ROW_CLASS}
     >
       <TabsList
         aria-label="Project tabs"
@@ -109,7 +113,7 @@ export function ProjectChatTabs({
                 size="icon-xs"
                 variant="ghost"
                 aria-label={`Close ${numLabel ?? "task"}`}
-                className="absolute right-1 size-6 after:inset-0"
+                className="absolute right-1 z-2 size-6 after:inset-0"
                 onClick={() => onClose(numId)}
               >
                 <IconX aria-hidden className="size-4" />

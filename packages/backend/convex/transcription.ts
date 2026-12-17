@@ -14,6 +14,9 @@ const GATEWAY_TRANSCRIPTION_URL =
 
 const ZDR_PROBE_PCM = new Uint8Array(3200);
 
+const PASSED_ZDR_PROBE_REUSE_MS = 10 * 60_000;
+let probeOkUntil = 0;
+
 function messageFromUnknownError(
   error: object | string | number | boolean | null,
 ) {
@@ -33,6 +36,7 @@ function zdrBlockedMessage(text: string) {
 }
 
 async function assertTranscriptionRoutable(apiKey: string) {
+  if (Date.now() < probeOkUntil) return;
   const response = await fetch(GATEWAY_TRANSCRIPTION_URL, {
     method: "POST",
     headers: {
@@ -49,7 +53,10 @@ async function assertTranscriptionRoutable(apiKey: string) {
     }),
   });
 
-  if (response.ok) return;
+  if (response.ok) {
+    probeOkUntil = Date.now() + PASSED_ZDR_PROBE_REUSE_MS;
+    return;
+  }
 
   const bodyText = await response.text();
   const zdrMessage = zdrBlockedMessage(bodyText);
@@ -98,25 +105,28 @@ export const mintTranscriptionToken = action({
       );
     }
 
+    const tokenResult = gateway.experimental_transcription
+      .getToken({ model: TRANSCRIPTION_MODEL, expiresAfterSeconds: 300 })
+      .then(
+        (minted) => ({ ok: true as const, minted }),
+        (error: Error) => ({ ok: false as const, error }),
+      );
     await assertTranscriptionRoutable(apiKey);
-
-    try {
-      const { token, url } = await gateway.experimental_transcription.getToken({
-        model: TRANSCRIPTION_MODEL,
-        expiresAfterSeconds: 300,
-      });
+    const result = await tokenResult;
+    if (result.ok) {
+      const { token, url } = result.minted;
       return { token, url, modelId: TRANSCRIPTION_MODEL };
-    } catch (error) {
-      console.error("[transcription.mintTranscriptionToken]", error);
-      const zdrMessage = zdrBlockedMessage(
-        messageFromUnknownError(
-          error instanceof Error || typeof error === "string" ? error : null,
-        ),
-      );
-      throw new Error(
-        zdrMessage ?? "Could not start voice dictation. Try again in a moment.",
-        { cause: error },
-      );
     }
+    const error = result.error;
+    console.error("[transcription.mintTranscriptionToken]", error);
+    const zdrMessage = zdrBlockedMessage(
+      messageFromUnknownError(
+        error instanceof Error || typeof error === "string" ? error : null,
+      ),
+    );
+    throw new Error(
+      zdrMessage ?? "Could not start voice dictation. Try again in a moment.",
+      { cause: error },
+    );
   },
 });

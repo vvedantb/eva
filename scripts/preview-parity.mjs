@@ -72,7 +72,7 @@ const MEASURE = String.raw`(() => {
     const item = [...drawer.querySelectorAll('div')].find((d) => d.className.includes('smooth-shadow-ring') && d.textContent.includes('darker blue'));
     Object.assign(out, {
       card: m(card), chipRow: m(first(card, '.mb-2.flex')), chipMono: m(first(card, 'span.font-mono')), chipText: m(first(card, '.italic')),
-      a11y: m(first(card, 'p')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Send to Eva')),
+      a11y: m(first(card, 'p')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(drawer), head: m(text(drawer, 'span', 'Comments')), tabsTrack: m(first(drawer, '[role=tablist]')), tabIdle: m(first(drawer, '[role=tab][data-state=inactive]')),
       item: m(item), itemChip: m(first(item, 'span.font-mono')), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
       reply: m(first(item, '.bg-surface-secondary')), replyTitle: m(first(item, '.bg-surface-secondary p')), replyBody: m(first(item, '.bg-surface-secondary p:last-child')),
@@ -86,7 +86,7 @@ const MEASURE = String.raw`(() => {
     const item = drawer.querySelector('.item');
     Object.assign(out, {
       card: m(first(card, '.card')), chipRow: m(first(card, '.chips')), chipMono: m(first(card, '.chip.mono')), chipText: m(first(card, '.text')),
-      a11y: m(first(card, '.a11y')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Send to Eva')),
+      a11y: m(first(card, '.a11y')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(first(drawer, '.drawer')), head: m(first(drawer, '.head span')), tabsTrack: m(first(drawer, '.seg')), tabIdle: m(first(drawer, '.seg button[aria-pressed=false]')),
       item: m(item), itemChip: m(first(item, '.chip')), itemTime: m(first(item, '.time')), feedback: m(first(item, '.feedback')),
       reply: m(first(item, '.reply')), replyTitle: m(first(item, '.reply b')), replyBody: m(first(item, '.reply p')),

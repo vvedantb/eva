@@ -33,7 +33,7 @@ export function normalizeTaskTags(
   return normalized;
 }
 
-/** Builds a human-readable notification message for task assignment or completion. */
+/** Builds a human-readable notification message for task completion. */
 export function buildTaskNotificationMessage(
   task: {
     projectId?: Id<"projects">;
@@ -41,7 +41,6 @@ export function buildTaskNotificationMessage(
     description?: string;
     taskNumber?: number;
   },
-  action: "assigned" | "done",
 ): string {
   const scopeLabel = task.projectId ? "Project task" : "Quick task";
   const taskNumberLabel =
@@ -51,11 +50,7 @@ export function buildTaskNotificationMessage(
     description && description.length > 180
       ? `${description.slice(0, 177)}...`
       : description;
-  const statusPart =
-    action === "assigned"
-      ? `Status: ${task.status.replace(/_/g, " ")}.`
-      : "Status changed to done.";
-  const message = `${scopeLabel}. ${taskNumberLabel}${statusPart}`;
+  const message = `${scopeLabel}. ${taskNumberLabel}Status changed to done.`;
   return summary ? `${message} ${summary}` : message;
 }
 

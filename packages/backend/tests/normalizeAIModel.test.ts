@@ -131,7 +131,9 @@ test("the picker leads with Fable 5.2 and GPT-6 Astra", () => {
   const first = (provider: string) =>
     AI_MODEL_OPTIONS.find((option) => option.provider === provider)?.id;
   expect(first("claude")).toBe("claude:claude-fable-5-2");
-  expect(first("codex")).toBe("codex:gpt-6-astra");
+  expect(first("codex")).toBe("codex:gpt-6.3-astra");
+  expect(normalizeAIModel("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+  expect(normalizeAIModel("codex:gpt-6-astra")).toBe("codex:gpt-6-astra");
   expect(first("opencode")).toBe("opencode:openai/gpt-6-astra");
 });
 

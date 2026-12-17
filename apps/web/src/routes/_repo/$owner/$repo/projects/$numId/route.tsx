@@ -16,9 +16,9 @@ import {
 import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";
 import {
-  isProjectSandboxTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
+  projectEvaTabFromSegment,
   projectTaskPanelFromSegment,
   type ProjectSandboxTab,
 } from "@/lib/components/projects/projectSandboxTabs";
@@ -65,9 +65,9 @@ export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
     }
     const query = new URLSearchParams(location.searchStr);
     query.delete("tasks");
-    const queryText = query.toString();
     throw redirect({
-      href: `${location.pathname}${queryText ? `?${queryText}` : ""}`,
+      to: location.pathname,
+      search: Object.fromEntries(query),
       replace: true,
     });
   },
@@ -136,9 +136,9 @@ function sandboxTabFrom(
   isReview: boolean,
 ): ProjectSandboxTab {
   if (isReview) return "review";
-  if (sandboxTabParam !== undefined) {
-    const tabId = sandboxTabIdFromParam(sandboxTabParam);
-    if (isProjectSandboxTab(tabId)) return tabId;
-  }
-  return PROJECT_DEFAULT_SANDBOX_TAB;
+  if (sandboxTabParam === undefined) return PROJECT_DEFAULT_SANDBOX_TAB;
+  return (
+    projectEvaTabFromSegment(sandboxTabIdFromParam(sandboxTabParam)) ??
+    PROJECT_DEFAULT_SANDBOX_TAB
+  );
 }

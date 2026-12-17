@@ -8,8 +8,7 @@ import { workflow } from "./workflowManager";
 import { authMutation } from "./functions";
 import { getDocWithAccess } from "./_docs/access";
 import { GENERATE_PROMPT, INTERVIEW_PROMPT } from "./prompts";
-import { llmJson, parseFirstJsonValue } from "./_shared/llmJson";
-import { jsonValue } from "./_jev/jsonValue";
+import { llmJson } from "./_shared/llmJson";
 import type { AgentJobResult } from "./_agentJobs/completion";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
@@ -21,6 +20,32 @@ const generatedDocSchema = z.object({
     .array(z.object({ name: z.string(), steps: z.array(z.string()) }))
     .optional(),
 });
+
+const interviewReplySchema = z.object({
+  ready: z.boolean(),
+  question: z.string().optional(),
+  options: z
+    .array(z.object({ label: z.string(), description: z.string() }))
+    .optional(),
+});
+
+const INTERVIEW_OUTPUT_SCHEMA = JSON.stringify(
+  z.toJSONSchema(interviewReplySchema),
+);
+const GENERATE_OUTPUT_SCHEMA = JSON.stringify(
+  z.toJSONSchema(generatedDocSchema),
+);
+
+function interviewReplyContent(result: string | null): string {
+  const json = result ? llmJson.extract(result).json : [];
+  const reply = interviewReplySchema.safeParse(json[0]);
+  if (!reply.success) return JSON.stringify({ error: true });
+  return JSON.stringify(
+    reply.data.ready
+      ? { ready: true }
+      : { question: reply.data.question, options: reply.data.options },
+  );
+}
 
 interface PreviousAnswer {
   question: string;
@@ -42,14 +67,7 @@ function buildQuestionPrompt(
   }
 
   prompt += `## Your Task
-Ask ONE question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like.
-
-If you have enough information (typically after 3-6 questions), output {"ready": true} instead.
-
-Output ONLY valid JSON:
-{"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
-OR
-{"ready": true}`;
+Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, output {"ready": true} instead.`;
 
   return prompt;
 }
@@ -69,9 +87,7 @@ Feature: "${docTitle}"
 Interview answers:
 ${answersText}
 
-Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.
-
-Output ONLY valid JSON.`;
+Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.`;
 }
 
 function updateLastHistoryEntry<
@@ -109,6 +125,7 @@ async function runDocAgent(
     userId: Id<"users">;
     installationId: number;
     prompt: string;
+    outputSchema: string;
     save: (result: AgentJobResult) => Promise<void>;
   },
 ): Promise<void> {
@@ -129,7 +146,11 @@ async function runDocAgent(
       name: docData.repoName,
     },
     sandbox: { kind: "reuse", sandboxId: docData.sandboxId },
-    agent: { model: "sonnet", allowedTools: "Read,Glob,Grep" },
+    agent: {
+      model: "sonnet",
+      allowedTools: "Read,Glob,Grep",
+      outputSchema: args.outputSchema,
+    },
     prompt: args.prompt,
     onSandboxReady: async (sandboxId) => {
       await step.runMutation(internal.docInterviewWorkflow.saveDocSandboxId, {
@@ -155,6 +176,7 @@ export const docInterviewWorkflow = workflow.define({
         args.docTitle,
         args.previousAnswers,
       )}`,
+      outputSchema: INTERVIEW_OUTPUT_SCHEMA,
       save: async (result) => {
         await step.runMutation(internal.docInterviewWorkflow.saveResult, {
           docId: args.docId,
@@ -176,6 +198,7 @@ export const docGenerateWorkflow = workflow.define({
       userId: args.userId,
       installationId: args.installationId,
       prompt: buildGeneratePrompt(args.docTitle, args.previousAnswers),
+      outputSchema: GENERATE_OUTPUT_SCHEMA,
       save: async (result) => {
         await step.runMutation(
           internal.docInterviewWorkflow.saveGenerateResult,
@@ -267,14 +290,7 @@ export const saveResult = internalMutation({
     const doc = await ctx.db.get(args.docId);
     if (!doc) return null;
 
-    const parsed =
-      args.success && args.result
-        ? parseFirstJsonValue(args.result, jsonValue)
-        : undefined;
-    const content =
-      parsed === undefined
-        ? JSON.stringify({ error: true })
-        : JSON.stringify(parsed);
+    const content = interviewReplyContent(args.success ? args.result : null);
 
     const history = updateLastHistoryEntry(
       doc.interviewHistory ?? [],

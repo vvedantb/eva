@@ -23,10 +23,10 @@ type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 type AvatarSize = "sm" | "md" | "lg" | "xl";
 
 const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
-  sm: "size-4 text-[8px]",
-  md: "size-6 text-[10px]",
-  lg: "size-8 text-xs",
-  xl: "size-12 text-base",
+  sm: "size-5 text-[10px]",
+  md: "size-7 text-[11px]",
+  lg: "size-9 text-[13px]",
+  xl: "size-14 text-lg",
 };
 
 /**
@@ -105,12 +105,12 @@ export function UserInitials({
   );
   const dotSize =
     size === "xl"
-      ? "h-3.5 w-3.5"
+      ? "h-4 w-4"
       : size === "lg"
-        ? "h-3 w-3"
+        ? "h-3.5 w-3.5"
         : size === "md"
-          ? "h-2.5 w-2.5"
-          : "h-1.5 w-1.5";
+          ? "h-3 w-3"
+          : "h-2 w-2";
 
   const avatar = (
     <div className="relative flex items-center justify-center rounded-full">

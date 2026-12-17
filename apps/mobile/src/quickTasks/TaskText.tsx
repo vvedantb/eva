@@ -1,17 +1,13 @@
 import { getAIModelProvider, normalizeAIModel, type AIModel, type Id } from "@eva/backend";
-import { mentionTokensToEditableText } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import type { ReactionGroup } from "@eva/shared/taskDetail";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useRef, useState, type ComponentRef } from "react";
+import { useState } from "react";
 import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import { ComposerMentionChips, UserMessageText } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { useMentionComposer } from "@/chat/useMentionComposer";
-import { ReactionChips } from "@/quickTasks/TaskActivity";
-import { EmojiPickerSheet, ReactableMenu, measureHeld, type HeldRect } from "@/quickTasks/TaskDiscussion";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
 
@@ -84,21 +80,18 @@ export function TaskTitle({
  * The web `TaskDescription`: the Markdown with mention chips, or "No
  * description". While editable a tap opens the mention composer on it ("Add
  * description..." when empty); its send saves, Cancel leaves it as it was.
- * A long press opens the reactions (and Edit, Copy text), as the web hover.
  */
 export function TaskDescription({
   description,
   repoId,
   model,
   editable,
-  reactions,
   onSave,
 }: {
   description: string | undefined;
   repoId: Id<"githubRepos">;
   model: AIModel | undefined;
   editable: boolean;
-  reactions: { groups: ReactionGroup[]; toggle: (emoji: string) => void };
   onSave: (description: string) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -107,9 +100,6 @@ export function TaskDescription({
     getAIModelProvider(normalizeAIModel(model)),
   );
   const [editing, setEditing] = useState(false);
-  const [menuAnchor, setMenuAnchor] = useState<HeldRect | null>(null);
-  const box = useRef<ComponentRef<typeof View>>(null);
-  const [pickingEmoji, setPickingEmoji] = useState(false);
   const text = description?.trim() ?? "";
   if (editing) {
     return (
@@ -165,39 +155,16 @@ export function TaskDescription({
     setEditing(true);
   };
   return (
-    <>
-      <Pressable
-        accessibilityRole={editable ? "button" : undefined}
-        accessibilityLabel={
-          editable ? (text ? "Edit description" : "Add description") : undefined
-        }
-        accessibilityHint="Long press to react"
-        onPress={editable ? startEditing : undefined}
-        ref={box}
-        onLongPress={() => measureHeld(box.current, setMenuAnchor)}
-        className="rounded-lg active:opacity-70"
-      >
-        {body}
-      </Pressable>
-      {reactions.groups.length > 0 ? (
-        <ReactionChips groups={reactions.groups} onToggle={reactions.toggle} />
-      ) : null}
-      <ReactableMenu
-        anchor={menuAnchor}
-        onClose={() => setMenuAnchor(null)}
-        preview={<View style={{ backgroundColor: theme.background }}>{body}</View>}
-        groups={reactions.groups}
-        onToggleReaction={reactions.toggle}
-        onMoreReactions={() => setPickingEmoji(true)}
-        onEdit={editable ? startEditing : undefined}
-        copyText={text ? mentionTokensToEditableText(text) : undefined}
-      />
-      <EmojiPickerSheet
-        open={pickingEmoji}
-        onOpenChange={setPickingEmoji}
-        groups={reactions.groups}
-        onPick={reactions.toggle}
-      />
-    </>
+    <Pressable
+      accessibilityRole={editable ? "button" : undefined}
+      accessibilityLabel={
+        editable ? (text ? "Edit description" : "Add description") : undefined
+      }
+      onPress={editable ? startEditing : undefined}
+      disabled={!editable}
+      className="rounded-lg active:opacity-70"
+    >
+      {body}
+    </Pressable>
   );
 }

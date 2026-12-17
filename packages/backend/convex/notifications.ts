@@ -1,4 +1,5 @@
 import {
+  type DatabaseReader,
   type MutationCtx,
   internalQuery,
   internalMutation,
@@ -7,12 +8,12 @@ import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
+import { findWorkSession } from "./_sessions/owner";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
   notificationTypeValidator,
   notificationUrgencyValidator,
-  withCommentAnchor,
 } from "./validators";
 import { authQuery, authMutation } from "./functions";
 import { notificationFields } from "./_validators/tableFields";
@@ -31,7 +32,6 @@ const DIGEST_NOTIFICATION_LIMIT = 50;
 
 const CONTEXT_LABEL_TYPES: ReadonlySet<string> = new Set([
   "mention",
-  "comment_reply",
   "routed_question",
   "thread_reply",
   "thread_answer",
@@ -41,8 +41,8 @@ const CONTEXT_LABEL_TYPES: ReadonlySet<string> = new Set([
  * Delay before an instant notification email is sent. Acts as a debounce: a
  * burst of activity within this window is swept into a single email, and the
  * send is skipped entirely if the user reads the notification in-app first.
- * Set to 15 minutes so that comment fan-out to a task's subscribers collapses
- * into one email per window rather than one per comment.
+ * Set to 15 minutes so that a burst of updates on a task collapses into one
+ * email per window rather than one per update.
  */
 export const EMAIL_SEND_DELAY_MS = 15 * 60 * 1000;
 
@@ -55,6 +55,50 @@ export const EMAIL_SEND_DELAY_MS = 15 * 60 * 1000;
 export const HIGH_URGENCY_EMAIL_DELAY_MS = 60_000;
 
 const DIGEST_SCAN_LIMIT = 200;
+
+/**
+ * Where a notification opens on the web: the page of its doc, task, project
+ * or session. With `threadRootId`, the chat's Replies pane opens on that
+ * thread (`<chat>/replies?thread=<root>`).
+ */
+export async function notificationHref(
+  db: DatabaseReader,
+  repo: Doc<"githubRepos">,
+  target: {
+    doc?: Doc<"docs"> | null;
+    task?: Doc<"agentTasks"> | null;
+    project?: Doc<"projects"> | null;
+    session?: Doc<"sessions"> | null;
+    threadRootId?: Id<"messages">;
+  },
+): Promise<string> {
+  const { doc, task, project, session, threadRootId } = target;
+  const base = repoBasePath(repo);
+  const thread = threadRootId === undefined ? "" : `?thread=${threadRootId}`;
+  if (doc?.numId !== undefined) return `${base}/docs/${doc.numId}/content`;
+  if (project?.numId !== undefined && task?.numId !== undefined) {
+    return threadRootId === undefined
+      ? projectTaskPath(base, project.numId, task.numId)
+      : `${projectTaskPath(base, project.numId, task.numId, "replies")}${thread}`;
+  }
+  if (task?.numId !== undefined) {
+    const taskSession =
+      threadRootId === undefined ? null : await findWorkSession(db, task);
+    return taskSession?.numId !== undefined
+      ? `${entityHref("session", repo, taskSession.numId)}/replies${thread}`
+      : await taskHref(db, repo, task);
+  }
+  if (project?.numId !== undefined) {
+    return threadRootId === undefined
+      ? projectEvaPath(base, project.numId)
+      : `${projectEvaPath(base, project.numId, "replies")}${thread}`;
+  }
+  if (session?.numId !== undefined) {
+    const href = entityHref("session", repo, session.numId);
+    return threadRootId === undefined ? href : `${href}/replies${thread}`;
+  }
+  return entityHref("task", repo, undefined);
+}
 
 /**
  * Creates a notification for a user, auto-generating an href from
@@ -74,7 +118,6 @@ export async function createNotification(
     taskId?: Id<"agentTasks">;
     docId?: Id<"docs">;
     sessionId?: Id<"sessions">;
-    commentId?: Id<"taskComments"> | Id<"docComments">;
     routesUrgency?: boolean;
     urgency?: Infer<typeof notificationUrgencyValidator>;
     threadRootId?: Id<"messages">;
@@ -87,36 +130,25 @@ export async function createNotification(
   const project = params.projectId ? await ctx.db.get(params.projectId) : null;
   const session = params.sessionId ? await ctx.db.get(params.sessionId) : null;
 
-  let href =
+  const givenHref =
     params.href !== undefined && isInternalAppHref(params.href)
       ? params.href
       : undefined;
-  if (!href && params.repoId) {
-    const repo = await ctx.db.get(params.repoId);
-    if (repo) {
-      const baseHref = repoBasePath(repo);
-      if (doc?.numId !== undefined) {
-        href = `${baseHref}/docs/${doc.numId}/content`;
-      } else if (project?.numId !== undefined && task?.numId !== undefined) {
-        href = projectTaskPath(baseHref, project.numId, task.numId);
-      } else if (task?.numId !== undefined) {
-        href = await taskHref(ctx.db, repo, task);
-      } else if (project?.numId !== undefined) {
-        href =
-          params.threadRootId !== undefined
-            ? `${projectEvaPath(baseHref, project.numId, "replies")}?thread=${params.threadRootId}`
-            : projectEvaPath(baseHref, project.numId);
-      } else if (session?.numId !== undefined) {
-        href = entityHref("session", repo, session.numId);
-      } else {
-        href = entityHref("task", repo, undefined);
-      }
-    }
-  }
-
-  if (href && params.commentId) {
-    href = withCommentAnchor(href, params.commentId);
-  }
+  const repo =
+    givenHref === undefined && params.repoId
+      ? await ctx.db.get(params.repoId)
+      : null;
+  const href =
+    givenHref ??
+    (repo
+      ? await notificationHref(ctx.db, repo, {
+          doc,
+          task,
+          project,
+          session,
+          threadRootId: params.threadRootId,
+        })
+      : undefined);
 
   let contextLabel: string | undefined;
   if (CONTEXT_LABEL_TYPES.has(type)) {
@@ -139,7 +171,6 @@ export async function createNotification(
     href,
     repoId: params.repoId,
     contextLabel,
-    commentId: params.commentId,
     chatTarget,
     threadRootId: params.threadRootId,
     urgency: params.urgency,
@@ -151,7 +182,6 @@ export async function createNotification(
   const routable: RoutableNotification = {
     type,
     urgency: params.urgency,
-    commentId: params.commentId,
     chatTarget,
   };
   if (notificationPushes(routable)) {
@@ -226,7 +256,6 @@ export async function remindNotification(
   const routable: RoutableNotification = {
     type: notification.type,
     urgency: notification.urgency,
-    commentId: notification.commentId,
     chatTarget: notification.chatTarget,
   };
   if (notificationPushes(routable)) {

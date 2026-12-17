@@ -38,18 +38,9 @@ const RENAME_PATH = {
   project: "projects:update",
 };
 
-const taskCommentRow = z.object({
-  _id: z.string(),
-  content: z.string(),
-  authorId: z.string().optional(),
-  parentId: z.string().optional(),
-  deletedAt: z.number().optional(),
-  createdAt: z.number(),
-});
-
 /**
  * Tools that edit what a chat holds rather than how it runs: its title, its
- * Plan tab, its quick task comments, and the artifacts and docs it produced.
+ * Plan tab, and the artifacts and docs it produced.
  *
  * Every write goes through the same public Convex function the web UI calls,
  * as the MCP caller (mcpCallAsUser), so the UI's own access checks apply.
@@ -243,100 +234,6 @@ Sessions only: quick tasks and projects have no Plan tab. The whole plan is repl
           ...entitySummary(target),
           planLength: planContent.length,
           status: "updated",
-        });
-      },
-    }),
-  );
-
-  tools.push(
-    defineTool({
-      name: "add_task_comment",
-      description: `Post a comment on a quick task or project task, as you (the user this token belongs to). Name no chat and it comments on the task you are running in.
-
-Comments notify the task's subscribers and anyone @mentioned, exactly as a comment typed in Eva does. It does not re-run the task. Pass "parentId" to reply in a thread. The reply carries the new commentId.`,
-      mutating: true,
-      input: {
-        ...entityRefArgs,
-        content: z.string().min(1).describe("The comment body, as markdown."),
-        parentId: z
-          .string()
-          .optional()
-          .describe(
-            "Comment to reply to (from list_task_comments). Omit for a top-level comment.",
-          ),
-      },
-      handler: async ({ content, parentId, ...ref }) => {
-        const resolved = await resolveChat(ref);
-        if ("content" in resolved) return resolved;
-        const { target } = resolved;
-        if (target.kind !== "task") {
-          return toolErrorResult(
-            'Comments live on tasks only. Name a task (kind "task").',
-          );
-        }
-
-        const commentId = await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "taskComments:create",
-            args:
-              parentId !== undefined
-                ? { taskId: target.targetId, content, parentId }
-                : { taskId: target.targetId, content },
-          },
-          z.string(),
-        );
-        return toolJsonResult({
-          ...entitySummary(target),
-          commentId,
-          status: "posted",
-        });
-      },
-    }),
-  );
-
-  tools.push(
-    defineTool({
-      name: "list_task_comments",
-      description: `List every comment on a quick task or project task, oldest first. Name no chat and it lists the task you are running in.
-
-Each row has its id, content, authorId, parentId (set on replies) and createdAt. Deleted comments stay in the list with placeholder text and a deletedAt.`,
-      mutating: false,
-      input: entityRefArgs,
-      handler: async (ref) => {
-        const resolved = await resolveChat(ref, "read");
-        if ("content" in resolved) return resolved;
-        const { target } = resolved;
-        if (target.kind !== "task") {
-          return toolErrorResult(
-            'Comments live on tasks only. Name a task (kind "task").',
-          );
-        }
-
-        const rows = await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "query",
-            path: "taskComments:listByTask",
-            args: { taskId: target.targetId },
-          },
-          z.array(taskCommentRow),
-        );
-        const comments = rows.map((row) => ({
-          id: row._id,
-          content: row.content,
-          authorId: row.authorId,
-          parentId: row.parentId,
-          createdAt: row.createdAt,
-          deletedAt: row.deletedAt,
-        }));
-        return toolJsonResult({
-          ...entitySummary(target),
-          comments,
-          count: comments.length,
         });
       },
     }),

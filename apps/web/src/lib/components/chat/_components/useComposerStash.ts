@@ -168,10 +168,8 @@ export function useComposerStash({
       return false;
     }
 
-    const { displayText, mentionMap, skillMap } = tokenizedToEditable(
-      entry.content,
-    );
-    mentionRef.current?.addTokenMaps(mentionMap, skillMap);
+    const { displayText, tokenMap } = tokenizedToEditable(entry.content);
+    mentionRef.current?.addTokenMap(tokenMap);
 
     const current = textInput.value;
     const next =

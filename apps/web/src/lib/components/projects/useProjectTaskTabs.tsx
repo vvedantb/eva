@@ -25,8 +25,10 @@ import {
 } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
+import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import {
+  closeProjectTaskTab,
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
@@ -73,6 +75,7 @@ const TASK_TAB_DESCRIPTORS: {
     label: "Agents",
     icon: { kind: "component", Icon: IconRobot },
   },
+  "task-replies": { ...REPLIES_TAB, value: "task-replies" },
 };
 
 /** The rail descriptors of the selected task's tabs. */
@@ -82,7 +85,7 @@ export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
 
 /**
  * What the project page body shows: the Details tab (`/details`) or the
- * coordinator (Eva or a task tab beside the sandbox).
+ * coordinator (Eva or a task tab beside the sandbox panel).
  */
 export type ProjectView = "overview" | "coordinator";
 
@@ -97,6 +100,7 @@ export interface ProjectTaskTabs {
   showTab: (tab: ProjectTaskTab) => void;
   openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
+  openThread: (rootId: string) => void;
   askEva: () => void;
 }
 
@@ -108,7 +112,8 @@ function storedTaskTabs(value: number[]): number[] {
 /**
  * The project's chat tabs. The URL holds only what is shown: Eva is
  * `/projects/P/eva[/<panel>]`, a task `/projects/P/T[/<panel>]`
- * (`projectTaskPath`), Details `/projects/P/details`. The open task tabs are
+ * (`projectTaskPath`), Details `/projects/P/details`. A reply thread opens in
+ * the shown chat's Replies tab (`?thread=`). The open task tabs are
  * a per-project list in local storage, not URL state; the selected task is
  * always in it. A task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else
  * its default tab), except from the panel's Tasks list, which keeps the panel
@@ -196,9 +201,7 @@ export function useProjectTaskTabs({
     keepCoordinatorTab();
     setStored(numIds);
     void navigate({
-      to: toInternalRepoHref(
-        projectDetailsPath(basePath, projectPathSegment),
-      ),
+      to: toInternalRepoHref(projectDetailsPath(basePath, projectPathSegment)),
       search: true,
     });
   };
@@ -212,13 +215,12 @@ export function useProjectTaskTabs({
   };
 
   const close = (numId: number) => {
-    const rest = numIds.filter((id) => id !== numId);
-    if (numId !== selected) {
-      setStored(rest);
+    const next = closeProjectTaskTab(numIds, selected, numId);
+    if (next.selected === selected) {
+      setStored(next.tabs);
       return;
     }
-    const index = numIds.indexOf(numId);
-    void go(rest, index > 0 ? numIds[index - 1] : null, true);
+    void go(next.tabs, next.selected, true);
   };
 
   const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {
@@ -248,6 +250,24 @@ export function useProjectTaskTabs({
     onShowPanel();
   };
 
+  const openThread = (rootId: string) => {
+    if (!projectPathSegment) return;
+    const path =
+      selected === null
+        ? projectEvaPath(basePath, projectPathSegment, "replies")
+        : projectTaskPath(
+            basePath,
+            projectPathSegment,
+            selected,
+            projectTaskPanelSegment("task-replies"),
+          );
+    void navigate({
+      to: toInternalRepoHref(path),
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+    onShowPanel();
+  };
+
   return {
     numIds,
     selected,
@@ -259,6 +279,7 @@ export function useProjectTaskTabs({
     showTab,
     openFile,
     showPanelTab,
+    openThread,
     askEva,
   };
 }

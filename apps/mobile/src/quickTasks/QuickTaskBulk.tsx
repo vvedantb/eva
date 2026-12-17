@@ -8,8 +8,6 @@ import {
   IconRefresh,
   IconTags,
   IconTrash,
-  IconUser,
-  IconUserCheck,
 } from "@tabler/icons-react-native";
 import { BulkActionBar, ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -18,23 +16,22 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
-import { ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
+import { TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
-type Sheet = "status" | "assign" | "labels" | "project" | "schedule" | "run" | "archive";
+type Sheet = "status" | "labels" | "project" | "schedule" | "run" | "archive";
 
 const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
 
 /**
  * The web Quick Tasks bulk bar (`QuickTasksBulkBar` and its modals) on the
  * phone: once tasks are selected, the bar takes the tab bar's place with
- * Status, Assign and Run, then in More: Assign to Me, Add Labels, Group into
+ * Status and Run, then in More: Add Labels, Group into
  * Project (`GroupTasksSheet`) and Delete (the web keeps Delete on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
  * Delete ask first, as the web, and Delete offers Undo (`unarchive`), as the
- * web toast. Status, Assign and the project close the bar once applied; Add
+ * web toast. Status and the project close the bar once applied; Add
  * Labels adds the picked tags to each task when its sheet closes.
  */
 export function QuickTaskBulkBar({
@@ -43,10 +40,8 @@ export function QuickTaskBulkBar({
   selected,
   tasks,
   totalCount,
-  users,
   projects,
   allTags,
-  currentUserId,
   onExitSelect,
   onSelectAll,
   onClearSelection,
@@ -56,10 +51,8 @@ export function QuickTaskBulkBar({
   selected: ReadonlySet<Id<"agentTasks">>;
   tasks: readonly QuickTask[];
   totalCount: number;
-  users: User[] | undefined;
   projects: Project[] | undefined;
   allTags: string[];
-  currentUserId: Id<"users"> | null | undefined;
   onExitSelect: () => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
@@ -162,19 +155,9 @@ export function QuickTaskBulkBar({
         placement="tabBar"
         primaryActions={[
           { key: "status", label: "Change Status", shortLabel: "Status", icon: IconRefresh, disabled: count === 0, onClick: () => setSheet("status") },
-          { key: "assign", label: "Assign to...", shortLabel: "Assign", icon: IconUser, disabled: count === 0, onClick: () => setSheet("assign") },
           { key: "run", label: "Run Tasks", shortLabel: "Run", icon: IconPlayerPlay, disabled: count === 0, onClick: () => setSheet("run") },
         ]}
         moreActions={[
-          {
-            key: "assignMe",
-            label: "Assign to Me",
-            icon: IconUserCheck,
-            disabled: count === 0 || !currentUserId,
-            onClick: () => {
-              if (currentUserId) each((id) => updateTask({ id, assignedTo: currentUserId }), `Assigned ${plural(count)} to you`, "Couldn't assign tasks");
-            },
-          },
           { key: "labels", label: "Add Labels", icon: IconTags, disabled: count === 0, onClick: () => setSheet("labels") },
           { key: "project", label: "Group into Project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
           { key: "schedule", label: "Schedule Run", icon: IconCalendarClock, disabled: count === 0, onClick: () => setSheet("schedule") },
@@ -190,15 +173,6 @@ export function QuickTaskBulkBar({
           }
         />
       </FooterSheet>
-      <ReviewerSheet
-        open={sheet === "assign"}
-        onOpenChange={(open) => setSheet(open ? "assign" : null)}
-        users={users}
-        value={undefined}
-        onChange={(assignedTo) =>
-          each((id) => updateTask({ id, assignedTo: assignedTo ?? null }), `Assigned ${plural(count)}`, "Couldn't assign tasks")
-        }
-      />
       <TagsSheet
         open={sheet === "labels"}
         onOpenChange={(open) => (open ? setSheet("labels") : addLabels())}

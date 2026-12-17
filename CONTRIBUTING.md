@@ -7,7 +7,7 @@ Thanks for your interest in contributing to Eva. This guide will help you get st
 Eva is a monorepo managed with pnpm. The main apps and packages are:
 
 - **apps/web** — Vite + TanStack Router dashboard
-- **apps/chrome-extension** — Browser extension
+- **apps/mobile** — Expo mobile app
 - **packages/backend** — Convex backend (serverless DB + functions)
 - **packages/ui** — eva's config (look and defaults) for `@vvedantb/ui` components
 - **packages/shared** — Shared utilities and types

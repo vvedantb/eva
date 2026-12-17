@@ -185,6 +185,25 @@ export const getCurrentSeedFingerprint = internalQuery({
   },
 });
 
+const publicationResult = v.union(
+  v.object({ kind: v.literal("published"), previous: v.union(v.string(), v.null()) }),
+  v.object({ kind: v.literal("rejected"), discard: v.boolean() }),
+);
+
+async function ownsPublication(
+  db: GenericDatabaseReader<DataModel>,
+  buildId: Id<"snapshotBuilds"> | undefined,
+  config: Doc<"repoSnapshots"> | null,
+) {
+  if (!buildId || !config) return false;
+  const latest = await db
+    .query("snapshotBuilds")
+    .withIndex("by_repo_snapshot", (q) => q.eq("repoSnapshotId", config._id))
+    .order("desc")
+    .first();
+  return latest?._id === buildId && latest.status === "running";
+}
+
 /**
  * Sets (or clears) an app repo's seeded snapshot name and its seed fingerprint.
  * The build passes the fingerprint it read at seed launch, so a `.eva/` push
@@ -192,14 +211,26 @@ export const getCurrentSeedFingerprint = internalQuery({
  */
 export const setSeededSnapshotName = internalMutation({
   args: {
+    buildId: v.optional(v.id("snapshotBuilds")),
     repoId: v.id("githubRepos"),
     seededSnapshotName: v.union(v.string(), v.null()),
     seededFingerprint: v.optional(v.string()),
   },
-  returns: v.null(),
+  returns: publicationResult,
   handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) return null;
+    const [repo, config] = await Promise.all([
+      ctx.db.get(args.repoId),
+      ctx.db
+        .query("repoSnapshots")
+        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+        .first(),
+    ]);
+    if (!repo || !(await ownsPublication(ctx.db, args.buildId, config))) {
+      return {
+        kind: "rejected" as const,
+        discard: repo?.seededSnapshotName !== args.seededSnapshotName,
+      };
+    }
     await ctx.db.patch(args.repoId, {
       seededSnapshotName: args.seededSnapshotName ?? undefined,
       seededFingerprint:
@@ -208,7 +239,7 @@ export const setSeededSnapshotName = internalMutation({
           : (args.seededFingerprint ??
             (await currentSeedFingerprint(ctx.db, repo))),
     });
-    return null;
+    return { kind: "published" as const, previous: repo.seededSnapshotName ?? null };
   },
 });
 
@@ -269,16 +300,24 @@ export const listAllProtectedSnapshotIds = internalQuery({
 /** Stores the Vercel base Image snapshot id (`snap_*`) after a successful capture. */
 export const setBaseSnapshotId = internalMutation({
   args: {
+    buildId: v.optional(v.id("snapshotBuilds")),
     repoSnapshotId: v.id("repoSnapshots"),
     baseSnapshotId: v.string(),
   },
-  returns: v.null(),
+  returns: publicationResult,
   handler: async (ctx, args) => {
+    const config = await ctx.db.get(args.repoSnapshotId);
+    if (!config || !(await ownsPublication(ctx.db, args.buildId, config))) {
+      return {
+        kind: "rejected" as const,
+        discard: config?.baseSnapshotId !== args.baseSnapshotId,
+      };
+    }
     await ctx.db.patch(args.repoSnapshotId, {
       baseSnapshotId: args.baseSnapshotId,
       updatedAt: Date.now(),
     });
-    return null;
+    return { kind: "published" as const, previous: config.baseSnapshotId ?? null };
   },
 });
 

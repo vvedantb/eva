@@ -2,8 +2,9 @@
 
 import { createHmac } from "node:crypto";
 import { v } from "convex/values";
-import { action } from "./_generated/server";
-import { api } from "./_generated/api";
+import { action, type ActionCtx } from "./_generated/server";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { importJWK, jwtVerify, SignJWT, type JWK } from "jose";
 import {
   PREVIEW_COMMENTS_AUDIENCE,
@@ -42,10 +43,8 @@ export function getPreviewGrantPublicJwk(): JWK {
 }
 
 /**
- * HMAC key (hex) for the proxy's session cookie on one sandbox port. Derived,
- * not random, so a proxy restart (sandbox resume, new script version) keeps
- * every open cookie valid and the visitor skips the sign-in handoff. It is a
- * one-way HMAC of the private key: knowing it does not reveal the grant key.
+ * Per-port key material. The proxy mixes in a fresh nonce at startup so a
+ * resumed sandbox requires a fresh preview session.
  */
 export function previewSessionSecret(sandboxId: string, port: number): string {
   const d = readPrivateJwk().d;
@@ -106,12 +105,65 @@ export async function verifyPreviewCommentsToken(
   }
 }
 
+interface PreviewGrantComments {
+  token: string;
+  site: string;
+  view: string;
+}
+
+async function previewGrantComments(
+  ctx: ActionCtx,
+  args: { clerkUserId: string; repoId: Id<"githubRepos">; sandboxId: string },
+): Promise<PreviewGrantComments | undefined> {
+  const site = process.env.CONVEX_SITE_URL;
+  if (!site) return undefined;
+  const target = await ctx.runQuery(internal.previewComments.linkTarget, args);
+  if (!target) return undefined;
+  const webUrl = tryGetEvaBaseUrl();
+  return {
+    site,
+    view: webUrl && target.webPath ? webUrl + target.webPath : "",
+    token: await signPreviewCommentsToken({
+      userId: target.userId,
+      chatId: target.chatId,
+      sandboxId: args.sandboxId,
+    }),
+  };
+}
+
+/**
+ * Signs a short-lived ES256 grant for one sandbox + port, with the comments
+ * claims for `sub` on `repoId`. Every user grant carries them, so a page opened
+ * at the top level (new tab, `/p/…` link, `/preview-auth`) gets Comments and
+ * "Send to Eva". No claims when the sandbox has no session chat `sub` may open.
+ */
+export async function signUserPreviewGrant(
+  ctx: ActionCtx,
+  params: {
+    sandboxId: string;
+    port: number;
+    sub: string;
+    repoId: Id<"githubRepos">;
+  },
+): Promise<string> {
+  return await signPreviewGrant({
+    sandboxId: params.sandboxId,
+    port: params.port,
+    sub: params.sub,
+    comments: await previewGrantComments(ctx, {
+      clerkUserId: params.sub,
+      repoId: params.repoId,
+      sandboxId: params.sandboxId,
+    }),
+  });
+}
+
 /** Signs a short-lived ES256 preview grant bound to a specific sandbox + port. */
 export async function signPreviewGrant(params: {
   sandboxId: string;
   port: number;
   sub: string;
-  comments?: { token: string; site: string; view: string };
+  comments?: PreviewGrantComments;
 }): Promise<string> {
   const privateJwk = readPrivateJwk();
   const kid = typeof privateJwk.kid === "string" ? privateJwk.kid : "preview-1";
@@ -133,6 +185,7 @@ export async function signPreviewGrant(params: {
     .setSubject(params.sub)
     .setIssuer(PREVIEW_GRANT_ISSUER)
     .setAudience(PREVIEW_GRANT_AUDIENCE)
+    .setJti(crypto.randomUUID())
     .setIssuedAt(now)
     .setExpirationTime(now + PREVIEW_GRANT_TTL_SECONDS)
     .sign(key);
@@ -177,29 +230,11 @@ export const mintPreviewGrant = action({
 
     const handle = await getSandboxHandle(ctx, repo._id, args.sandboxId);
     const preview = await handle.previewUrl(args.port);
-    const site = process.env.CONVEX_SITE_URL;
-    const commentsTarget = await ctx.runQuery(api.previewComments.linkTarget, {
-      repoId: repo._id,
-      sandboxId: args.sandboxId,
-    });
-    const webUrl = tryGetEvaBaseUrl();
-    const comments =
-      site && commentsTarget
-        ? {
-            site,
-            view: webUrl && commentsTarget.webPath ? webUrl + commentsTarget.webPath : "",
-            token: await signPreviewCommentsToken({
-              userId: commentsTarget.userId,
-              chatId: commentsTarget.chatId,
-              sandboxId: args.sandboxId,
-            }),
-          }
-        : undefined;
-    const grant = await signPreviewGrant({
+    const grant = await signUserPreviewGrant(ctx, {
       sandboxId: args.sandboxId,
       port: args.port,
       sub: identity.subject,
-      comments,
+      repoId: repo._id,
     });
 
     const requested = new URL(args.path, "https://eva.invalid");

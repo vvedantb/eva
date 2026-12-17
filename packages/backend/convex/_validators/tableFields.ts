@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
   aiProviderValidator,
@@ -25,7 +26,6 @@ import {
   prRecapOriginValidator,
   prRecapStatusValidator,
   priorityValidator,
-  reactionTargetValidator,
   roleUserValidator,
   roleValidator,
   routedAuthorKindValidator,
@@ -348,6 +348,20 @@ export const turnEntityIdValidator = v.union(
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 
 /**
+ * A task field change shown as a thin line in the task's chat (B13). The row
+ * is `role: "user"` with empty `content` and no `userId`: the person who made
+ * the change is `actorId`, and a PR result has none. It is not conversation,
+ * so every reader that treats chat rows as conversation skips it
+ * (`isTaskEvent`), and the transcript serves it apart (`messages.listTaskEvents`).
+ */
+export const taskEventValidator = v.object({
+  field: taskActivityFieldValidator,
+  oldValue: v.optional(v.string()),
+  newValue: v.optional(v.string()),
+  actorId: v.optional(v.id("users")),
+});
+
+/**
  * A message between a project's coordinator and one of its tasks. `to_task`:
  * the coordinator's message in the task's chat. `to_coordinator`: the task's
  * report or question in the coordinator's chat. `_projects/exchange.ts` reads
@@ -578,6 +592,7 @@ export const sessionChatFields = {
     v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
   ),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
+  posterIds: v.optional(v.array(v.id("users"))),
   ...chatDaemonEntityFields,
 };
 
@@ -606,11 +621,9 @@ export const agentTaskFields = {
   createdAt: v.number(),
   updatedAt: v.number(),
   createdBy: v.id("users"),
-  assignedTo: v.optional(v.id("users")),
   baseBranch: v.optional(v.string()),
   branchName: v.optional(v.string()),
   run: v.optional(taskRunValidator),
-  pendingChangeRequestCommentId: v.optional(v.id("taskComments")),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
   watchedByAve: v.optional(v.id("aveThreads")),
@@ -661,6 +674,7 @@ export const sessionFields = {
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   terminalPanes: v.optional(v.array(terminalPaneValidator)),
+  deploymentPoll: v.optional(deploymentPoll),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
   ...chatDaemonEntityFields,
@@ -883,6 +897,40 @@ export const teamFields = {
   backgroundStorageId: v.optional(v.id("_storage")),
 };
 
+/**
+ * Where a project preview's last sync stands (`_projects/preview.ts`). The
+ * sandbox lifecycle (paused, starting) stays on the preview's session; the
+ * shared `projectPreviewState` joins the two. `attempt` guards against a late
+ * result from an older sync. `commit` is unknown until the pull ran.
+ */
+export const projectPreviewSyncValidator = v.union(
+  v.object({
+    kind: v.literal("syncing"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    startedAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("ready"),
+    attempt: v.number(),
+    commit: v.string(),
+    at: v.number(),
+  }),
+  v.object({
+    kind: v.literal("failed"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    logTail: v.string(),
+    at: v.number(),
+  }),
+);
+
+/** A preview sync pulls the branch first, or only relaunches the background commands. */
+export const projectPreviewSyncModeValidator = v.union(
+  v.literal("pull"),
+  v.literal("restart"),
+);
+
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
@@ -903,6 +951,12 @@ export const projectFields = {
   projectStartDate: v.optional(v.number()),
   projectEndDate: v.optional(v.number()),
   branchVersion: v.optional(v.number()),
+  /**
+   * Child-task PRs target the project branch (`resolveProjectBranchName`),
+   * not the base. Set on projects created from 16 Dec 2026; older projects
+   * keep their PRs to the base.
+   */
+  usesProjectBranch: v.optional(v.boolean()),
   updatedAt: v.optional(v.number()),
   tags: v.optional(v.array(v.string())),
   lastTurnFinishedAt: v.optional(v.number()),
@@ -910,6 +964,8 @@ export const projectFields = {
   /** IANA zone of the browser or phone that last sent to the project chat (`chats.send`). */
   timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
+  /** The shared preview's last sync; unset until its first start. */
+  preview: v.optional(projectPreviewSyncValidator),
 };
 
 /**
@@ -923,6 +979,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_opened"),
   v.literal("pr_merged"),
   v.literal("pr_updated"),
+  v.literal("mentioned"),
   v.literal("production_alert"),
 );
 
@@ -1058,6 +1115,8 @@ const previewAnnotationFields = {
   pagePath: v.string(),
   element: v.string(),
   selector: v.optional(v.string()),
+  text: v.optional(v.string()),
+  snapshot: v.optional(v.id("_storage")),
 };
 
 /** What a send carries (and its queued row): no resolve state yet. */
@@ -1109,6 +1168,8 @@ export const messageFields = {
   orchestratorNotification: v.optional(v.boolean()),
   /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
   quietReply: v.optional(v.literal(true)),
+  /** A person's message that `@`-mentions only teammates: it started no Eva turn (`_sessions/quietMessages.ts`). */
+  quiet: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),
@@ -1118,6 +1179,13 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
+  /** On a thread root: the project tasks the coordinator created or messaged from this thread (`linkThreadToTasks`). */
+  threadTaskIds: v.optional(v.array(v.id("agentTasks"))),
+  taskEvent: v.optional(taskEventValidator),
+  /** On one part of a coordinator reply split by topic: the person's message it answers, and its first words (`_projects/replyParts.ts`). */
+  replyQuote: v.optional(
+    v.object({ messageId: v.id("messages"), text: v.string() }),
+  ),
 };
 
 /**
@@ -1186,33 +1254,10 @@ export const queuedMessageFields = {
   taskRun: v.optional(taskRunMarkerValidator),
 };
 
-export const taskActivityFields = {
-  taskId: v.id("agentTasks"),
-  field: taskActivityFieldValidator,
-  oldValue: v.optional(v.string()),
-  newValue: v.optional(v.string()),
-  userId: v.optional(v.id("users")),
-  createdAt: v.number(),
-};
-
-export const taskCommentFields = {
-  taskId: v.id("agentTasks"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("taskComments")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
-};
-
-export const taskReactionFields = {
-  taskId: v.id("agentTasks"),
-  targetType: reactionTargetValidator,
-  targetId: v.string(),
-  emoji: v.string(),
-  userId: v.id("users"),
-  createdAt: v.number(),
-};
-
+/**
+ * Who follows a task. Task comments and reactions left the schema
+ * (schema-narrowing-ok: drainTaskComments, schema-narrowing-ok: dropTaskReactions).
+ */
 export const taskSubscriberFields = {
   taskId: v.id("agentTasks"),
   userId: v.id("users"),
@@ -1355,6 +1400,11 @@ export const feedbackFields = {
   createdAt: v.number(),
 };
 
+/**
+ * A doc. Doc comments left the schema
+ * (schema-narrowing-ok: drainDocComments), and so did their
+ * `pendingAgentCommentIds` (schema-narrowing-ok: clearDocPendingAgentComments).
+ */
 export const docFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -1376,7 +1426,6 @@ export const docFields = {
   prRecapError: v.optional(v.string()),
   prRecapModel: v.optional(aiModelValidator),
   ...modelTraitsExecutionFields,
-  pendingAgentCommentIds: v.optional(v.array(v.id("docComments"))),
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
   requirements: v.optional(v.array(v.string())),
@@ -1400,20 +1449,6 @@ export const docFields = {
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
-};
-
-export const docCommentFields = {
-  docId: v.id("docs"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("docComments")),
-  anchorId: v.optional(v.string()),
-  anchorText: v.optional(v.string()),
-  resolutionTarget: v.optional(v.union(v.literal("agent"), v.literal("human"))),
-  resolvedAt: v.optional(v.number()),
-  resolvedBy: v.optional(v.id("users")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
 };
 
 export const docSubscriberFields = {
@@ -1441,12 +1476,14 @@ export const docVersionDraftFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * An unsent composer draft. Task comment drafts left with task comments
+ * (schema-narrowing-ok: dropCommentDrafts).
+ */
 export const draftFields = {
   userId: v.id("users"),
   repoId: v.id("githubRepos"),
-  kind: v.union(v.literal("taskComment"), v.literal("sessionChat")),
-  taskId: v.optional(v.id("agentTasks")),
-  parentCommentId: v.optional(v.id("taskComments")),
+  kind: v.literal("sessionChat"),
   projectId: v.optional(v.id("projects")),
   sessionId: v.optional(v.id("sessions")),
   chatId: v.optional(v.id("sessionChats")),
@@ -1492,18 +1529,12 @@ export const arenaScenarioFields = {
   updatedAt: v.number(),
 };
 
-export const draftTarget = v.union(
-  v.object({
-    kind: v.literal("taskComment"),
-    taskId: v.id("agentTasks"),
-    parentCommentId: v.optional(v.id("taskComments")),
-  }),
-  v.object({
-    kind: v.literal("sessionChat"),
-    sessionId: v.id("sessions"),
-    chatId: v.id("sessionChats"),
-  }),
-);
+/** What a draft belongs to: a session chat. */
+export const draftTarget = v.object({
+  kind: v.literal("sessionChat"),
+  sessionId: v.id("sessions"),
+  chatId: v.id("sessionChats"),
+});
 
 export const artifactFields = {
   name: v.string(),
@@ -1746,6 +1777,7 @@ export const projectCoordinatorWakeFields = {
     v.literal("turn_end"),
     v.literal("scheduled_start"),
     v.literal("routine"),
+    v.literal("preview_failed"),
   ),
   /** The task the wake is about, so delivery drops a turn end another wake covers. */
   taskId: v.optional(v.id("agentTasks")),
@@ -1807,6 +1839,10 @@ export const projectRoutineFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * An inbox notification. Comment notifications became thread replies and
+ * `commentId` left (schema-narrowing-ok: dropStaleCommentNotifications).
+ */
 export const notificationFields = {
   userId: v.id("users"),
   type: notificationTypeValidator,
@@ -1819,7 +1855,6 @@ export const notificationFields = {
   contextLabel: v.optional(v.string()),
   emailedAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
-  commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),

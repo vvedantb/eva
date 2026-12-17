@@ -234,7 +234,6 @@
     "tests/convexLocalBackend.test.ts": 4,
     "tests/cookRate.test.ts": 4,
     "tests/decodeGitHubContent.test.ts": 4,
-    "tests/emojiSuggestionsRank.test.ts": 4,
     "tests/githubPrivateKeyFormat.test.ts": 4,
     "tests/launchTraitsFromStored.test.ts": 4,
     "tests/messageMedia.test.ts": 4,

@@ -31,6 +31,7 @@ import type { DesktopStreamer } from "./desktopStreamer";
 import { VOXL_INSTALL_SCRIPT } from "./voxlInstall";
 import { VERCEL_DESKTOP_INTERNAL_PORT } from "../_sandbox_runtime/previewProxy";
 import { snapshotPruneScript } from "./snapshotPrune";
+import { sandboxNetworkPolicy } from "./networkPolicy";
 import { foreignSandboxDeployment } from "./tags";
 import { EVA_ENV_SOURCE_CMD } from "./vercelEnvFile";
 import { SANDBOX_REGION, sandboxPlacement } from "./vercelRegion";
@@ -740,6 +741,8 @@ class VercelSandboxHandle implements SandboxHandle {
         await this.refresh();
         continue;
       }
+      const networkPolicy = sandboxNetworkPolicy(this.sandbox.tags);
+      if (networkPolicy) await this.sandbox.update({ networkPolicy });
       const resumeCallStartedAt = Date.now();
       try {
         this.sandbox = withoutLazyResume(
@@ -1055,6 +1058,7 @@ class VercelSandboxClient implements SandboxClient {
     const base = {
       ...this.creds,
       onResume: rewireDriveCacheOnResume,
+      networkPolicy: sandboxNetworkPolicy(params.lifecycle.labels),
       region,
       failoverRegions,
       timeout: Math.max(params.lifecycle.autoStopMinutes, 24 * 60) * 60 * 1000,

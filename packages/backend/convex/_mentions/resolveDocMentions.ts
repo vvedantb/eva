@@ -1,6 +1,6 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { MENTION_TOKEN_REGEX } from "./mentionToken";
+import { CHIP_TOKEN_REGEX } from "@eva/shared/mentionText";
 import { DATA_MENTION_TABLE, type DataMentionKind } from "./dataKinds";
 
 interface ResolvedDocMention {
@@ -20,13 +20,20 @@ export interface ResolvedMentionsResult {
   prefixBlock: string;
 }
 
+function dataTokenMatches(message: string) {
+  return [...message.matchAll(CHIP_TOKEN_REGEX)].filter(
+    (match) => match[1] !== "/",
+  );
+}
+
 /**
- * Walks `@[Title](id)` tokens in `message`, looks up each id against docs /
- * sessions / projects / agentTasks (scoped to `repoId`), and returns:
- *   - `resolvedMessage`: tokens replaced inline with plain `@Title`
+ * Walks `#[Title](id)` (and older `@[Title](id)`) tokens in `message`, looks
+ * up each id against docs / sessions / projects / agentTasks (scoped to
+ * `repoId`), and returns:
+ *   - `resolvedMessage`: tokens replaced inline with plain `#Title` / `@Title`
  *   - `prefixBlock`: doc bodies inlined + MCP fetch hints for other entities
  *
- * Unresolved tokens (wrong repo / missing / user ids) still become `@Title`
+ * Unresolved tokens (wrong repo / missing / user ids) still become plain text
  * so prose stays readable, but they are omitted from the prefix block.
  */
 export async function resolveDocMentions(
@@ -34,14 +41,14 @@ export async function resolveDocMentions(
   message: string,
   repoId: Id<"githubRepos">,
 ): Promise<ResolvedMentionsResult> {
-  const matches = [...message.matchAll(MENTION_TOKEN_REGEX)];
+  const matches = dataTokenMatches(message);
   if (matches.length === 0) {
     return { resolvedMessage: message, prefixBlock: "" };
   }
 
   const uniqueIds = new Set<string>();
   for (const match of matches) {
-    uniqueIds.add(match[2]);
+    uniqueIds.add(match[3]);
   }
 
   const docs = new Map<string, ResolvedDocMention>();
@@ -141,10 +148,13 @@ async function resolveMention(
 }
 
 /**
- * Replaces every `@[Title](id)` token with plain `@Title`. Used when
- * embedding historical messages into a follow-up prompt — we want the
- * conversation to read naturally without re-injecting old doc content.
+ * Replaces every `@[Title](id)` / `#[Title](id)` token with plain `@Title` /
+ * `#Title`. Used when embedding historical messages into a follow-up prompt —
+ * we want the conversation to read naturally without re-injecting old doc
+ * content.
  */
 export function stripMentionTokens(message: string): string {
-  return message.replace(MENTION_TOKEN_REGEX, (_full, title) => `@${title}`);
+  return message.replace(CHIP_TOKEN_REGEX, (full, char: string, title: string) =>
+    char === "/" ? full : `${char}${title}`,
+  );
 }

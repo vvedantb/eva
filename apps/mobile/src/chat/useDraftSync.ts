@@ -4,8 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { useState } from "react";
 
-/** What a draft belongs to: a session chat, or a task comment (a reply when it has `parentCommentId`). */
-export type DraftTarget = FunctionArgs<
+type DraftTarget = FunctionArgs<
   typeof api.drafts.getForTarget
 >["target"];
 type SaveDraft = (args: {
@@ -14,9 +13,7 @@ type SaveDraft = (args: {
 }) => Promise<null>;
 
 function targetKey(target: DraftTarget): string {
-  return target.kind === "sessionChat"
-    ? `sessionChat:${target.chatId}`
-    : `taskComment:${target.taskId}:${target.parentCommentId ?? ""}`;
+  return `sessionChat:${target.chatId}`;
 }
 
 type DraftSync = {
@@ -57,8 +54,7 @@ async function flush(sync: DraftSync, save: SaveDraft, target: DraftTarget) {
 /**
  * A composer draft kept on the server (`drafts`) as the web composers keep
  * theirs, so it survives closing the app and follows the person between the
- * phone and the web: a session chat's composer, and a task's comment and reply
- * boxes. `target` null (a quick task or project chat, which have no draft row,
+ * phone and the web: a session chat's composer. `target` null (a quick task or project chat, which have no draft row,
  * as on the web) syncs nothing.
  *
  * - `save`: the composer's `onChange`, so only the person's edits save
@@ -109,8 +105,5 @@ export function useDraftSync(target: DraftTarget | null) {
     composer.load(remote);
   };
 
-  const lastKnown = (other: DraftTarget): string | null =>
-    syncs.get(targetKey(other))?.lastSaved ?? null;
-
-  return { save, pull, lastKnown };
+  return { save, pull };
 }

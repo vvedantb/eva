@@ -24,10 +24,7 @@ import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 export async function startTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
   taskId: Id<"agentTasks">,
-  options: {
-    mode?: Infer<typeof runModeValidator>;
-    triggeringCommentId?: Id<"taskComments">;
-  } = {},
+  options: { mode?: Infer<typeof runModeValidator> } = {},
 ) {
   const task = await ctx.db.get(taskId);
   if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
@@ -47,7 +44,6 @@ export async function startTaskExecution(
   await startTaskRunTurn(ctx, task, {
     mode: options.mode,
     userId: ctx.userId,
-    commentId: options.triggeringCommentId,
   });
 }
 
@@ -56,17 +52,52 @@ export const startExecution = authMutation({
   args: {
     id: v.id("agentTasks"),
     mode: v.optional(runModeValidator),
-    triggeringCommentId: v.optional(v.id("taskComments")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await startTaskExecution(ctx, args.id, {
-      mode: args.mode,
-      triggeringCommentId: args.triggeringCommentId,
-    });
+    await startTaskExecution(ctx, args.id, { mode: args.mode });
     return null;
   },
 });
+
+type Submission =
+  | { kind: "save" }
+  | { kind: "run" }
+  | { kind: "schedule"; at: number };
+
+export function taskSubmission(run?: boolean, scheduledAt?: number): Submission {
+  if (scheduledAt === undefined) return run ? { kind: "run" } : { kind: "save" };
+  if (run) throw new Error("A task cannot run now and be scheduled");
+  return { kind: "schedule", at: scheduledAt };
+}
+
+export async function scheduleTaskExecution(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  taskId: Id<"agentTasks">,
+  scheduledAt: number,
+) {
+  const task = await ctx.db.get(taskId);
+  if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
+    throw new Error("Task not found");
+  await assertTaskNotArchived(ctx.db, task);
+  if (task.status !== "todo") {
+    throw new Error("Only todo tasks can be scheduled");
+  }
+  if (await hasActiveTaskRun(ctx.db, task)) {
+    throw new Error("Task already has an active execution");
+  }
+  if (scheduledAt <= Date.now()) {
+    throw new Error("Scheduled time must be in the future");
+  }
+
+  const result = await scheduleTaskRun(
+    ctx,
+    taskId,
+    "schedule",
+    scheduledAt,
+  );
+  if (!result.ok) throw new Error(result.reason);
+}
 
 /** Schedules a task for future execution at a specified time. */
 export const scheduleExecution = authMutation({
@@ -76,27 +107,7 @@ export const scheduleExecution = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    if (task.status !== "todo") {
-      throw new Error("Only todo tasks can be scheduled");
-    }
-    if (await hasActiveTaskRun(ctx.db, task)) {
-      throw new Error("Task already has an active execution");
-    }
-    if (args.scheduledAt <= Date.now()) {
-      throw new Error("Scheduled time must be in the future");
-    }
-
-    const result = await scheduleTaskRun(
-      ctx,
-      args.id,
-      "schedule",
-      args.scheduledAt,
-    );
-    if (!result.ok) throw new Error(result.reason);
+    await scheduleTaskExecution(ctx, args.id, args.scheduledAt);
     return null;
   },
 });

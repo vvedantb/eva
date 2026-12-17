@@ -1,3 +1,4 @@
+import { repoAdditionKey, type RepoAdditions } from "../repoAdditions";
 import { useState } from "react";
 import { Button, Input, Spinner, Surface } from "@vvedantb/ui";
 import { IconCheck, IconFolder } from "@tabler/icons-react";
@@ -11,7 +12,7 @@ export interface MonorepoApp {
 interface MonorepoAppsPanelProps {
   apps: MonorepoApp[];
   isDetecting: boolean;
-  addedRepos: Set<string>;
+  additions: RepoAdditions;
   repoFullName: string;
   onAddApp: (path: string) => void;
 }
@@ -19,11 +20,13 @@ interface MonorepoAppsPanelProps {
 export function MonorepoAppsPanel({
   apps,
   isDetecting,
-  addedRepos,
+  additions,
   repoFullName,
   onAddApp,
 }: MonorepoAppsPanelProps) {
   const [customRootDir, setCustomRootDir] = useState("");
+
+  const customEntry = additions[repoAdditionKey(repoFullName, customRootDir.trim())];
 
   if (isDetecting) {
     return (
@@ -50,7 +53,7 @@ export function MonorepoAppsPanel({
         Monorepo apps detected:
       </p>
       {apps.map((app) => {
-        const key = `${repoFullName}:${app.path}`;
+        const entry = additions[repoAdditionKey(repoFullName, app.path)];
         return (
           <Surface
             key={app.path}
@@ -69,7 +72,7 @@ export function MonorepoAppsPanel({
                 </p>
               </div>
             </div>
-            {addedRepos.has(key) ? (
+            {entry?.phase === "added" ? (
               <span className="flex items-center gap-1 text-success text-xs shrink-0">
                 <IconCheck className="w-3 h-3" />
                 Added
@@ -79,6 +82,7 @@ export function MonorepoAppsPanel({
                 size="sm"
                 variant="secondary"
                 className="shrink-0"
+                disabled={entry?.phase === "adding"}
                 onClick={() => onAddApp(app.path)}
               >
                 Add
@@ -99,7 +103,7 @@ export function MonorepoAppsPanel({
         <Button
           size="sm"
           variant="secondary"
-          disabled={!customRootDir.trim()}
+          disabled={!customRootDir.trim() || customEntry?.phase === "adding" || customEntry?.phase === "added"}
           onClick={() => {
             onAddApp(customRootDir.trim());
             setCustomRootDir("");

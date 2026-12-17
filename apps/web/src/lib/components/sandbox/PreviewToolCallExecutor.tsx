@@ -46,10 +46,11 @@ export function PreviewToolCallExecutor({
   ) {
     const target = frame.contentWindow;
     if (!target || startedCallIds.has(id)) return;
+    const origin = new URL(frame.src).origin;
     startedCallIds.add(id);
     const won = await claim({ id, clientId: TAB_CLIENT_ID });
     if (!won) return;
-    const outcome = await execute(row, target);
+    const outcome = await execute(row, target, origin);
     await complete({ id, clientId: TAB_CLIENT_ID, ...outcome });
   }
   if (!iframeElement || !pending) return null;
@@ -75,12 +76,14 @@ export function PreviewToolCallExecutor({
 async function execute(
   row: PreviewToolCallRow,
   target: Window,
+  origin: string,
 ): Promise<PreviewToolCallOutcome> {
   const parsed = toWebMcpRequest(row);
   if (!parsed.ok) return previewToolCallError(parsed.error);
   try {
     const inbound = await requestWebMcp(
       target,
+      origin,
       parsed.request,
       PREVIEW_TOOL_CALL_TIMEOUT_MS,
     );

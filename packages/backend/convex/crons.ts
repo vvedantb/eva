@@ -12,7 +12,7 @@ crons.cron(
 );
 
 crons.cron(
-  "3-day reminders for waiting mentions and reviews",
+  "3-day reminders for waiting mentions",
   "0 8 * * *",
   internal._notifications.reminders.remindWaiting,
   {},
@@ -85,6 +85,13 @@ crons.cron(
   "orphan snapshot purge",
   "30 3 * * 0",
   internal.snapshotActions.purgeOrphanSnapshotsScheduled,
+  {},
+);
+
+crons.cron(
+  "sandbox security audit",
+  "15 5 * * *",
+  internal.snapshotActions.auditSandboxSecurity,
   {},
 );
 

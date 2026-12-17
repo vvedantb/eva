@@ -21,10 +21,10 @@ const taskSubscriberDocValidator = v.object({
 });
 
 /**
- * Auto-subscribes a user to a task (creating, being assigned, commenting, being
- * mentioned). No-op if a row already exists — crucially, a `subscribed: false`
- * row (explicit opt-out) is left untouched so unsubscribes are sticky. Only the
- * absence of a row results in a new subscription.
+ * Auto-subscribes a user to a task (creating it, being assigned). No-op if a
+ * row already exists — crucially, a `subscribed: false` row (explicit opt-out)
+ * is left untouched so unsubscribes are sticky. Only the absence of a row
+ * results in a new subscription.
  */
 export async function ensureSubscribed(
   ctx: MutationCtx,
@@ -63,7 +63,6 @@ export async function notifySubscribers(
     message?: string;
     repoId?: Id<"githubRepos">;
     projectId?: Id<"projects">;
-    commentId?: Id<"taskComments">;
     actorId?: Id<"users">;
     alreadyNotified?: Set<string>;
   },
@@ -84,7 +83,6 @@ export async function notifySubscribers(
       repoId: params.repoId,
       projectId: params.projectId,
       taskId: params.taskId,
-      commentId: params.commentId,
     },
     { actorId: params.actorId, alreadyNotified: params.alreadyNotified },
   );

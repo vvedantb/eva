@@ -1,5 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
+import type { DatabaseReader } from "../_generated/server";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { resolveProjectBranchName } from "../_git/branchNames";
 
 type RepoBaseBranchSource = Pick<
   Doc<"githubRepos">,
@@ -16,16 +18,42 @@ function firstBranchOrFallback(
   return FALLBACK_GIT_BASE_BRANCH;
 }
 
+type TaskProjectSource = Pick<
+  Doc<"projects">,
+  "_id" | "branchName" | "branchVersion" | "usesProjectBranch"
+> | null;
+
 /**
- * The branch a task's run works from and opens its PR to: the task's own
- * base, else the repo default. A project's child task follows the same rule
- * (its PR goes straight to main), never the project's branch.
+ * The branch a task works from and opens its PR to. A child task of a project
+ * with a project branch (`usesProjectBranch`) targets that branch; any other
+ * task its own base, else the repo default.
  */
 export function resolveTaskWorkflowBaseBranch(
   task: Pick<Doc<"agentTasks">, "baseBranch">,
+  project: TaskProjectSource,
   repo: RepoBaseBranchSource,
 ): string {
+  if (project?.usesProjectBranch === true) {
+    return resolveProjectBranchName(project._id, project);
+  }
   return firstBranchOrFallback(task.baseBranch, repo?.defaultBaseBranch);
+}
+
+/** `resolveTaskWorkflowBaseBranch` with the task's project and repo loaded. */
+export async function loadTaskBaseBranch(
+  db: DatabaseReader,
+  task: Pick<Doc<"agentTasks">, "baseBranch" | "projectId" | "repoId">,
+  repo?: RepoBaseBranchSource,
+): Promise<string> {
+  const [project, loadedRepo] = await Promise.all([
+    task.projectId !== undefined ? db.get(task.projectId) : null,
+    repo !== undefined
+      ? repo
+      : task.repoId !== undefined
+        ? db.get(task.repoId)
+        : null,
+  ]);
+  return resolveTaskWorkflowBaseBranch(task, project, loadedRepo);
 }
 
 /** A new task's base branch: the explicit pick, else the repo default. */
