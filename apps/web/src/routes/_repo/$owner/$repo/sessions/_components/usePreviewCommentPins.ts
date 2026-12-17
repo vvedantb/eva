@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
+import { previewThreadMessageCount } from "@eva/shared/previewComments";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { isResolved } from "./PreviewCommentsDrawer";
@@ -16,6 +17,7 @@ const pinsSchema = z.array(
     text: z.string().optional(),
     label: z.string(),
     pagePath: z.string(),
+    messages: z.number(),
   }),
 );
 const pinsDetachedMessage = z.object({
@@ -83,6 +85,7 @@ export function usePreviewCommentPins({
                 text: comment.text,
                 label: comment.author,
                 pagePath: comment.pagePath,
+                messages: previewThreadMessageCount(comment),
               },
             ]
           : [],
