@@ -33,7 +33,6 @@ interface SessionTaskPageProps {
   params: { owner: string; repo: string; numId: string };
   routeTab: string | undefined;
   isActiveRoute: boolean;
-  /** Builds the Sandbox surface; it places `header` (page header and tab row) atop its chat column. */
   sandbox: (header: ReactNode) => ReactNode;
   onSurfaceChange: (surface: SandboxSurface) => void;
 }

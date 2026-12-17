@@ -1,6 +1,5 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useState,
   type ReactNode,
@@ -24,10 +23,10 @@ export function HeaderActionsSlotProvider({
   children: ReactNode;
 }) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
-  const register = useCallback((next: HTMLDivElement) => {
+  const register = (next: HTMLDivElement) => {
     setElement(next);
     return () => setElement((current) => (current === next ? null : current));
-  }, []);
+  };
   return (
     <RegisterHeaderActionsElementContext value={register}>
       <HeaderActionsElementContext value={element}>

@@ -28,7 +28,6 @@ export function SandboxChatPreInput({
   surface: SandboxChatSurface;
   beforeBanner?: ReactNode;
   afterBanner?: ReactNode;
-  /** Wakes the sandbox again after a failed start; absent when the chat cannot. */
   onRetrySandbox?: () => void;
 }) {
   return (
@@ -49,7 +48,6 @@ export function SandboxChatPreInput({
   );
 }
 
-/** The failed-wake notice, shown only while the owned session is in the error state. */
 function SandboxStartError({
   sessionId,
   onRetry,
