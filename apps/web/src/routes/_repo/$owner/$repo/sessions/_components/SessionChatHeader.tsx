@@ -1,10 +1,7 @@
 import type { Doc, Id } from "@eva/backend";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
-import {
-  SandboxErrorNotice,
-  useSessionSandboxError,
-} from "@/lib/components/sandbox/SandboxErrorNotice";
+import { useSessionSandboxError } from "@/lib/components/sandbox/SandboxErrorNotice";
 import { SessionHeaderMenu } from "./SessionHeaderMenu";
 import { canSendSessionForReview } from "../_utils/sessionReadOnly";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
@@ -47,12 +44,6 @@ export function useSessionChatHeader({
   const headerRight = (
     <>
       <PrMergeConfetti owner={{ kind: "session", sessionId }} />
-      {sandboxError !== undefined ? (
-        <SandboxErrorNotice
-          sandboxError={sandboxError}
-          onRetry={() => onSandboxToggle("start")}
-        />
-      ) : null}
       <SandboxCommitPushButton
         gitSync={sandboxGitSync}
         isSandboxActive={isSandboxActive}
