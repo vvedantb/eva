@@ -408,6 +408,9 @@ export function openCommentsDrawer({
     open.addEventListener("click", () => {
       if (pathOnly(comment.pagePath) === pathOnly(window.location.pathname)) {
         onReveal(comment);
+        if (detached.has(comment.id) && comment.snapshotUrl) {
+          openImageLightbox(shadow, [comment.snapshotUrl], 0);
+        }
       } else {
         openPage(comment.pagePath, scope, comment.id);
       }

@@ -66,16 +66,145 @@ export function elementFingerprint(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, FINGERPRINT_LENGTH);
 }
 
-/**
- * Where a comment's pin stands on the live page: on its element, scrolled out
- * of view, or detached because the element is gone or its text changed.
- */
-export type PreviewPinState = "attached" | "hidden" | "detached";
-
 /** False when the element's first 120 characters of text differ from the saved ones. */
 export function previewPinMatches(liveText: string, savedText: string | undefined): boolean {
   if (savedText === undefined) return true;
   return elementFingerprint(liveText) === savedText;
+}
+
+/** A point on the page in CSS pixels from the document's top-left corner, so it holds through window scroll. */
+export interface PreviewPagePoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Everything a comment saves to find its element again. `selector` is the
+ * readable CSS selector (ids and classes, so it can be weak, e.g. `div.m`);
+ * `path` is the exact element chain from the root (`previewElementPath`);
+ * `text` is the element's fingerprint (`elementFingerprint`); `point` is where
+ * the person clicked. Comments made before `path` and `point` existed have
+ * only `selector` and `text`.
+ */
+export interface PreviewCommentAnchor {
+  selector?: string;
+  path?: string;
+  text?: string;
+  point?: PreviewPagePoint;
+}
+
+/** A comment's anchor from its stored fields; null when nothing can place a pin (no selector, no point). */
+export function previewCommentAnchor({ selector, path, text, point }: PreviewCommentAnchor): PreviewCommentAnchor | null {
+  return selector || point ? { selector, path, text, point } : null;
+}
+
+/** Reads an anchor back from a frame message or the comments API; null when it holds nothing to place a pin with. */
+export function parsePreviewCommentAnchor(value: object): PreviewCommentAnchor | null {
+  const string = (key: string) => {
+    const field: unknown = Reflect.get(value, key);
+    return typeof field === "string" ? field : undefined;
+  };
+  const point: unknown = Reflect.get(value, "point");
+  const x: unknown = typeof point === "object" && point ? Reflect.get(point, "x") : undefined;
+  const y: unknown = typeof point === "object" && point ? Reflect.get(point, "y") : undefined;
+  return previewCommentAnchor({
+    selector: string("selector"),
+    path: string("path"),
+    text: string("text"),
+    point: typeof x === "number" && typeof y === "number" ? { x, y } : undefined,
+  });
+}
+
+/**
+ * The element's exact place in the page: a `:root > body:nth-of-type(1) > …`
+ * chain with an `nth-of-type` on every step. It matches one element by
+ * construction and ignores ids and classes, so it survives class renames that
+ * break `selector`.
+ */
+export function previewElementPath(element: Element): string {
+  const steps: string[] = [];
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (!node.parentElement) {
+      steps.unshift(":root");
+      break;
+    }
+    let index = 1;
+    for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+      if (sibling.localName === node.localName) index += 1;
+    }
+    steps.unshift(`${node.localName}:nth-of-type(${index})`);
+  }
+  return steps.join(" > ");
+}
+
+/** How a comment's pin is placed: on an element, at its saved point (element not found), or not at all. */
+export type PreviewAnchorMatch =
+  | { kind: "element"; element: Element }
+  | { kind: "point"; point: PreviewPagePoint }
+  | { kind: "missing" };
+
+const TEXT_SEARCH_DEPTH = 8;
+
+function uniqueMatch(root: Document, selector: string | undefined, text: string | undefined): Element | null {
+  if (!selector) return null;
+  let nodes: NodeListOf<Element>;
+  try {
+    nodes = root.querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  let match: Element | null = null;
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes.item(index);
+    if (!previewPinMatches(node.textContent ?? "", text)) continue;
+    if (match) return null;
+    match = node;
+  }
+  return match;
+}
+
+/**
+ * The one element whose fingerprint equals `text`, or null when none or more
+ * than one has it. It walks the text nodes that could start that fingerprint
+ * and climbs from each to the nearest element whose fingerprint matches, so
+ * it reads each text node once instead of every element's whole text.
+ */
+function textMatch(root: Document, text: string): Element | null {
+  if (!root.body) return null;
+  const found = new Set<Element>();
+  const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const start = elementFingerprint(node.nodeValue ?? "");
+    if (!start || !text.startsWith(start.slice(0, text.length))) continue;
+    let element = node.parentElement;
+    for (let depth = 0; element && depth < TEXT_SEARCH_DEPTH; depth += 1) {
+      if (elementFingerprint(element.textContent ?? "") === text) {
+        found.add(element);
+        break;
+      }
+      element = element.parentElement;
+    }
+    if (found.size > 1) return null;
+  }
+  const [only] = found;
+  return only ?? null;
+}
+
+/**
+ * Finds a comment's element on the live page, in order: the selector when it
+ * matches exactly one element with the saved text, then the element path, then
+ * the one element with the saved text, then the saved click point. Comments
+ * made before paths existed try only the selector, then the point. Callers
+ * mark a comment whose match is not an element as not found on this page.
+ */
+export function resolvePreviewAnchor(anchor: PreviewCommentAnchor, root: Document): PreviewAnchorMatch {
+  const element =
+    uniqueMatch(root, anchor.selector, anchor.text) ??
+    (anchor.path
+      ? (uniqueMatch(root, anchor.path, anchor.text) ?? (anchor.text ? textMatch(root, anchor.text) : null))
+      : null);
+  if (element) return { kind: "element", element };
+  return anchor.point ? { kind: "point", point: anchor.point } : { kind: "missing" };
 }
 
 /** The web comments drawer and card copy. */
@@ -92,7 +221,7 @@ export const PREVIEW_COMMENTS_COPY = {
   threadReplyPlaceholder: "Reply…",
   sendReply: "Send reply",
   pageCard: (path: string) => `Open ${path}`,
-  detached: "Element changed since this comment",
+  detached: "Element not found on this page",
   replyPlaceholder: "Reply, or @Eva to make the change",
   selectElement: "Select element",
   noResolved: "No resolved comments.",

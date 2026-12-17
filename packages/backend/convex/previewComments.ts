@@ -27,7 +27,10 @@ import { resolveStorageEntries } from "./_chat/storageUrls";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
-import { previewAnnotationValidator } from "./_validators/tableFields";
+import {
+  previewAnnotationValidator,
+  previewPagePointValidator,
+} from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import {
   addThreadReply,
@@ -58,7 +61,9 @@ const commentFields = {
   pageTitle: v.optional(v.string()),
   timestamp: v.number(),
   selector: v.optional(v.string()),
+  path: v.optional(v.string()),
   text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
 };
@@ -178,7 +183,9 @@ async function pinOf(
     ...(annotation.selector !== undefined
       ? { selector: annotation.selector }
       : {}),
+    ...(annotation.path !== undefined ? { path: annotation.path } : {}),
     ...(annotation.text !== undefined ? { text: annotation.text } : {}),
+    ...(annotation.point !== undefined ? { point: annotation.point } : {}),
     ...(snapshotUrl ? { snapshotUrl } : {}),
     attachments,
   };

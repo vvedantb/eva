@@ -1,4 +1,4 @@
-import { showsPreviewElementInfo } from "./previewComments";
+import { showsPreviewElementInfo, type PreviewPagePoint } from "./previewComments";
 
 /** Where an annotation points; stored on its chat row as `annotation`. */
 export interface PreviewAnnotationRef {
@@ -6,10 +6,16 @@ export interface PreviewAnnotationRef {
   element: string;
 }
 
-/** The full ref a new annotation is sent with; the backfill has no selector. */
+/**
+ * The full ref a new annotation is sent with: its pin anchor
+ * (`PreviewCommentAnchor`) and page title. The backfill has no selector; older
+ * comments have no path or point.
+ */
 export interface PreviewAnnotation extends PreviewAnnotationRef {
   selector?: string;
+  path?: string;
   text?: string;
+  point?: PreviewPagePoint;
   pageTitle?: string;
 }
 

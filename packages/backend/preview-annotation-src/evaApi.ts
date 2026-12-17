@@ -1,4 +1,8 @@
 import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
+import {
+  parsePreviewCommentAnchor,
+  type PreviewCommentAnchor,
+} from "@eva/shared/previewComments";
 
 /**
  * Eva's preview-comments API, for a direct sandbox link.
@@ -24,8 +28,8 @@ export interface EvaComment {
   element: string;
   pagePath: string;
   pageTitle: string;
-  selector: string;
-  text: string | undefined;
+  /** Where its pin goes; null when nothing can place one. */
+  anchor: PreviewCommentAnchor | null;
   snapshotUrl: string;
   attachments: EvaAttachment[];
   timestamp: number;
@@ -129,11 +133,7 @@ function parseComment(raw: unknown): EvaComment | null {
     element: str(raw, "element"),
     pagePath: str(raw, "pagePath"),
     pageTitle: str(raw, "pageTitle"),
-    selector: str(raw, "selector"),
-    text:
-      typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string"
-        ? str(raw, "text")
-        : undefined,
+    anchor: typeof raw === "object" && raw ? parsePreviewCommentAnchor(raw) : null,
     snapshotUrl: str(raw, "snapshotUrl"),
     attachments: attachmentsOf(raw),
     timestamp: num(raw, "timestamp"),
