@@ -1,4 +1,6 @@
 import { mentionsEva, withEvaMentionToken, type ChatMessageRoute } from "./evaMention";
+import { CHIP_TOKEN_REGEX } from "./mentionText";
+import { userInitials } from "./components/userInitials";
 
 /** A preview annotation as the list shows it: queued until sent, then a message that can be resolved. */
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
@@ -62,6 +64,14 @@ export const PREVIEW_COMMENTS_COPY = {
   posted: "Comment posted",
   sentToEva: "Sent to Eva",
   reply: "Reply",
+  viewReplies: (count: number) => (count === 1 ? "View 1 reply" : `View ${count} replies`),
+  back: "Back",
+  previousThread: "Previous comment",
+  nextThread: "Next comment",
+  close: "Close comments",
+  threadReplyPlaceholder: "Reply…",
+  sendReply: "Send reply",
+  pageCard: (path: string) => `Open ${path}`,
   detached: "Element changed since this comment",
   snapshotAlt: "The page when this comment was posted",
   replyPlaceholder: "Reply, or @Eva to make the change",
@@ -115,3 +125,48 @@ export function nextPreviewSelectMode(mode: PreviewSelectMode, event: PreviewSel
 /** Select-element mode glow around the preview: one inset ring and soft glow, shared by Eva's wrapper and the injected overlay. Same blue as the injected element highlight. */
 export const PREVIEW_SELECT_GLOW_SHADOW =
   "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
+
+/**
+ * What the comments drawer shows: the list of top-level comments, or one
+ * comment's thread. The web drawer, the direct-link drawer and the phone
+ * sheet all move between the two the same way.
+ */
+export type PreviewCommentsView = { kind: "list" } | { kind: "thread"; id: string };
+
+/**
+ * The thread the up/down arrows step to: the comment before (-1) or after (1)
+ * `id` in the list's order, or null at either end or when `id` is not listed.
+ */
+export function previewThreadStep(ids: readonly string[], id: string, step: -1 | 1): string | null {
+  const index = ids.indexOf(id);
+  if (index === -1) return null;
+  return ids[index + step] ?? null;
+}
+
+/** A comment author's avatar letters from the display name the list sends. */
+export function previewAuthorInitials(name: string): string {
+  return userInitials({ fullName: name });
+}
+
+/** One run of comment text: plain, or an @mention, #mention or /skill chip. */
+export type PreviewCommentTextPart = { kind: "text"; text: string } | { kind: "chip"; text: string };
+
+/**
+ * Comment text split into plain runs and chips, for surfaces with no
+ * markdown renderer (the direct-link drawer). Stored chip tokens and a typed
+ * "@Eva" both become chips, as the chat shows them.
+ */
+export function previewCommentTextParts(text: string): PreviewCommentTextPart[] {
+  const parts: PreviewCommentTextPart[] = [];
+  let last = 0;
+  const source = withEvaMentionToken(text);
+  for (const match of source.matchAll(CHIP_TOKEN_REGEX)) {
+    const [whole, char, label] = match;
+    const start = match.index;
+    if (start > last) parts.push({ kind: "text", text: source.slice(last, start) });
+    parts.push({ kind: "chip", text: `${char ?? ""}${label ?? ""}` });
+    last = start + whole.length;
+  }
+  if (last < source.length) parts.push({ kind: "text", text: source.slice(last) });
+  return parts;
+}
