@@ -2031,7 +2031,7 @@ function evaPreviewAnnotationScript(): void {
             toolbar?.update({ commentsActive: false });
             return;
           }
-          openDrawer("page");
+          openDrawer("all");
         },
         freeze: () => setFrozen(!frozen),
         sketch: () =>

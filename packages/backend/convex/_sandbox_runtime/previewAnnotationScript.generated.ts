@@ -3032,7 +3032,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
               toolbar?.update({ commentsActive: false });
               return;
             }
-            openDrawer("page");
+            openDrawer("all");
           },
           freeze: () => setFrozen(!frozen),
           sketch: () => post({ type: "eva-preview-toolbar-action", action: "sketch" }),
