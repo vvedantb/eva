@@ -315,7 +315,13 @@ export const normalizedClaudeModel =
   PROVIDER === "claude" && AI_CONTEXT_1M === "1"
     ? `${claudeModelBase}[1m]`
     : claudeModelBase;
-export const normalizedCodexModel = MODEL.startsWith("codex:")
+/**
+ * Claude Code compacts once context reaches this many tokens (env CLAUDE_CODE_AUTO_COMPACT_WINDOW).
+ * Long chats re-read the whole context each turn, so late compaction costs more.
+ * The window overrides the 1M default that resumed sessions and self-hosted runs keep.
+ */
+export const CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = "400000";
+export const normalizedCodexModel =MODEL.startsWith("codex:")
   ? MODEL.slice("codex:".length)
   : MODEL;
 export const normalizedOpencodeModel = MODEL.startsWith("opencode:")
