@@ -29,6 +29,7 @@ import {
   signAndLaunchScript,
   KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
+  backgroundLaunchLine,
   sessionClaudeUuid,
   restartUnresponsiveSandbox,
 } from "./helpers";
@@ -463,8 +464,7 @@ export const runBackgroundCommands = internalAction({
         await writeSandboxFile(sandbox, scriptPath, scriptBody, {
           executable: true,
         });
-        const launchCmd = `(setsid nohup bash -l ${scriptPath} </dev/null > ${logPath} 2>&1 & echo $! > /tmp/bg-${i}.pid) && echo LAUNCHED`;
-        await execHandle(sandbox, launchCmd, 10);
+        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
         launched += 1;
         if (isConvexCommand) launchedConvex = true;
       } catch (e) {

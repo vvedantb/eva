@@ -44,6 +44,12 @@ async function headCommit(handle: SandboxHandle): Promise<string> {
   ).trim();
 }
 
+/**
+ * Background commands that stopped without success, with their log tails. A
+ * command that exited 0 (`/tmp/bg-<i>.exit`, see `backgroundLaunchLine`) is a
+ * finished one-shot setup, not a failure. No exit file means it was killed,
+ * or it was launched before exit codes were recorded.
+ */
 async function deadBackgroundCommands(handle: SandboxHandle): Promise<string> {
   const script = [
     "for f in /tmp/bg-*.pid; do",
@@ -52,7 +58,9 @@ async function deadBackgroundCommands(handle: SandboxHandle): Promise<string> {
     '  pid=$(cat "$f" 2>/dev/null)',
     '  state=$(awk \'{print $3}\' /proc/"$pid"/stat 2>/dev/null || echo Z)',
     '  if [ -z "$pid" ] || [ "$state" = "Z" ]; then',
-    '    echo "== background command $i stopped (/tmp/bg-$i.log) =="',
+    '    code=$(cat /tmp/bg-$i.exit 2>/dev/null)',
+    '    [ "$code" = 0 ] && continue',
+    '    echo "== background command $i stopped (exit ${code:-unknown}) (/tmp/bg-$i.log) =="',
     `    tail -n ${LOG_TAIL_LINES} /tmp/bg-$i.log 2>/dev/null`,
     "  fi",
     "done",
@@ -164,7 +172,8 @@ async function syncPreview(
  * `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox runs),
  * install changed dependencies, relaunch the background commands when the
  * commit moved or on `restart`, then wait `DAEMON_FAIL_FAST_WAIT_MS` and
- * check they still run. It never wakes a stopped VM and runs no migration.
+ * check none stopped with a failure (a one-shot command that exited 0 is
+ * fine). It never wakes a stopped VM and runs no migration.
  * The outcome lands on `projects.preview`.
  */
 export const syncProjectPreview = internalAction({

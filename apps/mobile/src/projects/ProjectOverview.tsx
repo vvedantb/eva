@@ -7,7 +7,7 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
-import { PROJECT_STAGE_LABELS } from "@eva/shared/projectView";
+import { canSwitchToProjectBranch, PROJECT_STAGE_LABELS, USE_PROJECT_BRANCH_LABEL } from "@eva/shared/projectView";
 import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
@@ -64,6 +64,7 @@ export function ProjectOverview({
   const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId: project._id });
   const currentUserId = useQuery(api.auth.me, {});
   const updateProject = useMutation(api.projects.update);
+  const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
   const [editingContext, setEditingContext] = useState(false);
   const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
   const readOnly = project.archivedAt !== undefined;
@@ -184,6 +185,16 @@ export function ProjectOverview({
           color={memberCount > 0 ? undefined : muted}
         />
         <FieldRow label="Base branch for all tasks in this project" icon={<IconGitBranch size={16} color={muted} />} value={baseBranch} />
+        {canSwitchToProjectBranch(project) ? (
+          <FieldRow
+            label="Project branch"
+            icon={<IconGitBranch size={16} color={muted} />}
+            value={USE_PROJECT_BRANCH_LABEL}
+            onPress={() => {
+              switchToProjectBranch({ id: project._id }).catch(() => toast.error("Couldn't switch to the project branch"));
+            }}
+          />
+        ) : null}
       </FieldGroup>
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />

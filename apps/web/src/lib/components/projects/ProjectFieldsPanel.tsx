@@ -1,4 +1,5 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import {
@@ -16,6 +17,7 @@ import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
+  toast,
 } from "@vvedantb/ui";
 import {
   IconUsers,
@@ -25,6 +27,10 @@ import {
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import {
+  canSwitchToProjectBranch,
+  USE_PROJECT_BRANCH_LABEL,
+} from "@eva/shared/projectView";
 import { UserInitials } from "@eva/shared/user-initials";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
@@ -54,6 +60,7 @@ export function ProjectFieldsPanel({
   const project = useQuery(api.projects.get, { id: projectId });
   const users = useQuery(api.users.listAll);
   const updateProject = useUpdateProject(projectId);
+  const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
   const { status } = useProjectTaskStatus(projectId, repo._id);
 
   const displayName = (user: NonNullable<typeof users>[number]) =>
@@ -189,6 +196,21 @@ export function ProjectFieldsPanel({
             </TooltipContent>
           </Tooltip>
         </div>
+
+        {canSwitchToProjectBranch(project) ? (
+          <button
+            type="button"
+            onClick={() =>
+              switchToProjectBranch({ id: projectId }).catch(() =>
+                toast.error("Couldn't switch to the project branch"),
+              )
+            }
+            className={`${FIELD_ROW_CLASS} w-full gap-1.5 ${FIELD_TEXT_CLASS}`}
+          >
+            <IconGitBranch size={14} className="text-muted-foreground shrink-0" />
+            <span>{USE_PROJECT_BRANCH_LABEL}</span>
+          </button>
+        ) : null}
       </FieldsSection>
 
       <FieldsSection title="Dates">

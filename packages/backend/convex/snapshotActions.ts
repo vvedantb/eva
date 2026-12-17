@@ -12,7 +12,11 @@ import {
   resolveSeedOnlyEnvVars,
   tryResolveSandboxCredentials,
 } from "./envVarResolver";
-import { execHandle, getSandboxHandle } from "./_sandbox_runtime/helpers";
+import {
+  backgroundLaunchLine,
+  execHandle,
+  getSandboxHandle,
+} from "./_sandbox_runtime/helpers";
 import {
   createSandboxAndPrepareRepo,
   SESSION_LIFECYCLE,
@@ -276,7 +280,8 @@ export const launchSeedRun = internalAction({
         : command;
       const cb64 = Buffer.from(scriptBody, "utf8").toString("base64");
       lines.push(
-        `echo ${cb64} | base64 -d > /tmp/bg-cmd-${i}.sh && chmod +x /tmp/bg-cmd-${i}.sh && setsid nohup bash -l /tmp/bg-cmd-${i}.sh </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`,
+        `echo ${cb64} | base64 -d > /tmp/bg-cmd-${i}.sh && chmod +x /tmp/bg-cmd-${i}.sh`,
+        backgroundLaunchLine(i),
       );
     });
     (backgroundCommands ?? []).forEach((command, i) => {
