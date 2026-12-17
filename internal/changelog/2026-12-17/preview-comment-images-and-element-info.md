@@ -1,0 +1,6 @@
+# Preview comment images open the image viewer; no element info beside a screenshot
+
+- The web comments drawer (cards and thread), the direct-link drawer and the phone comments sheet now show a comment's screenshot and attachments, and a thread reply's attachments, as the chat's 96px thumbs. A click or tap opens the chat's image viewer: the kit `ImageLightbox` on web, `ImageViewer` on phone. The direct link has no Eva page to host it, so `preview-annotation-src/lightbox.ts` draws the same look in the drawer's shadow root.
+- `previewComments.list` gives each comment `attachments`, and `previewComments.thread` gives each reply `attachments` (url and content type; blobs that are gone are left out).
+- A comment with a screenshot no longer shows its element chip in the drawers, the phone sheet or the chat bubble meta. The one rule is `showsPreviewElementInfo` in `@eva/shared/previewComments`. `previewCommentDisplay(...).element` is null in that case. The element, selector and text are still saved and sent to agents as before.
+- The screenshot now shows on every drawer card as a thumb. It no longer shows as a wide image only when the element changed. `previewCommentImages` in `@eva/shared/attachmentLabels` gives the order: screenshot, then attachments.

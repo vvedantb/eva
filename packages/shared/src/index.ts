@@ -509,6 +509,7 @@ export {
   messageAttachments,
   normalizeContentType,
   previewCommentAttachments,
+  previewCommentImages,
   splitAgentMedia,
   splitAttachmentFiles,
   type AgentMediaItem,

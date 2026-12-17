@@ -27,9 +27,15 @@ export interface EvaComment {
   selector: string;
   text: string | undefined;
   snapshotUrl: string;
+  attachments: EvaAttachment[];
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
   resolved: { at: number; byName: string } | null;
+}
+
+export interface EvaAttachment {
+  url: string;
+  contentType: string | null;
 }
 
 export interface EvaThreadReply {
@@ -37,6 +43,7 @@ export interface EvaThreadReply {
   author: string;
   eva: boolean;
   text: string;
+  attachments: EvaAttachment[];
   timestamp: number;
   working: boolean;
 }
@@ -97,6 +104,16 @@ async function call(
   return data;
 }
 
+function attachmentsOf(value: unknown): EvaAttachment[] {
+  const raw =
+    typeof value === "object" && value !== null ? Reflect.get(value, "attachments") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    const url = str(item, "url");
+    return url ? [{ url, contentType: str(item, "contentType") || null }] : [];
+  });
+}
+
 function parseComment(raw: unknown): EvaComment | null {
   const kind = str(raw, "kind");
   if (kind !== "message" && kind !== "queued") return null;
@@ -118,6 +135,7 @@ function parseComment(raw: unknown): EvaComment | null {
         ? str(raw, "text")
         : undefined,
     snapshotUrl: str(raw, "snapshotUrl"),
+    attachments: attachmentsOf(raw),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
     resolved: resolved
@@ -190,6 +208,7 @@ export async function listThread(
     author: str(item, "author") || "Someone",
     eva: typeof item === "object" && item !== null && Reflect.get(item, "eva") === true,
     text: str(item, "text"),
+    attachments: attachmentsOf(item),
     timestamp: num(item, "timestamp"),
     working:
       typeof item === "object" && item !== null && Reflect.get(item, "working") === true,
