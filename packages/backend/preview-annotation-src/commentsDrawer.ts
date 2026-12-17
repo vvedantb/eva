@@ -13,7 +13,6 @@ import {
   previewAuthorInitials,
   previewCommentTextParts,
   previewThreadStep,
-  showsPreviewElementInfo,
   type PreviewCommentsView,
 } from "@eva/shared/previewComments";
 import {
@@ -72,7 +71,6 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 .item.done { opacity: 0.7; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
-.chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); color: var(--surface-text); font-family: Menlo, ui-monospace, SFMono-Regular, monospace; }
 .time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 .feedback { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply { margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: var(--muted); font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--idle-text); }
@@ -104,7 +102,6 @@ button.back { gap: 6px; margin-left: -6px; padding: 0 6px; font-size: 14px; line
 .who .when { flex: none; font-variant-numeric: tabular-nums; }
 .avatar { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); font-size: 10px; line-height: 1; font-weight: 500; letter-spacing: 0; user-select: none; }
 .avatar svg { width: 16px; height: 16px; stroke: none; }
-.quote { display: flex; min-width: 0; margin-top: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; }
 .text { margin: 6px 0 0; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .post .text { margin-top: 4px; padding-left: 28px; }
 .mention { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--active-bg); color: var(--surface-text); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; }
@@ -370,9 +367,6 @@ export function openCommentsDrawer({
     const avatar = el("span", "avatar", previewAuthorInitials(comment.author));
     avatar.setAttribute("aria-hidden", "true");
     meta.append(avatar, el("span", "author", comment.author));
-    if (showsPreviewElementInfo(comment.snapshotUrl)) {
-      meta.appendChild(el("span", "chip", comment.element));
-    }
     meta.appendChild(el("span", "time", ago(comment.timestamp)));
     item.append(meta, textWithChips(comment.feedback, "feedback"));
     appendMedia(item, shadow, commentImages(comment));
@@ -498,11 +492,6 @@ export function openCommentsDrawer({
     root.append(
       who(el("span", "avatar", previewAuthorInitials(comment.author)), comment.author, comment.timestamp),
     );
-    if (showsPreviewElementInfo(comment.snapshotUrl)) {
-      const quote = el("div", "quote");
-      quote.appendChild(el("span", "chip", comment.element));
-      root.appendChild(quote);
-    }
     root.appendChild(textWithChips(comment.feedback, "text"));
     appendMedia(root, shadow, commentImages(comment));
     if (detached.has(comment.id)) {

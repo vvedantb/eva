@@ -31,11 +31,10 @@ describe("preview annotation display text", () => {
         content,
         annotation: { pagePath: "/home", element: "<nav.top>" },
       }),
-    ).toEqual({ text: "Too tight", pagePath: "/home", element: "<nav.top>" });
+    ).toEqual({ text: "Too tight", pagePath: "/home" });
     expect(previewCommentDisplay({ content })).toEqual({
       text: "Too tight",
       pagePath: "/old",
-      element: "<div.m>",
     });
   });
 });

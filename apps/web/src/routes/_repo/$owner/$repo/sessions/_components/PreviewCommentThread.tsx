@@ -9,7 +9,6 @@ import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   PREVIEW_COMMENTS_COPY,
   previewAuthorInitials,
-  showsPreviewElementInfo,
 } from "@eva/shared/previewComments";
 import { Button } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
@@ -27,7 +26,6 @@ import {
   CommentImages,
   CommentReply,
   DetachedNote,
-  ElementChip,
   ResolveButton,
   ResolvedNote,
   type PreviewComment,
@@ -114,7 +112,6 @@ export function PreviewCommentThread({
             name={comment.author}
             at={comment.timestamp}
           />
-          <ElementRow comment={comment} />
           <MentionText
             text={withEvaMentionToken(comment.feedback)}
             className="mt-1.5 whitespace-pre-wrap break-words text-sm"
@@ -174,15 +171,6 @@ export function PreviewCommentThread({
         />
       </div>
     </>
-  );
-}
-
-function ElementRow({ comment }: { comment: MessageComment }) {
-  if (!showsPreviewElementInfo(comment.snapshotUrl)) return null;
-  return (
-    <div className="mt-1.5 flex min-w-0 text-2xs">
-      <ElementChip comment={comment} />
-    </div>
   );
 }
 

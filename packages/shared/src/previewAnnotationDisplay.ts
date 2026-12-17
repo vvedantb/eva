@@ -1,4 +1,4 @@
-import { showsPreviewElementInfo, type PreviewPagePoint } from "./previewComments";
+import type { PreviewPagePoint } from "./previewComments";
 
 /** Where an annotation points; stored on its chat row as `annotation`. */
 export interface PreviewAnnotationRef {
@@ -43,25 +43,23 @@ export function parseAnnotationDisplay(
 }
 
 /**
- * A preview comment as its chat bubble shows it: the note, its page, and its
- * element, null when the comment has a screenshot (`showsPreviewElementInfo`).
+ * A preview comment as its chat bubble shows it: the note and its page. The
+ * element stays saved for anchoring and agents, but no UI shows it.
  */
 export interface PreviewCommentDisplay {
   text: string;
   pagePath: string;
-  element: string | null;
 }
 
 /**
  * A chat message read as a preview comment, for web and phone bubbles: the
- * person's note without the `[Annotated …]` suffix, plus the page and element.
+ * person's note without the `[Annotated …]` suffix, plus the page.
  * The stored `annotation` wins over the suffix. Null for any other message.
  * Rendering only: the stored text stays as the agent saw it.
  */
 export function previewCommentDisplay(message: {
   content: string;
   annotation?: PreviewAnnotationRef;
-  annotationSnapshotUrl?: string;
 }): PreviewCommentDisplay | null {
   const parsed = parseAnnotationDisplay(message.content);
   const ref = message.annotation ?? parsed;
@@ -69,8 +67,5 @@ export function previewCommentDisplay(message: {
   return {
     text: parsed?.feedback ?? message.content,
     pagePath: ref.pagePath,
-    element: showsPreviewElementInfo(message.annotationSnapshotUrl)
-      ? ref.element
-      : null,
   };
 }

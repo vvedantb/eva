@@ -7,7 +7,6 @@ import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
-  showsPreviewElementInfo,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
@@ -202,13 +201,6 @@ function CommentCard({
         <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
           {comment.author}
         </Text>
-        {showsPreviewElementInfo(comment.snapshotUrl) ? (
-          <View className="min-w-0 shrink rounded-md border px-1.5 py-0.5" style={{ borderColor: theme.border, backgroundColor: theme.background }}>
-            <Text numberOfLines={1} className="text-xs" style={{ color: theme.foreground, fontFamily: "monospace" }}>
-              {comment.element}
-            </Text>
-          </View>
-        ) : null}
         <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
           {compactRelativeTime(comment.timestamp)}
         </Text>
@@ -367,7 +359,6 @@ function CommentThread({
               comment={{
                 text: comment.feedback,
                 pagePath: comment.pagePath,
-                element: showsPreviewElementInfo(comment.snapshotUrl) ? comment.element : null,
               }}
               images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
               onOpenPage={onOpenPage}
