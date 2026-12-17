@@ -1392,6 +1392,12 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
     }
     return bottom > top && right > left ? rect : null;
   }
+  function contentRight(element, rect) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const content = range.getBoundingClientRect();
+    return content.width === 0 ? rect.right : Math.min(content.right, rect.right);
+  }
   function mountPins({
     onOpen,
     onDetached
@@ -1439,7 +1445,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
           continue;
         }
         const x = Math.min(
-          Math.max(rect.right - SIZE_PX / 2, 0),
+          Math.max(contentRight(element, rect) - SIZE_PX / 2, 0),
           window.innerWidth - SIZE_PX
         );
         const y = Math.max(rect.top - SIZE_PX / 2, 0);
