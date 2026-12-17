@@ -83,7 +83,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.28.0",
+    "@vvedantb/config": "^0.30.0",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",
