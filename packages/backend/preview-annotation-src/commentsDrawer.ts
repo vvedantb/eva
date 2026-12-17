@@ -6,9 +6,9 @@ import {
   type EvaComment,
   type EvaSession,
 } from "./evaApi";
-import { messageLinkHref } from "@eva/shared/messageLink";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
-import { applyTheme, getTheme } from "./theme";
+import { userInitials } from "@eva/shared/userInitials";
+import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
 
 export interface CommentsDrawer {
   setDetached(ids: string[]): void;
@@ -21,11 +21,12 @@ export type DrawerScope = "page" | "all";
 
 const POLL_MS = 3_000;
 const REOPEN_KEY = "eva-preview-comments-reopen";
+const REVEAL_KEY = "eva-preview-comments-reveal";
 const MAX_WIDTH_PX = 320;
 const MAX_SHARE = 0.62;
 const INSET_PX = 8;
 
-const STYLES = `
+const STYLES = `${SCROLLBAR_CSS}
 :host { all: initial; position: fixed; z-index: 2147483647; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
@@ -67,6 +68,7 @@ button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
 .author { flex: none; font-weight: 500; color: var(--surface-text); }
+.avatar { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); font-size: 10px; line-height: 1; font-weight: 500; user-select: none; }
 .thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
 .thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
@@ -110,20 +112,26 @@ function pathOnly(path: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-/** The drawer scope saved by a page link before the page loads, once. */
-export function takeReopenScope(): DrawerScope | null {
+/**
+ * What a page link saved before the page loaded, read once: the drawer scope
+ * to reopen, and the comment a View should reveal on the new page.
+ */
+export function takeReopen(): { scope: DrawerScope; reveal: string | null } | null {
   try {
-    const saved = window.sessionStorage.getItem(REOPEN_KEY);
+    const scope = window.sessionStorage.getItem(REOPEN_KEY);
+    const reveal = window.sessionStorage.getItem(REVEAL_KEY);
     window.sessionStorage.removeItem(REOPEN_KEY);
-    return saved === "page" || saved === "all" ? saved : null;
+    window.sessionStorage.removeItem(REVEAL_KEY);
+    return scope === "page" || scope === "all" ? { scope, reveal } : null;
   } catch {
     return null;
   }
 }
 
-function openPage(path: string, scope: DrawerScope): void {
+function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   try {
     window.sessionStorage.setItem(REOPEN_KEY, scope);
+    if (reveal) window.sessionStorage.setItem(REVEAL_KEY, reveal);
   } catch {
   }
   window.location.assign(path);
@@ -147,6 +155,7 @@ export function openCommentsDrawer({
   onCount,
   onSelectElement,
   onComments,
+  onReveal,
   selectShortcutLabel,
 }: {
   session: EvaSession;
@@ -154,6 +163,7 @@ export function openCommentsDrawer({
   onClose: () => void;
   onCount: (count: number) => void;
   onComments: (comments: EvaComment[]) => void;
+  onReveal: (comment: EvaComment) => void;
   onSelectElement: () => void;
   selectShortcutLabel: string;
 }): CommentsDrawer {
@@ -173,6 +183,7 @@ export function openCommentsDrawer({
   let comments: EvaComment[] = [];
   let shownJson = "";
   let loaded = false;
+  let pendingFocus: string | null = null;
   const threads = new Map<string, CommentThread>();
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
@@ -228,7 +239,10 @@ export function openCommentsDrawer({
     }
     item.dataset.id = comment.id;
     const meta = el("div", "meta");
+    const avatar = el("span", "avatar", userInitials({ fullName: comment.author }));
+    avatar.setAttribute("aria-hidden", "true");
     meta.append(
+      avatar,
       el("span", "author", comment.author),
       el("span", "chip", comment.element),
       el("span", "time", ago(comment.timestamp)),
@@ -306,17 +320,18 @@ export function openCommentsDrawer({
         .catch(() => {});
     });
     row.appendChild(toggle);
-    const view = session.view;
-    if (view) {
-      const open = el("button", "secondary");
-      open.type = "button";
-      open.append(document.createTextNode("View in chat"));
-      open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
-      open.addEventListener("click", () => {
-        window.open(messageLinkHref(view, comment.id), "_blank", "noopener");
-      });
-      row.appendChild(open);
-    }
+    const open = el("button", "secondary");
+    open.type = "button";
+    open.append(document.createTextNode(PREVIEW_COMMENTS_COPY.view));
+    open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
+    open.addEventListener("click", () => {
+      if (pathOnly(comment.pagePath) === pathOnly(window.location.pathname)) {
+        onReveal(comment);
+      } else {
+        openPage(comment.pagePath, scope, comment.id);
+      }
+    });
+    row.appendChild(open);
     item.appendChild(row);
     return item;
   }
@@ -431,6 +446,11 @@ export function openCommentsDrawer({
           render();
           onComments(next);
         }
+        if (pendingFocus !== null) {
+          const id = pendingFocus;
+          pendingFocus = null;
+          focus(id);
+        }
         else for (const thread of threads.values()) thread.refresh();
       },
       () => {
@@ -440,6 +460,19 @@ export function openCommentsDrawer({
     );
   }
 
+  function focus(id: string): void {
+    const comment = comments.find((c) => c.id === id);
+    if (!comment) return;
+    status = comment.resolved ? "resolved" : "open";
+    render();
+    const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    if (!item) return;
+    item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    item.classList.remove("focus");
+    void item.offsetWidth;
+    item.classList.add("focus");
+  }
+
   let closed = false;
   function close(): void {
     if (closed) return;
@@ -447,7 +480,6 @@ export function openCommentsDrawer({
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
     host.remove();
-    onComments([]);
   }
   closeButton.addEventListener("click", () => {
     close();
@@ -479,16 +511,8 @@ export function openCommentsDrawer({
       render();
     },
     focusComment(id) {
-      const comment = comments.find((c) => c.id === id);
-      if (!comment) return;
-      status = comment.resolved ? "resolved" : "open";
-      render();
-      const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
-      if (!item) return;
-      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      item.classList.remove("focus");
-      void item.offsetWidth;
-      item.classList.add("focus");
+      if (loaded) focus(id);
+      else pendingFocus = id;
     },
     refresh: () => void refresh(),
     close,

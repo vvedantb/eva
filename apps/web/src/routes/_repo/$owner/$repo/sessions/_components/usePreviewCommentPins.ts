@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
@@ -45,22 +45,34 @@ export interface PinFocus {
   seq: number;
 }
 
+interface PendingReveal {
+  id: string;
+  selector: string;
+}
+
 /**
- * Shows the open comments as pins in the previewed page while the comments
- * drawer is open. The page draws and places them; it reports which comments
- * lost their element (detached) and which pin was clicked.
+ * Shows every open comment of the chat as a pin in the previewed page, with
+ * the drawer open or closed. The page draws and places them; it reports which
+ * comments lost their element (detached) and which pin was clicked
+ * (`onPinOpen` opens the drawer at it). `reveal` (a comment's View) has the
+ * page scroll to the element and ring it; with `afterLoad` it waits for the
+ * page the preview is navigating to.
  */
 export function usePreviewCommentPins({
   iframeElement,
   comments,
   shown,
+  onPinOpen,
 }: {
   iframeElement: HTMLIFrameElement | null;
   comments: readonly PreviewComment[];
   shown: boolean;
+  onPinOpen: () => void;
 }) {
   const [detached, setDetached] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<PinFocus | null>(null);
+  const pendingReveal = useRef<PendingReveal | null>(null);
+  const handlePinOpen = useEffectEvent(onPinOpen);
   const pins = shown
     ? comments.flatMap((comment) =>
         !isResolved(comment) && comment.selector
@@ -90,10 +102,19 @@ export function usePreviewCommentPins({
       if (typeof event.data !== "object" || event.data === null) return;
       if (Reflect.get(event.data, "type") === PREVIEW_FRAME_MESSAGE.annotateReady) {
         postToFrame(iframeElement, message);
+        const reveal = pendingReveal.current;
+        pendingReveal.current = null;
+        if (reveal) {
+          postToFrame(iframeElement, {
+            type: PREVIEW_FRAME_MESSAGE.commentReveal,
+            ...reveal,
+          });
+        }
         return;
       }
       const open = pinOpenMessage.safeParse(event.data);
       if (open.success) {
+        handlePinOpen();
         setFocus((last) => ({ id: open.data.id, seq: (last?.seq ?? 0) + 1 }));
         window.requestAnimationFrame(() => showCard(open.data.id));
         return;
@@ -105,5 +126,18 @@ export function usePreviewCommentPins({
     return () => window.removeEventListener("message", onMessage);
   }, [iframeElement, pinsJson]);
 
-  return { detached, focus };
+  const reveal = (comment: PreviewComment, afterLoad: boolean) => {
+    if (!comment.selector) return;
+    const target = { id: comment.id, selector: comment.selector };
+    if (afterLoad) {
+      pendingReveal.current = target;
+      return;
+    }
+    postToFrame(iframeElement, {
+      type: PREVIEW_FRAME_MESSAGE.commentReveal,
+      ...target,
+    });
+  };
+
+  return { detached, focus, reveal };
 }

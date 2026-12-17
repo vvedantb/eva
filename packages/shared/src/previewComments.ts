@@ -75,7 +75,7 @@ export const PREVIEW_COMMENTS_COPY = {
   working: "Working…",
   resolve: "Resolve",
   reopen: "Reopen",
-  viewInChat: "View in chat",
+  view: "View",
   resolveFailed: "Could not resolve the comment",
   reopenFailed: "Could not reopen the comment",
 };
