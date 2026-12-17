@@ -61,7 +61,6 @@ function TaskLinkText({ href, text, link }: { href: string; text: string; link: 
   return <LinkText text={text} onPress={open} />;
 }
 
-/** The web `.markdown-link`: `primary`, weight 500, underlined at 30%, and for GitHub the muted mark before the text. */
 function LinkText({ text, onPress, icon }: { text: string; onPress: () => void; icon?: "github" }) {
   const theme = EVA_THEME[useScheme()];
   return (
