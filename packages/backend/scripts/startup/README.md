@@ -31,7 +31,7 @@ Local workspace setup uses a temporary Git repository and clone. The file and Gi
 
 ## Production metrics
 
-Run pnpm perf:production from an authorized Convex checkout to see the most recent 24 hours. The internal performanceMetrics:summary query accepts hours from 1 to 168 and indicates when the latest 1,000 batches truncate a report. Counts, median, p95 and p99 are split by web, compact viewport and server. Treat small samples as directional. Untrusted browser counters are diagnostic only.
+Run pnpm perf:production from an authorized Convex checkout to see the most recent 24 hours. The internal performanceMetrics:summary function accepts hours from 1 to 168 and indicates when the latest 1,000 batches truncate a report. Counts, median, p95 and p99 are split by web, compact viewport and server. Treat small samples as directional. Untrusted browser counters are diagnostic only.
 
 Ten percent of production page loads are eligible. Browser reporting requires an authenticated Eva session and respects Do Not Track and Global Privacy Control. The browser sends at most 64 numeric entries per batch after ten seconds, every minute and when hidden. Per-metric observations are capped. Only fixed metric names, values and a viewport class go into the samples table, alongside Convex document metadata. No query arguments, chat text, URLs or user identifiers are stored there. The hourly purge removes batches older than seven days. Server-side operational timings are sampled independently at 10%.
 

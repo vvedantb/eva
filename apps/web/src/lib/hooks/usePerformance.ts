@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { count, finish, record, sampled } from "../rum";
 
 export function useFirstReady(name: "fileOpen" | "sidebar", ready: boolean, key: string = name) {
@@ -6,19 +6,21 @@ export function useFirstReady(name: "fileOpen" | "sidebar", ready: boolean, key:
   useEffect(() => {
     if (sampled) timer.current = performance.now();
   }, [key]);
-  useEffect(() => {
+  const display = useEffectEvent(() => {
     if (ready && timer.current !== null) {
       const start = timer.current;
       timer.current = null;
       requestAnimationFrame(() => record(name, performance.now() - start));
     }
-  }, [key, ready, name]);
+  });
+  useEffect(() => display(), [key, ready, name]);
 }
 
 export function useSearchTiming(ready: boolean, query: string) {
-  useEffect(() => {
+  const result = useEffectEvent(() => {
     if (ready) finish("search");
-  }, [ready, query]);
+  });
+  useEffect(() => result(), [ready, query]);
 }
 
 export function useChatTiming(
@@ -32,17 +34,19 @@ export function useChatTiming(
   useEffect(() => {
     count("chatCommits");
   });
-  useEffect(() => {
+  const opened = useEffectEvent(() => {
     if (ready) finish("chatOpen");
-  }, [ready, parent]);
-  useEffect(() => {
+  });
+  useEffect(() => opened(), [ready, parent]);
+  const local = useEffectEvent(() => {
     if (!sampled || !user || !ready) return;
     const attempt = pending.current;
     if (!attempt || attempt.shown || user === attempt.user) return;
     attempt.shown = true;
     requestAnimationFrame(() => record("messageLocal", performance.now() - attempt.start));
-  }, [user, ready]);
-  useEffect(() => {
+  });
+  useEffect(() => local(), [user, ready]);
+  const stream = useEffectEvent(() => {
     if (!sampled || !assistant || !text || document.hidden) return;
     const start = performance.now();
     const attempt = pending.current;
@@ -51,7 +55,8 @@ export function useChatTiming(
       pending.current = null;
     }
     requestAnimationFrame(() => record("streamFrame", performance.now() - start));
-  }, [assistant, text]);
+  });
+  useEffect(() => stream(), [assistant, text]);
   return {
     sent() {
       if (sampled) pending.current = { start: performance.now(), user, assistant, shown: false };

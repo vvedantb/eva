@@ -34,14 +34,14 @@ test("summary separates platforms, bounds the report window and purges expired d
       });
     }
   });
-  const current = await t.query(internal.performanceMetrics.summary, {});
+  const current = await t.mutation(internal.performanceMetrics.summary, {});
   expect(current.metrics).toHaveLength(2);
   expect(current.metrics).toContainEqual({ name: "web.search", count: 20, median: 10.5, p95: 19, p99: 20 });
   await t.mutation(internal.performanceMetrics.expire, {});
-  expect((await t.query(internal.performanceMetrics.summary, {})).metrics).toHaveLength(2);
+  expect((await t.mutation(internal.performanceMetrics.summary, {})).metrics).toHaveLength(2);
   const clock = spyOn(Date, "now").mockReturnValue(now + 8 * 86400000);
   try {
-    expect((await t.query(internal.performanceMetrics.summary, {})).metrics).toHaveLength(0);
+    expect((await t.mutation(internal.performanceMetrics.summary, {})).metrics).toHaveLength(0);
     await t.mutation(internal.performanceMetrics.expire, {});
     expect(await t.run(ctx => ctx.db.query("performanceSamples").collect())).toHaveLength(0);
   } finally {

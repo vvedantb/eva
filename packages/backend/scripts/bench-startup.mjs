@@ -218,7 +218,7 @@ try {
   const before = await heap();
   await page.evaluate(() => window.cycle(50));
   sample("heapGrowthKiB", Math.max(0, (await heap() - before) / 1024));
-  await sandboxBench(web, server, preview, browser, sample);
+  await sandboxBench(server, preview, browser, sample);
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {

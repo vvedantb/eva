@@ -1,14 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createServer } from "../../../../apps/web/bench-vite.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { runs } from "./report.mjs";
 
-export async function sandboxBench(web, server, preview, browser, sample) {
-  const require = createRequire(join(web, "package.json"));
-  const { createServer } = await import(pathToFileURL(require.resolve("vite")).href);
+export async function sandboxBench(server, preview, browser, sample) {
   const root = await mkdtemp(join(tmpdir(), "eva-bench-"));
   const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
   const html = '<!doctype html><html><head></head><body><script type="module" src="/entry.js"></script></body></html>';
@@ -33,7 +30,7 @@ export async function sandboxBench(web, server, preview, browser, sample) {
     const started = performance.now();
     vite = await createServer({
       configFile: false, envFile: false, root, base: "/live/", logLevel: "error",
-      server: { middlewareMode: true, hmr: { server }, watch: { usePolling: true, interval: 25 } },
+      server: { middlewareMode: true, hmr: { server }, watch: { usePolling: process.platform === "win32", interval: 25 } },
       optimizeDeps: { noDiscovery: true },
     });
     const handler = (req, res) => {
@@ -42,16 +39,20 @@ export async function sandboxBench(web, server, preview, browser, sample) {
     server.on("fixture", handler);
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
+    const connected = page.waitForEvent("console", msg => msg.text().includes("[vite] connected"));
+    page.on("pageerror", error => console.error(error.message));
     await page.goto(new URL("/live/", preview).href);
     await page.getByText("revision -1").waitFor();
     sample("devServer.firstRender", performance.now() - started);
 
+    await connected;
     const first = await page.evaluate(() => performance.timeOrigin);
     for (let i = 0; i <= runs; i++) {
       const edit = performance.now();
       await writeFile(file, source(i));
       sample("file.write", performance.now() - edit);
-      await page.waitForFunction(value => document.body.textContent === "revision " + value, i);
+      await page.waitForFunction(value => document.body.textContent === "revision " + value, i)
+        .catch(error => { throw new Error("Missed hot update " + i, { cause: error }); });
       sample("devServer.hotReload", performance.now() - edit);
       const read = performance.now();
       if (await readFile(file, "utf8") !== source(i)) throw new Error("Stale file");

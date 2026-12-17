@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { browserMetrics, percentiles } from "@eva/shared/performanceMetrics";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { authMutation } from "./functions";
 
@@ -34,7 +34,7 @@ export const backend = internalMutation({
   },
 });
 
-export const summary = internalQuery({
+export const summary = internalMutation({
   args: { hours: v.optional(v.number()) },
   handler: async (ctx, { hours = 24 }) => {
     const since = Date.now() - Math.max(1, Math.min(hours, 168)) * 3_600_000;
