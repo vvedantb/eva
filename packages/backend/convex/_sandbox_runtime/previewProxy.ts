@@ -39,7 +39,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v52";
+const SCRIPT_VERSION = "stream-v53";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -150,7 +150,8 @@ function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
-import { gzipSync, createGzip, brotliCompressSync, constants } from "node:zlib";
+import { promisify } from "node:util";
+import { gzipSync, createGzip, createBrotliCompress, brotliCompress, brotliCompressSync, constants } from "node:zlib";
 import { pipeline } from "node:stream";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
@@ -1295,13 +1296,87 @@ function compressPreviewAsset(req, upstream, headers) {
   if (!/(?:^|,)\s*accept-encoding\s*(?:,|$)/i.test(vary)) {
     headers.vary = vary ? vary + ", Accept-Encoding" : "Accept-Encoding";
   }
-  if (!String(req.headers["accept-encoding"] || "").split(",").some((v) => v.trim().toLowerCase() === "gzip")) return false;
+  let br = 0, gzip = 0;
+  for (const token of String(req.headers["accept-encoding"] || "").toLowerCase().split(",")) {
+    const match = /^\s*(br|gzip)\s*(?:;\s*q\s*=\s*(0(?:\.\d*)?|1(?:\.0*)?))?\s*$/.exec(token);
+    if (!match) continue;
+    const quality = Number(match[2] ?? 1);
+    if (match[1] === "br") br = quality;
+    else gzip = quality;
+  }
+  if (!br && !gzip) return false;
   delete headers["content-length"];
   delete headers["accept-ranges"];
   if (headers.etag && headers.etag.startsWith('"')) headers.etag = "W/" + headers.etag;
-  headers["content-encoding"] = "gzip";
+  headers["content-encoding"] = br >= gzip ? "br" : "gzip";
   return true;
 }
+
+// Cache the compressed bytes, never the response or access decision. Hash the
+// actual body so even unversioned Vite modules reflect same-size edits immediately.
+function createAssetSender() {
+  const options = { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } };
+  const encode = promisify(brotliCompress);
+  const cache = new Map();
+  const pending = new Map();
+  const limit = 8 * 1024 * 1024;
+  let cachedBytes = 0;
+  let buffering = 0;
+
+  async function compressed(body) {
+    const key = crypto.createHash("sha256").update(body).digest("hex");
+    const hit = cache.get(key);
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+    if (pending.has(key)) return pending.get(key);
+    const job = encode(body, options);
+    pending.set(key, job);
+    try {
+      const result = await job;
+      cache.set(key, result);
+      cachedBytes += result.length;
+      while (cachedBytes > limit || cache.size > 256) {
+        const oldest = cache.keys().next().value;
+        cachedBytes -= cache.get(oldest).length;
+        cache.delete(oldest);
+      }
+      return result;
+    } finally {
+      pending.delete(key);
+    }
+  }
+
+  return async function send(req, upstream, res, encoding) {
+    const size = Number(upstream.headers["content-length"]);
+    const policy = upstream.headers["cache-control"] || "";
+    const cacheable = encoding === "br" && size <= 1024 * 1024 && buffering + size <= limit &&
+      !/\bprivate\b/i.test(policy) && (!appCookies(req.headers.cookie || "") || /\bpublic\b/i.test(policy));
+    const fail = (err) => { if (err && !res.destroyed) res.destroy(err); };
+    if (!cacheable) {
+      const stream = encoding === "br" ? createBrotliCompress(options) : createGzip({ level: 1 });
+      pipeline(upstream, stream, res, fail);
+      return;
+    }
+    buffering += size;
+    try {
+      const chunks = [];
+      for await (const chunk of upstream) chunks.push(chunk);
+      if (res.destroyed) return;
+      const body = Buffer.concat(chunks);
+      if (body.length !== size) throw new Error("Incomplete preview asset");
+      const result = await compressed(body);
+      if (!res.destroyed) res.end(result);
+    } catch (err) {
+      fail(err);
+    } finally {
+      buffering -= size;
+    }
+  };
+}
+const sendAsset = createAssetSender();
 
 // Only hint fixed, versioned runtime filenames from this proxy's primary app.
 // Drop the previous set when Vite re-optimizes its dependencies.
@@ -1480,9 +1555,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       if (injectsHtml) clientRes.flushHeaders();
 
       if (compress) {
-        pipeline(upstreamRes, createGzip({ level: 1 }), clientRes, function (err) {
-          if (err && !clientRes.destroyed) clientRes.destroy(err);
-        });
+        void sendAsset(clientReq, upstreamRes, clientRes, outgoing["content-encoding"]);
         return;
       }
       if (!rewriteHtmlBody) {

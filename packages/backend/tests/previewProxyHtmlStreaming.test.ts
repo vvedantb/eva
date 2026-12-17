@@ -1,4 +1,6 @@
-import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { brotliCompress, gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
@@ -557,7 +559,7 @@ test("only versioned public build assets get a private immutable cache fallback"
   expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
 });
 
-test("compress only large unencoded JS and CSS when the client accepts gzip", () => {
+test("compress only large unencoded JS and CSS with the best accepted encoding", () => {
   const compress = new Function(
     "req",
     "res",
@@ -586,6 +588,12 @@ test("compress only large unencoded JS and CSS when the client accepts gzip", ()
   expect(enabled).toBe(true);
   expect(headers["content-length"]).toBeUndefined();
   expect(headers.etag).toBe('W/"original"');
+  expect(headers["content-encoding"]).toBe("br");
+  expect(apply({}, "br;q=0, gzip").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "gzip;q=0.9, br;q=0.2").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "br;q=0, gzip;q=0").enabled).toBe(false);
+  expect(apply({ "set-cookie": "user=1" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-store" }).enabled).toBe(false);
   expect(headers.vary).toBe("Accept-Encoding");
   expect(apply({ "content-type": "text/css" }).enabled).toBe(true);
   expect(apply({ "content-encoding": "br" }).enabled).toBe(false);
@@ -593,4 +601,37 @@ test("compress only large unencoded JS and CSS when the client accepts gzip", ()
   expect(apply({ "content-length": "256" }).enabled).toBe(false);
   expect(apply({}, "gzip;q=0").enabled).toBe(false);
   expect(apply({ "content-type": "text/html" }).enabled).toBe(false);
+});
+
+test("Brotli reuses simultaneous and repeated assets, but sees same-length edits", async () => {
+  let encodes = 0;
+  const send = new Function(
+    "crypto", "constants", "promisify", "brotliCompress", "appCookies",
+    extractFunctionSource("function createAssetSender(") + "return createAssetSender();",
+  )(
+    { createHash }, constants, promisify,
+    (...args: Parameters<typeof brotliCompress>) => {
+      encodes++;
+      return brotliCompress(...args);
+    },
+    () => "",
+  );
+  async function request(text: string) {
+    const data = Buffer.from(text.repeat(8192));
+    const upstream = {
+      headers: { "content-length": String(data.length) },
+      async *[Symbol.asyncIterator]() { yield data; },
+    };
+    let body = Buffer.alloc(0);
+    await send({ headers: {} }, upstream, {
+      end(chunk: Buffer) { body = Buffer.from(chunk); },
+      destroy(error: Error) { throw error; },
+    }, "br");
+    expect(brotliDecompressSync(body).equals(data)).toBe(true);
+  }
+  await Promise.all([request("a"), request("a")]);
+  await request("a");
+  expect(encodes).toBe(1);
+  await request("b");
+  expect(encodes).toBe(2);
 });
