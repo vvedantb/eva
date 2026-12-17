@@ -10,21 +10,22 @@ const allowed = new Set<string>(browserMetrics);
 export const collect = authMutation({
   args: {
     compact: v.boolean(),
+    native: v.optional(v.union(v.literal("android"), v.literal("ios"))),
     samples: v.array(v.object({ name: v.string(), value: v.number() })),
   },
   returns: v.null(),
-  handler: async (ctx, { compact, samples }) => {
+  handler: async (ctx, { compact, native, samples }) => {
     if (!samples.length || samples.length > 64 || samples.some(({ name, value }) =>
       !allowed.has(name) || !Number.isFinite(value) || value < 0 || value > 1_000_000_000
     )) throw new Error("Invalid performance sample");
-    await ctx.db.insert("performanceSamples", { source: compact ? "compact" : "web", samples });
+    await ctx.db.insert("performanceSamples", { source: native ?? (compact ? "compact" : "web"), samples });
     return null;
   },
 });
 
 export const backend = internalMutation({
   args: {
-    name: v.union(v.literal("agentLaunch"), v.literal("sandboxWake"), v.literal("workspacePrepare"), v.literal("gitSync"), v.literal("devLaunch")),
+    name: v.union(v.literal("agentFirstDelta"), v.literal("agentFirstBlock"), v.literal("agentLaunch"), v.literal("sandboxWake"), v.literal("workspacePrepare"), v.literal("gitSync"), v.literal("devLaunch")),
     value: v.number(),
   },
   returns: v.null(),

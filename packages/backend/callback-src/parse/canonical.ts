@@ -1,3 +1,4 @@
+import { reportFirstText } from "../http/convexClient.js";
 import { completedLabels, PROVIDER } from "../config.js";
 import { claudeParseLine } from "../providers/claude.js";
 import { codexParseLine } from "../providers/codex.js";
@@ -233,6 +234,13 @@ export function parseToCanonical(
 export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!S.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") &&
+        ev.text && S.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - S.activeAttemptStartedAt;
+      S.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {});
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);

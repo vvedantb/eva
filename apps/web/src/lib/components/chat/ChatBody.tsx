@@ -1025,7 +1025,7 @@ function ChatBodyInner({
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-chat-pane="">
+    <div className="relative flex min-h-0 flex-1 flex-col" data-chat-pane="" data-chat-ready={!isLoadingMessages && !chatDataLoading || undefined}>
       <ThreadFindBar
         documents={findDocuments}
         onQueryChange={revealFirstFindMatch}

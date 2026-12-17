@@ -22,6 +22,13 @@ test("only signed-in clients can report bounded numeric performance metrics", as
   expect(rows).toHaveLength(1);
   expect(Object.keys(rows[0]).sort()).toEqual(["_creationTime", "_id", "samples", "source"]);
   expect(rows[0].samples).toEqual(args.samples);
+  for (const native of ["android", "ios"] as const) {
+    await user.mutation(api.performanceMetrics.collect, {
+      native, compact: true, samples: [{ name: "nativeReady", value: 500 }],
+    });
+  }
+  const report = await t.mutation(internal.performanceMetrics.summary, {});
+  expect(report.metrics.map(row => row.name)).toEqual(expect.arrayContaining(["android.nativeReady", "ios.nativeReady"]));
 });
 
 test("summary separates platforms, bounds the report window and purges expired data", async () => {

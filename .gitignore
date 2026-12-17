@@ -30,3 +30,4 @@ keystore.properties
 
 # Eval runs and fetched briefs (task text; never commit)
 .claude/hillclimb/
+.vercel

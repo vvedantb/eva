@@ -9,6 +9,7 @@ import {
   HARNESS_CATALOG_TOKEN,
   REPO_ID,
   STREAMING_HMAC,
+  STREAMING_ENTITY_ID,
   STREAMING_HEARTBEAT_MAX_RETRIES,
 } from "../config.js";
 import type { ConvexCallType, JsonObject, JsonValue } from "../types.js";
@@ -220,6 +221,20 @@ export async function callHarnessSkillCatalogReport(
     () => postSignedForm(url, body, "Harness skill catalog report"),
     shouldRetryHttpError,
   );
+}
+
+export async function reportFirstText(name: "agentFirstDelta" | "agentFirstBlock", value: number) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value),
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
 }
 
 async function callStreamingHeartbeatTouchOnce(

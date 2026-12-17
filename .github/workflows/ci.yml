@@ -75,6 +75,13 @@ jobs:
           previous="$RUNNER_TEMP/previous/startup.json"
           if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
           pnpm bench:startup --output "$RUNNER_TEMP/startup.json" "${args[@]}"
+      - name: Check live sandbox budgets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
+        env:
+          VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
+        run: pnpm bench:remote
       - uses: actions/upload-artifact@v4
         if: always()
         with:

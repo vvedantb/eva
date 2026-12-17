@@ -618,6 +618,7 @@ var callbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
   streamedAssistantTextThisMessage: false,
@@ -681,6 +682,7 @@ function assignRawLogStream(stream) {
   callbackState.rawLogStream = stream;
 }
 function resetDaemonTurnStreamingState() {
+  callbackState.firstRuntimeText = null;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -695,6 +697,7 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastStepType = "thinking";
 }
 function resetAttemptState() {
+  callbackState.firstRuntimeText = null;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -1385,6 +1388,19 @@ async function callHarnessSkillCatalogReport(provider, cliVersion, skills) {
     () => postSignedForm(url, body, "Harness skill catalog report"),
     shouldRetryHttpError
   );
+}
+async function reportFirstText(name, value) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value)
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
 }
 async function callStreamingHeartbeatTouchOnce(entityId) {
   const identity = getCurrentTurnLease();
@@ -4432,6 +4448,13 @@ function parseToCanonical(event, provider = PROVIDER) {
 function applyCanonicalEvents(events) {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!callbackState.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") && ev.text && callbackState.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - callbackState.activeAttemptStartedAt;
+      callbackState.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {
+      });
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -9964,6 +9987,7 @@ async function runClaimedTurn(turn) {
     throw new Error("cursor daemon: could not enter running state");
   }
   turnStartedAtMs2 = Date.now();
+  callbackState.activeAttemptStartedAt = turnStartedAtMs2;
   log("cursor daemon: starting isolated turn worker");
   try {
     writeFileSync11(promptFile, turn.prompt);

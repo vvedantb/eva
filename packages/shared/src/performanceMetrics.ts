@@ -1,4 +1,5 @@
 export const browserMetrics = [
+  "nativeReady", "nativeSlowFrames", "nativeFrameP95",
   "clerkReady", "convexConnected", "convexReady", "shellFrame", "firstPaint",
   "pageNavigation", "chatOpen", "tabSwitch", "messageLocal", "streamFrame",
   "agentFirstText", "sidebar", "search", "fileOpen", "fileSave", "terminal",

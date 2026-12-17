@@ -80,7 +80,7 @@ import {
 
 const schema = defineSchema({
   performanceSamples: defineTable({
-    source: v.union(v.literal("web"), v.literal("compact"), v.literal("server")),
+    source: v.union(v.literal("web"), v.literal("compact"), v.literal("android"), v.literal("ios"), v.literal("server")),
     samples: v.array(v.object({ name: v.string(), value: v.number() })),
   }),
   users: defineTable(userFields)
