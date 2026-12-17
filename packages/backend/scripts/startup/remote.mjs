@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { fileURLToPath } from "node:url";
+import { version as vite } from "../../../../apps/web/bench-vite.mjs";
 import { Sandbox } from "@vercel/sandbox";
 
 if (!process.env.VERCEL_OIDC_TOKEN && existsSync(".env.local")) {
@@ -16,7 +17,7 @@ const credentials = process.env.VERCEL_TOKEN ? {
 const proxy = execFileSync(process.env.BUN || "bun", [
   fileURLToPath(new URL("proxy.ts", import.meta.url)), "https://example.invalid",
 ]);
-const vite = JSON.parse(readFileSync(new URL("../../../../apps/web/node_modules/vite/package.json", import.meta.url))).version;
+
 if (!/^\d+\.\d+\.\d+$/.test(vite)) throw new Error("Expected a pinned Vite release");
 const budgets = { create: 30000, workspace: 10000, wake: 30000, devToPreview: 12000, editToResponse: 5000 };
 async function measure(name, operation) {

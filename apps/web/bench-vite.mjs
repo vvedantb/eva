@@ -1,1 +1,1 @@
-export { createServer } from "vite";
+export { createServer, version } from "vite";
