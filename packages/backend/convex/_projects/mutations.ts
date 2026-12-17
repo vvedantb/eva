@@ -4,7 +4,9 @@ import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
-import { priorityValidator } from "../validators";
+import { aiModelValidator, priorityValidator } from "../validators";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
+import { assertMaxOpusTasks } from "./modelBudget";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -140,6 +142,46 @@ export const update = authMutation({
         });
       }
     }
+    return null;
+  },
+});
+
+/**
+ * Sets the project's model budget from its fields: Eva's model (written on
+ * her chat, the one place it lives, as her composer picker does), the
+ * default task model a child task's chat starts on, and the Opus cap. Each
+ * absent arg stays. A changed task model or cap reruns the scheduler, so a
+ * task that waited for an Opus slot starts when the cap rises.
+ */
+export const setModelBudget = authMutation({
+  args: {
+    id: v.id("projects"),
+    coordinatorModel: v.optional(aiModelValidator),
+    taskModel: v.optional(aiModelValidator),
+    maxOpusTasks: v.optional(v.number()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
+    if (args.coordinatorModel !== undefined) {
+      await setWorkChatModel(
+        ctx,
+        { kind: "project", project },
+        args.coordinatorModel,
+      );
+    }
+    if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
+      return null;
+    }
+    await ctx.db.patch(args.id, {
+      ...(args.taskModel !== undefined ? { taskModel: args.taskModel } : {}),
+      ...(args.maxOpusTasks !== undefined
+        ? { maxOpusTasks: args.maxOpusTasks }
+        : {}),
+    });
+    await onProjectTasksChanged(ctx, args.id);
     return null;
   },
 });

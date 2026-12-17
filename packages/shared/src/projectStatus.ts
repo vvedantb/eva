@@ -12,7 +12,8 @@ export interface TaskStageFacts {
 /**
  * One child task, as the status and scheduling rules read it. `runPending`:
  * a run is open or queued, so the task holds its parallel slot. `turnOpen`:
- * its agent has a turn in flight now (`projectTaskRunning`).
+ * its agent has a turn in flight now (`projectTaskRunning`). `opus`: its next
+ * or current run is on an Opus model, so it holds or needs an Opus slot.
  */
 export interface ProjectTaskFacts extends TaskStageFacts {
   id: string;
@@ -26,6 +27,18 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
+  opus: boolean;
+}
+
+/** How many Opus child tasks a project runs at once when it sets no cap. */
+export const DEFAULT_MAX_OPUS_TASKS = 2;
+
+/** The Opus caps a person picks from in the project's fields. */
+export const MAX_OPUS_TASK_CHOICES = [1, 2, 3, 4, 5] as const;
+
+/** "At most 2 Opus tasks at once": the cap as the fields and the coordinator read it. */
+export function maxOpusTasksLabel(maxOpusTasks: number): string {
+  return `At most ${maxOpusTasks} Opus task${maxOpusTasks === 1 ? "" : "s"} at once`;
 }
 
 /** Where a task stands for the people who read the project. */
@@ -238,14 +251,19 @@ export function projectStatus(
 
 /**
  * The tasks the scheduler starts now, in `taskNumber` order: every approved
- * `todo` task with no run pending or schedule and not halted, except the ones handed to
- * the coordinator (it starts those itself). No cap on how many run at
- * once (add one only when usage shows a need). Nothing starts while the
- * project's account is at its usage limit.
+ * `todo` task with no run pending or schedule and not halted, except the ones
+ * handed to the coordinator (it starts those itself). Nothing starts while
+ * the project's account is at its usage limit. An Opus task starts only while
+ * fewer than `maxOpusTasks` Opus runs are pending; it waits for a free Opus
+ * slot (the scheduler runs again when a run ends) while later non-Opus tasks
+ * start.
  */
-export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
+export function tasksToStart(
+  tasks: readonly ProjectTaskFacts[],
+  maxOpusTasks: number,
+): string[] {
   if (tasks.some((task) => task.usageLimited)) return [];
-  return tasks
+  const ready = tasks
     .filter(
       (task) =>
         task.status === "todo" &&
@@ -255,6 +273,17 @@ export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
         !task.runPending &&
         task.scheduled !== true,
     )
-    .sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0))
-    .map((task) => task.id);
+    .sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0));
+  let opusSlots =
+    maxOpusTasks -
+    tasks.filter((task) => task.opus && task.runPending).length;
+  const start: string[] = [];
+  for (const task of ready) {
+    if (task.opus) {
+      if (opusSlots <= 0) continue;
+      opusSlots -= 1;
+    }
+    start.push(task.id);
+  }
+  return start;
 }

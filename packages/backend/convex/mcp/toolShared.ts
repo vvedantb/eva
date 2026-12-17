@@ -35,7 +35,7 @@ export function mcpModelArg(usage: string) {
 
 /** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
 export const mcpTaskModelArg = mcpModelArg(
-  "Project coordinator only: the model this task runs on, for this run and every later one. Default (omit): sonnet. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the task is caught up on its conversation.",
+  "Project coordinator only: the model this task runs on, for this run and every later one. Default (omit): the project's default task model, named in your prompt. An Opus task above the project's Opus cap waits for a free slot. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the task is caught up on its conversation.",
 );
 
 /**

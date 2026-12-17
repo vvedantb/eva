@@ -12,7 +12,6 @@ import {
   aiModelValidator,
   getAIModelProvider,
   normalizeAIModel,
-  PROJECT_TASK_DEFAULT_MODEL,
   reasoningLevelValidator,
 } from "../validators";
 import {
@@ -25,6 +24,7 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { projectTaskModel } from "../_projects/modelBudget";
 import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { insertSessionRepos } from "./repos";
 import {
@@ -247,9 +247,10 @@ export type ChatSeed = typeof chatSeedValidator.type;
  * `getOwnedWithSeed` and the mobile chat target return it, so clients show it
  * before the chat exists. From then on the chat keeps its own picks.
  *
- * A project child task starts on `PROJECT_TASK_DEFAULT_MODEL` (Sonnet), not
- * its coordinator's model; the coordinator names another one when the work
- * needs it. Anything else starts on the repo's defaults, then
+ * A project child task starts on its project's default task model
+ * (`projectTaskModel`: Sonnet unless the project sets one), not its
+ * coordinator's model; the coordinator names another one when the work needs
+ * it. Anything else starts on the repo's defaults, then
  * `DEFAULT_AI_MODEL`. Traits come from the repo's defaults. The account is the
  * session creator's own for that model (`resolveDefaultProviderAccountId`, as
  * a new session or quick task does): the project owner's for Eva's chat, the
@@ -262,10 +263,15 @@ export async function chatSeedSettings(
 ): Promise<ChatSeed> {
   const repoId =
     entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
-  const repo = repoId !== undefined ? await db.get(repoId) : null;
+  const projectId =
+    entity.kind === "task" ? entity.task.projectId : undefined;
+  const [repo, project] = await Promise.all([
+    repoId !== undefined ? db.get(repoId) : null,
+    projectId !== undefined ? db.get(projectId) : null,
+  ]);
   const model =
-    entity.kind === "task" && entity.task.projectId !== undefined
-      ? PROJECT_TASK_DEFAULT_MODEL
+    projectId !== undefined
+      ? projectTaskModel(project)
       : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,

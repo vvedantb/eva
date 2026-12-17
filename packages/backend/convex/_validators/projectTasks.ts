@@ -20,6 +20,7 @@ export const projectTaskFactsValidator = v.object({
   scheduled: v.optional(v.boolean()),
   coordinatorRetries: v.optional(v.number()),
   openAsk: v.optional(v.union(v.literal("coordinator"), v.literal("person"))),
+  opus: v.boolean(),
 });
 
 const needsYouValidator = v.union(
