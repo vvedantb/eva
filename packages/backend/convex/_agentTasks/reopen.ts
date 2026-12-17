@@ -70,6 +70,7 @@ export async function reopenMergedTask(
   p: {
     userId: Id<"users">;
     message: string;
+    attachmentStorageIds?: Id<"_storage">[];
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<boolean> {
@@ -88,6 +89,7 @@ export async function reopenMergedTask(
     userId: p.userId,
     note: `Follow-up after your PR merged. This run starts from the latest base on the new branch "${branchName}", and Eva opens a new PR. Your earlier work is already merged; do only this:\n${p.message.trim()}`,
     displayContent: p.message,
+    attachmentStorageIds: p.attachmentStorageIds,
     sentViaOrchestrator: p.coordinatorLink !== undefined,
     coordinatorLink: p.coordinatorLink,
   });

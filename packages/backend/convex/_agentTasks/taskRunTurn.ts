@@ -25,17 +25,19 @@ async function attachmentsAddedSince(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
   previousRunStartedAt: number | undefined,
-): Promise<Id<"_storage">[] | undefined> {
+): Promise<Id<"_storage">[]> {
   const ids = task.attachmentStorageIds ?? [];
-  if (previousRunStartedAt === undefined || ids.length === 0)
-    return ids.length > 0 ? ids : undefined;
+  if (previousRunStartedAt === undefined || ids.length === 0) return ids;
   const blobs = await Promise.all(
     ids.map((id) => ctx.db.system.get("_storage", id)),
   );
-  const added = ids.filter(
+  return ids.filter(
     (_id, index) => (blobs[index]?._creationTime ?? 0) > previousRunStartedAt,
   );
-  return added.length > 0 ? added : undefined;
+}
+
+function nonEmpty<T>(items: T[]): T[] | undefined {
+  return items.length > 0 ? items : undefined;
 }
 
 /** What started a run, as the chat's user row says it. */
@@ -71,6 +73,8 @@ export async function startTaskRunTurn(
     userId: Id<"users"> | undefined;
     note?: string;
     displayContent?: string;
+    /** Files sent with this run's message, after the task's new files. */
+    attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
   },
@@ -132,11 +136,10 @@ export async function startTaskRunTurn(
       p.displayContent ??
       runChatPrompt({ task, mode, isFirstRun, note }),
     taskRun: { mode },
-    attachmentStorageIds: await attachmentsAddedSince(
-      ctx,
-      task,
-      previousRunStartedAt,
-    ),
+    attachmentStorageIds: nonEmpty([
+      ...(await attachmentsAddedSince(ctx, task, previousRunStartedAt)),
+      ...(p.attachmentStorageIds ?? []),
+    ]),
     sentViaOrchestrator: p.sentViaOrchestrator,
     coordinatorLink: p.coordinatorLink,
   });

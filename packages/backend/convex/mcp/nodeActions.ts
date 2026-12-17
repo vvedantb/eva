@@ -1088,6 +1088,7 @@ export const orchestratorSendMessage = internalAction({
     systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
     account: v.optional(v.string()),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.object({
     delivered: v.union(
@@ -1111,6 +1112,7 @@ export const orchestratorSendMessage = internalAction({
       systemSender,
       coordinatorTask,
       account,
+      attachmentStorageIds,
     },
   ): Promise<{
     delivered: "started" | "queued" | "posted";
@@ -1154,6 +1156,7 @@ export const orchestratorSendMessage = internalAction({
         sentViaOrchestrator,
         systemSender,
         coordinatorTask,
+        attachmentStorageIds,
       },
     );
 

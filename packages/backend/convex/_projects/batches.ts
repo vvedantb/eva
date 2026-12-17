@@ -20,6 +20,7 @@ const coordinatorTaskInput = v.object({
   phaseLabel: v.optional(v.string()),
   model: v.optional(v.string()),
   startAt: v.optional(v.number()),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 });
 
 type CoordinatorTask = Infer<typeof coordinatorTaskInput>;
@@ -122,6 +123,7 @@ export async function createCoordinatorTasks(
         description: task.description,
         phaseLabel: task.phaseLabel,
         linkedRepoIds: task.linkedRepoIds,
+        attachmentStorageIds: task.attachmentStorageIds,
       },
       { start: true },
     );

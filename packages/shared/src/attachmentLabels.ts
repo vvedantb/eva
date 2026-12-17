@@ -237,6 +237,27 @@ export function messageAttachments(message: {
 }
 
 /**
+ * The files on rows that show as system lines (files a coordinator or agent
+ * forwarded with a message), one entry per row that has any, in row order.
+ * They show under the line, so they stay visible while the text is folded.
+ */
+export function forwardedAttachments(
+  rows: ReadonlyArray<{
+    _id: string;
+    attachments?: ResolvedMediaEntry[];
+    attachmentUrls?: Array<string | null>;
+  }>,
+): Array<{
+  messageId: string;
+  attachments: Array<{ url: string; contentType: string | null }>;
+}> {
+  return rows.flatMap((row) => {
+    const attachments = messageAttachments(row);
+    return attachments.length > 0 ? [{ messageId: row._id, attachments }] : [];
+  });
+}
+
+/**
  * A preview comment's images, in the one order every surface shows them: the
  * screenshot the comment took, then the comment's own attachments. The
  * screenshot is also sent as an attachment (so Eva sees it); one storage id

@@ -509,6 +509,7 @@ export {
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
+  forwardedAttachments,
   isImageContentType,
   isTextAttachment,
   labelForAttachment,

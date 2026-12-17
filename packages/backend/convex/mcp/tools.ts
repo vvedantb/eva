@@ -1,10 +1,17 @@
 import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { fleetTools, orchestratorTools } from "./orchestratorTools";
 import { entityTools } from "./entityTools";
 import { chatSelfTools } from "./chatSelfTools";
+import {
+  attachmentTools,
+  forwardAttachmentsArg,
+  withForwardedAttachments,
+  type ForwardAttachments,
+} from "./attachmentTools";
 import { chatContentTools } from "./chatContentTools";
 import { workTools } from "./workTools";
 import { automationTools } from "./automationTools";
@@ -698,6 +705,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         'Project tasks: the phase this task belongs to (a label like "Phase 1: API"), for grouping only.',
       ),
     linkedRepoNames: linkedRepoNamesArg,
+    attachments: forwardAttachmentsArg,
   };
 
   type TaskInput = {
@@ -710,6 +718,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     standalone?: boolean;
     phaseLabel?: string;
     linkedRepoNames?: string[];
+    attachments?: ForwardAttachments;
   };
 
   const caller = projectCallerOf(credentials.owner);
@@ -766,6 +775,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       phaseLabel?: string;
       model?: AIModel;
       startAt?: string;
+      attachmentStorageIds?: Id<"_storage">[];
     }>,
   ) {
     return guarded(async () => {
@@ -802,6 +812,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     userId: string,
     run: boolean,
     project: Exclude<NewTaskProject, { kind: "refused" }>,
+    attachmentStorageIds: Id<"_storage">[],
   ): Promise<
     | { taskId: string; repoFullName: string; joinedProject: boolean }
     | ReturnType<typeof toolErrorResult>
@@ -826,6 +837,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         projectId,
         fromProjectTask: project.kind === "project" && project.handToCoordinator,
         phaseLabel: projectId ? input.phaseLabel : undefined,
+        attachmentStorageIds,
       },
     );
 
@@ -861,31 +873,44 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
             "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
           );
         }
-        const result = await createTaskForRepo(input, userId, true, project);
-        if ("content" in result) return result;
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [input.attachments],
+          async ([attachmentStorageIds = []]) => {
+            const result = await createTaskForRepo(
+              input,
+              userId,
+              true,
+              project,
+              attachmentStorageIds,
+            );
+            if ("content" in result) return result;
 
-        const handed = result.joinedProject && project.kind === "project" && project.handToCoordinator;
-        const schedulerRuns = result.joinedProject && !handed;
-        if (!schedulerRuns && !handed) {
-          await mcpCallAsUser(
-            ctx,
-            clerkUserId,
-            {
-              type: "mutation",
-              path: "_agentTasks/execution:startExecution",
-              args: { id: result.taskId },
-            },
-            jsonValue,
-          );
-        }
+            const handed = result.joinedProject && project.kind === "project" && project.handToCoordinator;
+            const schedulerRuns = result.joinedProject && !handed;
+            if (!schedulerRuns && !handed) {
+              await mcpCallAsUser(
+                ctx,
+                clerkUserId,
+                {
+                  type: "mutation",
+                  path: "_agentTasks/execution:startExecution",
+                  args: { id: result.taskId },
+                },
+                jsonValue,
+              );
+            }
 
-        return toolJsonResult({
-          taskId: result.taskId,
-          repo: result.repoFullName,
-          title: input.title,
-          ...projectOutcome(project, result.joinedProject),
-          status: handed ? "handed_to_coordinator" : "execution_started",
-        });
+            return toolJsonResult({
+              taskId: result.taskId,
+              repo: result.repoFullName,
+              title: input.title,
+              ...projectOutcome(project, result.joinedProject),
+              status: handed ? "handed_to_coordinator" : "execution_started",
+            });
+          },
+        );
       },
     }),
   );
@@ -912,31 +937,48 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           userId,
         );
         if ("content" in linked) return linked;
-        if (caller?.role === "coordinator" && project.kind === "project") {
-          const repo = await coordinatorRepoId(input.repoName, input.app, userId);
-          if ("content" in repo) return repo;
-          return createProjectTasks(project.projectId, userId, [
-            {
-              title: input.title,
-              description: input.description,
-              ...repo,
-              ...linked,
-              phaseLabel: input.phaseLabel,
-              model: input.model,
-              startAt: input.startAt,
-            },
-          ]);
-        }
-        const result = await createTaskForRepo(input, userId, false, project);
-        if ("content" in result) return result;
+        const repo =
+          caller?.role === "coordinator" && project.kind === "project"
+            ? await coordinatorRepoId(input.repoName, input.app, userId)
+            : null;
+        if (repo !== null && "content" in repo) return repo;
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [input.attachments],
+          async ([attachmentStorageIds = []]) => {
+            if (repo !== null && project.kind === "project") {
+              return createProjectTasks(project.projectId, userId, [
+                {
+                  title: input.title,
+                  description: input.description,
+                  ...repo,
+                  ...linked,
+                  phaseLabel: input.phaseLabel,
+                  model: input.model,
+                  startAt: input.startAt,
+                  attachmentStorageIds,
+                },
+              ]);
+            }
+            const result = await createTaskForRepo(
+              input,
+              userId,
+              false,
+              project,
+              attachmentStorageIds,
+            );
+            if ("content" in result) return result;
 
-        return toolJsonResult({
-          taskId: result.taskId,
-          repo: result.repoFullName,
-          title: input.title,
-          ...projectOutcome(project, result.joinedProject),
-          status: result.joinedProject ? "handed_to_coordinator" : "created",
-        });
+            return toolJsonResult({
+              taskId: result.taskId,
+              repo: result.repoFullName,
+              title: input.title,
+              ...projectOutcome(project, result.joinedProject),
+              status: result.joinedProject ? "handed_to_coordinator" : "created",
+            });
+          },
+        );
       },
     }),
   );
@@ -946,7 +988,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       name: "create_tasks_batch",
       description: `Create multiple tasks at once, and optionally group them into a project. Each task in the array has a title and a description.
 
-In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel and a startAt (a task with one starts then, in a batch of its own).`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a task with one starts then, in a batch of its own) and attachments.`,
       mutating: true,
       input: {
         repoName: z
@@ -983,6 +1025,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               linkedRepoNames: linkedRepoNamesArg,
               model: mcpTaskModelArg,
               startAt: startAtArg,
+              attachments: forwardAttachmentsArg,
             }),
           )
           .describe("Ordered array of tasks to create"),
@@ -1005,13 +1048,14 @@ In a project coordinator chat the batch joins this project (do not pass projectT
       },
       handler: async (input) => {
         const { userId } = await getContext();
+        const attachmentGroups = input.tasks.map((task) => task.attachments);
         if (caller?.role === "coordinator") {
           if (input.projectTitle !== undefined) {
             return toolErrorResult(
               "The project coordinator adds tasks to its own project. Drop projectTitle.",
             );
           }
-          const tasks = [];
+          const tasks: Parameters<typeof createProjectTasks>[2] = [];
           for (const task of input.tasks) {
             const repo = await coordinatorRepoId(
               task.repoName ?? input.repoName,
@@ -1034,7 +1078,20 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               startAt: task.startAt,
             });
           }
-          return createProjectTasks(caller.projectId, userId, tasks);
+          return withForwardedAttachments(
+            ctx,
+            userId,
+            attachmentGroups,
+            (storageIds) =>
+              createProjectTasks(
+                caller.projectId,
+                userId,
+                tasks.map((task, index) => ({
+                  ...task,
+                  attachmentStorageIds: storageIds[index],
+                })),
+              ),
+          );
         }
         if (input.tasks.some((task) => (task.linkedRepoNames?.length ?? 0) > 0)) {
           return toolErrorResult(
@@ -1058,39 +1115,49 @@ In a project coordinator chat the batch joins this project (do not pass projectT
         if ("content" in resolved) return resolved;
         const { repo } = resolved;
 
-        const result = await mcpCallAsUser(
+        return withForwardedAttachments(
           ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "_agentTasks/mutations:createTasksBatch",
-            args: {
-              repoId: repo.id,
-              tasks: input.tasks.map((t) => ({
-                ...(t.title ? { title: t.title } : {}),
-                ...(t.description ? { description: t.description } : {}),
-              })),
-              ...(input.projectTitle
-                ? { projectTitle: input.projectTitle }
-                : {}),
-              ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
-            },
+          userId,
+          attachmentGroups,
+          async (storageIds) => {
+            const result = await mcpCallAsUser(
+              ctx,
+              clerkUserId,
+              {
+                type: "mutation",
+                path: "_agentTasks/mutations:createTasksBatch",
+                args: {
+                  repoId: repo.id,
+                  tasks: input.tasks.map((t, index) => ({
+                    ...(t.title ? { title: t.title } : {}),
+                    ...(t.description ? { description: t.description } : {}),
+                    ...((storageIds[index]?.length ?? 0) > 0
+                      ? { attachmentStorageIds: storageIds[index] }
+                      : {}),
+                  })),
+                  ...(input.projectTitle
+                    ? { projectTitle: input.projectTitle }
+                    : {}),
+                  ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+                },
+              },
+              z.object({
+                taskIds: z.array(z.string()),
+                projectId: z.string().optional(),
+              }),
+            );
+
+            for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
+
+            return toolJsonResult({
+              repo: repoRefLabel(repo),
+              taskIds: result.taskIds,
+              ...(result.projectId ? { projectId: result.projectId } : {}),
+              taskCount: input.tasks.length,
+              status: "created",
+            });
           },
-          z.object({
-            taskIds: z.array(z.string()),
-            projectId: z.string().optional(),
-          }),
         );
-
-        for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
-
-        return toolJsonResult({
-          repo: repoRefLabel(repo),
-          taskIds: result.taskIds,
-          ...(result.projectId ? { projectId: result.projectId } : {}),
-          taskCount: input.tasks.length,
-          status: "created",
-        });
       },
     }),
   );
@@ -1113,8 +1180,9 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         account: mcpAccountArg(
           "Omit to keep the account that chat runs on now.",
         ),
+        attachments: forwardAttachmentsArg,
       },
-      handler: async ({ message, model, account, ...ref }) => {
+      handler: async ({ message, model, account, attachments, ...ref }) => {
         if (message.trim().length === 0) {
           return toolErrorResult("message cannot be empty.");
         }
@@ -1123,6 +1191,11 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         const resolved = await resolveEntityTarget(ref, userId);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
+        if (entityId !== undefined && target.targetId === entityId) {
+          return toolErrorResult(
+            "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+          );
+        }
         const recordCoordinatorSend = (projectId: string, taskId: string) =>
           ctx.runMutation(internal._projects.exchange.recordCoordinatorSend, {
             projectId,
@@ -1130,80 +1203,89 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             message,
           });
 
-        if (caller?.role === "coordinator") {
-          if (target.kind !== "task") {
-            return toolErrorResult(
-              "The project coordinator messages only its project's tasks.",
-            );
-          }
-          const answer = await guarded(async () => {
-            const outcome = await ctx.runMutation(
-              internal._projects.reports.answerAskAsCoordinator,
-              {
-                taskId: target.targetId,
-                projectId: caller.projectId,
-                userId,
-                message,
-              },
-            );
-            if (outcome === "none") return null;
-            if (outcome === "answered_by_person") {
-              return toolErrorResult(
-                "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
-              );
-            }
-            await recordCoordinatorSend(caller.projectId, target.targetId);
-            return toolJsonResult({
-              ...entitySummary(target),
-              delivered: "started",
-              ...(outcome === "reopened"
-                ? { reopened: true }
-                : { answeredQuestion: true }),
-            });
-          });
-          if (answer !== null) return answer;
-        }
-
-        if (entityId !== undefined && target.targetId === entityId) {
+        if (caller?.role === "coordinator" && target.kind !== "task") {
           return toolErrorResult(
-            "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+            "The project coordinator messages only its project's tasks.",
           );
         }
 
-        const result = await ctx.runAction(
-          internal.mcp.nodeActions.orchestratorSendMessage,
-          {
-            clerkUserId,
-            kind: target.kind,
-            id: target.targetId,
-            message,
-            model,
-            account,
-            ...(credentials.chatId !== undefined
-              ? { excludeChatId: credentials.chatId }
-              : {}),
-            aveThreadId,
-            sentViaOrchestrator: true,
-            systemSender: await mcpCallerSender(ctx, credentials),
-            ...(caller?.role === "coordinator"
-              ? {
-                  coordinatorTask: {
-                    projectId: caller.projectId,
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [attachments],
+          async ([attachmentStorageIds = []]) => {
+            const files =
+              attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
+            if (caller?.role === "coordinator") {
+              const answer = await guarded(async () => {
+                const outcome = await ctx.runMutation(
+                  internal._projects.reports.answerAskAsCoordinator,
+                  {
                     taskId: target.targetId,
+                    projectId: caller.projectId,
+                    userId,
+                    message,
+                    ...files,
                   },
+                );
+                if (outcome === "none") return null;
+                if (outcome === "answered_by_person") {
+                  return toolErrorResult(
+                    "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
+                  );
                 }
-              : {}),
+                await recordCoordinatorSend(caller.projectId, target.targetId);
+                return toolJsonResult({
+                  ...entitySummary(target),
+                  delivered: "started",
+                  ...(outcome === "reopened"
+                    ? { reopened: true }
+                    : { answeredQuestion: true }),
+                });
+              });
+              if (answer !== null) return answer;
+            }
+
+            const result = await ctx.runAction(
+              internal.mcp.nodeActions.orchestratorSendMessage,
+              {
+                clerkUserId,
+                kind: target.kind,
+                id: target.targetId,
+                message,
+                model,
+                account,
+                ...files,
+                ...(credentials.chatId !== undefined
+                  ? { excludeChatId: credentials.chatId }
+                  : {}),
+                aveThreadId,
+                sentViaOrchestrator: true,
+                systemSender: await mcpCallerSender(ctx, credentials),
+                ...(caller?.role === "coordinator"
+                  ? {
+                      coordinatorTask: {
+                        projectId: caller.projectId,
+                        taskId: target.targetId,
+                      },
+                    }
+                  : {}),
+              },
+            );
+            if (caller?.role === "coordinator") {
+              await recordCoordinatorSend(caller.projectId, target.targetId);
+            }
+
+            return toolJsonResult({
+              ...entitySummary(target),
+              delivered: result.delivered,
+              ...(attachmentStorageIds.length > 0
+                ? { attachments: attachmentStorageIds.length }
+                : {}),
+              model: result.model,
+            });
           },
         );
-        if (caller?.role === "coordinator") {
-          await recordCoordinatorSend(caller.projectId, target.targetId);
-        }
-
-        return toolJsonResult({
-          ...entitySummary(target),
-          delivered: result.delivered,
-          model: result.model,
-        });
       },
     }),
   );
@@ -1914,6 +1996,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   tools.push(...entityTools(credentials, ctx));
 
   tools.push(...chatSelfTools(credentials, ctx));
+  tools.push(...attachmentTools(credentials, ctx));
   tools.push(...chatContentTools(credentials, ctx));
   tools.push(...workTools(credentials, ctx));
   tools.push(...projectTools(credentials, ctx));

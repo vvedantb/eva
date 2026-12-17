@@ -512,6 +512,8 @@ import type * as logs from "../logs.js";
 import type * as maintenance from "../maintenance.js";
 import type * as mcp_agentInteractionQueries from "../mcp/agentInteractionQueries.js";
 import type * as mcp_agentInteractionTools from "../mcp/agentInteractionTools.js";
+import type * as mcp_attachmentQueries from "../mcp/attachmentQueries.js";
+import type * as mcp_attachmentTools from "../mcp/attachmentTools.js";
 import type * as mcp_authenticate from "../mcp/authenticate.js";
 import type * as mcp_automationTools from "../mcp/automationTools.js";
 import type * as mcp_aveRun from "../mcp/aveRun.js";
@@ -1147,6 +1149,8 @@ declare const fullApi: ApiFromModules<{
   maintenance: typeof maintenance;
   "mcp/agentInteractionQueries": typeof mcp_agentInteractionQueries;
   "mcp/agentInteractionTools": typeof mcp_agentInteractionTools;
+  "mcp/attachmentQueries": typeof mcp_attachmentQueries;
+  "mcp/attachmentTools": typeof mcp_attachmentTools;
   "mcp/authenticate": typeof mcp_authenticate;
   "mcp/automationTools": typeof mcp_automationTools;
   "mcp/aveRun": typeof mcp_aveRun;

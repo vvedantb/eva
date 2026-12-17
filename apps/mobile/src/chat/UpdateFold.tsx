@@ -1,6 +1,7 @@
 import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
+  forwardedAttachments,
   PROJECT_UPDATE_LABEL,
   systemLineKey,
   systemLines,
@@ -35,6 +36,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages";
 import { AgentMedia } from "@/chat/media/AgentMedia";
+import { UserAttachments } from "@/chat/media/UserAttachments";
 import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
@@ -240,4 +242,16 @@ export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineM
       </View>
     );
   });
+}
+
+/**
+ * The files forwarded with these rows, as the web `ForwardedAttachments`:
+ * centered under their line as the thumbs and chips of a person's upload.
+ */
+export function ForwardedAttachments({ messages }: { messages: ReadonlyArray<LineMessage & { attachments?: ResolvedMediaEntry[] }> }) {
+  return forwardedAttachments(messages).map((row) => (
+    <View key={row.messageId} className="items-center">
+      <UserAttachments attachments={row.attachments} />
+    </View>
+  ));
 }
