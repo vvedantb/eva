@@ -77,8 +77,8 @@ Get key: **PostHog > Settings > Personal API Keys** (use "MCP Server" preset)
 ## Axiom
 
 Use the Axiom connector: a team owner connects Axiom on the team's
-Connections tab and turns it on under "Used in apps". Writes stay blocked
-unless the owner allows them.
+Connections tab. Writes stay blocked unless the owner turns them on under
+"Allow writes".
 
 ## Headless Mode (`-p`)
 

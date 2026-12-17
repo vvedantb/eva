@@ -22,7 +22,6 @@ import { useScheme } from "@/ui/theme";
 
 type Team = NonNullable<FunctionReturnType<typeof api.teams.get>>;
 type Member = FunctionReturnType<typeof api.teamMembers.list>[number];
-type TeamConnectorUse = NonNullable<FunctionReturnType<typeof api.connectedAccounts.listTeamConnections>>["apps"][number];
 type Tab = "members" | "codebases" | "connections";
 
 const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to Eva first.";
@@ -85,13 +84,8 @@ function TeamDetail({ team }: { team: Team }) {
 
 function TeamConnections({ team }: { team: Team }) {
   const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
-  const setTeamConnector = useMutation(api.connectedAccounts.setTeamConnector);
+  const setWrites = useMutation(api.connectedAccounts.setTeamConnectorWrites);
   const canManage = connections?.canManage ?? false;
-  const change = (use: TeamConnectorUse, next: { enabled?: boolean; allowWrites?: boolean }) => {
-    setTeamConnector({ teamId: team._id, provider: use.provider, ...next }).catch(() =>
-      toast.error(`Couldn't update ${use.label}`, { id: `team-connector-${use.provider}` }),
-    );
-  };
   return (
     <>
       <SettingsSection title="Connections" bodyVariant="list">
@@ -103,24 +97,19 @@ function TeamConnections({ team }: { team: Team }) {
         />
       </SettingsSection>
       {connections ? (
-        <SettingsSection title="Used in apps" bodyVariant="list">
-          {connections.apps.map((use) => (
-            <View key={use.provider}>
-              <SwitchRow
-                title={use.enabled && use.readOnly ? `${use.label} (read-only)` : use.label}
-                checked={use.enabled}
-                disabled={!canManage}
-                onCheckedChange={(enabled) => change(use, { enabled })}
-              />
-              {use.enabled && use.writes === "optIn" ? (
-                <SwitchRow
-                  title="Allow writes"
-                  checked={!use.readOnly}
-                  disabled={!canManage}
-                  onCheckedChange={(allowWrites) => change(use, { allowWrites })}
-                />
-              ) : null}
-            </View>
+        <SettingsSection title="Allow writes" bodyVariant="list">
+          {connections.writes.map((connector) => (
+            <SwitchRow
+              key={connector.provider}
+              title={connector.label}
+              checked={connector.allowWrites}
+              disabled={!canManage}
+              onCheckedChange={(allowWrites) => {
+                setWrites({ teamId: team._id, provider: connector.provider, allowWrites }).catch(() =>
+                  toast.error(`Couldn't update ${connector.label}`, { id: `team-connector-${connector.provider}` }),
+                );
+              }}
+            />
           ))}
         </SettingsSection>
       ) : null}

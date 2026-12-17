@@ -7,8 +7,8 @@ import { CONNECTOR_LOGOS } from "@/lib/components/connections/connectorLogos";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 /**
- * The project each team-enabled connector uses in this app. The team's
- * Connections tab decides which connectors are on and whether they write.
+ * The project each connected connector uses in this app. The team's
+ * Connections tab decides whether connectors may write.
  */
 export function RepoConnectionsSection({
   repoId,
@@ -23,7 +23,7 @@ export function RepoConnectionsSection({
 }) {
   const setScope = useMutation(api.connectedAccounts.setRepoConnectorScope);
   const scoped = connectors.filter(
-    (connector) => connector.enabled && connector.scopeField,
+    (connector) => connector.status.source !== "none" && connector.scopeField,
   );
   if (scoped.length === 0) return null;
   return (

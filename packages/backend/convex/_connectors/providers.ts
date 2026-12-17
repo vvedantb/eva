@@ -58,7 +58,6 @@ interface ConnectorOAuth {
 interface ConnectorSpec {
   label: string;
   mcpUrl: string;
-  defaultEnabled: boolean;
   writes: ConnectorWrites;
   scope: ConnectorScope | null;
   envKeys: readonly string[];
@@ -124,7 +123,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   linear: {
     label: "Linear",
     mcpUrl: LINEAR_MCP_URL,
-    defaultEnabled: true,
     writes: { kind: "allowed" },
     scope: null,
     envKeys: CONNECTOR_ENV_KEYS.linear,
@@ -143,7 +141,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   figma: {
     label: "Figma",
     mcpUrl: "https://mcp.figma.com/mcp",
-    defaultEnabled: false,
     writes: { kind: "allowed" },
     scope: null,
     envKeys: CONNECTOR_ENV_KEYS.figma,
@@ -153,7 +150,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   paper: {
     label: "Paper",
     mcpUrl: PAPER_MCP_URL,
-    defaultEnabled: true,
     writes: PROXY_READ_ONLY,
     scope: null,
     envKeys: CONNECTOR_ENV_KEYS.paper,
@@ -172,7 +168,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   sentry: {
     label: "Sentry",
     mcpUrl: "https://mcp.sentry.dev/mcp",
-    defaultEnabled: false,
     writes: PROXY_READ_ONLY,
     scope: {
       kind: "urlPath",
@@ -196,7 +191,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   posthog: {
     label: "PostHog",
     mcpUrl: "https://mcp.posthog.com/mcp?readonly=true",
-    defaultEnabled: false,
     writes: { kind: "never" },
     scope: {
       kind: "urlQuery",
@@ -221,7 +215,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   vercel: {
     label: "Vercel",
     mcpUrl: VERCEL_MCP_URL,
-    defaultEnabled: false,
     writes: {
       kind: "optIn",
       readOnlyVia: {
@@ -265,7 +258,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   axiom: {
     label: "Axiom",
     mcpUrl: AXIOM_MCP_URL,
-    defaultEnabled: false,
     writes: {
       kind: "optIn",
       readOnlyVia: {
@@ -290,7 +282,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   supabase: {
     label: "Supabase",
     mcpUrl: SUPABASE_MCP_URL,
-    defaultEnabled: false,
     writes: {
       kind: "optIn",
       readOnlyVia: { kind: "urlQuery", param: "read_only", value: "true" },
