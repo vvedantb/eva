@@ -488,7 +488,7 @@ test("annotations are privately cacheable with gzip and identity variants", () =
     "encoding",
     "brotliCompressSync",
     "constants",
-    "const scriptVariants = new Map();" +
+    "const HTML2CANVAS_SCRIPT = null; const scriptVariants = new Map();" +
       extractFunctionSource("function servePreviewScript(") +
       `let headers, body;
        servePreviewScript({ headers: { "accept-encoding": encoding } }, {

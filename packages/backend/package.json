@@ -12,6 +12,7 @@
     "dev:all": "concurrently -n personal,evalucom -c blue,green \"pnpm dev:personal\" \"pnpm dev:evalucom\"",
     "typecheck": "tsrs --noEmit --fast -p convex/tsconfig.json && tsrs --noEmit --fast -p callback-src/tsconfig.json && tsrs --noEmit --fast -p callback-src/tests/tsconfig.json && tsrs --noEmit --fast -p callback-src/bench/tsconfig.json && tsrs --noEmit --fast -p preview-annotation-src/tsconfig.json",
     "build:callback": "node scripts/build-callback-script.mjs",
+    "build:preview-proxy": "node scripts/build-preview-proxy.mjs",
     "build:annotation": "node scripts/build-annotation-script.mjs",
     "sync:prod-to-dev": "node scripts/sync-prod-to-dev.mjs",
     "sync:prod-to-local": "node scripts/sync-to-local.mjs",

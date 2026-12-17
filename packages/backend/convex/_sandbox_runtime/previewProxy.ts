@@ -1,6 +1,8 @@
 "use node";
 
-import { createHmac, randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { PROXY_HASH, PROXY_TEMPLATE } from "./previewProxy.generated";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
@@ -37,7 +39,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v51";
+const SCRIPT_VERSION = "stream-v52";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -135,8 +137,16 @@ async function resolvePreviewProxyPort(
   );
 }
 
+// Fall back to readable source if the template changed without regeneration.
+// Only replace build-time slots. Never rescan interpolated URLs or scripts.
+function compactProxy(source: TemplateStringsArray, ...values: (string | number)[]) {
+  const hash = createHash("sha256").update(source.raw.join("\0")).digest("hex");
+  if (hash !== PROXY_HASH) return String.raw(source, ...values);
+  return PROXY_TEMPLATE.replace(/__EVA_SLOT_(\d+)__/g, (_, index) => "(" + values[Number(index)] + ")");
+}
+
 function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
-  return String.raw`
+  return compactProxy`
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
@@ -223,7 +233,7 @@ function postActivityHeartbeat() {
 
 // Called for every counted external request. Sends immediately when the
 // last heartbeat is older than the interval, otherwise marks the interval
-// tick to send one — so steady traffic costs one POST a minute.
+// tick to send one - so steady traffic costs one POST a minute.
 function noteExternalActivity(subject) {
   if (!ACTIVITY_ENABLED) return;
   if (subject) activitySubject = subject;
@@ -247,7 +257,7 @@ if (ACTIVITY_ENABLED) {
 if (!PUBLIC_KEY_JWK || !WEB_APP_URL) throw new Error("Missing preview authentication configuration");
 // Port shown to /preview-auth and matched against grant claims. May differ from
 // targetPort when the proxy fronts an internal-only upstream (Vercel desktop).
-const AUTH_PORT = ${params.authPort ?? "targetPort"};
+const AUTH_PORT = ${params.authPort ?? "null"} ?? targetPort;
 // Desktop (noVNC) and editor (code-server) HTML needs whole-document rewrites;
 // dev-server HTML is streamed with head-only injection so upstream streaming
 // (e.g. Next.js partial prerendering) reaches the browser incrementally.
@@ -411,7 +421,7 @@ function isBrowserRequest(req) {
   return Boolean(req.headers["sec-fetch-mode"]);
 }
 
-// Only top-level and iframe documents get the ping — never an HTML fragment an
+// Only top-level and iframe documents get the ping - never an HTML fragment an
 // app fetches and parses itself.
 function isDocumentRequest(req) {
   const dest = req.headers["sec-fetch-dest"];
@@ -428,14 +438,14 @@ function countsAsActivity(req) {
 
 // Clerk user behind the request's proxy session cookie, or "" when none.
 function requestSubject(req) {
-  const session = parseCookies(req.headers["cookie"])[SESSION_COOKIE];
-  const payload = session ? verifySession(session) : null;
+  // Reuse only this request's verified claims for activity attribution.
+  const payload = req.evaSession;
   return payload && typeof payload.sub === "string" ? payload.sub : "";
 }
 
 function authorize(clientReq, clientRes) {
   // In-sandbox clients (Inngest, BASE_APP_URL, agent-browser) hit the proxy on
-  // exposed 3000 via localhost — must not require a preview grant.
+  // exposed 3000 via localhost - must not require a preview grant.
   if (isLoopbackRequest(clientReq)) return true;
 
   let parsed = null;
@@ -453,7 +463,8 @@ function authorize(clientReq, clientRes) {
 
   const cookies = parseCookies(clientReq.headers["cookie"]);
   const session = cookies[SESSION_COOKIE];
-  const hasSession = Boolean(session && verifySession(session));
+  clientReq.evaSession = session ? verifySession(session) : null;
+  const hasSession = Boolean(clientReq.evaSession);
 
   // The grant is a short-lived bearer token, so it must never stay in the
   // browser-facing URL. Eva mints a fresh one on every preview load, so a GET
@@ -602,8 +613,8 @@ function resolveRoute(url) {
   };
 }
 
-// Tab apps (Supabase Studio, say) request root-absolute assets — /_next/…,
-// /api/… — that carry no prefix and would otherwise hit the dev server. The
+// Tab apps (Supabase Studio, say) request root-absolute assets - /_next/...,
+// /api/... - that carry no prefix and would otherwise hit the dev server. The
 // Referer of the tab page says which port they belong to. This also covers the
 // asset loads after a pushState navigation moves the iframe URL off the prefix
 // (fixing the iframe URL itself is out of scope).
@@ -627,8 +638,8 @@ function resolveRouteWithReferer(url, headers) {
 }
 
 // Upstream apps set their session cookies with the browser's SameSite=Lax
-// default, which cross-site iframes (Eva web app → *.vercel.run preview
-// origin) silently drop — so signing in to the previewed app only worked when
+// default, which cross-site iframes (Eva web app -> *.vercel.run preview
+// origin) silently drop - so signing in to the previewed app only worked when
 // opened top-level in a new tab. Rewrite Set-Cookie with the same attributes
 // the proxy's own session cookie uses (SameSite=None; Secure; Partitioned) so
 // the app's sign-in works inside the preview iframe. Domain= is stripped: the
@@ -765,8 +776,8 @@ const injectedScript = "(" + function (evaOrigin) {
 }.toString() + ")(" + JSON.stringify(annotationParentOrigin()) + ");";
 
 // The local Convex backend mints absolute URLs from its own loopback origin:
-// storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/…,
-// and storage.getUrl() the same host — unreachable from the user's browser.
+// storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/...,
+// and storage.getUrl() the same host - unreachable from the user's browser.
 // Apps only point their Convex *client* at /__convex, so backend-minted URLs
 // reach page code verbatim; this patch rewrites loopback Convex targets in
 // fetch/XHR/WebSocket onto the proxied prefixes of the page's own origin.
@@ -892,7 +903,7 @@ const convexRewriteScript = "(" + function () {
 
 // Cookies the app writes client-side never pass through responseHeaders, so
 // without this patch they keep the browser's unpartitioned default while the
-// proxy's rewrite makes the server copies Partitioned — two same-name cookies
+// proxy's rewrite makes the server copies Partitioned - two same-name cookies
 // in the Cookie header (see unpartitionedCookieDeletion). document.cookie
 // therefore applies the very same attribute rules, deletion first so
 // non-CHIPS browsers (one jar) end up with the rewritten cookie, not none.
@@ -1030,13 +1041,13 @@ function buildInjectionTag() {
   return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
 }
 
-// Each of the two static scripts is compressed at most once per encoding.
+// Each of the three static scripts is compressed at most once per encoding.
 const scriptVariants = new Map();
 function servePreviewScript(req, res, script) {
   const headers = {
     "content-type": "application/javascript; charset=utf-8",
-    "cache-control": script === ANNOTATION_SCRIPT
-      ? "private, max-age=86400, immutable" : "private, max-age=86400",
+    "cache-control": script === HTML2CANVAS_SCRIPT
+      ? "private, max-age=86400" : "private, max-age=86400, immutable",
     "vary": "Accept-Encoding",
   };
   const accepted = String(req.headers["accept-encoding"] || "").toLowerCase()
@@ -1045,7 +1056,7 @@ function servePreviewScript(req, res, script) {
   let body = script;
   if (encoding) {
     headers["content-encoding"] = encoding;
-    const key = (script === ANNOTATION_SCRIPT ? "tools-" : "canvas-") + encoding;
+    const key = (script === ANNOTATION_SCRIPT ? "tools-" : script === HTML2CANVAS_SCRIPT ? "canvas-" : "ping-") + encoding;
     if (!scriptVariants.has(key)) {
       scriptVariants.set(key, encoding === "br"
         ? brotliCompressSync(script, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
@@ -1148,7 +1159,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 
 // Vercel exposes each sandbox port on its OWN "*.vercel.run" subdomain. The proxy has no way to learn
 // its own external hostname (Vercel's edge terminates TLS before this
-// process), so it cannot rewrite a redirect to "the current host, new path" —
+// process), so it cannot rewrite a redirect to "the current host, new path" -
 // it can only strip the host entirely and rely on the browser resolving a
 // path-only Location against whatever origin it is already on. That is
 // exactly what we want: any absolute "*.vercel.run" Location (e.g. the app
@@ -1386,11 +1397,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
     return;
   }
   if (path.split("?")[0] === activityScriptPath) {
-    clientRes.writeHead(200, {
-      "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "private, max-age=86400, immutable",
-    });
-    clientRes.end(visibilityPingScript);
+    servePreviewScript(clientReq, clientRes, visibilityPingScript);
     return;
   }
   if (path.split("?")[0] === activityPingPath) {
@@ -1445,7 +1452,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       const addCors = AUTH_PORT === 6080 && STATIC_ASSET_RE.test(pathname);
 
       // Loopback clients (in-sandbox agent browser, curl, Inngest) talk plain
-      // http to localhost — leave their cookies untouched.
+      // http to localhost - leave their cookies untouched.
       const outgoing = responseHeaders(
         upstreamRes.headers,
         rewriteHtmlBody,
@@ -1576,15 +1583,16 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 });
 
 server.on("upgrade", function handleUpgrade(req, socket, head) {
-  // WebSockets cannot follow the HTML grant→cookie 302. In cross-site iframes
-  // (Eva web app → *.vercel.run) the Partitioned session cookie is also often
+  // WebSockets cannot follow the HTML grant->cookie 302. In cross-site iframes
+  // (Eva web app -> *.vercel.run) the Partitioned session cookie is also often
   // missing on the upgrade request, which left noVNC stuck on "Loading".
   // Accept either a valid session cookie OR a grant on the upgrade URL
   // (DesktopPanel forwards __eva_grant via noVNC's path query param).
   if (!isLoopbackRequest(req)) {
     const cookies = parseCookies(req.headers["cookie"]);
     const session = cookies[SESSION_COOKIE];
-    let authorized = Boolean(session && verifySession(session));
+    req.evaSession = session ? verifySession(session) : null;
+    let authorized = Boolean(req.evaSession);
     if (!authorized) {
       try {
         const parsed = new URL(
@@ -1734,8 +1742,10 @@ async function launchProxy(
   const pidPath = `/tmp/eva-preview-proxy-${targetPort}.pid`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  await writeSandboxFile(sandbox, scriptPath, script);
+  // Unpack the compressed upload in the existing setup call.
+  await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
   const command = [
+    `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,
     `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; sleep 0.2; fi`,
     `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
     `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -ti :${proxyPort} 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,
