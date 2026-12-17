@@ -61,11 +61,6 @@ function visibleRect(element: Element): DOMRect | null {
   return bottom > top && right > left ? rect : null;
 }
 
-/**
- * The right edge of what the element shows. A block element spans its whole
- * row, so its box edge sits at the page edge, under the comments drawer; the
- * edge of its content sits next to the text or image the comment is about.
- */
 function contentRight(element: Element, rect: DOMRect): number {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -75,7 +70,8 @@ function contentRight(element: Element, rect: DOMRect): number {
 
 /**
  * Comment pins on the live page, for the comments on the current path. Each pin sits on the top-right
- * corner of its element's content, follows it through window and inner scrolling, and hides while a
+ * corner of its element's content, not its box: a full-width block's box edge sits under the comments
+ * drawer. It follows the element through window and inner scrolling, and hides while a
  * scroll area clips the element. A pin whose element is gone or whose text
  * changed is detached: it is not drawn, and `onDetached` reports it so the
  * comment can show its screenshot instead.
