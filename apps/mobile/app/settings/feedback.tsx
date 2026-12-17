@@ -1,12 +1,16 @@
 import { api } from "@eva/backend";
-import { chatSourceLabel } from "@eva/shared";
+import {
+  feedbackFromLabel,
+  feedbackRepoKey,
+  feedbackSourceLabel,
+  type FeedbackListRow,
+} from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconThumbDown, IconThumbUp } from "@tabler/icons-react-native";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -14,19 +18,13 @@ import { Pressable, Text, View } from "react-native";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 
-type FeedbackRow = FunctionReturnType<typeof api.feedback.list>[number];
-
 const ALL = "all";
-
-function repoKey(row: FeedbackRow): string | null {
-  return row.source ? `${row.source.owner}/${row.source.repo}` : null;
-}
 
 /**
  * Settings → Feedback, as the web page: every thumbs rating and agent
  * `submit_feedback` report you can see, newest first, filtered by Rating,
  * From and (with more than one) Repo, each a segmented control with All
- * first. A row with a chat opens it.
+ * first. A row with a chat opens it; a row from outside Eva opens nothing.
  */
 export default function FeedbackScreen() {
   const muted = EVA_THEME[useScheme()].mutedForeground;
@@ -34,12 +32,12 @@ export default function FeedbackScreen() {
   const [sentiment, setSentiment] = useState<string>(ALL);
   const [author, setAuthor] = useState<string>(ALL);
   const [repo, setRepo] = useState<string>(ALL);
-  const repos = [...new Set((rows ?? []).map(repoKey).filter((key) => key !== null))].sort();
+  const repos = [...new Set((rows ?? []).map(feedbackRepoKey).filter((key) => key !== null))].sort();
   const visible = (rows ?? []).filter(
     (row) =>
       (sentiment === ALL || row.sentiment === sentiment) &&
       (author === ALL || row.author === author) &&
-      (repo === ALL || repoKey(row) === repo),
+      (repo === ALL || feedbackRepoKey(row) === repo),
   );
 
   return (
@@ -51,7 +49,7 @@ export default function FeedbackScreen() {
         <EmptyState
           icon={IconThumbUp}
           title="No feedback yet"
-          description="Thumbs on Eva replies and recaps, and feedback Eva sends when a chat goes well or badly, show up here."
+          description="Thumbs on Eva replies and recaps, and feedback agents send when something goes well or badly, show up here."
         />
       ) : (
         <ScreenContainer>
@@ -119,24 +117,23 @@ function Filter({
   );
 }
 
-function FeedbackCard({ row }: { row: FeedbackRow }) {
+function FeedbackCard({ row }: { row: FeedbackListRow }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const Icon = row.sentiment === "positive" ? IconThumbUp : IconThumbDown;
-  const from = row.author === "agent" ? `Eva, in ${row.userName ?? "a user"}'s chat` : (row.userName ?? "A user");
-  const source = row.source;
+  const chatId = row.source.kind === "external" ? null : row.source.id;
   const meta = [
-    from,
+    feedbackFromLabel(row),
     row.recapId ? "Recap" : null,
-    source ? `${source.owner}/${source.repo} · ${chatSourceLabel(source)}` : null,
+    feedbackSourceLabel(row.source),
     dayjs(row.createdAt).format("MMM D, h:mm A"),
   ].filter((part) => part !== null);
   return (
     <Pressable
-      accessibilityRole={source ? "button" : undefined}
-      disabled={!source}
+      accessibilityRole={chatId ? "button" : undefined}
+      disabled={!chatId}
       onPress={() => {
-        if (source) router.push({ pathname: "/chat/[target]", params: { target: source.id } });
+        if (chatId) router.push({ pathname: "/chat/[target]", params: { target: chatId } });
       }}
       className="flex-row gap-3 rounded-2xl px-4 py-3 active:opacity-70"
       style={{ backgroundColor: theme.card }}

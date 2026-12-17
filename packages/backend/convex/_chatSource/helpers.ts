@@ -22,17 +22,20 @@ import {
 export const chatSourceArgValidator = chatRefValidator;
 export type ChatSourceArg = ChatRef;
 
+/** The chat a row came from, as the UI shows and links it. */
+export const chatSourceObjectValidator = v.object({
+  kind: chatEntityKindValidator,
+  id: v.string(),
+  title: v.string(),
+  numId: v.optional(v.number()),
+  owner: v.string(),
+  repo: v.string(),
+  rootDirectory: v.optional(v.string()),
+});
+
 export const chatSourceSummaryValidator = v.union(
   v.null(),
-  v.object({
-    kind: chatEntityKindValidator,
-    id: v.string(),
-    title: v.string(),
-    numId: v.optional(v.number()),
-    owner: v.string(),
-    repo: v.string(),
-    rootDirectory: v.optional(v.string()),
-  }),
+  chatSourceObjectValidator,
 );
 type ChatSourceSummary = Infer<typeof chatSourceSummaryValidator>;
 
@@ -188,7 +191,8 @@ export async function callerCanSeeChatSource(
     : false;
 }
 
-async function repoFromCache(
+/** One repo by id, read once per query through `cache`. */
+export async function repoFromCache(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
   cache: RepoCache,

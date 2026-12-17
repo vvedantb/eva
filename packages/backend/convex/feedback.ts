@@ -1,14 +1,17 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type QueryCtx } from "./_generated/server";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
 import {
-  feedbackFields,
+  feedbackChatFields,
   feedbackSentimentValidator,
   messageFields,
 } from "./validators";
 import { latestChatMessageId, resolveChatParent } from "./_chat/chatParent";
-import { chatEntityKindValidator } from "./_validators/enums";
+import {
+  chatEntityKindValidator,
+  feedbackAuthorValidator,
+} from "./_validators/enums";
 import {
   READ_PAGE_SIZE,
   SMALL_SET_LIMIT,
@@ -20,7 +23,8 @@ import {
   callerCanSeeChatSource,
   chatSourceArgFromFields,
   chatSourceFieldsForEntityId,
-  chatSourceSummaryValidator,
+  chatSourceObjectValidator,
+  repoFromCache,
   repoIdForSource,
   resolveChatSource,
   type RepoCache,
@@ -30,11 +34,29 @@ import {
 export const FEEDBACK_COMMENT_MAX = 2_000;
 const FEEDBACK_SCAN_LIMIT = 500;
 
-const feedbackRowValidator = v.object({
+/** Most `submit_feedback` rows one user can send from outside Eva per rolling day. */
+export const EXTERNAL_FEEDBACK_DAILY_LIMIT = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const feedbackChatRowValidator = v.object({
   _id: v.id("feedback"),
   _creationTime: v.number(),
-  ...feedbackFields,
+  ...feedbackChatFields,
 });
+
+type FeedbackRow = Doc<"feedback">;
+type ChatFeedbackRow = Extract<FeedbackRow, { origin?: "chat" }>;
+
+function isChatFeedback(row: FeedbackRow): row is ChatFeedbackRow {
+  return row.origin !== "external";
+}
+
+async function isAppAdmin(
+  db: QueryCtx["db"],
+  userId: Id<"users">,
+): Promise<boolean> {
+  return (await db.get(userId))?.isAdmin === true;
+}
 
 function cleanComment(comment: string | undefined): string | undefined {
   const trimmed = comment?.trim();
@@ -45,13 +67,14 @@ function cleanComment(comment: string | undefined): string | undefined {
 /** Every feedback row in one chat, for the transcript to place under its turn. */
 export const listForChat = authQuery({
   args: { parentId: messageFields.parentId },
-  returns: v.array(feedbackRowValidator),
+  returns: v.array(feedbackChatRowValidator),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    return await ctx.db
+    const rows = await ctx.db
       .query("feedback")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
       .take(WIDE_LIMIT);
+    return rows.filter(isChatFeedback);
   },
 });
 
@@ -80,7 +103,9 @@ export const rateTurn = authMutation({
         q.eq("messageId", messageId).eq("userId", ctx.userId),
       )
       .take(SMALL_SET_LIMIT);
-    const existing = rows.find((row) => row.author === "user");
+    const existing = rows.find(
+      (row) => isChatFeedback(row) && row.author === "user",
+    );
 
     if (args.sentiment === null) {
       if (existing) await ctx.db.delete(existing._id);
@@ -136,9 +161,9 @@ export const rateRecap = authMutation({
         .withIndex("by_parent", (q) => q.eq("parentId", recap.parentId))
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    const existing = rows.find(
-      (row) => row.recapId === recap._id && row.userId === ctx.userId,
-    );
+    const existing = rows
+      .filter(isChatFeedback)
+      .find((row) => row.recapId === recap._id && row.userId === ctx.userId);
 
     if (args.sentiment === null) {
       if (existing) await ctx.db.delete(existing._id);
@@ -173,6 +198,7 @@ export const rateRecap = authMutation({
 /**
  * Deletes one row. A user's thumbs can only be removed by that user; an
  * agent's report by anyone who can open the chat, since it is about them.
+ * A report from outside Eva only by its sender or an Eva admin.
  */
 export const remove = authMutation({
   args: { feedbackId: v.id("feedback") },
@@ -180,6 +206,16 @@ export const remove = authMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.feedbackId);
     if (!row) return null;
+    if (!isChatFeedback(row)) {
+      if (
+        row.userId !== ctx.userId &&
+        !(await isAppAdmin(ctx.db, ctx.userId))
+      ) {
+        throw new Error("Only the sender or an Eva admin can remove this.");
+      }
+      await ctx.db.delete(row._id);
+      return null;
+    }
     await assertMessageParentAccess(ctx.db, row.parentId, ctx.userId);
     if (row.author === "user" && row.userId !== ctx.userId) {
       throw new Error("Only the person who rated a turn can remove it.");
@@ -229,17 +265,80 @@ export const createFromAgent = internalMutation({
   },
 });
 
+const externalFeedbackResultValidator = v.union(
+  v.object({ status: v.literal("created"), feedbackId: v.id("feedback") }),
+  v.object({ status: v.literal("rate_limited") }),
+);
+
+/**
+ * Stores a report an agent sent through the Eva MCP with no Eva chat (Claude
+ * Code, Cursor). The tool has already resolved `repoId` to a repo the caller
+ * can reach. At most `EXTERNAL_FEEDBACK_DAILY_LIMIT` per user per rolling day.
+ */
+export const createExternalFromAgent = internalMutation({
+  args: {
+    userId: v.string(),
+    repoId: v.optional(v.string()),
+    sentiment: feedbackSentimentValidator,
+    comment: v.string(),
+  },
+  returns: externalFeedbackResultValidator,
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Infer<typeof externalFeedbackResultValidator>> => {
+    const userId = ctx.db.normalizeId("users", args.userId);
+    if (!userId) throw new Error(`Unknown user ${args.userId}.`);
+    const repoId =
+      args.repoId === undefined
+        ? null
+        : ctx.db.normalizeId("githubRepos", args.repoId);
+    const now = Date.now();
+    const recent = await ctx.db
+      .query("feedback")
+      .withIndex("by_origin_user_and_created", (q) =>
+        q
+          .eq("origin", "external")
+          .eq("userId", userId)
+          .gt("createdAt", now - DAY_MS),
+      )
+      .take(EXTERNAL_FEEDBACK_DAILY_LIMIT);
+    if (recent.length >= EXTERNAL_FEEDBACK_DAILY_LIMIT) {
+      return { status: "rate_limited" };
+    }
+    const comment = cleanComment(args.comment);
+    const feedbackId = await ctx.db.insert("feedback", {
+      origin: "external",
+      author: "agent",
+      userId,
+      ...(repoId ? { repoId } : {}),
+      sentiment: args.sentiment,
+      ...(comment ? { comment } : {}),
+      createdAt: now,
+    });
+    return { status: "created", feedbackId };
+  },
+});
+
+const feedbackListSourceValidator = v.union(
+  chatSourceObjectValidator,
+  v.object({
+    kind: v.literal("external"),
+    repoFullName: v.optional(v.string()),
+  }),
+);
+
 const feedbackListRowValidator = v.object({
   _id: v.id("feedback"),
-  author: feedbackFields.author,
-  sentiment: feedbackFields.sentiment,
+  author: feedbackAuthorValidator,
+  sentiment: feedbackSentimentValidator,
   comment: v.optional(v.string()),
   createdAt: v.number(),
   messageId: v.optional(v.id("messages")),
   recapId: v.optional(v.id("chatRecaps")),
   repoId: v.optional(v.id("githubRepos")),
   userName: v.optional(v.string()),
-  source: chatSourceSummaryValidator,
+  source: feedbackListSourceValidator,
 });
 
 function userName(user: Doc<"users"> | null): string | undefined {
@@ -251,7 +350,8 @@ function userName(user: Doc<"users"> | null): string | undefined {
 }
 
 /**
- * The newest feedback across every chat the caller can open, newest first.
+ * The newest feedback across every chat the caller can open, newest first,
+ * plus reports from outside Eva the caller sent (every one for an Eva admin).
  * Filters (repo, author, sentiment) run on the client over this list.
  */
 export const list = authQuery({
@@ -265,21 +365,44 @@ export const list = authQuery({
     const repoCache: RepoCache = new Map();
     const access = new Map<string, boolean>();
     const users = new Map<string, string | undefined>();
+    let callerIsAdmin: boolean | undefined;
     const result = [];
     for (const row of recent) {
-      const arg = chatSourceArgFromFields(row);
-      if (!arg) continue;
-      const key = String(
-        row.sourceSessionId ?? row.sourceTaskId ?? row.sourceProjectId,
-      );
-      let canSee = access.get(key);
-      if (canSee === undefined) {
-        canSee = await callerCanSeeChatSource(ctx, arg);
-        access.set(key, canSee);
+      let source: Infer<typeof feedbackListSourceValidator>;
+      let anchor: { messageId?: Id<"messages">; recapId?: Id<"chatRecaps"> } =
+        {};
+      if (isChatFeedback(row)) {
+        const arg = chatSourceArgFromFields(row);
+        if (!arg) continue;
+        const key = String(
+          row.sourceSessionId ?? row.sourceTaskId ?? row.sourceProjectId,
+        );
+        let canSee = access.get(key);
+        if (canSee === undefined) {
+          canSee = await callerCanSeeChatSource(ctx, arg);
+          access.set(key, canSee);
+        }
+        if (!canSee) continue;
+        const chatSource = await resolveChatSource(ctx, row, repoCache);
+        if (!chatSource) continue;
+        source = chatSource;
+        anchor = {
+          ...(row.messageId ? { messageId: row.messageId } : {}),
+          ...(row.recapId ? { recapId: row.recapId } : {}),
+        };
+      } else {
+        if (row.userId !== ctx.userId) {
+          callerIsAdmin ??= await isAppAdmin(ctx.db, ctx.userId);
+          if (!callerIsAdmin) continue;
+        }
+        const repo = row.repoId
+          ? await repoFromCache(ctx, row.repoId, repoCache)
+          : null;
+        source = {
+          kind: "external",
+          ...(repo ? { repoFullName: `${repo.owner}/${repo.name}` } : {}),
+        };
       }
-      if (!canSee) continue;
-      const source = await resolveChatSource(ctx, row, repoCache);
-      if (!source) continue;
       const userKey = String(row.userId);
       if (!users.has(userKey)) {
         users.set(userKey, userName(await ctx.db.get(row.userId)));
@@ -291,8 +414,7 @@ export const list = authQuery({
         sentiment: row.sentiment,
         ...(row.comment ? { comment: row.comment } : {}),
         createdAt: row.createdAt,
-        ...(row.messageId ? { messageId: row.messageId } : {}),
-        ...(row.recapId ? { recapId: row.recapId } : {}),
+        ...anchor,
         ...(row.repoId ? { repoId: row.repoId } : {}),
         ...(name ? { userName: name } : {}),
         source,
