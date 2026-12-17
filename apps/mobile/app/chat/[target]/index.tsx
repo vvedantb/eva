@@ -44,7 +44,7 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
-import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -76,6 +76,7 @@ import { View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
+import { InlineQuestion } from "@/chat/InlineQuestion";
 import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
@@ -178,6 +179,7 @@ export default function ChatScreen() {
   const convex = useConvex();
   const turn = useQuery(api.turns.getChatStatus, parentId ? { entityId: parentId } : "skip");
   const chatQuestion = useQuery(api.pendingQuestions.getActive, parentId ? { entityId: parentId } : "skip");
+  const pinned = useQuery(api.pendingQuestions.getPinned, parentId ? { entityId: parentId } : "skip");
   const sessionRow = useQuery(api.sessions.get, chat?.session ? { id: chat.session.id } : "skip");
   const feedbackRows = useQuery(api.feedback.listForChat, parentId ? { parentId } : "skip");
   const taskEventRows = useTaskEvents(parentId);
@@ -283,6 +285,14 @@ export default function ChatScreen() {
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
+  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
+  const inlineQuestion =
+    pinned && pinnedQuestions && parentId && canReply && !transcriptLoading ? (
+      <View className={THREAD_INSET}>
+        <InlineQuestion key={pinned.askedAt} target={chat.target} parentId={parentId} askedAt={pinned.askedAt} questions={pinnedQuestions} />
+      </View>
+    ) : null;
+  const questionAnchorId = pinned ? findQuestionAnchorId(shownRows, pinned.askedAt) : undefined;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
@@ -551,6 +561,7 @@ export default function ChatScreen() {
                   <TurnOutputs outputs={outputs.trailing} />
                 </View>
               ) : null}
+              {questionAnchorId === undefined && inlineQuestion ? <View className="pt-3">{inlineQuestion}</View> : null}
             </>
           }
           renderItem={({ item: message }) => {
@@ -591,7 +602,8 @@ export default function ChatScreen() {
                 onShowQuoted={showQuoted}
               />
             );
-            if (eventsAfter.length === 0 && eventsBefore.length === 0) return row;
+            const question = message._id === questionAnchorId ? inlineQuestion : null;
+            if (eventsAfter.length === 0 && eventsBefore.length === 0 && question === null) return row;
             return (
               <View className="gap-3">
                 {eventsBefore.length > 0 ? (
@@ -600,6 +612,7 @@ export default function ChatScreen() {
                   </View>
                 ) : null}
                 {row}
+                {question}
                 {eventsAfter.length > 0 ? (
                   <View className={THREAD_INSET}>
                     <TaskEventLines events={eventsAfter} />
@@ -716,9 +729,6 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
-  const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
-  const closePinned = useMutation(api.pendingQuestions.closePinned);
-  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const draft = useDraftSync(
@@ -840,24 +850,6 @@ function ChatDock({
         />
       ) : null}
       {panels}
-      {pinned && pinnedQuestions ? (
-        <View className="px-3 pb-2">
-          <ChoiceQuestion
-            key={pinned.askedAt}
-            questions={pinnedQuestions}
-            buttonWeight="semibold"
-            onSubmit={async (answers) => {
-              if (!chat.parentId) return;
-              try {
-                await send({ target: chat.target, message: formatQuestionAnswers(pinnedQuestions, answers), attachmentStorageIds: [] });
-                await closePinned({ entityId: chat.parentId, askedAt: pinned.askedAt });
-              } catch {
-                toast.error("Couldn't send your answer");
-              }
-            }}
-          />
-        </View>
-      ) : null}
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSystemSentMessage, type ChatUserAttribution } from "./teammateMessages";
 
 const questionSchema = z.object({
   question: z.string(),
@@ -25,6 +26,29 @@ export function parsePendingQuestion(
   } catch {
     return null;
   }
+}
+
+/**
+ * The shown row a coordinator's open question (`pendingQuestions.getPinned`)
+ * renders under. The pin stores only `askedAt`, so this walks back from it:
+ * the newest Eva reply created at or before `askedAt` (the turn that asked),
+ * unless a person wrote after that reply — then the newest row before
+ * `askedAt`, so the card never sits above a message sent before it was asked.
+ * `undefined`: no shown row is that old (an older page, or outside the
+ * rendered window); the caller shows the card after the last row.
+ */
+export function findQuestionAnchorId<
+  TId extends string,
+  TRow extends ChatUserAttribution & { _id: TId; _creationTime: number },
+>(rows: readonly TRow[], askedAt: number): TId | undefined {
+  const before = rows.filter((row) => row._creationTime <= askedAt);
+  for (let index = before.length - 1; index >= 0; index -= 1) {
+    const row = before[index];
+    if (!row || row.isSystemAlert === true || isSystemSentMessage(row)) continue;
+    if (row.role === "assistant") return row._id;
+    break;
+  }
+  return before.at(-1)?._id;
 }
 
 /**

@@ -12,5 +12,5 @@ export function requestComposerFocus(): void {
   });
 }
 
-/** The docked open question (`ChatQuestionDock`), which the Inbox's Q key focuses. */
+/** The open question card (docked or inline, `ChatQuestionDock`), which the Inbox's Q key focuses. */
 export const QUESTION_DOCK_SELECTOR = "[data-chat-question-dock]";
