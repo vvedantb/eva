@@ -80,19 +80,19 @@ export function EvaSenderRow({ at }: { at?: number }) {
 
 /**
  * Ave's and Eva's reply bubble, as the web `TINTED_BUBBLE_CLASS`
- * (`rounded-surface bg-surface-secondary px-3 py-2`): `surfaceSecondary` fill, radius 16 on
+ * (`rounded-surface bg-surface-secondary px-3 py-2`): `EVA_THEME.surfaceSecondary` fill, radius 16 on
  * every corner, `px-3 py-2`. `MessageContent` draws a fill and radius only for a user message, so
  * both are set here. The bubble takes the full row width unless `EvaReply` fits it: a bubble that
  * shrinks to its text (`self-start`) measures 0 wide around the markdown's `flex: 1` blocks, so the
  * text wrapped one character per line.
  */
 export function AveReply({ children }: { children: ReactNode }) {
-  const scheme = useScheme();
+  const theme = EVA_THEME[useScheme()];
   return (
     <MessageContent
       bubble="tint"
       className="px-3 py-2"
-      style={{ backgroundColor: tokens.color.surfaceSecondary[scheme], borderRadius: tokens.radius.lg }}
+      style={{ backgroundColor: theme.surfaceSecondary, borderRadius: tokens.radius.lg }}
     >
       {children}
     </MessageContent>
