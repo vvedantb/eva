@@ -45,13 +45,15 @@ export async function listProjectTasks(
   );
 }
 
-/** What every task's facts read of its project, loaded once. */
+/**
+ * What every task's facts read of its project, loaded once.
+ * `coordinatorBusy`: the coordinator chat has a turn open, or its sandbox
+ * starts or stops. `coordinatorTurnOpen`: only the turn (`projectRunning`).
+ */
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
-  /** The coordinator chat has a turn open (or its sandbox starts or stops). */
   coordinatorBusy: boolean;
-  /** The coordinator chat has a turn in flight (`projectRunning`). */
   coordinatorTurnOpen: boolean;
   coordinatorIdleSince?: number;
 }

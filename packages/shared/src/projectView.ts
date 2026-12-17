@@ -232,13 +232,16 @@ export function projectTaskView(
   };
 }
 
+/**
+ * How one task shows (`projectTaskView`). `running`: its agent has a turn in
+ * flight, so the working mark shows (`projectTaskRunning`).
+ */
 export interface ProjectTaskView {
   stage: ProjectTaskStage;
   displayStatus: ProjectTaskDisplayStatus;
   needsYou: NeedsYouReason | undefined;
   waitingForCoordinator: boolean;
   withCoordinator?: boolean;
-  /** Its agent has a turn in flight: the working mark shows (`projectTaskRunning`). */
   running: boolean;
 }
 

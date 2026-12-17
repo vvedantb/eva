@@ -328,17 +328,17 @@ async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
   };
 }
 
-/** What an owned session is doing now (`ownedSessionActivity`). */
+/**
+ * What an owned session is doing now (`ownedSessionActivity`). `turnOpen`:
+ * its chat has a turn in flight, so the agent executes now. `busy`: it holds
+ * its sandbox for something else, a turn open (a chat reply or a run) or a
+ * start/stop in flight. A new run waits (user starts are refused, scheduled
+ * ones retry): the same one-agent-per-sandbox rule the chat queue applies to
+ * runs and builds.
+ */
 export interface OwnedSessionActivity {
   session: Doc<"sessions"> | null;
-  /** Its chat has a turn in flight: the agent executes now. */
   turnOpen: boolean;
-  /**
-   * It holds its sandbox for something else: a turn open (a chat reply or a
-   * run) or a start/stop in flight. A new run waits (user starts are
-   * refused, scheduled ones retry): the same one-agent-per-sandbox rule the
-   * chat queue applies to runs and builds.
-   */
   busy: boolean;
 }
 

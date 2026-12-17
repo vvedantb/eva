@@ -9,7 +9,11 @@ export interface TaskStageFacts {
   prState?: PrState;
 }
 
-/** One child task, as the status and scheduling rules read it. */
+/**
+ * One child task, as the status and scheduling rules read it. `runPending`:
+ * a run is open or queued, so the task holds its parallel slot. `turnOpen`:
+ * its agent has a turn in flight now (`projectTaskRunning`).
+ */
 export interface ProjectTaskFacts extends TaskStageFacts {
   id: string;
   taskNumber?: number;
@@ -17,9 +21,7 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   withCoordinator?: boolean;
   halted?: "failed" | "cancelled";
   usageLimited: boolean;
-  /** A run is open or queued: the task holds its parallel slot. */
   runPending: boolean;
-  /** Its agent has a turn in flight now (`projectTaskRunning`). */
   turnOpen: boolean;
   scheduled?: boolean;
   coordinatorRetries?: number;
