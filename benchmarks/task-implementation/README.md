@@ -21,7 +21,19 @@ bun callback-src/bench/taskImplementation/uiDetectorEval.ts       # Layer A
 bun callback-src/bench/taskImplementation/run.ts --budget-usd 7   # Layer B; stops before the cap
 ```
 
-The cap covers the whole variant. Spend already in `results.jsonl` and `errors.jsonl` counts against it, and `--prior-usd` adds spend recorded nowhere else. An attempt that ends without an SDK result is priced from its streamed usage. One attempt can take 30 minutes, so start Layer B in the background and poll its log.
+Flags for `run.ts`: `--reps 1`, `--only <taskId>`, `--variant baseline|v<N>`, `--timeout-s 1800`, `--prior-usd 0`. Layer A takes `--variant`.
+
+### Spend
+
+- The cap covers the whole variant. Spend already in `results.jsonl` and `errors.jsonl` counts against it, and `--prior-usd` adds spend recorded nowhere else, such as a smoke test.
+- The SDK reports `total_cost_usd` only in its final result. An attempt that ends without one (timeout, crash) is priced from its streamed per-call usage, at Claude Opus 5.5 list prices (claude-api skill, Current Models, cached 3 November 2026). Cache writes use the 1-hour rate (2× input), the higher of the two write rates, so the estimate does not undercount spend.
+- When grading crashes after the agent finished, the attempt goes to `errors.jsonl` as `grader_error`, with its agent cost. The next run grades it again from the saved transcript and workspace, and does not pay for the agent twice.
+- One attempt can take 30 minutes, so start Layer B in the background and poll its log.
+
+### Judge
+
+- The Claude CLI's `--json-schema` rejects the draft 2020-12 `$schema` key that Zod adds, so the runner removes the key.
+- The rubric tells the judge that the run's rules forbid pushing, opening or merging a PR, and running tests, lint or a dev server. It also says the run has no prod data or Eva tools. Briefs that depend on prod data are not fair Layer B cases.
 
 Layer B needs:
 - Linux with `unshare` (user and mount namespaces). The runner mounts a throwaway clone at `/tmp/repo`, so the agent sees the production path.

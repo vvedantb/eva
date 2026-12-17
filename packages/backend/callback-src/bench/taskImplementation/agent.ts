@@ -1,12 +1,6 @@
 import { appendFileSync, readFileSync } from "fs";
 import { z } from "zod";
 
-/**
- * One Layer B attempt, run by `run.ts` inside a mount namespace where
- * `/tmp/repo` is a throwaway clone. It drives the production SDK options
- * (`buildSdkOptions`) with the prompt `run.ts` built from the production prompt
- * code, and streams every SDK message to a JSONL file.
- */
 const env = z
   .object({
     EVAL_PROMPT_FILE: z.string().min(1),

@@ -3,11 +3,6 @@ import { join } from "path";
 import { isUiImplementationTask } from "@eva/shared/uiTaskPrompt";
 import { HILLCLIMB_DIR, type Stratum, loadBriefs, loadCases, writeJson } from "./cases";
 
-/**
- * Layer A: scores `isUiImplementationTask` against human-checked labels on real
- * task briefs. Deterministic and free (no model call). Usage:
- *   bun callback-src/bench/taskImplementation/uiDetectorEval.ts [--variant v1]
- */
 const variant = process.argv.includes("--variant")
   ? process.argv[process.argv.indexOf("--variant") + 1]
   : "baseline";
@@ -65,8 +60,7 @@ for (const row of cases.uiDetector) {
 }
 writeFileSync(join(outDir, "results.jsonl"), rows.join("\n") + "\n");
 
-/** Wilson 95% interval for k successes out of n. */
-function wilson(k: number, n: number): [number, number] {
+function wilsonInterval95(k: number, n: number): [number, number] {
   if (n === 0) return [0, 0];
   const z = 1.96;
   const p = k / n;
@@ -81,7 +75,7 @@ function metrics(c: Counts) {
     value: n === 0 ? null : k / n,
     k,
     n,
-    ci95: wilson(k, n),
+    ci95: wilsonInterval95(k, n),
   });
   return {
     counts: c,
@@ -93,8 +87,7 @@ function metrics(c: Counts) {
   };
 }
 
-/** Scales each stratum's sampled counts to its share of prod tasks. */
-function weighted(): Counts {
+function scaleSampleToProdMix(): Counts {
   const out = zero();
   for (const stratum of ["word", "substrOnly", "none"] as const) {
     const c = byStratum[stratum];
@@ -108,7 +101,7 @@ function weighted(): Counts {
   return out;
 }
 
-const w = weighted();
+const w = scaleSampleToProdMix();
 const summary = {
   variant,
   cases: cases.uiDetector.length,

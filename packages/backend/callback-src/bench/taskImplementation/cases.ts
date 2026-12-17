@@ -39,7 +39,6 @@ const casesSchema = z.object({
 });
 export type Cases = z.infer<typeof casesSchema>;
 
-/** One row of `_agentTasks/evalInputs:getTaskEvalInputs`. */
 const briefSchema = z.object({
   id: z.string(),
   title: z.string(),

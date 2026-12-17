@@ -3,10 +3,6 @@ import { join } from "path";
 import { z } from "zod";
 import { BRIEFS_FILE, REPO_ROOT, allCaseIds, loadCases, writeJson } from "./cases";
 
-/**
- * Fetches every case's brief from prod (read-only internal query) into the
- * gitignored briefs file. Needs a prod deploy key, as `convex run --prod` does.
- */
 const cases = loadCases();
 const result = spawnSync(
   "npx",
