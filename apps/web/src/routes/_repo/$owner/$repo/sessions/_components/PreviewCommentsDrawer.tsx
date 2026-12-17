@@ -1,5 +1,8 @@
-import { useState } from "react";
+// oxlint-disable-next-line no-restricted-imports -- The drawer syncs its width to the preview iframe over postMessage, an external system.
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
+import { useLocalStorage } from "usehooks-ts";
 import {
   Button,
   ListEnter,
@@ -24,19 +27,24 @@ import {
   previewThreadStep,
   type PreviewCommentsView,
 } from "@eva/shared/previewComments";
+import {
+  clampPreviewCommentsDrawerWidth,
+  PREVIEW_COMMENTS_DRAWER,
+  previewCommentsDrawerMaxWidth,
+  previewCommentsDrawerMinWidth,
+  previewCommentsDrawerReserve,
+} from "@eva/shared/previewOverlay";
+import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import {
+  LEFT_PANEL_ID,
+  RIGHT_PANEL_ID,
+} from "@/lib/hooks/usePersistentPanelSize";
+import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { PreviewCommentThread } from "./PreviewCommentThread";
 import { useIframeBox, type IframeBox } from "./useIframeBox";
 import type { PinFocus } from "./usePreviewCommentPins";
 
-const DRAWER_MAX_WIDTH = 320;
-const DRAWER_MAX_SHARE = 0.62;
-
-/** The drawer's width over an iframe box; the action bar centres beside it. */
-export function previewCommentsDrawerWidth(box: IframeBox): number {
-  return Math.min(DRAWER_MAX_WIDTH, Math.round(box.width * DRAWER_MAX_SHARE));
-}
-
-const DRAWER_INSET = 8;
+const DRAWER_INSET = PREVIEW_COMMENTS_DRAWER.insetPx;
 
 const pagePathname = previewPagePathname;
 const groupByPage = groupPreviewCommentsByPage<PreviewComment>;
@@ -46,9 +54,13 @@ export const isResolved = isPreviewCommentResolved;
 
 /**
  * Lists the chat's top-level preview comments over the right of the preview,
- * and swaps to one comment's thread in place. A body portal on the iframe box,
- * like the action bar: the iframe paints in the fixed z-40 host overlay, above
- * the pane.
+ * and swaps to one comment's thread in place. A body portal on the iframe box:
+ * the iframe paints in the fixed z-40 host overlay, above the pane. The person
+ * drags its left edge to resize it; the width is kept per browser.
+ *
+ * The toolbar lives inside the iframe, so no z-index here can lift it above
+ * this portal. The drawer instead tells the page how much of its right edge it
+ * covers, and the toolbar keeps left of that.
  */
 export function PreviewCommentsDrawer({
   iframeElement,
@@ -72,10 +84,20 @@ export function PreviewCommentsDrawer({
   onClose: () => void;
 }) {
   const box = useIframeBox(iframeElement);
+  const [storedWidth, setStoredWidth] = useLocalStorage<number>(
+    PREVIEW_COMMENTS_DRAWER.storageKey,
+    PREVIEW_COMMENTS_DRAWER.defaultPx,
+  );
+  const width = box
+    ? clampPreviewCommentsDrawerWidth(storedWidth, box.width)
+    : 0;
+  useToolbarDrawerInset(iframeElement, box, width);
   if (!box || box.width === 0 || box.height === 0) return null;
   return (
     <DrawerPanel
       box={box}
+      width={width}
+      onWidthChange={setStoredWidth}
       comments={comments}
       detached={detached}
       focus={focus}
@@ -88,8 +110,45 @@ export function PreviewCommentsDrawer({
   );
 }
 
+function useToolbarDrawerInset(
+  iframeElement: HTMLIFrameElement | null,
+  box: IframeBox | null,
+  width: number,
+) {
+  const scale =
+    box && iframeElement && box.width > 0
+      ? iframeElement.clientWidth / box.width
+      : 1;
+  const inset =
+    width > 0 ? Math.round(previewCommentsDrawerReserve(width) * scale) : 0;
+  useEffect(() => {
+    if (!iframeElement) return;
+    const frame = iframeElement;
+    const send = (value: number) =>
+      postToFrame(frame, {
+        type: PREVIEW_FRAME_MESSAGE.toolbarDrawerInset,
+        inset: value,
+      });
+    send(inset);
+    function onMessage(event: MessageEvent) {
+      if (!isFromFrame(event, frame)) return;
+      if (typeof event.data !== "object" || event.data === null) return;
+      if (Reflect.get(event.data, "type") === PREVIEW_FRAME_MESSAGE.annotateReady) {
+        send(inset);
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      send(0);
+    };
+  }, [iframeElement, inset]);
+}
+
 function DrawerPanel({
   box,
+  width,
+  onWidthChange,
   comments,
   detached,
   focus,
@@ -100,6 +159,8 @@ function DrawerPanel({
   onClose,
 }: {
   box: IframeBox;
+  width: number;
+  onWidthChange: (widthPx: number) => void;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
@@ -112,6 +173,7 @@ function DrawerPanel({
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [view, setView] = useState<PreviewCommentsView>({ kind: "list" });
+  const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
   if (focus && focus !== shownFocus) {
     setShownFocus(focus);
@@ -130,7 +192,6 @@ function DrawerPanel({
   ).length;
   const resolvedCount = withScope.filter(isResolved).length;
   const shown = withStatus.filter(inScope);
-  const width = previewCommentsDrawerWidth(box);
   const groups =
     scope === "all"
       ? groupByPage(shown)
@@ -149,16 +210,54 @@ function DrawerPanel({
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
 
+  const groupWidth = box.width - DRAWER_INSET * 2;
+  const onLayoutChanged = (layout: Layout) => {
+    if (!resizedRef.current) return;
+    resizedRef.current = false;
+    const share = layout[RIGHT_PANEL_ID];
+    if (share === undefined || !Number.isFinite(share)) return;
+    onWidthChange(
+      clampPreviewCommentsDrawerWidth((share / 100) * groupWidth, box.width),
+    );
+  };
+  const markResized = () => {
+    resizedRef.current = true;
+  };
+
   return createPortal(
+    <Group
+      orientation="horizontal"
+      className="pointer-events-none fixed z-50"
+      style={{
+        left: box.left + DRAWER_INSET,
+        top: box.top + DRAWER_INSET,
+        width: groupWidth,
+        height: box.height - DRAWER_INSET * 2,
+        overflow: "visible",
+      }}
+      onLayoutChanged={onLayoutChanged}
+    >
+      <Panel id={LEFT_PANEL_ID} />
+      <Separator
+        aria-label={PREVIEW_COMMENTS_DRAWER.resizeLabel}
+        className="pointer-events-auto relative w-px transition-colors hover:bg-primary/50 focus-visible:bg-primary/50 focus-visible:outline-none data-[separator=active]:bg-primary data-[separator=active]:transition-none"
+        onPointerDown={markResized}
+        onKeyDown={markResized}
+      >
+        <div aria-hidden className="absolute inset-y-0 -left-1.5 w-3" />
+      </Separator>
+      <Panel
+        id={RIGHT_PANEL_ID}
+        defaultSize={`${width}px`}
+        minSize={`${previewCommentsDrawerMinWidth(box.width)}px`}
+        maxSize={`${previewCommentsDrawerMaxWidth(box.width)}px`}
+        groupResizeBehavior="preserve-pixel-size"
+        className="pointer-events-auto flex flex-col"
+        style={{ overflow: "visible" }}
+      >
     <div
       data-testid="preview-comments-drawer"
-      className="fixed z-50 flex flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
-      style={{
-        left: box.left + box.width - width - DRAWER_INSET,
-        top: box.top + DRAWER_INSET,
-        width,
-        height: box.height - DRAWER_INSET * 2,
-      }}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         if (threadComment) setView({ kind: "list" });
@@ -300,7 +399,9 @@ function DrawerPanel({
         </div>
         </>
       )}
-    </div>,
+    </div>
+      </Panel>
+    </Group>,
     document.body,
   );
 }

@@ -1,5 +1,10 @@
 import type { installPreviewHooks } from "./early";
 import {
+  PREVIEW_OVERLAY_Z,
+  PREVIEW_PIN_CURSOR,
+  previewCommentsDrawerReserve,
+} from "@eva/shared/previewOverlay";
+import {
   PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
   type PREVIEW_FRAME_MESSAGE,
   type PreviewHotkey,
@@ -47,6 +52,7 @@ type InboundType = Msg[
   | "webMcpInvoke"
   | "toolbarState"
   | "toolbarNotice"
+  | "toolbarDrawerInset"
   | "commentPins"
   | "commentReveal"];
 
@@ -294,11 +300,11 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     overlay = document.createElement("div");
     overlay.setAttribute("data-eva-annotate-overlay", "1");
     overlay.style.cssText =
-      "position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #3b82f6;background:rgba(59,130,246,0.12);border-radius:2px;display:none;box-sizing:border-box;";
+      `position:fixed;pointer-events:none;z-index:${PREVIEW_OVERLAY_Z.hover};border:2px solid #3b82f6;background:rgba(59,130,246,0.12);border-radius:2px;display:none;box-sizing:border-box;`;
     labelEl = document.createElement("div");
     labelEl.setAttribute("data-eva-annotate-overlay", "1");
     labelEl.style.cssText =
-      "position:fixed;pointer-events:none;z-index:2147483647;background:#1e293b;color:#f8fafc;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:2px 6px;border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      `position:fixed;pointer-events:none;z-index:${PREVIEW_OVERLAY_Z.hover};background:#1e293b;color:#f8fafc;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:2px 6px;border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
     document.documentElement.appendChild(overlay);
     document.documentElement.appendChild(labelEl);
   }
@@ -655,12 +661,26 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     paintBox(null, "", false);
   }
 
+  let pinCursor: HTMLStyleElement | null = null;
+  function setPinCursor(active: boolean): void {
+    if (!active) {
+      pinCursor?.remove();
+      pinCursor = null;
+      return;
+    }
+    if (pinCursor) return;
+    pinCursor = document.createElement("style");
+    pinCursor.setAttribute("data-eva-annotate-overlay", "1");
+    pinCursor.textContent = `html, html *:not([data-eva-annotate-overlay]) { cursor: ${PREVIEW_PIN_CURSOR} !important; }`;
+    document.documentElement.appendChild(pinCursor);
+  }
+
   function setMode(active: boolean): void {
     modeActive = active;
     if (active) void loadHtml2Canvas().catch(() => {});
     toolbar?.update({ selecting: active });
     if (window === window.top) setSelectGlow(active);
-    document.documentElement.style.cursor = active ? "crosshair" : "";
+    setPinCursor(active);
     if (!active) {
       clearAll();
     }
@@ -1746,6 +1766,13 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       setMode(active);
       return;
     }
+    if (type === ("eva-preview-toolbar-drawer-inset" satisfies InboundType)) {
+      const inset = Reflect.get(data, "inset");
+      toolbar?.update({
+        drawerInset: typeof inset === "number" && inset > 0 ? inset : 0,
+      });
+      return;
+    }
     if (type === ("eva-preview-toolbar-notice" satisfies InboundType)) {
       const notice = Reflect.get(data, "notice");
       if (typeof notice === "string" && notice !== "") {
@@ -1921,7 +1948,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
           if (commentsDrawer) {
             commentsDrawer.close();
             commentsDrawer = null;
-            toolbar?.update({ commentsActive: false });
+            toolbar?.update({ commentsActive: false, drawerInset: 0 });
             return;
           }
           openDrawer("all");
@@ -1953,10 +1980,12 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       scope,
       onClose: () => {
         commentsDrawer = null;
-        toolbar?.update({ commentsActive: false });
+        toolbar?.update({ commentsActive: false, drawerInset: 0 });
       },
       onCount: (commentCount) => toolbar?.update({ commentCount }),
       onSelectElement: () => changeSelect("drawer"),
+      onWidth: (width) =>
+        toolbar?.update({ drawerInset: previewCommentsDrawerReserve(width) }),
       onComments: showComments,
       onReveal: revealComment,
       selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,

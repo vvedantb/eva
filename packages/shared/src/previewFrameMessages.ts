@@ -34,6 +34,7 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
   toolbarNotice: "eva-preview-toolbar-notice",
+  toolbarDrawerInset: "eva-preview-toolbar-drawer-inset",
   commentPins: "eva-preview-comment-pins",
   commentPinOpen: "eva-preview-comment-pin-open",
   commentPinsDetached: "eva-preview-comment-pins-detached",

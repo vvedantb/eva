@@ -9,6 +9,7 @@
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
     "./previewComments": "./src/previewComments.ts",
+    "./previewOverlay": "./src/previewOverlay.ts",
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",
     "./automations": "./src/automations.ts",
