@@ -21,6 +21,8 @@ bun callback-src/bench/taskImplementation/uiDetectorEval.ts       # Layer A
 bun callback-src/bench/taskImplementation/run.ts --budget-usd 7   # Layer B; stops before the cap
 ```
 
+The cap covers the whole variant. Spend already in `results.jsonl` and `errors.jsonl` counts against it, and `--prior-usd` adds spend recorded nowhere else. An attempt that ends without an SDK result is priced from its streamed usage. One attempt can take 30 minutes, so start Layer B in the background and poll its log.
+
 Layer B needs:
 - Linux with `unshare` (user and mount namespaces). The runner mounts a throwaway clone at `/tmp/repo`, so the agent sees the production path.
 - `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
