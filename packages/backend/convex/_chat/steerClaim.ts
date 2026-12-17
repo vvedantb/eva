@@ -13,7 +13,6 @@ export const steerClaimArgs = {
 
 const steerClaimValidator = v.object(steerClaimArgs);
 
-/** `text` shows in the activity timeline; `prompt` is what the agent gets. */
 type SteerHandoff = { id: string; text: string; prompt: string };
 
 /**
