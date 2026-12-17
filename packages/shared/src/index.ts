@@ -64,6 +64,18 @@ export {
   type MentionTrigger,
   type SlashItem,
 } from "./mentionComposer";
+export type { PickerItem, PickerPools } from "./mentionPicker";
+export {
+  EMPTY_MENTION_DRAFT,
+  dismissMentionDraft,
+  editMentionDraft,
+  mentionDraftFromTokenized,
+  mentionDraftMenu,
+  pickMention,
+  tokenizeMentionDraft,
+  type MentionDraft,
+  type MentionDraftMenu,
+} from "./mentionDraft";
 export {
   chatMessageRoute,
   expectedChatMessageRoute,

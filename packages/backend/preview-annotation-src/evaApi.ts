@@ -47,6 +47,8 @@ export interface EvaCommentInput {
   attachments: string[];
 }
 
+import type { PickerItem } from "@eva/shared/mentionPicker";
+
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
 
 function str(value: unknown, key: string): string {
@@ -76,7 +78,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
 
 async function call(
   session: EvaSession,
-  op: "list" | "send" | "upload" | "resolve" | "thread" | "reply",
+  op: "list" | "send" | "upload" | "resolve" | "thread" | "reply" | "people",
   body: object,
 ): Promise<unknown> {
   const response = await fetch(`${session.site}/preview-comments/${op}`, {
@@ -198,4 +200,17 @@ export async function sendReply(
   content: string,
 ): Promise<void> {
   await call(session, "reply", { id, content });
+}
+
+/** The `@` picker's teammates for the chat's repo (Eva is added by the card). */
+export async function listPeople(session: EvaSession): Promise<PickerItem[]> {
+  const data = await call(session, "people", {});
+  const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    const id = str(item, "id");
+    const label = str(item, "label");
+    const badge = str(item, "badge");
+    return id && label ? [{ id, label, ...(badge ? { badge } : {}) }] : [];
+  });
 }
