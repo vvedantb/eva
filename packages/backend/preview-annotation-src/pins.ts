@@ -62,8 +62,20 @@ function visibleRect(element: Element): DOMRect | null {
 }
 
 /**
- * Comment pins on the live page, for the comments on the current path. Each pin sits on its element's top-right
- * corner, follows it through window and inner scrolling, and hides while a
+ * The right edge of what the element shows. A block element spans its whole
+ * row, so its box edge sits at the page edge, under the comments drawer; the
+ * edge of its content sits next to the text or image the comment is about.
+ */
+function contentRight(element: Element, rect: DOMRect): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const content = range.getBoundingClientRect();
+  return content.width === 0 ? rect.right : Math.min(content.right, rect.right);
+}
+
+/**
+ * Comment pins on the live page, for the comments on the current path. Each pin sits on the top-right
+ * corner of its element's content, follows it through window and inner scrolling, and hides while a
  * scroll area clips the element. A pin whose element is gone or whose text
  * changed is detached: it is not drawn, and `onDetached` reports it so the
  * comment can show its screenshot instead.
@@ -121,7 +133,7 @@ export function mountPins({
         continue;
       }
       const x = Math.min(
-        Math.max(rect.right - SIZE_PX / 2, 0),
+        Math.max(contentRight(element, rect) - SIZE_PX / 2, 0),
         window.innerWidth - SIZE_PX,
       );
       const y = Math.max(rect.top - SIZE_PX / 2, 0);
