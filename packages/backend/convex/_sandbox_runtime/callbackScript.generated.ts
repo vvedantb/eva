@@ -295,6 +295,8 @@ var settingsJson = JSON.stringify({
 });
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
+var CLAUDE_1M_AUTOCOMPACT_PCT = "40";
+var claudeAutocompactPctOverride = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? CLAUDE_1M_AUTOCOMPACT_PCT : void 0;
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
 var normalizedOpencodeModel = MODEL.startsWith("opencode:") ? MODEL.slice("opencode:".length) : MODEL;
 var CURSOR_REASONING_LEVELS = ["xhigh", "medium", "low", "high"];
@@ -6203,6 +6205,9 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ENABLE_TOOL_SEARCH: "true",
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
   };
+  if (claudeAutocompactPctOverride) {
+    env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = claudeAutocompactPctOverride;
+  }
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }

@@ -24,6 +24,7 @@ import {
   claudeEffort,
   claudeThinkingDisabled,
   normalizedClaudeModel,
+  claudeAutocompactPctOverride,
   settingsJson,
 } from "../config.js";
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
@@ -373,6 +374,9 @@ function buildSdkOptionsFromParts(
     ENABLE_TOOL_SEARCH: "true",
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
   };
+  if (claudeAutocompactPctOverride) {
+    env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = claudeAutocompactPctOverride;
+  }
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }
