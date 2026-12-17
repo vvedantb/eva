@@ -92,7 +92,6 @@ export interface ProjectTaskTabs {
   selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectSandboxTab) => void;
-  /** Expands the panel when it is collapsed. */
   revealPanel: () => void;
   openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;

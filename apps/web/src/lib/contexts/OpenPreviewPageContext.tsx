@@ -4,11 +4,7 @@ import {
   type PreviewCommentPage,
 } from "@/lib/components/sandbox/previewCommentPage";
 
-/**
- * The surface's way to show its preview: switch to the Preview tab when no
- * shown preview took the page (`taken` false), and expand the panel.
- */
-type ShowPreview = (taken: boolean) => void;
+type ShowPreview = (takenByShownPreview: boolean) => void;
 
 const OpenPreviewPageContext = createContext<ShowPreview | null>(null);
 

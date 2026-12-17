@@ -499,7 +499,6 @@ function UserTurnBubble({
   bubble,
 }: {
   message: ChatBodyMessage;
-  /** A preview comment's note: the bubble shows only it; its images go below. */
   commentText: string | undefined;
   repo?: ChatRepo;
   isOtherUser: boolean;

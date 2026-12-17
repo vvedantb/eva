@@ -1,4 +1,4 @@
-import { cn } from "@vvedantb/ui";
+import { Button, cn } from "@vvedantb/ui";
 import type { PreviewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { useOpenPreviewPage } from "@/lib/contexts/OpenPreviewPageContext";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
@@ -27,16 +27,21 @@ export function PreviewCommentMeta({
     <div className={cn("flex min-w-0 max-w-full flex-col gap-1.5", className)}>
       <div className="flex min-w-0 max-w-full items-center gap-1.5 text-2xs">
         {openPreviewPage ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             title="Open in preview"
-            className={cn(CHIP_CLASS, "transition-colors hover:bg-surface-secondary")}
+            className={cn(
+              CHIP_CLASS,
+              "block h-auto text-2xs font-normal hover:bg-surface-secondary",
+            )}
             onClick={() =>
               openPreviewPage({ messageId, pagePath: comment.pagePath })
             }
           >
             {comment.pagePath}
-          </button>
+          </Button>
         ) : (
           <span className={CHIP_CLASS}>{comment.pagePath}</span>
         )}

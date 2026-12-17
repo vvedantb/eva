@@ -147,11 +147,6 @@ async function readMessages(
   }
 }
 
-/**
- * One row with its stored files as URLs: attachments, agent captures, and a
- * preview comment's screenshot (`annotationSnapshotUrl`). A row with none
- * comes back as is, with no storage reads.
- */
 async function withMessageUrls(
   ctx: Pick<QueryCtx, "storage">,
   m: Doc<"messages">,
