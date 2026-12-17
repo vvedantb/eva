@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "../../../../apps/web/bench-vite.mjs";
+import { setTimeout as wait } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runs } from "./report.mjs";
@@ -48,6 +49,7 @@ export async function sandboxBench(server, preview, browser, sample) {
     await connected;
     const first = await page.evaluate(() => performance.timeOrigin);
     for (let i = 0; i <= runs; i++) {
+      if (i > 0) await wait(100);
       const edit = performance.now();
       await writeFile(file, source(i));
       sample("file.write", performance.now() - edit);
