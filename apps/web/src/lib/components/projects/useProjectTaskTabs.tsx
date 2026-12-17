@@ -27,15 +27,16 @@ import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest
 import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import {
-  closeProjectTaskTab,
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
-  PROJECT_TASK_OPEN_TAB,
   projectEvaPanel,
   projectTaskPanelSegment,
   projectTaskTabList,
+  projectTaskTabsTransition,
   type ProjectSandboxTab,
   type ProjectTaskTab,
+  type ProjectTaskTabsAction,
+  type ProjectView,
 } from "./projectSandboxTabs";
 import {
   useProjectTaskStatus,
@@ -72,16 +73,10 @@ const TASK_TAB_DESCRIPTORS: {
   "task-replies": { ...REPLIES_TAB, value: "task-replies" },
 };
 
-/** The rail descriptors of the selected task's tabs. */
-export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
-  return tabs.map((tab) => TASK_TAB_DESCRIPTORS[tab]);
+/** The rail descriptor of a selected task's tab. */
+export function projectTaskRailTab(tab: ProjectTaskTab) {
+  return TASK_TAB_DESCRIPTORS[tab];
 }
-
-/**
- * What the project page body shows: the Details tab (`/details`) or the
- * coordinator (Eva or a task tab beside the sandbox panel).
- */
-export type ProjectView = "overview" | "coordinator";
 
 export interface ProjectTaskTabs {
   numIds: number[];
@@ -147,17 +142,21 @@ export function useProjectTaskTabs({
     if (onEva && !isProjectTaskTab(sandboxTab)) setCoordinatorTab(sandboxTab);
   };
 
-  const go = async (
-    list: ReadonlyArray<number>,
-    next: number | null,
-    replace = false,
-    taskTab: ProjectSandboxTab = PROJECT_TASK_OPEN_TAB,
-  ) => {
+  const apply = async (action: ProjectTaskTabsAction) => {
+    const step = projectTaskTabsTransition(
+      { tabs: numIds, selected, view, panelTab: sandboxTab },
+      action,
+    );
+    if (step.kind === "none") return;
+    if (step.kind === "store") {
+      setStored(step.tabs);
+      return;
+    }
     if (!projectPathSegment) return;
     keepCoordinatorTab();
-    setStored([...list]);
+    setStored(step.tabs);
     const path =
-      next === null
+      step.target.kind === "eva"
         ? projectEvaPath(
             basePath,
             projectPathSegment,
@@ -166,29 +165,27 @@ export function useProjectTaskTabs({
         : projectTaskPath(
             basePath,
             projectPathSegment,
-            next,
-            projectTaskPanelSegment(taskTab),
+            step.target.numId,
+            projectTaskPanelSegment(step.target.panelTab),
           );
-    await navigate({ to: toInternalRepoHref(path), search: true, replace });
+    await navigate({
+      to: toInternalRepoHref(path),
+      search: true,
+      replace: step.replace,
+    });
   };
 
   const open = (numId: number) => {
-    void go(projectTaskTabList([...numIds, numId], numId), numId);
+    void apply({ type: "open", numId });
     onShowPanel();
   };
 
   const openKeepingPanelTab = (numId: number) => {
-    void go(
-      projectTaskTabList([...numIds, numId], numId),
-      numId,
-      false,
-      sandboxTab,
-    );
+    void apply({ type: "openFromTasksList", numId });
   };
 
   const select = (numId: number | null) => {
-    if (view === "coordinator" && numId === selected) return;
-    void go(numIds, numId);
+    void apply({ type: "select", numId });
   };
 
   const selectOverview = () => {
@@ -206,16 +203,11 @@ export function useProjectTaskTabs({
       requestComposerFocus();
       return;
     }
-    void go(numIds, null).then(requestComposerFocus);
+    void apply({ type: "select", numId: null }).then(requestComposerFocus);
   };
 
   const close = (numId: number) => {
-    const next = closeProjectTaskTab(numIds, selected, numId);
-    if (next.selected === selected) {
-      setStored(next.tabs);
-      return;
-    }
-    void go(next.tabs, next.selected, true);
+    void apply({ type: "close", numId });
   };
 
   const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {
