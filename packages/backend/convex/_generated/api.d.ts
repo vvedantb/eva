@@ -432,6 +432,7 @@ import type * as _systemSkills_evaGrabProof from "../_systemSkills/evaGrabProof.
 import type * as _systemSkills_evaPlan from "../_systemSkills/evaPlan.js";
 import type * as _systemSkills_evaResolveConflicts from "../_systemSkills/evaResolveConflicts.js";
 import type * as _systemSkills_evaSetup from "../_systemSkills/evaSetup.js";
+import type * as _systemSkills_evaTaskBrief from "../_systemSkills/evaTaskBrief.js";
 import type * as _systemSkills_registry from "../_systemSkills/registry.js";
 import type * as _usageLimits_claudeUsage from "../_usageLimits/claudeUsage.js";
 import type * as _usageLimits_rows from "../_usageLimits/rows.js";
@@ -1069,6 +1070,7 @@ declare const fullApi: ApiFromModules<{
   "_systemSkills/evaPlan": typeof _systemSkills_evaPlan;
   "_systemSkills/evaResolveConflicts": typeof _systemSkills_evaResolveConflicts;
   "_systemSkills/evaSetup": typeof _systemSkills_evaSetup;
+  "_systemSkills/evaTaskBrief": typeof _systemSkills_evaTaskBrief;
   "_systemSkills/registry": typeof _systemSkills_registry;
   "_usageLimits/claudeUsage": typeof _usageLimits_claudeUsage;
   "_usageLimits/rows": typeof _usageLimits_rows;
