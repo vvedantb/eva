@@ -82,8 +82,7 @@ export type ProjectTaskTabsAction =
   | { type: "select"; numId: number | null }
   | { type: "close"; numId: number };
 
-/** The chat a transition shows: Eva, or a task on a panel tab. */
-export type ProjectChatTarget =
+type ProjectChatTarget =
   | { kind: "eva" }
   | { kind: "task"; numId: number; panelTab: ProjectSandboxTab };
 
@@ -222,12 +221,7 @@ export function projectPanelTabs<
   }
 }
 
-/**
- * The selected task's tabs that have content: Preview, Browser and Files while
- * its sandbox runs; Review once it has a PR; Replies always. Files also shows
- * while a file link opened it (`open`).
- */
-export function visibleProjectTaskTabs(
+function visibleProjectTaskTabs(
   task: { sandboxStatus?: string; prUrl?: string },
   open?: string,
 ): ProjectTaskTab[] {
