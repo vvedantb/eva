@@ -22,6 +22,58 @@ export function projectCallerOf(
     : { role: "child", projectId: owner.projectId, taskId: owner.taskId };
 }
 
+export type NewTaskProject =
+  | { kind: "none" }
+  | { kind: "project"; projectId: string; handToCoordinator: boolean }
+  | { kind: "refused"; message: string };
+
+/**
+ * The project a task made by `create_task` / `create_and_run_task` joins. A
+ * coordinator's tasks join its project. A project task's follow-ups join its
+ * project too, unless `standalone` is set or another `projectId` is named; the
+ * coordinator triages them (`handToCoordinator`). Any other chat has no
+ * default.
+ */
+export function resolveNewTaskProject(
+  caller: ProjectCaller | undefined,
+  args: { projectId?: string; standalone?: boolean },
+): NewTaskProject {
+  if (caller?.role === "coordinator") {
+    if (args.standalone === true) {
+      return {
+        kind: "refused",
+        message:
+          "The project coordinator creates tasks only in its own project. Drop standalone.",
+      };
+    }
+    if (args.projectId !== undefined && args.projectId !== caller.projectId) {
+      return {
+        kind: "refused",
+        message: "The project coordinator creates tasks only in its own project.",
+      };
+    }
+    return { kind: "project", projectId: caller.projectId, handToCoordinator: false };
+  }
+  if (args.standalone === true) {
+    return args.projectId === undefined
+      ? { kind: "none" }
+      : {
+          kind: "refused",
+          message: "Pass either projectId or standalone, not both.",
+        };
+  }
+  if (args.projectId !== undefined) {
+    return {
+      kind: "project",
+      projectId: args.projectId,
+      handToCoordinator: caller?.role === "child" && args.projectId === caller.projectId,
+    };
+  }
+  return caller?.role === "child"
+    ? { kind: "project", projectId: caller.projectId, handToCoordinator: true }
+    : { kind: "none" };
+}
+
 const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
   "quiet_reply",

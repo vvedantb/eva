@@ -520,6 +520,9 @@ export const createQuickTask = authMutation({
  * coordinator (`mcp/tools.ts`): as `createQuickTask`, with the agent's own
  * title when it gives one. A project task starts when `run` (its project's
  * scheduler runs it), else it goes to the project's coordinator.
+ * `fromProjectTask` marks a project task's follow-up: it goes to the
+ * coordinator and never starts itself, and it joins only a task in the
+ * project's home repo, because the project branch exists only there.
  */
 export const createAgentTask = internalMutation({
   args: {
@@ -527,29 +530,43 @@ export const createAgentTask = internalMutation({
     run: v.boolean(),
     repoId: v.string(),
     projectId: v.optional(v.string()),
+    fromProjectTask: v.optional(v.boolean()),
     title: v.optional(v.string()),
     description: v.string(),
     baseBranch: v.optional(v.string()),
     phaseLabel: v.optional(v.string()),
   },
-  returns: v.id("agentTasks"),
+  returns: v.object({
+    taskId: v.id("agentTasks"),
+    joinedProject: v.boolean(),
+  }),
   handler: async (ctx, args) => {
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
-    return await createTodoTask(
+    const repoId = normalizeIdOrThrow(ctx.db, "githubRepos", args.repoId, "Repo");
+    const requestedProjectId =
+      args.projectId === undefined
+        ? undefined
+        : normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project");
+    const project =
+      requestedProjectId === undefined ? null : await ctx.db.get(requestedProjectId);
+    const projectId =
+      requestedProjectId !== undefined &&
+      (args.fromProjectTask !== true || project?.repoId === repoId)
+        ? requestedProjectId
+        : undefined;
+    const taskId = await createTodoTask(
       { ...ctx, userId },
       {
-        repoId: normalizeIdOrThrow(ctx.db, "githubRepos", args.repoId, "Repo"),
-        projectId:
-          args.projectId === undefined
-            ? undefined
-            : normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
+        repoId,
+        projectId,
         title: args.title,
         description: args.description,
         baseBranch: args.baseBranch,
         phaseLabel: args.phaseLabel,
       },
-      { start: args.run },
+      { start: args.run && !(args.fromProjectTask === true && projectId !== undefined) },
     );
+    return { taskId, joinedProject: projectId !== undefined };
   },
 });
 
