@@ -4,10 +4,9 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import { canonicalPrUrl } from "../convex/mcp/sessionRef";
-import { MCP_CLAUDE_MODELS } from "../convex/mcp/toolShared";
+import { mcpModelArg } from "../convex/mcp/toolShared";
 import { resolveAgentModel } from "../convex/mcp/orchestratorDelivery";
 import { normalizeAIModel } from "../convex/_validators/aiModels";
-import { z } from "zod";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
@@ -413,20 +412,26 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
   });
 });
 
-describe("user MCP accepts fable on per-turn sends and runs it as Eva's Fable model", () => {
-  const schema = z.enum(MCP_CLAUDE_MODELS);
+describe("MCP model picks accept the whole model catalog", () => {
+  const schema = mcpModelArg("Test.");
 
-  test("the shared MCP model enum accepts fable and rejects grok", () => {
-    expect([...MCP_CLAUDE_MODELS]).toEqual([
-      "opus",
-      "sonnet",
-      "haiku",
-      "fable",
-    ]);
-    expect(schema.parse("fable")).toBe("fable");
-    expect(schema.safeParse("grok").success).toBe(false);
-    expect(schema.safeParse("cursor:grok-4.6").success).toBe(false);
-    expect(schema.safeParse("claude:claude-fable-5").success).toBe(false);
+  test("short Claude names, canonical ids and legacy aliases parse to the canonical model", () => {
+    expect(schema.parse("fable")).toBe("claude:claude-fable-5-2");
+    expect(schema.parse("sonnet")).toBe("claude:sonnet");
+    expect(schema.parse("cursor:grok-4.5")).toBe("cursor:grok-4.5");
+    expect(schema.parse("cursor:grok-4.6-high")).toBe("cursor:grok-4.6");
+    expect(schema.parse("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+    expect(schema.parse("opencode:openai/gpt-6-astra")).toBe(
+      "opencode:openai/gpt-6-astra",
+    );
+    expect(schema.parse(undefined)).toBeUndefined();
+  });
+
+  test("an unknown model fails with the list instead of running on the default", () => {
+    const result = schema.safeParse("grok");
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain("cursor:grok-4.5");
+    expect(schema.safeParse("claude:claude-opus-9").success).toBe(false);
   });
 
   test("send_chat_message canonicalizes fable", () => {

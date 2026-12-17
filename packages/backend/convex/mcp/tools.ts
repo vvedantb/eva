@@ -33,6 +33,7 @@ import {
   type SubmitFeedbackOutcome,
 } from "../_mcp/submitFeedbackTool";
 import { EXTERNAL_FEEDBACK_DAILY_LIMIT } from "../feedback";
+import type { AIModel } from "../validators";
 import {
   entityAccess,
   entityRefArgs,
@@ -49,11 +50,10 @@ import {
   repoRefLabel,
   mcpGetContext,
   mcpListUserRepos,
-  MCP_CLAUDE_MODELS,
   mcpAccountArg,
   mcpCallerSender,
+  mcpModelArg,
   mcpTaskModelArg,
-  type McpClaudeModel,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
@@ -764,7 +764,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       repoId?: string;
       linkedRepoIds?: string[];
       phaseLabel?: string;
-      model?: McpClaudeModel;
+      model?: AIModel;
       startAt?: string;
     }>,
   ) {
@@ -1107,12 +1107,9 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
       input: {
         message: z.string().describe("The message to post into the chat."),
         ...entityRefArgs,
-        model: z
-          .enum(MCP_CLAUDE_MODELS)
-          .optional()
-          .describe(
-            'Claude model for this turn ("opus", "sonnet", "haiku", or "fable"). Omit to reuse the model that chat last ran on.',
-          ),
+        model: mcpModelArg(
+          "Runs this turn. Omit to reuse the model that chat last ran on.",
+        ),
         account: mcpAccountArg(
           "Omit to keep the account that chat runs on now.",
         ),
