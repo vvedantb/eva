@@ -1,7 +1,7 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { CHIP_TOKEN_REGEX } from "@eva/shared/mentionText";
-import { DATA_MENTION_TABLE, type DataMentionKind } from "./dataKinds";
+import type { DataMentionKind } from "./dataKinds";
 import { findReadableMention } from "./findEntity";
 
 interface ResolvedDocMention {
@@ -38,10 +38,13 @@ function dataTokenMatches(message: string) {
   );
 }
 
-const KIND_LABEL: Record<Exclude<DataMentionKind, "document">, string> = {
-  quickTask: "Quick task",
-  session: "Session",
-  project: "Project",
+const CHAT_REF: Record<
+  Exclude<DataMentionKind, "document">,
+  { label: string; agentKind: "session" | "task" | "project" }
+> = {
+  quickTask: { label: "Quick task", agentKind: "task" },
+  session: { label: "Session", agentKind: "session" },
+  project: { label: "Project", agentKind: "project" },
 };
 
 /**
@@ -93,14 +96,15 @@ export async function resolveDocMentions(
 
   if (mcpRefs.length > 0) {
     const lines = mcpRefs.map((ref) => {
-      const where = `table \`${DATA_MENTION_TABLE[ref.kind]}\`${ref.repo === null ? "" : `, repo \`${ref.repo}\``}`;
-      return `- ${KIND_LABEL[ref.kind]} "${ref.title}" — id \`${ref.id}\` (${where})`;
+      const { label, agentKind } = CHAT_REF[ref.kind];
+      const repo = ref.repo === null ? "" : `, repo \`${ref.repo}\``;
+      return `- ${label} "${ref.title}": kind \`${agentKind}\`, id \`${ref.id}\`${repo}`;
     });
     sections.push(
       [
         "## Referenced Eva data",
         "",
-        "The user referenced these entities. Use Eva MCP tools (`query_table`, `get_document`, `get_eva_doc`, `list_eva_docs`, or message/history queries as appropriate) to load their content before answering — do not invent details.",
+        "The user referenced these Eva chats. Before you answer, call `get_agent_state` with each kind and id to read its status, pull requests and recent messages. Do not invent details.",
         "",
         ...lines,
       ].join("\n"),
