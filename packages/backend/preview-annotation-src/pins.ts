@@ -25,8 +25,8 @@ export interface Pins {
 }
 
 const SIZE_PX = 24;
-const AVATAR_PX = 20;
-const AVATAR_OVERLAP_PX = 8;
+const AVATAR_PX = 22;
+const AVATAR_OVERLAP_PX = 6;
 const RECHECK_MS = 1_000;
 const REVEAL_TIMEOUT_MS = 6_000;
 const RING_MS = 1_600;
@@ -37,7 +37,7 @@ button { all: unset; box-sizing: border-box; position: fixed; top: 0; left: 0; d
 button:hover { transform: var(--at) scale(1.1); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; border-radius: 0 999px 999px 999px; }
 .drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: 2px solid #fff; border-radius: 0 999px 999px 999px; background: #3f3f46; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
-.avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
+.avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
 button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
 .ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
 @keyframes eva-pin-pulse { 50% { scale: 1.35; } }
