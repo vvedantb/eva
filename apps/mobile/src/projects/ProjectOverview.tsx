@@ -22,6 +22,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
+import { ProjectModelBudget } from "@/projects/ProjectModelBudget";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
@@ -40,10 +41,10 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
  * (`ProjectSummarySection`: live stage counts and the progress bar from the
  * derived status, then the coordinator's summary document, which opens in
  * full), then the web fields column (`ProjectFieldsPanel`): Properties,
- * Dates, Labels and Created. Status is the stage (`projectStage`) and reads only; the "…" menu
+ * Models, Dates, Labels and Created. Status is the stage (`projectStage`) and reads only; the "…" menu
  * marks the project Done or reopens it. Priority and Project Lead
  * open a bottom sheet each and write `projects.update`, as the web selects;
- * no model row (Eva and her tasks run on the model in Eva's chat composer). Field
+ * the Models rows set the model budget (`ProjectModelBudget`). Field
  * rows are 48 high (web 40). An archived project reads only: no edits.
  * Not here from the web: the members, dates and labels pickers.
  */
@@ -196,6 +197,7 @@ export function ProjectOverview({
           />
         ) : null}
       </FieldGroup>
+      <ProjectModelBudget projectId={project._id} repoId={project.repoId} readOnly={readOnly} />
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />
       </FieldGroup>

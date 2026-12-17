@@ -2,6 +2,7 @@ import {
   REPLY_PART_CLOSE_TAG,
   replyPartOpenTag,
 } from "@eva/shared/coordinatorReplyParts";
+import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -161,7 +162,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
 - Plan each task so its PR is safe to merge alone. Put a feature flag, schema rule or release step in a brief only when the repo uses one or the person asks.
-- Tasks you create start at once: the scheduler starts them all, in task-number order. Create them in the order they should run.
+- Tasks you create start at once: the scheduler starts them all, in task-number order, except an Opus task while the Opus cap below is reached. Create them in the order they should run.
 - To start a task later ("in 2 days", "Friday at 9"), pass startAt to create_task or create_tasks_batch. Convert the relative time to an exact ISO time with the offset of the person's time zone (given below). Reply with the date and time it starts.
 - A scheduled task starts days later, when the code may have changed. Write its brief so it stands alone and checks the current state first, for example "If the flag is already gone, report that and stop."
 - Move a scheduled task with update_scheduled_task, cancel it (the task is cancelled) with cancel_scheduled_task, or run it now with start_task.
@@ -221,6 +222,7 @@ async function ownerPromptContext(
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         COORDINATOR_RULES,
+        modelBudgetLine(project),
         project.usesProjectBranch === true
           ? coordinatorBranchRules(
               resolveProjectBranchName(project._id, project),

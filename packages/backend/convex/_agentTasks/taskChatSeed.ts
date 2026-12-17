@@ -10,7 +10,11 @@ import {
   assertProviderAccountUsableBy,
   resolveDefaultProviderAccountId,
 } from "../_userProviderAccounts/defaults";
-import { chatSeedFields, ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  chatSeedFields,
+  ensureWorkSession,
+  type OwnerEntity,
+} from "../_sessions/ownedSession";
 import { setSessionChatModel } from "../_sessionChats/mutations";
 
 /** What a new task's form or caller picked; each absent field is the repo's default. */
@@ -66,22 +70,21 @@ export async function seedNewTaskChat(
 }
 
 /**
- * Puts a task's chat on the model the project coordinator picked. Every later
- * run and message reads the chat's model, so the pick holds until a message
- * names another one. Like the composer picker (`setSessionChatModel`), the
- * sticky account moves to the new model's provider now, so a task switched
- * to Grok does not sit on a Claude account. The next turn inserts the
- * cross-provider handoff (`_shared/modelHandoff.ts`).
+ * Puts a task's or a project coordinator's chat on a model: the model the
+ * coordinator picked for a task, or the coordinator model a person set in
+ * the project's fields. Every later run and message reads the chat's model,
+ * so the pick holds until a message names another one. Like the composer
+ * picker (`setSessionChatModel`), the sticky account moves to the new
+ * model's provider now, so a chat switched to Grok does not sit on a Claude
+ * account. The next turn inserts the cross-provider handoff
+ * (`_shared/modelHandoff.ts`).
  */
-export async function setTaskChatModel(
+export async function setWorkChatModel(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  target: OwnerEntity,
   model: string,
 ): Promise<void> {
-  const { session, mainChat } = await ensureWorkSession(ctx, {
-    kind: "task",
-    task,
-  });
+  const { session, mainChat } = await ensureWorkSession(ctx, target);
   const lastModel = normalizeAIModel(model);
   if (mainChat.lastModel === lastModel) return;
   await setSessionChatModel(ctx, { chat: mainChat, session }, lastModel);
