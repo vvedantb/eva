@@ -477,6 +477,7 @@ export function WebPreviewPanel({
           {annotation ? (
             <PreviewAnnotationLayer
               mode={selectMode !== "off"}
+              repoId={annotation.repoId}
               onCommentSent={() => changeSelect("commentSent")}
               onSubmit={annotation.submit}
             />

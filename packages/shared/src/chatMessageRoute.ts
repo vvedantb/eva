@@ -1,4 +1,4 @@
-import type { MentionItem } from "./mentionComposer";
+import type { PickerItem } from "./mentionPicker";
 import { MENTION_TOKEN_REGEX } from "./mentionText";
 import { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute } from "./evaMention";
 import { chatPeople } from "./teammateMessages";
@@ -6,7 +6,7 @@ import { chatPeople } from "./teammateMessages";
 export { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute };
 
 /** The `@Eva` row of every chat's mention picker. */
-export const EVA_MENTION_ITEM: MentionItem = {
+export const EVA_MENTION_ITEM: PickerItem = {
   id: EVA_MENTION_ID,
   label: "Eva",
   badge: "Agent",

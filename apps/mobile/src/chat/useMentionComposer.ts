@@ -1,39 +1,29 @@
 import { api, type AIProvider, type Id } from "@eva/backend";
 import {
+  EMPTY_MENTION_DRAFT,
   MENTION_TRIGGERS,
-  acceptMentionTrigger,
   chipKindOfToken,
   chipTokenPattern,
   dataMentionItems,
-  enabledTriggers,
-  filterMentionItems,
-  findMentionTrigger,
+  dismissMentionDraft,
+  editMentionDraft,
   harnessCatalogProvider,
-  isInsertedTokenTrigger,
+  mentionDraftFromTokenized,
+  mentionDraftMenu,
   mergeMentionItems,
   peopleMentionItems,
+  pickMention,
   skillSlashItems,
   tokenizeMentionText,
   tokenizedToEditable,
-  triggerPool,
-  type ChipTokenMap,
-  type InsertedToken,
   type MentionChipKind,
+  type MentionDraft,
   type MentionItem,
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
 import { useMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
-
-type Draft = {
-  text: string;
-  tokenMap: ChipTokenMap;
-  inserted: InsertedToken | null;
-  dismissed: boolean;
-};
-
-const EMPTY_DRAFT: Draft = { text: "", tokenMap: new Map(), inserted: null, dismissed: false };
 
 /** A pick still in the draft text: an `@` mention, a `#` data item or a `/` skill, by its label. */
 export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
@@ -64,12 +54,8 @@ export function useMentionComposer(
   extraPeople: readonly MentionItem[] = [],
   initialTokenized = "",
 ) {
-  const [draft, setDraft] = useState<Draft>(() => {
-    if (initialTokenized === "") return EMPTY_DRAFT;
-    const loaded = tokenizedToEditable(initialTokenized);
-    return { text: loaded.displayText, tokenMap: loaded.tokenMap, inserted: null, dismissed: false };
-  });
-  const edit = (next: Draft) => {
+  const [draft, setDraft] = useState<MentionDraft>(() => mentionDraftFromTokenized(initialTokenized));
+  const edit = (next: MentionDraft) => {
     setDraft(next);
     if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next.tokenMap));
   };
@@ -90,23 +76,12 @@ export function useMentionComposer(
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
   const pools = { mentions: items, skills };
 
-  const found = findMentionTrigger(draft.text, enabledTriggers(pools, true));
-  const trigger = found && !isInsertedTokenTrigger(draft.text, found.startIndex, draft.inserted) ? found : null;
-  const pool = trigger ? triggerPool(trigger.kind, pools) : [];
-  const menu: MentionMenuState | null =
-    trigger && !draft.dismissed
-      ? { trigger, rows: filterMentionItems(pool, trigger.query), peopleIds, hasAny: pool.length > 0 }
-      : null;
+  const open = mentionDraftMenu(draft, pools, true);
+  const menu: MentionMenuState | null = open ? { ...open, peopleIds } : null;
 
   const pick = (item: MentionItem) => {
-    if (!trigger) return;
-    const accepted = acceptMentionTrigger(draft.text, trigger, item.label);
-    edit({
-      text: accepted.value,
-      inserted: accepted.inserted,
-      dismissed: false,
-      tokenMap: new Map(draft.tokenMap).set(accepted.inserted.token, item.id),
-    });
+    if (!menu) return;
+    edit(pickMention(draft, menu.trigger, item));
   };
 
   const setText = (text: string) => {
@@ -115,12 +90,7 @@ export function useMentionComposer(
       pick(first);
       return;
     }
-    if (text === "") {
-      edit(EMPTY_DRAFT);
-      return;
-    }
-    const inserted = draft.inserted && text.startsWith(draft.inserted.token, draft.inserted.startIndex) ? draft.inserted : null;
-    edit({ ...draft, text, inserted, dismissed: false });
+    edit(editMentionDraft(draft, text));
   };
 
   const insertSkill = (item: MentionItem) => {
@@ -135,7 +105,7 @@ export function useMentionComposer(
     });
   };
 
-  const dismiss = () => setDraft({ ...draft, dismissed: true });
+  const dismiss = () => setDraft(dismissMentionDraft(draft));
 
   const restore = (tokenized: string) => {
     const restored = tokenizedToEditable(tokenized);
@@ -150,7 +120,7 @@ export function useMentionComposer(
   const removePick = (pick: ComposerPick) => {
     const text = draft.text.replace(new RegExp(`${chipTokenPattern([pick.token]).source} ?`, "g"), "");
     if (text.trim() === "") {
-      edit(EMPTY_DRAFT);
+      edit(EMPTY_MENTION_DRAFT);
       return;
     }
     edit({
@@ -161,10 +131,7 @@ export function useMentionComposer(
     });
   };
 
-  const load = (tokenized: string) => {
-    const loaded = tokenizedToEditable(tokenized);
-    setDraft({ text: loaded.displayText, tokenMap: loaded.tokenMap, inserted: null, dismissed: false });
-  };
+  const load = (tokenized: string) => setDraft(mentionDraftFromTokenized(tokenized));
 
   const picks: ComposerPick[] = [...draft.tokenMap.keys()].flatMap((token) => {
     const kind = chipKindOfToken(token);
