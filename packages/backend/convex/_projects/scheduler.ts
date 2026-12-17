@@ -13,15 +13,16 @@ import { filterUnarchived, isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
   hasActiveTaskRun,
+  hasOpenTaskTurn,
   lastTaskRunOutcome,
 } from "../_agentTasks/taskRunStatus";
 import {
   cancelTaskRunSchedule,
   taskScheduledAt,
 } from "../_agentTasks/runState";
-import { findOwnedSession, type OwnedSessionOwner } from "../_sessions/owner";
+import type { OwnedSessionOwner } from "../_sessions/owner";
 import {
-  ownedSessionBusy,
+  ownedSessionActivity,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
@@ -48,7 +49,10 @@ export async function listProjectTasks(
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
+  /** The coordinator chat has a turn open (or its sandbox starts or stops). */
   coordinatorBusy: boolean;
+  /** The coordinator chat has a turn in flight (`projectRunning`). */
+  coordinatorTurnOpen: boolean;
   coordinatorIdleSince?: number;
 }
 
@@ -59,14 +63,12 @@ export async function loadProjectFactsContext(
   now: number,
 ): Promise<ProjectFactsContext> {
   const owner: OwnedSessionOwner = { kind: "project", projectId: project._id };
-  const [session, busy] = await Promise.all([
-    findOwnedSession(db, owner),
-    ownedSessionBusy(db, owner),
-  ]);
+  const { session, turnOpen, busy } = await ownedSessionActivity(db, owner);
   return {
     project,
     now,
     coordinatorBusy: busy,
+    coordinatorTurnOpen: turnOpen,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
   };
 }
@@ -100,10 +102,11 @@ export async function projectTaskFacts(
   task: Doc<"agentTasks">,
 ): Promise<ProjectTaskFacts> {
   const { project, now } = context;
-  const [latest, ask, active] = await Promise.all([
+  const [latest, ask, active, turnOpen] = await Promise.all([
     task.status === "todo" ? lastTaskRunOutcome(db, task) : null,
     findOpenAsk(db, task._id),
     hasActiveTaskRun(db, task),
+    hasOpenTaskTurn(db, task),
   ]);
   const scheduled = taskScheduledAt(task) !== undefined;
   const runPending = active;
@@ -135,6 +138,7 @@ export async function projectTaskFacts(
     halted,
     usageLimited,
     runPending,
+    turnOpen,
     scheduled,
     coordinatorRetries: task.coordinatorRetries,
     openAsk: openAskHolder(ask, context),

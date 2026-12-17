@@ -21,6 +21,7 @@ function task(
     approved: true,
     usageLimited: false,
     runPending: false,
+    turnOpen: false,
     ...facts,
   };
 }

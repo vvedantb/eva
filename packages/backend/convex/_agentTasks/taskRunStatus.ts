@@ -101,6 +101,18 @@ export async function taskRunFailure(
   return null;
 }
 
+/**
+ * The task's agent has a turn in flight now: any open turn in its chat, a
+ * task run or a reply to a person. A queued run is not in flight yet.
+ */
+export async function hasOpenTaskTurn(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<boolean> {
+  const session = await findWorkSession(db, { kind: "task", task });
+  return session !== null && (await hasOpenReplyTurn(db, session._id));
+}
+
 /** The task's open or queued task-mode run, if any. */
 export async function hasActiveTaskRun(
   db: DatabaseReader,

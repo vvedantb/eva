@@ -29,14 +29,14 @@ import {
 
 /**
  * Every child task's facts for the project (by task id, in no set order) and
- * whether its coordinator has a turn open. The one loader the list queries share.
+ * whether its coordinator has a turn in flight. The one loader the list queries share.
  */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
-  coordinatorBusy: boolean;
+  coordinatorTurnOpen: boolean;
 }> {
   const [tasks, context] = await Promise.all([
     listProjectTasks(db, project._id),
@@ -47,7 +47,7 @@ export async function loadProjectTaskFacts(
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),
-    coordinatorBusy: context.coordinatorBusy,
+    coordinatorTurnOpen: context.coordinatorTurnOpen,
   };
 }
 

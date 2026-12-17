@@ -147,8 +147,8 @@ const displayStatusCountsValidator = v.object({
  * Every live (or, with `archived`, archived) project of a repo with its
  * status, in one call for the projects list (`projectStatus` over each
  * project's task facts and its Done mark): its stage,
- * task counts by display status, how many tasks need a person, and whether an
- * agent runs now (`projectRunning`). Tasks in repos the caller cannot open
+ * task counts by display status, how many tasks need a person, and whether its
+ * coordinator runs a turn now (`projectRunning`). Tasks in repos the caller cannot open
  * still count.
  */
 export const listStatusesForRepo = authQuery({
@@ -171,7 +171,7 @@ export const listStatusesForRepo = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const { byId, coordinatorBusy } = await loadProjectTaskFacts(
+        const { byId, coordinatorTurnOpen } = await loadProjectTaskFacts(
           ctx.db,
           project,
         );
@@ -182,7 +182,7 @@ export const listStatusesForRepo = authQuery({
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
-          running: projectRunning(facts, coordinatorBusy),
+          running: projectRunning(coordinatorTurnOpen),
         };
       }),
     );
