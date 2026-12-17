@@ -1,5 +1,5 @@
 // oxlint-disable-next-line no-restricted-imports -- Closing on a press outside, or on a click into the iframe, listens to the document and window, an external system.
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   previewPagePathname,
@@ -12,8 +12,11 @@ import { PreviewCommentThread } from "./PreviewCommentThread";
 import { useIframeBox } from "./useIframeBox";
 import type { PinPopover } from "./usePreviewCommentPins";
 
-/** Presses inside the popover's React tree, portals included (mention list, image viewer). */
-const pressesInside = new WeakSet<Event>();
+const pressesInsidePopoverTree = new WeakSet<Event>();
+
+function focusOnMount(node: HTMLDivElement | null) {
+  node?.focus({ preventScroll: true });
+}
 
 /**
  * A pin's thread beside the pin, over the preview, while the drawer is closed.
@@ -46,13 +49,8 @@ export function PreviewCommentPopover({
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
   );
-  const shown =
-    box !== null &&
-    iframeElement !== null &&
-    comment !== undefined &&
-    iframeElement.clientWidth > 0;
-  const panel = usePopoverDismiss(iframeElement, popover.id, shown, onClose);
-  if (!box || !iframeElement || !comment || !shown) {
+  usePopoverDismiss(iframeElement, onClose);
+  if (!box || !iframeElement || !comment || iframeElement.clientWidth === 0) {
     return null;
   }
   const scale = box.width / iframeElement.clientWidth;
@@ -75,7 +73,8 @@ export function PreviewCommentPopover({
   );
   return createPortal(
     <div
-      ref={panel}
+      key={comment.id}
+      ref={focusOnMount}
       tabIndex={-1}
       data-testid="preview-comment-popover"
       className="fixed z-50 flex flex-col outline-none overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
@@ -86,7 +85,7 @@ export function PreviewCommentPopover({
         height: place.height,
       }}
       onPointerDown={(event) => {
-        pressesInside.add(event.nativeEvent);
+        pressesInsidePopoverTree.add(event.nativeEvent);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
@@ -110,18 +109,12 @@ export function PreviewCommentPopover({
 
 function usePopoverDismiss(
   iframeElement: HTMLIFrameElement | null,
-  id: string,
-  shown: boolean,
   onClose: () => void,
 ) {
-  const panel = useRef<HTMLDivElement>(null);
   const close = useEffectEvent(onClose);
   useEffect(() => {
-    if (shown) panel.current?.focus({ preventScroll: true });
-  }, [id, shown]);
-  useEffect(() => {
     function onPress(event: PointerEvent) {
-      if (!pressesInside.has(event)) close();
+      if (!pressesInsidePopoverTree.has(event)) close();
     }
     function onBlur() {
       window.setTimeout(() => {
@@ -135,5 +128,4 @@ function usePopoverDismiss(
       window.removeEventListener("blur", onBlur);
     };
   }, [iframeElement]);
-  return panel;
 }
