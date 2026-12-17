@@ -24,11 +24,6 @@ import {
 } from "./_sessions/owner";
 import { loadOwnerEntityWithAccess } from "./_sessions/queries";
 
-/**
- * `projectPreview` is the project's shared preview: always started through
- * `projects.startPreview`, which creates its hidden session on first use and
- * refuses a Done or deleted project.
- */
 const wakeTargetValidator = v.union(
   v.object({ kind: v.literal("session"), id: v.id("sessions") }),
   v.object({ kind: v.literal("owner"), owner: ownedSessionOwnerValidator }),
@@ -147,7 +142,6 @@ async function sessionWakeView(
   };
 }
 
-/** The session to wait on, and how to start it. */
 async function wakeSession(
   ctx: ActionCtx,
   target: WakeTarget,
