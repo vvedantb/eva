@@ -18,8 +18,7 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
   return PROJECT_TASK_TABS.some((tab) => tab === value);
 }
 
-/** The most task tabs a project's chat column holds; a 6th closes the oldest. */
-export const MAX_PROJECT_TASK_TABS = 5;
+const MAX_PROJECT_TASK_TABS = 5;
 
 /**
  * The project's task tabs, in order: the stored open tabs
