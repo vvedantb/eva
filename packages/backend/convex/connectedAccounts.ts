@@ -12,10 +12,7 @@ import {
   getTeamMembership,
   requireTeamOwner,
 } from "./functions";
-import {
-  connectorActorValidator,
-  connectorProviderValidator,
-} from "./validators";
+import { connectorProviderValidator } from "./validators";
 import {
   appConnectorSettings,
   isConnectorReadOnly,
@@ -32,24 +29,12 @@ import {
 } from "./_connectors/providers";
 import { findConnection, OAUTH_STATE_TTL_MS } from "./_connectors/tokens";
 import { repoConnectorSettings } from "./_connectors/repoSettings";
-import { SMALL_SET_LIMIT } from "./_shared/readLimits";
-import { resolveDisplayName } from "./teams";
 
 const statusValidator = v.object({
   provider: connectorProviderValidator,
   label: v.string(),
   oauthConfigured: v.boolean(),
-  source: v.union(
-    v.literal("oauth"),
-    v.literal("team"),
-    v.literal("env"),
-    v.literal("none"),
-  ),
-  workspaceName: v.union(v.string(), v.null()),
-  accountLabel: v.union(v.string(), v.null()),
-  actor: v.union(connectorActorValidator, v.null()),
-  envKey: v.union(v.string(), v.null()),
-  teamName: v.union(v.string(), v.null()),
+  source: v.union(v.literal("oauth"), v.literal("env"), v.literal("none")),
   needsReconnect: v.boolean(),
 });
 
@@ -62,85 +47,42 @@ async function createPkce(): Promise<{ verifier: string; challenge: string }> {
   return { verifier, challenge: bytesToBase64Url(new Uint8Array(digest)) };
 }
 
-async function envFallbackForUser(
+async function teamEnvKey(
   ctx: QueryCtx,
-  userId: Id<"users">,
+  teamId: Id<"teams">,
   provider: ConnectorProvider,
-): Promise<{ key: string; teamName: string } | null> {
+): Promise<boolean> {
   const spec = CONNECTORS[provider];
-  if (!spec.mcpAcceptsEnvKey) return null;
+  if (!spec.mcpAcceptsEnvKey) return false;
   const keys: readonly string[] = spec.envKeys;
-  const memberships = await ctx.db
-    .query("teamMembers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(SMALL_SET_LIMIT);
-  for (const membership of memberships) {
-    const doc = await findTeamEnvVarDoc(ctx.db, membership.teamId);
-    const hit = doc?.vars.find((entry) => keys.includes(entry.key));
-    if (!hit) continue;
-    const team = await ctx.db.get(membership.teamId);
-    return {
-      key: hit.key,
-      teamName: team ? await resolveDisplayName(ctx, team, userId) : "Team",
-    };
-  }
-  return null;
+  const doc = await findTeamEnvVarDoc(ctx.db, teamId);
+  return doc?.vars.some((entry) => keys.includes(entry.key)) ?? false;
 }
 
+/** The team's connection for one connector, else its env key. Never returns token material. */
 async function connectorStatus(
   ctx: QueryCtx,
-  userId: Id<"users">,
-  provider: ConnectorProvider,
   teamId: Id<"teams"> | null,
+  provider: ConnectorProvider,
 ) {
-  const own = await findConnection(ctx.db, { kind: "user", userId }, provider);
-  const team =
-    own || !teamId
-      ? null
-      : await findConnection(ctx.db, { kind: "team", teamId }, provider);
-  const env =
-    own || team ? null : await envFallbackForUser(ctx, userId, provider);
-  const row = own ?? team;
-  const repoTeam = team && teamId ? await ctx.db.get(teamId) : null;
-  const teamName = team
-    ? repoTeam
-      ? await resolveDisplayName(ctx, repoTeam, userId)
-      : "Team"
-    : (env?.teamName ?? null);
+  const [row, env] = teamId
+    ? await Promise.all([
+        findConnection(ctx.db, teamId, provider),
+        teamEnvKey(ctx, teamId, provider),
+      ])
+    : [null, false];
   return {
     provider,
     label: CONNECTORS[provider].label,
     oauthConfigured: isOAuthConfigured(provider),
-    source: own
+    source: row
       ? ("oauth" as const)
-      : team
-        ? ("team" as const)
-        : env
-          ? ("env" as const)
-          : ("none" as const),
-    workspaceName: row?.workspaceName ?? null,
-    accountLabel: row?.accountLabel ?? null,
-    actor: row?.actor ?? null,
-    envKey: env?.key ?? null,
-    teamName,
+      : env
+        ? ("env" as const)
+        : ("none" as const),
     needsReconnect: row?.status === "needsReconnect",
   };
 }
-
-/**
- * Per-provider connection status for Settings → Connections. Never returns
- * token material — only whether OAuth or a team env key is available.
- */
-export const listStatuses = authQuery({
-  args: {},
-  returns: v.array(statusValidator),
-  handler: async (ctx) =>
-    await Promise.all(
-      CONNECTOR_PROVIDERS.map((provider) =>
-        connectorStatus(ctx, ctx.userId, provider, null),
-      ),
-    ),
-});
 
 const writesValidator = v.union(
   v.literal("allowed"),
@@ -176,12 +118,7 @@ export const listRepoConnectors = authQuery({
       CONNECTOR_PROVIDERS.map(async (provider) => {
         const spec = CONNECTORS[provider];
         return {
-          status: await connectorStatus(
-            ctx,
-            ctx.userId,
-            provider,
-            repo.teamId ?? null,
-          ),
+          status: await connectorStatus(ctx, repo.teamId ?? null, provider),
           writes: spec.writes.kind,
           readOnly: isConnectorReadOnly(provider, settings),
           scope:
@@ -249,18 +186,16 @@ export const setTeamConnectorWrites = authMutation({
   },
 });
 
-/** Starts a sign-in for the caller, or for `teamId` when a team owner connects the team. */
+/** Starts a team owner's sign-in that connects the team. */
 export const startOAuth = authMutation({
   args: {
     provider: connectorProviderValidator,
     returnPath: v.optional(v.string()),
-    teamId: v.optional(v.id("teams")),
+    teamId: v.id("teams"),
   },
   returns: v.string(),
   handler: async (ctx, args) => {
-    if (args.teamId) {
-      await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
-    }
+    await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
     const { oauth, clientId } = readOAuthClient(args.provider);
     requiredEnv("CONVEX_SITE_URL");
     const { verifier, challenge } = await createPkce();
@@ -292,24 +227,17 @@ export const startOAuth = authMutation({
 export const disconnect = authAction({
   args: {
     provider: connectorProviderValidator,
-    teamId: v.optional(v.id("teams")),
+    teamId: v.id("teams"),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { teamId } = args;
-    if (
-      teamId &&
-      !(await ctx.runQuery(internal._connectors.tokens.isTeamOwner, {
-        teamId,
-        userId: ctx.userId,
-      }))
-    ) {
-      throw new Error(TEAM_OWNER_ONLY);
-    }
+    const isOwner = await ctx.runQuery(internal._connectors.tokens.isTeamOwner, {
+      teamId: args.teamId,
+      userId: ctx.userId,
+    });
+    if (!isOwner) throw new Error(TEAM_OWNER_ONLY);
     await ctx.runAction(internal._connectors.oauth.revokeAndDelete, {
-      owner: teamId
-        ? { kind: "team", teamId }
-        : { kind: "user", userId: ctx.userId },
+      teamId: args.teamId,
       provider: args.provider,
     });
     return null;
@@ -333,27 +261,10 @@ export const listTeamConnections = authQuery({
       getTeamMembership(ctx.db, args.teamId, ctx.userId),
     ]);
     if (!team || !membership) return null;
-    const teamName = await resolveDisplayName(ctx, team, ctx.userId);
     const statuses = await Promise.all(
-      CONNECTOR_PROVIDERS.map(async (provider) => {
-        const row = await findConnection(
-          ctx.db,
-          { kind: "team", teamId: args.teamId },
-          provider,
-        );
-        return {
-          provider,
-          label: CONNECTORS[provider].label,
-          oauthConfigured: isOAuthConfigured(provider),
-          source: row ? ("oauth" as const) : ("none" as const),
-          workspaceName: row?.workspaceName ?? null,
-          accountLabel: row?.accountLabel ?? null,
-          actor: row?.actor ?? null,
-          envKey: null,
-          teamName,
-          needsReconnect: row?.status === "needsReconnect",
-        };
-      }),
+      CONNECTOR_PROVIDERS.map((provider) =>
+        connectorStatus(ctx, args.teamId, provider),
+      ),
     );
     const settings = appConnectorSettings(team.connectors ?? [], []);
     const writes = CONNECTOR_PROVIDERS.filter(

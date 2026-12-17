@@ -11,20 +11,19 @@ import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
 /**
- * As the web `ConnectionRows`: one row per connector with Connect (the
- * provider's sign-in in the browser) or Disconnect. With `teamId` the rows are
- * that team's connections and only owners (`canManage`) get the buttons.
+ * As the web `ConnectionRows`: one row per team connection, with Connect (the
+ * provider's sign-in in the browser) or Disconnect for team owners (`canManage`).
  */
 export function ConnectionRows({
   statuses,
   returnPath,
   teamId,
-  canManage = true,
+  canManage,
 }: {
   statuses: ReadonlyArray<ConnectorStatus> | undefined;
   returnPath: string;
-  teamId?: Id<"teams">;
-  canManage?: boolean;
+  teamId: Id<"teams">;
+  canManage: boolean;
 }) {
   const theme = EVA_THEME[useScheme()];
   const startOAuth = useMutation(api.connectedAccounts.startOAuth);

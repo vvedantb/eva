@@ -11,21 +11,17 @@ import {
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 
-/**
- * One row per connector with Connect or Disconnect. Without `teamId` the
- * rows are the caller's own sign-ins; with it they are that team's
- * connections, and only owners (`canManage`) see the buttons.
- */
+/** One row per team connection, with Connect or Disconnect for team owners (`canManage`). */
 export function ConnectionRows({
   statuses,
   returnPath,
   teamId,
-  canManage = true,
+  canManage,
 }: {
   statuses: ReadonlyArray<ConnectorStatus> | undefined;
   returnPath: string;
-  teamId?: Id<"teams">;
-  canManage?: boolean;
+  teamId: Id<"teams">;
+  canManage: boolean;
 }) {
   const startOAuth = useMutation(api.connectedAccounts.startOAuth);
   const disconnect = useAction(api.connectedAccounts.disconnect);
