@@ -520,6 +520,9 @@ export const createQuickTask = authMutation({
  * coordinator (`mcp/tools.ts`): as `createQuickTask`, with the agent's own
  * title when it gives one. A project task starts when `run` (its project's
  * scheduler runs it), else it goes to the project's coordinator.
+ * `fromProjectTask` marks a project task's follow-up: it goes to the
+ * coordinator and never starts itself, and it joins only a task in the
+ * project's home repo, because the project branch exists only there.
  */
 export const createAgentTask = internalMutation({
   args: {
@@ -527,12 +530,6 @@ export const createAgentTask = internalMutation({
     run: v.boolean(),
     repoId: v.string(),
     projectId: v.optional(v.string()),
-    /**
-     * A project task's follow-up: it goes to the project's coordinator, never
-     * starts itself, and joins only a task in the project's home repo. A
-     * project branch (`eva/project-<id>`) exists only there, so a task in
-     * another repo would have no base branch.
-     */
     fromProjectTask: v.optional(v.boolean()),
     title: v.optional(v.string()),
     description: v.string(),

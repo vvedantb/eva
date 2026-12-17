@@ -834,7 +834,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     return { taskId, repoFullName: `${repo.owner}/${repo.name}`, joinedProject };
   }
 
-  /** What a result says about the project: joined, or a project task's follow-up kept standalone. */
   function projectOutcome(
     project: Exclude<NewTaskProject, { kind: "refused" }>,
     joinedProject: boolean,
