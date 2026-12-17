@@ -1,12 +1,15 @@
 import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
+import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
+import { Markdown } from "@vvedantb/native-ui/markdown";
 import { tokens } from "@vvedantb/native-ui/theme";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { IconEva } from "@vvedantb/native-ui/brand";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -49,6 +52,20 @@ export function TeammateBubble({
 }) {
   return (
     <SideBubble avatar={<InitialsAvatar user={sender} size={16} />} joinsNext={joinsNext}>
+      {children}
+    </SideBubble>
+  );
+}
+
+/**
+ * Eva's plain-text reply (`isPlainTextReply`) as a teammate's bubble: the same
+ * `SideBubble` with the Eva mark as the avatar, as the web `EvaTeammateTurn`.
+ * With `fill`, the bubble takes the row width, for markdown with list items or
+ * tables (`markdownFillsRow`).
+ */
+export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: boolean; fill: boolean; children: ReactNode }) {
+  return (
+    <SideBubble avatar={<IconEva title="Eva" size={16} />} joinsNext={joinsNext} className={fill ? "w-full" : undefined}>
       {children}
     </SideBubble>
   );
@@ -126,12 +143,25 @@ export function EvaReply({ fit, children }: { fit: boolean; children: ReactNode 
 
 /**
  * One read-only message under "View message", as the web `ViewedMessage`: on
- * the left, its sender row (Eva or the task) over its bubble. Eva's and Ave's
- * bubble is `AveReply`; others get a teammate's bubble with no avatar. The
- * fixed width keeps markdown from wrapping one character per line (`AveReply`).
+ * the left. Eva's plain-text reply is a teammate's message (name over bubble,
+ * Eva mark). Otherwise its sender row (Eva or the task) over its bubble: Eva's
+ * and Ave's bubble is `AveReply`; others get a teammate's bubble with no
+ * avatar. The fixed width keeps markdown from wrapping one character per line
+ * (`AveReply`).
  */
-export function ViewedMessage({ sender, at, children }: { sender: ViewedMessageSender; at?: number; children: ReactNode }) {
+export function ViewedMessage({ sender, at, content }: { sender: ViewedMessageSender; at?: number; content: string }) {
   const theme = EVA_THEME[useScheme()];
+  const prose = <Markdown renderLink={renderChatLink}>{content}</Markdown>;
+  if (sender.kind === "eva" && isPlainTextReply({ content })) {
+    return (
+      <View className="gap-0.5 self-start" style={{ width: "95%" }}>
+        <TeammateName name={EVA_TEAMMATE_NAME} />
+        <EvaTeammateBubble joinsNext={false} fill>
+          {prose}
+        </EvaTeammateBubble>
+      </View>
+    );
+  }
   return (
     <View className="gap-1 self-start" style={{ width: "95%" }}>
       {sender.kind === "eva" ? <EvaSenderRow at={at} /> : null}
@@ -139,14 +169,14 @@ export function ViewedMessage({ sender, at, children }: { sender: ViewedMessageS
         <SenderRow icon={<IconChecklist size={16} color={theme.mutedForeground} />} name={sender.label} at={at} />
       ) : null}
       {sender.kind === "eva" || sender.kind === "ave" ? (
-        <AveReply>{children}</AveReply>
+        <AveReply>{prose}</AveReply>
       ) : (
         <MessageContent
           bubble="tint"
           className="px-3 py-2"
           style={{ backgroundColor: theme.secondary, borderRadius: tokens.radius.lg }}
         >
-          {children}
+          {prose}
         </MessageContent>
       )}
     </View>

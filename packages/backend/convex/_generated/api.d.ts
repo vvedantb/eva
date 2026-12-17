@@ -254,6 +254,7 @@ import type * as _projects_development from "../_projects/development.js";
 import type * as _projects_exchange from "../_projects/exchange.js";
 import type * as _projects_helpers from "../_projects/helpers.js";
 import type * as _projects_internal from "../_projects/internal.js";
+import type * as _projects_modelBudget from "../_projects/modelBudget.js";
 import type * as _projects_mutations from "../_projects/mutations.js";
 import type * as _projects_preview from "../_projects/preview.js";
 import type * as _projects_previewSync from "../_projects/previewSync.js";
@@ -895,6 +896,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/exchange": typeof _projects_exchange;
   "_projects/helpers": typeof _projects_helpers;
   "_projects/internal": typeof _projects_internal;
+  "_projects/modelBudget": typeof _projects_modelBudget;
   "_projects/mutations": typeof _projects_mutations;
   "_projects/preview": typeof _projects_preview;
   "_projects/previewSync": typeof _projects_previewSync;

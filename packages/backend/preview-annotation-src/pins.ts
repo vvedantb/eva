@@ -125,14 +125,14 @@ function contentRight(element: Element, rect: DOMRect): number {
  * rings it and pulses its pin, waiting up to 6 s for the element after a page
  * load; a comment with no element scrolls to its saved point instead.
  * Hovering a pin with a mouse shows a small card (author, time, text, Resolve
- * and Open icons); a click or tap opens the comment's thread (`onOpen`).
+ * and Open icons); a click or tap opens the comment's thread beside the pin (`onOpen`).
  */
 export function mountPins({
   onOpen,
   onResolve,
   onDetached,
 }: {
-  onOpen: (id: string) => void;
+  onOpen: (id: string, pin: DOMRect) => void;
   onResolve: (id: string) => void;
   onDetached: (ids: string[]) => void;
 }): Pins {
@@ -187,7 +187,7 @@ export function mountPins({
       const top = document.createElement("div");
       top.append(avatar, name, time);
       if (pin.canResolve) top.append(iconButton(CHECK, "Resolve", () => onResolve(pin.id)));
-      top.append(iconButton(MORE, "Open thread", () => onOpen(pin.id)));
+      top.append(iconButton(MORE, "Open thread", () => onOpen(pin.id, button.getBoundingClientRect())));
       const text = document.createElement("p");
       text.textContent = pin.text;
       peek.replaceChildren(top, text);
@@ -203,9 +203,10 @@ export function mountPins({
   peek.addEventListener("pointerenter", () => window.clearTimeout(hideTimer));
   peek.addEventListener("pointerleave", hidePeekSoon);
   peek.addEventListener("click", () => {
+    const button = buttons.get(peekId);
     const id = peekId;
     hidePeek();
-    if (id) onOpen(id);
+    if (button) onOpen(id, button.getBoundingClientRect());
   });
 
   let inputs: PinInput[] = [];
@@ -372,7 +373,7 @@ export function mountPins({
           event.preventDefault();
           event.stopPropagation();
           hidePeek();
-          onOpen(pin.id);
+          onOpen(pin.id, button.getBoundingClientRect());
         });
         button.addEventListener("pointerenter", (event) => {
           const latest = inputs.find((entry) => entry.id === pin.id);

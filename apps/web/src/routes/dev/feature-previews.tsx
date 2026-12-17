@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { HashPickerPreview } from "./_components/HashPickerPreview";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ActivityTasks, Button, Markdown, WebPreview } from "@vvedantb/ui";
+import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -747,15 +747,16 @@ const DEMO_LONG_TASK =
 function DemoConversation({ task }: { task: string }) {
   return (
     <div className="flex flex-col gap-3">
-      <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
-        <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
-      </ViewedMessage>
+      <ViewedMessage
+        sender={{ kind: "eva" }}
+        at={Date.now() - 600_000}
+        content={DEMO_SENT_TO_TASK}
+      />
       <ViewedMessage
         sender={{ kind: "task", label: task }}
         at={Date.now() - 120_000}
-      >
-        <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
-      </ViewedMessage>
+        content={"Done. The button reads **Save draft** and `tsc` passes."}
+      />
     </div>
   );
 }

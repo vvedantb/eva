@@ -3,6 +3,7 @@ export {
   listArchived,
   get,
   getByNumId,
+  getModelBudget,
   getTaskCount,
   getTaskProgress,
   listTaskProgress,
@@ -17,6 +18,7 @@ export {
   archive,
   unarchive,
   setCompleted,
+  setModelBudget,
   switchToProjectBranch,
 } from "./_projects/mutations";
 

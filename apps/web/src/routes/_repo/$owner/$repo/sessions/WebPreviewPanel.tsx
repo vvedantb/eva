@@ -51,6 +51,7 @@ import {
   isResolved,
 } from "./_components/PreviewCommentsDrawer";
 import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
+import { PreviewCommentPopover } from "./_components/PreviewCommentPopover";
 import type { PreviewComment } from "./_components/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
@@ -155,6 +156,7 @@ export function WebPreviewPanel({
     iframeElement,
     comments,
     shown: annotation !== undefined && !sketchMode && !isFloating,
+    drawerOpen: drawerShown,
     onPinOpen: () => setCommentsOpen(true),
   });
   usePreviewToolbarBridge({
@@ -493,6 +495,18 @@ export function WebPreviewPanel({
               onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
               onClose={() => setCommentsOpen(false)}
+            />
+          ) : null}
+          {pins.popover ? (
+            <PreviewCommentPopover
+              iframeElement={iframeElement}
+              popover={pins.popover}
+              comments={comments}
+              detached={pins.detached}
+              previewPath={previewPath}
+              onStep={pins.stepPopover}
+              onExpand={() => setCommentsOpen(true)}
+              onClose={pins.closePopover}
             />
           ) : null}
         </div>

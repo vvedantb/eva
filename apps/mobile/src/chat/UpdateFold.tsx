@@ -31,7 +31,6 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { Doc } from "@eva/backend";
 import { IconEva } from "@vvedantb/native-ui/brand";
-import { Markdown } from "@vvedantb/native-ui/markdown";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -40,7 +39,7 @@ import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages"
 import { AgentMedia } from "@/chat/media/AgentMedia";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
-import { EvaReply, EvaSenderRow, markdownFillsRow, ViewedMessage } from "@/chat/TeammateTurn";
+import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
@@ -137,12 +136,7 @@ function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<L
                 {entry.text}
               </Text>
             ) : (
-              <View key={entry.id} className="gap-1">
-                <EvaSenderRow />
-                <EvaReply fit={!markdownFillsRow(entry.content)}>
-                  <Markdown>{entry.content}</Markdown>
-                </EvaReply>
-              </View>
+              <ViewedMessage key={entry.id} sender={{ kind: "eva" }} content={entry.content} />
             ),
           )}
         </View>
@@ -180,9 +174,7 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
       body={
         <View className="w-full gap-3">
           {taskThreadEntries(thread, name).map((entry) => (
-            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
-              <Markdown>{entry.content}</Markdown>
-            </ViewedMessage>
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at} content={entry.content} />
           ))}
         </View>
       }

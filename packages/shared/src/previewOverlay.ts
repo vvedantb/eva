@@ -83,6 +83,37 @@ export function storedPreviewCommentsDrawerHeight(
     : Math.round(heightPx);
 }
 
+/** A pin's box in preview CSS px. */
+export interface PreviewPinRect {
+  left: number;
+  top: number;
+  right: number;
+}
+
+/**
+ * Where a pin's thread popover sits in a preview `width` × `height`: right of
+ * the pin, or left when it does not fit, and never past an edge.
+ */
+export function previewThreadPopoverBox(
+  pin: PreviewPinRect,
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } {
+  const gap = PREVIEW_COMMENTS_DRAWER.insetPx;
+  const w = Math.max(0, Math.min(320, width - 2 * gap));
+  const h = Math.max(0, Math.min(440, height - 2 * gap));
+  const left =
+    pin.right + gap + w <= width - gap
+      ? pin.right + gap
+      : Math.max(gap, pin.left - w - gap);
+  return {
+    left: Math.round(left),
+    top: Math.round(Math.max(gap, Math.min(pin.top, height - h - gap))),
+    width: w,
+    height: h,
+  };
+}
+
 /**
  * How far from the preview's right edge the toolbar keeps clear while the
  * drawer is open: the drawer plus its inset.
