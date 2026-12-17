@@ -1,9 +1,6 @@
-import { originHints } from "@vvedantb/config";
+import type { originHints } from "@vvedantb/config";
 
-// Keep Clerk JS and both preconnects in the first HTML response. ClerkProvider
-// loads the optional UI on demand, so the HTML must not eagerly fetch it either.
-export function authHints() {
-  const hints = originHints();
+export function authHints(hints: ReturnType<typeof originHints>) {
   return {
     ...hints,
     transformIndexHtml() {

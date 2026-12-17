@@ -14,7 +14,6 @@ const request = z.object({
 type Warm = (args: Omit<z.infer<typeof request>, "nonce"> & { warmOnly: true }) =>
   Promise<{ ready: boolean; url: string }>;
 
-// Same-origin tabs only. Never send a Clerk/Convex token or persist the grant.
 export function servePreviewLinks(warm: Warm) {
   if (typeof BroadcastChannel === "undefined" || !navigator.locks) return;
   let inbox: BroadcastChannel;
@@ -70,7 +69,6 @@ export function raceConnectedTab(location: Pick<Location, "href" | "pathname" | 
     inbox.close();
     return close;
   } catch {
-    // Storage restrictions or an invalid link fall through to the normal handoff.
     return;
   }
 }

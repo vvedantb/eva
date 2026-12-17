@@ -4,7 +4,6 @@ import { transformSync } from "esbuild";
 
 const dir = new URL("../convex/_sandbox_runtime/", import.meta.url);
 const source = readFileSync(new URL("previewProxy.ts", dir), "utf8").replace(/\r\n?/g, "\n");
-// All substitutions in this standalone script are single-line expressions.
 const template = source.split("return compactProxy`")[1].split("`.trim();")[0];
 const parts = template.split(/\$\{[^{}\n]+\}/);
 if (parts.some(part => part.includes("${"))) throw new Error("Unsupported proxy interpolation");

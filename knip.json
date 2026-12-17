@@ -63,7 +63,7 @@
     }
   },
   "ignoreDependencies": ["@tiptap/pm", "lint-staged", "shadow-plugin"],
-  "ignoreBinaries": ["setsid", "fmt", "printf", "agent-browser"],
+  "ignoreBinaries": ["unshare", "setsid", "fmt", "printf", "agent-browser"],
   "ignoreIssues": {
     ".husky/**": ["binaries"],
     "packages/backend/convex/prosemirrorSync.ts": ["exports"],

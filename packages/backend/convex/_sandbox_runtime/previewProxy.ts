@@ -39,7 +39,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v53";
+const SCRIPT_VERSION = "stream-v54";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -137,15 +137,13 @@ async function resolvePreviewProxyPort(
   );
 }
 
-// Fall back to readable source if the template changed without regeneration.
-// Only replace build-time slots. Never rescan interpolated URLs or scripts.
 function compactProxy(source: TemplateStringsArray, ...values: (string | number)[]) {
   const hash = createHash("sha256").update(source.raw.join("\0")).digest("hex");
   if (hash !== PROXY_HASH) return String.raw(source, ...values);
   return PROXY_TEMPLATE.replace(/__EVA_SLOT_(\d+)__/g, (_, index) => "(" + values[Number(index)] + ")");
 }
 
-function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
+export function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
   return compactProxy`
 import http from "node:http";
 import net from "node:net";
@@ -1438,6 +1436,7 @@ function checkWarmPreview(header, res) {
 }
 
 const server = http.createServer(function handleRequest(clientReq, clientRes) {
+  const requestStart = performance.now();
   const path = clientReq.url || "/";
   if (path === healthPath) {
     if (checkWarmPreview(clientReq.headers["x-eva-probe"], clientRes)) return;
@@ -1500,6 +1499,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 
   const route = resolveRouteWithReferer(routePath, clientReq.headers);
 
+  const upstreamStart = performance.now();
   const upstreamReq = http.request(
     {
       hostname: "127.0.0.1",
@@ -1536,6 +1536,9 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         route,
       );
       if (injectsHtml) {
+        const timing = "eva-proxy;dur=" + (upstreamStart - requestStart).toFixed(2) +
+          ", eva-upstream;dur=" + (performance.now() - upstreamStart).toFixed(2);
+        outgoing["server-timing"] = [outgoing["server-timing"], timing].filter(Boolean).join(", ");
         const links = ["<" + annotationUrl + ">; rel=modulepreload; fetchpriority=low"];
         if (!route.tabPrefix && upstreamRes.statusCode === 200) {
           for (const [asset, expires] of viteHints) {
@@ -1815,7 +1818,6 @@ async function launchProxy(
   const pidPath = `/tmp/eva-preview-proxy-${targetPort}.pid`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  // Unpack the compressed upload in the existing setup call.
   await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
   const command = [
     `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,

@@ -32,6 +32,50 @@ permissions:
   contents: read
 
 jobs:
+  startup:
+    name: Startup and preview benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Get results for the base commit if available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          name="eva-startup-$BASE_SHA"
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id')
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --name "$name" --dir "$RUNNER_TEMP/previous"
+          fi
+        continue-on-error: true
+      - run: node --test packages/backend/scripts/startup/report.test.mjs
+      - name: Measure startup, previews and proxy
+        run: |
+          args=()
+          previous="$RUNNER_TEMP/previous/startup.json"
+          if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
+          pnpm bench:startup --output "$RUNNER_TEMP/startup.json" "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eva-startup-${{ github.sha }}
+          path: ${{ runner.temp }}/startup.json
+          retention-days: 30
+          overwrite: true
+
   check:
     uses: ./.github/workflows/ci-app.yml
     with:

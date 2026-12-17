@@ -15,6 +15,7 @@
     "build": "pnpm --filter @eva/web build",
     "ci": "bun run --parallel lint typecheck build test",
     "compiler:check": "node scripts/compiler-check.mjs",
+    "bench:startup": "node packages/backend/scripts/bench-startup.mjs",
     "preview:parity": "node scripts/preview-parity.mjs",
     "design:check": "node scripts/design-check.mjs",
     "test": "pnpm --parallel --filter @eva/web --filter @eva/backend test && pnpm test:schema-narrowing && pnpm test:no-comments-exemptions",

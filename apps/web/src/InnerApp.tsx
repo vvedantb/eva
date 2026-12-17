@@ -8,6 +8,8 @@ import { useAuth } from "@clerk/react";
 import { AuthLoadingScreen } from "./lib/components/AuthLoadingScreen";
 import { writeSignedInHint } from "./lib/authHint";
 
+const convexAuth = { client: convex, useAuth: useStableAuth };
+
 function AuthTiming() {
   const { isAuthenticated } = useConvexAuth();
   useEffect(() => {
@@ -44,7 +46,7 @@ export function InnerApp({
   }
 
   return (
-    <ConvexProviderWithClerk client={convex} useAuth={useStableAuth}>
+    <ConvexProviderWithClerk {...convexAuth}>
       <AuthTiming />
       <RouterProvider
         router={router}

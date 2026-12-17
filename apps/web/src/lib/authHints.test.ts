@@ -1,9 +1,10 @@
+import { originHints } from "@vvedantb/config";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "bun:test";
 import { authHints } from "../../vite/authHints";
 
 test("the HTML starts Clerk JS and both connections without downloading Clerk UI", async () => {
-  const hints = authHints();
+  const hints = authHints(originHints());
   await hints.configResolved({
     root: fileURLToPath(new URL("../../", import.meta.url)),
     env: {

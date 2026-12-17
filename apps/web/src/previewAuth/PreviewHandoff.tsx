@@ -34,13 +34,14 @@ preconnect(new URL(deployment).origin, true);
 if (window.location.pathname.startsWith("/p/")) warmLastPreview();
 
 let navigating = false;
-function navigate(url: string) {
+function navigate(url: string, source: "connected" | "standalone") {
   if (navigating) return;
   navigating = true;
+  performance.measure("eva-preview-handoff-" + source, { start: 0 });
   stopRace?.();
   window.location.replace(url);
 }
-const stopRace = raceConnectedTab(window.location, navigate);
+const stopRace = raceConnectedTab(window.location, (url) => navigate(url, "connected"));
 
 async function mintGrantUrl(convex: ConvexHttpClient): Promise<string> {
   const search = searchSchema.parse(
@@ -94,7 +95,7 @@ export function PreviewHandoff() {
       .then((url) => {
         if (location.href !== window.location.href) return;
         performance.measure("eva-preview-handoff", "eva-preview-authenticated");
-        navigate(url);
+        navigate(url, "standalone");
       })
       .catch((err: Error) => {
         if (navigating) return;

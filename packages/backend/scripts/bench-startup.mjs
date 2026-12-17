@@ -1,0 +1,177 @@
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+import { createServer } from "node:http";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { basename, resolve } from "node:path";
+import { report, runs } from "./startup/report.mjs";
+import { gzipSync } from "node:zlib";
+
+const dir = fileURLToPath(new URL("./startup/", import.meta.url));
+const web = resolve(dir, "../../../../apps/web");
+const data = new Map();
+function sample(name, value) {
+  if (!Number.isFinite(value) || value < 0) throw new Error("Invalid measurement " + name);
+  if (!data.has(name)) data.set(name, []);
+  data.get(name).push(value);
+}
+
+async function listen(server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server.address().port;
+}
+
+const asset = Array.from({ length: 10000 }, (_, i) => "void " + i + ";").join("\n");
+const bundles = new Map();
+const server = createServer((req, res) => {
+  const path = req.url.split("?")[0];
+  if (path === "/asset.js" || bundles.has(path)) {
+    const body = path === "/asset.js" ? asset : bundles.get(path);
+    res.writeHead(200, { "content-type": "application/javascript", "content-length": body.length });
+    return res.end(body);
+  }
+  if (path === "/api/action") {
+    res.setHeader("content-type", "application/json");
+    return res.end(JSON.stringify({ status: "success", value: { ready: true, url: "https://fixture.vercel.run/?__eva_grant=fixture" } }));
+  }
+  res.setHeader("content-type", "text/html");
+  if (path === "/result") return res.end("<!doctype html><title>Result</title>");
+  if (path === "/preview") {
+    return res.end('<!doctype html><html><head><script src="/asset.js"></script></head><body>Live preview</body></html>');
+  }
+  const entry = path === "/p/session/test" ? "/handoff" : path;
+  if (!bundles.has(entry + ".js")) return res.writeHead(404).end();
+  res.end('<!doctype html><div id="root"></div><script src="' + entry + '.js"></script>');
+});
+const port = await listen(server);
+const origin = "http://127.0.0.1:" + port;
+let proxy, browser;
+try {
+  const js = execFileSync(process.env.BUN || "bun", [resolve(dir, "proxy.ts"), origin]);
+  const reservation = createServer();
+  const proxyPort = await listen(reservation);
+  await new Promise(done => reservation.close(done));
+  const preview = "http://127.0.0.1:" + proxyPort + "/preview";
+  const start = performance.now();
+  proxy = spawn(process.execPath, ["--input-type=module"], {
+    env: { ...process.env, EVA_PREVIEW_PROXY_PORT: String(proxyPort),
+      EVA_PREVIEW_TARGET_PORT: String(port), EVA_PROXY_SESSION_SECRET: "ab".repeat(32) },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  proxy.stdin.end(js);
+  await Promise.race([
+    once(proxy.stdout, "data"),
+    once(proxy, "exit").then(() => { throw new Error("Proxy failed to start"); }),
+  ]);
+  sample("proxy.start", performance.now() - start);
+  sample("proxy.uploadKiB", gzipSync(js, { level: 3 }).length / 1024);
+  const fixture = await build({
+    entryPoints: {
+      app: resolve(dir, "app.jsx"), iframe: resolve(dir, "iframe.js"),
+      handoff: resolve(web, "src/previewAuth/main.tsx"), peer: resolve(dir, "peer.js"),
+    },
+    outdir: dir,
+    bundle: true, minify: true, write: false, jsx: "automatic",
+    nodePaths: [resolve(web, "node_modules")],
+    alias: {
+      "@": resolve(web, "src"),
+      "@clerk/react": resolve(dir, "auth.jsx"),
+      "@vvedantb/ui": resolve(dir, "auth.jsx"),
+    },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env": JSON.stringify({ VITE_CLERK_PUBLISHABLE_KEY: "pk_test_fixture", VITE_CONVEX_URL: origin }),
+    },
+  });
+  for (const file of fixture.outputFiles) bundles.set("/" + basename(file.path), file.contents);
+  browser = await chromium.launch(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  await page.addInitScript(() => {
+    if (location.pathname !== "/p/session/test") return;
+    sessionStorage.removeItem("handoff");
+    window.addEventListener("pagehide", () => {
+      sessionStorage.setItem("handoff", JSON.stringify({
+        origin: performance.timeOrigin,
+        standalone: performance.getEntriesByName("eva-preview-handoff-standalone")[0]?.duration,
+        connected: performance.getEntriesByName("eva-preview-handoff-connected")[0]?.duration,
+      }));
+    }, { once: true });
+  });
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", error => errors.push(error.message.slice(0, 250)));
+  await page.addInitScript(() => localStorage.setItem("eva:signed-in-hint", "1"));
+  await page.routeWebSocket("**/sync", socket => {
+    socket.onMessage(raw => {
+      const message = JSON.parse(raw);
+      if (message.type !== "Authenticate") return;
+      const version = identity => ({ querySet: 0, identity, ts: "AAAAAAAAAAA=" });
+      socket.send(JSON.stringify({ type: "Transition", startVersion: version(message.baseVersion),
+        endVersion: version(message.baseVersion + 1), modifications: [] }));
+    });
+  });
+  await page.route("https://fixture.vercel.run/**", async route => {
+    await route.fulfill({ status: 302, headers: { location: preview } });
+  });
+  async function timings(last, names) {
+    await page.waitForFunction(name => performance.getEntriesByName(name).length > 0, last);
+    const values = await page.evaluate(keys => keys.map(name => {
+      const e = performance.getEntriesByName(name)[0];
+      return e?.entryType === "mark" ? e.startTime : e?.duration;
+    }), names);
+    names.forEach((name, index) => sample(name, values[index]));
+  }
+
+  for (let i = 0; i <= runs; i++) {
+    await page.goto(origin + "/app");
+    await timings("eva-shell-frame", ["eva-clerk-ready", "eva-convex-connected", "eva-convex-ready", "eva-shell-frame"]);
+    await page.goto(origin + "/iframe?" + preview);
+    await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
+  }
+  for (const mode of ["standalone", "connected"]) {
+    if (mode === "connected") {
+      const peer = await context.newPage();
+      await peer.goto(origin + "/peer");
+      await page.bringToFront();
+    }
+    for (let i = 0; i <= runs; i++) {
+      await page.goto(origin + "/p/session/test?port=3000&path=/preview", { waitUntil: "commit" });
+      await page.waitForURL(preview);
+      await timings("eva-preview-navigation-to-paint", mode === "standalone" ? ["eva-preview-navigation-to-paint"] : []);
+      const navigation = await page.evaluate(() => {
+        const nav = performance.getEntriesByType("navigation")[0];
+        return {
+          paint: performance.timeOrigin + performance.getEntriesByName("first-contentful-paint")[0].startTime,
+          ...Object.fromEntries(nav.serverTiming.map(entry => [entry.name, entry.duration])),
+        };
+      });
+      await page.goto(origin + "/result");
+      const handoff = await page.evaluate(() => JSON.parse(sessionStorage.getItem("handoff")));
+      sample(mode + ".handoff", handoff?.[mode]);
+      sample(mode + ".linkToPaint", navigation.paint - handoff?.origin);
+      if (mode === "connected") continue;
+      sample("proxy.beforeUpstream", navigation["eva-proxy"]);
+      sample("proxy.upstreamHeaders", navigation["eva-upstream"]);
+    }
+  }
+  for (let i = 0; i <= runs; i++) {
+    const started = performance.now();
+    const response = await fetch(new URL("/asset.js", preview), {
+      headers: { "sec-fetch-dest": "script", "accept-encoding": "br" },
+    });
+    const content = await response.text();
+    if (response.headers.get("content-encoding") !== "br" || !content.startsWith(asset))
+      throw new Error("Proxy did not serve the Brotli fixture");
+    sample("proxy.assetRoundTrip", performance.now() - started);
+  }
+  if (errors.length) throw new Error(errors[0]);
+  report(data, browser.version());
+} finally {
+  await browser?.close();
+  proxy?.kill();
+  server.close();
+}

@@ -47,7 +47,6 @@ const inline = async (contents) => (await esbuild.build({
   format: "iife",
 })).outputFiles[0].text.trim();
 
-// Keep the standalone parity fixture on the same source and minification settings.
 writeFileSync(outJs, await inline('import {installPreviewHooks} from "./early"; import {evaPreviewAnnotationScript} from "./index"; evaPreviewAnnotationScript(installPreviewHooks());'));
 const bootstrap = await inline([
   'import {installPreviewHooks} from "./early";',

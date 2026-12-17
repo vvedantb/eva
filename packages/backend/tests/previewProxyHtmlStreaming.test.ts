@@ -1,3 +1,4 @@
+import type { installPreviewHooks } from "../preview-annotation-src/early";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { brotliCompress, gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
@@ -52,6 +53,7 @@ const handleUpstreamFactory = new Function(
   "clientRes",
   [
     "const AUTH_PORT = targetPort;",
+    "const requestStart = 0, upstreamStart = 1;",
     'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
     "const injectionTag = INJECTION_TAG;",
     "const viteHints = new Map();",
@@ -424,7 +426,7 @@ test("startup hooks run before the annotation module resolves", async () => {
   let started = false;
   const loaded = new Promise<void>((resolve, reject) => {
     run(frame, {}, {}, log, async () => ({
-      evaPreviewAnnotationScript(hooks: ReturnType<typeof import("../preview-annotation-src/early").installPreviewHooks>) {
+      evaPreviewAnnotationScript(hooks: ReturnType<typeof installPreviewHooks>) {
         started = true;
         try {
           expect(hooks.parentOrigin).toBe("https://eva.example");
@@ -465,7 +467,8 @@ test("only immutable Vite runtime modules from the latest generation get hints",
 test("annotation preload preserves upstream links", () => {
   const { clientRes, handleUpstream, upstream } = createHarness();
   const appLink = "</app.js>; rel=modulepreload";
-  handleUpstream(upstream({ "content-type": "text/html", link: appLink }));
+  handleUpstream(upstream({ "content-type": "text/html", link: appLink, "server-timing": "render;dur=5" }));
+  expect(clientRes.headers["server-timing"]).toContain("render;dur=5, eva-proxy;dur=1.00, eva-upstream;dur=");
   expect(clientRes.headers.link).toEqual([
     appLink,
     "</__eva_preview_proxy/annotations.js?v=test>; rel=modulepreload; fetchpriority=low",

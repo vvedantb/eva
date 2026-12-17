@@ -964,8 +964,6 @@ export const openPreviewLink = action({
       }, identity.subject, { mode, warmOnly }, target.previewOrigin, started, resolved);
     };
 
-    // A connected Eva tab can race the standalone login, but only the
-    // standalone path may start a sandbox or repair a missing proxy.
     if (warmOnly) {
       if (initial.status === "active" && initial.sandboxId && initial.previewOrigin)
         return prepare(initial, "active");

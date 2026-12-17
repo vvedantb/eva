@@ -1,4 +1,3 @@
-// Capture startup events and the trusted parent before application modules run.
 export function installPreviewHooks() {
   type RegisteredWebMcpTool = {
     name: string;

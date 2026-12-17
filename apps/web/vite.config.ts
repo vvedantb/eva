@@ -6,6 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
+import { originHints } from "@vvedantb/config";
 import { authHints } from "./vite/authHints";
 import { staleDeployReload } from "@vvedantb/ui/vite";
 import { convexDevProxy } from "./vite/convexDevProxy";
@@ -125,7 +126,7 @@ export default defineConfig({
     react({ compiler: true, exclude: COMPILER_EXCLUDE }),
     tablerDeepImports(),
     tablerIconData(),
-    authHints(),
+    authHints(originHints()),
     staleDeployReload({ appName: "Eva" }),
     convexDevProxy(),
     agentLoginPlugin(),
