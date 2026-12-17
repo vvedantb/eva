@@ -5,6 +5,7 @@ import {
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
   hasMultiplePeople,
+  messageAttachments,
   previewCommentAttachments,
   threadAnswerContent,
   type ResolvedMediaEntry,
@@ -24,6 +25,10 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
+import { AttachButton } from "@/chat/AttachButton";
+import { AttachmentChips } from "@/chat/ComposerFooter";
+import { UserAttachments } from "@/chat/media/UserAttachments";
+import { useAttachments } from "@/chat/useAttachments";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -68,6 +73,7 @@ export default function ReplyThreadScreen() {
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const composer = useMentionComposer(chat?.repoId, undefined, undefined, [EVA_MENTION_ITEM]);
   const [sending, setSending] = useState(false);
+  const attachments = useAttachments();
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { state: readState, newSinceAt } = useThreadReadState({ rootId, active: focused && appActive });
@@ -111,9 +117,16 @@ export default function ReplyThreadScreen() {
   const send = (text: string) => {
     const content = composer.tokenize(text).trim();
     if (!content || sending) return;
+    if (attachments.uploading) {
+      toast.error("Wait for the attachments to upload");
+      return;
+    }
     setSending(true);
-    addReply({ rootId, content, model: chat.model ?? DEFAULT_AI_MODEL })
-      .then(() => composer.setText(""))
+    addReply({ rootId, content, model: chat.model ?? DEFAULT_AI_MODEL, attachmentStorageIds: attachments.storageIds })
+      .then(() => {
+        composer.setText("");
+        attachments.clear();
+      })
       .catch(() => toast.error("Couldn't post the reply"))
       .finally(() => setSending(false));
   };
@@ -151,7 +164,12 @@ export default function ReplyThreadScreen() {
         className={mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}
       />
     ) : null;
-    const text = <UserMessageText content={comment?.text ?? message.content} />;
+    const text = (
+      <>
+        {comment ? null : <UserAttachments attachments={messageAttachments(message)} />}
+        <UserMessageText content={comment?.text ?? message.content} />
+      </>
+    );
     if (mine) {
       return (
         <View className="self-end" style={{ maxWidth: "95%" }}>
@@ -242,6 +260,9 @@ export default function ReplyThreadScreen() {
             onSubmit={send}
             menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
             placeholder="Reply…"
+            onPasteImages={attachments.pasteFiles}
+            leading={<AttachButton attachments={attachments} />}
+            header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
           />
         </View>
       )}

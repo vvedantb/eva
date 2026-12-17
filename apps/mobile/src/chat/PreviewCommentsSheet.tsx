@@ -18,7 +18,10 @@ import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, Text, useWindowDimensions, View } from "react-native";
+import { AttachButton } from "@/chat/AttachButton";
+import { AttachmentChips } from "@/chat/ComposerFooter";
 import { UserAttachments } from "@/chat/media/UserAttachments";
+import { useAttachments } from "@/chat/useAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -46,6 +49,7 @@ const THREAD_COPY = {
   next: "Next thread",
   viewReplies: (count: number) => `View replies (${count})`,
   replyFailed: "Couldn't post the reply",
+  waitForUploads: "Wait for the attachments to upload",
 };
 
 /**
@@ -297,7 +301,9 @@ function CommentThread({
   const replies = useQuery(api.previewComments.thread, { id: comment.id });
   const reply = useMutation(api.previewComments.reply);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
+  const [phase, setPhase] = useState<"editing" | "sending">("editing");
+  const sending = phase === "sending";
+  const attachments = useAttachments();
   const fillBody = useSheetBodyFillingTallSheet();
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -313,11 +319,18 @@ function CommentThread({
   const send = (text: string) => {
     const content = text.trim();
     if (!content || sending) return;
-    setSending(true);
-    reply({ id: comment.id, content })
-      .then(() => setDraft(""))
+    if (attachments.uploading) {
+      toast.error(THREAD_COPY.waitForUploads);
+      return;
+    }
+    setPhase("sending");
+    reply({ id: comment.id, content, attachments: attachments.storageIds })
+      .then(() => {
+        setDraft("");
+        attachments.clear();
+      })
       .catch(() => toast.error(THREAD_COPY.replyFailed, { id: "preview-comment-reply" }))
-      .finally(() => setSending(false));
+      .finally(() => setPhase("editing"));
   };
 
   return (
@@ -366,6 +379,9 @@ function CommentThread({
         onChangeText={setDraft}
         onSubmit={send}
         placeholder={PREVIEW_COMMENTS_COPY.replyPlaceholder}
+        onPasteImages={attachments.pasteFiles}
+        leading={<AttachButton attachments={attachments} />}
+        header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
       />
     </>
   );

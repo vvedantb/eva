@@ -152,9 +152,7 @@ export function ComposerInputChrome({
       className="flex items-center gap-1"
     >
       <ComposerPlusMenu
-        dataItems={plusDataItems}
-        skillItems={skillItems}
-        mentionRef={mentionRef}
+        inserts={{ dataItems: plusDataItems, skillItems, mentionRef }}
         compact={compact}
       />
     </m.div>

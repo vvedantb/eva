@@ -28,7 +28,11 @@ const sendBody = z.object({
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 const threadBody = z.object({ id: z.string() });
-const replyBody = z.object({ id: z.string(), content: z.string().max(4_000) });
+const replyBody = z.object({
+  id: z.string(),
+  content: z.string().max(4_000),
+  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
+});
 
 interface HandleResult {
   status: number;
@@ -116,6 +120,7 @@ export const handle = internalAction({
           chatId,
           id: body.id,
           content: body.content,
+          attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }

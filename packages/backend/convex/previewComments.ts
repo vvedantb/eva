@@ -402,6 +402,14 @@ export const peopleForUser = internalQuery({
   },
 });
 
+function storageIdsOf(ctx: MutationCtx, raw: string[]): Id<"_storage">[] {
+  return raw.map((value) => {
+    const id = ctx.db.system.normalizeId("_storage", value);
+    if (!id) throw new Error("Attachment not found");
+    return id;
+  });
+}
+
 /** Sends a comment from a direct link: the same path as the Eva page's card. */
 export const sendForUser = internalMutation({
   args: {
@@ -417,11 +425,7 @@ export const sendForUser = internalMutation({
     const feedback = args.feedback.trim();
     if (!feedback) throw new Error("Write a note first");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
-    const attachmentStorageIds = args.attachments.map((raw) => {
-      const id = ctx.db.system.normalizeId("_storage", raw);
-      if (!id) throw new Error("Attachment not found");
-      return id;
-    });
+    const attachmentStorageIds = storageIdsOf(ctx, args.attachments);
     return sendChatMessage(
       { ...ctx, userId },
       {
@@ -511,6 +515,7 @@ async function replyInThread(
     userId: Id<"users">;
     id: string;
     content: string;
+    attachmentStorageIds: Id<"_storage">[];
     inChat?: Id<"sessionChats">;
   },
 ): Promise<null> {
@@ -523,7 +528,11 @@ async function replyInThread(
     userId: params.userId,
     rootId,
     content: withEvaMentionToken(params.content),
-    settings: stickyTurnSettings(chat, normalizeAIModel(chat.lastModel)),
+    settings: stickyTurnSettings(
+      chat,
+      normalizeAIModel(chat.lastModel),
+      params.attachmentStorageIds,
+    ),
     inChat: params.inChat,
   });
   return null;
@@ -532,13 +541,23 @@ async function replyInThread(
 /**
  * Replies in a preview comment's thread: the same path as a chat thread reply
  * (`addThreadReply`). A typed "@Eva" becomes the token, so it wakes Eva on the
- * chat's sticky model.
+ * chat's sticky model. `attachments`: the reply's files, from
+ * `messages.generateUploadUrl`.
  */
 export const reply = authMutation({
-  args: { id: v.id("messages"), content: v.string() },
+  args: {
+    id: v.id("messages"),
+    content: v.string(),
+    attachments: v.optional(v.array(v.id("_storage"))),
+  },
   returns: v.null(),
   handler: (ctx, args) =>
-    replyInThread(ctx, { userId: ctx.userId, id: args.id, content: args.content }),
+    replyInThread(ctx, {
+      userId: ctx.userId,
+      id: args.id,
+      content: args.content,
+      attachmentStorageIds: args.attachments ?? [],
+    }),
 });
 
 /** `reply` from a direct link, limited to the chat its token names. */
@@ -548,6 +567,7 @@ export const replyForUser = internalMutation({
     chatId: v.string(),
     id: v.string(),
     content: v.string(),
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: (ctx, args) =>
@@ -555,6 +575,7 @@ export const replyForUser = internalMutation({
       userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
       id: args.id,
       content: args.content,
+      attachmentStorageIds: storageIdsOf(ctx, args.attachments),
       inChat: normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
     }),
 });

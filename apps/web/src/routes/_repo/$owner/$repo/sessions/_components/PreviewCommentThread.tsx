@@ -168,7 +168,9 @@ export function PreviewCommentThread({
         <ReplyComposer
           key={comment.id}
           placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
-          onSend={(content) => reply({ id: comment.id, content })}
+          onSend={(content, attachments) =>
+            reply({ id: comment.id, content, attachments })
+          }
         />
       </div>
     </>

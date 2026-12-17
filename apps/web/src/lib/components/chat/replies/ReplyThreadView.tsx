@@ -10,10 +10,11 @@ import {
 import {
   Button,
   ConversationEmptyState,
+  PromptInputProvider,
   toast,
   useDocumentVisible,
 } from "@vvedantb/ui";
-import { api, type AIModel } from "@eva/backend";
+import { api, type AIModel, type Id } from "@eva/backend";
 import {
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
@@ -44,6 +45,13 @@ import {
   type CommentMentionInputHandle,
 } from "@/lib/components/tasks/_components/CommentMentionInput";
 import { CommentSendButton } from "@/lib/components/tasks/_components/CommentSendButton";
+import { useCommentFiles } from "@/lib/components/attachments/useCommentFiles";
+import { ComposerPlusMenu } from "@/lib/components/chat/_components/ComposerPlusMenu";
+import {
+  ChatAttachmentPreview,
+  describeFailedAttachments,
+  useUploadChatAttachments,
+} from "@/lib/components/chat/imageAttachments";
 
 /**
  * A reply thread in the side panel beside a sandbox chat, Slack style:
@@ -281,64 +289,104 @@ function ThreadDock({
   return (
     <div className="shrink-0 p-3 pt-0">
       <ReplyComposer
-        onSend={(content) => addReply({ rootId, content, model })}
+        onSend={(content, attachmentStorageIds) =>
+          addReply({ rootId, content, model, attachmentStorageIds })
+        }
       />
     </div>
   );
 }
 
 /**
- * A thread's reply box: teammates and `@Eva` in the mention picker. `onSend`
- * stores the tokenized reply (the chat's `addReply`, or a preview comment's
+ * A thread's reply box: teammates and `@Eva` in the mention picker, and
+ * files (pasted images, dropped files, or the chat composer's "+" menu) under
+ * the chat's attachment rules. `onSend` stores the tokenized reply with its
+ * uploaded files (the chat's `addReply`, or a preview comment's
  * `previewComments.reply`).
  */
-export function ReplyComposer({
+export function ReplyComposer(props: ReplyComposerProps) {
+  return (
+    <PromptInputProvider>
+      <ReplyComposerBody {...props} />
+    </PromptInputProvider>
+  );
+}
+
+interface ReplyComposerProps {
+  onSend: (
+    content: string,
+    attachmentStorageIds: Id<"_storage">[],
+  ) => Promise<unknown>;
+  placeholder?: string;
+}
+
+function ReplyComposerBody({
   onSend,
   placeholder = "Reply…",
-}: {
-  onSend: (content: string) => Promise<unknown>;
-  placeholder?: string;
-}) {
+}: ReplyComposerProps) {
   const mentionRef = useRef<CommentMentionInputHandle>(null);
   const [text, setText] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [phase, setPhase] = useState<"editing" | "sending">("editing");
+  const files = useCommentFiles(phase === "sending");
+  const uploadFiles = useUploadChatAttachments();
+  const canSend =
+    phase === "editing" && (text.trim().length > 0 || files.files.length > 0);
 
   const handleSubmit = async () => {
+    if (!canSend) return;
     const trimmed = text.trim();
-    if (!trimmed || isSubmitting) return;
     const mention = mentionRef.current;
     const content = mention ? mention.tokenize(trimmed) : trimmed;
-    setIsSubmitting(true);
+    setPhase("sending");
     try {
-      await onSend(content);
+      const uploads = await uploadFiles(files.files);
+      if (uploads.failed.length > 0) {
+        toast.error(
+          `Could not upload ${describeFailedAttachments(uploads.failed)}. Your reply has been kept.`,
+        );
+        setPhase("editing");
+        return;
+      }
+      await onSend(content, uploads.ids);
       if (mention) mention.reset();
       setText("");
+      files.clear();
       if (mention) mention.focus();
     } catch (err) {
       console.error("Failed to post reply:", err);
       toast.error("Could not post the reply. Your text has been kept.");
     }
-    setIsSubmitting(false);
+    setPhase("editing");
   };
 
   return (
-    <div className="flex items-end gap-2 rounded-surface bg-card px-3 py-2">
-      <CommentMentionInput
-        ref={mentionRef}
-        value={text}
-        onValueChange={setText}
-        onEnterSubmit={handleSubmit}
-        placeholder={placeholder}
-        extraPeopleItems={[EVA_MENTION_ITEM]}
-        className="min-h-8 max-h-36 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
-      />
-      <CommentSendButton
-        className="mb-0.5 shrink-0"
-        disabled={text.trim().length === 0 || isSubmitting}
-        isSubmitting={isSubmitting}
-        onClick={handleSubmit}
-        ariaLabel="Send reply"
-      />
+    <div
+      className="rounded-surface bg-card px-3 py-2"
+      {...files.dropProps}
+      {...files.pasteProps}
+    >
+      <ChatAttachmentPreview className="mb-2" />
+      <div className="flex items-end gap-2">
+        <div className="mb-0.5 shrink-0">
+          <ComposerPlusMenu compact onAttachFiles={files.add} />
+        </div>
+        <CommentMentionInput
+          ref={mentionRef}
+          value={text}
+          onValueChange={setText}
+          onEnterSubmit={handleSubmit}
+          placeholder={placeholder}
+          extraPeopleItems={[EVA_MENTION_ITEM]}
+          className="min-h-8 max-h-36 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
+        />
+        <CommentSendButton
+          className="mb-0.5 shrink-0"
+          disabled={!canSend}
+          isSubmitting={phase === "sending"}
+          onClick={handleSubmit}
+          ariaLabel="Send reply"
+        />
+      </div>
     </div>
   );
 }
