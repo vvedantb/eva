@@ -104,14 +104,15 @@ export function AtMentionChip({
       entityId={id}
       repoId={repoId}
       label={label}
+      prefix="@"
       onClick={onNavigateToData}
     />
   );
 }
 
 /**
- * Renders Markdown content while turning `@[Label](id)` / `/[Label](id)` mention
- * tokens into the same data/user/skill chips used elsewhere. Markdown formatting
+ * Renders Markdown content while turning `@[Label](id)`, `#[Label](id)` and
+ * `/[Label](id)` tokens into the same data/user/skill chips used elsewhere. Markdown formatting
  * (bold, lists, code, etc.) and inline mentions both work.
  */
 export function MarkdownMentionText({
@@ -205,6 +206,17 @@ export function MarkdownMentionText({
             void navigateToData(id);
           };
 
+          if (prefix === "hash") {
+            return (
+              <DataMentionChip
+                entityId={id}
+                repoId={repoId}
+                label={label}
+                onClick={onNavigateToData}
+              />
+            );
+          }
+
           if (atKind === "user") {
             return (
               <AtMentionChip
@@ -221,6 +233,7 @@ export function MarkdownMentionText({
               entityId={id}
               repoId={repoId}
               label={label}
+              prefix="@"
               onClick={onNavigateToData}
             />
           );

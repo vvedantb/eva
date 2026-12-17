@@ -16,6 +16,7 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { applyProjectToolPolicy, projectCallerOf } from "./projectScope";
 import { projectTools, siblingRowRefusal } from "./projectTools";
+import { projectPreviewTools } from "./projectPreviewTools";
 import { jsonValue } from "../_jev/jsonValue";
 import { evaluateTool } from "../_mcp/evaluateTool";
 import { previewTools } from "../_mcp/previewTools";
@@ -1854,6 +1855,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   tools.push(...chatContentTools(credentials, ctx));
   tools.push(...workTools(credentials, ctx));
   tools.push(...projectTools(credentials, ctx));
+  tools.push(...projectPreviewTools(credentials, ctx));
   tools.push(...automationTools(credentials, ctx));
   tools.push(...tabQueueTools(credentials, ctx));
   tools.push(...agentInteractionTools(credentials, ctx));

@@ -9,19 +9,22 @@ import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailContro
 /**
  * An open task tab's own chat, in the project's chat column. An archived
  * task's chat is read-only. A file opens the panel's Files, Agents its
- * Agents, and a diff its Review (else the task's default panel tab).
+ * Agents, a reply thread its Replies, and a diff its Review (else the task's
+ * default panel tab).
  */
 export function ProjectTaskChat({
   taskId,
   onShowReview,
   onShowAgents,
   onOpenFile,
+  onThreadOpen,
   headerLeft,
 }: {
   taskId: Id<"agentTasks">;
   onShowReview: () => void;
   onShowAgents: () => void;
   onOpenFile: (path: string) => void;
+  onThreadOpen: (rootId: string) => void;
   headerLeft?: ReactNode;
 }) {
   const {
@@ -60,6 +63,7 @@ export function ProjectTaskChat({
         onOpenFile={onOpenFile}
         onViewDiff={onShowReview}
         onOpenAgentsTab={onShowAgents}
+        onThreadOpen={onThreadOpen}
         isArchived={isArchived}
         headerLeft={headerLeft}
         onSandboxToggle={

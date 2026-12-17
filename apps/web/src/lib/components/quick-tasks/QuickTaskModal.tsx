@@ -74,7 +74,6 @@ import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
-import { AssigneeSelector } from "./_components/AssigneeSelector";
 import { ProjectPicker } from "./_components/ProjectPicker";
 import { TaskFilesSection } from "./_components/TaskFilesSection";
 import { useTaskAttachments } from "./useTaskAttachments";
@@ -92,7 +91,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
@@ -105,7 +103,6 @@ function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
 interface QuickTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  users?: User[];
   projects?: Project[];
   allTags?: string[];
   initialDraft?: QuickTaskDraft;
@@ -118,10 +115,7 @@ type RequestConfirm = ReturnType<typeof useRequestConfirm>["request"];
 function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
   return initialDraft
     ? tokenizedToEditable(draftPrompt(initialDraft))
-    : {
-        mentionMap: new Map<string, string>(),
-        skillMap: new Map<string, string>(),
-      };
+    : { tokenMap: new Map<string, string>() };
 }
 
 function useQuickTaskDrafts(repoId: Repo["_id"]) {
@@ -224,12 +218,14 @@ function VoiceInputButton({
   isPolishing,
   isLoading,
   onToggle,
+  onWarm,
 }: {
   isListening: boolean;
   isConnecting: boolean;
   isPolishing: boolean;
   isLoading: boolean;
   onToggle: () => void;
+  onWarm: () => void;
 }) {
   return (
     <Tooltip>
@@ -239,6 +235,8 @@ function VoiceInputButton({
           size="icon"
           variant={isListening && !isConnecting ? "destructive" : "secondary"}
           onClick={onToggle}
+          onPointerEnter={onWarm}
+          onFocus={onWarm}
           disabled={isLoading || isPolishing}
           className="h-8 w-8"
           aria-label={
@@ -546,7 +544,6 @@ function DraftsMenu({
 export function QuickTaskModal({
   isOpen,
   onClose,
-  users,
   projects,
   allTags,
   initialDraft,
@@ -572,9 +569,6 @@ export function QuickTaskModal({
   const [selectedProjectId, setSelectedProjectId] = useState<
     Id<"projects"> | undefined
   >(initialDraft?.projectId);
-  const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(
-    undefined,
-  );
   const [selectedTags, setSelectedTags] = useState<string[]>(
     initialDraft?.tags ?? [],
   );
@@ -592,8 +586,12 @@ export function QuickTaskModal({
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
-  const { isListening, isConnecting, toggle } =
-    useGatewayDictation(setDescription);
+  const {
+    isListening,
+    isConnecting,
+    toggle,
+    warm: warmDictation,
+  } = useGatewayDictation(setDescription);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value: description,
     setInput: setDescription,
@@ -651,7 +649,6 @@ export function QuickTaskModal({
     setAccountDefaulted(accounts.length > 0);
     setActiveDraftId(null);
     setSelectedProjectId(undefined);
-    setAssignedTo(undefined);
     setSelectedTags([]);
     setTagSearch("");
     setPriority(undefined);
@@ -705,7 +702,6 @@ export function QuickTaskModal({
             providerAccountId: taskAccountId,
             ...taskTraits,
             tags: taskTags,
-            assignedTo,
             attachmentStorageIds: taskAttachmentIds,
             ...submit,
           }),
@@ -723,7 +719,6 @@ export function QuickTaskModal({
             ...taskTraits,
             projectId: selectedProjectId,
             tags: taskTags,
-            assignedTo,
             priority,
             attachmentStorageIds: taskAttachmentIds,
             ...submit,
@@ -838,12 +833,11 @@ export function QuickTaskModal({
                   setDescription(next);
                   readiness.noteChange(next);
                 }}
-                placeholder="Describe the task… @ for data, / for skills."
+                placeholder="Describe the task… # for data, / for skills."
                 ariaLabel="Describe the task"
                 minHeight="min-h-[160px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
-                initialMentionMap={initialDescMaps.mentionMap}
-                initialSkillMap={initialDescMaps.skillMap}
+                initialTokenMap={initialDescMaps.tokenMap}
                 completionContext={taskCompletionContext(repo)}
                 onImageFiles={attachments.add}
                 onLargeTextPaste={(text) =>
@@ -879,6 +873,7 @@ export function QuickTaskModal({
                 isPolishing={isPolishing}
                 isLoading={isLoading}
                 onToggle={() => handleToggle({ isListening, toggle })}
+                onWarm={warmDictation}
               />
             ) : null}
             {appPicker}
@@ -886,12 +881,6 @@ export function QuickTaskModal({
               value={priority}
               onChange={setPriority}
               className={QUICK_TASK_OPTION_BADGE_CLASS}
-            />
-
-            <AssigneeSelector
-              users={users}
-              assignedTo={assignedTo}
-              setAssignedTo={setAssignedTo}
             />
 
             {simpleModelPicker ? null : (

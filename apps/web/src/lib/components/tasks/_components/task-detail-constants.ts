@@ -1,6 +1,5 @@
 export const NO_PROJECT_VALUE = "__none__";
 export const NEW_PROJECT_VALUE = "__new_project__";
-export const UNASSIGNED_VALUE = "__unassigned__";
 export const NO_PRIORITY_VALUE = "__no_priority__";
 
 export const DEPLOYMENT_STATUS_CONFIG: Record<
@@ -13,14 +12,6 @@ export const DEPLOYMENT_STATUS_CONFIG: Record<
   error: { iconColor: "text-red-500", label: "Deploy failed" },
   queued: { iconColor: "text-blue-500", label: "Queued" },
 };
-
-export type TaskDetailTab = "activity";
-
-const TASK_DETAIL_TABS = ["activity"] as const;
-
-export function isTaskDetailTab(v: string): v is TaskDetailTab {
-  return TASK_DETAIL_TABS.some((tab) => tab === v);
-}
 
 /**
  * Segmented-tab styling, still used by the marketing landing mock

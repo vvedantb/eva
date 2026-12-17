@@ -17,9 +17,6 @@ import {
   teamFields,
   projectFields,
   queuedMessageFields,
-  taskActivityFields,
-  taskCommentFields,
-  taskReactionFields,
   taskSubscriberFields,
   threadParticipantFields,
   chatReadFields,
@@ -43,7 +40,6 @@ import {
   docFields,
   chatLogEntryFields,
   feedbackFields,
-  docCommentFields,
   docSubscriberFields,
   docVersionFields,
   docVersionDraftFields,
@@ -183,17 +179,6 @@ const schema = defineSchema({
     .index("by_team", ["teamId"])
     .index("by_connected_by", ["connectedBy"]),
 
-  taskComments: defineTable(taskCommentFields).index("by_task", ["taskId"]),
-
-  taskReactions: defineTable(taskReactionFields)
-    .index("by_task", ["taskId"])
-    .index("by_target_user_emoji", [
-      "targetType",
-      "targetId",
-      "userId",
-      "emoji",
-    ]),
-
   taskSubscribers: defineTable(taskSubscriberFields)
     .index("by_task", ["taskId"])
     .index("by_task_and_user", ["taskId", "userId"]),
@@ -227,7 +212,6 @@ const schema = defineSchema({
     "by_project_and_enabled",
     ["projectId", "enabled"],
   ),
-  taskActivity: defineTable(taskActivityFields).index("by_task", ["taskId"]),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
@@ -236,6 +220,7 @@ const schema = defineSchema({
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
     .index("by_coordinator_task", ["coordinatorLink.taskId", "timestamp"])
+    .index("by_parent_and_task_event", ["parentId", "taskEvent.field"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["parentId"],
@@ -266,7 +251,7 @@ const schema = defineSchema({
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
-    .index("by_owner_project", ["owner.projectId"]),
+    .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
@@ -303,6 +288,14 @@ const schema = defineSchema({
   backgroundProcesses: defineTable(backgroundProcessFields)
     .index("by_session_and_status", ["sessionId", "status"])
     .index("by_session_and_key", ["sessionId", "key"]),
+  previewOrigins: defineTable({
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    origin: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_sandbox", ["sandboxId"])
+    .index("by_expiry", ["expiresAt"]),
   sandboxHealStamps: defineTable({
     sandboxId: v.string(),
     lastHealAt: v.number(),
@@ -357,8 +350,6 @@ const schema = defineSchema({
     .index("by_parent", ["parentId"])
     .index("by_message_and_user", ["messageId", "userId"])
     .index("by_repo", ["repoId"]),
-
-  docComments: defineTable(docCommentFields).index("by_doc", ["docId"]),
 
   docSubscribers: defineTable(docSubscriberFields)
     .index("by_doc", ["docId"])
@@ -509,7 +500,6 @@ const schema = defineSchema({
   appSettings: defineTable(appSettingsFields),
 
   drafts: defineTable(draftFields)
-    .index("by_user_and_task", ["userId", "taskId"])
     .index("by_user_and_project", ["userId", "projectId"])
     .index("by_user_and_session", ["userId", "sessionId"])
     .index("by_user_and_chat", ["userId", "chatId"])

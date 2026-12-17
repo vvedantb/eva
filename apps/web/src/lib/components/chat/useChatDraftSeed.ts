@@ -15,13 +15,12 @@ export type ChatDraftTarget = SessionChatTarget;
 export type ChatDraftSeed = {
   target: ChatDraftTarget;
   initialDisplay: string;
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: Map<string, string>;
 };
 
 /**
  * Fetches the persisted draft for a chat surface and converts the stored
- * tokenized content into the display text and mention maps the editor needs.
+ * tokenized content into the display text and chip map the editor needs.
  *
  * isReady is false until the Convex query has resolved (undefined → loading).
  * The PromptInputProvider subtree must NOT mount until isReady is true so that
@@ -30,8 +29,7 @@ export type ChatDraftSeed = {
 export function useChatDraftSeed(target: ChatDraftTarget | undefined): {
   isReady: boolean;
   initialDisplay: string;
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: Map<string, string>;
 } {
   const data = useQuery(
     api.drafts.getForTarget,
@@ -40,7 +38,7 @@ export function useChatDraftSeed(target: ChatDraftTarget | undefined): {
 
   const isReady = target === undefined || data !== undefined;
 
-  const { displayText, mentionMap, skillMap } = tokenizedToEditable(data ?? "");
+  const { displayText, tokenMap } = tokenizedToEditable(data ?? "");
 
-  return { isReady, initialDisplay: displayText, mentionMap, skillMap };
+  return { isReady, initialDisplay: displayText, tokenMap };
 }

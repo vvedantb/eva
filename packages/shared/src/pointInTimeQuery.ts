@@ -71,7 +71,7 @@ export function pointInTimeQuery<Args, Result>(
 }
 
 /**
- * Data `@` candidates for a repo (`mentions.listData`). Every composer used
+ * `#` data candidates for a repo (`mentions.listData`). Every composer used
  * to follow this live, and it re-ran on each session, task or doc write in
  * the repo. The picker can show a list up to a minute old.
  */

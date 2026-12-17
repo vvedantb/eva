@@ -7,13 +7,32 @@ import {
   buildAnnotationDisplay,
   buildAnnotationPrompt,
 } from "../_utils/-previewAnnotation";
+import type { Id } from "@eva/backend";
 import type { AnnotationSubmit } from "@/lib/components/sandbox/annotationSend";
+import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
+import { requestPreviewScreenshot } from "../_utils/previewScreenshot";
 import { AnnotationCommentCard } from "./AnnotationCommentCard";
 import { useAnnotationBridge } from "./useAnnotationBridge";
 
 const CARD_WIDTH = 320;
 const CARD_ESTIMATED_HEIGHT = 220;
 const CARD_GAP = 8;
+
+function useCommentSnapshot() {
+  const upload = useUploadBlobs();
+  return async (
+    frame: HTMLIFrameElement | null,
+  ): Promise<Id<"_storage"> | undefined> => {
+    if (!frame) return undefined;
+    const blob = await requestPreviewScreenshot(frame, "selection")
+      .then((dataUrl) => fetch(dataUrl))
+      .then((response) => response.blob())
+      .catch(() => null);
+    if (!blob) return undefined;
+    const [storageId] = await upload([{ blob, contentType: blob.type }]);
+    return storageId ?? undefined;
+  };
+}
 
 export function PreviewAnnotationLayer({
   mode,
@@ -27,6 +46,7 @@ export function PreviewAnnotationLayer({
   const { iframeRef } = useWebPreview();
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const captureSnapshot = useCommentSnapshot();
   const { pending, clearPending } = useAnnotationBridge({
     iframeRef,
     mode,
@@ -100,11 +120,13 @@ export function PreviewAnnotationLayer({
                       pending.context,
                     );
                     setIsSubmitting(true);
-                    void onSubmit(
-                      display,
-                      full,
-                      annotationRef(pending.context),
-                    )
+                    void captureSnapshot(iframeRef.current)
+                      .then((snapshot) =>
+                        onSubmit(display, full, {
+                          ...annotationRef(pending.context),
+                          ...(snapshot ? { snapshot } : {}),
+                        }),
+                      )
                       .then(() => {
                         clearPending();
                         onCommentSent();

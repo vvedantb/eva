@@ -12,7 +12,7 @@ crons.cron(
 );
 
 crons.cron(
-  "3-day reminders for waiting mentions and reviews",
+  "3-day reminders for waiting mentions",
   "0 8 * * *",
   internal._notifications.reminders.remindWaiting,
   {},

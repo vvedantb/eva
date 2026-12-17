@@ -31,8 +31,7 @@ export type DraftPullDecision =
   | {
       apply: true;
       displayText: string;
-      mentionMap: Map<string, string>;
-      skillMap: Map<string, string>;
+      tokenMap: Map<string, string>;
     };
 
 /**
@@ -64,12 +63,11 @@ export function decideDraftPull(args: {
     return { apply: false, reason: "echo" };
   }
 
-  const { displayText, mentionMap, skillMap } =
-    tokenizedToEditable(remoteContent);
+  const { displayText, tokenMap } = tokenizedToEditable(remoteContent);
   if (displayText === editorValue) return { apply: false, reason: "unchanged" };
   if (editorValue.trim().length !== 0 && !displayText.startsWith(editorValue)) {
     return { apply: false, reason: "not-additive" };
   }
 
-  return { apply: true, displayText, mentionMap, skillMap };
+  return { apply: true, displayText, tokenMap };
 }

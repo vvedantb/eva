@@ -1,16 +1,22 @@
 import { expect, test } from "bun:test";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { convexTest } from "convex-test";
+import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 import {
+  loadTaskBaseBranch,
   resolveNewTaskBaseBranch,
   resolveProjectBaseBranch,
   resolveTaskWorkflowBaseBranch,
 } from "../convex/_agentTasks/resolveBaseBranch";
 import { resolveSessionBaseBranch } from "../convex/_sessions/baseBranch";
+import type { Id } from "../convex/_generated/dataModel";
 
 test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default", () => {
   expect(
     resolveTaskWorkflowBaseBranch(
       { baseBranch: "feature/x" },
+      null,
       { defaultBaseBranch: "main" },
     ),
   ).toBe("feature/x");
@@ -18,15 +24,52 @@ test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default"
   expect(
     resolveTaskWorkflowBaseBranch(
       { baseBranch: "  " },
+      null,
       { defaultBaseBranch: "develop" },
     ),
   ).toBe("develop");
 });
 
 test("resolveTaskWorkflowBaseBranch falls back when all candidates empty", () => {
-  expect(resolveTaskWorkflowBaseBranch({ baseBranch: undefined }, null)).toBe(
-    FALLBACK_GIT_BASE_BRANCH,
-  );
+  expect(
+    resolveTaskWorkflowBaseBranch({ baseBranch: undefined }, null, null),
+  ).toBe(FALLBACK_GIT_BASE_BRANCH);
+});
+
+test("a project child task targets the project branch, not main", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "user_base" });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+      defaultBaseBranch: "main",
+    });
+    const project = (usesProjectBranch: boolean | undefined) =>
+      ctx.db.insert("projects", {
+        repoId,
+        userId,
+        title: "Project",
+        rawInput: "Project",
+        numId: 1,
+        usesProjectBranch,
+      });
+    const childOf = (projectId: Id<"projects">) => ({
+      repoId,
+      projectId,
+      baseBranch: "main",
+    });
+    const branchProject = await project(true);
+    const olderProject = await project(undefined);
+    expect(await loadTaskBaseBranch(ctx.db, childOf(branchProject))).toBe(
+      `eva/project-${branchProject}`,
+    );
+    expect(await loadTaskBaseBranch(ctx.db, childOf(olderProject))).toBe(
+      "main",
+    );
+  });
 });
 
 test("resolveNewTaskBaseBranch prefers the explicit pick, then the repo", () => {

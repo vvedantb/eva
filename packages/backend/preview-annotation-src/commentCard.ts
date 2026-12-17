@@ -11,7 +11,6 @@ export interface SelectionCardInfo {
 
 export interface SelectionCard {
   reposition(rect: Rect): void;
-  setHiddenForCapture(hidden: boolean): void;
   close(): void;
 }
 
@@ -85,6 +84,7 @@ function div(className: string): HTMLDivElement {
 export function openSelectionCard({
   info,
   rect,
+  placeholder,
   submitLabel,
   requireNote,
   onSubmit,
@@ -92,6 +92,7 @@ export function openSelectionCard({
 }: {
   info: SelectionCardInfo;
   rect: Rect;
+  placeholder: string;
   submitLabel: string;
   requireNote: boolean;
   onSubmit: (note: string) => Promise<string | null>;
@@ -162,8 +163,8 @@ export function openSelectionCard({
   });
 
   const field = document.createElement("textarea");
-  field.placeholder = "What should Eva change?";
-  field.setAttribute("aria-label", "Note for Eva");
+  field.placeholder = placeholder;
+  field.setAttribute("aria-label", placeholder);
   card.appendChild(field);
 
   const error = document.createElement("p");
@@ -254,9 +255,6 @@ export function openSelectionCard({
 
   return {
     reposition,
-    setHiddenForCapture(hidden) {
-      host.style.visibility = hidden ? "hidden" : "";
-    },
     close: finish,
   };
 }

@@ -40,14 +40,13 @@ describe("renderEditorChipHtml", () => {
     const label = `x" onmouseover="alert(1)`;
     const html = renderEditorChipHtml(
       `@${label}`,
-      new Map([[label, "id1"]]),
-      new Map(),
+      new Map([[`@${label}`, "id1"]]),
       "chip",
       "skill",
       true,
     );
     expect(html).toContain(
-      'data-mention-label="x&quot; onmouseover=&quot;alert(1)"',
+      'data-mention-token="@x&quot; onmouseover=&quot;alert(1)"',
     );
     expect(html).not.toContain('" onmouseover="');
   });

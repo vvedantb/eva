@@ -28,8 +28,7 @@ interface DescriptionMentionEditorProps {
   minHeight?: string;
   ariaLabel?: string;
   onBlur?: () => void;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
+  initialTokenMap?: Map<string, string>;
   disabled?: boolean;
   completionContext?: string;
   onImageFiles?: (files: File[]) => void;
@@ -48,8 +47,7 @@ export const DescriptionMentionEditor = forwardRef<
     minHeight = "min-h-[120px]",
     ariaLabel,
     onBlur,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     disabled,
     completionContext,
     onImageFiles,
@@ -85,11 +83,9 @@ export const DescriptionMentionEditor = forwardRef<
       onValueChange={onValueChange}
       items={items}
       slashItems={slashItems}
-      mentionPopupTitle="Data"
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       disabled={disabled}
       onImageFiles={onImageFiles}
       onLargeTextPaste={onLargeTextPaste}

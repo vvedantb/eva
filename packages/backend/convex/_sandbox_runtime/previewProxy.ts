@@ -1,5 +1,6 @@
 "use node";
 
+import { createHmac, randomBytes } from "node:crypto";
 import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
@@ -36,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v45";
+const SCRIPT_VERSION = "stream-v50";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -101,12 +102,16 @@ async function resolvePreviewProxyPort(
   sandbox: SandboxHandle,
   targetPort: number,
   fixedProxyPort?: number,
-): Promise<number> {
+  justResumed = false,
+): Promise<{ port: number; running: boolean }> {
   if (fixedProxyPort !== undefined) {
     if (!isPort(fixedProxyPort) || fixedProxyPort === targetPort) {
       throw new Error(`Invalid fixed preview proxy port: ${fixedProxyPort}`);
     }
-    return fixedProxyPort;
+    return {
+      port: fixedProxyPort,
+      running: await proxyAlreadyRunning(sandbox, targetPort, fixedProxyPort, justResumed),
+    };
   }
 
   const candidates = previewProxyPortCandidates(targetPort);
@@ -115,13 +120,13 @@ async function resolvePreviewProxyPort(
   for (const candidate of candidates) {
     if (!listeningPorts.has(candidate)) continue;
     if (await proxyAlreadyRunning(sandbox, targetPort, candidate)) {
-      return candidate;
+      return { port: candidate, running: true };
     }
   }
 
   for (const candidate of candidates) {
     if (!listeningPorts.has(candidate)) {
-      return candidate;
+      return { port: candidate, running: await proxyAlreadyRunning(sandbox, targetPort, candidate) };
     }
   }
 
@@ -135,6 +140,8 @@ function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
+import { gzipSync, createGzip } from "node:zlib";
+import { pipeline } from "node:stream";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
 // error event with no listener, say) would kill it and take the preview down
@@ -157,6 +164,7 @@ const COMMENTS_COOKIE = "__eva_preview_comments";
 // The on-screen ping (idle pause) is served from here and posts to the next
 // path; see visibilityPingScript. A same-origin file passes any 'self' CSP
 // (code-server's webviews, apps with a <meta> CSP) where an inline one may not.
+const annotationPath = "/__eva_preview_proxy/annotations.js";
 const activityScriptPath = "/__eva_preview_proxy/activity.js";
 const activityPingPath = "/__eva_preview_proxy/active";
 const HTML2CANVAS_SCRIPT = ${JSON.stringify(PREVIEW_HTML2CANVAS_SCRIPT).replace(/`/g, "\\`")};
@@ -664,7 +672,7 @@ function unpartitionedCookieDeletion(value) {
   return name + "=; Path=" + path + "; Max-Age=0; Secure; SameSite=None";
 }
 
-const injectedScript = "(" + function () {
+const injectedScript = "(" + function (evaOrigin) {
   const flag = "__evaPreviewNavigationSync";
   if (window[flag]) return;
   window[flag] = true;
@@ -720,6 +728,12 @@ const injectedScript = "(" + function () {
   window.addEventListener("message", function (event) {
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.reload)}) {
+      if (event.source !== window.parent || event.origin !== evaOrigin || !event.ports[0]) return;
+      event.ports[0].postMessage("reloading");
+      window.location.reload();
+      return;
+    }
     if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.historyBack)}) {
       window.history.back();
     }
@@ -729,7 +743,26 @@ const injectedScript = "(" + function () {
   });
 
   sendLocation();
-}.toString() + ")();";
+  window.addEventListener("load", function () {
+    performance.measure("eva-preview-navigation-to-load", { start: 0, end: performance.now() });
+  }, { once: true });
+  if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("paint")) {
+    const observer = new PerformanceObserver(function (list) {
+      const paint = list.getEntries().find(function (entry) { return entry.name === "first-contentful-paint"; });
+      if (!paint) return;
+      observer.disconnect();
+      performance.measure("eva-preview-navigation-to-paint", { start: 0, end: paint.startTime });
+      if (window.parent !== window && evaOrigin) {
+        window.parent.postMessage({
+          type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.paint)},
+          timeOrigin: performance.timeOrigin,
+          paintMs: paint.startTime,
+        }, evaOrigin);
+      }
+    });
+    observer.observe({ type: "paint", buffered: true });
+  }
+}.toString() + ")(" + JSON.stringify(annotationParentOrigin()) + ");";
 
 // The local Convex backend mints absolute URLs from its own loopback origin:
 // storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/…,
@@ -889,6 +922,7 @@ const cookiePatchScript =
   "(" + installPartitionedDocumentCookie.toString() + ")(" +
   rewriteSetCookie.toString() + ", " + unpartitionedCookieDeletion.toString() + ");";
 
+const annotationUrl = annotationPath + "?v=" + SCRIPT_VERSION;
 const ANNOTATION_SCRIPT = ${JSON.stringify(PREVIEW_ANNOTATION_SCRIPT)};
 
 // The annotation script answers Eva over postMessage with page text, console
@@ -990,17 +1024,35 @@ function buildInjectionTag() {
     "\n" +
     injectedScript +
     "\n" +
-    PARENT_ORIGIN_SCRIPT +
-    "\n" +
-    ANNOTATION_SCRIPT;
+    PARENT_ORIGIN_SCRIPT;
   const safeScript = combined.replace(/<\/script/gi, "<\\/script");
-  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
+  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>" +
+    '<script src="' + annotationUrl + '"></scr' + 'ipt>';
 }
+
+let compressedAnnotations;
+function serveAnnotations(req, res) {
+  const headers = {
+    "content-type": "application/javascript; charset=utf-8",
+    "cache-control": "private, max-age=86400, immutable",
+    "vary": "Accept-Encoding",
+  };
+  const gzip = String(req.headers["accept-encoding"] || "")
+    .split(",").some((value) => value.trim().toLowerCase() === "gzip");
+  if (gzip) {
+    headers["content-encoding"] = "gzip";
+    compressedAnnotations ??= gzipSync(ANNOTATION_SCRIPT);
+  }
+  res.writeHead(200, headers);
+  res.end(gzip ? compressedAnnotations : ANNOTATION_SCRIPT);
+}
+
+const injectionTag = buildInjectionTag();
 
 function injectHtml(html) {
   if (html.includes("data-eva-preview-nav-sync")) return html;
 
-  return insertBeforeHeadOrBodyClose(html, buildInjectionTag());
+  return insertBeforeHeadOrBodyClose(html, injectionTag);
 }
 
 // noVNC's vnc_lite.html uses <script type="module" crossorigin="anonymous">.
@@ -1204,13 +1256,73 @@ function requestHeaders(clientHeaders, routePort) {
     headers[name] = value;
   }
   headers.host = "127.0.0.1:" + String(routePort);
-  headers["accept-encoding"] = "identity";
+  const asset = /^(script|style|font|image|worker|sharedworker)$/.test(clientHeaders["sec-fetch-dest"]);
+  headers["accept-encoding"] = asset && clientHeaders["accept-encoding"] || "identity";
   return headers;
+}
+
+function compressPreviewAsset(req, upstream, headers) {
+  if (req.method !== "GET" || upstream.statusCode !== 200 ||
+      headers["content-encoding"] || headers["content-range"] || headers["content-digest"] ||
+      headers["content-md5"] || headers.digest || headers.vary === "*" ||
+      upstream.headers["set-cookie"] || req.headers.authorization || req.headers.range ||
+      /\b(?:no-transform|no-store)\b/i.test(headers["cache-control"] || "") ||
+      !/^(script|style|worker|sharedworker)$/.test(req.headers["sec-fetch-dest"]) ||
+      !/^(?:text\/(?:javascript|css)|application\/javascript)(?:;|$)/i.test(headers["content-type"] || "") ||
+      !(Number(headers["content-length"]) >= 4096)) return false;
+  const vary = String(headers.vary || "");
+  if (!/(?:^|,)\s*accept-encoding\s*(?:,|$)/i.test(vary)) {
+    headers.vary = vary ? vary + ", Accept-Encoding" : "Accept-Encoding";
+  }
+  if (!String(req.headers["accept-encoding"] || "").split(",").some((v) => v.trim().toLowerCase() === "gzip")) return false;
+  delete headers["content-length"];
+  delete headers["accept-ranges"];
+  if (headers.etag && headers.etag.startsWith('"')) headers.etag = "W/" + headers.etag;
+  headers["content-encoding"] = "gzip";
+  return true;
+}
+
+function cachePreviewAsset(req, upstream, headers, path) {
+  if (req.method !== "GET" || upstream.statusCode !== 200 ||
+      headers["cache-control"] || headers.expires || headers.pragma ||
+      upstream.headers["set-cookie"] || headers.vary === "*" ||
+      req.headers.authorization || req.headers.range) return;
+  if (!/^(script|style|font|image|worker|sharedworker)$/.test(req.headers["sec-fetch-dest"])) return;
+  const type = String(headers["content-type"] || "");
+  if (!/^(?:text\/(?:javascript|css)|application\/(?:javascript|font-woff)|font\/|image\/)/i.test(type)) return;
+  const fingerprinted = /^\/(?:assets|_next\/static)\/[^?]*[.-][a-f0-9]{12,64}\.(?:m?js|css|woff2?|png|webp|svg|avif|jpe?g)$/i.test(path);
+  const optimized = /^\/node_modules\/\.vite\/deps\/[^?]+\.js\?v=[a-f0-9]{8,64}$/i.test(path);
+  if (fingerprinted || optimized) {
+    headers["cache-control"] = "private, max-age=3600, immutable";
+  } else if (headers.etag || headers["last-modified"]) {
+    headers["cache-control"] = "private, no-cache";
+  }
+}
+
+function checkWarmPreview(header, res) {
+  const parts = /^(\d{13}-[a-f0-9]{32})\.([a-f0-9]{64})$/.exec(header);
+  if (!parts || Math.abs(Date.now() - Number(parts[1].slice(0, 13))) > 30000) return false;
+  const nonce = parts[1];
+  const mac = crypto.createHmac("sha256", sessionKey).update("probe:" + nonce).digest();
+  if (!crypto.timingSafeEqual(mac, Buffer.from(parts[2], "hex"))) return false;
+  const socket = net.createConnection({ host: "127.0.0.1", port: targetPort });
+  const finish = (ready) => {
+    if (res.writableEnded) return;
+    socket.destroy();
+    res.writeHead(ready ? 200 : 503, { "cache-control": "no-store" });
+    res.end(ready ? crypto.createHmac("sha256", sessionKey)
+      .update("ready:" + nonce + ":" + targetPort + ":" + SCRIPT_VERSION).digest("hex") : "");
+  };
+  socket.setTimeout(250, () => finish(false));
+  socket.once("error", () => finish(false));
+  socket.once("connect", () => finish(true));
+  return true;
 }
 
 const server = http.createServer(function handleRequest(clientReq, clientRes) {
   const path = clientReq.url || "/";
   if (path === healthPath) {
+    if (checkWarmPreview(clientReq.headers["x-eva-probe"], clientRes)) return;
     clientRes.writeHead(200, { "content-type": "text/plain" });
     clientRes.end("target=" + String(targetPort) + ";" + SCRIPT_VERSION);
     return;
@@ -1226,6 +1338,10 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   }
 
   if (!authorize(clientReq, clientRes)) return;
+  if (path.split("?")[0] === annotationPath) {
+    serveAnnotations(clientReq, clientRes);
+    return;
+  }
   if (path.split("?")[0] === commentsPath) {
     // The page cannot read the HttpOnly cookie, so the proxy hands it over.
     const stored = parseCookies(clientReq.headers["cookie"])[COMMENTS_COOKIE];
@@ -1244,7 +1360,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   if (path.split("?")[0] === activityScriptPath) {
     clientRes.writeHead(200, {
       "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "public, max-age=86400",
+      "cache-control": "private, max-age=86400, immutable",
     });
     clientRes.end(visibilityPingScript);
     return;
@@ -1302,17 +1418,31 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 
       // Loopback clients (in-sandbox agent browser, curl, Inngest) talk plain
       // http to localhost — leave their cookies untouched.
-      clientRes.writeHead(
-        upstreamRes.statusCode || 502,
-        responseHeaders(
-          upstreamRes.headers,
-          rewriteHtmlBody,
-          addCors,
-          !isLoopbackRequest(clientReq),
-          route,
-        ),
+      const outgoing = responseHeaders(
+        upstreamRes.headers,
+        rewriteHtmlBody,
+        addCors,
+        !isLoopbackRequest(clientReq),
+        route,
       );
+      if (injectsHtml) {
+        const preload = "<" + annotationUrl + ">; rel=preload; as=script";
+        outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
+      }
+      let compress = false;
+      if (!rewriteHtmlBody && route.injects && !route.tabPrefix) {
+        cachePreviewAsset(clientReq, upstreamRes, outgoing, route.path);
+        compress = compressPreviewAsset(clientReq, upstreamRes, outgoing);
+      }
+      clientRes.writeHead(upstreamRes.statusCode || 502, outgoing);
+      if (injectsHtml) clientRes.flushHeaders();
 
+      if (compress) {
+        pipeline(upstreamRes, createGzip({ level: 1 }), clientRes, function (err) {
+          if (err && !clientRes.destroyed) clientRes.destroy(err);
+        });
+        return;
+      }
       if (!rewriteHtmlBody) {
         upstreamRes.pipe(clientRes);
         return;
@@ -1343,7 +1473,8 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       // buffer only until </head>, inject the script there, then pass every
       // later byte straight through as it arrives.
       const HEAD_CLOSE = "</head>";
-      let pending = Buffer.alloc(0);
+      const pending = [];
+      let overlap = Buffer.alloc(0);
       let injected = false;
 
       function writeWithBackpressure(chunk) {
@@ -1360,28 +1491,29 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
           writeWithBackpressure(chunk);
           return;
         }
-        pending =
-          pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
-        const idx = pending.indexOf(HEAD_CLOSE);
-        if (idx === -1) return;
-        injected = true;
-        // Split on the byte offset right after </head> (ASCII, so the prefix
-        // is always a complete UTF-8 sequence); the tail is forwarded as raw
-        // bytes and never decoded.
-        const headEnd = idx + HEAD_CLOSE.length;
-        clientRes.write(
-          rewriteHtml(
-            pending.slice(0, headEnd).toString("utf8"),
-            injectsHtml,
-            null,
-            pingsHtml,
-          ),
-        );
-        const rest = pending.slice(headEnd);
-        pending = Buffer.alloc(0);
-        if (rest.length > 0) {
-          writeWithBackpressure(rest);
+        const keep = HEAD_CLOSE.length - 1;
+        const boundary = Buffer.concat([overlap, chunk.subarray(0, keep)]);
+        const split = boundary.indexOf(HEAD_CLOSE);
+        const idx = split < 0 ? chunk.indexOf(HEAD_CLOSE) : split - overlap.length;
+        if (split < 0 && idx < 0) {
+          pending.push(chunk);
+          overlap = (chunk.length >= keep ? chunk : boundary).subarray(-keep);
+          return;
         }
+        injected = true;
+        const headEnd = idx + HEAD_CLOSE.length;
+        pending.push(chunk.subarray(0, headEnd));
+        const prefix = pending.length === 1 ? pending[0] : Buffer.concat(pending);
+        pending.length = 0;
+        overlap = Buffer.alloc(0);
+        const head = rewriteHtml(prefix.toString("utf8"), injectsHtml, null, pingsHtml);
+        const rest = chunk.subarray(headEnd);
+        if (!rest.length) {
+          writeWithBackpressure(head);
+          return;
+        }
+        clientRes.write(head);
+        writeWithBackpressure(rest);
       });
       upstreamRes.on("end", function handleEnd() {
         if (injected) {
@@ -1392,7 +1524,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         // (injectHtml handles </body> and prepend). Everything is already
         // buffered in "pending", so nothing was lost by waiting.
         clientRes.end(
-          rewriteHtml(pending.toString("utf8"), injectsHtml, null, pingsHtml),
+          rewriteHtml(Buffer.concat(pending).toString("utf8"), injectsHtml, null, pingsHtml),
         );
       });
     },
@@ -1498,6 +1630,23 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 `.trim();
 }
 
+/** Verify a cached app origin without sending a user grant to it. */
+export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
+  if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)) return false;
+  const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
+  const mac = (message: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(message).digest("hex");
+  try {
+    const response = await fetch(new URL(HEALTH_PATH, origin), {
+      headers: { "x-eva-probe": nonce + "." + mac("probe:" + nonce) },
+      redirect: "error",
+      signal: AbortSignal.timeout(600),
+    });
+    return response.ok && (await response.text()) === mac("ready:" + nonce + ":" + targetPort + ":" + SCRIPT_VERSION);
+  } catch {
+    return false;
+  }
+}
+
 async function publicProxyHealth(
   sandbox: SandboxHandle,
   proxyPort: number,
@@ -1517,19 +1666,26 @@ async function proxyAlreadyRunning(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,
+  justResumed = false,
 ): Promise<boolean> {
   const expected = `target=${targetPort};${SCRIPT_VERSION}`;
-  if ((await publicProxyHealth(sandbox, proxyPort)) === expected) return true;
+  if (
+    !justResumed &&
+    (await publicProxyHealth(sandbox, proxyPort)) === expected
+  )
+    return true;
   try {
     const health = await execHandle(
       sandbox,
-      `curl -fsS http://127.0.0.1:${proxyPort}${HEALTH_PATH}`,
+      `curl -fsS --max-time 2 http://127.0.0.1:${proxyPort}${HEALTH_PATH} || { [ "$?" = 7 ] && echo offline; }`,
       5,
       "/tmp",
     );
     return health.trim() === expected;
   } catch {
-    return false;
+    return (
+      justResumed && (await publicProxyHealth(sandbox, proxyPort)) === expected
+    );
   }
 }
 
@@ -1545,10 +1701,9 @@ async function launchProxy(
   const script = buildPreviewProxyScript(authParams);
   await writeSandboxFile(sandbox, scriptPath, script);
   const command = [
-    `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; fi`,
+    `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; sleep 0.2; fi`,
     `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
     `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -ti :${proxyPort} 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,
-    `sleep 0.2`,
   ].join("\n");
 
   await execHandle(sandbox, command, 15, "/tmp");
@@ -1563,7 +1718,7 @@ async function launchProxy(
   );
   await execHandle(
     sandbox,
-    `i=0; while [ "$i" -lt 20 ]; do if curl -fsS 'http://127.0.0.1:${proxyPort}${HEALTH_PATH}' >/dev/null 2>&1; then exit 0; fi; i=$((i+1)); sleep 0.25; done; tail -n 80 '${logPath}' 2>/dev/null || true; exit 1`,
+    `i=0; while [ "$i" -lt 24 ]; do if [ "$(curl -fsS --max-time 1 'http://127.0.0.1:${proxyPort}${HEALTH_PATH}' 2>/dev/null)" = "target=${targetPort};${SCRIPT_VERSION}" ]; then exit 0; fi; i=$((i+1)); if [ "$i" -le 5 ]; then sleep 0.05; else sleep 0.25; fi; done; tail -n 80 '${logPath}' 2>/dev/null || true; exit 1`,
     15,
     "/tmp",
   );
@@ -1579,17 +1734,19 @@ export async function ensurePreviewNavigationProxy(
   targetPort: number,
   authParams: PreviewProxyAuthParams,
   fixedProxyPort?: number,
+  justResumed = false,
 ): Promise<number> {
   if (!isPort(targetPort)) {
     throw new Error(`Invalid preview target port: ${targetPort}`);
   }
 
-  const proxyPort = await resolvePreviewProxyPort(
+  const { port: proxyPort, running } = await resolvePreviewProxyPort(
     sandbox,
     targetPort,
     fixedProxyPort,
+    justResumed,
   );
-  if (await proxyAlreadyRunning(sandbox, targetPort, proxyPort)) {
+  if (running) {
     return proxyPort;
   }
 

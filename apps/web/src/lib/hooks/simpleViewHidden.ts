@@ -4,16 +4,20 @@ import {
   isSimpleViewPartOn,
   type SimpleViewFlags,
 } from "@eva/shared/simpleView";
+import { PROJECT_PREVIEW_PANEL_TAB } from "@/lib/components/projects/projectSandboxTabs";
 
 const SIMPLE_VIEW_SANDBOX_TABS = new Set([
   "preview",
   "browser",
   "task-preview",
+  PROJECT_PREVIEW_PANEL_TAB,
   "task-browser",
   "prd",
   "designs",
   "artifacts",
   "documents",
+  "replies",
+  "task-replies",
 ]);
 
 const WORKSPACE_SANDBOX_TABS = new Set(["editor", "computer", "files"]);
@@ -22,7 +26,7 @@ type SandboxTabFlags = SimpleViewFlags & { workspaceTabs: boolean };
 
 /**
  * Sandbox tabs this user does not see: Simple view's sandbox tabs part keeps only Preview /
- * Browser / Plan / Designs / Artifacts / Documents, and Editor / Computer /
+ * Browser / Plan / Designs / Artifacts / Documents / Replies, and Editor / Computer /
  * Files need the `workspaceTabs` flag. A hidden tab bounces to Preview.
  */
 export function isHiddenSandboxTab(

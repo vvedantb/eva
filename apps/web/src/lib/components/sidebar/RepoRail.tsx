@@ -5,7 +5,6 @@ import { useRailView } from "@/lib/components/sidebar/useRailView";
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
@@ -14,7 +13,6 @@ import { filterSessionsStartedBy } from "@eva/shared";
 import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
-  AutomationIcon,
   DropdownMenuItem,
   InboxArrowIcon,
   SearchIcon,
@@ -42,10 +40,7 @@ import { useSearch } from "@/lib/contexts/SearchContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
-import {
-  RAIL_SECTION_TILES,
-  type RailTileGroup,
-} from "@/lib/components/sidebar/railSections";
+import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
 import { useStandupStatuses } from "@eva/shared/standupTimeline";
 import {
   isSettingsPath,
@@ -81,7 +76,6 @@ function isRowActive(
 }
 
 const CUTOUT_COLOR = "var(--segment)";
-const RAIL_GROUPS: readonly RailTileGroup[] = ["work", "insight"];
 const INBOX_HAS_SIDEBAR_PANEL = false;
 
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
@@ -97,24 +91,6 @@ function TodayUnreadBadge() {
     (repo) => (statusOf(repo._id)?.unreadAt ?? null) !== null,
   ).length;
   return <UnreadCornerBadge count={unreadApps} />;
-}
-
-const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
-
-function useAwakeQuickTaskTotal(): number {
-  const repos = useQuery(api.githubRepos.list, {});
-  const counts: Record<string, number | Error | undefined> = useQueries(
-    Object.fromEntries(
-      (repos ?? []).map((repo) => [
-        repo._id,
-        { query: QUICK_TASKS_SANDBOX_COUNT, args: { repoId: repo._id } },
-      ]),
-    ),
-  );
-  return Object.values(counts).reduce<number>(
-    (sum, count) => sum + (typeof count === "number" ? count : 0),
-    0,
-  );
 }
 
 type AwakeProjectOwner = FunctionReturnType<
@@ -146,13 +122,6 @@ function useActiveSessionCount(): number | undefined {
   return listed?.length;
 }
 
-function QuickTasksLiveBadge() {
-  const total = useAwakeQuickTaskTotal();
-  return (
-    <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
-  );
-}
-
 function AutomationsUnreadBadge() {
   return <UnreadCornerBadge count={useQuery(api.automations.countUnreadAll)} />;
 }
@@ -170,9 +139,9 @@ function RepoRailLiveData(props: RepoRailProps) {
 }
 
 /**
- * Far-left icon rail: global destinations (Eva, Inbox, Sessions) at the top,
- * the cross-app pages (Projects, Quick Tasks, Documents, …) in the middle,
- * then Automations / search / account / settings at the bottom. There are no
+ * Far-left icon rail: global destinations (Eva, Inbox, Today) at the top,
+ * the cross-app pages (Projects, Sessions, Documents, …, Automations, Stats) in
+ * one group in the middle, then search / account / settings at the bottom. There are no
  * per-app icons: every page picks its app with the shared app filter, and
  * Alt+1–9 (by default) set that filter. Tiles are real Links so middle-click
  * opens a new tab.
@@ -230,10 +199,6 @@ function RepoRailView({
     pathname === "/sessions" ||
     pathname.startsWith("/sessions/") ||
     onRepoSessionsPath;
-  const automationsActive =
-    pathname === "/automations" ||
-    pathname.startsWith("/automations/") ||
-    (pathParts.includes("automations") && pathParts[0] !== "automations");
   const railSection = railSectionFromPath(pathname);
   const appSection = repoSectionSegment(pathname);
   const isTileActive = (section: string) =>
@@ -258,6 +223,7 @@ function RepoRailView({
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
     const isProjects = tile.section === "projects";
+    const isAutomations = tile.section === "automations";
     return (
       <Sidebar.RailItem
         key={tile.section}
@@ -283,14 +249,18 @@ function RepoRailView({
           }
           onClick={onNavigate}
         >
-          <tile.icon size={22} className="shrink-0" />
+          <tile.icon
+            size={22}
+            active={isAutomations ? active : undefined}
+            className="shrink-0"
+          />
           {tile.section === "today" ? (
             <ErrorBoundary>
               <TodayUnreadBadge />
             </ErrorBoundary>
-          ) : tile.section === "quick-tasks" && !simpleNavigation ? (
+          ) : isAutomations ? (
             <ErrorBoundary>
-              <QuickTasksLiveBadge />
+              <AutomationsUnreadBadge />
             </ErrorBoundary>
           ) : isProjects ? (
             <CountPop label={projectsLabel} className={RAIL_BADGE_LIVE_CLASS} />
@@ -379,40 +349,19 @@ function RepoRailView({
         </Sidebar.RailGroup>
       </Sidebar.RailHeader>
       <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
-        {RAIL_GROUPS.map((group) => (
-          <Sidebar.RailGroup key={group}>
-            {visibleTiles
-              .filter((tile) => tile.group === group)
-              .map((tile) => (
-                <Fragment key={tile.section}>
-                  {renderTile(tile)}
-                  {tile.section === "projects" ? sessionsItem : null}
-                </Fragment>
-              ))}
-          </Sidebar.RailGroup>
-        ))}
+        <Sidebar.RailGroup>
+          {visibleTiles
+            .filter((tile) => tile.group === "main")
+            .map((tile) => (
+              <Fragment key={tile.section}>
+                {renderTile(tile)}
+                {tile.section === "projects" ? sessionsItem : null}
+              </Fragment>
+            ))}
+        </Sidebar.RailGroup>
       </Sidebar.RailBody>
       <Sidebar.RailFooter>
         <Sidebar.RailGroup>
-          {simpleNavigation ? null : (
-            <Sidebar.RailItem
-              asChild
-              label="Automations"
-              active={automationsActive}
-            >
-              <Link to="/automations" onClick={onNavigate}>
-                <AutomationIcon
-                  size={22}
-                  active={automationsActive}
-                  cutoutColor={CUTOUT_COLOR}
-                  className="shrink-0"
-                />
-                <ErrorBoundary>
-                  <AutomationsUnreadBadge />
-                </ErrorBoundary>
-              </Link>
-            </Sidebar.RailItem>
-          )}
           <ErrorBoundary>
             <UsageLimitsIndicator />
           </ErrorBoundary>

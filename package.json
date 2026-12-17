@@ -61,7 +61,8 @@
     },
     "patchedDependencies": {
       "@convex-dev/presence@0.3.0": "patches/@convex-dev__presence@0.3.0.patch",
-      "@vercel/sandbox": "patches/@vercel__sandbox.patch"
+      "@vercel/sandbox": "patches/@vercel__sandbox.patch",
+      "@vvedantb/ui@0.105.0": "patches/@vvedantb__ui@0.105.0.patch"
     },
     "onlyBuiltDependencies": [
       "@swc/core",
@@ -81,7 +82,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.25.2",
+    "@vvedantb/config": "^0.28.0",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",

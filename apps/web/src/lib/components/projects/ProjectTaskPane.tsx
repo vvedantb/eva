@@ -20,7 +20,9 @@ import type { ProjectTaskListRow } from "./useProjectStatus";
 
 type TaskPaneTab = "preview" | "browser" | "review" | "files" | "agents";
 
-const PANE_TAB: Record<ProjectTaskTab, TaskPaneTab> = {
+type PaneTaskTab = Exclude<ProjectTaskTab, "task-replies">;
+
+const PANE_TAB: Record<PaneTaskTab, TaskPaneTab> = {
   "task-preview": "preview",
   "task-browser": "browser",
   "task-review": "review",
@@ -44,7 +46,7 @@ export function ProjectTaskPane({
   onOpenFile,
 }: {
   row: ProjectTaskListRow;
-  tab: ProjectTaskTab;
+  tab: PaneTaskTab;
   collapsed: boolean;
   onSelectTab: (tab: ProjectTaskTab) => void;
   onOpenFile: (path: string) => void;

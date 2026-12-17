@@ -34,10 +34,10 @@ async function fixture() {
       normal: await mention("normal mention", "normal"),
       low: await mention("low mention", "low"),
       unrouted: await mention("unrouted mention", undefined),
-      reply: await ctx.db.insert("notifications", {
+      assigned: await ctx.db.insert("notifications", {
         userId,
-        type: "comment_reply" as const,
-        title: "comment reply",
+        type: "task_assigned" as const,
+        title: "assigned",
         read: false,
         createdAt: Date.now(),
       }),
@@ -69,7 +69,7 @@ describe("notification urgency", () => {
       expect(titles).toContain("unrouted mention");
       expect(titles).not.toContain("normal mention");
       expect(titles).not.toContain("low mention");
-      expect(titles).toContain("comment reply");
+      expect(titles).toContain("assigned");
     },
     TIMEOUT_MS,
   );
@@ -87,7 +87,7 @@ describe("notification urgency", () => {
       expect(titles).toContain("high mention");
       expect(titles).toContain("normal mention");
       expect(titles).toContain("unrouted mention");
-      expect(titles).toContain("comment reply");
+      expect(titles).toContain("assigned");
       expect(titles).not.toContain("low mention");
     },
     TIMEOUT_MS,

@@ -32,6 +32,10 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
+import {
+  REPLIES_TAB,
+  RepliesPane,
+} from "@/lib/components/chat/replies/RepliesPane";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -149,6 +153,7 @@ export function SandboxPanel({
       collapsed={collapsed}
       tabBar={
         <SandboxTabBar
+          previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
           className="px-2 py-2 sm:px-3 sm:py-3"
           activeTab={activeTab}
           onTabChange={onTabChange}
@@ -170,6 +175,7 @@ export function SandboxPanel({
           showAgentsTab={hasAgents}
           hasRunningAgents={hasRunningAgents}
           customTabs={simpleSandboxTabs ? undefined : customTabs}
+          trailingTabs={[REPLIES_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -179,6 +185,7 @@ export function SandboxPanel({
       }
     >
       <div className="h-full overflow-hidden">
+        <RepliesPane binding={binding} active={activeTab === "replies"} />
         <KeepAlivePane
           active={activeTab === "prd"}
           className="flex h-full min-h-0 flex-col overflow-hidden"

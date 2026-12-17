@@ -19,7 +19,6 @@ import {
 import {
   archivedProjectIds,
   filterLiveTasks,
-  filterUnarchived,
 } from "../numId";
 import { agentTaskValidator } from "./helpers";
 import {
@@ -46,10 +45,9 @@ import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import {
   isLiveSandboxStatus,
-  liveOwnedSessionStatuses,
   liveTaskSandboxStatuses,
 } from "../_sessions/ownedSession";
-import { findOwnedSession, sessionOwnerEntityId } from "../_sessions/owner";
+import { findOwnedSession, sessionWorkEntityId } from "../_sessions/owner";
 
 /**
  * A task list row enriched with its latest run, busy state and session
@@ -197,7 +195,7 @@ async function sessionLookupsByPointRead(
   );
   const liveByTask = new Map<string, Doc<"sessions">["status"]>();
   for (const session of sessions) {
-    const ownerId = sessionOwnerEntityId(session);
+    const ownerId = sessionWorkEntityId(session);
     if (ownerId && isLiveSandboxStatus(session.status)) {
       liveByTask.set(String(ownerId), session.status);
     }
@@ -330,9 +328,8 @@ export const get = authQuery({
 /**
  * The session page an old `/quick-tasks/<numId>` link opens at, in one read
  * from the link's own repo path (`findRepoByPath`), so a cold link needs no
- * repo lookup first. `quickTaskLinkHref` in `@eva/shared` builds the address. `isSessionRecord`
- * marks a developer session, which keeps the session layout. Null for a
- * project task, a task with no session yet (a draft), or no access.
+ * repo lookup first. `quickTaskLinkHref` in `@eva/shared` builds the address.
+ * Null for a project task, a task with no session yet (a draft), or no access.
  */
 export const sessionPageByNumId = authQuery({
   args: {
@@ -345,7 +342,6 @@ export const sessionPageByNumId = authQuery({
     v.object({
       sessionId: v.id("sessions"),
       numId: v.number(),
-      isSessionRecord: v.boolean(),
     }),
     v.null(),
   ),
@@ -362,7 +358,6 @@ export const sessionPageByNumId = authQuery({
     return {
       sessionId: session._id,
       numId: session.numId,
-      isSessionRecord: session.owner.kind === "standalone",
     };
   },
 });
@@ -455,37 +450,6 @@ async function activeTasksForUser(
     (a, b) => b.updatedAt - a.updatedAt,
   );
 }
-
-/**
- * Quick tasks in the repo with a live sandbox: the sidebar badge count.
- *
- * Reads only the live task sessions (`liveOwnedSessionStatuses`). It replaced
- * a query that sent every active task document to the always-mounted sidebar,
- * 259 KB for 150 tasks in the load test, resent on every task change.
- */
-export const countSandboxTasks = authQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.number(),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
-    const sessionStatuses = await liveOwnedSessionStatuses(ctx.db, [
-      args.repoId,
-    ], "task");
-    const liveSessionTasks = await Promise.all(
-      [...sessionStatuses]
-        .filter(([, status]) => status === "active" || status === "starting")
-        .map(([taskId]) => {
-          const id = ctx.db.normalizeId("agentTasks", taskId);
-          return id ? ctx.db.get(id) : null;
-        }),
-    );
-    return filterUnarchived(
-      liveSessionTasks.filter((task) => task !== null),
-    ).filter(
-      (task) => !task.projectId && ACTIVE_TASK_STATUSES.has(task.status),
-    ).length;
-  },
-});
 
 const orchestratorTaskValidator = v.object({
   _id: v.id("agentTasks"),
@@ -598,7 +562,6 @@ const quickTaskNavRowValidator = v.object({
   priority: navFields.priority,
   tags: navFields.tags,
   createdBy: navFields.createdBy,
-  assignedTo: navFields.assignedTo,
   createdAt: navFields.createdAt,
   updatedAt: navFields.updatedAt,
   lastRunStartedAt: navFields.lastRunStartedAt,
@@ -630,7 +593,6 @@ export const listQuickTaskNav = authQuery({
       priority: task.priority,
       tags: task.tags,
       createdBy: task.createdBy,
-      assignedTo: task.assignedTo,
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
       lastRunStartedAt: starts.get(String(task._id)),

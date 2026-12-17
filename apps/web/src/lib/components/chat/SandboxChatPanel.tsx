@@ -24,14 +24,12 @@ import {
   buildSandboxChatSurface,
   startSandboxHandler,
 } from "./sandboxChatSurface";
-import { sandboxChatKeys } from "./sandboxChatTurn";
+import { chatWakeSurface, sandboxChatKeys } from "./sandboxChatTurn";
 import type { BubbleChat } from "./chatBodyUtils";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
 import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
-import { useQueryState } from "nuqs";
 import type { ReactNode } from "react";
-import { replyThreadParser } from "@/lib/search-params";
 import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus";
 import { useChatQueueGate } from "./useChatQueueGate";
 import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
@@ -51,6 +49,7 @@ export interface SandboxChatPanelProps {
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
   headerLeft?: ReactNode;
+  onThreadOpen: (rootId: string) => void;
 }
 
 /** The live chat state a host's slots read. */
@@ -100,7 +99,6 @@ export function SandboxChatPanel({
   isArchived = false,
   headerLeft,
   bubbleChat,
-  replyThreads = false,
   onThreadOpen,
   emptyState,
   frame,
@@ -113,12 +111,9 @@ export function SandboxChatPanel({
   SandboxChatSlots & {
     binding: SandboxChatBinding;
     bubbleChat?: BubbleChat;
-    replyThreads?: boolean;
-    onThreadOpen?: (messageId: string) => void;
     emptyState?: ReactNode;
   }) {
   const { repo, basePath } = useRepo();
-  const [, setThreadId] = useQueryState("thread", replyThreadParser);
   const { entity, doc, model, ownerLabel, active } = binding;
   const { parentId, streamingEntityId, draftTarget } = sandboxChatKeys(entity);
   const liveParentId = active ? parentId : undefined;
@@ -138,13 +133,9 @@ export function SandboxChatPanel({
   );
   const threadTurn = useHeldQuery(
     api.messages.openThreadTurn,
-    replyThreads && liveParentId ? { parentId: liveParentId } : "skip",
+    liveParentId ? { parentId: liveParentId } : "skip",
   );
   const streaming = threadTurn ? undefined : chatStreaming;
-  const openThread = (messageId: string) => {
-    if (onThreadOpen) onThreadOpen(messageId);
-    else void setThreadId(messageId);
-  };
   const blockingQuestion = useHeldQuery(
     api.pendingQuestions.getActive,
     liveParentId ? { entityId: liveParentId } : "skip",
@@ -155,6 +146,10 @@ export function SandboxChatPanel({
     liveParentId ? { entityId: liveParentId } : "skip",
   );
   const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
+  const chatDoc = useHeldQuery(
+    api.sessionChats.get,
+    liveParentId ? { chatId: liveParentId } : "skip",
+  );
   const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
   const accountId = binding.providerAccountId ?? null;
 
@@ -185,6 +180,14 @@ export function SandboxChatPanel({
   });
 
   const { handleSend, handleCancel, hasPendingReviewComments } = useChatSend({
+    repoId: repo._id,
+    wakeSurface: (authorId) =>
+      chatWakeSurface(
+        ownerLabel,
+        chatDoc,
+        history.messages ?? messages,
+        authorId,
+      ),
     ports: binding.ports,
     settings: sandboxTurnSettings(binding),
     cancel: binding.cancel,
@@ -314,12 +317,17 @@ export function SandboxChatPanel({
               <ThreadTurnStatus
                 preview={threadTurn.preview}
                 hasQuestion={threadTurn.hasQuestion}
-                onOpen={() => openThread(threadTurn.rootId)}
+                onOpen={() => onThreadOpen(threadTurn.rootId)}
               />
             ) : null}
             <SandboxChatPreInput
               surface={chatSurface}
               beforeBanner={beforeBanner?.(state)}
+              onRetrySandbox={
+                isArchived || !onSandboxToggle
+                  ? undefined
+                  : () => onSandboxToggle("start")
+              }
             />
           </>
         }
@@ -351,7 +359,7 @@ export function SandboxChatPanel({
         onOpenAgentsTab={onOpenAgentsTab}
         onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
-        onOpenThread={replyThreads ? openThread : undefined}
+        onOpenThread={onThreadOpen}
         backgroundAgents={doc?.backgroundAgents}
         sandboxRunning={isSandboxActive}
         transcriptTail={

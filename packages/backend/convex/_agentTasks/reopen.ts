@@ -8,8 +8,8 @@ import {
 import { nextTaskBranchName, taskBranchName } from "../_git/branchNames";
 import { isEntityArchived } from "../numId";
 import { onProjectTasksChanged } from "../functions";
-import { logTaskActivity } from "../taskActivity";
-import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
+import { logTaskEvent } from "./taskEvents";
+import { findOwnedSession, loadSessionTask } from "../_sessions/owner";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { requestSessionSandboxStop } from "../_sessions/sandbox";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
@@ -29,7 +29,6 @@ async function needsFreshBranch(
 async function moveToFreshBranch(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
-  userId: Id<"users"> | undefined,
 ): Promise<{ branchName: string; session: Doc<"sessions"> | null }> {
   const branchName = nextTaskBranchName(task);
   await ctx.db.patch(task._id, {
@@ -37,7 +36,12 @@ async function moveToFreshBranch(
     branchName,
     updatedAt: Date.now(),
   });
-  await logTaskActivity(ctx, task._id, userId, "status", task.status, "in_progress");
+  await logTaskEvent(
+    ctx,
+    task._id,
+    { kind: "auto" },
+    { field: "status", oldValue: task.status, newValue: "in_progress" },
+  );
   await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
   const session = await findOwnedSession(ctx.db, {
     kind: "task",
@@ -72,11 +76,7 @@ export async function reopenMergedTask(
   if (task.projectId === undefined) return false;
   if (!(await needsFreshBranch(ctx.db, task))) return false;
   if (await taskRunPending(ctx.db, task._id)) return false;
-  const { branchName, session } = await moveToFreshBranch(
-    ctx,
-    task,
-    p.coordinatorLink ? undefined : p.userId,
-  );
+  const { branchName, session } = await moveToFreshBranch(ctx, task);
   if (session && session.status !== "closed") {
     await requestSessionSandboxStop(ctx, session._id, {
       stopReason: { kind: "task" },
@@ -95,20 +95,19 @@ export async function reopenMergedTask(
 }
 
 /**
- * The start of any turn in a task's chat (a queued message, a PR watch
- * wake-up): when the task's branch is spent, the task moves to a new branch
- * first. Returns that branch, which the turn checks out from the latest
- * base, or null when nothing moved.
+ * The start of any turn in a task's or session's chat (a queued message, a
+ * PR watch wake-up): when its branch is spent (its PR merged), it moves to a
+ * new branch first, so its next PR is a new one. Returns that branch, which
+ * the turn checks out from the latest base, or null when nothing moved.
  */
 export const reopenTaskOnTurnStart = internalMutation({
   args: { chatId: v.id("sessionChats") },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const { session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    const taskId = sessionOwnerTaskId(session);
-    const task = taskId ? await ctx.db.get(taskId) : null;
+    const task = await loadSessionTask(ctx.db, session);
     if (!task || !(await needsFreshBranch(ctx.db, task))) return null;
-    const { branchName } = await moveToFreshBranch(ctx, task, undefined);
+    const { branchName } = await moveToFreshBranch(ctx, task);
     return branchName;
   },
 });

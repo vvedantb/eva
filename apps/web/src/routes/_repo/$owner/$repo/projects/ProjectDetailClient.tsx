@@ -78,24 +78,6 @@ export function ProjectDetailClient({
     toInternalRepoHref(projectEvaPath(basePath, segment, panel));
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  const openThread = (messageId: string) => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: evaHref(projectPathSegment, "replies"),
-      search: (prev) => ({ ...prev, thread: messageId }),
-    });
-    setExpandRightSignal((n) => n + 1);
-  };
-
-  const closeThread = () => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: evaHref(projectPathSegment, "replies"),
-      search: (prev) => ({ ...prev, thread: undefined }),
-      replace: true,
-    });
-  };
-
   const taskTabs = useProjectTaskTabs({
     projectId,
     basePath,
@@ -168,9 +150,7 @@ export function ProjectDetailClient({
     <ProjectChatTabs
       rows={taskTabRows.rows}
       selected={
-        view === "overview"
-          ? "overview"
-          : (taskTabs.selected ?? "eva")
+        view === "coordinator" ? (taskTabs.selected ?? "eva") : view
       }
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
@@ -233,8 +213,6 @@ export function ProjectDetailClient({
             chatTurnOpen={chatTurnOpen}
             sandboxRailWidthPx={sandboxRailWidthPx}
             expandRightSignal={expandRightSignal}
-            onThreadOpen={openThread}
-            onCloseThread={closeThread}
             taskTabs={taskTabs}
             taskTabRows={taskTabRows}
             header={header}

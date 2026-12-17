@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn } from "../_chat/turnStore";
 import { sessionOwner } from "../_sessions/owner";
 import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
+import { isTaskEvent } from "../_messages/taskEvents";
 
 const PERSON_CHECK_LIMIT = 50;
 
@@ -29,7 +30,10 @@ async function personMessageSinceCreation(
     .take(PERSON_CHECK_LIMIT);
   return rows.some(
     (row) =>
-      row.role === "user" && !row.isSystemAlert && !isSystemSentMessage(row),
+      row.role === "user" &&
+      !row.isSystemAlert &&
+      !isTaskEvent(row) &&
+      !isSystemSentMessage(row),
   );
 }
 

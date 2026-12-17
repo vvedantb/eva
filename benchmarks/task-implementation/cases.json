@@ -1,0 +1,454 @@
+{
+  "sampledAt": "2026-12-16",
+  "source": "prod agentTasks in vvedantb/eva, status not draft, latest 2,500 rows",
+  "labelDefinition": "ui = the brief asks for a change a user sees (a control, layout, style, copy or page behaviour), so the 'Locate the UI' step helps. Backend, infra, research, audits and git chores are not UI.",
+  "labelledBy": "agent (task #8), 16 Dec 2026; 'unclear' rows are for a human spot-check",
+  "strataSizes": {
+    "word": 574,
+    "substrOnly": 132,
+    "none": 555
+  },
+  "strataDefinition": {
+    "word": "isUiImplementationTask is true and a keyword or marker matches as a whole word",
+    "substrOnly": "isUiImplementationTask is true only through a keyword inside another word",
+    "none": "isUiImplementationTask is false"
+  },
+  "uiDetector": [
+    {
+      "id": "m57bma5mqk2t2p4bx0yexvy7ts8m7f7w",
+      "stratum": "word",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m57ehv9ma42nhtrgh9fvnkyked8m3tvj",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m571vfxr8t73a189p0zzahdmnx8kscww",
+      "stratum": "word",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m5730ngk65n8rrnb3rcdky4d498kqzq1",
+      "stratum": "word",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m57c8sfw0gv4a5v31mnryw2mqh8knqr6",
+      "stratum": "word",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m571wdewzby5twpp288dcpcmv18km0bk",
+      "stratum": "word",
+      "ui": false
+    },
+    {
+      "id": "m57d9yjv3a1hte46bvew8nk03n8knvff",
+      "stratum": "word",
+      "ui": false
+    },
+    {
+      "id": "m575jbxq5nd6p34yxdyb06xc058kmd75",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m5793gxjyjmstd9jxckfwqjxz18knrr0",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57bj8crp12433shezs9xpk1sx8knwn2",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m578xngxmbxkjwgbjdr61q90cn8km4wc",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57bt1g0pm5w5ymgmhpy1kcp6s8knmxv",
+      "stratum": "word",
+      "ui": false
+    },
+    {
+      "id": "m57ep4erpncb117rr1bqcs3brd8jz6wz",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m5702mf4st9pxhwyg3yysck3798gjtr1",
+      "stratum": "word",
+      "ui": false
+    },
+    {
+      "id": "m573ywgt5h9z7njchgh0ja7x898exanq",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m572ts0tg9saxc368qbmp78xy98d41wj",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m576s22j4kqnwwg3hmbsvje11x8bhzc2",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57d9p80yfgjh8dppvnq6skn5x8b23j1",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m577wrjmcrjw77kcj8zxj7tqzd8a72c3",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m577zgb1efzvzmy5xg55j7b4m985ty7r",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m573n02x4rhpvrr6m32bry1xt985bwc6",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57faw63w8xaqrk8g08h3ezb3d8467kn",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m574wsn8chg65nvmpvwbekcxdn83y1xb",
+      "stratum": "word",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m573qkgznhtbzthbd9crcxwwtd831eqb",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57cz7md0s7ae10eysax419rns82my7d",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m57fg0rpdswqmdbz0wck3ry57182hfka",
+      "stratum": "word",
+      "ui": false
+    },
+    {
+      "id": "m578k9th28gjbmf2mkrcc2f89h82d21v",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m571kzrbbyyeb4nybkje9vxmvd82aydw",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m578r7rezj5k8v6w4zynjbtmch8290xs",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m570zn43nkhqrsppzx31yraych8275h4",
+      "stratum": "word",
+      "ui": true
+    },
+    {
+      "id": "m578jr6c8yp9y0ketpjc4kext58m6w27",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5763g706b7hjrza6dkfq1e7rh8kn1mt",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57asw5w51mvxh3y4ncrjdpt5n8kn9vj",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5765wkj7h5at3wenymzrhw2k98knhx5",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m571cq8cfvt9bmpcdx8mptnah58kmhht",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57e25sqx0n87a6w7s052qnf258knbyf",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5722zqzbge1gjxe3qq54hp94n8kmcgq",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57d7ysh44t828fkbtkect9nfh8kmswz",
+      "stratum": "substrOnly",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m576951rxha4f2y3ncgfhkhtks8knt3a",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m575mewv3hfvejm1srrcemmcas8kn82b",
+      "stratum": "substrOnly",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m576srh1ynhyrjphw26r771xdh8kmzef",
+      "stratum": "substrOnly",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m57btja31nf77z1kdzkagtv3yn8k527e",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m576g5df37r4he9a1mqw6bz3x58g571q",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57fntffb8wz4hgn2pdkcs7p0n8ey9c9",
+      "stratum": "substrOnly",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m57dm1cq9t9v31686qmh2szy018ey5j9",
+      "stratum": "substrOnly",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m575g4zd3de61kamnwh1chcgz18d85xq",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5783syq1mdaa6rz5y49xc62tx8bhphh",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57a16xam06w2kjmv1d7pgkjzn8awg2q",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m573qbhq1x693e61kk35k001e98at7vj",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m579f8770a093npg7m5h7brv7s871t9v",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5700w7238xra810pwmgtrgc4h852ysn",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m57ce6q4t1c32f3e9b83xj94jh84rb48",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m576axt96sv2v0capqnt2s5cb183jaj0",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m57awhvdxnrm1sny7f00xmdnw582ay7v",
+      "stratum": "substrOnly",
+      "ui": true
+    },
+    {
+      "id": "m57a6vww4fj26p0mj19mb4br5d8280sj",
+      "stratum": "substrOnly",
+      "ui": false
+    },
+    {
+      "id": "m5750tztbq3vv1vmx4rhrq9qvn8m7ev7",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m577yqq9y78db21q3fakwb5mnx8kmmp7",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m570mzgb6qr8f8k2qjencbp4m58knzw4",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57f4a4h6phpa28gtem8vhjmnd8kmj05",
+      "stratum": "none",
+      "ui": true
+    },
+    {
+      "id": "m570z82sth4jvdzdhjwq76wwcs8knhfe",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m577ydw977cf7e29kvgak67j458kn433",
+      "stratum": "none",
+      "ui": true
+    },
+    {
+      "id": "m57amjn5w7h6fbat82sts2fenh8km1gc",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57fb3vja5zktxky5ac6m2srps8kn5hg",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m573jssr68428apqd5j4hvg3nh8kmrrr",
+      "stratum": "none",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m57ay8v103f86gcz2deq5fjtz18knr56",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m573b5bnv42q4cm8z8f1t7s4hd8knhpc",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57a4j83n8ve8ehnjm4548nv718kn7re",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m577fqmd4p937hs85keeaqq8gs8knvk6",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m578qpr2jhw0qxf7s34qz9pxbn8knhed",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57bqkrk1vjavxg6jh0b1x0bbx8kn53b",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57afxhak4m725t3gvf1tvapnd8knf5d",
+      "stratum": "none",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m5753gm4n43mf62sr6jj9pf8fn8knge0",
+      "stratum": "none",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m574yx4kq443cc910vafjnabgs8km4m5",
+      "stratum": "none",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m571kkxntxtd7wwx95w0vgvh198kfkqe",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m577h8jh7a04mc5n2sxwzkwmwn8j0q7w",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57352v9z54kenzk1psfyavehn8d3qe9",
+      "stratum": "none",
+      "ui": false
+    },
+    {
+      "id": "m57d73gp3yv1gd175gvdzp29818bcnj6",
+      "stratum": "none",
+      "ui": true,
+      "unclear": true
+    },
+    {
+      "id": "m570p46hsnvm578b61rat2st1n8b1a0t",
+      "stratum": "none",
+      "ui": false,
+      "unclear": true
+    },
+    {
+      "id": "m571t9p16k6zvxy76bd4kg5rk9871nmp",
+      "stratum": "none",
+      "ui": true
+    },
+    {
+      "id": "m575gmnhm3m909d2hzvnb0xxbn8308bh",
+      "stratum": "none",
+      "ui": false
+    }
+  ],
+  "implementation": [
+    {
+      "id": "m578h9vb0ev2y6v78tmpqbqxn98krbwb",
+      "kind": "ui",
+      "mergedCommit": "7027c8a5b20bb9ee12dda60bfa8aef8473ba8602",
+      "pr": 1989
+    },
+    {
+      "id": "m579gaqn70rs44k3hbfgc7r3b18m74wp",
+      "kind": "backend",
+      "mergedCommit": "996bb968f2601d104ea5ee5ca6cc1e7303a23d7f",
+      "pr": 1985
+    },
+    {
+      "id": "m570z1sa98e4dex2x2bd77889n8m3380",
+      "kind": "mixed",
+      "mergedCommit": "bfa572290f2099d69b82febdcb443c0bbfb4efa1",
+      "pr": 1941
+    }
+  ]
+}

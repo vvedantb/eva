@@ -15,6 +15,12 @@ export { create, update, archive, unarchive, setCompleted } from "./_projects/mu
 
 export { createFromTasks } from "./_projects/development";
 
+export {
+  getPreview,
+  startPreview,
+  getPreviewUrl,
+} from "./_projects/preview";
+
 export { resolveProjectConflicts } from "./_projects/conflicts";
 
 export { getInternal } from "./_projects/internal";

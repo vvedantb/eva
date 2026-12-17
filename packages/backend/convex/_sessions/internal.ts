@@ -25,6 +25,7 @@ import {
   isStandaloneSession,
   sessionOwnerTaskId,
 } from "./owner";
+import { newestChatRows } from "../_messages/taskEvents";
 
 /** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
@@ -218,11 +219,7 @@ export const getTitleContext = internalQuery({
     if (!session || !isStandaloneSession(session)) return null;
     const mainChat = await findMainChat(ctx.db, args.sessionId);
     const newestFirst = mainChat
-      ? await ctx.db
-          .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", mainChat._id))
-          .order("desc")
-          .take(TITLE_CONTEXT_MESSAGE_LIMIT)
+      ? await newestChatRows(ctx.db, mainChat._id, TITLE_CONTEXT_MESSAGE_LIMIT)
       : [];
     return {
       title: session.title,

@@ -44,6 +44,7 @@ import {
   turnCheckpointPatch,
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
+import { splitCoordinatorTurnReply } from "../_projects/replyParts";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -90,6 +91,7 @@ import {
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { isStandaloneSession, sessionOwnerTaskId } from "./owner";
+import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
 export const sessionCompleteEvent = defineEvent({
   name: "sessionComplete",
@@ -742,13 +744,7 @@ export const getSessionData = internalQuery({
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
       getSessionChatOrThrow(ctx.db, args.chatId),
       ctx.db.get(args.userId),
-      ctx.db
-        .query("messages")
-        .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", args.chatId).eq("role", "user"),
-        )
-        .order("desc")
-        .first(),
+      newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
     ]);
 
     const [repo, primaryPr] = await Promise.all([
@@ -939,6 +935,9 @@ export const saveResult = internalMutation({
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
+    if (turn) {
+      await splitCoordinatorTurnReply(ctx, { session, chatId: chat._id, turn });
+    }
 
     const now = Date.now();
     await ctx.db.patch(chat._id, { updatedAt: now });
@@ -1196,11 +1195,7 @@ export const ensurePendingTurn = internalMutation({
 
     const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn || isTurnClaimed(openTurn)) return null;
-    const last = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .first();
+    const last = await newestChatRow(ctx.db, args.chatId);
     if (
       !isUnclaimedOpenTurn({
         hasPendingTurn: isPendingTurnLive({
@@ -1257,11 +1252,7 @@ export const restageOpenTurn = internalMutation({
     if (pendingTurnLive)
       return { restaged: false as const, reason: "pendingTurn already set" };
 
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .take(5);
+    const messages = await newestChatRows(ctx.db, args.chatId, 5);
     const lastAssistant = messages.find((m) => m.role === "assistant");
     if (
       lastAssistant === undefined ||

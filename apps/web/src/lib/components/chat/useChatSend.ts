@@ -3,14 +3,19 @@ import type { Id } from "@eva/backend";
 import { tempId } from "@vvedantb/server";
 import { toast } from "@vvedantb/ui";
 import type { ModelAccount } from "@vvedantb/ui";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { OptimisticLocalStore } from "convex/browser";
 import type {
   TranscriptMessage,
   TranscriptParentId,
 } from "@/lib/hooks/useChatTranscript";
 import { resolveCredentialSourceLabel } from "@eva/shared/usageLimitRecovery";
-import { appendReviewCommentsToPrompt } from "@eva/shared";
+import {
+  appendReviewCommentsToPrompt,
+  expectedChatMessageRoute,
+  type ChatSurface,
+} from "@eva/shared";
+import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { usePreviewViewport } from "@/lib/contexts/PreviewViewportContext";
 import { appendPreviewViewportToPrompt } from "@/lib/components/sandbox/previewViewportPrompt";
@@ -95,10 +100,12 @@ export interface ChatTurnSendOptions extends ChatSendOptions {
 /**
  * Send / queue / cancel for one chat: a session's chat, a quick task or a
  * project. The surface hands over its mutations (`ports`) and settings; the
- * prompt, the optimistic queue-or-start guess and the failure toast live here
- * only. The server makes the real queue-or-start decision (`chats.send`).
+ * prompt, the optimistic queue, start or quiet-post guess and the failure
+ * toast live here only. The server makes the real queue-or-start decision (`chats.send`).
  */
 export function useChatSend({
+  repoId,
+  wakeSurface,
   ports,
   settings,
   cancel,
@@ -106,6 +113,8 @@ export function useChatSend({
   isExecuting,
   queuesSends,
 }: {
+  repoId: Id<"githubRepos">;
+  wakeSurface: (authorId: string | undefined) => ChatSurface;
   ports: SandboxTurnPorts;
   settings: SandboxTurnSettings;
   cancel: () => Promise<null>;
@@ -113,6 +122,8 @@ export function useChatSend({
   isExecuting: boolean;
   queuesSends: boolean;
 }) {
+  const teammates = usePeopleMentionItems(repoId);
+  const me = useQuery(api.auth.me);
   const review = usePendingReviewComments();
   const previewViewport = usePreviewViewport();
   const setDraft = useMutation(api.drafts.set);
@@ -142,8 +153,14 @@ export function useChatSend({
     const sentComments =
       options?.skipReviewComments === true ? [] : (review?.comments ?? []);
     const draftContent = options?.draftContent ?? content;
-    const expected = isExecuting || queuesSends ? "queue" : "start";
     const typed = appendReviewCommentsToPrompt(content, sentComments);
+    const peopleIds = new Set<string>(teammates.map((item) => item.id));
+    const expected =
+      expectedChatMessageRoute(typed, wakeSurface(me), peopleIds, me) === "quiet"
+        ? "post"
+        : isExecuting || queuesSends
+          ? "queue"
+          : "start";
     const message =
       options?.skipReviewComments === true
         ? typed

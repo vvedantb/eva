@@ -39,12 +39,6 @@ import {
 import { insertSessionRepos } from "./repos";
 import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
 import {
-  archiveQuickTask,
-  quickTaskOfSession,
-  renameQuickTask,
-  restoreQuickTask,
-} from "./quickTaskSession";
-import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
 } from "./owner";
@@ -324,11 +318,6 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      if (args.title !== undefined) await renameQuickTask(ctx, quickTask, args.title);
-      return null;
-    }
     assertStandaloneSession(session, "be renamed");
     const updates: {
       title?: string;
@@ -362,19 +351,13 @@ export const update = authMutation({
  * Marks a standalone session done: the sandbox stops and goes to cold
  * storage, and the 48h delete grace starts. Its PRs stay as they are, so an
  * open PR can still merge. The task record becomes Done, or Cancelled when
- * the session has no PR or its PR closed (`finishedSessionTaskStatus`). A
- * quick task's session finishes its task instead.
+ * the session has no PR or its PR closed (`finishedSessionTaskStatus`).
  */
 export const markDone = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      await archiveQuickTask(ctx, quickTask);
-      return null;
-    }
     assertStandaloneSession(session, "be marked done on its own");
     if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
     const fresh = await ctx.db.get(session._id);
@@ -426,11 +409,6 @@ export const reopen = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      await restoreQuickTask(ctx, quickTask);
-      return null;
-    }
     assertStandaloneSession(session, "be reopened on its own");
     await unarchiveSession(ctx, args.id, { touch: false });
     return null;

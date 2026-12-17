@@ -145,6 +145,8 @@
         "apps/web/src/lib/utils/staleDeployReload.ts",
         "apps/web/src/lib/migrateLegacyStorageKeys.ts",
         "apps/web/src/lib/components/sandbox/useSandboxPreview.ts",
+        "apps/web/src/lib/components/sandbox/previewPrefetch.ts",
+        "apps/web/src/previewAuth/sharedPreview.ts",
         "apps/web/src/routes/_repo/$owner/$repo/sessions/_utils/previewViewport.ts",
         "apps/web/src/lib/components/notifications/desktopNotifications.ts"
       ],

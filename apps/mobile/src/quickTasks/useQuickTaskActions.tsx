@@ -9,29 +9,26 @@ import {
   IconPlayerPlay,
   IconSquareCheck,
   IconTrash,
-  IconUserPlus,
 } from "@tabler/icons-react-native";
 import { ConfirmDialog, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Text, type TextStyle } from "react-native";
 import { WEB_URL } from "@/config";
 import { TaskStatusRows } from "@/quickTasks/OptionChips";
-import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
   FunctionReturnType<typeof api.agentTasks.getAllTasks>[number],
-  "_id" | "archivedAt" | "assignedTo" | "numId" | "projectId" | "repoId" | "status" | "title"
+  "_id" | "archivedAt" | "numId" | "projectId" | "repoId" | "status" | "title"
 >;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
-type Page = "root" | "status" | "reviewer" | "project" | "move";
+type Page = "root" | "status" | "project" | "move";
 
 function taskWebPath(repo: Repo, task: QuickTask): string {
   const list = `${repoBasePath(repo)}/quick-tasks`;
@@ -42,29 +39,20 @@ function taskWebPath(repo: Repo, task: QuickTask): string {
  * The web quick-task card menu (`TaskCardMenuItems`) on the phone: a long
  * press opens it as a bottom sheet (`openSheet`), with a page per web
  * submenu. Run Eva (outside projects; a first run from To Do, or In
- * Progress), Status, Code Reviewer, Project and Move to codebase, then Copy
+ * Progress), Status, Project and Move to codebase, then Copy
  * title, Copy task link and Archive. Move and Archive ask first, with the web
  * dialogs; the rest act at once. An archived task offers only Select, the
- * copies and Unarchive; a task of an archived project (`readOnly`) only the
- * copies. Writes are the web mutations. Render `dialogs` once. Not here from the web menu: Open in new tab, the PR
+ * copies and Unarchive. Writes are the web mutations. Render `dialogs` once. Not here from the web menu: Open in new tab, the PR
  * submenus and Model.
  */
 export function useQuickTaskActions({
   repos,
-  users,
   projects,
-  onArchived,
-  extraRows,
   onSelect,
-  readOnly = false,
 }: {
-  extraRows?: (close: () => void) => ReactNode;
   repos: readonly Repo[];
-  users: User[] | undefined;
   projects: Project[] | undefined;
-  onArchived?: () => void;
   onSelect?: (task: QuickTask) => void;
-  readOnly?: boolean;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -72,7 +60,6 @@ export function useQuickTaskActions({
   const [page, setPage] = useState<Page>("root");
   const [archiveTarget, setArchiveTarget] = useState<QuickTask | null>(null);
   const [moveTarget, setMoveTarget] = useState<{ task: QuickTask; repoId: Id<"githubRepos">; name: string } | null>(null);
-  const currentUserId = useQuery(api.auth.me, {});
   const codebases = useQuery(api.githubRepos.listGroupedByCodebase, {});
   const runFacts = useQuery(api.agentTasks.getRunFacts, target ? { taskId: target._id } : "skip");
   const updateStatus = useMutation(api.agentTasks.updateStatus);
@@ -103,7 +90,6 @@ export function useQuickTaskActions({
           id: "task-archive",
           action: { label: "Undo", onPress: () => unarchive(taskId) },
         });
-        onArchived?.();
       },
       () => toast.error(copy.archiveFailed, { id: "task-archive" }),
     );
@@ -118,7 +104,6 @@ export function useQuickTaskActions({
         name: codebase.isMonorepo ? `${codebase.displayName}/${app.appName}` : codebase.displayName,
       })),
   );
-  const reviewers = (users ?? []).filter((user) => user.role === "dev");
 
   const copyRows = (task: QuickTask) => (
     <>
@@ -146,7 +131,7 @@ export function useQuickTaskActions({
     const canRun = (task.status === "todo" && runFacts?.hasRuns === false) || task.status === "in_progress";
     switch (page) {
       case "root":
-        if (task.archivedAt !== undefined || readOnly) {
+        if (task.archivedAt !== undefined) {
           return (
             <>
               {onSelect ? (
@@ -168,7 +153,6 @@ export function useQuickTaskActions({
         }
         return (
           <>
-            {extraRows?.(close)}
             {onSelect ? (
               <>
                 <SheetRow
@@ -194,7 +178,6 @@ export function useQuickTaskActions({
             {task.status !== "draft" ? (
               <SubmenuRow icon={statusAppearance(task.status, scheme).icon} title="Status" onPress={() => setPage("status")} />
             ) : null}
-            <SubmenuRow icon={IconUserPlus} title="Code Reviewer" onPress={() => setPage("reviewer")} />
             <SubmenuRow icon={IconFolder} title="Project" onPress={() => setPage("project")} />
             {moveTargets(task).length > 0 ? (
               <SubmenuRow icon={IconArrowMoveRight} title="Move to codebase" onPress={() => setPage("move")} />
@@ -218,32 +201,6 @@ export function useQuickTaskActions({
             value={task.status}
             onPick={(status) => act(() => updateStatus({ id: task._id, status }), "Couldn't change the status")}
           />
-        );
-      case "reviewer":
-        return (
-          <>
-            {currentUserId ? (
-              <SheetRow
-                title="Assign to me"
-                active={task.assignedTo === currentUserId}
-                onPress={() => act(() => updateTask({ id: task._id, assignedTo: currentUserId }), "Couldn't assign task")}
-              />
-            ) : null}
-            <MenuDivider />
-            <SheetRow
-              title="Unassigned"
-              active={task.assignedTo === undefined}
-              onPress={() => act(() => updateTask({ id: task._id, assignedTo: null }), "Couldn't assign task")}
-            />
-            {reviewers.map((user) => (
-              <SheetRow
-                key={user._id}
-                title={userLabel(user) ?? "Unknown"}
-                active={task.assignedTo === user._id}
-                onPress={() => act(() => updateTask({ id: task._id, assignedTo: user._id }), "Couldn't assign task")}
-              />
-            ))}
-          </>
         );
       case "project":
         return (
@@ -281,7 +238,6 @@ export function useQuickTaskActions({
   const titles: Record<Page, string> = {
     root: target?.title ?? "",
     status: "Status",
-    reviewer: "Code Reviewer",
     project: "Project",
     move: "Move to codebase",
   };

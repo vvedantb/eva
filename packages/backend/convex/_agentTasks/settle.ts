@@ -7,12 +7,16 @@ import {
 } from "../_generated/server";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
+import { findOwnedSession } from "../_sessions/owner";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
-import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
+import {
+  listOwnerPullRequests,
+  taskPrOwner,
+  taskPrSummary,
+} from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
 import { notifySubscribers } from "../taskSubscribers";
-import { logTaskActivity } from "../taskActivity";
+import { logTaskEvent } from "./taskEvents";
 import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
@@ -26,7 +30,7 @@ export async function branchMerged(
   taskId: Id<"agentTasks">,
   branch: string,
 ): Promise<boolean> {
-  const rows = await listOwnerPullRequests(db, { kind: "task", taskId });
+  const rows = await listOwnerPullRequests(db, await taskPrOwner(db, taskId));
   return rows.some((row) => row.state === "merged" && row.headBranch === branch);
 }
 
@@ -50,11 +54,13 @@ export async function taskRunPending(
 /**
  * The one rule that closes a task on its PRs: once every PR it holds is
  * merged or closed and no run is pending, a merged task moves to Done
- * (stage "launched") and a closed quick task to Cancelled. A project task
- * whose PRs only closed stays for a person. Runs when a PR closes and when
- * a turn in the task's chat ends (`settleTaskOnTurnClose`, and the end of
- * the turn's workflow), so a PR merged mid-turn settles at the turn's end.
- * True when the status moved.
+ * (stage "launched") and its session retires. A project task whose PRs only
+ * closed stays for a person. Runs when a PR closes and when a turn in the
+ * task's chat ends (`settleTaskOnTurnClose`, and the end of the turn's
+ * workflow), so a PR merged mid-turn settles at the turn's end. A
+ * standalone session never settles here: its owner is told
+ * (`notifyIfSessionPrsSettled`) and presses Mark as Done. True when the
+ * status moved.
  */
 export async function settleTaskPrs(
   ctx: MutationCtx,
@@ -63,6 +69,8 @@ export async function settleTaskPrs(
   const task = await ctx.db.get(taskId);
   if (!task) return false;
   if (task.status === "done" || task.status === "cancelled") return false;
+  const session = await findOwnedSession(ctx.db, { kind: "task", taskId });
+  if (session?.owner.kind === "standalone") return false;
   const { prState, prUrl } = await taskPrSummary(ctx.db, taskId);
   if (prState !== "merged" && prState !== "closed") return false;
   const merged = prState === "merged";
@@ -83,13 +91,11 @@ export async function settleTaskPrs(
       : `GitHub closed ${prUrl ?? "the PR"} without merge. Task moved to cancelled.`,
     repoId: task.repoId,
   });
-  await logTaskActivity(
+  await logTaskEvent(
     ctx,
     task._id,
-    undefined,
-    "pr",
-    undefined,
-    merged ? "merged" : "closed",
+    { kind: "pr" },
+    { field: "pr", oldValue: undefined, newValue: merged ? "merged" : "closed" },
   );
   await syncOwnedSessionWithTaskStatus(ctx, task, task.status, newStatus);
   await reconcileTaskCloseTimes(ctx, task._id);
@@ -100,26 +106,25 @@ export async function settleTaskPrs(
 }
 
 /**
- * `settleTaskPrs` when any turn in a task's chat closes (`closeTurn`): a
- * reply, a synthetic continuation, Stop, an error or a stall. Only while the
- * task's branch is the merged one. A task that reopened on a new branch has
- * no PR there yet, so it settles at the end of its turn's workflow, once the
- * new PR opens.
+ * `settleTaskPrs` when any turn in a project task's chat closes
+ * (`closeTurn`): a reply, a synthetic continuation, Stop, an error or a
+ * stall. Only while the task's branch is the merged one. A task that
+ * reopened on a new branch has no PR there yet, so it settles at the end of
+ * its turn's workflow, once the new PR opens.
  */
 export async function settleTaskOnTurnClose(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
-  const taskId = session ? sessionOwnerTaskId(session) : undefined;
-  if (taskId === undefined) return;
-  const task = await ctx.db.get(taskId);
+  if (session?.owner.kind !== "task") return;
+  const task = await ctx.db.get(session.owner.taskId);
   if (!task) return;
   if (!(await branchMerged(ctx.db, task._id, taskBranchName(task)))) return;
   await settleTaskPrs(ctx, task._id);
 }
 
-/** `settleTaskPrs` at the end of a turn in the task's chat. */
+/** `settleTaskPrs` at the end of a turn in a project task's chat. */
 export const settleTaskAfterTurn = internalMutation({
   args: { taskId: v.id("agentTasks") },
   returns: v.null(),

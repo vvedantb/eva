@@ -21,7 +21,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
+import { SessionsBoard, useNewSessionFromPrompt } from "@/sessions/SessionsBoard";
 import {
   SessionGroupFooter,
   SessionListRow,
@@ -42,17 +42,18 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 
 const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
   { id: "sessions", view: "list" },
-  { id: "quick-tasks", view: "board" },
+  { id: "board", view: "board" },
 ];
 
 /**
  * The Sessions tab is the web Sessions rail: List (sessions across apps) and
- * Board (the quick tasks kanban; Reviews has its own tab). One header
+ * Board (the sessions' tasks by status; Reviews has its own tab). One header
  * button holds the view (List or Board) and that view's options and
  * filters, in both views. The view is `?section=`, set in place
  * (`setParams`, so it adds no history), and saved per device
  * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
- * The "+" follows the view. Search and Settings live on other tabs.
+ * The "+" follows the view: List starts a session in its composer, Board
+ * saves or runs one from a prompt. Search and Settings live on other tabs.
  */
 export default function SessionsScreen() {
   const router = useRouter();
@@ -69,7 +70,7 @@ export default function SessionsScreen() {
   return (
     <TabScreen>
       {view === "board" ? (
-        <QuickTasksSection header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+        <SessionsBoard header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
       ) : (
         <>
           <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
@@ -82,7 +83,7 @@ export default function SessionsScreen() {
 
 function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
   const router = useRouter();
-  const { openNew: openNewQuickTask } = useQuickTaskRepo();
+  const openNewFromPrompt = useNewSessionFromPrompt();
   const foreground = EVA_THEME[useScheme()].foreground;
   const isBoard = view === "board";
   return (
@@ -92,8 +93,8 @@ function SessionsHeader({ view, options }: { view: RailView; options: ReactNode 
         <View className="flex-row items-center gap-2">
           {options}
           <HeaderIconButton
-            label={isBoard ? "New quick task" : "New session"}
-            onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
+            label="New session"
+            onPress={isBoard ? openNewFromPrompt : () => router.push("/session/new")}
           >
             <IconPlus size={18} color={foreground} />
           </HeaderIconButton>

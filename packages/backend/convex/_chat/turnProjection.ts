@@ -9,7 +9,7 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 import {
-  sessionOwnerEntityId,
+  sessionWorkEntityId,
   findOwnedSession,
 } from "../_sessions/owner";
 
@@ -146,12 +146,12 @@ async function idsOfTurns(
   );
   const ownedTurns = turns.filter((turn) => {
     const session = sessions.get(String(turn.sessionId));
-    return session !== undefined && sessionOwnerEntityId(session) !== undefined;
+    return session !== undefined && sessionWorkEntityId(session) !== undefined;
   });
   ownedTurns.forEach((turn) => {
     const session = sessions.get(String(turn.sessionId));
     if (!session) return;
-    const ownerId = sessionOwnerEntityId(session);
+    const ownerId = sessionWorkEntityId(session);
     if (ownerId) ids.add(String(ownerId));
   });
   return ids;

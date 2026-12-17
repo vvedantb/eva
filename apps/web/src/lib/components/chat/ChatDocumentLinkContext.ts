@@ -1,8 +1,6 @@
 import { createContext, use } from "react";
-import type { Id } from "@eva/backend";
 
 export interface ChatDocumentLinks {
-  repoId: Id<"githubRepos"> | undefined;
   openDocument: (docId: string) => void;
 }
 

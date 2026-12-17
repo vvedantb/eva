@@ -39,6 +39,7 @@ function tabIcons(icon: SandboxTabIcon) {
 interface SandboxTabTriggerProps {
   tab: SandboxTabDescriptor;
   layout?: SidePanelTabLayout;
+  onPreload?: () => void;
   onReselect?: () => void;
   reselectHint?: string;
 }
@@ -47,11 +48,15 @@ interface SandboxTabTriggerProps {
 export function SandboxTabTrigger({
   tab,
   layout = "icon",
+  onPreload,
   onReselect,
   reselectHint,
 }: SandboxTabTriggerProps) {
   const { icon, activeIcon } = tabIcons(tab.icon);
-  const preload = () => preloadSandboxTab(tab.value);
+  const preload = () => {
+    preloadSandboxTab(tab.value);
+    onPreload?.();
+  };
   return (
     <span className="contents" onPointerEnter={preload} onFocus={preload}>
       <SidePanelTabs.Tab

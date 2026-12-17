@@ -1,83 +1,28 @@
-import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useQueryState } from "nuqs";
-import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
-import { api, type Id, type SandboxOwner } from "@eva/backend";
-import { sandboxAutoWakeEligible } from "@eva/shared";
-import { Spinner, TabsTransition, useRequestConfirm } from "@vvedantb/ui";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id } from "@eva/backend";
+import { Spinner, useRequestConfirm } from "@vvedantb/ui";
 import { useTaskDetail } from "./useTaskDetail";
 import { TaskDetailsPane } from "./TaskDetailsPane";
-import { ProjectTaskPageRedirect } from "./ProjectTaskPageRedirect";
 import { TaskFooter } from "./_components/TaskFooter";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
-import { TaskSandboxPanel } from "./TaskSandboxPanel";
-import { TaskSandboxChatPanel } from "./TaskSandboxChatPanel";
 import { useTaskAgentActive } from "./taskAgentActivity";
-import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
-import {
-  SandboxWorkspace,
-  type TerminalPanelApi,
-} from "@/lib/components/sandbox/SandboxWorkspace";
-import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
-import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxLifecycle";
-import {
-  SandboxEmptyRailFrame,
-  SandboxNotStartedRail,
-} from "@/lib/components/sandbox/SandboxPanelFrame";
-import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import type { SandboxPanesApi } from "@/lib/components/sandbox/useSandboxPanes";
-import {
-  SANDBOX_SURFACES,
-  SandboxSurfaceTabs,
-} from "@/lib/components/sandbox/SandboxSurfaceTabs";
-import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
-import { useDiffSearchParams } from "@/lib/components/sandbox/useDiffSearchParams";
-import {
-  fileViewerPathParser,
-  isTaskRouteSandboxTab,
-  type SandboxTab,
-  type TaskRouteSandboxTab,
-} from "@/lib/search-params";
 import type { UseTaskDetailRouting } from "./useTaskDetailControls";
-import { useQuickTaskHeaderActionsSlot } from "@/lib/components/quick-tasks/QuickTaskHeaderActionsSlot";
+import { useHeaderActionsElement } from "@/lib/components/HeaderActionsSlot";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
-import {
-  useIsHiddenSandboxTab,
-} from "@/lib/hooks/simpleViewHidden";
-import { useRepo } from "@/lib/contexts/RepoContext";
 
 interface TaskDetailInlineProps {
-  onClose: () => void;
   taskId: Id<"agentTasks">;
-  allTags?: string[];
-  routing?: UseTaskDetailRouting;
+  routing: UseTaskDetailRouting;
 }
 
-export function TaskDetailInline({
-  taskId,
-  allTags = [],
-  routing,
-}: TaskDetailInlineProps) {
-  const navigate = useNavigate();
-  const { basePath } = useRepo();
-  const [fileViewerPath, setFileViewerPath] = useQueryState(
-    "file",
-    fileViewerPathParser,
-  );
-  const { diffFile } = useDiffSearchParams();
-  const quickTaskHeaderActionsSlot = useQuickTaskHeaderActionsSlot();
-  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
-  const isHiddenTab = useIsHiddenSandboxTab();
-  const [pickedSandboxTab, setEmbeddedSandboxTab] = useState<SandboxTab | null>(
-    null,
-  );
-  const sandboxRailWidthPx = useSandboxRailWidthPx();
-  const prewarmSessionChatDaemon = useMutation(
-    api.sessionWorkflow.prewarmDaemon,
-  );
-
+/**
+ * A session's Task surface: its record's prompt, status, properties and
+ * activity, with the task actions (Run, schedule, PR) in the page header
+ * (`HeaderActionsSlot`).
+ */
+export function TaskDetailInline({ taskId, routing }: TaskDetailInlineProps) {
+  const actionsElement = useHeaderActionsElement();
   const detail = useTaskDetail(taskId, routing);
   const {
     isLoading,
@@ -85,7 +30,6 @@ export function TaskDetailInline({
     task,
     status,
     hasActiveRun,
-    isArchived,
     hasRuns,
     latestPrUrl,
     deploymentStatus,
@@ -96,95 +40,26 @@ export function TaskDetailInline({
     handleStartExecution,
     handleResolveConflicts,
     canStartSandbox,
-    canViewSandbox,
-    showSandbox,
     isSandboxActive,
     isSandboxStarting,
     isSandboxStopping,
-    sandboxStartupActivity,
     handleStartSandbox,
     handleStopSandbox,
-    handleSelectSurface,
-    sandboxId,
     canCreatePr,
     isCreatingPr,
     handleCreatePr,
     taskSession,
   } = detail;
-  const { sandbox } = taskSession;
-  const urlSandboxTab: SandboxTab = simpleSandboxTabs
-    ? "preview"
-    : fileViewerPath && !isHiddenTab("files")
-      ? "files"
-      : diffFile
-        ? "review"
-        : "preview";
-  const embeddedSandboxTab = pickedSandboxTab ?? urlSandboxTab;
   const chatId = taskSession.owned?.chatId;
-  const chatParentId = chatId;
-  const isAgentActive = useTaskAgentActive(chatParentId);
-  const chatUnread = useChatUnread(chatParentId);
+  const isAgentActive = useTaskAgentActive(chatId);
   const { request: requestConfirm } = useRequestConfirm();
-
-  useEffect(() => {
-    if (!isSandboxActive || !sandboxId || !chatId) return;
-    void prewarmSessionChatDaemon({ chatId });
-  }, [chatId, isSandboxActive, sandboxId, prewarmSessionChatDaemon]);
-
-  const [expandRightSignal, setExpandRightSignal] = useState(0);
-
-  const openFile = (path: string) => {
-    if (isHiddenTab("files")) return;
-    if (routing?.mode === "quick-sandbox") {
-      routing.quick.onOpenFile(path);
-      return;
-    }
-    void setFileViewerPath(path);
-    setEmbeddedSandboxTab("files");
-  };
-
-  const openDiffs = (repoRelativePath?: string) => {
-    if (simpleSandboxTabs) return;
-    if (routing?.mode === "quick-sandbox") {
-      routing.quick.onViewDiff(repoRelativePath);
-      setExpandRightSignal((n) => n + 1);
-      return;
-    }
-    if (repoRelativePath) {
-      void navigate({
-        to: ".",
-        search: (prev) => ({ ...prev, diffFile: repoRelativePath }),
-      });
-    }
-    setEmbeddedSandboxTab("review");
-    setExpandRightSignal((n) => n + 1);
-  };
-
-  const handleSandboxTabChange = (tab: SandboxTab) => {
-    if (routing?.mode === "quick-sandbox") {
-      if (tab === "prd" || !isTaskRouteSandboxTab(tab)) {
-        routing.quick.onSandboxTabChange("preview");
-        return;
-      }
-      routing.quick.onSandboxTabChange(tab);
-      return;
-    }
-    setEmbeddedSandboxTab(tab);
-  };
-  const openDocument = (docId: string) => {
-    if (routing?.mode !== "quick-sandbox") return;
-    routing.quick.onOpenDocument(docId);
-    setExpandRightSignal((n) => n + 1);
-  };
-  const openAgentsTab = () => {
-    handleSandboxTabChange("agents");
-    setExpandRightSignal((n) => n + 1);
-  };
-
-  useAgentBrowsingAutoSwitch(sandbox.agentBrowsingAt, () => {
-    handleSandboxTabChange("browser");
-    setExpandRightSignal((n) => n + 1);
-  });
+  const repoTasks = useQuery(
+    api.agentTasks.listQuickTaskNav,
+    task?.repoId ? { repoId: task.repoId, q: "", withLastRun: false } : "skip",
+  );
+  const allTags = [
+    ...new Set((repoTasks ?? []).flatMap((row) => row.tags ?? [])),
+  ].sort();
 
   if (isLoading) {
     return (
@@ -198,181 +73,8 @@ export function TaskDetailInline({
     return <EntityNotFound entityLabel="task" />;
   }
 
-  const isQuickTask = task.projectId === undefined;
-  if (!isQuickTask) {
-    return <ProjectTaskPageRedirect task={task} />;
-  }
-  const isSandboxViewActive = showSandbox;
-
-  const routeSandboxTab: TaskRouteSandboxTab =
-    routing?.mode === "quick-sandbox" ? routing.quick.sandboxTab : "preview";
-  const activeSandboxTab: SandboxTab =
-    routing?.mode === "quick-sandbox" ? routeSandboxTab : embeddedSandboxTab;
-
-  const detailsPane = (
-    <TaskDetailsPane
-      taskId={taskId}
-      task={task}
-      detail={detail}
-      allTags={allTags}
-    />
-  );
-
-  const sandboxRightPanel = (
-    panes: SandboxPanesApi,
-    owner: SandboxOwner,
-    terminalPanel: TerminalPanelApi,
-    collapsed: boolean,
-    onToggle: () => void,
-  ) =>
-    task?.repoId && canViewSandbox ? (
-      <TaskSandboxPanel
-        taskId={taskId}
-        sandboxId={sandboxId}
-        isActive={isSandboxActive}
-        repoId={task.repoId}
-        devPort={sandbox.devPort}
-        devCommand={sandbox.devCommand}
-        owner={owner}
-        panes={panes}
-        terminalPanel={terminalPanel}
-        prUrl={latestPrUrl}
-        activeTab={activeSandboxTab}
-        onTabChange={handleSandboxTabChange}
-        onStartSandbox={
-          canStartSandbox && !isSandboxStopping ? handleStartSandbox : undefined
-        }
-        isSandboxStarting={isSandboxStarting}
-        autoWakeEligible={sandboxAutoWakeEligible({
-          status: sandbox.status,
-          sandboxId,
-          sandboxError: sandbox.sandboxError,
-          canStart: canStartSandbox,
-          isBusy: hasActiveRun,
-        })}
-        isArchived={isArchived}
-        collapsed={collapsed}
-        onToggle={onToggle}
-        miniPlayer={
-          isQuickTask && task.numId !== undefined
-            ? {
-                returnTo: `${basePath}/quick-tasks/${task.numId}/sandbox/preview`,
-                title: task.title,
-              }
-            : undefined
-        }
-      />
-    ) : (
-      <SandboxEmptyRailFrame
-        collapsed={collapsed}
-        onToggle={onToggle}
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <p className="text-sm text-muted-foreground">
-            No sandbox for this task yet — it becomes available once the task
-            has run
-          </p>
-        </div>
-      </SandboxEmptyRailFrame>
-    );
-
-  const layout = (
-    rightPanel: (ctx: {
-      rightPanelCollapsed: boolean;
-      onToggleRightPanel: () => void;
-    }) => ReactNode,
-  ) => (
-    <ResizablePanelLayout
-      key={taskId}
-      storageKey="task-sandbox-panel"
-      chatPane="left"
-      collapsedStorageKey={`task-sandbox-panel:${taskId}`}
-      leftDefaultSize="40%"
-      leftMinWidthPx={350}
-      rightMinWidthPx={300}
-      rightCollapsedSizePx={sandboxRailWidthPx}
-      seamlessSeparator
-      defaultRightCollapsed={false}
-      expandRightSignal={expandRightSignal}
-      mobilePaneLabels={{ left: "Chat", right: "Sandbox" }}
-      leftPanel={() => (
-        <TaskSandboxChatPanel
-          taskId={taskId}
-          isSandboxActive={isSandboxActive}
-          isSandboxToggling={isSandboxStarting || isSandboxStopping}
-          isSandboxStopping={isSandboxStopping}
-          sandboxStartupActivity={sandboxStartupActivity}
-          onOpenFile={openFile}
-          onViewDiff={openDiffs}
-          onOpenAgentsTab={openAgentsTab}
-          onOpenDocument={
-            routing?.mode === "quick-sandbox" ? openDocument : undefined
-          }
-          isArchived={isArchived}
-          onSandboxToggle={
-            canStartSandbox || isSandboxActive
-              ? (action) => {
-                  if (action === "start") void handleStartSandbox();
-                  else void handleStopSandbox();
-                }
-              : undefined
-          }
-        />
-      )}
-      rightPanel={rightPanel}
-    />
-  );
-
-  const sandboxContent = (
-    <SandboxSurfaceProviders
-      onOpenFile={openFile}
-      onOpenDiffsTab={() => openDiffs()}
-    >
-      {sandbox.owner ? (
-        <SandboxWorkspace
-          owner={sandbox.owner}
-          storageScope={`task:${taskId}`}
-          sandboxId={sandboxId}
-          isActive={isSandboxActive}
-          terminalPanes={sandbox.terminalPanes}
-        >
-          {(panes, owner, terminalPanel) =>
-            layout(({ rightPanelCollapsed, onToggleRightPanel }) =>
-              sandboxRightPanel(
-                panes,
-                owner,
-                terminalPanel,
-                rightPanelCollapsed,
-                onToggleRightPanel,
-              ),
-            )
-          }
-        </SandboxWorkspace>
-      ) : (
-        layout(({ rightPanelCollapsed, onToggleRightPanel }) => (
-          <SandboxNotStartedRail
-            collapsed={rightPanelCollapsed}
-            onToggle={onToggleRightPanel}
-            ownerLabel="task"
-            isPending={sandbox.sessionPending}
-            onStart={
-              canStartSandbox && !isSandboxStopping
-                ? () => void handleStartSandbox()
-                : undefined
-            }
-            isStarting={isSandboxStarting}
-          />
-        ))
-      )}
-    </SandboxSurfaceProviders>
-  );
-
-  const actionsSlotElement = quickTaskHeaderActionsSlot?.actionsElement;
-  const titleSlotElement = quickTaskHeaderActionsSlot?.titleAfterElement;
-
-  const quickTaskHeaderActions =
-    isQuickTask && actionsSlotElement ? (
-      <>
+  const headerActions = actionsElement
+    ? createPortal(
         <TaskFooter
           variant="header"
           taskId={taskId}
@@ -390,7 +92,7 @@ export function TaskDetailInline({
           isSandboxActive={isSandboxActive}
           isSandboxStarting={isSandboxStarting}
           isSandboxStopping={isSandboxStopping}
-          sandbox={sandbox}
+          sandbox={taskSession.sandbox}
           canCreatePr={canCreatePr}
           isCreatingPr={isCreatingPr}
           onCreatePr={handleCreatePr}
@@ -403,41 +105,21 @@ export function TaskDetailInline({
               handleResolveConflicts,
             )
           }
-        />
-      </>
-    ) : null;
-
-  const quickTaskSurfaceTabs =
-    isQuickTask && canViewSandbox && titleSlotElement ? (
-      <SandboxSurfaceTabs
-        mainLabel="Task"
-        surface={isSandboxViewActive ? "sandbox" : "main"}
-        isSandboxActive={isSandboxActive}
-        isSandboxStarting={isSandboxStarting}
-        isSandboxStopping={isSandboxStopping}
-        isAgentActive={isAgentActive}
-        hasUnread={chatUnread}
-        onSurfaceChange={handleSelectSurface}
-      />
-    ) : null;
+        />,
+        actionsElement,
+      )
+    : null;
 
   return (
     <>
-      {quickTaskHeaderActions && actionsSlotElement
-        ? createPortal(quickTaskHeaderActions, actionsSlotElement)
-        : null}
-      {quickTaskSurfaceTabs && titleSlotElement
-        ? createPortal(quickTaskSurfaceTabs, titleSlotElement)
-        : null}
+      {headerActions}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <TabsTransition
-          value={isSandboxViewActive ? "sandbox" : "main"}
-          order={SANDBOX_SURFACES}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-          panelClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          {isSandboxViewActive ? sandboxContent : detailsPane}
-        </TabsTransition>
+        <TaskDetailsPane
+          taskId={taskId}
+          task={task}
+          detail={detail}
+          allTags={allTags}
+        />
       </div>
       <ResolveConfirmDialog
         open={showResolveConfirm}

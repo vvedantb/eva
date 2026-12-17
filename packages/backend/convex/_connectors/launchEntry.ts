@@ -16,17 +16,16 @@ export type AppConnectorSetting = Infer<typeof appConnectorSettingValidator>;
 type TeamConnectorSetting = Infer<typeof teamConnectorSettingValidator>;
 type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
 
-/** The team decides which connectors its apps get and whether they write; each app sets only its scope. */
+/** The team decides whether a connector writes; each app sets only its scope. */
 export function appConnectorSettings(
   team: readonly TeamConnectorSetting[],
   repo: readonly RepoConnectorSetting[],
 ): AppConnectorSetting[] {
   return CONNECTOR_PROVIDERS.map((provider) => {
-    const teamSetting = team.find((setting) => setting.provider === provider);
     return {
       provider,
-      enabled: teamSetting?.enabled,
-      allowWrites: teamSetting?.allowWrites,
+      allowWrites: team.find((setting) => setting.provider === provider)
+        ?.allowWrites,
       scope: repo.find((setting) => setting.provider === provider)?.scope,
     };
   });
@@ -60,16 +59,6 @@ function settingFor(
   return settings.find((setting) => setting.provider === provider);
 }
 
-export function isConnectorEnabled(
-  provider: ConnectorProvider,
-  settings: readonly AppConnectorSetting[],
-): boolean {
-  return (
-    settingFor(provider, settings)?.enabled ??
-    CONNECTORS[provider].defaultEnabled
-  );
-}
-
 /** Writes stay blocked unless the connector allows them or the repo opted in. */
 export function isConnectorReadOnly(
   provider: ConnectorProvider,
@@ -94,7 +83,6 @@ export function connectorUpstream(
   settings: readonly AppConnectorSetting[],
 ): ConnectorUpstream | null {
   const spec = CONNECTORS[provider];
-  if (!isConnectorEnabled(provider, settings)) return null;
   if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
   const readOnly = isConnectorReadOnly(provider, settings);
   const gate =

@@ -155,7 +155,7 @@ export function NewProjectModal({
             ref={editorRef}
             value={prompt}
             onValueChange={setPrompt}
-            placeholder="Describe the project… @ for data, / for skills."
+            placeholder="Describe the project… # for data, / for skills."
             ariaLabel="Describe the project"
             minHeight="min-h-[160px]"
             className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"

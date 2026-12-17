@@ -18,6 +18,7 @@ import type { LinkedRepoPromptRow } from "../prompts";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { getAIModelProvider } from "../_validators/aiModels";
+import { PEOPLE_MESSAGES_INSTRUCTION } from "./quietMessages";
 
 /**
  * Facts about the chat's own runtime that Eva already knows, stated up front
@@ -125,7 +126,7 @@ export function buildTitleDigest(
 const CHAT_STATIC_INSTRUCTIONS = `
 
 ## Browser, recordings and screenshots:
-Before you use the browser, or when the user asks for a recording, walkthrough video or screenshot, load the \`eva-capture\` skill and follow it. Files left in \`/tmp/repo/recordings/\` or \`/tmp/repo/screenshots/\` when the turn ends are posted to the chat.${CHAT_LOG_INSTRUCTION}${CHAT_UI_INSTRUCTION}${CHAT_LINKS_INSTRUCTION}${MANAGER_AVE_INSTRUCTION}${RESPONSE_LENGTH_INSTRUCTION}${COMMUNICATION_STYLE_INSTRUCTION}${VISUAL_CHANGE_INSTRUCTION}`;
+Before you use the browser, or when the user asks for a recording, walkthrough video or screenshot, load the \`eva-capture\` skill and follow it. Files left in \`/tmp/repo/recordings/\` or \`/tmp/repo/screenshots/\` when the turn ends are posted to the chat.${CHAT_LOG_INSTRUCTION}${CHAT_UI_INSTRUCTION}${CHAT_LINKS_INSTRUCTION}${MANAGER_AVE_INSTRUCTION}${RESPONSE_LENGTH_INSTRUCTION}${COMMUNICATION_STYLE_INSTRUCTION}${VISUAL_CHANGE_INSTRUCTION}${PEOPLE_MESSAGES_INSTRUCTION}`;
 
 /**
  * The launch-time system prompt for a session chat's agent. Only Claude takes

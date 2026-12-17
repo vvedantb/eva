@@ -513,7 +513,7 @@ export async function getSandboxHandle(
   repoId: Id<"githubRepos">,
   sandboxId: string,
 ): Promise<SandboxHandle> {
-  const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+  const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
   return getSandboxClient(credentials).get(sandboxId);
 }
 

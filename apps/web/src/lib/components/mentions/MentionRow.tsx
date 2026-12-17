@@ -53,7 +53,7 @@ function previewOneLine(text: string, maxLength = 72): string {
 }
 
 export interface MentionRowProps {
-  prefix: "@" | "/";
+  prefix: "@" | "#" | "/";
   label: string;
   description?: string;
   badge?: string;
@@ -63,7 +63,7 @@ export interface MentionRowProps {
 }
 
 /**
- * One picker entry. Shared by the `@`/`/` popup and the composer "+" menu so
+ * One picker entry. Shared by the `@`/`#`/`/` popups and the composer "+" menu so
  * the same mention reads identically in both.
  */
 export function MentionRow({

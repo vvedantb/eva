@@ -11,17 +11,6 @@ import {
 } from "../prompts";
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
-/**
- * A task comment prepared for a re-run prompt.
- * `commitText` is the mention-resolved comment used for the edit commit subject;
- * `promptText` is the author/date-annotated version shown to the agent. Keeping
- * them separate stops the `[author · date]` annotation leaking into commits.
- */
-export type TaskCommentPromptInput = {
-  commitText: string;
-  promptText: string;
-};
-
 /** Builds the full implementation prompt sent to the AI agent in the sandbox. */
 export function buildImplementationPrompt(
   task: { title: string; description?: string; taskNumber?: number },
@@ -30,43 +19,20 @@ export function buildImplementationPrompt(
   rootDirectory: string,
   _repoOwner: string,
   _repoName: string,
-  taskComments?: TaskCommentPromptInput[],
   projectContext?: { title: string; description?: string },
   systemPrompt?: string,
-  previousRunSummary?: string,
   readableRepos: ReadonlyArray<{ owner: string; name: string }> = [],
   agentMemoryEnabled = false,
 ): string {
   const commitScope = isQuickTask
     ? "feat"
     : `feat(task-${task.taskNumber ?? task.title})`;
-  const latestTaskComment =
-    taskComments?.[taskComments.length - 1]?.commitText.trim();
-  const editCommitTitle = latestTaskComment
-    ? latestTaskComment
-        .replace(/\s+/g, " ")
-        .replace(/"/g, '\\"')
-        .slice(0, 120)
-    : task.title;
-  const commitMessage = taskComments?.length
-    ? `edit: ${editCommitTitle}`
-    : `${commitScope}: ${task.title}`;
+  const commitMessage = `${commitScope}: ${task.title}`;
   const typecheckCommand = buildTypecheckCommand(rootDirectory);
   const uiTask = detectUiImplementationTask({
     title: task.title,
     description: task.description,
   });
-
-  const previousRunSection = previousRunSummary
-    ? `\n\n### What the previous run completed:\n${previousRunSummary}`
-    : "";
-  const taskCommentSection =
-    taskComments && taskComments.length > 0
-      ? `\n## Task comments:
-${taskComments.map((c, i) => `${i + 1}. ${c.promptText}`).join("\n")}
-
-People left these comments on the task. The branch "${branchName}" already has commits from a previous run. Address the comments above, and keep the finished work as it is.${previousRunSection}\n`
-      : "";
 
   const projectSection = projectContext
     ? `## Project: ${projectContext.title}${projectContext.description ? `\n${projectContext.description}` : ""}
@@ -78,7 +44,6 @@ People left these comments on the task. The branch "${branchName}" already has c
 
 ${projectSection}## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
-${taskCommentSection}
 
 ## Steps:
 ${buildImplementationSteps(typecheckCommand, commitMessage, branchName, uiTask)}

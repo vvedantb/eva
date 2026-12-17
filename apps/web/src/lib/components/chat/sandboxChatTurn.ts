@@ -2,18 +2,25 @@ import type { FunctionArgs } from "convex/server";
 import type {
   AIModel,
   api,
+  Doc,
   Id,
   ModelTraitsExecutionArgs,
   ReasoningLevel,
 } from "@eva/backend";
-import { chatStreamingEntityId } from "@eva/shared";
-import type { PreviewAnnotation } from "@eva/shared/previewAnnotationDisplay";
+import {
+  chatStreamingEntityId,
+  projectChatStage,
+  type ChatSurface,
+} from "@eva/shared";
 import {
   annotationSender,
   type AnnotationSubmit,
+  type SentAnnotation,
 } from "@/lib/components/sandbox/annotationSend";
 import type { ChatDraftTarget } from "./useChatDraftSeed";
 import type { ChatEntityRef } from "./sandboxChatSurface";
+import type { SandboxChatBinding } from "./sandboxChatBinding";
+import type { TranscriptMessage } from "@/lib/hooks/useChatTranscript";
 
 /**
  * A session chat, or one not created yet: a quick task's session is made on
@@ -43,9 +50,10 @@ export type SandboxTurnSendArgs = Omit<
 /**
  * How the client expects a send to land. The server alone decides; this only
  * picks the optimistic paint: "start" shows the user bubble and opens the
- * turn at once, "queue" waits for the queue row.
+ * turn at once, "queue" waits for the queue row, "post" (a message for
+ * teammates only, `expectedChatMessageRoute`) shows the user bubble alone.
  */
-export type SandboxTurnExpectation = "queue" | "start";
+export type SandboxTurnExpectation = "queue" | "start" | "post";
 
 /** One chat's mutations, with the chat already bound. */
 export interface SandboxTurnPorts {
@@ -67,7 +75,7 @@ export interface SandboxTurnSettings {
 export interface SandboxTurnInput {
   message: string;
   displayContent?: string;
-  annotation?: PreviewAnnotation;
+  annotation?: SentAnnotation;
   attachmentStorageIds?: Id<"_storage">[];
 }
 
@@ -103,28 +111,50 @@ export async function sendSandboxTurn(
 
 /**
  * Sends a preview annotation into the chat as display text + rich agent
- * prompt. Queues while a turn runs (see `annotationSender`).
+ * prompt (see `annotationSender` for who it is for).
  */
 export function sandboxAnnotationSender(
   ports: SandboxTurnPorts,
   settings: SandboxTurnSettings,
   isExecuting: boolean,
 ): AnnotationSubmit {
-  const send =
-    (mode: "queue" | "start") =>
-    (display: string, full: string, annotation: PreviewAnnotation) =>
+  return annotationSender({
+    isExecuting,
+    send: (display, full, annotation, expected) =>
       sendSandboxTurn(
         ports,
         settings,
         { message: full, displayContent: display, annotation },
-        mode,
-      );
-  return annotationSender({
-    isExecuting,
-    enqueue: send("queue"),
-    send: send("start"),
+        expected,
+      ),
     postError: ports.postError,
   });
+}
+
+/**
+ * The client's copy of the chat's wake rule surface for a message
+ * `authorId` sends, for the optimistic paint only. It reads the stored facts
+ * the server reads (`existingChatSurface`): the chat's pinned question and
+ * posters. Eva's first turn is read from the loaded rows.
+ */
+export function chatWakeSurface(
+  ownerLabel: SandboxChatBinding["ownerLabel"],
+  chat: Pick<Doc<"sessionChats">, "pinnedQuestion" | "posterIds"> | null | undefined,
+  messages: readonly Pick<TranscriptMessage, "role">[] | undefined,
+  authorId: string | undefined,
+): ChatSurface {
+  if (ownerLabel !== "project") return { kind: "session" };
+  return {
+    kind: "project",
+    stage: projectChatStage({
+      pinnedQuestion: chat?.pinnedQuestion,
+      evaFirstTurn: messages?.some((row) => row.role === "assistant")
+        ? "done"
+        : "pending",
+      posterIds: chat?.posterIds,
+      authorId,
+    }),
+  };
 }
 
 /**

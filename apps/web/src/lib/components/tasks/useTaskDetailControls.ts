@@ -1,40 +1,21 @@
 import { convexErrorMessage } from "@vvedantb/ui";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
+import type { Doc, Id } from "@eva/backend";
 import { taskCanStartSandbox } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
-import type { TaskDetailTab } from "./_components/task-detail-constants";
-import type { TaskRouteSandboxTab } from "@/lib/search-params";
 import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle";
 import type { TaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 
-type QuickTaskDetailRouting = {
-  detailTab: TaskDetailTab;
-  onDetailTabChange: (tab: TaskDetailTab) => void;
-  onOpenSandboxView: (sandboxTab: TaskRouteSandboxTab) => void;
-};
-
-type QuickTaskSandboxRouting = {
-  sandboxTab: TaskRouteSandboxTab;
-  onSandboxTabChange: (tab: TaskRouteSandboxTab) => void;
-  onExitSandboxView: () => void;
-  onOpenFile: (path: string) => void;
-  onOpenDocument: (docId: string) => void;
-  onViewDiff: (repoRelativePath?: string) => void;
-};
-
 /**
- * `project-task`: a project task opened from its coordinator's Tasks tab. It
- * shows only its chat and sandbox; the sandbox tab is local (`?file=` /
- * `?diffFile=` still pick Files / Review on load).
+ * `session-task`: a session's Task surface; starting its sandbox opens the
+ * Sandbox surface. `project-task`: a project task opened from its
+ * coordinator's Tasks tab, which shows only its chat and sandbox.
  */
 export type UseTaskDetailRouting =
-  | { mode: "quick-detail"; quick: QuickTaskDetailRouting }
-  | { mode: "quick-sandbox"; quick: QuickTaskSandboxRouting }
+  | { mode: "session-task"; onOpenSandbox: () => void }
   | { mode: "project-task" };
 
 /** A project task's own chat and sandbox, as on its full page. */
@@ -43,27 +24,6 @@ export const PROJECT_TASK_ROUTING: UseTaskDetailRouting = {
 };
 
 type TaskDetailTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
-
-/** Detail tab: URL-owned when routed, local state otherwise. */
-export function useTaskDetailTab(routing: UseTaskDetailRouting | undefined) {
-  const [internalActiveTab, setInternalActiveTab] =
-    useState<TaskDetailTab>("activity");
-
-  const activeTab: TaskDetailTab =
-    routing?.mode === "quick-detail"
-      ? routing.quick.detailTab
-      : internalActiveTab;
-
-  const setActiveTab = (tab: TaskDetailTab) => {
-    if (routing?.mode === "quick-detail") {
-      routing.quick.onDetailTabChange(tab);
-    } else {
-      setInternalActiveTab(tab);
-    }
-  };
-
-  return { activeTab, setActiveTab };
-}
 
 /** Agent run start / resolve-conflicts and PR creation. */
 export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
@@ -122,13 +82,17 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   };
 }
 
-function canViewTaskSandbox(
-  task: TaskDetailTask,
-  sandbox: OwnedSandboxFields,
+/**
+ * The task's sandbox can be shown: it may start one, or one exists or is
+ * live.
+ */
+export function canViewTaskSandbox(
+  status: Doc<"agentTasks">["status"] | undefined,
+  sandbox: { sandboxId?: string; status?: OwnedSandboxFields["status"] },
   hasRuns: boolean,
 ): boolean {
   return (
-    taskCanStartSandbox(task?.status, hasRuns) ||
+    taskCanStartSandbox(status, hasRuns) ||
     sandbox.sandboxId !== undefined ||
     sandbox.status === "active" ||
     sandbox.status === "starting" ||
@@ -136,43 +100,8 @@ function canViewTaskSandbox(
   );
 }
 
-function resolveShowSandbox(
-  routing: UseTaskDetailRouting | undefined,
-  embeddedShowSandbox: boolean,
-) {
-  return routing?.mode === "quick-sandbox" || routing?.mode === "project-task"
-    ? true
-    : routing?.mode === "quick-detail"
-      ? false
-      : embeddedShowSandbox;
-}
-
-function createSurfaceSelector(
-  routing: UseTaskDetailRouting | undefined,
-  setEmbeddedShowSandbox: (show: boolean) => void,
-) {
-  return (surface: SandboxSurface) => {
-    if (routing?.mode === "project-task") return;
-    if (surface === "sandbox") {
-      if (routing?.mode === "quick-sandbox") return;
-      if (routing?.mode === "quick-detail") {
-        routing.quick.onOpenSandboxView("preview");
-        return;
-      }
-      setEmbeddedShowSandbox(true);
-      return;
-    }
-    if (routing?.mode === "quick-sandbox") {
-      routing.quick.onExitSandboxView();
-      return;
-    }
-    if (routing?.mode === "quick-detail") return;
-    setEmbeddedShowSandbox(false);
-  };
-}
-
 /**
- * Review sandbox lifecycle, startup / dev-server commands and surface toggle.
+ * Review sandbox lifecycle and startup / dev-server commands.
  * A task's sandbox is its session's: a quick task's own, a project task's
  * project's (`useTaskSession`).
  */
@@ -192,7 +121,6 @@ export function useTaskSandboxControls({
   const startSessionSandbox = useMutation(api.sessions.startSandbox);
   const stopWorkSandbox = useMutation(api.sessions.stopWorkSandbox);
   const { sandbox } = taskSession;
-  const [embeddedShowSandbox, setEmbeddedShowSandbox] = useState(false);
 
   const controls = useSandboxControls({
     status: sandbox.status,
@@ -203,24 +131,17 @@ export function useTaskSandboxControls({
     },
     stop: () => stopWorkSandbox({ target: { taskId } }),
     onStarted: () => {
-      if (routing?.mode === "quick-detail") {
-        routing.quick.onOpenSandboxView("preview");
-      } else {
-        setEmbeddedShowSandbox(true);
-      }
+      if (routing?.mode === "session-task") routing.onOpenSandbox();
     },
   });
 
   return {
     canStartSandbox: taskCanStartSandbox(task?.status, hasRuns),
-    canViewSandbox: canViewTaskSandbox(task, sandbox, hasRuns),
-    showSandbox: resolveShowSandbox(routing, embeddedShowSandbox),
     isSandboxActive: controls.isSandboxActive,
     isSandboxStarting: controls.isSandboxStarting,
     sandboxStartupActivity: controls.sandboxStartupActivity,
     isSandboxStopping: controls.isSandboxStopping,
     handleStartSandbox: controls.handleStartSandbox,
     handleStopSandbox: controls.handleStopSandbox,
-    handleSelectSurface: createSurfaceSelector(routing, setEmbeddedShowSandbox),
   };
 }

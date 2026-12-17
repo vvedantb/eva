@@ -17,17 +17,32 @@ export interface EvaSession {
 export interface EvaComment {
   kind: "message" | "queued";
   id: string;
+  author: string;
+  replies: number;
   feedback: string;
   element: string;
   pagePath: string;
+  selector: string;
+  text: string | undefined;
+  snapshotUrl: string;
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
   resolved: { at: number; byName: string } | null;
 }
 
+export interface EvaThreadReply {
+  id: string;
+  author: string;
+  eva: boolean;
+  text: string;
+  timestamp: number;
+  working: boolean;
+}
+
 export interface EvaCommentInput {
   feedback: string;
   context: object;
+  snapshot: string | undefined;
 }
 
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
@@ -59,7 +74,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
 
 async function call(
   session: EvaSession,
-  op: "list" | "send" | "resolve",
+  op: "list" | "send" | "resolve" | "thread" | "reply",
   body: object,
 ): Promise<unknown> {
   const response = await fetch(`${session.site}/preview-comments/${op}`, {
@@ -86,9 +101,17 @@ function parseComment(raw: unknown): EvaComment | null {
   return {
     kind,
     id: str(raw, "id"),
+    author: str(raw, "author") || "Someone",
+    replies: num(raw, "replies"),
     feedback: str(raw, "feedback"),
     element: str(raw, "element"),
     pagePath: str(raw, "pagePath"),
+    selector: str(raw, "selector"),
+    text:
+      typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string"
+        ? str(raw, "text")
+        : undefined,
+    snapshotUrl: str(raw, "snapshotUrl"),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
     resolved: resolved
@@ -122,4 +145,30 @@ export async function setCommentResolved(
   resolved: boolean,
 ): Promise<void> {
   await call(session, "resolve", { id, resolved });
+}
+
+export async function listThread(
+  session: EvaSession,
+  id: string,
+): Promise<EvaThreadReply[]> {
+  const data = await call(session, "thread", { id });
+  const raw = typeof data === "object" && data ? Reflect.get(data, "replies") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item: unknown) => ({
+    id: str(item, "id"),
+    author: str(item, "author") || "Someone",
+    eva: typeof item === "object" && item !== null && Reflect.get(item, "eva") === true,
+    text: str(item, "text"),
+    timestamp: num(item, "timestamp"),
+    working:
+      typeof item === "object" && item !== null && Reflect.get(item, "working") === true,
+  }));
+}
+
+export async function sendReply(
+  session: EvaSession,
+  id: string,
+  content: string,
+): Promise<void> {
+  await call(session, "reply", { id, content });
 }

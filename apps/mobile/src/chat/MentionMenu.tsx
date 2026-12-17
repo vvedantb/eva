@@ -1,4 +1,4 @@
-import type { MentionItem, MentionKind } from "@eva/shared";
+import { MENTION_TRIGGERS, type MentionItem, type MentionKind } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChecklist, IconFileText, IconLayoutKanban, IconTerminal2, type IconProps } from "@tabler/icons-react-native";
 import { PromptInputMenu, PromptInputMenuItem } from "@vvedantb/native-ui/ai";
@@ -16,8 +16,8 @@ const KIND_ICON: Record<MentionKind, ComponentType<IconProps>> = {
 };
 
 /**
- * The web chat composer's `@` / `/` picker (titled "Mentions" and "Skills"),
- * docked above the composer: a row per match, a tap picks it. A teammate leads
+ * The web chat composer's `@` / `#` / `/` picker (titled from the shared
+ * trigger table: "Mentions", "Data", "Skills"), docked above the composer: a row per match, a tap picks it. A teammate leads
  * with their initials, a data entry ends with its kind icon, a skill with its
  * source badge (a provider's with its mark). Android back closes it
  * (`onDismiss`), as Escape on the web. Give it to `PromptInput` as `menu`
@@ -33,6 +33,7 @@ export function MentionMenu({
   onDismiss: () => void;
 }) {
   const scheme = useScheme();
+  const trigger = MENTION_TRIGGERS[menu.trigger.kind];
   const slash = menu.trigger.kind === "slash";
   const muted = EVA_THEME[scheme].mutedForeground;
   const row = (item: MentionItem, index: number) => {
@@ -41,7 +42,7 @@ export function MentionMenu({
     return (
       <PromptInputMenuItem
         key={item.id}
-        prefix={person ? undefined : slash ? "/" : "@"}
+        prefix={person ? undefined : trigger.char}
         label={item.label}
         description={item.description}
         leading={
@@ -59,7 +60,7 @@ export function MentionMenu({
   };
   return (
     <PromptInputMenu
-      title={slash ? "Skills" : "Mentions"}
+      title={trigger.title}
       empty={slash && !menu.hasAny ? "No available skills." : undefined}
       onDismiss={onDismiss}
     >

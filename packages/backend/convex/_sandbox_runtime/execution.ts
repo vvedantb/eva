@@ -2,13 +2,14 @@
 
 import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
-import { DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
+import { DEFAULT_PREVIEW_PORT, DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { SandboxProviderError, type SandboxHandle } from "../_sandbox/provider";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { action, internalAction } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
+import { chatEntityKindValidator } from "../_validators/enums";
 import {
   getAIModelProvider,
   launchReasoningLevel,
@@ -79,17 +80,17 @@ async function probePreviewReady(
   port: number,
 ): Promise<boolean> {
   try {
-    const listening = (
-      await execHandle(handle, buildPortListenProbeCommand(port), 5)
-    ).trim();
-    if (listening === "yes") return true;
-
-    const result = await execHandle(
+    const output = await execHandle(
       handle,
-      `curl -s -o /dev/null -w "%{http_code}" --max-time 2 http://127.0.0.1:${port}`,
+      [
+        `listening=$(\n${buildPortListenProbeCommand(port)}\n)`,
+        'if [ "$listening" = yes ]; then echo yes; exit 0; fi',
+        `curl -s -o /dev/null -w "%{http_code}" --max-time 2 http://127.0.0.1:${port}`,
+      ].join("\n"),
       5,
     );
-    const code = parseInt(result.trim() || "0", 10);
+    if (output.trim() === "yes") return true;
+    const code = Number(output.trim());
     return code >= 200 && code < 500;
   } catch {
     return false;
@@ -112,6 +113,7 @@ import {
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {
   ensurePreviewNavigationProxy,
+  verifyWarmPreview,
   PREVIEW_TAB_PREFIX,
   VERCEL_PREVIEW_PROXY_PORT,
   VERCEL_DESKTOP_INTERNAL_PORT,
@@ -121,7 +123,7 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import {
   getPreviewGrantPublicJwk,
   previewSessionSecret,
-  signPreviewGrant,
+  signUserPreviewGrant,
 } from "../previewGrant";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
@@ -440,9 +442,10 @@ export const runBackgroundCommands = internalAction({
         ];
         if (isConvexCommand) {
           cleanup.push(
-            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null || true`,
-            `pkill -TERM -f '[c]onvex dev' 2>/dev/null || true`,
-            `sleep 1`,
+            `stopping=0`,
+            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
+            `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
+            `if [ "$stopping" = 1 ]; then sleep 1; fi`,
             `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
             `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
           );
@@ -710,6 +713,8 @@ async function buildPreviewUrl(
   ctx: ActionCtx,
   args: PreviewUrlRequest,
   subject: string,
+  waitAfterWake = false,
+  warm?: { origin?: string; warmOnly?: boolean; embedded?: boolean; onHit: () => void },
 ): Promise<{ url: string; port: number; ready: boolean }> {
   const customTabPort = args.customTabPort;
   if (customTabPort !== undefined) {
@@ -730,8 +735,6 @@ async function buildPreviewUrl(
   }
   const responsePort = customTabPort ?? args.port;
 
-  const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-
   const upstreamPort =
     args.port === DESKTOP_PORT
       ? VERCEL_DESKTOP_INTERNAL_PORT
@@ -739,11 +742,41 @@ async function buildPreviewUrl(
         ? VERCEL_EDITOR_INTERNAL_PORT
         : vercelAppListenPort(args.port);
 
+  const fixedVercelProxyPort = previewProxyPort(args.port);
+  const sign = () => signUserPreviewGrant(ctx, {
+    sandboxId: args.sandboxId,
+    port: fixedVercelProxyPort,
+    sub: subject,
+    repoId: args.repoId,
+  });
+  const appLink = warm && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const cached = appLink && warm.origin;
+  let earlyGrant: string | undefined;
+  if (cached) {
+    const [live, grant] = await Promise.all([
+      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, fixedVercelProxyPort)),
+      sign(),
+    ]);
+    if (live) {
+      const url = new URL(cached);
+      url.searchParams.set(PREVIEW_GRANT_PARAM, grant);
+      warm.onHit();
+      return { url: url.toString(), port: responsePort, ready: true };
+    }
+    earlyGrant = grant;
+  }
+  if (warm?.warmOnly) return { ready: false, url: "", port: args.port };
+  const [handle, freshGrant] = await Promise.all([
+    getSandboxHandle(ctx, args.repoId, args.sandboxId),
+    warm && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
+  ]);
+
   let ready = true;
   if (args.checkReady) {
     const poll = await pollPreviewReadiness(
       {
         sandboxRunning: handle.state === "running",
+        deferHealIfReady: warm?.embedded,
         customTabPort,
         port: args.port,
       },
@@ -782,29 +815,18 @@ async function buildPreviewUrl(
       return { url: "", port: responsePort, ready: false };
     }
     ready = poll.ready;
-  } else if (customTabPort === undefined && handle.state === "running") {
-    await ctx.scheduler.runAfter(
-      0,
-      internal.sandbox.ensureSessionPreviewServices,
-      {
-        sandboxId: args.sandboxId,
-        repoId: args.repoId,
-        expectedPort: upstreamPort,
-      },
-    );
   }
 
   const previewPublicJwk = getPreviewGrantPublicJwk();
   const webAppUrl = tryGetEvaBaseUrl();
   if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
-  const fixedVercelProxyPort = previewProxyPort(args.port);
-  let previewPort = fixedVercelProxyPort;
   const proxyTargetPort = upstreamPort;
   const proxyUsable =
     customTabPort === undefined ? ready : handle.state === "running";
-  if (proxyUsable) {
+  const ensureProxy = async () => {
+    if (!proxyUsable) return;
     try {
-      previewPort = await ensurePreviewNavigationProxy(
+      await ensurePreviewNavigationProxy(
         handle,
         proxyTargetPort,
         {
@@ -821,6 +843,7 @@ async function buildPreviewUrl(
           ...previewActivityParams(args.sandboxId),
         },
         fixedVercelProxyPort,
+        waitAfterWake,
       );
     } catch (e) {
       const proxyErrorMessage = errorMessage(e, "proxy startup failed");
@@ -833,20 +856,33 @@ async function buildPreviewUrl(
         );
       }
     }
-  }
+  };
 
-  const signedPreview = await handle.previewUrl(previewPort, 86400);
+  const signedPreview = await handle.previewUrl(fixedVercelProxyPort, 86400);
+  const [grant] = await Promise.all([
+    previewPublicJwk && proxyUsable ? freshGrant ?? sign() : null,
+    appLink && proxyUsable
+      ? ctx.runMutation(internal.sandboxWake.rememberOrigin, {
+          sandboxId: args.sandboxId,
+          repoId: args.repoId,
+          origin: new URL(signedPreview.url).origin,
+        }).catch(() => console.warn("[preview-link] origin cache write failed"))
+      : null,
+    ensureProxy(),
+    !args.checkReady && customTabPort === undefined && handle.state === "running"
+      ? ctx.scheduler.runAfter(0, internal.sandbox.ensureSessionPreviewServices, {
+          sandboxId: args.sandboxId,
+          repoId: args.repoId,
+          expectedPort: upstreamPort,
+        })
+      : null,
+  ]);
   const parsedUrl = new URL(signedPreview.url);
   parsedUrl.protocol = "https:";
-
-  if (previewPublicJwk && proxyUsable) {
-    const grant = await signPreviewGrant({
-      sandboxId: args.sandboxId,
-      port: fixedVercelProxyPort,
-      sub: subject,
-    });
-    parsedUrl.searchParams.set(PREVIEW_GRANT_PARAM, grant);
+  if (waitAfterWake && !(await probePreviewReady(handle, upstreamPort))) {
+    return { url: parsedUrl.origin, port: responsePort, ready: false };
   }
+  if (grant) parsedUrl.searchParams.set(PREVIEW_GRANT_PARAM, grant);
 
   if (customTabPort !== undefined) {
     parsedUrl.pathname = `${PREVIEW_TAB_PREFIX}/${customTabPort}/`;
@@ -856,15 +892,109 @@ async function buildPreviewUrl(
   return { url, port: responsePort, ready };
 }
 
+type PreviewEntry =
+  | { mode: "iframe"; healDue: boolean; warmOnly?: boolean }
+  | { mode: "active" | "wake" | "poll" };
+
+async function loadAppPreview(
+  ctx: ActionCtx,
+  args: Pick<PreviewUrlRequest, "sandboxId" | "repoId" | "port">,
+  subject: string,
+  entry: PreviewEntry,
+  origin: string | undefined,
+  started: number,
+  resolved: number,
+) {
+  const { mode } = entry;
+  const authorized = Date.now();
+  let cacheHit = false;
+  const result = await buildPreviewUrl(ctx, {
+    ...args,
+    checkReady: mode === "iframe" || mode === "poll",
+    navigationSync: args.port !== DESKTOP_PORT && args.port !== EDITOR_PORT,
+  }, subject, mode === "wake", {
+    origin: mode === "active" || mode === "iframe" ? origin : undefined,
+    embedded: mode === "iframe",
+    warmOnly: entry.mode === "iframe" && entry.warmOnly,
+    onHit: () => { cacheHit = true; },
+  }).catch((error: Error) => {
+    if (mode !== "active") throw error;
+    console.warn("[preview-link] active handoff failed, rechecking session");
+    return { ready: false, url: "", port: args.port };
+  });
+  if (entry.mode === "iframe" && result.ready && entry.healDue) {
+    await ctx.runMutation(internal.sandboxHeal.claim, {
+      sandboxId: args.sandboxId, scheduleForRepo: args.repoId,
+    });
+  }
+  console.log(mode === "iframe" ? "[preview-iframe]" : "[preview-link]", {
+    mode, cacheHit, ready: result.ready,
+    resolveMs: resolved - started,
+    wakeAndAccessMs: authorized - resolved,
+    previewMs: Date.now() - authorized,
+    totalMs: Date.now() - started,
+  });
+  return result;
+}
+
+/** Resolves an authorized shared link and wakes its owner only when needed. */
+export const openPreviewLink = action({
+  args: {
+    kind: chatEntityKindValidator,
+    id: v.string(),
+    port: v.optional(v.number()),
+    poll: v.optional(v.boolean()),
+  },
+  returns: previewUrlResult,
+  handler: async (ctx, { kind, id, port, poll }): Promise<Infer<typeof previewUrlResult>> => {
+    const started = Date.now();
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const readTarget = () => ctx.runQuery(api.sandboxWake.getWakeTarget, { kind, id });
+    const initial = await readTarget();
+    if (!initial) throw new Error("You cannot access this preview.");
+    const resolved = Date.now();
+
+    const prepare = async (target: NonNullable<typeof initial>, mode: "active" | "wake" | "poll") => {
+      const { repoId, sandboxId } = target;
+      if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
+      return loadAppPreview(ctx, {
+        sandboxId, repoId, port: port ?? target.devPort ?? DEFAULT_PREVIEW_PORT,
+      }, identity.subject, { mode }, target.previewOrigin, started, resolved);
+    };
+
+    if (poll) return prepare(initial, "poll");
+    if (initial.status === "active" && initial.sandboxId) {
+      const preview = await prepare(initial, "active");
+      if (preview.ready && preview.url) return preview;
+    }
+    await ctx.runAction(api.sandboxWake.ensureEntitySandboxActive, { kind, id });
+    const current = await readTarget();
+    if (!current) throw new Error("You cannot access this preview.");
+    return prepare(current, "wake");
+  },
+});
+
 /** Preview URL for the signed-in web app (Preview pane, open-in-new-tab). */
 export const getPreviewUrl = action({
-  args: previewUrlArgs,
+  args: { ...previewUrlArgs, warmOnly: v.optional(v.boolean()) },
   returns: previewUrlResult,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Infer<typeof previewUrlResult>> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) {
       throw new Error("Not authenticated");
     }
+    if (args.navigationSync && args.checkReady && args.customTabPort === undefined &&
+        previewProxyPort(args.port) === VERCEL_PREVIEW_PROXY_PORT) {
+      const started = Date.now();
+      const access = await ctx.runQuery(api.sandboxWake.iframeAccess, {
+        repoId: args.repoId, sandboxId: args.sandboxId,
+      });
+      return loadAppPreview(ctx, args, identity.subject, {
+        mode: "iframe", healDue: access.healDue && !args.warmOnly, warmOnly: args.warmOnly,
+      }, access.origin, started, Date.now());
+    }
+    if (args.warmOnly) return { ready: false, url: "", port: args.port };
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);
   },

@@ -18,6 +18,7 @@ import { normalizeAIModel } from "../_validators/aiModels";
 import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import { recordTurnChange } from "../chatLog";
 import { insertTurnFollowUp } from "../_messages/replies";
+import { newestChatRows } from "../_messages/taskEvents";
 
 export type ChatResultParentId = Id<"sessionChats"> | Id<"sessions">;
 
@@ -150,11 +151,7 @@ export async function writeAssistantTurnResult(
   parentId: ChatResultParentId,
   fields: AssistantTurnResultPatch,
 ): Promise<Doc<"messages"> | null> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, parentId, 20);
   const last = resultTargetMessage(recent);
   if (!last) return null;
   await ctx.db.patch(last._id, {
@@ -258,11 +255,7 @@ export async function insertAssistantPlaceholderIfNeeded(
     skipSystemAlerts: boolean;
   },
 ): Promise<"existing" | "inserted"> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-    .order("desc")
-    .take(args.recentLimit);
+  const recent = await newestChatRows(ctx.db, args.parentId, args.recentLimit);
   const turnRows = recent.filter(
     (message) => !(message.role === "user" && message.replyTo !== undefined),
   );

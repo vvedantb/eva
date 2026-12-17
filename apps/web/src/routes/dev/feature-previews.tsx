@@ -1,7 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
+import { HashPickerPreview } from "./_components/HashPickerPreview";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
+import { ActivityTasks, Button, Markdown, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -9,7 +10,7 @@ import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath, type DiffSize } from "@eva/shared";
+import { toSandboxFilePath, updateFoldLabel, type DiffSize } from "@eva/shared";
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -31,6 +32,13 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
+import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
+import {
+  ConversationLine,
+  FoldedLines,
+  ProjectUpdateLine,
+} from "@/lib/components/chat/UpdateFold";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -50,6 +58,8 @@ const FEATURES = [
   "preview-tools",
   "activity-trace",
   "recap",
+  "view-message",
+  "hash-picker",
 ] as const;
 
 const searchSchema = z.object({
@@ -79,6 +89,8 @@ function FeaturePreviewsPage() {
   if (feature === "preview-tools") return <PreviewToolsPreview />;
   if (feature === "activity-trace") return <ActivityTracePreview />;
   if (feature === "recap") return <RecapPreview />;
+  if (feature === "view-message") return <ViewMessagePreview />;
+  if (feature === "hash-picker") return <HashPickerPreview />;
   return <CitePreview />;
 }
 
@@ -710,5 +722,74 @@ function RecapPreview() {
         </div>
       </RepoGate>
     </RepoProvider>
+  );
+}
+
+const DEMO_SENT_TO_TASK = `Please rename the **Save** button to **Save draft** on the settings page.
+
+- Keep the keyboard shortcut.
+- Run \`tsc\` before you commit.`;
+
+const DEMO_SENT_VIA_MCP =
+  "The nightly check found 2 failing tests in `checkout.test.ts`. Please fix them and open a PR.";
+
+const DEMO_TASK = "#83 Fix main's failing lint";
+const DEMO_LONG_TASK =
+  "#84 Fix main's failing lint so the check is green for every PR again";
+
+function DemoConversation({ task }: { task: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
+        <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
+      </ViewedMessage>
+      <ViewedMessage
+        sender={{ kind: "task", label: task }}
+        at={Date.now() - 120_000}
+      >
+        <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
+      </ViewedMessage>
+    </div>
+  );
+}
+
+function ViewMessagePreview() {
+  return (
+    <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        System lines
+      </p>
+      <h1 className="mt-1 text-xl font-medium">View message</h1>
+      <div className="mt-8 flex max-w-2xl flex-col gap-4">
+        <ConversationLine
+          opener="messaged"
+          name={DEMO_TASK}
+          conversation={<DemoConversation task={DEMO_TASK} />}
+        />
+        <SentMessageLine
+          label="Automation: Nightly check"
+          content={DEMO_SENT_VIA_MCP}
+          sender={{ kind: "other" }}
+        />
+        <div className="w-[420px] self-center">
+          <ConversationLine
+            opener="fromTask"
+            name={DEMO_LONG_TASK}
+            conversation={<DemoConversation task={DEMO_LONG_TASK} />}
+          />
+        </div>
+        <FoldedLines label={updateFoldLabel(2)}>
+          <ConversationLine
+            opener="messaged"
+            name={DEMO_TASK}
+            conversation={<DemoConversation task={DEMO_TASK} />}
+          />
+          <ProjectUpdateLine
+            update="[project-update] #83 Fix main's failing lint finished its turn. PR #1993 is open and its checks pass."
+            reply="Noted. #83 is ready to merge."
+          />
+        </FoldedLines>
+      </div>
+    </div>
   );
 }

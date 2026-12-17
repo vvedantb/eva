@@ -1,6 +1,13 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useReadLocalStorage } from "usehooks-ts";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
+import {
+  type DictationTranscript,
+  EMPTY_DICTATION_TRANSCRIPT,
+  applyDictationEvent,
+  dictationTranscriptText,
+} from "@eva/shared/dictationTranscript";
 import { toast } from "@vvedantb/ui";
 
 export type GatewayDictationStatus =
@@ -10,6 +17,14 @@ export type GatewayDictationStatus =
   | "error";
 
 const TARGET_SAMPLE_RATE = 16_000;
+
+const XAI_INTERIM_RESULTS_EVERY_500MS = {
+  xai: { streaming: { interimResults: true } },
+};
+
+const WARM_TOKEN_SINGLE_USE_MAX_AGE_MS = 60_000;
+
+const DEBUG_LOG_STORAGE_KEY_SET_TO_1 = "eva:dictation-debug";
 
 const PCM_WORKLET_SOURCE = `
 class PcmProcessor extends AudioWorkletProcessor {
@@ -35,13 +50,9 @@ class PcmProcessor extends AudioWorkletProcessor {
 registerProcessor("eva-pcm-processor", PcmProcessor);
 `;
 
-type DictationSession = {
-  mediaStream: MediaStream;
-  audioContext: AudioContext;
-  workletNode: AudioWorkletNode;
-  sourceNode: MediaStreamAudioSourceNode;
-  closeAudio: () => void;
-};
+type MintedToken = { token: string; url: string; modelId: string };
+
+type WarmToken = { promise: Promise<MintedToken>; mintedAt: number };
 
 function stopMediaTracks(mediaStream: MediaStream) {
   for (const track of mediaStream.getTracks()) {
@@ -49,21 +60,34 @@ function stopMediaTracks(mediaStream: MediaStream) {
   }
 }
 
-function closeDictation(
-  sessionRef: RefObject<DictationSession | null>,
-  streamReaderCancelRef: RefObject<(() => void) | null>,
-) {
-  streamReaderCancelRef.current?.();
-  streamReaderCancelRef.current = null;
-  const session = sessionRef.current;
-  sessionRef.current = null;
-  session?.closeAudio();
-}
+let sdkPromise: ReturnType<typeof importGatewayDictationSdk> | null = null;
 
-function loadGatewayDictationSdk() {
+function importGatewayDictationSdk() {
   return import(
     /* webpackChunkName: "gateway-dictation" */ "./gatewayDictationSdk"
   );
+}
+
+function loadGatewayDictationSdkOnceRetryOnFailure() {
+  if (!sdkPromise) {
+    sdkPromise = importGatewayDictationSdk();
+    sdkPromise.catch(() => {
+      sdkPromise = null;
+    });
+  }
+  return sdkPromise;
+}
+
+async function addPcmWorklet(audioContext: AudioContext) {
+  await audioContext.resume();
+  const workletUrl = URL.createObjectURL(
+    new Blob([PCM_WORKLET_SOURCE], { type: "application/javascript" }),
+  );
+  try {
+    await audioContext.audioWorklet.addModule(workletUrl);
+  } finally {
+    URL.revokeObjectURL(workletUrl);
+  }
 }
 
 function dictationErrorMessage(
@@ -74,13 +98,25 @@ function dictationErrorMessage(
   return "Voice dictation stopped unexpectedly";
 }
 
+function createDebugLog(enabled: boolean) {
+  if (!enabled) return null;
+  const startedAt = performance.now();
+  return (label: string, data?: object | string) => {
+    const ms = Math.round(performance.now() - startedAt);
+    console.debug(`[dictation] +${ms}ms ${label}`, data ?? "");
+  };
+}
+
+type DebugLog = ReturnType<typeof createDebugLog>;
+
 type TranscriptHandlers = {
   isCurrent: () => boolean;
   shouldIgnoreErrors: () => boolean;
-  onDelta: (delta: string) => void;
-  onPartial: (text: string) => void;
-  onFinal: (text: string) => void;
+  onTranscript: (
+    update: (state: DictationTranscript) => DictationTranscript,
+  ) => void;
   onStreamError: (message: string) => void;
+  debug: DebugLog;
 };
 
 async function consumeTranscriptionStream(
@@ -89,17 +125,27 @@ async function consumeTranscriptionStream(
 ) {
   for await (const part of fullStream) {
     if (!handlers.isCurrent()) break;
+    handlers.debug?.(part.type, part);
     if (part.type === "transcript-delta") {
       if ("delta" in part && typeof part.delta === "string") {
-        handlers.onDelta(part.delta);
+        const delta = part.delta;
+        handlers.onTranscript((state) =>
+          applyDictationEvent(state, { type: "delta", delta }),
+        );
       }
     } else if (part.type === "transcript-partial") {
       if ("text" in part && typeof part.text === "string") {
-        handlers.onPartial(part.text);
+        const text = part.text;
+        handlers.onTranscript((state) =>
+          applyDictationEvent(state, { type: "partial", text }),
+        );
       }
     } else if (part.type === "transcript-final") {
       if ("text" in part && typeof part.text === "string") {
-        handlers.onFinal(part.text);
+        const text = part.text;
+        handlers.onTranscript((state) =>
+          applyDictationEvent(state, { type: "final", text }),
+        );
       }
     } else if (part.type === "error") {
       if (handlers.shouldIgnoreErrors()) return;
@@ -119,27 +165,64 @@ async function consumeTranscriptionStream(
 /**
  * Live speech-to-text through AI Gateway streaming STT. Mints a short-lived
  * token from Convex, captures mic PCM, and pushes transcript updates via
- * `onText` (prefix + committed finals + pending deltas).
+ * `onText` (prefix + dictated text). Call `warm` on hover or focus so the
+ * token mint and SDK download are done before the click.
  */
 export function useGatewayDictation(onText: (fullText: string) => void) {
   const mintToken = useAction(api.transcription.mintTranscriptionToken);
+  const debugEnabled =
+    useReadLocalStorage<string>(DEBUG_LOG_STORAGE_KEY_SET_TO_1, {
+      deserializer: (value) => value,
+    }) === "1";
   const [status, setStatus] = useState<GatewayDictationStatus>("idle");
   const onTextRef = useRef(onText);
   useEffect(() => {
     onTextRef.current = onText;
   });
-  const sessionRef = useRef<DictationSession | null>(null);
-  const streamReaderCancelRef = useRef<(() => void) | null>(null);
+  const closeSessionRef = useRef<(() => void) | null>(null);
   const generationRef = useRef(0);
+  const warmTokenRef = useRef<WarmToken | null>(null);
 
-  const cleanup = () => closeDictation(sessionRef, streamReaderCancelRef);
+  const cleanup = () => {
+    const close = closeSessionRef.current;
+    closeSessionRef.current = null;
+    close?.();
+  };
 
   useEffect(() => {
     return () => {
       generationRef.current += 1;
-      closeDictation(sessionRef, streamReaderCancelRef);
+      const close = closeSessionRef.current;
+      closeSessionRef.current = null;
+      close?.();
     };
   }, []);
+
+  const warm = () => {
+    if (closeSessionRef.current) return;
+    void loadGatewayDictationSdkOnceRetryOnFailure().catch(() => {});
+    const current = warmTokenRef.current;
+    if (current && Date.now() - current.mintedAt < WARM_TOKEN_SINGLE_USE_MAX_AGE_MS) {
+      return;
+    }
+    const warmToken: WarmToken = {
+      promise: mintToken({}),
+      mintedAt: Date.now(),
+    };
+    warmToken.promise.catch(() => {
+      if (warmTokenRef.current === warmToken) warmTokenRef.current = null;
+    });
+    warmTokenRef.current = warmToken;
+  };
+
+  const takeToken = () => {
+    const warmToken = warmTokenRef.current;
+    warmTokenRef.current = null;
+    if (warmToken && Date.now() - warmToken.mintedAt < WARM_TOKEN_SINGLE_USE_MAX_AGE_MS) {
+      return warmToken.promise;
+    }
+    return mintToken({});
+  };
 
   const stop = () => {
     generationRef.current += 1;
@@ -148,57 +231,45 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
   };
 
   const start = async (prefix: string) => {
-    if (sessionRef.current) return;
+    if (closeSessionRef.current) return;
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     setStatus("connecting");
+    const debug = createDebugLog(debugEnabled);
 
     const separator = prefix && !prefix.endsWith(" ") ? " " : "";
     const textPrefix = prefix + separator;
-    let committed = "";
-    let pending = "";
-
-    const publish = () => {
-      onTextRef.current(textPrefix + committed + pending);
-    };
+    let transcript = EMPTY_DICTATION_TRANSCRIPT;
 
     const audioContext = new AudioContext();
     const abortController = new AbortController();
 
-    try {
-      await audioContext.resume();
-
-      const [{ token, modelId }, mediaStream] = await Promise.all([
-        mintToken({}),
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-          },
-        }),
-      ]);
-      if (generationRef.current !== generation) {
-        stopMediaTracks(mediaStream);
-        void audioContext.close();
-        return;
-      }
-
-      if (audioContext.state !== "running") {
-        await audioContext.resume();
-      }
-
-      const blob = new Blob([PCM_WORKLET_SOURCE], {
-        type: "application/javascript",
+    const micPromise = navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+      },
+    });
+    const timed = <T>(label: string, promise: Promise<T>) => {
+      if (!debug) return promise;
+      return promise.then((value) => {
+        debug(label);
+        return value;
       });
-      const workletUrl = URL.createObjectURL(blob);
-      const addModule = audioContext.audioWorklet.addModule(workletUrl);
-      void addModule.then(
-        () => URL.revokeObjectURL(workletUrl),
-        () => URL.revokeObjectURL(workletUrl),
-      );
-      await addModule;
+    };
+
+    try {
+      const [{ token, modelId }, mediaStream, sdk] = await Promise.all([
+        timed("token ready", takeToken()),
+        timed("mic ready", micPromise),
+        timed("sdk ready", loadGatewayDictationSdkOnceRetryOnFailure()),
+        timed("worklet ready", addPcmWorklet(audioContext)),
+      ]).catch((error: Error) => {
+        void micPromise.then(stopMediaTracks, () => {});
+        throw error;
+      });
       if (generationRef.current !== generation) {
         stopMediaTracks(mediaStream);
         void audioContext.close();
@@ -236,7 +307,7 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
         },
       });
 
-      const closeAudio = () => {
+      closeSessionRef.current = () => {
         abortController.abort();
         workletNode.port.removeEventListener("message", onPcmMessage);
         try {
@@ -255,42 +326,18 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
         }
       };
 
-      sessionRef.current = {
-        mediaStream,
-        audioContext,
-        workletNode,
-        sourceNode,
-        closeAudio,
-      };
-
-      streamReaderCancelRef.current = () => {
-        closeAudio();
-      };
-
-      const { experimental_streamTranscribe, createGateway } =
-        await loadGatewayDictationSdk();
-
-      if (generationRef.current !== generation) {
-        closeAudio();
-        const currentSession = sessionRef.current;
-        if (currentSession) {
-          if (currentSession.audioContext === audioContext) {
-            sessionRef.current = null;
-            streamReaderCancelRef.current = null;
-          }
-        }
-        return;
-      }
-
-      const clientGateway = createGateway({ apiKey: token });
-      const result = experimental_streamTranscribe({
+      const clientGateway = sdk.createGateway({ apiKey: token });
+      const result = sdk.experimental_streamTranscribe({
         model: clientGateway.transcription(modelId),
         audio,
         inputAudioFormat: { type: "audio/pcm", rate: TARGET_SAMPLE_RATE },
+        providerOptions: XAI_INTERIM_RESULTS_EVERY_500MS,
+        includeRawChunks: debug !== null,
         abortSignal: abortController.signal,
       });
 
       setStatus("listening");
+      if (debug) debug("listening");
 
       void (async () => {
         try {
@@ -299,18 +346,11 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
             shouldIgnoreErrors: () =>
               abortController.signal.aborted ||
               generationRef.current !== generation,
-            onDelta: (delta) => {
-              pending += delta;
-              publish();
-            },
-            onPartial: (text) => {
-              pending = text;
-              publish();
-            },
-            onFinal: (text) => {
-              committed += text;
-              pending = "";
-              publish();
+            onTranscript: (update) => {
+              transcript = update(transcript);
+              onTextRef.current(
+                textPrefix + dictationTranscriptText(transcript),
+              );
             },
             onStreamError: (message) => {
               console.error("[useGatewayDictation] stream error:", message);
@@ -318,6 +358,7 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
               cleanup();
               setStatus("error");
             },
+            debug,
           });
         } catch (error) {
           if (generationRef.current !== generation) return;
@@ -342,18 +383,15 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
         }
       })();
     } catch (error) {
-      if (generationRef.current !== generation) {
-        void audioContext.close();
-        return;
-      }
-      console.error("[useGatewayDictation]", error);
       void audioContext.close();
+      if (generationRef.current !== generation) return;
+      cleanup();
+      console.error("[useGatewayDictation]", error);
       toast.error(
         error instanceof Error
           ? dictationErrorMessage(error)
           : "Could not start dictation",
       );
-      cleanup();
       setStatus("error");
     }
   };
@@ -373,5 +411,6 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
     start,
     stop,
     toggle,
+    warm,
   };
 }

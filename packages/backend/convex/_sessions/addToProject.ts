@@ -29,6 +29,8 @@ import {
   assertStandaloneSession,
   sessionRecordTaskId,
 } from "./owner";
+import { isTaskEvent } from "../_messages/taskEvents";
+import { mirrorOwnerIntoSession } from "./ownedSession";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -85,12 +87,16 @@ async function firstPersonMessage(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
 ): Promise<string | undefined> {
-  const first = await ctx.db
+  let first: Doc<"messages"> | null = null;
+  for await (const row of ctx.db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
       q.eq("parentId", chatId).eq("role", "user"),
-    )
-    .first();
+    )) {
+    if (isTaskEvent(row)) continue;
+    first = row;
+    break;
+  }
   const text = first?.content?.trim();
   if (!text) return undefined;
   return text.length > DESCRIPTION_LIMIT
@@ -199,6 +205,7 @@ export async function moveSessionIntoProject(
   await moveChatSourceRows(ctx, session._id, taskId);
 
   const task = await ctx.db.get(taskId);
+  if (task) await mirrorOwnerIntoSession(ctx, { kind: "task", task });
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",
@@ -243,7 +250,7 @@ export async function ownedSessionHref(
   owner: Doc<"sessions">["owner"],
 ): Promise<string | null> {
   if (owner.kind === "standalone") return null;
-  if (owner.kind === "project") {
+  if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await db.get(owner.projectId);
     const repo = project ? await db.get(project.repoId) : null;
     return project && repo ? entityHref("project", repo, project.numId) : null;

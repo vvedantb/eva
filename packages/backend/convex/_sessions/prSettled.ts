@@ -62,7 +62,8 @@ export function sessionPrSettledNotificationCopy(args: {
  * Tells a live standalone session's owner once its last live PR settles.
  * `previousState` is the changed row's state before this event: only a live
  * to settled move notifies, so a duplicate webhook or a close then merge
- * sends one item. The session stays live until someone marks it done.
+ * sends one item. The session stays live until someone marks it done
+ * (`sessions.markDone`); a project task settles on its own (`settleTaskPrs`).
  */
 export async function notifyIfSessionPrsSettled(
   ctx: MutationCtx,

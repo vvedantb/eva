@@ -24,6 +24,7 @@ import {
   previewPagePathname,
 } from "@eva/shared/previewComments";
 import { useIframeBox, type IframeBox } from "./useIframeBox";
+import type { PinFocus } from "./usePreviewCommentPins";
 
 const DRAWER_MAX_WIDTH = 320;
 const DRAWER_MAX_SHARE = 0.62;
@@ -49,6 +50,8 @@ export const isResolved = isPreviewCommentResolved;
 export function PreviewCommentsDrawer({
   iframeElement,
   comments,
+  detached,
+  focus,
   previewPath,
   onViewInChat,
   onOpenPage,
@@ -57,6 +60,8 @@ export function PreviewCommentsDrawer({
 }: {
   iframeElement: HTMLIFrameElement | null;
   comments: readonly PreviewComment[];
+  detached: ReadonlySet<string>;
+  focus: PinFocus | null;
   previewPath: string;
   onViewInChat: (messageId: Id<"messages">) => void;
   onOpenPage: (pagePath: string) => void;
@@ -69,6 +74,8 @@ export function PreviewCommentsDrawer({
     <DrawerPanel
       box={box}
       comments={comments}
+      detached={detached}
+      focus={focus}
       previewPath={previewPath}
       onViewInChat={onViewInChat}
       onOpenPage={onOpenPage}
@@ -81,6 +88,8 @@ export function PreviewCommentsDrawer({
 function DrawerPanel({
   box,
   comments,
+  detached,
+  focus,
   previewPath,
   onViewInChat,
   onOpenPage,
@@ -89,6 +98,8 @@ function DrawerPanel({
 }: {
   box: IframeBox;
   comments: readonly PreviewComment[];
+  detached: ReadonlySet<string>;
+  focus: PinFocus | null;
   previewPath: string;
   onViewInChat: (messageId: Id<"messages">) => void;
   onOpenPage: (pagePath: string) => void;
@@ -97,6 +108,11 @@ function DrawerPanel({
 }) {
   const [scope, setScope] = useState<"page" | "all">("page");
   const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [shownFocus, setShownFocus] = useState(focus);
+  if (focus && focus !== shownFocus) {
+    setShownFocus(focus);
+    setStatus("open");
+  }
   const currentPage = pagePathname(previewPath);
   const inScope = (comment: PreviewComment) =>
     scope === "all" || pagePathname(comment.pagePath) === currentPage;
@@ -230,6 +246,7 @@ function DrawerPanel({
                   <ListEnter key={comment.id} index={index} fast>
                     <PreviewCommentCard
                       comment={comment}
+                      detached={detached.has(comment.id)}
                       onViewInChat={onViewInChat}
                     />
                   </ListEnter>

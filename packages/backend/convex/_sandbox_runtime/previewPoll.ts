@@ -17,6 +17,7 @@ export type PreviewPollIo = {
 export async function pollPreviewReadiness(
   args: {
     sandboxRunning: boolean;
+    deferHealIfReady?: boolean;
     customTabPort: number | undefined;
     port: number;
   },
@@ -24,6 +25,9 @@ export async function pollPreviewReadiness(
 ): Promise<PreviewPollResult> {
   if (!args.sandboxRunning) return { kind: "sandbox-not-running" };
 
+  if (args.deferHealIfReady && (await io.probeReady())) {
+    return { kind: "probed", ready: true };
+  }
   const healClaimed =
     args.customTabPort === undefined ? await io.claimHeal() : false;
   if (healClaimed) {
@@ -34,7 +38,8 @@ export async function pollPreviewReadiness(
     }
   }
 
-  const ready = await io.probeReady();
+  const ready =
+    args.deferHealIfReady && !healClaimed ? false : await io.probeReady();
 
   if (
     !ready &&

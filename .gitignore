@@ -27,3 +27,6 @@ apps/web/.tanstack/
 
 # Android release signing for apps/mobile (see apps/mobile/plugins/withReleaseSigning.js).
 keystore.properties
+
+# Eval runs and fetched briefs (task text; never commit)
+.claude/hillclimb/
