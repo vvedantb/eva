@@ -683,7 +683,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       .string()
       .optional()
       .describe(
-        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project chat (the coordinator or one of its tasks) the task joins that project by default, in any repo; pass standalone: true to opt out.",
+        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project chat (the coordinator or one of its tasks) the task joins that project by default when it is in the project's home repo; pass standalone: true to opt out.",
       ),
     standalone: z
       .boolean()
@@ -801,9 +801,9 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     input: TaskInput,
     userId: string,
     run: boolean,
-    projectId: string | undefined,
+    project: Exclude<NewTaskProject, { kind: "refused" }>,
   ): Promise<
-    | { taskId: string; repoFullName: string }
+    | { taskId: string; repoFullName: string; joinedProject: boolean }
     | ReturnType<typeof toolErrorResult>
   > {
     if (input.repoName === undefined) {
@@ -813,7 +813,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     if ("content" in resolved) return resolved;
     const { repo } = resolved;
 
-    const taskId = await ctx.runMutation(
+    const projectId = project.kind === "project" ? project.projectId : undefined;
+    const { taskId, joinedProject } = await ctx.runMutation(
       internal._agentTasks.mutations.createAgentTask,
       {
         userId,
@@ -823,20 +824,33 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         description: input.description,
         baseBranch: input.baseBranch || undefined,
         projectId,
+        fromProjectTask: project.kind === "project" && project.handToCoordinator,
         phaseLabel: projectId ? input.phaseLabel : undefined,
       },
     );
 
     await watchTaskAsAve(taskId);
 
-    return { taskId, repoFullName: `${repo.owner}/${repo.name}` };
+    return { taskId, repoFullName: `${repo.owner}/${repo.name}`, joinedProject };
+  }
+
+  /** What a result says about the project: joined, or a project task's follow-up kept standalone. */
+  function projectOutcome(
+    project: Exclude<NewTaskProject, { kind: "refused" }>,
+    joinedProject: boolean,
+  ) {
+    if (project.kind !== "project") return {};
+    if (joinedProject) return { projectId: project.projectId };
+    return {
+      note: "The task is standalone, not in the project: it is in a repo other than the project's home repo, which has no project branch. Ask the coordinator with report_to_coordinator if it belongs to the project.",
+    };
   }
 
   tools.push(
     defineTool({
       name: "create_and_run_task",
       description:
-        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project task's chat the new task joins that project by default (any repo) and goes to the project coordinator, which starts it; pass standalone: true for clearly unrelated work.",
+        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project task's chat the new task joins that project by default and goes to the project coordinator, which starts it. A task in a repo other than the project's home repo stays standalone; pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: taskArgs,
       handler: async (input) => {
@@ -848,18 +862,12 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
             "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
           );
         }
-        const projectId = project.kind === "project" ? project.projectId : undefined;
-        const handToCoordinator =
-          project.kind === "project" && project.handToCoordinator;
-        const result = await createTaskForRepo(
-          input,
-          userId,
-          !handToCoordinator,
-          projectId,
-        );
+        const result = await createTaskForRepo(input, userId, true, project);
         if ("content" in result) return result;
 
-        if (projectId === undefined) {
+        const handed = result.joinedProject && project.kind === "project" && project.handToCoordinator;
+        const schedulerRuns = result.joinedProject && !handed;
+        if (!schedulerRuns && !handed) {
           await mcpCallAsUser(
             ctx,
             clerkUserId,
@@ -876,8 +884,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           taskId: result.taskId,
           repo: result.repoFullName,
           title: input.title,
-          ...(projectId !== undefined ? { projectId } : {}),
-          status: projectId !== undefined ? "handed_to_coordinator" : "execution_started",
+          ...projectOutcome(project, result.joinedProject),
+          status: handed ? "handed_to_coordinator" : "execution_started",
         });
       },
     }),
@@ -887,7 +895,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_task",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project task's chat the task joins that project by default (any repo) and goes to the coordinator; pass standalone: true for clearly unrelated work.",
+        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project task's chat the task joins that project by default and goes to the coordinator (a task in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: { ...taskArgs, model: mcpTaskModelArg, startAt: startAtArg },
       handler: async (input) => {
@@ -920,16 +928,15 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
             },
           ]);
         }
-        const projectId = project.kind === "project" ? project.projectId : undefined;
-        const result = await createTaskForRepo(input, userId, false, projectId);
+        const result = await createTaskForRepo(input, userId, false, project);
         if ("content" in result) return result;
 
         return toolJsonResult({
           taskId: result.taskId,
           repo: result.repoFullName,
           title: input.title,
-          ...(projectId !== undefined ? { projectId } : {}),
-          status: projectId !== undefined ? "handed_to_coordinator" : "created",
+          ...projectOutcome(project, result.joinedProject),
+          status: result.joinedProject ? "handed_to_coordinator" : "created",
         });
       },
     }),

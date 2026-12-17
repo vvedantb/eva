@@ -358,6 +358,80 @@ describe("coordinator wake-ups", () => {
   );
 });
 
+describe("a follow-up task from a project task", () => {
+  const create = (
+    f: Fixture,
+    repoId: Id<"githubRepos">,
+    extra: { projectId?: string; fromProjectTask?: boolean; run?: boolean },
+  ) =>
+    f.t.mutation(internal._agentTasks.mutations.createAgentTask, {
+      userId: f.userId,
+      run: extra.run ?? true,
+      repoId,
+      description: "Follow up",
+      projectId: extra.projectId,
+      fromProjectTask: extra.fromProjectTask,
+    });
+
+  test(
+    "joins the project in its home repo and goes to the coordinator, not to the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBe(f.projectId);
+      expect(task?.taskNumber).toBe(3);
+      expect(task?.handedToCoordinatorAt).toBeDefined();
+      const handed = (await wakes(f)).find((row) => row.reason === "triage");
+      expect(handed?.text).toContain(taskId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "stays standalone in another repo, which has no project branch",
+    async () => {
+      const f = await fixture();
+      const otherRepoId = await f.t.run((ctx) =>
+        ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 2,
+          connectedBy: f.userId,
+        }),
+      );
+      const { taskId, joinedProject } = await create(f, otherRepoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(false);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBeUndefined();
+      expect(await wakes(f)).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an explicit project outside a project task chat starts through the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.approvedAt).toBeDefined();
+      expect(task?.handedToCoordinatorAt).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("project tool rules", () => {
   const coordinator: ProjectCaller = { role: "coordinator", projectId: "p1" };
   const child: ProjectCaller = { role: "child", projectId: "p1", taskId: "t1" };

@@ -74,7 +74,7 @@ export function resolveNewTaskProject(
     : { kind: "none" };
 }
 
-const COORDINATOR_ONLY_TOOLS:ReadonlySet<string> = new Set([
+const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
   "quiet_reply",
   "retry_task",
