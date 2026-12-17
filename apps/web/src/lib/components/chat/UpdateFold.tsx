@@ -10,6 +10,8 @@ import {
   systemLines,
   systemMessageLabel,
   systemMessageSender,
+  taskThreadEntries,
+  taskThreadStatus,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
@@ -17,6 +19,7 @@ import {
   VIEW_UPDATE_LABEL,
   type ConversationOpener,
   type SystemLine,
+  type TaskThread,
 } from "@eva/shared";
 import {
   COORDINATOR_SENDER_NAME,
@@ -41,14 +44,18 @@ export function FoldedLines({
   label,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{label}</span>
+        {typeof label === "string" ? (
+          <span className="min-w-0 truncate">{label}</span>
+        ) : (
+          label
+        )}
         <span aria-hidden>·</span>
         {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
         <button
@@ -192,6 +199,60 @@ export function ProjectUpdateLine({
     >
       <span className="shrink-0 whitespace-nowrap">{PROJECT_UPDATE_LABEL}</span>
     </SystemMessageLine>
+  );
+}
+
+/**
+ * "#83 Fix lint · <latest status> · View": every automatic row about one
+ * task (`TaskThread`). The name links to the task; "View" shows the rows
+ * below as a short conversation, oldest first.
+ */
+export function TaskThreadLine({
+  thread,
+}: {
+  thread: TaskThread<ChatBodyMessage>;
+}) {
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, {
+    taskIds: [thread.taskId],
+  });
+  const task = tasks?.[0];
+  if (!task) return null;
+  const name = coordinatorExchangeTaskLabel(task);
+  const status = taskThreadStatus(thread);
+  return (
+    <FoldedLines
+      label={
+        <>
+          {task.path ? (
+            <TaskLink
+              taskId={task._id}
+              path={task.path}
+              className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+            >
+              {name}
+            </TaskLink>
+          ) : (
+            <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
+              {name}
+            </span>
+          )}
+          {status ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="min-w-0 truncate">{status}</span>
+            </>
+          ) : null}
+        </>
+      }
+    >
+      <div className="flex w-full flex-col gap-3">
+        {taskThreadEntries(thread, name).map((entry) => (
+          <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
+            <Markdown>{entry.content}</Markdown>
+          </ViewedMessage>
+        ))}
+      </div>
+    </FoldedLines>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   pagedReader,
   readAllPages,
 } from "../_shared/readLimits";
+import { coordinatorWakeMessage, wakeMessageLines } from "@eva/shared";
 import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
 
 type WakeRow = Pick<
@@ -76,30 +77,25 @@ async function pendingBatchTaskIds(
   return byKey;
 }
 
-const WAKE_HEADER = "[project-update] Automatic turn. Since your last turn:";
-const WAKE_FOOTER =
-  "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, call quiet_reply, then reply in one line.";
-
-/** The message one delivery puts in the coordinator chat. */
-export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
-  return [WAKE_HEADER, ...lines, WAKE_FOOTER].join("\n");
-}
-
 /** Whether a turn's prompt is an automatic wake-up turn (`coordinatorWakeMessage`). */
 export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
 }
 
-function wakeMessageLines(content: string): string[] | null {
-  const lines = content.split("\n");
-  if (lines[0] !== WAKE_HEADER || lines.at(-1) !== WAKE_FOOTER) return null;
-  return lines.slice(1, -1);
+/** The one task all sources name, or undefined when one names none or they differ. */
+function singleTaskId(
+  taskIds: ReadonlyArray<Id<"agentTasks"> | undefined>,
+): Id<"agentTasks"> | undefined {
+  const [first] = taskIds;
+  return first !== undefined && taskIds.every((id) => id === first)
+    ? first
+    : undefined;
 }
 
 async function takeQueuedWakeLines(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
-): Promise<string[]> {
+): Promise<{ lines: string[]; taskIds: (Id<"agentTasks"> | undefined)[] }> {
   const queued = await ctx.db
     .query("queuedMessages")
     .withIndex("by_parent_and_reply_to_and_order", (q) =>
@@ -107,14 +103,16 @@ async function takeQueuedWakeLines(
     )
     .take(LIST_LIMIT);
   const carried: string[] = [];
+  const taskIds: (Id<"agentTasks"> | undefined)[] = [];
   for (const row of queued) {
     if (row.systemSender?.kind !== "projectUpdate") continue;
     const lines = wakeMessageLines(row.content);
     if (lines === null) continue;
     carried.push(...lines);
+    taskIds.push(row.systemSender.taskId);
     await ctx.db.delete(row._id);
   }
-  return carried;
+  return { lines: carried, taskIds };
 }
 
 export type WakeDelivery = "none" | "sent";
@@ -148,10 +146,16 @@ export async function deliverPendingCoordinatorWakes(
     context,
     userId: project.userId,
     content: coordinatorWakeMessage([
-      ...carried,
+      ...carried.lines,
       ...pending.map((row) => `- ${row.text}`),
     ]),
-    systemSender: { kind: "projectUpdate" },
+    systemSender: {
+      kind: "projectUpdate",
+      taskId: singleTaskId([
+        ...carried.taskIds,
+        ...pending.map((row) => row.taskId),
+      ]),
+    },
     settings: {
       model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
       providerAccountId: context.chat.providerAccountId,

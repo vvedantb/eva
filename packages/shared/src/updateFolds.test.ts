@@ -50,3 +50,21 @@ describe("system lines", () => {
     expect(lines.map((line) => line.kind)).toEqual(["conversation", "single", "conversation"]);
   });
 });
+
+describe("task threads", () => {
+  test("rows about one task group into one thread at its latest row; a quiet reply joins its update's task", () => {
+    const taskWake = { _id: "w83", role: "user", sentViaOrchestrator: true, systemSender: { kind: "projectUpdate" as const, taskId: "t83" } };
+    const { threads, byLastId, hidden } = findUpdateFolds([
+      fromTask("f1", "t83"),
+      person,
+      taskWake,
+      quiet,
+      wake,
+      sent,
+      toTask("s2", "t83"),
+    ]);
+    expect(threads.get("s2")?.rows.map((row) => row._id)).toEqual(["f1", "w83", "q", "s2"]);
+    expect(byLastId.get("s")?.map((row) => row._id)).toEqual(["w", "s"]);
+    expect(hidden).toEqual(new Set(["f1", "w83", "q", "w"]));
+  });
+});

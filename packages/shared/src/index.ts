@@ -179,6 +179,10 @@ export {
   findBubbleGroups,
   findUpdateFolds,
   foldDividerRow,
+  taskThreadEntries,
+  taskThreadStatus,
+  type TaskThread,
+  type TaskThreadEntry,
   foldsIntoUpdates,
   conversationLinePrefix,
   systemLineKey,
@@ -554,3 +558,4 @@ export {
   visibleChatMessages,
 } from "./chatRows";
 export type { QuestionSplitChunk } from "./chatRows";
+export { coordinatorWakeMessage, wakeMessageLines } from "./projectUpdates";

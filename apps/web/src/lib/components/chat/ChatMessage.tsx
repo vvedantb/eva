@@ -59,7 +59,7 @@ import {
 } from "@/lib/components/chat/messageLink";
 import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
-import type { UserInitialsFields } from "@eva/shared";
+import type { TaskThread, UserInitialsFields } from "@eva/shared";
 import type {
   BubbleChat,
   ChatBodyMessage,
@@ -80,6 +80,7 @@ import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
   ForwardedTaskMedia,
   SystemLines,
+  TaskThreadLine,
 } from "@/lib/components/chat/UpdateFold";
 import {
   OWN_BUBBLE_CLASS,
@@ -127,6 +128,7 @@ function MessageMetaLine({
 interface ChatMessageProps {
   message: ChatBodyMessage;
   updateFold?: ChatBodyMessage[];
+  taskThread?: TaskThread<ChatBodyMessage>;
   animateIn?: boolean;
   repo?: ChatRepo;
   showScopeCheck?: boolean;
@@ -168,6 +170,7 @@ interface ChatMessageProps {
 export function ChatMessage({
   message,
   updateFold,
+  taskThread,
   animateIn = true,
   repo,
   showScopeCheck = false,
@@ -283,6 +286,7 @@ export function ChatMessage({
             <SystemSentTurn
               message={message}
               updateFold={updateFold}
+              taskThread={taskThread}
               belowContent={belowContent}
               artifacts={artifacts}
             />
@@ -396,18 +400,25 @@ function buildLinkAction(
 function SystemSentTurn({
   message,
   updateFold,
+  taskThread,
   belowContent,
   artifacts,
 }: {
   message: ChatBodyMessage;
   updateFold?: ChatBodyMessage[];
+  taskThread?: TaskThread<ChatBodyMessage>;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
 }) {
+  const rows = taskThread?.rows ?? updateFold ?? [message];
   return (
     <div className="flex w-full flex-col gap-2">
-      <SystemLines rows={updateFold ?? [message]} />
-      <ForwardedTaskMedia messages={updateFold ?? [message]} />
+      {taskThread ? (
+        <TaskThreadLine thread={taskThread} />
+      ) : (
+        <SystemLines rows={rows} />
+      )}
+      <ForwardedTaskMedia messages={rows} />
       {belowContent}
       {artifacts}
     </div>

@@ -950,6 +950,7 @@ function ChatBodyInner({
         <ChatMessage
           message={message}
           updateFold={updateFold}
+          taskThread={updateFolds.threads.get(message._id)}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
