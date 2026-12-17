@@ -8,10 +8,12 @@ import {
   nextPreviewSelectMode,
   PREVIEW_COMMENTS_COPY,
   previewCommentModeNotice,
+  previewCommentMentionItems,
   previewCommentRoute,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
+import type { PickerItem } from "@eva/shared/mentionPicker";
 import { openSelectionCard, type SelectionCard } from "./commentCard";
 import {
   openCommentsDrawer,
@@ -21,6 +23,7 @@ import {
 } from "./commentsDrawer";
 import {
   listComments,
+  listPeople,
   loadEvaSession,
   sendComment,
   type EvaComment,
@@ -184,6 +187,13 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   let toolbar: Toolbar | null = null;
   let selectionCard: SelectionCard | null = null;
   let evaSession: EvaSession | null = null;
+  let peopleLoad: Promise<PickerItem[]> | null = null;
+  function commentPeople(session: EvaSession): Promise<PickerItem[]> {
+    peopleLoad ??= listPeople(session)
+      .catch(() => [])
+      .then(previewCommentMentionItems);
+    return peopleLoad;
+  }
   const pins = mountPins({
     onOpen: (id) => {
       if (embedded) {
@@ -744,6 +754,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       requireNote: session !== null,
       draft,
       acceptsFiles: session !== null,
+      people: session ? commentPeople(session) : null,
       onSubmit: async (note, files) => {
         if (session) {
           sendOptimistically(session, target, context, note, files);

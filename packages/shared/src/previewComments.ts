@@ -1,4 +1,6 @@
+import { EVA_MENTION_ITEM } from "./chatMessageRoute";
 import { mentionsEva, withEvaMentionToken, type ChatMessageRoute } from "./evaMention";
+import type { PickerItem } from "./mentionPicker";
 
 /** A preview annotation as the list shows it: queued until sent, then a message that can be resolved. */
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
@@ -28,11 +30,17 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
 
 /**
  * Who a preview comment is for: the team, unless it mentions Eva as the
- * `@Eva` token or as a typed "@Eva" (the comment cards have no mention
- * picker). A team comment starts no turn; Eva reads it when next woken.
+ * `@Eva` token (picked in the card) or as a typed "@Eva" (the drawer's reply
+ * box has no picker). A team comment starts no turn; Eva reads it when next
+ * woken.
  */
 export function previewCommentRoute(content: string): ChatMessageRoute {
   return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
+}
+
+/** The comment card's `@` picker: Eva, then the repo's teammates, as in a chat composer. */
+export function previewCommentMentionItems(teammates: readonly PickerItem[]): PickerItem[] {
+  return [EVA_MENTION_ITEM, ...teammates];
 }
 
 const FINGERPRINT_LENGTH = 120;
