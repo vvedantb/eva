@@ -19,11 +19,13 @@ import { ViewedMessage } from "./MessageBubble";
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -47,7 +49,7 @@ export function SystemMessageLine({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle>{heading}</DialogTitle>
           </DialogHeader>
           <DialogBody className="text-sm">{body}</DialogBody>
         </DialogContent>
