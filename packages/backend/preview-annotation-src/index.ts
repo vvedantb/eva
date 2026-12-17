@@ -1671,10 +1671,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   let showLocalToast: ReturnType<typeof mountToast> | null = null;
 
-  /**
-   * Shows a short status as a toast, never inline in the toolbar. Inside Eva
-   * the parent shows it with its own toaster; a direct link draws one here.
-   */
   function notify(message: string, tone: PreviewToastTone): void {
     if (embedded && parentOrigin) {
       post({ type: "eva-preview-toast", message, tone });

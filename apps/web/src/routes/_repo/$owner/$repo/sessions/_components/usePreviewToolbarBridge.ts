@@ -53,7 +53,6 @@ const previewToastSchema = z.object({
   tone: z.enum(["success", "error"]) satisfies z.ZodType<PreviewToastTone>,
 });
 
-/** Shows a status the page reports, so the page toolbar never grows to show it. */
 function showPreviewToast(data: object) {
   const parsed = previewToastSchema.safeParse(data);
   if (!parsed.success) return;

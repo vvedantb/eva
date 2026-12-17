@@ -1,8 +1,7 @@
 import type { PreviewToastTone } from "@eva/shared/previewFrameMessages";
 import { applyTheme, getTheme } from "./theme";
 
-/** Sonner's default duration, so a direct link times out like Eva's toasts. */
-const TOAST_MS = 4000;
+const SONNER_DEFAULT_DURATION_MS = 4000;
 
 const STYLES = `
 :host { all: initial; position: fixed; top: 16px; right: 16px; z-index: 2147483647; font: 14px/1.375 var(--font); pointer-events: none; }
@@ -51,6 +50,6 @@ export function mountToast(): (message: string, tone: PreviewToastTone) => void 
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
       element.dataset.state = "hidden";
-    }, TOAST_MS);
+    }, SONNER_DEFAULT_DURATION_MS);
   };
 }
