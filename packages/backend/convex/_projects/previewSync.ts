@@ -44,13 +44,7 @@ async function headCommit(handle: SandboxHandle): Promise<string> {
   ).trim();
 }
 
-/**
- * Background commands that stopped without success, with their log tails. A
- * command that exited 0 (`/tmp/bg-<i>.exit`, see `backgroundLaunchLine`) is a
- * finished one-shot setup, not a failure. No exit file means it was killed,
- * or it was launched before exit codes were recorded.
- */
-async function deadBackgroundCommands(handle: SandboxHandle): Promise<string> {
+async function failedBackgroundCommands(handle: SandboxHandle): Promise<string> {
   const script = [
     "for f in /tmp/bg-*.pid; do",
     '  [ -e "$f" ] || continue',
@@ -161,7 +155,7 @@ async function syncPreview(
     await sleep(DAEMON_FAIL_FAST_WAIT_MS);
   }
 
-  const dead = await deadBackgroundCommands(handle);
+  const dead = await failedBackgroundCommands(handle);
   return dead === ""
     ? { kind: "ready", commit }
     : { kind: "failed", commit, logTail: dead };

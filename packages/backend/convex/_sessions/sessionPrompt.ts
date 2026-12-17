@@ -142,7 +142,6 @@ function coordinatorBranchRules(projectBranch: string, baseBranch: string): stri
 - Never merge ${projectBranch} into ${baseBranch} unless the person asks.`;
 }
 
-/** An older project without a project branch: its child-task PRs target the base. */
 const NO_PROJECT_BRANCH_RULE = `Branches: this project has no project branch, so child-task PRs target the base branch and the preview never gets their changes. When the person asks for the preview, call use_project_branch first, then start_project_preview (or restart_project_preview when it already runs).`;
 
 /** How a coordinator works; leads every coordinator turn. */
