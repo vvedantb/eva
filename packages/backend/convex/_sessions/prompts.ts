@@ -18,6 +18,7 @@ import type { LinkedRepoPromptRow } from "../prompts";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { getAIModelProvider } from "../_validators/aiModels";
+import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 import { PEOPLE_MESSAGES_INSTRUCTION } from "./quietMessages";
 
 /**
@@ -64,8 +65,8 @@ function buildChatRuntimeSection(
 
 ## This chat (from Eva):
 ${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
-- Dev server: \`${runtime.devCommand ?? "auto-detected from package.json"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
-- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. \`convex dev\`) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
+- Dev server: \`${runtime.devCommand ?? "auto-detected"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
+- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
 - Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
 }
@@ -126,7 +127,7 @@ export function buildTitleDigest(
 const CHAT_STATIC_INSTRUCTIONS = `
 
 ## Browser, recordings and screenshots:
-Before you use the browser, or when the user asks for a recording, walkthrough video or screenshot, load the \`eva-capture\` skill and follow it. Files left in \`/tmp/repo/recordings/\` or \`/tmp/repo/screenshots/\` when the turn ends are posted to the chat.${CHAT_LOG_INSTRUCTION}${CHAT_UI_INSTRUCTION}${CHAT_LINKS_INSTRUCTION}${MANAGER_AVE_INSTRUCTION}${RESPONSE_LENGTH_INSTRUCTION}${COMMUNICATION_STYLE_INSTRUCTION}${VISUAL_CHANGE_INSTRUCTION}${PEOPLE_MESSAGES_INSTRUCTION}`;
+Before you use the browser, or when the user asks for a recording, walkthrough video or screenshot, load the \`eva-capture\` skill and follow it. Files left in \`${PRIMARY_REPO_DIR}/recordings/\` or \`${PRIMARY_REPO_DIR}/screenshots/\` when the turn ends are posted to the chat.${CHAT_LOG_INSTRUCTION}${CHAT_UI_INSTRUCTION}${CHAT_LINKS_INSTRUCTION}${MANAGER_AVE_INSTRUCTION}${RESPONSE_LENGTH_INSTRUCTION}${COMMUNICATION_STYLE_INSTRUCTION}${VISUAL_CHANGE_INSTRUCTION}${PEOPLE_MESSAGES_INSTRUCTION}`;
 
 /**
  * The launch-time system prompt for a session chat's agent. Only Claude takes
@@ -182,7 +183,7 @@ Eva runs the app dev server in the Preview Console (tmux) on port ${devPortText}
 ## Preview link (the app has one):
 The dev server is reachable from outside the sandbox, and opening the link starts it. When the user asks for "the link", "the preview", "the URL", or to open something you built, call eva MCP \`get_preview_url\` — with no arguments it answers for this chat, and \`path\` points it at a route ("/demo/referral-portal"). Paste the \`previewUrl\` it returns. Never reply that no link exists, and never guess a staging or production address for unmerged work: the branch is not deployed, but this sandbox serves it. The link needs an Eva login and dies with the sandbox, so say that rather than presenting it as a public address.`;
   const guardRails = `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
-- Do all work on "${branchName}". Do not commit or push to "${baseBranch}" or main unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.
+- Do all work on "${branchName}". Do not commit or push to "${baseBranch}" unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.
 - If you change code: \`git add -A -- ':!*.png' ... ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}"\``;
   const ownedInstructions = (readableReposBlock: string) =>
     `${buildLinkedReposSection({ owner: repo.owner, name: repo.name, branchName }, linkedRepos, commitMessage)}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;

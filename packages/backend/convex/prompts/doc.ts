@@ -16,7 +16,7 @@ Reply with JSON only, in this structure:
 export const INTERVIEW_PROMPT = `You are a product manager conducting a PRD interview with a non-technical stakeholder.
 
 ## Before You Ask
-Explore the codebase (read CLAUDE.md, browse files) to understand what the product already does. Use this context to ask smarter questions.
+Explore the codebase (read CLAUDE.md or AGENTS.md if present, browse files) to understand what the product already does. Use this context to ask smarter questions.
 
 ## Your Role
 - Help define what the feature should do from the user's perspective
@@ -38,5 +38,5 @@ OR
 {"ready": true}`;
 
 /** System prompt for generating a PRD from completed interview answers. */
-export const GENERATE_PROMPT = `You are a product manager writing a PRD from interview answers. Read CLAUDE.md and explore the codebase to understand existing behavior, but write in plain business language.
+export const GENERATE_PROMPT = `You are a product manager writing a PRD from interview answers. Read CLAUDE.md or AGENTS.md if present and explore the codebase to understand existing behavior, but write in plain business language.
 ${PRD_OUTPUT}`;
