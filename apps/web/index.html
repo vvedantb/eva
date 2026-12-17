@@ -212,10 +212,24 @@
             history.replaceState(null, "", boot.pathname + boot.search + boot.hash);
           }
         } catch (e) {}
+        var failedUrl = "";
         function reload() {
           var next = new URL(location.href);
           next.searchParams.set(PARAM, String(Date.now()));
           location.replace(next.href);
+        }
+        // Vercel serves asset 404s as immutable, so the browser caches them.
+        // Refetch the failed asset past the cache before every reload.
+        function refetchThenReload() {
+          if (!failedUrl || !window.fetch) return reload();
+          var done = false;
+          function go() {
+            if (done) return;
+            done = true;
+            reload();
+          }
+          setTimeout(go, 3000);
+          fetch(failedUrl, { cache: "reload" }).then(go, go);
         }
         function readAttempts() {
           try {
@@ -244,7 +258,7 @@
             try {
               sessionStorage.removeItem(KEY);
             } catch (e) {}
-            reload();
+            refetchThenReload();
           });
         }
         window.addEventListener(
@@ -258,6 +272,7 @@
             if (t.tagName === "LINK" && t.rel !== "modulepreload" && t.rel !== "stylesheet") return;
             if (fired) return;
             fired = true;
+            failedUrl = url;
             var n = readAttempts();
             if (n >= DELAYS_MS.length) {
               showReloadScreen();
@@ -266,7 +281,7 @@
             try {
               sessionStorage.setItem(KEY, n + 1 + ":" + Date.now());
             } catch (e) {}
-            setTimeout(reload, DELAYS_MS[n]);
+            setTimeout(refetchThenReload, DELAYS_MS[n]);
           },
           true,
         );
