@@ -74,27 +74,24 @@ export function foldsIntoUpdates(row: FoldableChatRow): boolean {
  * Eva's quiet replies to those updates. Oldest first.
  */
 export type TaskThread<TMessage> = {
-  taskId: ThreadTaskId<TMessage>;
   rows: [TMessage, ...TMessage[]];
 };
 
-/** The task id type of a row (`Id<"agentTasks">` for stored messages). */
-type ThreadTaskId<TMessage> = TMessage extends {
-  sentToTask?: { taskId: infer TTaskId };
-}
-  ? Extract<TTaskId, string>
-  : string;
-
-function isProjectUpdate(row: FoldableChatRow): boolean {
-  return row.role === "user" && row.systemSender?.kind === "projectUpdate";
-}
+/** The fields of a row that can name its task, typed by the caller's id type. */
+export type TaskThreadRow<TTaskId extends string> = {
+  sentToTask?: { taskId: TTaskId };
+  coordinatorLink?: { direction: string; taskId: TTaskId };
+  systemSender?: { kind: string; taskId?: TTaskId };
+};
 
 /**
  * The task a row in a coordinator chat is about: a send to a task, a task's
  * report, or a project update about one task. Rows in a task's own chat
  * (`to_task`) have none, so a task chat never groups into threads.
  */
-function threadTaskId(row: FoldableChatRow): string | undefined {
+export function threadTaskId<TTaskId extends string>(
+  row: TaskThreadRow<TTaskId>,
+): TTaskId | undefined {
   if (row.sentToTask !== undefined) return row.sentToTask.taskId;
   if (row.coordinatorLink?.direction === "to_coordinator") {
     return row.coordinatorLink.taskId;
@@ -104,11 +101,21 @@ function threadTaskId(row: FoldableChatRow): string | undefined {
     : undefined;
 }
 
-/**
- * The threads of automatic rows in a chat, one per task (`TaskThread`). A
- * quiet reply joins the thread of the project update it answers (the last
- * update above it). Rows about no single task are left out.
- */
+/** The task a thread is about: the first row that names it. */
+export function taskThreadTaskId<TTaskId extends string>(thread: {
+  rows: ReadonlyArray<TaskThreadRow<TTaskId>>;
+}): TTaskId | undefined {
+  for (const row of thread.rows) {
+    const taskId = threadTaskId(row);
+    if (taskId !== undefined) return taskId;
+  }
+  return undefined;
+}
+
+function isProjectUpdate(row: FoldableChatRow): boolean {
+  return row.role === "user" && row.systemSender?.kind === "projectUpdate";
+}
+
 function findTaskThreads<TMessage extends FoldableChatRow>(
   messages: ReadonlyArray<TMessage>,
 ): Map<string, TaskThread<TMessage>> {
@@ -123,13 +130,7 @@ function findTaskThreads<TMessage extends FoldableChatRow>(
     if (taskId === undefined) continue;
     const thread = threads.get(taskId);
     if (thread) thread.rows.push(message);
-    else {
-      // Every source of `taskId` (send, report, update) holds the row's own task id type.
-      threads.set(taskId, {
-        taskId: taskId as ThreadTaskId<TMessage>,
-        rows: [message],
-      });
-    }
+    else threads.set(taskId, { rows: [message] });
   }
   return threads;
 }
@@ -213,7 +214,6 @@ export function taskThreadStatus(
   return firstLine(taskThreadContent(latest));
 }
 
-/** A thread row's text: a project update shows its update lines only. */
 function taskThreadContent(row: { content: string }): string {
   const lines = wakeMessageLines(row.content);
   return lines ? lines.join("\n") : row.content;

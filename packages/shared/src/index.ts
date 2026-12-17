@@ -180,6 +180,7 @@ export {
   findUpdateFolds,
   foldDividerRow,
   taskThreadEntries,
+  taskThreadTaskId,
   taskThreadStatus,
   type TaskThread,
   type TaskThreadEntry,

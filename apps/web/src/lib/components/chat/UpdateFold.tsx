@@ -12,6 +12,7 @@ import {
   systemMessageSender,
   taskThreadEntries,
   taskThreadStatus,
+  taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
@@ -212,9 +213,11 @@ export function TaskThreadLine({
 }: {
   thread: TaskThread<ChatBodyMessage>;
 }) {
-  const tasks = useQuery(api.projects.coordinatorExchangeTasks, {
-    taskIds: [thread.taskId],
-  });
+  const taskId = taskThreadTaskId(thread);
+  const tasks = useQuery(
+    api.projects.coordinatorExchangeTasks,
+    taskId === undefined ? "skip" : { taskIds: [taskId] },
+  );
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);

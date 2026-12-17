@@ -82,8 +82,7 @@ export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
 }
 
-/** The one task all sources name, or undefined when one names none or they differ. */
-function singleTaskId(
+function singleTaskIdOrUndefined(
   taskIds: ReadonlyArray<Id<"agentTasks"> | undefined>,
 ): Id<"agentTasks"> | undefined {
   const [first] = taskIds;
@@ -151,7 +150,7 @@ export async function deliverPendingCoordinatorWakes(
     ]),
     systemSender: {
       kind: "projectUpdate",
-      taskId: singleTaskId([
+      taskId: singleTaskIdOrUndefined([
         ...carried.taskIds,
         ...pending.map((row) => row.taskId),
       ]),
