@@ -242,6 +242,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     placeholder,
     submitLabel,
     requireNote,
+    draft,
     onSubmit,
     onCancel
   }) {
@@ -309,10 +310,12 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     const field = document.createElement("textarea");
     field.placeholder = placeholder;
     field.setAttribute("aria-label", placeholder);
+    field.value = draft?.note ?? "";
     card.appendChild(field);
     const error = document.createElement("p");
     error.className = "error";
-    error.hidden = true;
+    error.textContent = draft?.error ?? "";
+    error.hidden = !draft;
     const actions = div("actions");
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -918,6 +921,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
         void item.offsetWidth;
         item.classList.add("focus");
       },
+      refresh: () => void refresh(),
       close
     };
   }
@@ -2041,6 +2045,8 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
     }
     function setMode(active) {
       modeActive = active;
+      if (active) void loadHtml2Canvas().catch(() => {
+      });
       toolbar?.update({ selecting: active });
       document.documentElement.style.cursor = active ? "crosshair" : "";
       if (!active) {
@@ -2104,6 +2110,56 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       changeSelect("commentSent");
       toolbar?.update({ notice });
     }
+    function openCard(target, context, rect, draft) {
+      selectionCard?.close();
+      const session = evaSession;
+      selectionCard = openSelectionCard({
+        info: {
+          chip: elementChip(target),
+          reactName: context.reactComponents[0] ?? "",
+          text: context.textContent,
+          accessibility: context.accessibility,
+          html: context.outerHTML,
+          styles: styleLines(context.stylesSummary)
+        },
+        rect,
+        placeholder: session ? PREVIEW_COMMENTS_COPY.notePlaceholder : "What should Eva change?",
+        submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
+        requireNote: session !== null,
+        draft,
+        onSubmit: async (note) => {
+          if (session) {
+            sendOptimistically(session, target, context, note);
+            return null;
+          }
+          const ok = await copyToClipboard(formatContextForClipboard(context, note));
+          if (!ok) return "Couldn't copy";
+          finishSelection("Copied for Eva");
+          return null;
+        },
+        onCancel: clearAll
+      });
+    }
+    function sendOptimistically(session, target, context, note) {
+      const snapshot = captureSelectionSnapshot(target).catch(() => void 0);
+      finishSelection(
+        previewCommentRoute(note) === "wake" ? PREVIEW_COMMENTS_COPY.sentToEva : PREVIEW_COMMENTS_COPY.posted
+      );
+      void snapshot.then((image) => sendComment(session, { feedback: note, context, snapshot: image })).then(
+        () => commentsDrawer?.refresh(),
+        (error) => {
+          const message = error instanceof Error ? error.message : "Couldn't send";
+          if (selectionCard || !target.isConnected) {
+            toolbar?.open();
+            toolbar?.update({ notice: message });
+            return;
+          }
+          selectedEl = target;
+          paintBox(target, chipLabel(target), true);
+          openCard(target, context, target.getBoundingClientRect(), { note, error: message });
+        }
+      );
+    }
     function onClick(event) {
       if (!modeActive) return;
       const target = event.target;
@@ -2118,45 +2174,7 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       const rect = target.getBoundingClientRect();
       paintBox(target, chipLabel(target), true);
       if (!embedded) {
-        selectionCard?.close();
-        const session = evaSession;
-        selectionCard = openSelectionCard({
-          info: {
-            chip: elementChip(target),
-            reactName: context.reactComponents[0] ?? "",
-            text: context.textContent,
-            accessibility: context.accessibility,
-            html: context.outerHTML,
-            styles: styleLines(context.stylesSummary)
-          },
-          rect,
-          placeholder: session ? PREVIEW_COMMENTS_COPY.notePlaceholder : "What should Eva change?",
-          submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
-          requireNote: session !== null,
-          onSubmit: async (note) => {
-            if (session) {
-              const snapshot = await captureSelectionSnapshot(target).catch(
-                () => void 0
-              );
-              try {
-                await sendComment(session, { feedback: note, context, snapshot });
-              } catch (error) {
-                return error instanceof Error ? error.message : "Couldn't send";
-              }
-              finishSelection(
-                previewCommentRoute(note) === "wake" ? PREVIEW_COMMENTS_COPY.sentToEva : PREVIEW_COMMENTS_COPY.posted
-              );
-              return null;
-            }
-            const ok = await copyToClipboard(
-              formatContextForClipboard(context, note)
-            );
-            if (!ok) return "Couldn't copy";
-            finishSelection("Copied for Eva");
-            return null;
-          },
-          onCancel: clearAll
-        });
+        openCard(target, context, rect, void 0);
         return;
       }
       post({
@@ -2619,11 +2637,12 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
       }
       throw new Error(\`Unknown WebMCP tool: \${name}\`);
     }
+    let html2canvasLoad = null;
     function loadHtml2Canvas() {
       if (typeof Reflect.get(window, "html2canvas") === "function") {
         return Promise.resolve();
       }
-      return new Promise((resolve, reject) => {
+      html2canvasLoad ?? (html2canvasLoad = new Promise((resolve, reject) => {
         const script = document.createElement("script");
         script.src = "/__eva_preview_proxy/html2canvas.js";
         script.onload = () => {
@@ -2637,7 +2656,11 @@ button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1p
           reject(new Error("Couldn't render this page as an image"));
         };
         document.documentElement.appendChild(script);
-      });
+      }).catch((error) => {
+        html2canvasLoad = null;
+        throw error;
+      }));
+      return html2canvasLoad;
     }
     function renderViewportCanvas() {
       const html2canvas = Reflect.get(window, "html2canvas");

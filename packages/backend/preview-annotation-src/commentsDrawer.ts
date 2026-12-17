@@ -13,6 +13,7 @@ import { applyTheme, getTheme } from "./theme";
 export interface CommentsDrawer {
   setDetached(ids: string[]): void;
   focusComment(id: string): void;
+  refresh(): void;
   close(): void;
 }
 
@@ -489,6 +490,7 @@ export function openCommentsDrawer({
       void item.offsetWidth;
       item.classList.add("focus");
     },
+    refresh: () => void refresh(),
     close,
   };
 }
