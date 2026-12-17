@@ -38,6 +38,7 @@ import { useQueryState } from "nuqs";
 import { api, type Id } from "@eva/backend";
 import { messageLinkParser } from "@/lib/search-params";
 import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { useShowChatPane } from "@/lib/components/ResizablePanelLayout";
 import {
   nextPreviewSelectMode,
   type PreviewSelectEvent,
@@ -137,6 +138,7 @@ export function WebPreviewPanel({
     MESSAGE_LINK_PARAM,
     messageLinkParser,
   );
+  const showChatPane = useShowChatPane();
   const [sketchMode, setSketchMode] = useState(false);
   const canSketch = usePendingPreviewSnapshots() !== undefined;
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -274,6 +276,7 @@ export function WebPreviewPanel({
 
   function viewInChat(messageId: Id<"messages">) {
     if (isFullscreen) toggleFullscreen();
+    showChatPane();
     if (linkedMessageId === messageId) {
       void setLinkedMessageId(null).then(() => setLinkedMessageId(messageId));
       return;
