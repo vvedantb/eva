@@ -32,7 +32,6 @@ import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessions
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -48,7 +47,6 @@ interface SidebarSessionItemProps {
   sessionId: Id<"sessions">;
   userId: Id<"users">;
   createdAt: number;
-  updatedAt?: number;
   status: SandboxStatus;
   sandboxError?: string;
   isExecuting?: boolean;
@@ -172,7 +170,6 @@ export function SidebarSessionItem({
   sessionId,
   userId,
   createdAt,
-  updatedAt,
   status,
   sandboxError,
   isExecuting = false,
@@ -199,7 +196,6 @@ export function SidebarSessionItem({
     displayStatus === "error" && sandboxError
       ? `${statusStyle.label} — ${sandboxError}`
       : statusStyle.label;
-  const activityAt = updatedAt ?? createdAt;
 
   const titleClass = cn(
     "min-w-0 flex-1 transition-colors duration-[var(--motion-base)]",
@@ -271,10 +267,7 @@ export function SidebarSessionItem({
                 <SessionFolderAuthor userId={userId} />
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <SessionPrIcon prUrl={prUrl} prState={prState} />
-              <SidebarRowTime at={activityAt} />
-            </div>
+            <SessionPrIcon prUrl={prUrl} prState={prState} />
           </div>
         </div>
       ) : (
@@ -286,7 +279,6 @@ export function SidebarSessionItem({
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
-          <SidebarRowTime at={activityAt} />
           {trailingMark}
         </div>
       )}

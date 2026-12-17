@@ -113,7 +113,6 @@ export function SidebarSessionRow<T extends SessionItem>({
                 sessionId={session._id}
                 userId={session.userId}
                 createdAt={session._creationTime}
-                updatedAt={session.updatedAt}
                 status={session.status}
                 sandboxError={session.sandboxError}
                 isExecuting={session.isExecuting === true}
