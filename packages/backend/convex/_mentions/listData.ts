@@ -103,7 +103,7 @@ function docDescriptionPreview(doc: {
 
 const HOME_REPO_CAP = 200;
 const SEARCH_MIN_LENGTH = 2;
-const SEARCH_SCAN = 20;
+const SEARCH_SCAN = 10;
 const SEARCH_PER_KIND = 5;
 
 function docItem(doc: Doc<"docs">): DataMentionItem {

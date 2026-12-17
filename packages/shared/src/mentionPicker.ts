@@ -91,20 +91,27 @@ export function findMentionTrigger(
   return { kind: active.kind, query: value.slice(active.index + 1), startIndex: active.index };
 }
 
+/** What opens a trigger on a surface even with no rows of its own. */
+export interface TriggerExtras {
+  hasEmptySkills?: boolean;
+  searchesOtherRepos?: boolean;
+}
+
 /**
- * Which triggers open on a surface: a kind opens when it has rows, and `/`
- * also when the surface has an empty state for no skills. Gated on the
- * *unfiltered* lists, so a query that matches nothing shows "No matches"
- * instead of closing.
+ * Which triggers open on a surface: a kind opens when it has rows. `/` also
+ * opens when the surface has an empty state for no skills, and `#` when it
+ * searches the user's other repos as they type. Gated on the *unfiltered*
+ * lists, so a query that matches nothing shows "No matches" instead of
+ * closing.
  */
 export function enabledTriggers(
   pools: PickerPools,
-  hasEmptySkills: boolean,
+  extras: TriggerExtras = {},
 ): Record<MentionChipKind, boolean> {
   return {
     at: triggerPool("at", pools).length > 0,
-    hash: triggerPool("hash", pools).length > 0,
-    slash: pools.skills.length > 0 || hasEmptySkills,
+    hash: triggerPool("hash", pools).length > 0 || extras.searchesOtherRepos === true,
+    slash: pools.skills.length > 0 || extras.hasEmptySkills === true,
   };
 }
 
