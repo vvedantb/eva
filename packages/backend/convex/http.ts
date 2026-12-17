@@ -784,7 +784,7 @@ http.route({
     try {
       await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
         userId: claim.userId,
-        owner: claim.owner,
+        teamId: claim.teamId,
         provider: claim.provider,
         actor: claim.actor,
         code,

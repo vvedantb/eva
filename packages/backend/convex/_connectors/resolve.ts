@@ -14,7 +14,6 @@ import {
   type ConnectorProvider,
 } from "./providers";
 import { resolveAccessToken } from "./oauth";
-import type { ConnectionOwner } from "./tokens";
 import {
   connectorMcpEntry,
   connectorUpstream,
@@ -39,48 +38,37 @@ async function repoEnvVars(
 
 async function accessTokenOrNull(
   ctx: ActionCtx,
-  owner: ConnectionOwner,
+  teamId: Id<"teams">,
   provider: ConnectorProvider,
   rejected: string | null,
 ): Promise<string | null> {
-  return await resolveAccessToken(ctx, owner, provider, rejected).catch(
+  return await resolveAccessToken(ctx, teamId, provider, rejected).catch(
     (error: Error): string | null => {
-      const who = owner.kind === "team" ? `teamId=${owner.teamId}` : `userId=${owner.userId}`;
       console.warn(
-        `[connectors] ${provider} token refresh failed ${who}: ${error.message}`,
+        `[connectors] ${provider} token refresh failed teamId=${teamId}: ${error.message}`,
       );
       return null;
     },
   );
 }
 
-interface TokenCaller {
-  userId: Id<"users">;
-  teamId: Id<"teams"> | null;
-}
-
 async function pickToken(
   ctx: ActionCtx,
-  caller: TokenCaller,
+  teamId: Id<"teams"> | null,
   provider: ConnectorProvider,
   envVars: Promise<Record<string, string>>,
   rejected: string | null = null,
 ): Promise<PickedConnectorToken | null> {
-  const { userId, teamId } = caller;
-  const [ownToken, teamToken, vars] = await Promise.all([
-    accessTokenOrNull(ctx, { kind: "user", userId }, provider, rejected),
-    teamId
-      ? accessTokenOrNull(ctx, { kind: "team", teamId }, provider, rejected)
-      : null,
+  const [teamToken, vars] = await Promise.all([
+    teamId ? accessTokenOrNull(ctx, teamId, provider, rejected) : null,
     envVars,
   ]);
-  return pickConnectorToken(ownToken ?? teamToken, pickEnvToken(vars, provider));
+  return pickConnectorToken(teamToken, pickEnvToken(vars, provider));
 }
 
-/** Own sign-in, then the repo team's connection, then a team or repo env key. */
+/** The repo team's connection, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
   provider: ConnectorProvider,
   repoId: Id<"githubRepos"> | null,
 ): Promise<PickedConnectorToken | null> {
@@ -92,12 +80,7 @@ export async function resolveConnectorToken(
         )
       ).teamId
     : null;
-  return await pickToken(
-    ctx,
-    { userId, teamId },
-    provider,
-    repoEnvVars(ctx, repoId),
-  );
+  return await pickToken(ctx, teamId, provider, repoEnvVars(ctx, repoId));
 }
 
 /**
@@ -128,7 +111,7 @@ export const resolveGatewayTarget = internalAction({
     if (!caller) return null;
     const token = await pickToken(
       ctx,
-      caller,
+      caller.teamId,
       args.provider,
       repoEnvVars(ctx, caller.repoId),
       args.rejected,
@@ -146,7 +129,6 @@ export const resolveGatewayTarget = internalAction({
  */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
-  userId: Id<"users">,
   repoId: Id<"githubRepos">,
   gateway: { baseUrl: string; auth: string },
 ): Promise<Record<string, string>> {
@@ -159,7 +141,7 @@ export async function resolveConnectorLaunchEnv(
   const picked = await Promise.all(
     CONNECTOR_PROVIDERS.map(async (provider) => ({
       provider,
-      token: await pickToken(ctx, { userId, teamId }, provider, envVars),
+      token: await pickToken(ctx, teamId, provider, envVars),
     })),
   );
   const entries = picked.flatMap(({ provider, token }) => {
@@ -173,11 +155,10 @@ export async function resolveConnectorLaunchEnv(
 
 export const resolveLaunchEnv = internalAction({
   args: {
-    userId: v.id("users"),
     repoId: v.id("githubRepos"),
     gateway: v.object({ baseUrl: v.string(), auth: v.string() }),
   },
   returns: v.record(v.string(), v.string()),
   handler: async (ctx, args) =>
-    await resolveConnectorLaunchEnv(ctx, args.userId, args.repoId, args.gateway),
+    await resolveConnectorLaunchEnv(ctx, args.repoId, args.gateway),
 });
