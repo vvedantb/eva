@@ -26,13 +26,16 @@ export const MENTION_CSS = `
 .picker .empty { display: block; margin: 0; padding: 8px 12px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
 `;
 
+/**
+ * `note` is the text as the server stores it, each pick as its `@[Name](id)`
+ * token; `load` replaces the text, a stored note's tokens becoming picks again;
+ * `keydown` takes arrows, Enter, Tab and Escape while the list is open and is
+ * true when it used the key.
+ */
 export interface MentionList {
   list: HTMLDivElement;
-  /** The note as the server stores it: each pick as its `@[Name](id)` token. */
   note(): string;
-  /** Replaces the text; a stored note's tokens become picks again. */
   load(tokenized: string): void;
-  /** Arrow, Enter, Tab and Escape while the list is open; true when it used the key. */
   keydown(event: KeyboardEvent): boolean;
 }
 
