@@ -145,7 +145,7 @@ export function CommentAttachments({
   );
 }
 
-/** The element changed since the comment. */
+/** The comment's element is not found on the current page (`resolvePreviewAnchor`). */
 export function DetachedNote({ detached }: { detached: boolean }) {
   if (!detached) return null;
   return (

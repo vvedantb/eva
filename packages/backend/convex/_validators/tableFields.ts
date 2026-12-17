@@ -1117,11 +1117,21 @@ export const logFields = {
   ...logUsageFields,
 };
 
+/** A click point in page pixels (`PreviewPagePoint`). */
+export const previewPagePointValidator = v.object({ x: v.number(), y: v.number() });
+
+/**
+ * Where a preview comment points. `selector`, `path`, `text` and `point` are its
+ * pin anchor (`PreviewCommentAnchor`); comments made before pin anchors have no
+ * `path` or `point`.
+ */
 const previewAnnotationFields = {
   pagePath: v.string(),
   element: v.string(),
   selector: v.optional(v.string()),
+  path: v.optional(v.string()),
   text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
   pageTitle: v.optional(v.string()),
   snapshot: v.optional(v.id("_storage")),
 };

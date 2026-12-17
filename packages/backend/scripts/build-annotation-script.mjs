@@ -34,12 +34,34 @@ if (typecheck.status !== 0) {
 
 mkdirSync(dirname(outJs), { recursive: true });
 
+const CSS_TEMPLATE = /(\b[A-Z_]*(?:STYLES|CSS) = `)([^`]*)`/g;
+const minifyCss = (css) =>
+  css
+    .replace(/\s+/g, " ")
+    .replace(/ ?([{};,>]) ?/g, "$1")
+    .replace(/: /g, ":")
+    .replace(/;}/g, "}");
+const minifyCssTemplates = {
+  name: "minify-css-templates",
+  setup(build) {
+    build.onLoad({ filter: /preview-annotation-src[\\/][^\\/]+\.ts$/ }, (args) => ({
+      loader: "ts",
+      contents: readFileSync(args.path, "utf8").replace(
+        CSS_TEMPLATE,
+        (_, head, body) =>
+          `${head}${body.split(/(\$\{[^}]*\})/).map((part, index) => (index % 2 ? part : minifyCss(part))).join("")}\``,
+      ),
+    }));
+  },
+};
+
 const options = {
   bundle: true,
   platform: "browser",
   target: "es2020",
   minify: true,
   write: false,
+  plugins: [minifyCssTemplates],
 };
 const inline = async (contents) => (await esbuild.build({
   ...options,

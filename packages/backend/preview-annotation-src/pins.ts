@@ -1,15 +1,16 @@
 import { PREVIEW_OVERLAY_Z, PREVIEW_PIN } from "@eva/shared/previewOverlay";
 import {
   previewPagePathname,
-  previewPinMatches,
+  resolvePreviewAnchor,
+  type PreviewAnchorMatch,
+  type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 import { userInitials } from "@eva/shared/userInitials";
 import { applyTheme, getTheme } from "./theme";
 
 export interface PinInput {
   id: string;
-  selector: string;
-  text: string | undefined;
+  anchor: PreviewCommentAnchor;
   label: string;
   pagePath: string;
   messages: number;
@@ -17,7 +18,7 @@ export interface PinInput {
 
 export interface RevealTarget {
   id: string;
-  selector: string;
+  anchor: PreviewCommentAnchor;
 }
 
 export interface Pins {
@@ -30,6 +31,7 @@ const AVATAR_PX = 22;
 const AVATAR_OVERLAP_PX = 6;
 const RECHECK_MS = 1_000;
 const REVEAL_TIMEOUT_MS = 6_000;
+const REVEAL_POINT_AFTER_MS = 1_500;
 const RING_MS = 1_600;
 
 const STYLES = `
@@ -39,6 +41,7 @@ button:hover { transform: var(--at) scale(1.1); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; border-radius: 0 999px 999px 999px; }
 .drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: ${PREVIEW_PIN.borderPx}px solid ${PREVIEW_PIN.border}; border-radius: 0 999px 999px 999px; background: ${PREVIEW_PIN.fill}; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
 .avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
+button.loose .drop { opacity: 0.7; }
 button.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
 .ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
 @keyframes eva-pin-pulse { 50% { scale: 1.35; } }
@@ -61,14 +64,6 @@ function drawPin(button: HTMLButtonElement, pin: PinInput): void {
   button.replaceChildren(drop, avatar);
   button.title = `${pin.label} · ${pin.messages} ${noun}`;
   button.setAttribute("aria-label", `Open comment by ${pin.label}, ${pin.messages} ${noun}`);
-}
-
-function findElement(selector: string): Element | null {
-  try {
-    return document.querySelector(selector);
-  } catch {
-    return null;
-  }
 }
 
 function visibleRect(element: Element): DOMRect | null {
@@ -106,11 +101,12 @@ function contentRight(element: Element, rect: DOMRect): number {
  * point marks the top-right corner of its element's content, not its box: a full-width block's box
  * edge sits under the comments drawer. It shows the thread's message count, with the author's
  * initials avatar behind its right side. It follows the element through window and inner scrolling, and hides while a
- * scroll area clips the element. A pin whose element is gone or whose text
- * changed is detached: it is not drawn, and `onDetached` reports it so the
- * comment can show its screenshot instead. `reveal` (a comment's View)
- * scrolls its element to the middle, rings it and pulses its pin, waiting up
- * to 6 s for the element after a page load.
+ * scroll area clips the element. `resolvePreviewAnchor` finds the element; when it
+ * finds none, the pin stands faded at the saved click point (or is not drawn
+ * without one), and `onDetached` reports it so the drawer marks the comment
+ * not found. `reveal` (a comment's View) scrolls its element to the middle,
+ * rings it and pulses its pin, waiting up to 6 s for the element after a page
+ * load; a comment with no element scrolls to its saved point instead.
  */
 export function mountPins({
   onOpen,
@@ -128,32 +124,43 @@ export function mountPins({
 
   let inputs: PinInput[] = [];
   const buttons = new Map<string, HTMLButtonElement>();
-  const found = new Map<string, Element>();
+  const matches = new Map<string, { match: PreviewAnchorMatch; at: number }>();
   let reported = "";
   let raf = 0;
   let timer = 0;
-  let revealing: { target: RevealTarget; until: number } | null = null;
+  let revealing: { target: RevealTarget; since: number } | null = null;
 
-  function elementFor(pin: PinInput): Element | null {
-    const cached = found.get(pin.id);
-    if (cached?.isConnected) return cached;
-    const element = findElement(pin.selector);
-    if (element) found.set(pin.id, element);
-    else found.delete(pin.id);
-    return element;
+  function cachedMatchFor(pin: PinInput): PreviewAnchorMatch {
+    const cached = matches.get(pin.id);
+    if (
+      cached &&
+      Date.now() - cached.at < RECHECK_MS &&
+      (cached.match.kind !== "element" || cached.match.element.isConnected)
+    ) {
+      return cached.match;
+    }
+    const match = resolvePreviewAnchor(pin.anchor, document);
+    matches.set(pin.id, { match, at: Date.now() });
+    return match;
   }
 
-  function highlight(id: string, element: Element): void {
-    element.scrollIntoView({ block: "center", inline: "nearest" });
+  function highlight(id: string, match: Exclude<PreviewAnchorMatch, { kind: "missing" }>): void {
+    if (match.kind === "point") {
+      window.scrollTo(match.point.x - window.innerWidth / 2, match.point.y - window.innerHeight / 2);
+    } else {
+      match.element.scrollIntoView({ block: "center", inline: "nearest" });
+    }
     window.requestAnimationFrame(() => {
-      const rect = element.getBoundingClientRect();
-      const ring = document.createElement("div");
-      ring.className = "ring";
-      ring.style.transform = `translate(${Math.round(rect.left) - 3}px, ${Math.round(rect.top) - 3}px)`;
-      ring.style.width = `${Math.round(rect.width) + 6}px`;
-      ring.style.height = `${Math.round(rect.height) + 6}px`;
-      shadow.appendChild(ring);
-      window.setTimeout(() => ring.remove(), RING_MS);
+      if (match.kind === "element") {
+        const rect = match.element.getBoundingClientRect();
+        const ring = document.createElement("div");
+        ring.className = "ring";
+        ring.style.transform = `translate(${Math.round(rect.left) - 3}px, ${Math.round(rect.top) - 3}px)`;
+        ring.style.width = `${Math.round(rect.width) + 6}px`;
+        ring.style.height = `${Math.round(rect.height) + 6}px`;
+        shadow.appendChild(ring);
+        window.setTimeout(() => ring.remove(), RING_MS);
+      }
       const button = buttons.get(id);
       if (!button) return;
       button.classList.remove("pulse");
@@ -164,16 +171,34 @@ export function mountPins({
 
   function tryReveal(): void {
     if (!revealing) return;
-    const { target, until } = revealing;
-    if (Date.now() > until) {
+    const { target, since } = revealing;
+    const waited = Date.now() - since;
+    if (waited > REVEAL_TIMEOUT_MS) {
       revealing = null;
       if (inputs.length === 0) stop();
       return;
     }
-    const element = findElement(target.selector);
-    if (!element) return;
-    revealing = null;
-    highlight(target.id, element);
+    const match = resolvePreviewAnchor(target.anchor, document);
+    if (match.kind === "element" || (match.kind === "point" && waited >= REVEAL_POINT_AFTER_MS)) {
+      revealing = null;
+      highlight(target.id, match);
+    }
+  }
+
+  function pinTipInViewport(match: PreviewAnchorMatch, button: HTMLButtonElement): { x: number; y: number } | null {
+    if (match.kind === "missing") return null;
+    if (match.kind === "point") {
+      const x = match.point.x - window.scrollX;
+      const y = match.point.y - window.scrollY;
+      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return null;
+      return { x: Math.min(x, window.innerWidth - button.offsetWidth), y };
+    }
+    const rect = visibleRect(match.element);
+    if (!rect) return null;
+    return {
+      x: Math.min(Math.max(contentRight(match.element, rect), 0), window.innerWidth - button.offsetWidth),
+      y: Math.max(rect.top, 0),
+    };
   }
 
   function place(): void {
@@ -188,26 +213,18 @@ export function mountPins({
         button.style.display = "none";
         continue;
       }
-      const element = elementFor(pin);
-      if (!element || !previewPinMatches(element.textContent ?? "", pin.text)) {
-        detached.push(pin.id);
-        button.style.display = "none";
-        continue;
-      }
-      const rect = visibleRect(element);
-      if (!rect) {
-        button.style.display = "none";
-        continue;
-      }
+      const match = cachedMatchFor(pin);
+      if (match.kind !== "element") detached.push(pin.id);
+      button.classList.toggle("loose", match.kind === "point");
       button.style.display = "";
-      const x = Math.min(
-        Math.max(contentRight(element, rect), 0),
-        window.innerWidth - button.offsetWidth,
-      );
-      const y = Math.max(rect.top, 0);
-      const at = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-      button.style.setProperty("--at", at);
-      button.style.transform = at;
+      const at = pinTipInViewport(match, button);
+      if (!at) {
+        button.style.display = "none";
+        continue;
+      }
+      const transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      button.style.setProperty("--at", transform);
+      button.style.transform = transform;
     }
     const key = detached.join(",");
     if (key !== reported) {
@@ -246,7 +263,7 @@ export function mountPins({
         if (ids.has(id)) continue;
         button.remove();
         buttons.delete(id);
-        found.delete(id);
+        matches.delete(id);
       }
       for (const pin of next) {
         const drawn = buttons.get(pin.id);
@@ -278,7 +295,12 @@ export function mountPins({
       schedule();
     },
     reveal(target) {
-      revealing = { target, until: Date.now() + REVEAL_TIMEOUT_MS };
+      const placed = matches.get(target.id)?.match.kind;
+      const now = Date.now();
+      revealing = {
+        target,
+        since: placed === "point" ? now - REVEAL_POINT_AFTER_MS : now,
+      };
       applyTheme(host, getTheme());
       start();
       schedule();

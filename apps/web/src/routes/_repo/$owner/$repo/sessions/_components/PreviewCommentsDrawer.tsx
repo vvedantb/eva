@@ -5,6 +5,7 @@ import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import { useLocalStorage } from "usehooks-ts";
 import {
   Button,
+  ImageLightbox,
   ListEnter,
   Tabs,
   TabsList,
@@ -209,6 +210,13 @@ function DrawerPanel({
         )
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
+  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const viewComment = (comment: PreviewComment) => {
+    onView(comment);
+    if (detached.has(comment.id) && comment.snapshotUrl) {
+      setScreenshot(comment.snapshotUrl);
+    }
+  };
 
   const groupWidth = box.width - DRAWER_INSET * 2;
   const onLayoutChanged = (layout: Layout) => {
@@ -387,7 +395,7 @@ function DrawerPanel({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        onView={onView}
+                        onView={viewComment}
                         onOpenThread={openThread}
                       />
                     </ListEnter>
@@ -400,6 +408,12 @@ function DrawerPanel({
         </>
       )}
     </div>
+    <ImageLightbox
+      images={screenshot ? [{ url: screenshot, alt: "Comment screenshot" }] : []}
+      index={screenshot ? 0 : null}
+      onIndexChange={() => {}}
+      onClose={() => setScreenshot(null)}
+    />
       </Panel>
     </Group>,
     document.body,

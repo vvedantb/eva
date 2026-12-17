@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
-import { previewThreadMessageCount } from "@eva/shared/previewComments";
+import {
+  previewCommentAnchor,
+  previewThreadMessageCount,
+  type PreviewCommentAnchor,
+} from "@eva/shared/previewComments";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { isResolved } from "./PreviewCommentsDrawer";
@@ -10,11 +14,16 @@ const pinOpenMessage = z.object({
   type: z.literal(PREVIEW_FRAME_MESSAGE.commentPinOpen),
   id: z.string(),
 });
+const anchorSchema = z.object({
+  selector: z.string().optional(),
+  path: z.string().optional(),
+  text: z.string().optional(),
+  point: z.object({ x: z.number(), y: z.number() }).optional(),
+});
 const pinsSchema = z.array(
   z.object({
     id: z.string(),
-    selector: z.string(),
-    text: z.string().optional(),
+    anchor: anchorSchema,
     label: z.string(),
     pagePath: z.string(),
     messages: z.number(),
@@ -49,15 +58,16 @@ export interface PinFocus {
 
 interface PendingReveal {
   id: string;
-  selector: string;
+  anchor: PreviewCommentAnchor;
 }
 
 /**
  * Shows every open comment of the chat as a pin in the previewed page, with
  * the drawer open or closed. The page draws and places them; it reports which
- * comments lost their element (detached) and which pin was clicked
- * (`onPinOpen` opens the drawer at it). `reveal` (a comment's View) has the
- * page scroll to the element and ring it; with `afterLoad` it waits for the
+ * comments' elements it cannot find on the current page (detached) and which
+ * pin was clicked (`onPinOpen` opens the drawer at it). `reveal` (a comment's
+ * View) has the page scroll to the element, or to the saved click point when
+ * the element is not found, and ring it; with `afterLoad` it waits for the
  * page the preview is navigating to.
  */
 export function usePreviewCommentPins({
@@ -76,20 +86,20 @@ export function usePreviewCommentPins({
   const pendingReveal = useRef<PendingReveal | null>(null);
   const handlePinOpen = useEffectEvent(onPinOpen);
   const pins = shown
-    ? comments.flatMap((comment) =>
-        !isResolved(comment) && comment.selector
+    ? comments.flatMap((comment) => {
+        const anchor = previewCommentAnchor(comment);
+        return !isResolved(comment) && anchor
           ? [
               {
                 id: comment.id,
-                selector: comment.selector,
-                text: comment.text,
+                anchor,
                 label: comment.author,
                 pagePath: comment.pagePath,
                 messages: previewThreadMessageCount(comment),
               },
             ]
-          : [],
-      )
+          : [];
+      })
     : [];
   const pinsJson = JSON.stringify(pins);
 
@@ -130,8 +140,9 @@ export function usePreviewCommentPins({
   }, [iframeElement, pinsJson]);
 
   const reveal = (comment: PreviewComment, afterLoad: boolean) => {
-    if (!comment.selector) return;
-    const target = { id: comment.id, selector: comment.selector };
+    const anchor = previewCommentAnchor(comment);
+    if (!anchor) return;
+    const target = { id: comment.id, anchor };
     if (afterLoad) {
       pendingReveal.current = target;
       return;

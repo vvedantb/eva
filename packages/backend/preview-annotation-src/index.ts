@@ -12,12 +12,16 @@ import {
 } from "@eva/shared/previewFrameMessages";
 import {
   nextPreviewSelectMode,
+  parsePreviewCommentAnchor,
   PREVIEW_COMMENTS_COPY,
   PREVIEW_TOAST_COPY,
   previewCommentModeNotice,
   previewCommentMentionItems,
   previewCommentRoute,
+  previewElementPath,
   previewThreadMessageCount,
+  type PreviewCommentAnchor,
+  type PreviewPagePoint,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -63,6 +67,8 @@ interface EvaAnnotationContext {
   id: string;
   classNames: string[];
   selector: string;
+  path: string;
+  point: PreviewPagePoint;
   textContent: string;
   outerHTML: string;
   attributes: Record<string, string>;
@@ -552,7 +558,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return parts.join("; ");
   }
 
-  function captureContext(element: HTMLElement): EvaAnnotationContext {
+  function captureContext(
+    element: HTMLElement,
+    point: PreviewPagePoint,
+  ): EvaAnnotationContext {
     const rect = element.getBoundingClientRect();
     const styles = window.getComputedStyle(element);
     const classNames = Array.from(element.classList);
@@ -573,6 +582,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       id: element.id || "",
       classNames,
       selector: generateSelector(element),
+      path: previewElementPath(element),
+      point,
       textContent: text.slice(0, 300),
       outerHTML: element.outerHTML.slice(0, 2048),
       attributes,
@@ -853,7 +864,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     event.preventDefault();
     event.stopImmediatePropagation();
     selectedEl = target;
-    const context = captureContext(target);
+    const context = captureContext(target, {
+      x: Math.round(event.pageX),
+      y: Math.round(event.pageY),
+    });
     const rect = target.getBoundingClientRect();
     paintBox(target, chipLabel(target), true);
     if (!embedded) {
@@ -1591,6 +1605,11 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
   }
 
+  function anchorOf(value: object): PreviewCommentAnchor | null {
+    const raw: unknown = Reflect.get(value, "anchor");
+    return typeof raw === "object" && raw ? parsePreviewCommentAnchor(raw) : null;
+  }
+
   function parsePin(value: unknown): PinInput[] {
     if (typeof value !== "object" || value === null) return [];
     const read = (key: string): string | undefined => {
@@ -1598,16 +1617,15 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       return typeof field === "string" ? field : undefined;
     };
     const id = read("id");
-    const selector = read("selector");
     const pagePath = read("pagePath");
-    if (!id || !selector || pagePath === undefined) return [];
+    const anchor = anchorOf(value);
+    if (!id || !anchor || pagePath === undefined) return [];
     const messages = Reflect.get(value, "messages");
     return [
       {
         id,
-        selector,
+        anchor,
         pagePath,
-        text: read("text"),
         label: read("label") ?? "",
         messages: typeof messages === "number" && messages > 0 ? messages : 1,
       },
@@ -1785,10 +1803,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
     if (type === ("eva-preview-comment-reveal" satisfies InboundType)) {
       const id = Reflect.get(data, "id");
-      const selector = Reflect.get(data, "selector");
-      if (typeof id === "string" && typeof selector === "string" && selector) {
-        pins.reveal({ id, selector });
-      }
+      const anchor = anchorOf(data);
+      if (typeof id === "string" && anchor) pins.reveal({ id, anchor });
       return;
     }
     if (type === ("eva-preview-comment-pins" satisfies InboundType)) {
@@ -1998,19 +2014,18 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   const PINS_POLL_MS = 5_000;
   let pendingReveal: string | null = null;
 
-  function revealComment(comment: EvaComment): void {
-    if (comment.selector) pins.reveal({ id: comment.id, selector: comment.selector });
+  function revealComment({ id, anchor }: EvaComment): void {
+    if (anchor) pins.reveal({ id, anchor });
   }
 
   function showComments(comments: EvaComment[]): void {
     pins.set(
       comments.flatMap((comment) =>
-        comment.resolved === null && comment.selector
+        comment.resolved === null && comment.anchor
           ? [
               {
                 id: comment.id,
-                selector: comment.selector,
-                text: comment.text,
+                anchor: comment.anchor,
                 label: comment.author,
                 pagePath: comment.pagePath,
                 messages: previewThreadMessageCount(comment),
