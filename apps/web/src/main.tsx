@@ -18,7 +18,6 @@ import {
   isChunkLoadError,
   reloadForStaleDeploy,
 } from "@vvedantb/ui/client";
-import { STALE_DEPLOY_RELOAD_PARAM } from "./lib/utils/staleDeployReloadParam";
 import { readSignedInHint } from "./lib/authHint";
 import { migrateLegacyStorageKeys } from "./lib/migrateLegacyStorageKeys";
 import { takeNavDirection } from "./lib/railNavDirection";
@@ -36,7 +35,6 @@ function closeConvexBeforeReload() {
 }
 
 installStaleDeployReload({
-  reloadParam: STALE_DEPLOY_RELOAD_PARAM,
   onBeforeReload: closeConvexBeforeReload,
 });
 
@@ -97,7 +95,7 @@ function reloadOnStaleChunk(error: Error) {
   if (!isChunkLoadError(error)) return;
   if (!claimStaleDeployReload()) return;
   closeConvexBeforeReload();
-  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM, error });
+  reloadForStaleDeploy({ error });
 }
 
 if (hadSession) {
