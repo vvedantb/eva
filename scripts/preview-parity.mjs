@@ -66,17 +66,19 @@ const MEASURE = String.raw`(() => {
   const first = (root, sel) => root.querySelector(sel);
   const text = (root, sel, t) => [...root.querySelectorAll(sel)].find((e) => e.textContent.trim().startsWith(t));
   const out = {};
+  document.activeElement?.blur?.();
+  for (const host of document.querySelectorAll('[data-eva-annotate-overlay]')) host.shadowRoot?.activeElement?.blur?.();
   if (document.querySelector('[data-testid=preview-comments-drawer]')) {
     const card = [...document.querySelectorAll('div')].find((d) => d.querySelector('textarea') && d.className.includes('smooth-shadow-ring-lg'));
     const drawer = document.querySelector('[data-testid=preview-comments-drawer]');
     const item = [...drawer.querySelectorAll('div')].find((d) => d.className.includes('smooth-shadow-ring') && d.textContent.includes('darker blue'));
     Object.assign(out, {
-      card: m(card), chipRow: m(first(card, '.mb-2.flex')), chipMono: m(first(card, 'span.font-mono')), chipText: m(first(card, '.italic')),
-      a11y: m(first(card, 'p')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Send to Eva')),
+      card: m(card),
+      textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(drawer), head: m(text(drawer, 'span', 'Comments')), tabsTrack: m(first(drawer, '[role=tablist]')), tabIdle: m(first(drawer, '[role=tab][data-state=inactive]')),
-      item: m(item), itemChip: m(first(item, 'span.font-mono')), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
+      item: m(item), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
       reply: m(first(item, '.bg-surface-secondary')), replyTitle: m(first(item, '.bg-surface-secondary p')), replyBody: m(first(item, '.bg-surface-secondary p:last-child')),
-      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View in chat')),
+      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View')),
       queued: m(text(drawer, 'p', 'Queued')),
     });
   } else {
@@ -85,12 +87,12 @@ const MEASURE = String.raw`(() => {
     const drawer = hosts.find((h) => h.shadowRoot.querySelector('.drawer')).shadowRoot;
     const item = drawer.querySelector('.item');
     Object.assign(out, {
-      card: m(first(card, '.card')), chipRow: m(first(card, '.chips')), chipMono: m(first(card, '.chip.mono')), chipText: m(first(card, '.text')),
-      a11y: m(first(card, '.a11y')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Send to Eva')),
+      card: m(first(card, '.card')),
+      textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Comment')),
       drawer: m(first(drawer, '.drawer')), head: m(first(drawer, '.head span')), tabsTrack: m(first(drawer, '.seg')), tabIdle: m(first(drawer, '.seg button[aria-pressed=false]')),
-      item: m(item), itemChip: m(first(item, '.chip')), itemTime: m(first(item, '.time')), feedback: m(first(item, '.feedback')),
+      item: m(item), itemTime: m(first(item, '.time')), feedback: m(first(item, '.feedback')),
       reply: m(first(item, '.reply')), replyTitle: m(first(item, '.reply b')), replyBody: m(first(item, '.reply p')),
-      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View in chat')),
+      resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View')),
       queued: m(first(drawer, '.queued')),
     });
   }
@@ -133,7 +135,7 @@ function serve() {
     if (req.url === "/bundle.js") { res.writeHead(200, { "content-type": "text/javascript" }); res.end(readFileSync(bundlePath)); return; }
     if (req.url?.startsWith("/__eva_preview_proxy/eva-comments")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ token: "t", site: `http://127.0.0.1:${server.address().port}`, view: "https://eva.test/o/r/sessions/1" }));
+      res.end(JSON.stringify({ token: "t", site: `http://127.0.0.1:${server.address().port}` }));
       return;
     }
     if (req.method === "POST") {
@@ -161,9 +163,6 @@ async function measureReal(theme) {
 async function measureInjected(theme, origin) {
   await ab("set", "media", theme.media);
   await ab("open", `${origin}/`);
-  await sleep(1200);
-  await ab("eval", "localStorage.setItem('eva-preview-toolbar', JSON.stringify({left: 1100, top: 500, expanded: true}))");
-  await ab("open", `${origin}/`);
   await sleep(1500);
   const click = (label) => ab("eval", `document.querySelector('[data-eva-annotate-overlay]').shadowRoot.querySelector('button[aria-label="${label}"]').click()`);
   await click("Comments");
@@ -172,7 +171,6 @@ async function measureInjected(theme, origin) {
   await ab("mouse", "move", "60", "40"); await ab("mouse", "down"); await ab("mouse", "up");
   await sleep(900);
   const result = await evalJson(MEASURE);
-  await ab("eval", "localStorage.removeItem('eva-preview-toolbar')");
   return result;
 }
 

@@ -32,6 +32,7 @@ import {
  */
 export interface SandboxChatBinding {
   entity: ChatEntityRef | undefined;
+  chatPending: boolean;
   ownerLabel: "session" | "task" | "project";
   prOwner: PrOwnerRef;
   active: boolean;
@@ -41,6 +42,7 @@ export interface SandboxChatBinding {
     | undefined;
   intendedBranch?: string;
   model: AIModel;
+  modelPending: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ChatModelPicker["modelOptions"];
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;
@@ -106,10 +108,12 @@ export function useSandboxChatTranscript(binding: SandboxChatBinding) {
 
 /**
  * Sends a preview annotation into the chat as display text + rich agent
- * prompt. Queues while a turn runs (see `annotationSender`).
+ * prompt. Queues while a turn runs (see `annotationSender`). `repoId` is the
+ * previewed repo, whose teammates the comment card's `@` picker offers.
  */
 export function useSandboxAnnotationSend(
   binding: SandboxChatBinding,
+  repoId: Id<"githubRepos">,
 ): PreviewAnnotationTarget {
   const { isExecuting } = useSandboxChatTranscript(binding);
   return {
@@ -119,5 +123,6 @@ export function useSandboxAnnotationSend(
       isExecuting,
     ),
     chatId: binding.entity?.chatId,
+    repoId,
   };
 }

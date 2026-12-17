@@ -1,3 +1,5 @@
+import { useFirstReady } from "@/lib/hooks/usePerformance";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useLocation, useMatches } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { useEffect, useState, type ReactNode } from "react";
@@ -24,7 +26,6 @@ import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
 
 /**
@@ -69,9 +70,10 @@ export function Sidebar({ children }: { children: ReactNode }) {
     e.preventDefault();
     setCollapsed(!collapsed);
   });
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
 
   const repos = useQuery(api.githubRepos.list, {});
+  useFirstReady("sidebar", repos !== undefined);
 
   const route = parseSidebarRepoRoute(panelPathname);
   const { isRepoRoute } = route;
@@ -80,7 +82,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const flags = getSidebarPanelFlags({
     pathname: panelPathname,
     isRepoRoute,
-    simpleView,
+    simpleNavigation,
     useChromeSessionTabs,
   });
   const { isGlobalSessionsLanding, isRepoSessionsPath, showSidePanel } = flags;

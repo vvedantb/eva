@@ -12,7 +12,7 @@ import {
   ViewTransitionSuspense,
 } from "@vvedantb/ui";
 import { AveMark } from "@/lib/components/ave/AveMark";
-import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButton";
+import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButtonClass";
 import { PANEL_POSITION_STYLE } from "@/lib/components/ave/useAveLauncherPosition";
 
 const AvePanelBody = lazy(() =>
@@ -84,7 +84,7 @@ export function AvePanel({
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
         <AveMark size={20} className="shrink-0" />
-        <span className="flex-1 truncate text-sm font-semibold">
+        <span className="flex-1 truncate text-sm font-medium">
           Manager Ave
         </span>
         <Tooltip>

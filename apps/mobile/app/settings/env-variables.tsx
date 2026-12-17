@@ -211,29 +211,29 @@ function EnvVarList({ description, api: env }: { description: string; api: EnvVa
 function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDone: () => void }) {
   const destructive = EVA_THEME[useScheme()].destructive;
   const [value, setValue] = useState<string | null>(null);
-  const [revealing, setRevealing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [phase, setPhase] = useState<"editing" | "revealing" | "saving" | "moving" | "confirmDelete" | "deleting">("editing");
+  const busy = phase !== "editing";
   const mode = envVarMode(row);
   const next = nextSandboxScope(row);
   const nextMode = envVarMode({ ...row, ...next });
 
   const revealValue = () => {
-    setRevealing(true);
+    if (busy) return;
+    setPhase("revealing");
     env.reveal(row.key).then(
       (revealed) => {
         setValue(revealed ?? "");
-        setRevealing(false);
+        setPhase("editing");
       },
       () => {
         toast.error("Couldn't reveal value", { id: "env-reveal" });
-        setRevealing(false);
+        setPhase("editing");
       },
     );
   };
   const save = () => {
-    if (value === null) return;
-    setSaving(true);
+    if (busy || value === null) return;
+    setPhase("saving");
     env.upsert(row.key, value, row.sandboxExclude, row.seedOnly ?? false).then(
       () => {
         toast.success("Variable saved", { id: "env-save" });
@@ -241,14 +241,17 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
       },
       () => {
         toast.error("Couldn't save variable", { id: "env-save" });
-        setSaving(false);
+        setPhase("editing");
       },
     );
   };
   const moveToNextMode = () => {
-    env.setMode(row.key, next.sandboxExclude, next.seedOnly).then(onDone, () =>
-      toast.error("Couldn't update sandbox setting", { id: "env-mode" }),
-    );
+    if (busy) return;
+    setPhase("moving");
+    env.setMode(row.key, next.sandboxExclude, next.seedOnly).then(onDone, () => {
+      setPhase("editing");
+      toast.error("Couldn't update sandbox setting", { id: "env-mode" });
+    });
   };
 
   return (
@@ -259,7 +262,7 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
       <SheetBody contentContainerClassName="gap-4">
         <SettingsField label="Value">
           {value === null ? (
-            <Button variant="outline" loading={revealing} onPress={revealValue}>
+            <Button variant="outline" disabled={busy} loading={phase === "revealing"} onPress={revealValue}>
               Reveal value
             </Button>
           ) : (
@@ -269,46 +272,53 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
               autoCapitalize="none"
               autoCorrect={false}
               value={value}
-              onChangeText={setValue}
+              editable={!busy} onChangeText={setValue}
               className="min-h-20 font-mono text-xs"
             />
           )}
         </SettingsField>
         <SettingsField label={ENV_VAR_MODE_LABELS[mode]}>
-          <Button variant="outline" onPress={moveToNextMode}>
+          <Button variant="outline" disabled={busy} loading={phase === "moving"} onPress={moveToNextMode}>
             {`Move to ${ENV_VAR_MODE_LABELS[nextMode].toLowerCase()}`}
           </Button>
         </SettingsField>
-        <Pressable accessibilityRole="button" onPress={() => setConfirmDelete(true)} className="min-h-11 justify-center self-start active:opacity-70">
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => setPhase("confirmDelete")} className="min-h-11 justify-center self-start active:opacity-70">
           <Text className="font-instrument-sans-medium text-sm" style={{ color: destructive, fontWeight: "500" }}>
             Delete variable
           </Text>
         </Pressable>
       </SheetBody>
       <SheetFooter>
-        <Button variant="outline" disabled={saving} onPress={onDone}>
+        <Button variant="outline" disabled={busy} onPress={onDone}>
           Cancel
         </Button>
-        <Button loading={saving} disabled={value === null || saving} onPress={save}>
+        <Button loading={phase === "saving"} disabled={value === null || busy} onPress={save}>
           Save
         </Button>
       </SheetFooter>
       <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
+        open={phase === "confirmDelete" || phase === "deleting"}
+        onOpenChange={(open) => {
+          if (!open) setPhase((current) => current === "confirmDelete" ? "editing" : current);
+        }}
         title="Delete Variable"
         description={`Are you sure you want to delete ${row.key}? This cannot be undone.`}
         confirmLabel="Delete"
         variant="destructive"
-        onConfirm={() =>
-          env.remove(row.key).then(
+        onConfirm={async () => {
+          if (phase !== "confirmDelete") return;
+          setPhase("deleting");
+          await env.remove(row.key).then(
             () => {
               toast.success("Variable deleted", { id: "env-delete" });
               onDone();
             },
-            () => toast.error("Couldn't delete variable", { id: "env-delete" }),
-          )
-        }
+            () => {
+              setPhase("editing");
+              toast.error("Couldn't delete variable", { id: "env-delete" });
+            },
+          );
+        }}
       />
     </>
   );

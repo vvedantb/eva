@@ -11,7 +11,32 @@ import {
   parseRepoPath,
 } from "./_sandbox_runtime/gitCredentialsPath";
 import { isReadOnlySandboxOwner } from "./_sessions/owner";
+import { hasRepoAccess } from "./functions";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
+
+/** Recheck access and the current session generation on each sandbox MCP call. */
+export const activeSessionAccess = internalQuery({
+  args: {
+    sessionId: v.string(),
+    repoId: v.string(),
+    sandboxId: v.string(),
+    clerkId: v.string(),
+    attempt: v.number(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const sessionId = ctx.db.normalizeId("sessions", args.sessionId);
+    if (!sessionId) return false;
+    const [session, user] = await Promise.all([
+      ctx.db.get(sessionId),
+      ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", args.clerkId)).unique(),
+    ]);
+    if (!session || !user || session.archive || session.repoId !== args.repoId ||
+        session.sandboxId !== args.sandboxId || (session.sandboxStartAttempt ?? 0) !== args.attempt ||
+        (session.status !== "active" && session.status !== "starting")) return false;
+    return hasRepoAccess(ctx.db, session.repoId, user._id);
+  },
+});
 
 /** Upserts the credential row for a sandbox, replacing any prior secret. */
 export const upsertForSandbox = internalMutation({
@@ -76,6 +101,7 @@ async function lookupSandboxOwner(
   repoId: Id<"githubRepos">;
   sessionId?: Id<"sessions">;
   readOnly: boolean;
+  active: boolean;
 } | null> {
   const session = await db
     .query("sessions")
@@ -87,6 +113,7 @@ async function lookupSandboxOwner(
       repoId: session.repoId,
       sessionId: session._id,
       readOnly: isReadOnlySandboxOwner(session.owner),
+      active: !session.archive && (session.status === "active" || session.status === "starting"),
     };
   }
 
@@ -148,10 +175,8 @@ async function linkedSessionRepo(
  * token for whatever it may read, never a push token (`readOnlyCredential`).
  *
  * `path` is the repository git asked about (`owner/repo.git`, sent because the
- * helper sets `credential.useHttpPath`). No path, or the sandbox's own home
- * repository, keeps the historical behaviour: a full installation token. A
- * linked repo of a multi-repo session gets a full token too, for its own
- * installation, which may differ from the primary's — but only from the
+ * helper sets `credential.useHttpPath`). Home and linked credentials are
+ * scoped to a single repository. A linked installation must come from the
  * allow-list recorded on the credential row, so a sandbox can never mint for an
  * installation its session does not use. Any other repository gets a
  * single-repository contents-write token (clone + push, nothing else), and only
@@ -166,7 +191,7 @@ async function linkedSessionRepo(
 export const resolveCredentialRequest = internalQuery({
   args: { secret: v.string(), path: v.optional(v.string()) },
   returns: v.union(
-    v.object({ kind: v.literal("home"), installationId: v.number() }),
+    v.object({ kind: v.literal("home"), installationId: v.number(), name: v.string() }),
     v.object({
       kind: v.literal("linked"),
       installationId: v.number(),
@@ -194,6 +219,7 @@ export const resolveCredentialRequest = internalQuery({
     v.object({ kind: v.literal("denied"), reason: v.string() }),
   ),
   handler: async (ctx, args) => {
+    if (!args.secret) return { kind: "denied" as const, reason: "missing secret" };
     const row = await ctx.db
       .query("sandboxGitCredentials")
       .withIndex("by_secret", (q) => q.eq("secret", args.secret))
@@ -204,17 +230,19 @@ export const resolveCredentialRequest = internalQuery({
       args.path === undefined ? null : parseRepoPath(args.path);
 
     const owner = await lookupSandboxOwner(ctx.db, row.sandboxId);
+    if (owner && (!owner.active || !(await hasRepoAccess(ctx.db, owner.repoId, owner.userId)))) {
+      return { kind: "denied" as const, reason: "repository access revoked" };
+    }
     if (owner?.readOnly) {
       return await readOnlyCredential(ctx.db, owner, row.sandboxId, requested);
     }
 
-    if (!requested) {
-      return { kind: "home" as const, installationId: row.installationId };
+    const home = owner ? await ctx.db.get(owner.repoId) : pinnedHomeRepo(row);
+    if (!home) {
+      return { kind: "denied" as const, reason: "home repository missing" };
     }
-
-    const pinned = pinnedHomeRepo(row);
-    if (pinned && isSameGitHubRepo(pinned, requested)) {
-      return { kind: "home" as const, installationId: row.installationId };
+    if (!requested || isSameGitHubRepo(home, requested)) {
+      return { kind: "home" as const, installationId: row.installationId, name: home.name };
     }
 
     const entity = owner;
@@ -225,18 +253,13 @@ export const resolveCredentialRequest = internalQuery({
       };
     }
 
-    const homeRepo = await ctx.db.get(entity.repoId);
-    if (!homeRepo) {
-      return { kind: "denied" as const, reason: "home repository missing" };
-    }
-    if (isSameGitHubRepo(homeRepo, requested)) {
-      return { kind: "home" as const, installationId: row.installationId };
-    }
-
     const linked = entity.sessionId
       ? await linkedSessionRepo(ctx.db, entity.sessionId, requested)
       : null;
     if (linked && isInstallationAllowed(linked.installationId, row)) {
+      if (!(await hasRepoAccess(ctx.db, linked.repoId, entity.userId))) {
+        return { kind: "denied" as const, reason: "linked repository access revoked" };
+      }
       return {
         kind: "linked" as const,
         installationId: linked.installationId,
@@ -272,17 +295,20 @@ export const resolveCredentialRequest = internalQuery({
   },
 });
 
-/** Removes the credential row for a sandbox (best-effort cleanup on delete). */
+/** Stops clear the secret but retain linked installation IDs. Deletion removes the row. */
 export const deleteBySandboxId = internalMutation({
-  args: { sandboxId: v.string() },
+  args: { sandboxId: v.string(), issuedBefore: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("sandboxGitCredentials")
       .withIndex("by_sandbox_id", (q) => q.eq("sandboxId", args.sandboxId))
       .unique();
-    if (existing) {
+    if (!existing) return null;
+    if (args.issuedBefore === undefined) {
       await ctx.db.delete(existing._id);
+    } else if (existing.createdAt <= args.issuedBefore) {
+      await ctx.db.patch(existing._id, { secret: "" });
     }
     return null;
   },

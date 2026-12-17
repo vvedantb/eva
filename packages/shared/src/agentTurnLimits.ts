@@ -33,3 +33,24 @@ export const TURN_CONTINUE_DISPLAY = `Continue: the last turn hit the ${TURN_MAX
 
 /** What the agent receives for that continue. */
 export const TURN_CONTINUE_PROMPT = `Your last turn reached the ${TURN_MAX_RUNTIME_HOURS}-hour runtime limit and was stopped. Eva committed your work at that point. Check git status and git log, then continue the task from where you stopped. Do not repeat finished steps. If a step is very long (a benchmark or load test), run it in the background and check on it, so one turn does not hit the limit again.`;
+
+const USAGE_LIMIT_PATTERN =
+  /out of extra usage|rate limit|usage limit|session limit|spend limit|token limit exceeded|hit your [\w\s-]*limit/;
+
+/**
+ * Whether a failed turn's error is a provider usage limit. Covers Claude's
+ * "You've hit your 5-hour limit", "weekly limit", "session limit" and
+ * "individual spend limit", "You're out of extra usage", plus generic
+ * rate-limit, usage-limit and token-limit copy. The workflow and the sandbox
+ * callback both classify with this, so they cannot disagree.
+ */
+export function isUsageLimitError(text: string): boolean {
+  return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
+}
+
+/**
+ * The continue queued when a turn stops on a usage limit: automatically at
+ * turn end, or by hand with "Resume at reset". The server holds it until
+ * just after the reset, then sends it.
+ */
+export const USAGE_LIMIT_RESUME_PROMPT = "Continue where you left off.";

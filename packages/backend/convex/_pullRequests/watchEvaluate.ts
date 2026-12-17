@@ -8,6 +8,15 @@ import {
 } from "../_automationEvents/messages";
 
 export type PrWatch = Infer<typeof prWatchValidator>;
+export type PrCiState = NonNullable<PrWatch["ciState"]>;
+
+/** One word for a set of checks: any failed is red, else any pending is pending. */
+export function prCiState(checks: ReadonlyArray<WatchedCheck>): PrCiState {
+  if (checks.length === 0) return "none";
+  if (checks.some((check) => check.state === "failed")) return "red";
+  if (checks.some((check) => check.state === "pending")) return "pending";
+  return "green";
+}
 
 /** Why a watch ended by itself; the chat gets a record of it. */
 export const prWatchEndValidator = v.union(
@@ -157,6 +166,7 @@ export function evaluatePrWatch(
         snapshot.checks.length > 0
           ? failed.map((check) => check.name)
           : seenFailed,
+      ciState: prCiState(snapshot.checks),
       conflicting,
       remarksThrough: Math.max(
         watch.remarksThrough,

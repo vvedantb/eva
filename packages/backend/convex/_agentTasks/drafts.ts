@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import { aiModelValidator } from "../validators";
 import { internal } from "../_generated/api";
@@ -12,19 +13,21 @@ import {
   onProjectTasksChanged,
 } from "../functions";
 import { allocateNumId } from "../numId";
-import { createNotification } from "../notifications";
 import { ensureSubscribed } from "../taskSubscribers";
 import {
   agentTaskValidator,
   normalizeTaskTags,
-  buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { createTaskRunSummary } from "./runSummary";
 import { seedNewTaskChat } from "./taskChatSeed";
-import { startTaskExecution } from "./execution";
+import {
+  scheduleTaskExecution,
+  startTaskExecution,
+  taskSubmission,
+} from "./execution";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
@@ -127,6 +130,7 @@ export const saveDraft = authMutation({
       projectId: args.projectId,
       numId: await allocateNumId(ctx.db, args.repoId, "agentTasks"),
     });
+    if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
     await createTaskRunSummary(ctx, draftId, args.repoId);
     await ensureSubscribed(ctx, draftId, ctx.userId);
     return draftId;
@@ -150,9 +154,9 @@ export const activateDraft = authMutation({
     ),
     ...runTraitFields,
     tags: v.optional(v.array(v.string())),
-    assignedTo: v.optional(v.id("users")),
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
     run: v.optional(v.boolean()),
+    scheduledAt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -166,7 +170,8 @@ export const activateDraft = authMutation({
       throw new Error("Draft not found");
 
     const repo = task.repoId ? await ctx.db.get(task.repoId) : null;
-    const approved = task.projectId !== undefined && args.run === true;
+    const submission = taskSubmission(args.run, args.scheduledAt);
+    const approved = task.projectId !== undefined && submission.kind === "run";
     const { title } = initialTitle(undefined, args.description);
 
     await ctx.db.patch(args.id, {
@@ -177,7 +182,6 @@ export const activateDraft = authMutation({
       approvedAt: approved ? Date.now() : undefined,
       updatedAt: Date.now(),
       tags: normalizeTaskTags(args.tags),
-      assignedTo: args.assignedTo,
       attachmentStorageIds: args.attachmentStorageIds,
     });
     if (repo) {
@@ -203,23 +207,6 @@ export const activateDraft = authMutation({
       description: args.description,
       existingTags: normalizeTaskTags(args.tags) ?? [],
     });
-    if (args.assignedTo) {
-      await ensureSubscribed(ctx, args.id, args.assignedTo);
-    }
-    if (args.assignedTo && args.assignedTo !== ctx.userId) {
-      await createNotification(ctx, {
-        userId: args.assignedTo,
-        type: "task_assigned",
-        title: `Assigned: "${title}"`,
-        repoId: task.repoId,
-        projectId: task.projectId,
-        taskId: args.id,
-        message: buildTaskNotificationMessage(
-          { ...task, status: "todo" },
-          "assigned",
-        ),
-      });
-    }
     if (task.projectId && approved) {
       await ctx.scheduler.runAfter(
         0,
@@ -231,8 +218,11 @@ export const activateDraft = authMutation({
     }
     if (task.projectId) {
       await onProjectTasksChanged(ctx, task.projectId);
-    } else if (args.run) {
+    } else if (submission.kind === "run") {
       await startTaskExecution(ctx, args.id);
+    }
+    if (submission.kind === "schedule") {
+      await scheduleTaskExecution(ctx, args.id, submission.at);
     }
     return null;
   },

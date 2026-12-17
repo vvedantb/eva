@@ -33,7 +33,7 @@ export function RepoSetupNeedsAuth({
   return (
     <Container>
       <div className="max-w-md mx-auto py-20 text-center">
-        <h1 className="text-xl font-bold text-foreground mb-2">
+        <h1 className="text-xl font-medium text-foreground mb-2">
           Connect your GitHub account
         </h1>
         <p className="text-sm text-muted-foreground mb-6">

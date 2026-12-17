@@ -1,8 +1,13 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
+  notePreviewStartupFailure,
+  requestProjectPreviewSync,
+} from "../_projects/preview";
+import {
   internalAction,
   internalMutation,
+  internalQuery,
   type DatabaseReader,
   type MutationCtx,
 } from "../_generated/server";
@@ -12,6 +17,9 @@ import {
   getSessionWithAccess,
 } from "../functions";
 import { workflow } from "../workflowManager";
+import { chatDaemonPrewarmArgs } from "./daemonTurn";
+import { chatDaemonPrewarmArgsFields } from "./daemonPrewarmArgs";
+import { normalizeAIModel } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import {
   seedSandboxStartupActivity,
@@ -50,7 +58,7 @@ import {
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
-import { isEvaOwnedBranch } from "../_sandbox_runtime/divergedPublish";
+import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
 import { sessionOwnerTaskId } from "./owner";
@@ -585,6 +593,10 @@ export const sandboxReady = internalMutation({
       ...(args.markSetupPending ? { sandboxSetupPending: true } : {}),
       sandboxServicesPending: args.markServicesPending ? true : undefined,
     });
+    const owner = session.owner;
+    if (owner.kind === "projectPreview" && !args.markServicesPending) {
+      await requestProjectPreviewSync(ctx, owner.projectId, { mode: "pull" });
+    }
     await touchUserActivity(
       ctx,
       { kind: "session", entityId: String(args.sessionId) },
@@ -598,6 +610,36 @@ export const sandboxReady = internalMutation({
       },
     );
     return null;
+  },
+});
+
+const STAGED_CHAT_SCAN_LIMIT = 50;
+
+/** Launch arguments for every chat of the session that has a turn waiting for its daemon. */
+export const stagedChatDaemonPrewarms = internalQuery({
+  args: { sessionId: v.id("sessions") },
+  returns: v.array(v.object(chatDaemonPrewarmArgsFields)),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    const sandboxId = session?.sandboxId;
+    if (!session || !sandboxId) return [];
+    const chats = await ctx.db
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+      .take(STAGED_CHAT_SCAN_LIMIT);
+    return chats.flatMap((chat) => {
+      const daemonLaunch = chat.pendingTurn?.daemonLaunch;
+      if (!daemonLaunch) return [];
+      return [
+        chatDaemonPrewarmArgs(
+          sandboxId,
+          session,
+          chat,
+          normalizeAIModel(chat.pendingTurn?.model),
+          daemonLaunch,
+        ),
+      ];
+    });
   },
 });
 
@@ -706,6 +748,9 @@ export const sandboxStartupWarning = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
     if (session.status !== "active") return null;
+    if (session.owner.kind === "projectPreview") {
+      await notePreviewStartupFailure(ctx, session.owner.projectId, args.error);
+    }
     const isBranchCheckoutFailure =
       /\.(checkoutSessionBranch|checkoutBranch):/.test(args.error);
     const mainChat = await ensureMainChat(ctx, session);

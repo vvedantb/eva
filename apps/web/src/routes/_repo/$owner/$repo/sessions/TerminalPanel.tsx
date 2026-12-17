@@ -1,3 +1,4 @@
+import { record } from "@/lib/rum";
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { Button, Spinner } from "@vvedantb/ui";
 import { IconRefresh, IconTerminal2 } from "@tabler/icons-react";
@@ -203,6 +204,7 @@ export function TerminalPanel({
       mount: ConnectionMount,
       historyWriter: TerminalHistoryWriter,
     ) => {
+      const startedConnecting = performance.now();
       const {
         wsUrl,
         isNewPty,
@@ -255,6 +257,7 @@ export function TerminalPanel({
           clearTimeout(mount.handshakeTimer);
           mount.handshakeTimer = null;
         }
+        record("terminal", performance.now() - startedConnecting);
         mount.dispatch({ type: "handshake" });
         terminalInstanceRef.current.writeln(
           "\x1b[32m* Connected to sandbox\x1b[0m\r\n",
@@ -291,6 +294,7 @@ export function TerminalPanel({
             sessionName: sharedPtySessionName,
           });
         } else {
+          record("terminal", performance.now() - startedConnecting);
           mount.dispatch({ type: "handshake" });
         }
       };

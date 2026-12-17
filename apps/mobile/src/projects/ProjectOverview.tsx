@@ -7,7 +7,7 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
-import { PROJECT_STAGE_LABELS } from "@eva/shared/projectView";
+import { canSwitchToProjectBranch, PROJECT_STAGE_LABELS, USE_PROJECT_BRANCH_LABEL } from "@eva/shared/projectView";
 import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
@@ -22,6 +22,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
+import { ProjectModelBudget } from "@/projects/ProjectModelBudget";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
@@ -40,9 +41,10 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
  * (`ProjectSummarySection`: live stage counts and the progress bar from the
  * derived status, then the coordinator's summary document, which opens in
  * full), then the web fields column (`ProjectFieldsPanel`): Properties,
- * Dates, Labels and Created. Status is the derived stage and reads only. Priority and Project Lead
+ * Models, Dates, Labels and Created. Status is the stage (`projectStage`) and reads only; the "…" menu
+ * marks the project Done or reopens it. Priority and Project Lead
  * open a bottom sheet each and write `projects.update`, as the web selects;
- * no model row (Eva and her tasks run on the model in Eva's chat composer). Field
+ * the Models rows set the model budget (`ProjectModelBudget`). Field
  * rows are 48 high (web 40). An archived project reads only: no edits.
  * Not here from the web: the members, dates and labels pickers.
  */
@@ -63,6 +65,7 @@ export function ProjectOverview({
   const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId: project._id });
   const currentUserId = useQuery(api.auth.me, {});
   const updateProject = useMutation(api.projects.update);
+  const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
   const [editingContext, setEditingContext] = useState(false);
   const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
   const readOnly = project.archivedAt !== undefined;
@@ -96,11 +99,11 @@ export function ProjectOverview({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
-      <Text accessibilityRole="header" className="font-instrument-sans-semibold text-lg" style={{ fontWeight: "600", color: theme.foreground }}>
+      <Text accessibilityRole="header" className="font-instrument-sans-medium text-lg" style={{ fontWeight: "500", color: theme.foreground }}>
         {project.title}
       </Text>
       <View className="mt-4 gap-1">
-        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500", letterSpacing: 0.6 }}>
+        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
         {editingContext ? (
@@ -183,7 +186,18 @@ export function ProjectOverview({
           color={memberCount > 0 ? undefined : muted}
         />
         <FieldRow label="Base branch for all tasks in this project" icon={<IconGitBranch size={16} color={muted} />} value={baseBranch} />
+        {canSwitchToProjectBranch(project) ? (
+          <FieldRow
+            label="Project branch"
+            icon={<IconGitBranch size={16} color={muted} />}
+            value={USE_PROJECT_BRANCH_LABEL}
+            onPress={() => {
+              switchToProjectBranch({ id: project._id }).catch(() => toast.error("Couldn't switch to the project branch"));
+            }}
+          />
+        ) : null}
       </FieldGroup>
+      <ProjectModelBudget projectId={project._id} repoId={project.repoId} readOnly={readOnly} />
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />
       </FieldGroup>

@@ -278,7 +278,7 @@ describe("thread participants", () => {
   );
 
   test(
-    "opening a thread reads it and its notifications only; posting answers mentions where you post",
+    "opening reads a thread and its notifications but not its mentions; posting answers mentions where you post",
     async () => {
       const f = await fixture();
       const first = await postRoot(f, "Ana", "First thread");
@@ -286,6 +286,7 @@ describe("thread participants", () => {
       await reply(f, "Ben", first, "A reply");
       await reply(f, "Ben", second, `${mention(f, "Ana")} a question`);
       await f.as("Ben").mutation(api.chats.send, {
+        timeZone: "UTC",
         target: f.chatId,
         message: `${mention(f, "Ana")} main chat`,
       });
@@ -309,10 +310,29 @@ describe("thread participants", () => {
           ?.unread,
       ).toBe(0);
 
+      await f.as("Ana").mutation(api.threads.markRead, { rootId: second });
+      const mainMention = await f.t.run(async (ctx) =>
+        (
+          await ctx.db
+            .query("notifications")
+            .withIndex("by_user", (q) => q.eq("userId", f.users.Ana))
+            .collect()
+        ).find((row) => row.type === "mention" && row.threadRootId === undefined),
+      );
+      if (!mainMention) throw new Error("main chat mention missing");
+      await f.as("Ana").mutation(api.notifications.markAsRead, {
+        id: mainMention._id,
+      });
+      expect(await unread()).toEqual([
+        ["mention", second],
+        ["mention", "main"],
+      ]);
+
       await reply(f, "Ana", second, "On it");
       expect(await unread()).toEqual([["mention", "main"]]);
 
       await f.as("Ana").mutation(api.chats.send, {
+        timeZone: "UTC",
         target: f.chatId,
         message: `${mention(f, "Ben")} done`,
       });

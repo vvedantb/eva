@@ -4,7 +4,7 @@ import { Button, ConversationEmptyState } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
@@ -51,7 +51,7 @@ export function ReplyThreadRows({
             {thread.authorId ? (
               <UserMessageAvatar userId={thread.authorId} />
             ) : (
-              <EvaIcon size={16} />
+              <IconEva title="Eva" size={16} />
             )}
             {thread.authorId ? null : <span className="font-medium text-foreground">Eva</span>}
             <span>{compactRelativeTime(thread.rootAt)}</span>

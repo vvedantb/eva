@@ -1,10 +1,15 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
+import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
 import { internalMutation } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   assertMessageParentAccess,
   authMutation,
+  internalAuthMutation,
+  getRepoWithAccess,
+  hasTeamAccess,
   authQuery,
 } from "../functions";
 import { envVarRequestFields, messageFields } from "../validators";
@@ -63,18 +68,6 @@ export const listByParent = authQuery({
   },
 });
 
-/** One request the caller may answer, or null when it is gone. */
-export const getForAnswer = authQuery({
-  args: { requestId: v.id("envVarRequests") },
-  returns: v.union(requestValidator, v.null()),
-  handler: async (ctx, args) => {
-    const request = await ctx.db.get(args.requestId);
-    if (!request) return null;
-    await assertMessageParentAccess(ctx.db, request.parentId, ctx.userId);
-    return request;
-  },
-});
-
 async function answer(
   ctx: MutationCtx,
   request: Doc<"envVarRequests">,
@@ -85,14 +78,33 @@ async function answer(
   return true;
 }
 
-/** Marks a request saved once the save action has stored the value. */
-export const markSaved = internalMutation({
-  args: { requestId: v.id("envVarRequests") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
+/** Commit the answer and encrypted value together before any live delivery. */
+export const commitSave = internalAuthMutation({
+  args: { requestId: v.id("envVarRequests"), encryptedValue: v.string() },
+  returns: requestValidator,
+  handler: async (ctx, args): Promise<Doc<"envVarRequests">> => {
+    await rejectSandboxCaller(ctx);
     const request = await ctx.db.get(args.requestId);
-    if (request) await answer(ctx, request, "saved");
-    return null;
+    if (!request) throw new Error("This request no longer exists.");
+    await assertMessageParentAccess(ctx.db, request.parentId, ctx.userId);
+    if (!(await answer(ctx, request, "saved"))) {
+      throw new Error("This request was already answered.");
+    }
+    const entry = { key: request.key, value: args.encryptedValue };
+    if (request.scope === "team") {
+      if (!request.teamId || !(await hasTeamAccess(ctx.db, request.teamId, ctx.userId))) {
+        throw new Error("Team unavailable");
+      }
+      await ctx.runMutation(internal.teamEnvVars.upsertVarInternal, {
+        ...entry, teamId: request.teamId,
+      });
+    } else {
+      await getRepoWithAccess(ctx.db, request.repoId, ctx.userId);
+      await ctx.runMutation(internal.repoEnvVars.upsertVarInternal, {
+        ...entry, repoId: request.repoId,
+      });
+    }
+    return { ...request, status: "saved", answeredAt: Date.now() };
   },
 });
 

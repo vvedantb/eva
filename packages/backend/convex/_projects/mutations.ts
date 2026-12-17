@@ -1,9 +1,12 @@
+import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
-import { priorityValidator } from "../validators";
+import { aiModelValidator, priorityValidator } from "../validators";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
+import { assertMaxOpusTasks } from "./modelBudget";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -20,10 +23,13 @@ import {
   syncProjectSessionBranch,
 } from "../_sessions/ownedSession";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
+import { cancelProjectSchedules } from "./scheduledTasks";
+import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
 
 /**
  * Creates a new project from one prompt. It plans in its coordinator chat
- * (decision 1): no interview, no spec, no project branch. `rawInput` (the
+ * (decision 1): no interview, no spec. Child-task PRs target its project
+ * branch (`startProjectBranch`). `rawInput` (the
  * prompt, with mention tokens) becomes the description as display text: the
  * project context every coordinator and child task turn carries
  * (`projectBriefBlock`). The title is the prompt's first line until a
@@ -58,6 +64,7 @@ export const create = authMutation({
       priority: args.priority,
       numId,
     });
+    await startProjectBranch(ctx, projectId);
     await scheduleGeneratedTitle(ctx, { kind: "project", projectId }, prompt, title);
     if (args.run) {
       const project = await ctx.db.get(projectId);
@@ -118,6 +125,9 @@ export const update = authMutation({
     if (edited) {
       await mirrorOwnerIntoSession(ctx, { kind: "project", project: edited });
       await syncProjectSessionBranch(ctx, args.id);
+      if (edited.branchName !== project.branchName) {
+        await ensureProjectBranchLater(ctx, edited);
+      }
     }
     if (args.title !== undefined && args.title !== project.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {
@@ -132,6 +142,61 @@ export const update = authMutation({
         });
       }
     }
+    return null;
+  },
+});
+
+/**
+ * Sets the project's model budget from its fields: Eva's model (written on
+ * her chat, the one place it lives, as her composer picker does), the
+ * default task model a child task's chat starts on, and the Opus cap. Each
+ * absent arg stays. A changed task model or cap reruns the scheduler, so a
+ * task that waited for an Opus slot starts when the cap rises.
+ */
+export const setModelBudget = authMutation({
+  args: {
+    id: v.id("projects"),
+    coordinatorModel: v.optional(aiModelValidator),
+    taskModel: v.optional(aiModelValidator),
+    maxOpusTasks: v.optional(v.number()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
+    if (args.coordinatorModel !== undefined) {
+      await setWorkChatModel(
+        ctx,
+        { kind: "project", project },
+        args.coordinatorModel,
+      );
+    }
+    if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
+      return null;
+    }
+    await ctx.db.patch(args.id, {
+      ...(args.taskModel !== undefined ? { taskModel: args.taskModel } : {}),
+      ...(args.maxOpusTasks !== undefined
+        ? { maxOpusTasks: args.maxOpusTasks }
+        : {}),
+    });
+    await onProjectTasksChanged(ctx, args.id);
+    return null;
+  },
+});
+
+/**
+ * The Details tab's "Use project branch": moves an older project (created
+ * before project branches) to its own branch (`startProjectBranch`).
+ */
+export const switchToProjectBranch = authMutation({
+  args: { id: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    await startProjectBranch(ctx, project._id);
     return null;
   },
 });
@@ -154,8 +219,32 @@ export const archive = authMutation({
         );
       }
     }
+    await cancelProjectSchedules(ctx, args.id);
     await ctx.db.patch(args.id, { archivedAt: Date.now() });
     await syncProjectSession(ctx, args.id);
+    return null;
+  },
+});
+
+/**
+ * Marks a project Done, or reopens it (`completed: false`). Only a person
+ * marks a project Done (`projectStage`); a new task reopens it. Done retires
+ * the coordinator session as Delete does (`syncProjectSession`). Both
+ * cancel the project's scheduled tasks.
+ */
+export const setCompleted = authMutation({
+  args: { id: v.id("projects"), completed: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    if (!args.completed) {
+      await reopenProject(ctx, args.id);
+    } else if (project.completedAt === undefined) {
+      await cancelProjectSchedules(ctx, args.id);
+      await ctx.db.patch(args.id, { completedAt: Date.now() });
+      await syncProjectSession(ctx, args.id);
+    }
     return null;
   },
 });

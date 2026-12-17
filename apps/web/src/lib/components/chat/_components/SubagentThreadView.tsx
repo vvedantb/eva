@@ -12,7 +12,7 @@ import {
 import { api } from "@eva/backend";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
-import { AgentStopButton } from "@/lib/components/sandbox/AgentsPanel";
+import { AgentStopButton } from "@/lib/components/sandbox/AgentStopButton";
 import type { RequestAgentStop } from "@/lib/components/chat/useStopBackgroundAgent";
 import {
   subagentTone,
@@ -28,7 +28,8 @@ export interface SubagentSource {
 
 const PARENT_TITLE_MAX = 32;
 
-function shortTitle(title: string): string {
+/** The parent chat's title, cut to fit a thread's breadcrumb. */
+export function shortThreadParentTitle(title: string): string {
   return title.length > PARENT_TITLE_MAX
     ? `${title.slice(0, PARENT_TITLE_MAX - 1).trimEnd()}…`
     : title;
@@ -95,7 +96,7 @@ export function SubagentThreadView({
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
         <div className="min-w-0 flex-1">
           <RepoSectionBreadcrumb
-            sectionLabel={shortTitle(parentTitle)}
+            sectionLabel={shortThreadParentTitle(parentTitle)}
             onSectionClick={onClose}
             entityLabel={agent.title}
           />

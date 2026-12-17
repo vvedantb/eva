@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 
 /**
  * A Convex union of string literals built from one tuple, so a runtime list
@@ -56,11 +57,6 @@ export const logLevelValidator = v.union(
 );
 
 export const roleValidator = v.union(v.literal("user"), v.literal("assistant"));
-
-export const reactionTargetValidator = v.union(
-  v.literal("comment"),
-  v.literal("description"),
-);
 
 /** Composer interaction mode: Build (default) vs Claude-native Plan. */
 export const INTERACTION_MODES = ["default", "plan"] as const;
@@ -188,13 +184,17 @@ export const priorityValidator = v.union(
   v.literal("low"),
 );
 
+/**
+ * What a notification is about. Task comment types left with task comments
+ * (schema-narrowing-ok: retargetCommentNotifications,
+ * schema-narrowing-ok: dropStaleCommentNotifications). `task_assigned` stays
+ * for old rows only: nothing creates it since task Code Reviewers were removed.
+ */
 export const notificationTypeValidator = v.union(
   v.literal("task_complete"),
   v.literal("task_assigned"),
   v.literal("status_changed"),
-  v.literal("comment_added"),
   v.literal("changes_requested"),
-  v.literal("comment_reply"),
   v.literal("mention"),
   v.literal("system"),
   v.literal("session_archived"),
@@ -210,6 +210,11 @@ export const chatEntityKindValidator = v.union(
   ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
 export type ChatEntityKind = Infer<typeof chatEntityKindValidator>;
+
+/** The `/p/$kind/$id` wake route's kinds (`previewWakePath`). */
+export const previewWakeKindValidator = v.union(
+  ...PREVIEW_WAKE_KINDS.map((kind) => v.literal(kind)),
+);
 
 /** The chat a routed question came from. */
 export const routedSourceKindValidator = chatEntityKindValidator;
@@ -233,6 +238,7 @@ export const errorTypeValidator = v.union(
 );
 
 export const deploymentStatusValidator = v.union(
+  v.literal("timed_out"),
   v.literal("queued"),
   v.literal("building"),
   v.literal("deployed"),
@@ -251,7 +257,8 @@ export type RoleUser = Infer<typeof roleUserValidator>;
  * person or an agent made it. `feedback`: stored on project tasks filed with
  * the old Feedback form; nothing writes it now. Add new origins to this union.
  */
-export const taskOriginValidator = v.union(v.literal("feedback"));
+/** Where a task came from. "session": a standalone session's task record (`_sessions/sessionTask.ts`). */
+export const taskOriginValidator = v.union(v.literal("feedback"), v.literal("session"));
 
 export const snapshotScheduleValidator = v.string();
 
@@ -345,6 +352,7 @@ export const fontFamilyValidator = v.union(
   v.literal("nunito"),
   v.literal("ibm-plex"),
   v.literal("figtree"),
+  v.literal("instrument-sans"),
 );
 
 export const letterSpacingValidator = v.union(
@@ -367,6 +375,7 @@ export const findingSeverityValidator = v.union(
 );
 export type FindingSeverity = Infer<typeof findingSeverityValidator>;
 
+/** Task event fields. `assignee` stays for old rows only: nothing writes it. */
 export const taskActivityFieldValidator = v.union(
   v.literal("status"),
   v.literal("assignee"),

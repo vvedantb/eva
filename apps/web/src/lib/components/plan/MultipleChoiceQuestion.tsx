@@ -138,12 +138,12 @@ export function MultipleChoiceQuestion({
           transition={tokenTransition.base}
         >
           <div className="flex items-center justify-between">
-            <p className="text-[15px] font-semibold leading-snug text-foreground">
+            <p className="text-[15px] font-medium leading-snug text-foreground">
               {q.question}
             </p>
             <div className="flex items-center gap-1.5 shrink-0 ml-2">
               {q.header && (
-                <Badge variant="secondary" className="text-3xs font-semibold">
+                <Badge variant="secondary" className="text-3xs font-medium">
                   {q.header}
                 </Badge>
               )}
@@ -183,7 +183,7 @@ export function MultipleChoiceQuestion({
                     <span
                       className={`
                     w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5
-                    text-2xs font-bold tracking-wide transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
+                    text-2xs font-medium transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
                     ${
                       isSelected
                         ? "bg-primary text-primary-foreground"

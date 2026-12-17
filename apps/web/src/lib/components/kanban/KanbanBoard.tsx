@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   type DragEndEvent,
   type DragStartEvent,
@@ -13,6 +13,7 @@ import {
 } from "@eva/shared/quickTaskColumns";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
+import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
 import {
   cn,
   KanbanCard,
@@ -256,7 +257,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
   );
 
   const [seen, setSeen] = useState(false);
-  const itemIds = useMemo(() => items.map((item) => item._id), [items]);
+  const itemIds = items.map((item) => item._id);
   const size = quickTaskColumnSize(count, items.length, lead.length);
 
   return (
@@ -268,9 +269,12 @@ function VirtualKanbanColumn<T extends BaseTask>({
       headerExtra={headerExtra}
       scrollRef={(node) => {
         scrollRef(node);
-        return node && !seen
-          ? watchUntilNearView(node, () => setSeen(true))
-          : undefined;
+        if (!node || seen) return undefined;
+        if (isAlreadyNearView(node)) {
+          setSeen(true);
+          return undefined;
+        }
+        return watchUntilNearView(node, () => setSeen(true));
       }}
     >
       {lead}
@@ -279,6 +283,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
           <Virtuoso
             customScrollParent={scrollParent}
             totalCount={items.length}
+            initialItemCount={firstPaintItemCount(items.length)}
             overscan={200}
             endReached={onEndReached}
             itemContent={(index) => {
@@ -303,6 +308,16 @@ function VirtualKanbanColumn<T extends BaseTask>({
 }
 
 const NEAR_VIEW_PX = 64;
+
+function isAlreadyNearView(column: HTMLElement): boolean {
+  const scroller = column.closest("[data-kanban-scroller]");
+  if (!scroller) return true;
+  const box = column.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  return (
+    box.right >= view.left - NEAR_VIEW_PX && box.left <= view.right + NEAR_VIEW_PX
+  );
+}
 
 function watchUntilNearView(column: HTMLElement, onNear: () => void) {
   const observer = new IntersectionObserver(

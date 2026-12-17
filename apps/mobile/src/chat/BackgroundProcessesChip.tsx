@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Doc, type Id } from "@eva/backend";
 import { formatDurationMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -8,7 +9,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { AppState, Text, View } from "react-native";
-import { FOOTER_CHIP, FooterSheet, useFooterChipColor, useSimpleView } from "@/chat/ComposerFooter";
+import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
 
@@ -25,8 +26,8 @@ const RECONCILE_MS = 15_000;
  */
 export function BackgroundProcessesChip({ sessionId }: { sessionId: Id<"sessions"> | undefined }) {
   const color = useFooterChipColor();
-  const simpleView = useSimpleView();
-  const rows = useQuery(api.backgroundProcesses.listRunning, sessionId && !simpleView ? { sessionId } : "skip") ?? [];
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
+  const rows = useQuery(api.backgroundProcesses.listRunning, sessionId && !hideBackgroundChips ? { sessionId } : "skip") ?? [];
   const reconcile = useAction(api.sandbox.reconcileBackgroundProcesses);
   const kill = useAction(api.sandbox.killBackgroundProcess);
   const [open, setOpen] = useState(false);

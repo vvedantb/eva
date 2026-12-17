@@ -6,15 +6,15 @@ export const SANDBOX_TABS = [
   "computer",
   "review",
   "files",
-  "agents",
   "prd",
   "designs",
   "artifacts",
   "documents",
+  "replies",
 ] as const;
 export type SandboxTab = (typeof SANDBOX_TABS)[number];
 
-const LEGACY_SANDBOX_TAB_SLUGS = ["terminal", "desktop", "diffs", "pr"];
+const LEGACY_SANDBOX_TAB_SLUGS = ["terminal", "desktop", "diffs", "pr", "agents"];
 
 /** Builtin sandbox URL segments that custom tab slugs must not collide with. */
 export const RESERVED_APP_TAB_SLUGS: ReadonlySet<string> = new Set([

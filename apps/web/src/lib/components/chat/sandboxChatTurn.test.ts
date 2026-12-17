@@ -58,7 +58,6 @@ describe("sendSandboxTurn", () => {
           displayContent: "short",
           annotation: undefined,
           attachmentStorageIds: undefined,
-          sourceProposedPlanId: undefined,
           settings: {
             model: "claude:opus",
             reasoningLevel: "high",

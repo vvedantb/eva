@@ -1,7 +1,15 @@
 import type { WithoutSystemFields } from "convex/server";
-import type { MutationCtx } from "../_generated/server";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { findLatestTurn } from "../_chat/turnStore";
+import {
+  threadPrompt,
+  type ThreadPost,
+  type ThreadWork,
+  type ThreadWorkPr,
+} from "@eva/shared/threadPrompt";
+import { readChatPost } from "./chatPost";
+import { findLatestTurn, findOpenTurn } from "../_chat/turnStore";
+import { isTaskEvent } from "./taskEvents";
 
 /** Avatars under a thread root: its most recent distinct repliers. */
 export const MAX_THREAD_REPLIERS = 3;
@@ -9,37 +17,153 @@ export const MAX_THREAD_REPLIERS = 3;
 /** Replies a thread panel loads at once; older ones past this are not shown. */
 export const MAX_THREAD_REPLIES = 500;
 
+const MAX_THREAD_TASKS = 20;
+
+const MAX_TASK_SUMMARY_CHARS = 200;
+
+function isConversationRow(row: Doc<"messages">): boolean {
+  return (
+    !isTaskEvent(row) && row.isSystemAlert !== true && row.content.trim() !== ""
+  );
+}
+
+function firstLine(text: string): string {
+  const line = text
+    .split("\n")
+    .map((part) => part.trim())
+    .find((part) => part !== "");
+  if (line === undefined) return "";
+  return line.length <= MAX_TASK_SUMMARY_CHARS
+    ? line
+    : `${line.slice(0, MAX_TASK_SUMMARY_CHARS)}…`;
+}
+
+function prOf(
+  source: Pick<Doc<"sessions">, "prUrl" | "prState">,
+): ThreadWorkPr | null {
+  return source.prUrl && source.prState
+    ? { url: source.prUrl, state: source.prState }
+    : null;
+}
+
+async function threadWork(
+  db: DatabaseReader,
+  root: Doc<"messages">,
+  replies: readonly Doc<"messages">[],
+  session: Doc<"sessions">,
+): Promise<ThreadWork[]> {
+  if (session.owner.kind === "project") {
+    const tasks = await Promise.all(
+      (root.threadTaskIds ?? []).map((id) => db.get(id)),
+    );
+    return tasks.flatMap((task): ThreadWork[] =>
+      task
+        ? [
+            {
+              kind: "task",
+              ref:
+                task.taskNumber !== undefined ? `#${task.taskNumber}` : task._id,
+              title: task.title,
+              status: task.status,
+              summary: firstLine(task.description ?? ""),
+              pr: prOf(task),
+            },
+          ]
+        : [],
+    );
+  }
+  const commits = replies.flatMap((row) =>
+    row.role === "assistant" &&
+    row.beforeSha !== undefined &&
+    row.afterSha !== undefined &&
+    row.beforeSha !== row.afterSha
+      ? [`${row.beforeSha.slice(0, 7)}..${row.afterSha.slice(0, 7)}`]
+      : [],
+  );
+  return commits.length > 0
+    ? [{ kind: "branch", commits, pr: prOf(session) }]
+    : [];
+}
+
 /**
- * The prompt Eva gets for a reply: the thread's root message and the reply,
- * so she answers in that context. Her answer row lands in the same thread.
+ * The prompt for a thread turn: the whole thread up to the reply that
+ * @mentions Eva (`ask`, matched by its text; rows after it, such as a failed
+ * answer, are left out), the work she already did from it, and the rules in
+ * `threadPrompt`. The first send and every retry build it here.
  */
-export function threadReplyPrompt(
-  root: Pick<Doc<"messages">, "role" | "content">,
-  reply: string,
-): string {
-  const who = root.role === "assistant" ? "your message" : "a message";
-  return [
-    `This is a reply in a thread on ${who}:`,
-    "",
-    root.content
-      .split("\n")
-      .map((line) => `> ${line}`)
-      .join("\n"),
-    "",
-    reply,
-    "",
-    "Answer in this thread, in a few short lines.",
-  ].join("\n");
+export async function buildThreadPrompt(
+  db: DatabaseReader,
+  params: { root: Doc<"messages">; ask: string; session: Doc<"sessions"> },
+): Promise<string> {
+  const { root, session } = params;
+  const replies = await db
+    .query("messages")
+    .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
+    .take(MAX_THREAD_REPLIES);
+  const posts = replies.filter(isConversationRow);
+  const askIndex = posts.findLastIndex(
+    (row) => row.role === "user" && row.content === params.ask,
+  );
+  const askRow = askIndex >= 0 ? posts[askIndex] : undefined;
+  const earlier = askRow ? posts.slice(0, askIndex) : posts;
+  const names = new Map<Id<"users">, string>();
+  const rootRow = await readChatPost(db, root, names);
+  const rootPost: ThreadPost = root.annotation?.selector
+    ? {
+        ...rootRow,
+        text: `${rootRow.text}\n(Preview comment on ${root.annotation.selector} at ${root.annotation.pagePath})`,
+      }
+    : rootRow;
+  const replyPosts: ThreadPost[] = [];
+  for (const row of earlier) replyPosts.push(await readChatPost(db, row, names));
+  const ask: ThreadPost = askRow
+    ? await readChatPost(db, askRow, names)
+    : {
+        author: { kind: "automated" },
+        at: Date.now(),
+        text: params.ask,
+        attachments: [],
+      };
+  return threadPrompt({
+    surface: session.owner.kind === "project" ? "coordinator" : "session",
+    root: rootPost,
+    repliesBeforeAsk: replyPosts,
+    ask,
+    work: await threadWork(db, root, replies, session),
+  });
+}
+
+/**
+ * Links the thread the coordinator's open turn answers to the project tasks
+ * it just created or messaged, so a later reply there shows Eva that work
+ * (`threadWork`). A turn outside a thread links nothing.
+ */
+export async function linkThreadToTasks(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+  taskIds: readonly Id<"agentTasks">[],
+): Promise<void> {
+  const rootId = (await findOpenTurn(ctx, chatId))?.replyTo;
+  const root = rootId === undefined ? null : await ctx.db.get(rootId);
+  if (!root || taskIds.length === 0) return;
+  const existing = root.threadTaskIds ?? [];
+  const added = taskIds.filter((id) => !existing.includes(id));
+  if (added.length === 0) return;
+  await ctx.db.patch(root._id, {
+    threadTaskIds: [...existing, ...added].slice(-MAX_THREAD_TASKS),
+  });
 }
 
 /**
  * Counts a new row into its thread root: the reply count, when the last one
- * landed and, for a person's reply, the avatars shown under the root.
+ * landed (`at`, now by default) and, for a person's reply, the avatars shown
+ * under the root.
  */
 export async function bumpThreadRoot(
   ctx: MutationCtx,
   rootId: Id<"messages">,
   replierId: Id<"users"> | undefined,
+  at: number = Date.now(),
 ): Promise<void> {
   const root = await ctx.db.get(rootId);
   if (!root) return;
@@ -51,7 +175,7 @@ export async function bumpThreadRoot(
     : root.replierIds;
   await ctx.db.patch(rootId, {
     replyCount: (root.replyCount ?? 0) + 1,
-    lastReplyAt: Date.now(),
+    lastReplyAt: Math.max(root.lastReplyAt ?? 0, at),
     ...(repliers ? { replierIds: repliers } : {}),
   });
 }

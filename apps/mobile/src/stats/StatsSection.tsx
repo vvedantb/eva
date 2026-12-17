@@ -139,7 +139,7 @@ export function StatsSection() {
             <Bar label="PRs Opened" value={stats.sessionsWithPr} share={stats.totalSessions > 0 ? stats.sessionsWithPr / stats.totalSessions : 0} />
             <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
               Session PR rate:{" "}
-              <Text style={{ color: theme.foreground, fontWeight: "700" }}>{sessionPrRate(stats.totalSessions, stats.sessionsWithPr)}%</Text>
+              <Text style={{ color: theme.foreground, fontWeight: "500" }}>{sessionPrRate(stats.totalSessions, stats.sessionsWithPr)}%</Text>
             </Text>
           </Card>
           <Card title="Top contributors">
@@ -216,7 +216,7 @@ function Kpi({
         </Text>
       </View>
       <View className="flex-row items-baseline gap-2">
-        <Text className="font-instrument-sans-semibold text-2xl" style={{ color: theme.foreground, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+        <Text className="font-instrument-sans-medium text-2xl" style={{ color: theme.foreground, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
           {value}
         </Text>
         {trend === null ? null : (
@@ -238,7 +238,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <View className="gap-3 rounded-2xl p-4" style={{ backgroundColor: theme.card }}>
-      <Text className="font-instrument-sans-semibold text-base" style={{ color: theme.foreground, fontWeight: "600" }}>
+      <Text className="font-instrument-sans-medium text-base" style={{ color: theme.foreground, fontWeight: "500" }}>
         {title}
       </Text>
       {children}

@@ -6,8 +6,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
   Spinner,
   WebPreviewNavigation,
+  toast,
   useWebPreview,
 } from "@vvedantb/ui";
 import {
@@ -15,6 +17,7 @@ import {
   IconCheck,
   IconDevices,
   IconDotsVertical,
+  IconLink,
   IconListTree,
   IconPictureInPicture,
   IconPlug,
@@ -77,6 +80,7 @@ export function PreviewPanelNavBar({
   const deviceActive = viewport.mode !== "fill";
   const containActive = contain || deviceActive;
   const busy = snapshot.capturing || webMcp.discovering;
+  const stableHref = externalHrefForPath?.(normalizePreviewPath(previewPath));
   const anyModeActive =
     deviceActive ||
     containActive ||
@@ -103,6 +107,21 @@ export function PreviewPanelNavBar({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
+        {stableHref ? (
+          <>
+            <PreviewToolItem
+              icon={<IconLink className="size-3.5" />}
+              label="Copy link"
+              onSelect={() => {
+                void navigator.clipboard
+                  .writeText(stableHref)
+                  .then(() => toast.success("Link copied"))
+                  .catch(() => toast.error("Couldn't copy the link"));
+              }}
+            />
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <PreviewToolItem
           icon={<IconDevices className="size-3.5" />}
           label="Show device toolbar"

@@ -15,7 +15,6 @@ const REPO_SECTION_LABELS: Record<string, string> = {
   drafts: "Drafts",
   inbox: "Inbox",
   projects: "Projects",
-  "quick-tasks": "Quick tasks",
   reviews: "Reviews",
   sessions: "Sessions",
   settings: "Settings",

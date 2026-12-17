@@ -1,4 +1,5 @@
 import type { Id } from "@eva/backend";
+import { projectTaskPath } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import type { ProjectTaskView } from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react";
@@ -13,7 +14,6 @@ import type { ReactNode } from "react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
 import { useTaskMenu } from "@/lib/components/quick-tasks/_components/useTaskMenu";
-import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ProjectTaskListRow } from "../useProjectStatus";
 import { projectTaskDisplayStatusConfig } from "../ProjectPhaseBadge";
@@ -41,7 +41,7 @@ export function ProjectFlatRowBody({
     <div className="flex items-start gap-2.5">
       <span className="flex h-5 shrink-0 items-center">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground">
+        <p className="truncate text-2sm font-medium leading-5 text-foreground">
           {title}
         </p>
         <p className="truncate text-xs leading-4 text-muted-foreground">
@@ -88,6 +88,7 @@ export function ProjectTaskRow({
   line,
   onSelectTask,
   basePath,
+  projectNumId,
   readOnly,
 }: {
   task: ProjectTaskListRow;
@@ -96,22 +97,22 @@ export function ProjectTaskRow({
   line: string;
   onSelectTask: (id: Id<"agentTasks">) => void;
   basePath: string;
+  projectNumId: number | undefined;
   readOnly: boolean;
 }) {
   const config = projectTaskDisplayStatusConfig[view.displayStatus];
   const StatusIcon = config.icon;
   const icon = <StatusIcon size={14} className={config.text} aria-hidden />;
-  const segment = entityPathSegment(task);
-  const href = segment
-    ? `${basePath}/quick-tasks/${segment}`
-    : `${basePath}/quick-tasks`;
+  const href =
+    projectNumId !== undefined && task.numId !== undefined
+      ? projectTaskPath(basePath, projectNumId, task.numId)
+      : `${basePath}/projects`;
   const { menuProps, dialogs, hasDialogOpen } = useTaskMenu({
     id: task._id,
     title: task.title,
     status: task.status,
     href,
     showOpenInNewTab: true,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
     archived: task.archivedAt !== undefined,

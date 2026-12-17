@@ -1,4 +1,5 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { ArtifactList } from "@/lib/components/artifacts/ArtifactList";
@@ -6,7 +7,7 @@ import { ArtifactUploadDialog } from "@/lib/components/artifacts/ArtifactUploadD
 
 /** Team detail "Artifacts" tab: artifacts bound to this team, with team-scoped upload. */
 export function TeamArtifactsTab({ teamId }: { teamId: Id<"teams"> }) {
-  const artifacts = useQuery(api.artifacts.listForTeam, { teamId }) ?? [];
+  const artifacts = useQuery(api.artifacts.listForTeam, { teamId });
 
   return (
     <div className="flex flex-col gap-4">
@@ -17,10 +18,14 @@ export function TeamArtifactsTab({ teamId }: { teamId: Id<"teams"> }) {
         </p>
         <ArtifactUploadDialog defaultTeamId={teamId} />
       </div>
-      <ArtifactList
-        artifacts={artifacts}
-        emptyDescription="Upload a Cowork artifact HTML file to host it for this team."
-      />
+      {artifacts === undefined ? (
+        <CenteredSpinner label="Loading artifacts" />
+      ) : (
+        <ArtifactList
+          artifacts={artifacts}
+          emptyDescription="Upload a Cowork artifact HTML file to host it for this team."
+        />
+      )}
     </div>
   );
 }

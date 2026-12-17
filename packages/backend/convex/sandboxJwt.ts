@@ -2,9 +2,9 @@
 
 import { errorMessage, requiredEnv } from "@vvedantb/server";
 import { v } from "convex/values";
-import { internalAction } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { importJWK, SignJWT } from "jose";
+import { importJWK, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
 import {
@@ -18,7 +18,7 @@ const sandboxPrivateJwkSchema = z
 
 /**
  * `vm`: the daemon's CONVEX_TOKEN (24h, no claim). `mcp`: the MCP `runAsUser`
- * token (1h) marked with EVA_MCP_CLAIM, so the backend can tell the two apart
+ * token (15 minutes) marked with EVA_MCP_CLAIM, so the backend can tell the two apart
  * (`_auth/sandboxIdentity.ts`). Only MCP is marked, so in-flight VM tokens keep
  * their meaning.
  */
@@ -32,6 +32,7 @@ export async function signSandboxUserJwt(
   clerkId: string,
   purpose: SandboxJwtPurpose,
   readOnlyGit = false,
+  renewable = false,
 ): Promise<string> {
   const privateKeyJwk = sandboxPrivateJwkSchema.parse(
     JSON.parse(requiredEnv("SANDBOX_JWT_PRIVATE_KEY")),
@@ -47,7 +48,7 @@ export async function signSandboxUserJwt(
     .setProtectedHeader({ alg: "ES256", kid })
     .setIssuer(SANDBOX_JWT_ISSUER)
     .setAudience("convex")
-    .setExpirationTime(purpose === "mcp" ? "1h" : "24h")
+    .setExpirationTime(purpose === "mcp" || renewable ? "15m" : "24h")
     .setIssuedAt()
     .sign(key);
 }
@@ -69,6 +70,7 @@ export const mintSandboxSessionTokens = internalAction({
     userId: v.id("users"),
     repoId: v.id("githubRepos"),
     enableMcp: v.boolean(),
+    session: v.optional(v.object({ sandboxId: v.string(), attempt: v.number() })),
     entityId: v.optional(v.string()),
     entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
@@ -76,6 +78,7 @@ export const mintSandboxSessionTokens = internalAction({
   },
   returns: v.object({
     sandboxToken: v.string(),
+    renewal: v.optional(v.string()),
     mcpToken: v.union(
       v.object({ token: v.string(), expiresIn: v.number() }),
       v.null(),
@@ -86,6 +89,7 @@ export const mintSandboxSessionTokens = internalAction({
     args,
   ): Promise<{
     sandboxToken: string;
+    renewal?: string;
     mcpToken: { token: string; expiresIn: number } | null;
   }> => {
     const clerkId = await ctx.runQuery(internal.auth.getUserClerkId, {
@@ -99,7 +103,25 @@ export const mintSandboxSessionTokens = internalAction({
       clerkId,
       "vm",
       args.readOnlyGit === true,
+      Boolean(args.session && args.entityId),
     );
+    let renewal: string | undefined;
+    if (args.session && args.entityId) {
+      const key = await importJWK(sandboxPrivateJwkSchema.parse(
+        JSON.parse(requiredEnv("SANDBOX_JWT_PRIVATE_KEY")),
+      ), "ES256");
+      renewal = await new SignJWT({
+        ...args.session, repoId: args.repoId, sessionId: args.entityId,
+        readOnlyGit: args.readOnlyGit === true,
+      })
+        .setSubject(clerkId)
+        .setProtectedHeader({ alg: "ES256" })
+        .setIssuer(SANDBOX_JWT_ISSUER)
+        .setAudience("eva-vm-renewal")
+        .setIssuedAt()
+        .setExpirationTime("24h")
+        .sign(key);
+    }
 
     let mcpToken: { token: string; expiresIn: number } | null = null;
     if (args.enableMcp) {
@@ -112,6 +134,7 @@ export const mintSandboxSessionTokens = internalAction({
             sub: clerkId,
             iss: "eva",
             aud: "mcp-internal",
+            session: args.session,
             repoId: String(args.repoId),
             ...(args.entityId !== undefined ? { entityId: args.entityId } : {}),
             ...(args.entityKind !== undefined
@@ -132,6 +155,37 @@ export const mintSandboxSessionTokens = internalAction({
       }
     }
 
-    return { sandboxToken, mcpToken };
+    return { sandboxToken, mcpToken, renewal };
+  },
+});
+
+const renewalClaims = z.object({
+  sub: z.string(),
+  sessionId: z.string(),
+  sandboxId: z.string(),
+  repoId: z.string(),
+  attempt: z.number(),
+  readOnlyGit: z.boolean(),
+  exp: z.number(),
+});
+
+/** Only the signed launch identity and original permissions may be renewed. */
+export const renewVm = action({
+  args: { renewal: v.string() },
+  returns: v.string(),
+  handler: async (ctx, { renewal }): Promise<string> => {
+    const jwk = sandboxPrivateJwkSchema.parse(JSON.parse(requiredEnv("SANDBOX_JWT_PRIVATE_KEY")));
+    const publicJwk = { ...jwk };
+    delete publicJwk.d;
+    const { payload } = await jwtVerify(renewal, await importJWK(publicJwk, "ES256"), {
+      algorithms: ["ES256"], issuer: SANDBOX_JWT_ISSUER, audience: "eva-vm-renewal",
+    });
+    const claims = renewalClaims.parse(payload);
+    const allowed = await ctx.runQuery(internal.sandboxGitCredentials.activeSessionAccess, {
+      sessionId: claims.sessionId, sandboxId: claims.sandboxId, repoId: claims.repoId,
+      attempt: claims.attempt, clerkId: claims.sub,
+    });
+    if (!allowed) throw new Error("Sandbox session has ended");
+    return signSandboxUserJwt(claims.sub, "vm", claims.readOnlyGit, true);
   },
 });

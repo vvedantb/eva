@@ -6,7 +6,7 @@ import { Button, Spinner, toast } from "@vvedantb/ui";
 import { IconSparkles } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { systemSkillTokenId } from "@/lib/components/mentions";
-import { formatSkillToken } from "@eva/shared";
+import { formatChipToken } from "@eva/shared";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
 const EVA_SETUP_SKILL = "eva-setup";
@@ -30,7 +30,8 @@ export function SetUpWithEvaButton() {
       const { numId } = await createSession({
         repoId,
         title: "Set up with Eva",
-        prompt: formatSkillToken(
+        prompt: formatChipToken(
+          "slash",
           EVA_SETUP_SKILL,
           systemSkillTokenId(EVA_SETUP_SKILL),
         ),

@@ -25,6 +25,7 @@ export const GOOGLE_FONT_HREFS: Record<FontFamily, string | null> = {
   nunito: googleCss2("Nunito:wght@400;500;600;700"),
   "ibm-plex": googleCss2("IBM+Plex+Sans:wght@400;500;600;700"),
   figtree: googleCss2("Figtree:wght@400;500;600;700"),
+  "instrument-sans": googleCss2("Instrument+Sans:wght@400;500;600;700"),
 };
 
 const injectedHrefs = new Set<string>();

@@ -1,10 +1,16 @@
 import { api, DEFAULT_AI_MODEL } from "@eva/backend";
 import { formatDuration } from "@eva/shared/duration";
+import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import {
+  BUBBLE_CHAT_NAME,
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
+  hasMultiplePeople,
+  messageAttachments,
+  previewCommentAttachments,
   threadAnswerContent,
+  type ResolvedMediaEntry,
   threadPendingQuestion,
 } from "@eva/shared";
 import { formatQuestionAnswers, parsePendingQuestion } from "@eva/shared/pendingQuestion";
@@ -15,21 +21,48 @@ import { CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/nat
 import { toast } from "@vvedantb/native-ui/toast";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
+import { chatTypers } from "@eva/shared/typingPresence";
+import { AssistantMessage } from "@/chat/AssistantMessage";
+import { TypingBubble } from "@/chat/TypingIndicator";
+import { AttachButton } from "@/chat/AttachButton";
+import { FloatingAttachmentChips } from "@/chat/ComposerFooter";
+import { UserAttachments } from "@/chat/media/UserAttachments";
+import { useAttachments } from "@/chat/useAttachments";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import {
+  EvaReply,
+  EvaSenderRow,
+  EvaTeammateBubble,
+  markdownFillsRow,
+  TEAMMATE_FOOTER_INSET,
+  TEAMMATE_SIDE,
+  TeammateBubble,
+  TeammateName,
+} from "@/chat/TeammateTurn";
+import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { chatPreviewOpener } from "@/chat/chatPreview";
+import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { NewDivider } from "@/chat/DayDivider";
+import { MessageDetails } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { useAppActive } from "@/ui/appState";
 
+type ThreadMessage = NonNullable<FunctionReturnType<typeof api.messages.listReplies>>["root"] & {
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+  annotationSnapshotUrl?: string;
+};
+
 /**
- * A reply thread in the project coordinator chat, as the web `ReplyThreadView`:
+ * A reply thread in any chat, as the web `ReplyThreadView`:
  * the message on top, its replies below in the chat's bubbles, and a composer
  * (people, data and @Eva). Pushed from "N replies" or the hold menu's Reply.
  */
@@ -53,6 +86,7 @@ export default function ReplyThreadScreen() {
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const composer = useMentionComposer(chat?.repoId, undefined, undefined, [EVA_MENTION_ITEM]);
   const [sending, setSending] = useState(false);
+  const attachments = useAttachments();
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { state: readState, newSinceAt } = useThreadReadState({ rootId, active: focused && appActive });
@@ -64,7 +98,7 @@ export default function ReplyThreadScreen() {
       headerRight={<ThreadFollowButton rootId={rootId} state={readState} />}
     />
   );
-  if (thread === undefined || chat === undefined) {
+  if (thread === undefined || chat === undefined || users === undefined) {
     return (
       <View className="flex-1">
         {header}
@@ -96,40 +130,77 @@ export default function ReplyThreadScreen() {
   const send = (text: string) => {
     const content = composer.tokenize(text).trim();
     if (!content || sending) return;
+    if (attachments.uploading) {
+      toast.error("Wait for the attachments to upload");
+      return;
+    }
     setSending(true);
-    addReply({ rootId, content, model: chat.model ?? DEFAULT_AI_MODEL })
-      .then(() => composer.setText(""))
+    addReply({ rootId, content, model: chat.model ?? DEFAULT_AI_MODEL, attachmentStorageIds: attachments.storageIds })
+      .then(() => {
+        composer.setText("");
+        attachments.clear();
+      })
       .catch(() => toast.error("Couldn't post the reply"))
       .finally(() => setSending(false));
   };
 
-  const replyBubble = (message: (typeof thread.replies)[number]) => {
+  const multiplePeople = hasMultiplePeople([thread.root, ...thread.replies]);
+  const openPreviewPage = chatPreviewOpener(chat);
+  const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
+      const typing = message._id === liveId && streamingEntityId !== undefined;
+      const reply = (
+        <AssistantMessage
+          messageId={message._id}
+          content={message.content}
+          activityLog={message.activityLog}
+          duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
+          hideTrace
+        />
+      );
+      if (!typing && isPlainTextReply({ content: message.content, activityLog: message.activityLog, errorType: message.errorType })) {
+        return (
+          <View className="gap-0.5" style={TEAMMATE_SIDE}>
+            <TeammateName name={EVA_TEAMMATE_NAME} />
+            <EvaTeammateBubble joinsNext={false} fill={markdownFillsRow(message.content)}>
+              {reply}
+            </EvaTeammateBubble>
+          </View>
+        );
+      }
       return (
-        <View>
-          <EvaReply>
-            {message._id === liveId && streamingEntityId ? (
-              <LiveAssistantMessage streamingEntityId={streamingEntityId} messageId={message._id} />
-            ) : (
-              <AssistantMessage
-                messageId={message._id}
-                content={message.content}
-                activityLog={message.activityLog}
-                duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
-                hideTrace
-              />
-            )}
-          </EvaReply>
+        <View className="gap-1">
+          {multiplePeople && !typing ? <EvaSenderRow /> : null}
+          {typing ? (
+            <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
+          ) : (
+            <EvaReply fit={!markdownFillsRow(message.content)}>{reply}</EvaReply>
+          )}
         </View>
       );
     }
     const mine = message.userId !== undefined && message.userId === me;
+    const comment = previewCommentDisplay(message);
+    const meta = comment && previewCommentAttachments(message).length > 0 ? (
+      <View className={`mt-1 max-w-full ${mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}`}>
+        <UserAttachments attachments={previewCommentAttachments(message)} />
+      </View>
+    ) : null;
+    const text = (
+      <>
+        {comment ? (
+          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} />
+        ) : (
+          <UserAttachments attachments={messageAttachments(message)} />
+        )}
+        <UserMessageText content={comment?.text ?? message.content} />
+      </>
+    );
     if (mine) {
       return (
         <View className="self-end" style={{ maxWidth: "95%" }}>
-          <MessageContent bubble="tint">
-            <UserMessageText content={message.content} />
-          </MessageContent>
+          <MessageContent bubble="tint">{text}</MessageContent>
+          {meta}
         </View>
       );
     }
@@ -138,8 +209,9 @@ export default function ReplyThreadScreen() {
       <View style={TEAMMATE_SIDE}>
         {sender?.firstName ? <TeammateName name={sender.firstName} /> : null}
         <TeammateBubble sender={sender} joinsNext={false}>
-          <UserMessageText content={message.content} />
+          {text}
         </TeammateBubble>
+        {meta}
       </View>
     );
   };
@@ -147,14 +219,24 @@ export default function ReplyThreadScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }}>
       {header}
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
-        {[thread.root, ...thread.replies].map((message) => (
-          <Fragment key={message._id}>
-            {message._id === firstNewId ? <NewDivider /> : null}
-            {replyBubble(message)}
-          </Fragment>
-        ))}
-      </ScrollView>
+      <SwipeDetailsProvider>
+        <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
+          {[thread.root, ...thread.replies].map((message) => (
+            <SwipeDetailsRow
+              key={message._id}
+              className="gap-3"
+              details={
+                message.content.trim() !== "" ? (
+                  <MessageDetails at={message.timestamp} finishedAt={message.role === "assistant" ? message.finishedAt : undefined} />
+                ) : null
+              }
+            >
+              {message._id === firstNewId ? <NewDivider /> : null}
+              {replyBubble(message)}
+            </SwipeDetailsRow>
+          ))}
+        </ScrollView>
+      </SwipeDetailsProvider>
       {blocking && blockingQuestions ? (
         <View className="p-3" style={{ paddingBottom: insets.bottom + 12 }}>
           <ChoiceQuestion
@@ -194,6 +276,7 @@ export default function ReplyThreadScreen() {
         </View>
       ) : (
         <View className="px-3 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+          <FloatingAttachmentChips attachments={attachments} />
           <PromptInput
             layout="inline"
             shape="pill"
@@ -204,6 +287,8 @@ export default function ReplyThreadScreen() {
             onSubmit={send}
             menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
             placeholder="Reply…"
+            onPasteImages={attachments.pasteFiles}
+            leading={<AttachButton attachments={attachments} />}
           />
         </View>
       )}

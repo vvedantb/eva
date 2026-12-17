@@ -81,41 +81,50 @@ export const tailDevServerLogs = internalAction({
   },
 });
 
-const restartResultValidator = v.union(
-  v.object({ restarted: v.literal(false), vmState: v.string() }),
-  v.object({ restarted: v.literal(true), listenPort: v.number() }),
+const startResultValidator = v.union(
+  v.object({ started: v.literal(false), vmState: v.string() }),
+  v.object({
+    started: v.literal(true),
+    listenPort: v.number(),
+    alreadyRunning: v.boolean(),
+  }),
 );
 
 /**
- * Stops whatever serves the app port and relaunches the dev server through
- * the single Console launcher, as preview recovery does but forced: the
- * launcher skips a busy port, so the port is freed first.
+ * Starts the dev server through the single Console launcher, as preview
+ * recovery does. The launcher skips a busy port, so a plain start is a no-op
+ * on a live server; `restart` frees the port first to force a relaunch.
  */
-export const restartDevServer = internalAction({
+export const startDevServer = internalAction({
   args: {
     ...sandboxArgs,
     devCommand: v.string(),
     rootDirectory: v.string(),
+    restart: v.boolean(),
   },
-  returns: restartResultValidator,
-  handler: async (ctx, args): Promise<Infer<typeof restartResultValidator>> => {
+  returns: startResultValidator,
+  handler: async (ctx, args): Promise<Infer<typeof startResultValidator>> => {
     const vm = await runningHandle(ctx, args.repoId, args.sandboxId);
-    if ("state" in vm) return { restarted: false, vmState: vm.state };
+    if ("state" in vm) return { started: false, vmState: vm.state };
     const { handle } = vm;
 
-    const sessionName = previewConsoleSessionName(args.ownerKey);
     const listenPort = vercelAppListenPort(args.devPort);
-    await handle.exec(
-      [
-        `tmux has-session -t ${sessionName} >/dev/null 2>&1 && tmux send-keys -t ${sessionName} C-c || true`,
-        ...buildFreePortLines(listenPort),
-        `sleep ${PORT_RELEASE_WAIT_SECONDS}`,
-      ].join("\n"),
-      { cwd: "/", timeoutSeconds: 20 },
-    );
+    if (args.restart) {
+      const sessionName = previewConsoleSessionName(args.ownerKey);
+      await handle.exec(
+        [
+          `tmux has-session -t ${sessionName} >/dev/null 2>&1 && tmux send-keys -t ${sessionName} C-c || true`,
+          ...buildFreePortLines(listenPort),
+          `sleep ${PORT_RELEASE_WAIT_SECONDS}`,
+        ].join("\n"),
+        { cwd: "/", timeoutSeconds: 20 },
+      );
+    } else if (await portListening(handle, listenPort)) {
+      return { started: true, listenPort, alreadyRunning: true };
+    }
 
     console.log(
-      `[mcp] restart_dev_server: relaunching sandbox=${args.sandboxId} port=${args.devPort}`,
+      `[mcp] start_dev_server: launching sandbox=${args.sandboxId} port=${args.devPort} restart=${args.restart}`,
     );
     await launchPreviewDevServer(
       handle,
@@ -124,7 +133,7 @@ export const restartDevServer = internalAction({
       args.devPort,
       args.rootDirectory,
     );
-    return { restarted: true, listenPort };
+    return { started: true, listenPort, alreadyRunning: false };
   },
 });
 

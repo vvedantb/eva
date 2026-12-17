@@ -96,7 +96,7 @@ export function quickTaskCountLabel(size: { count: number; capped: boolean }): s
 }
 
 /** The fields an optimistic update may change on a loaded quick-task row. */
-export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "assignedTo" | "tags" | "updatedAt">>;
+export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "tags" | "updatedAt">>;
 
 type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
 

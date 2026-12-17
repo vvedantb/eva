@@ -1,19 +1,25 @@
 import { Activity, type ReactNode } from "react";
+import { projectPreviewCanStart } from "@eva/shared/projectPreview";
 import type { Id, SandboxOwner } from "@eva/backend";
-import { sandboxAutoWakeEligible } from "@eva/shared";
+import { projectEvaPath, sandboxAutoWakeEligible } from "@eva/shared";
 import { ProjectSandboxPanel } from "@/lib/components/projects/ProjectSandboxPanel";
 import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
-import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
-import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
-import type {
-  ProjectTaskTabRows,
-  ProjectTaskTabs,
+import {
+  PROJECT_PREVIEW_PANEL_TAB,
+  type ProjectSandboxTab,
+} from "@/lib/components/projects/projectSandboxTabs";
+import {
+  useProjectChatTaskLinks,
+  type ProjectTaskTabRows,
+  type ProjectTaskTabs,
 } from "@/lib/components/projects/useProjectTaskTabs";
+import { ChatTaskLinkProvider } from "@/lib/components/chat/ChatTaskLinkContext";
 import { entityPathSegment } from "@/lib/numId";
+import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   SandboxWorkspace,
   type TerminalPanelApi,
@@ -40,13 +46,13 @@ interface ProjectDetailSandboxContentProps {
   chatTurnOpen: boolean | undefined;
   sandboxRailWidthPx: number;
   expandRightSignal: number;
-  onThreadOpen: (messageId: string) => void;
-  onCloseThread: () => void;
   taskTabs: ProjectTaskTabs;
   taskTabRows: ProjectTaskTabRows;
+  header: ReactNode;
+  chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
-  openAgentsTab: () => void;
+  openDocument: (docId: string) => void;
 }
 
 export function ProjectDetailSandboxContent({
@@ -60,13 +66,13 @@ export function ProjectDetailSandboxContent({
   chatTurnOpen,
   sandboxRailWidthPx,
   expandRightSignal,
-  onThreadOpen,
-  onCloseThread,
   taskTabs,
   taskTabRows,
+  header,
+  chatTabs,
   openFile,
   openDiffs,
-  openAgentsTab,
+  openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
     isSandboxActive,
@@ -80,7 +86,15 @@ export function ProjectDetailSandboxContent({
   const isArchived = project.archivedAt !== undefined;
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const { rows, selectedRow, selectedLoading } = taskTabRows;
-  const onEva = selectedRow === undefined && !selectedLoading;
+  const onEva = taskTabs.selected === null;
+  const taskNotFound =
+    !onEva && selectedRow === undefined && !selectedLoading;
+  const chatTaskLinks = useProjectChatTaskLinks(
+    projectId,
+    projectPathSegment ? `${basePath}/projects/${projectPathSegment}` : null,
+    repoId,
+    taskTabs,
+  );
 
   const projectSandboxPanel = (
     panes: SandboxPanesApi,
@@ -115,29 +129,17 @@ export function ProjectDetailSandboxContent({
         canStart: !isArchived,
         isBusy: chatTurnOpen,
       })}
-      isArchived={isArchived}
+      previewCanStart={projectPreviewCanStart(project)}
       collapsed={collapsed}
       onToggle={onToggle}
-      onCloseThread={onCloseThread}
       selectedTask={selectedRow}
       selectedTaskLoading={selectedLoading}
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
-      onOpenTask={taskTabs.open}
-      onAskEva={taskTabs.askEva}
+      onOpenTask={taskTabs.openKeepingPanelTab}
+      onSelectTab={taskTabs.showPanelTab}
+      onOpenTaskFile={taskTabs.openFile}
     />
   );
-
-  const chatTabs = sandbox.sandbox.owner ? (
-    <ProjectChatTabs
-      rows={rows}
-      selected={onEva ? null : taskTabs.selected}
-      evaRunning={chatTurnOpen === true}
-      isArchived={isArchived}
-      onSelect={taskTabs.select}
-      onClose={taskTabs.close}
-      onAskEva={taskTabs.askEva}
-    />
-  ) : undefined;
 
   const evaChat = (
     <ProjectSandboxChatPanel
@@ -150,47 +152,57 @@ export function ProjectDetailSandboxContent({
       sandboxStartupActivity={sandboxStartupActivity}
       onOpenFile={openFile}
       onViewDiff={openDiffs}
-      onOpenAgentsTab={openAgentsTab}
-      projectTaskCards={{
-        projectId,
-        repoId,
-        onOpenTask: taskTabs.open,
-      }}
-      onThreadOpen={onThreadOpen}
+      onOpenDocument={openDocument}
+      onThreadOpen={taskTabs.openThread}
       isArchived={isArchived}
       onSandboxToggle={handleSandboxToggle}
     />
   );
 
-  const chatColumn = () =>
-    sandbox.sandbox.owner ? (
-      <div className="flex h-full min-h-0 flex-col">
-        {!onEva && selectedRow === undefined ? chatTabs : null}
-        <Activity mode={onEva ? "visible" : "hidden"}>
-          <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
+  const chatColumn = () => (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      {!onEva && selectedRow === undefined ? chatTabs : null}
+      {taskNotFound ? (
+        <EntityNotFound
+          entityLabel="task"
+          backTo={
+            projectPathSegment
+              ? projectEvaPath(basePath, projectPathSegment, "tasks")
+              : undefined
+          }
+          backLabel="Back to tasks"
+        />
+      ) : null}
+      <Activity mode={onEva ? "visible" : "hidden"}>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatTaskLinkProvider value={chatTaskLinks}>
+            {evaChat}
+          </ChatTaskLinkProvider>
+        </div>
+      </Activity>
+      {rows.map(({ row }) => (
+        <Activity
+          key={row._id}
+          mode={row._id === selectedRow?._id ? "visible" : "hidden"}
+        >
+          <div className="flex min-h-0 flex-1 flex-col">
+            <ProjectTaskChat
+              taskId={row._id}
+              onShowReview={() => taskTabs.showTab("task-review")}
+              onOpenFile={taskTabs.openFile}
+              onThreadOpen={taskTabs.openThread}
+              onShowPreview={(taken) => {
+                if (taken) taskTabs.revealPanel();
+                else taskTabs.showTab("task-preview");
+              }}
+              headerLeft={chatTabs}
+            />
+          </div>
         </Activity>
-        {projectPathSegment
-          ? rows.map(({ numId, row }) => (
-              <Activity
-                key={row._id}
-                mode={row._id === selectedRow?._id ? "visible" : "hidden"}
-              >
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <ProjectTaskChat
-                    taskId={row._id}
-                    prUrl={row.prUrl}
-                    fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
-                    onShowReview={() => taskTabs.showTab("task-review")}
-                    headerLeft={chatTabs}
-                  />
-                </div>
-              </Activity>
-            ))
-          : null}
-      </div>
-    ) : (
-      evaChat
-    );
+      ))}
+    </div>
+  );
 
   const layout = (rightPanel: (ctx: SandboxPanelContext) => ReactNode) => (
     <ResizablePanelLayout
@@ -216,6 +228,10 @@ export function ProjectDetailSandboxContent({
     <SandboxSurfaceProviders
       onOpenFile={openFile}
       onOpenDiffsTab={() => openDiffs()}
+      onShowPreview={(taken) => {
+        if (taken) taskTabs.revealPanel();
+        else taskTabs.showTab(PROJECT_PREVIEW_PANEL_TAB);
+      }}
     >
       {owner ? (
         <SandboxWorkspace
@@ -242,10 +258,9 @@ export function ProjectDetailSandboxContent({
           <div className="flex h-full min-h-0 flex-col">
             <ProjectTasksPanel
               projectId={projectId}
-              projectNumId={projectNumId}
               repoId={repoId}
-              basePath={basePath}
-              onAskEva={taskTabs.askEva}
+              openTaskIds={new Set(rows.map(({ row }) => row._id))}
+              onOpenTask={taskTabs.openKeepingPanelTab}
             />
           </div>
         ))

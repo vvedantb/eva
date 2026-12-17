@@ -1,85 +1,56 @@
-import { useNavigate } from "@tanstack/react-router";
 import { type Id, type SandboxOwner } from "@eva/backend";
 import { sandboxAutoWakeEligible } from "@eva/shared";
-import { IconArrowsDiagonal } from "@tabler/icons-react";
-import {
-  Button,
-  Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@vvedantb/ui";
+import { Spinner } from "@vvedantb/ui";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
 import { useTaskChatBinding } from "@/lib/components/tasks/TaskSandboxChatPanel";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
+import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
+import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { useSandboxPanes } from "@/lib/components/sandbox/useSandboxPanes";
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 import { ReviewChatTargetProvider } from "@/lib/contexts/ReviewChatTargetContext";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ProjectTaskTab } from "./projectSandboxTabs";
 import { ProjectTaskFacts } from "./ProjectTaskFacts";
 import type { ProjectTaskListRow } from "./useProjectStatus";
 
-const PANE_TAB: Record<ProjectTaskTab, "preview" | "browser" | "review"> = {
+type TaskPaneTab = "preview" | "browser" | "review" | "files";
+
+type PaneTaskTab = Exclude<ProjectTaskTab, "task-replies">;
+
+const PANE_TAB: Record<PaneTaskTab, TaskPaneTab> = {
   "task-preview": "preview",
   "task-browser": "browser",
   "task-review": "review",
+  "task-files": "files",
 };
 
 /**
- * What the panel has no room for opens the task's full page: Files
- * (`?file=`), a diff (`?diffFile=`), Agents. Diffs show on Review while the
- * task has a PR.
- */
-export function useProjectTaskExpand({
-  fullPageHref,
-  prUrl,
-  onShowReview,
-}: {
-  fullPageHref: string;
-  prUrl: string | undefined;
-  onShowReview: () => void;
-}) {
-  const navigate = useNavigate();
-  const expand = (search: Record<string, string> = {}) =>
-    void navigate({ to: toInternalRepoHref(fullPageHref), search });
-  const openDiffs = () => {
-    if (prUrl !== undefined) onShowReview();
-    else expand();
-  };
-  return { expand, openDiffs };
-}
-
-/**
  * The selected task tab's panel: a header with its number, title, status and
- * PR line (`ProjectTaskFacts`) and Expand (its full page), then its Preview,
- * Browser and Review panes. Its chat is in the chat column
- * (`ProjectTaskChat`). An archived task is read-only, as on its full page.
+ * PR line (`ProjectTaskFacts`), then its Preview, Browser, Review and Files
+ * panes (`SandboxPaneSlots` and `SandboxRailPanes`, as a quick task's panel).
+ * Its chat is in the chat column (`ProjectTaskChat`). An archived task is
+ * read-only.
  */
 export function ProjectTaskPane({
   row,
   tab,
-  fullPageHref,
   collapsed,
   onSelectTab,
+  onOpenFile,
 }: {
   row: ProjectTaskListRow;
-  tab: ProjectTaskTab;
-  fullPageHref: string;
+  tab: PaneTaskTab;
   collapsed: boolean;
   onSelectTab: (tab: ProjectTaskTab) => void;
+  onOpenFile: (path: string) => void;
 }) {
   const { _id: taskId, prUrl } = row;
   const detail = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
-  const { expand, openDiffs } = useProjectTaskExpand({
-    fullPageHref,
-    prUrl,
-    onShowReview: () => onSelectTab("task-review"),
-  });
 
   const {
     task,
@@ -105,19 +76,6 @@ export function ProjectTaskPane({
           </div>
           <ProjectTaskFacts task={row} />
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Open full page"
-              onClick={() => expand()}
-            >
-              <IconArrowsDiagonal className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Open full page</TooltipContent>
-        </Tooltip>
       </div>
       {detail.isLoading ? (
         <div className="flex flex-1 items-center justify-center">
@@ -125,8 +83,8 @@ export function ProjectTaskPane({
         </div>
       ) : (
         <SandboxSurfaceProviders
-          onOpenFile={(path) => expand({ file: path })}
-          onOpenDiffsTab={openDiffs}
+          onOpenFile={onOpenFile}
+          onOpenDiffsTab={() => onSelectTab("task-review")}
         >
           <div className="min-h-0 flex-1 overflow-hidden">
             {sandbox.owner && task?.repoId ? (
@@ -179,7 +137,7 @@ function ProjectTaskSandboxPanes({
   sandbox: OwnedSandboxFields;
   repoId: Id<"githubRepos">;
   isActive: boolean;
-  paneTab: "preview" | "browser" | "review";
+  paneTab: TaskPaneTab;
   prUrl: string | undefined;
   onStartSandbox: (() => void) | undefined;
   isSandboxStarting: boolean;
@@ -201,10 +159,30 @@ function ProjectTaskSandboxPanes({
     devPort: sandbox.devPort,
     devCommand: sandbox.devCommand,
     binding: chatBinding,
+    activeTab: paneTab,
+    collapsed: !onScreen,
+  });
+  const fileList = useSandboxFileList({
+    sandboxId: sandbox.sandboxId,
+    repoId,
+    isActive,
   });
 
   return (
     <div className="h-full overflow-hidden">
+      <SandboxRailPanes
+        activeTab={paneTab}
+        artifactSource={{ kind: "task", taskId }}
+        files={
+          <LazyFilesPanel
+            sandboxId={sandbox.sandboxId}
+            repoId={repoId}
+            isActive={isActive}
+            fileList={fileList}
+            wake={{ onStartSandbox, isSandboxStarting }}
+          />
+        }
+      />
       <ReviewChatTargetProvider value={rail.reviewTarget}>
         <SandboxPaneSlots
           {...rail.paneSlots}

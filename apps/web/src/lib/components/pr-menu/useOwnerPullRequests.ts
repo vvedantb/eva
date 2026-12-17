@@ -1,6 +1,6 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type PrOwnerRef } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { PrMenuPullRequest } from "./PrActionsSubmenus";
 
 /**
@@ -11,10 +11,10 @@ import type { PrMenuPullRequest } from "./PrActionsSubmenus";
 export function useOwnerPullRequests(
   owner: PrOwnerRef | undefined,
 ): readonly PrMenuPullRequest[] {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const rows = useQuery(
     api.pullRequests.listForOwner,
-    owner !== undefined && !simpleView ? { owner } : "skip",
+    owner !== undefined && !hideGitDetails ? { owner } : "skip",
   );
   return rows ?? [];
 }

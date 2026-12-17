@@ -12,15 +12,11 @@ import {
   pullRequestFields,
   sessionFields,
   sessionRepoFields,
-  sessionGroupFields,
   repoGroupFields,
   githubRepoFields,
   teamFields,
   projectFields,
   queuedMessageFields,
-  taskActivityFields,
-  taskCommentFields,
-  taskReactionFields,
   taskSubscriberFields,
   threadParticipantFields,
   chatReadFields,
@@ -43,8 +39,7 @@ import {
   connectorOauthStateFields,
   docFields,
   chatLogEntryFields,
-  feedbackFields,
-  docCommentFields,
+  feedbackValidator,
   docSubscriberFields,
   docVersionFields,
   docVersionDraftFields,
@@ -66,14 +61,13 @@ import {
   envVarRequestFields,
   sessionProposalFields,
   previewToolCallFields,
-  proposedPlanFields,
   agentUsageLimitFields,
   logFields,
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
-  projectChatTaskLinkFields,
   projectCoordinatorWakeFields,
+  projectRoutineFields,
   notificationFields,
   repoEnvVarFields,
   repoSnapshotFields,
@@ -85,6 +79,10 @@ import {
 } from "./validators";
 
 const schema = defineSchema({
+  performanceSamples: defineTable({
+    source: v.union(v.literal("web"), v.literal("compact"), v.literal("android"), v.literal("ios"), v.literal("server")),
+    samples: v.array(v.object({ name: v.string(), value: v.number() })),
+  }),
   users: defineTable(userFields)
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
@@ -105,12 +103,14 @@ const schema = defineSchema({
   ),
 
   projects: defineTable(projectFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
 
   agentTasks: defineTable(agentTaskFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
@@ -145,6 +145,7 @@ const schema = defineSchema({
     .index("by_task", ["owner.taskId"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
+    .index("by_repo_and_createdAt", ["repoId", "createdAt"])
     .index("by_repo_base_and_watch", [
       "repoId",
       "baseBranch",
@@ -160,23 +161,29 @@ const schema = defineSchema({
     .index("by_task", ["taskId"])
     .index("by_repo", ["repoId"]),
 
+  /**
+   * One finished task run (a closed task-mode turn), slim for the Stats page:
+   * `_agentTasks/taskRuns.ts` writes it when the turn closes.
+   */
+  taskRuns: defineTable({
+    taskId: v.id("agentTasks"),
+    repoId: v.id("githubRepos"),
+    turnId: v.id("turns"),
+    startedAt: v.number(),
+    finishedAt: v.number(),
+    succeeded: v.boolean(),
+  })
+    .index("by_turn", ["turnId"])
+    .index("by_task", ["taskId"])
+    .index("by_repo_and_startedAt", ["repoId", "startedAt"])
+    .index("by_repo_and_finishedAt", ["repoId", "finishedAt"]),
+
   githubRepos: defineTable(githubRepoFields)
     .index("by_github_id", ["githubId"])
     .index("by_installation", ["installationId"])
     .index("by_owner_and_name", ["owner", "name"])
     .index("by_team", ["teamId"])
     .index("by_connected_by", ["connectedBy"]),
-
-  taskComments: defineTable(taskCommentFields).index("by_task", ["taskId"]),
-
-  taskReactions: defineTable(taskReactionFields)
-    .index("by_task", ["taskId"])
-    .index("by_target_user_emoji", [
-      "targetType",
-      "targetId",
-      "userId",
-      "emoji",
-    ]),
 
   taskSubscribers: defineTable(taskSubscriberFields)
     .index("by_task", ["taskId"])
@@ -204,14 +211,13 @@ const schema = defineSchema({
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
   ]),
-  projectChatTaskLinks: defineTable(projectChatTaskLinkFields).index(
-    "by_project_and_message",
-    ["projectId", "messageId"],
-  ),
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
-  taskActivity: defineTable(taskActivityFields).index("by_task", ["taskId"]),
+  projectRoutines: defineTable(projectRoutineFields).index(
+    "by_project_and_enabled",
+    ["projectId", "enabled"],
+  ),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
@@ -219,6 +225,8 @@ const schema = defineSchema({
     .index("by_reply_to", ["replyTo"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
+    .index("by_coordinator_task", ["coordinatorLink.taskId", "timestamp"])
+    .index("by_parent_and_task_event", ["parentId", "taskEvent.field"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["parentId"],
@@ -233,6 +241,7 @@ const schema = defineSchema({
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
   sessions: defineTable(sessionFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
@@ -248,16 +257,14 @@ const schema = defineSchema({
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
-    .index("by_session_group", ["sessionGroupId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
-    .index("by_owner_project", ["owner.projectId"]),
+    .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
   sessionRepos: defineTable(sessionRepoFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
-  sessionGroups: defineTable(sessionGroupFields),
   repoGroups: defineTable(repoGroupFields)
     .index("by_created_by", ["createdBy"])
     .index("by_team", ["teamId"]),
@@ -282,16 +289,20 @@ const schema = defineSchema({
     "by_parent_status",
     ["parentId", "status"],
   ),
-  proposedPlans: defineTable(proposedPlanFields)
-    .index("by_session", ["sessionId"])
-    .index("by_session_and_capture_key", ["sessionId", "captureKey"])
-    .index("by_message", ["messageId"]),
   agentUsageLimits: defineTable(agentUsageLimitFields)
     .index("by_provider_account", ["provider", "providerAccountId"])
     .index("by_provider_team", ["provider", "teamId"]),
   backgroundProcesses: defineTable(backgroundProcessFields)
     .index("by_session_and_status", ["sessionId", "status"])
     .index("by_session_and_key", ["sessionId", "key"]),
+  previewOrigins: defineTable({
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    origin: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_sandbox", ["sandboxId"])
+    .index("by_expiry", ["expiresAt"]),
   sandboxHealStamps: defineTable({
     sandboxId: v.string(),
     lastHealAt: v.number(),
@@ -324,6 +335,7 @@ const schema = defineSchema({
     .index("by_entity", ["entityId"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
   docs: defineTable(docFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_session", ["sessionId"])
@@ -342,12 +354,11 @@ const schema = defineSchema({
     .index("by_message", ["messageId"])
     .index("by_repo", ["repoId"]),
 
-  feedback: defineTable(feedbackFields)
+  feedback: defineTable(feedbackValidator)
     .index("by_parent", ["parentId"])
     .index("by_message_and_user", ["messageId", "userId"])
-    .index("by_repo", ["repoId"]),
-
-  docComments: defineTable(docCommentFields).index("by_doc", ["docId"]),
+    .index("by_repo", ["repoId"])
+    .index("by_origin_user_and_created", ["origin", "userId", "createdAt"]),
 
   docSubscribers: defineTable(docSubscriberFields)
     .index("by_doc", ["docId"])
@@ -358,13 +369,6 @@ const schema = defineSchema({
   docVersionDrafts: defineTable(docVersionDraftFields).index("by_doc", [
     "docId",
   ]),
-  annotations: defineTable({
-    userId: v.id("users"),
-    pageUrl: v.string(),
-    pins: v.string(),
-    updatedAt: v.number(),
-  }).index("by_user_and_url", ["userId", "pageUrl"]),
-
   evaluationReports: defineTable(evaluationReportFields)
     .index("by_repo", ["repoId"])
     .index("by_doc", ["docId"]),
@@ -394,7 +398,9 @@ const schema = defineSchema({
       "threadRootId",
       "read",
     ])
-    .index("by_repo", ["repoId"]),
+    .index("by_repo", ["repoId"])
+    // The 3-day reminder sweep: unread mentions of one age window.
+    .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
     token: v.string(),
@@ -404,12 +410,6 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
   repoEnvVars: defineTable(repoEnvVarFields).index("by_repo", ["repoId"]),
-  extensionReleases: defineTable({
-    version: v.string(),
-    crxStorageId: v.id("_storage"),
-    releasedAt: v.number(),
-    notes: v.optional(v.string()),
-  }).index("by_version", ["version"]),
   repoSnapshots: defineTable(repoSnapshotFields).index("by_repo", ["repoId"]),
   snapshotBuilds: defineTable(snapshotBuildFields)
     .index("by_repo_snapshot", ["repoSnapshotId"])
@@ -465,7 +465,7 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   connectedAccounts: defineTable(connectedAccountFields)
     .index("by_user", ["userId"])
-    .index("by_user_and_provider", ["userId", "provider"]),
+    .index("by_team_and_provider", ["teamId", "provider"]),
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])
     .index("by_expires_at", ["expiresAt"]),
@@ -508,7 +508,6 @@ const schema = defineSchema({
   appSettings: defineTable(appSettingsFields),
 
   drafts: defineTable(draftFields)
-    .index("by_user_and_task", ["userId", "taskId"])
     .index("by_user_and_project", ["userId", "projectId"])
     .index("by_user_and_session", ["userId", "sessionId"])
     .index("by_user_and_chat", ["userId", "chatId"])

@@ -1,13 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFile, IconPaperclip, IconPhoto } from "@tabler/icons-react-native";
-import {
-  ConfirmDialog,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@vvedantb/native-ui/primitives";
+import { IconPaperclip } from "@tabler/icons-react-native";
+import { ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
@@ -20,7 +14,7 @@ import { useScheme } from "@/ui/theme";
  * A task's "Files", as the web `TaskAttachments`: the attached images and
  * files (a thumb opens the viewer, a file chip shows its text), each with a
  * remove "x" that confirms first (the stored file is deleted for good), and
- * "Attach files", which opens the composer's menu (Attach files, Add photos)
+ * "Attach files", which opens the composer's picker (`useAttachments.attach`)
  * and attaches each upload at once (`agentTasks.addAttachments`); the task's
  * next run hands them to the agent. A read-only task only shows the files.
  */
@@ -70,30 +64,19 @@ export function TaskFiles({ taskId, readOnly }: { taskId: Id<"agentTasks">; read
         </>
       ) : null}
       {readOnly ? null : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Attach files"
-              disabled={picker.uploading}
-              className="min-h-11 flex-row items-center gap-1.5 self-start rounded-lg active:opacity-70"
-              style={{ opacity: picker.uploading ? 0.6 : 1 }}
-            >
-              <IconPaperclip size={14} color={theme.mutedForeground} />
-              <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-                {picker.uploading ? "Uploading…" : "Attach files"}
-              </Text>
-            </Pressable>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem icon={IconFile} onSelect={() => void picker.pickFiles()}>
-              Attach files
-            </DropdownMenuItem>
-            <DropdownMenuItem icon={IconPhoto} onSelect={() => void picker.pick()}>
-              Add photos
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Attach files"
+          disabled={picker.uploading}
+          onPress={() => void picker.attach()}
+          className="min-h-11 flex-row items-center gap-1.5 self-start rounded-lg active:opacity-70"
+          style={{ opacity: picker.uploading ? 0.6 : 1 }}
+        >
+          <IconPaperclip size={14} color={theme.mutedForeground} />
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            {picker.uploading ? "Uploading…" : "Attach files"}
+          </Text>
+        </Pressable>
       )}
       <ConfirmDialog
         open={pending !== null}

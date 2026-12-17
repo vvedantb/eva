@@ -35,6 +35,7 @@ export const TAB_PREFERRED_WIDTH_REM = 14;
 interface ChromeTabSession {
   _id: Id<"sessions">;
   _creationTime: number;
+  updatedAt?: number;
   numId?: number;
   title: string;
   titleRegeneration?: { startedAt: number };
@@ -55,7 +56,7 @@ export interface SessionChromeTabProps {
   showSeparator: boolean;
   groupColor: TabGroupColor;
   onRenameRequest: () => void;
-  onArchiveRequest: () => void;
+  onMarkDoneRequest: () => void;
   onClose: () => void;
   onForkNavigate: (pathSegment: string) => void;
 }
@@ -81,7 +82,7 @@ export function SessionChromeTab({
   showSeparator,
   groupColor,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   onClose,
   onForkNavigate,
 }: SessionChromeTabProps) {
@@ -206,7 +207,7 @@ export function SessionChromeTab({
             isRegeneratingTitle={isRegeneratingTitle}
             onRenameRequest={onRenameRequest}
             onForkNavigate={onForkNavigate}
-            onArchiveRequest={onArchiveRequest}
+            onMarkDoneRequest={onMarkDoneRequest}
           />
         </ContextMenuContent>
       </ContextMenu>
@@ -220,6 +221,7 @@ export function SessionChromeTab({
           title={session.title}
           sessionId={session._id}
           createdAt={session._creationTime}
+          updatedAt={session.updatedAt}
           userId={session.userId}
           baseBranch={session.baseBranch}
         />

@@ -20,7 +20,7 @@ export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
                   <IconSparkles size={14} className="text-primary" />
                 </div>
-                <p className="text-sm font-semibold text-foreground">
+                <p className="text-sm font-medium text-foreground">
                   Getting started with Eva
                 </p>
               </div>

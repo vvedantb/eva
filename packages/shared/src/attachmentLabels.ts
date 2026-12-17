@@ -20,14 +20,12 @@ export function isImageContentType(
 }
 
 /**
- * The rules every composer (web and phone) applies to a user-attached file,
- * so each rejects the same files with the same wording: images, plus design
- * and spec text files (Claude Design HTML exports, Markdown and text specs).
+ * The limits every composer (web and phone) and every task applies to a
+ * user-attached file. Any file type is allowed: each attachment is written
+ * into the sandbox and the prompt names its path (`buildAttachmentPromptNote`).
  */
 export const MAX_CHAT_ATTACHMENTS = 5;
 export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-
-const SESSION_TEXT_EXTENSIONS: readonly string[] = [".html", ".htm", ".md", ".txt"];
 
 /** The subset of file metadata the attachment rules need, from any source. */
 export type AttachmentFileMeta = {
@@ -35,6 +33,57 @@ export type AttachmentFileMeta = {
   filename?: string;
 };
 
+/** Why a picked, pasted or dropped file was not attached. */
+export type AttachmentRejection = "max_files" | "max_file_size";
+
+/**
+ * Splits new files into the ones a composer accepts, given how many it already
+ * holds, and the kinds of rejection (each once). Every composer, the preview
+ * comment cards included, applies this one rule.
+ */
+export function splitAttachmentFiles<T extends { size: number }>(
+  files: readonly T[],
+  currentCount: number,
+): { accepted: T[]; rejections: AttachmentRejection[] } {
+  const rejections = new Set<AttachmentRejection>();
+  const accepted: T[] = [];
+  for (const file of files) {
+    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      rejections.add("max_file_size");
+    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
+      rejections.add("max_files");
+    } else {
+      accepted.push(file);
+    }
+  }
+  return { accepted, rejections: [...rejections] };
+}
+
+/**
+ * The images in a paste. A paste attaches images only; other files come
+ * through the "+" menu or a drop. Every composer that takes pasted images
+ * (chat, preview comment cards and thread replies) applies this rule.
+ */
+export function pastedImageFiles<T extends { type: string }>(
+  files: Iterable<T>,
+): T[] {
+  return [...files].filter((file) => isImageContentType(file.type));
+}
+
+/**
+ * The composer "+" menu's copy: the trigger's label and its attach item.
+ * The chat composer and the preview comment composers (card and thread
+ * reply, in both apps and the injected preview script) use the same words.
+ */
+export const COMPOSER_PLUS_MENU_COPY = {
+  trigger: "Add to message",
+  attachFiles: "Attach files",
+} as const;
+
+/**
+ * Toast copy for a rejected attachment. `accept` comes only from a picker
+ * given an accept list (the image-only ones).
+ */
 export function chatAttachmentErrorMessage(err: {
   code: "max_files" | "max_file_size" | "accept";
 }): string {
@@ -44,26 +93,8 @@ export function chatAttachmentErrorMessage(err: {
     case "max_file_size":
       return "Attachments must be 10 MB or smaller.";
     case "accept":
-      return "Only images, HTML, Markdown, or plain text can be attached.";
+      return "Only images can be attached here.";
   }
-}
-
-function isSessionTextAttachment(file: AttachmentFileMeta): boolean {
-  const type = normalizeContentType(file.mediaType);
-  if (
-    type === "text/html" ||
-    type === "text/markdown" ||
-    type === "text/plain"
-  ) {
-    return true;
-  }
-  const ext = filenameExtension(file.filename ?? "");
-  return SESSION_TEXT_EXTENSIONS.some((allowed) => allowed === ext);
-}
-
-export function isAllowedAttachmentFile(file: AttachmentFileMeta): boolean {
-  if (isImageContentType(file.mediaType)) return true;
-  return isSessionTextAttachment(file);
 }
 
 /**
@@ -77,17 +108,59 @@ export function contentTypeForUpload(
   const declared = file.mediaType?.trim();
   if (declared) return declared;
   if (blobType) return blobType;
-  switch (filenameExtension(file.filename ?? "")) {
-    case ".html":
-    case ".htm":
-      return "text/html";
-    case ".md":
-      return "text/markdown";
-    case ".txt":
-      return "text/plain";
-    default:
-      return "application/octet-stream";
-  }
+  const ext = filenameExtension(file.filename ?? "");
+  if (ext === ".htm") return "text/html";
+  const match = Object.entries(SANDBOX_EXTENSIONS).find(
+    ([, known]) => known === ext,
+  );
+  return match?.[0] ?? "application/octet-stream";
+}
+
+const SANDBOX_EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+    ".pptx",
+  "application/rtf": ".rtf",
+};
+
+/** The sandbox file extension for an attachment's content type; `.bin` when unknown. */
+export function attachmentExtensionForMimeType(mimeType: string): string {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+
+/** Absolute sandbox path for the nth attachment of a turn. */
+export function attachmentSandboxPath(index: number, extension: string): string {
+  return `/tmp/eva-attachment-${index}${extension}`;
+}
+
+/** The prompt suffix that tells the agent where the attached files live. */
+export function buildAttachmentPromptNote(paths: readonly string[]): string {
+  if (paths.length === 0) return "";
+  const list = paths.map((p) => `- ${p}`).join("\n");
+  return `\n\n---\nThe user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:\n${list}`;
 }
 
 /** The kind of a non-image attachment, for its icon. */
@@ -111,6 +184,14 @@ export function attachmentFileKind(
   if (type === "text/html" || ext === ".html" || ext === ".htm") return "html";
   if (type === "text/plain" || ext === ".txt") return "text";
   return "file";
+}
+
+/** True for the text kinds Eva can open in its text viewer (not images or other files). */
+export function isTextAttachment(
+  filename: string | undefined,
+  contentType: string | null | undefined,
+): boolean {
+  return attachmentFileKind(filename, contentType) !== "file";
 }
 
 /** Display name for an attachment: its file name, else a name from its content type. */
@@ -152,6 +233,56 @@ export function messageAttachments(message: {
     [];
   return entries.flatMap((entry) =>
     entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
+  );
+}
+
+/**
+ * The files on rows that show as system lines (files a coordinator or agent
+ * forwarded with a message), one entry per row that has any, in row order.
+ * They show under the line, so they stay visible while the text is folded.
+ */
+export function forwardedAttachments(
+  rows: ReadonlyArray<{
+    _id: string;
+    attachments?: ResolvedMediaEntry[];
+    attachmentUrls?: Array<string | null>;
+  }>,
+): Array<{
+  messageId: string;
+  attachments: Array<{ url: string; contentType: string | null }>;
+}> {
+  return rows.flatMap((row) => {
+    const attachments = messageAttachments(row);
+    return attachments.length > 0 ? [{ messageId: row._id, attachments }] : [];
+  });
+}
+
+/**
+ * A preview comment's images, in the one order every surface shows them: the
+ * screenshot the comment took, then the comment's own attachments. The
+ * screenshot is also sent as an attachment (so Eva sees it); one storage id
+ * gives one URL, so that copy is dropped here.
+ */
+export function previewCommentImages(
+  screenshotUrl: string | undefined,
+  attachments: ReadonlyArray<{ url: string; contentType: string | null }>,
+): Array<{ url: string; contentType: string | null }> {
+  if (!screenshotUrl) return [...attachments];
+  return [
+    { url: screenshotUrl, contentType: "image/*" },
+    ...attachments.filter((item) => item.url !== screenshotUrl),
+  ];
+}
+
+/** A preview comment chat message's images under its bubble (`previewCommentImages`). */
+export function previewCommentAttachments(message: {
+  annotationSnapshotUrl?: string;
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+}): Array<{ url: string; contentType: string | null }> {
+  return previewCommentImages(
+    message.annotationSnapshotUrl,
+    messageAttachments(message),
   );
 }
 

@@ -1,28 +1,26 @@
 import { FALLBACK_GIT_BASE_BRANCH, isLivePrState } from "@eva/shared";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { settleTaskPrs } from "./_agentTasks/settle";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { notifySubscribers } from "./taskSubscribers";
-import { logTaskActivity } from "./taskActivity";
-import { cancelTaskRunSchedule } from "./_agentTasks/runState";
-import { syncOwnedSessionWithTaskStatus } from "./_sessions/ownedSession";
+import type { Doc } from "./_generated/dataModel";
 import { onProjectTasksChanged } from "./functions";
-import { reconcileSessionArchiveState } from "./_sessions/prArchive";
+import { notifyIfSessionPrsSettled } from "./_sessions/prSettled";
 import {
   derivePrStateFromEvent,
   findPullRequestByUrl,
   linkedPullRequestTaskId,
   listOwnerPullRequests,
   ownerRef,
+  parseEvaOwnerBranch,
   recordPullRequest,
   resolvePrOwnerFromBranch,
   setPullRequestState,
-  taskPrSummary,
   type PrState,
 } from "./_pullRequests/store";
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
+import { resolveProjectBranchName } from "./_git/branchNames";
+import { requestProjectPreviewSync } from "./_projects/preview";
 
 const TRACKED_ACTIONS = new Set([
   "opened",
@@ -89,7 +87,7 @@ export const handlePullRequestEvent = internalMutation({
     const owner = row.owner;
     const linkedTaskId = await linkedPullRequestTaskId(ctx.db, row);
     if (owner.kind === "session") {
-      await reconcileSessionArchiveState(ctx, owner.sessionId);
+      await notifyIfSessionPrsSettled(ctx, owner.sessionId, previousState);
       if (nextState === "merged" && args.mergeCommitSha !== undefined) {
         await ctx.scheduler.runAfter(
           15_000,
@@ -104,7 +102,7 @@ export const handlePullRequestEvent = internalMutation({
     let finished = false;
     const taskId = owner.kind === "task" ? owner.taskId : linkedTaskId;
     if (taskId !== undefined && terminal) {
-      finished = await applyTaskPrClosed(ctx, taskId, row);
+      finished = await settleTaskPrs(ctx, taskId);
       const task = await ctx.db.get(taskId);
       if (nextState === "merged" && task?.projectId !== undefined) {
         await onProjectTasksChanged(ctx, task.projectId);
@@ -171,51 +169,6 @@ async function attachUntrackedPullRequest(
   });
 }
 
-async function applyTaskPrClosed(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-  row: Doc<"pullRequests">,
-): Promise<boolean> {
-  const task = await ctx.db.get(taskId);
-  if (!task) return false;
-  if (task.status === "done" || task.status === "cancelled") return false;
-  const { prState } = await taskPrSummary(ctx.db, taskId);
-  if (prState !== "merged" && prState !== "closed") return false;
-  const merged = prState === "merged";
-  if (!merged && task.projectId !== undefined) return false;
-
-  const now = Date.now();
-  const newStatus = merged ? "done" : "cancelled";
-  await ctx.db.patch(task._id, { status: newStatus, updatedAt: now });
-
-  await cancelTaskRunSchedule(ctx, task._id);
-
-  await notifySubscribers(ctx, {
-    taskId: task._id,
-    type: merged ? "task_complete" : "system",
-    title: merged
-      ? `PR merged — "${task.title}" moved to done`
-      : `PR closed — "${task.title}" moved to cancelled`,
-    message: merged
-      ? `GitHub merged ${row.prUrl}. Task moved to done.`
-      : `GitHub closed ${row.prUrl} without merge. Task moved to cancelled.`,
-    repoId: task.repoId,
-  });
-
-  await logTaskActivity(
-    ctx,
-    task._id,
-    undefined,
-    "pr",
-    undefined,
-    merged ? "merged" : "closed",
-  );
-
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, newStatus);
-  await reconcileTaskCloseTimes(ctx, task._id);
-  return true;
-}
-
 /**
  * On push to a repo's configured base branch, schedule a skill sync when the
  * commit set touches `.agents/skills` or `.claude/skills`, and a `.eva/` config
@@ -265,6 +218,45 @@ export const handlePushToBaseBranch = internalMutation({
         { repoId: workflowRepo._id },
       );
     }
+    return null;
+  },
+});
+
+/**
+ * On push to a project's branch (`eva/project-<id>`), its running preview
+ * pulls the new commit and restarts its background commands. A paused
+ * preview pulls on its next start. Pushes to other branches, or to a
+ * same-named branch in another repo, are ignored.
+ */
+export const handlePushToProjectBranch = internalMutation({
+  args: {
+    owner: v.string(),
+    name: v.string(),
+    branch: v.string(),
+    commit: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const parsed = parseEvaOwnerBranch(args.branch);
+    if (parsed?.kind !== "project") return null;
+    const projectId = ctx.db.normalizeId("projects", parsed.id);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    if (!project) return null;
+    if (resolveProjectBranchName(project._id, project) !== args.branch) {
+      return null;
+    }
+    const repo = await ctx.db.get(project.repoId);
+    if (
+      !repo ||
+      repo.owner.toLowerCase() !== args.owner.toLowerCase() ||
+      repo.name.toLowerCase() !== args.name.toLowerCase()
+    ) {
+      return null;
+    }
+    await requestProjectPreviewSync(ctx, project._id, {
+      mode: "pull",
+      ...(args.commit !== undefined ? { commit: args.commit } : {}),
+    });
     return null;
   },
 });

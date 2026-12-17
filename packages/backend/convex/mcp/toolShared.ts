@@ -5,14 +5,38 @@ import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
 import type { McpCallerOwner } from "./projectScope";
+import {
+  AI_MODEL_OPTIONS,
+  findAIModel,
+  normalizeAIModel,
+  type SystemSender,
+} from "../validators";
+
+const MCP_MODEL_CHOICES = `"opus", "sonnet", "haiku", "fable", or a full Eva model id (${AI_MODEL_OPTIONS.map((option) => option.id).join(", ")})`;
 
 /**
- * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
- * (`claude:claude-fable-5-2`); opus/sonnet/haiku keep their existing aliases.
- * Kept as a tuple so every tool schema stays in lockstep.
+ * A model pick on any MCP tool: a short Claude name or any id or legacy alias
+ * in Eva's catalog (`AI_MODEL_ALIASES`), parsed to its canonical `AIModel`.
+ * An unknown string fails with the list, instead of silently running on the
+ * default. A pick from another provider is allowed: the next turn inserts the
+ * handoff alert and catches that provider up (`_shared/modelHandoff.ts`).
  */
-export const MCP_CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
-export type McpClaudeModel = (typeof MCP_CLAUDE_MODELS)[number];
+export function mcpModelArg(usage: string) {
+  return z
+    .string()
+    .refine((model) => findAIModel(model) !== undefined, {
+      error: (issue) =>
+        `Unknown model ${JSON.stringify(issue.input)}. Use ${MCP_MODEL_CHOICES}.`,
+    })
+    .transform(normalizeAIModel)
+    .optional()
+    .describe(`Model: ${MCP_MODEL_CHOICES}. ${usage}`);
+}
+
+/** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
+export const mcpTaskModelArg = mcpModelArg(
+  "Project coordinator only: the model this task runs on, for this run and every later one. Default (omit): the project's default task model, named in your prompt. An Opus task above the project's Opus cap waits for a free slot. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the task is caught up on its conversation.",
+);
 
 /**
  * Which AI account runs a turn: the caller's own, a teammate's shared one, or
@@ -35,18 +59,31 @@ export interface McpCredentials {
   chatId?: string;
   aveThreadId?: string;
   owner?: McpCallerOwner;
+  client?: string;
 }
 
 /**
- * The queue a chat tool acts on. A session daemon's own session means its own
- * chat; any other id passes through (the server maps a session to Main).
+ * The product name at the start of a User-Agent ("claude-code/2.1.0 (cli)" →
+ * "claude-code"), lowercased. Keeps only the name, not versions or platform
+ * details. Undefined when the header is missing or does not start with one.
+ */
+export function mcpClientName(userAgent: string | null): string | undefined {
+  return userAgent?.trim().match(/^[A-Za-z][\w.-]{0,39}/)?.[0].toLowerCase();
+}
+
+/**
+ * The queue a chat tool acts on, or undefined when the chat has no session
+ * yet (so nothing can be queued). A session daemon's own session means its own
+ * chat. A quick task or project queues on the main chat of the session it
+ * owns, so pass that session: the server maps a session id to its Main chat.
+ * The task or project id itself is not a queue parent and fails validation.
  */
 export function queueParentId(
-  target: { kind: string; targetId: string },
+  target: { kind: string; targetId: string; sandboxSessionId?: string },
   credentials: McpCredentials,
-): string {
-  const ownSession =
-    target.kind === "session" && target.targetId === credentials.entityId;
+): string | undefined {
+  if (target.kind !== "session") return target.sandboxSessionId;
+  const ownSession = target.targetId === credentials.entityId;
   return ownSession && credentials.chatId
     ? credentials.chatId
     : target.targetId;
@@ -58,6 +95,7 @@ export interface RepoInfo {
   name: string;
   rootDirectory: string | null;
   mcpRootPrompt: string | null;
+  hidden: boolean;
 }
 
 function cleanErrorMessage(error: Error): string {
@@ -178,10 +216,28 @@ export function repoRefLabel(repo: {
   return `${repo.owner}/${repo.name}/${app}`;
 }
 
+const ROOT_APP_LABEL = "(root)";
+const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
+
+/** Shared `.describe()` text for every MCP tool's `app` parameter. */
+export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" when the repo root is listed. Required when a repo has multiple apps.`;
+
+function selectableAppValue(repo: RepoInfo): string {
+  return repo.rootDirectory ?? ROOT_APP_LABEL;
+}
+
+function appMatches(repo: RepoInfo, normalizedApp: string): boolean {
+  if (!repo.rootDirectory) return ROOT_APP_ALIASES.has(normalizedApp);
+  const rootDir = repo.rootDirectory.toLowerCase();
+  return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
+}
+
 /**
- * Picks one repo out of the user's repos by name, disambiguating monorepo apps
- * by `rootDirectory`. Pure so both the repo-scoped and orchestrator tools can
- * share it.
+ * Picks one visible repo out of the user's repos by name, disambiguating
+ * monorepo apps by `rootDirectory` (`(root)` selects a visible entry without
+ * one). Hidden repos are never matched or listed, so tasks land only where the
+ * user works in Eva. Never guesses when `app` is omitted. Pure so both the
+ * repo-scoped and orchestrator tools can share it.
  */
 export function matchRepoByName(
   repos: RepoInfo[],
@@ -190,8 +246,9 @@ export function matchRepoByName(
 ): { repo: RepoInfo } | ReturnType<typeof toolErrorResult> {
   const normalizedInput = repoName.toLowerCase();
   const normalizedApp = app?.toLowerCase();
+  const visible = repos.filter((r) => !r.hidden);
 
-  const nameMatches = repos.filter((r) => {
+  const nameMatches = visible.filter((r) => {
     const fullName = `${r.owner}/${r.name}`.toLowerCase();
     return (
       fullName === normalizedInput || r.name.toLowerCase() === normalizedInput
@@ -204,32 +261,39 @@ export function matchRepoByName(
   } else if (nameMatches.length === 1) {
     repo = nameMatches[0];
   } else if (normalizedApp) {
-    repo = nameMatches.find((r) => {
-      if (!r.rootDirectory) return false;
-      const rootDir = r.rootDirectory.toLowerCase();
-      return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
-    });
+    repo = nameMatches.find((r) => appMatches(r, normalizedApp));
     if (!repo) {
-      const apps = nameMatches
-        .map((r) => r.rootDirectory ?? "(root)")
-        .join(", ");
+      const apps = nameMatches.map(selectableAppValue).join(", ");
       return toolErrorResult(
         `Multiple apps found for "${repoName}" but none matched app "${app}". Available apps: ${apps}`,
       );
     }
   } else {
-    const apps = nameMatches.map((r) => r.rootDirectory ?? "(root)").join(", ");
+    const apps = nameMatches.map(selectableAppValue).join(", ");
     return toolErrorResult(
       `Multiple apps found for "${repoName}". Specify the "app" parameter to disambiguate. Available apps: ${apps}`,
     );
   }
 
   if (!repo) {
-    const available = repos.map(repoRefLabel).join(", ");
+    const available = visible.map(repoRefLabel).join(", ");
     return toolErrorResult(
       `Repo "${repoName}" not found. Your repos: ${available}`,
     );
   }
 
   return { repo };
+}
+
+/** The sender an MCP send stores, so the chat's system line can name it. */
+export async function mcpCallerSender(
+  ctx: ActionCtx,
+  credentials: McpCredentials,
+): Promise<SystemSender | undefined> {
+  const sender = await ctx.runQuery(internal.mcp.queries.mcpCallerSender, {
+    aveThreadId: credentials.aveThreadId,
+    chatId: credentials.chatId,
+    sessionId: credentials.entityId,
+  });
+  return sender ?? undefined;
 }

@@ -1,5 +1,5 @@
 import { BulkActionBar, type BulkBarAction } from "@vvedantb/ui";
-import { IconArchive } from "@tabler/icons-react";
+import { IconTrash } from "@tabler/icons-react";
 
 interface ProjectsBulkBarProps {
   isSelecting: boolean;
@@ -14,7 +14,7 @@ interface ProjectsBulkBarProps {
 /**
  * The projects board's selection bar. Same shell as quick tasks; the one
  * action projects have is archive (a project's stage is derived from its
- * tasks, so there is no phase to set). The Archived list has no select mode.
+ * tasks, so there is no phase to set).
  */
 export function ProjectsBulkBar({
   isSelecting,
@@ -27,9 +27,9 @@ export function ProjectsBulkBar({
 }: ProjectsBulkBarProps) {
   const archiveAction: BulkBarAction = {
     key: "archive",
-    label: "Archive All",
-    shortLabel: "Archive",
-    icon: IconArchive,
+    label: "Delete All",
+    shortLabel: "Delete",
+    icon: IconTrash,
     showSkipHint: true,
     onClick: onArchive,
   };

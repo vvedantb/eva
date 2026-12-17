@@ -10,7 +10,6 @@ import type { FunctionArgs } from "convex/server";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";
-import { useTaskReactions } from "@/quickTasks/TaskActivity";
 import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import type { ProjectTaskRow } from "./ProjectTaskFacts";
@@ -31,11 +30,8 @@ export function ProjectTaskPromptCard({
   readOnly: boolean;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const users = useQuery(api.users.listAll, {});
-  const currentUserId = useQuery(api.auth.me, {});
   const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: task._id });
   const attachments = useQuery(api.agentTasks.listAttachments, { taskId: task._id });
-  const reactionsFor = useTaskReactions(task._id, users, currentUserId);
   const taskModel = useTaskChatModel(task._id);
   const updateTask = useMutation(api.agentTasks.update);
   const startExecution = useMutation(api.agentTasks.startExecution);
@@ -63,7 +59,6 @@ export function ProjectTaskPromptCard({
         repoId={repoId}
         model={taskModel}
         editable={editable}
-        reactions={reactionsFor("description", task._id)}
         onSave={(description) => update({ description }, "Couldn't save the description")}
       />
       {attachments && attachments.length > 0 ? (

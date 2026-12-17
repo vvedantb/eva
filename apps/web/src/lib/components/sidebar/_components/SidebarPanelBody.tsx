@@ -18,6 +18,11 @@ const GlobalSessionsSidebar = lazy(() =>
     default: mod.GlobalSessionsSidebar,
   })),
 );
+const GlobalProjectsSidebar = lazy(() =>
+  import("@/lib/components/sidebar/GlobalProjectsSidebar").then((mod) => ({
+    default: mod.GlobalProjectsSidebar,
+  })),
+);
 const HomeSidebar = lazy(() =>
   import("@/lib/components/sidebar/HomeSidebar").then((mod) => ({
     default: mod.HomeSidebar,
@@ -65,6 +70,8 @@ export function SidebarPanelBody({
           />
         ) : flags.showGlobalSessionsPanel ? (
           <GlobalSessionsSidebar pathname={pathname} onNavigate={onNavigate} />
+        ) : flags.showGlobalProjectsPanel ? (
+          <GlobalProjectsSidebar pathname={pathname} onNavigate={onNavigate} />
         ) : flags.showGlobalAutomationsPanel ? (
           <GlobalAutomationsSidebar
             pathname={pathname}

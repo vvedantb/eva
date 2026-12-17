@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@tabler/icons-react-native";
@@ -31,31 +32,49 @@ function mutedFooterFill(theme: { muted: string; background: string }): string {
 
 /**
  * The composer's `header`: the quotes (a chat only), the pending review
- * comments (`reviewChips`, null when there are none), the attachments and the
- * `@` / `/` picks as chips (`ComposerMentionChips`), or `undefined` when there
- * is nothing. `PromptInput` pads a header row for any header it gets, so an
+ * comments (`reviewChips`, null when there are none) and the `@` / `#` / `/`
+ * picks as chips (`ComposerMentionChips`), or `undefined` when there is
+ * nothing. Attachments float above the field instead (`FloatingAttachmentChips`). `PromptInput` pads a header row for any header it gets, so an
  * empty one must not be passed at all.
  */
 export function composerHeader(
-  attachments: ComposerAttachments,
   composer: Composer,
   quotes?: Pick<Quotes, "items" | "remove">,
   reviewChips: ReactNode = null,
 ): ReactNode {
-  if (reviewChips === null && attachments.items.length === 0 && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
+  if (reviewChips === null && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
   return (
     <>
       {quotes ? <QuoteChips quotes={quotes} /> : null}
       {reviewChips}
-      {attachments.items.length > 0 ? (
-        <Attachments>
-          {attachments.items.map((item) => (
-            <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
-          ))}
-        </Attachments>
-      ) : null}
       <ComposerMentionChips picks={composer.picks} onRemove={composer.removePick} />
     </>
+  );
+}
+
+/** A composer's pending attachments as removable chips; nothing when there are none. Also the preview comment reply box's header. */
+export function AttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <Attachments>
+      {attachments.items.map((item) => (
+        <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
+      ))}
+    </Attachments>
+  );
+}
+
+/**
+ * The attachment chips over the composer, on no backdrop: the chat shows
+ * around them, as the web's floating chips row. Each chip keeps its own fill.
+ * Nothing while there are no attachments.
+ */
+export function FloatingAttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <View className="px-3 pb-2">
+      <AttachmentChips attachments={attachments} />
+    </View>
   );
 }
 
@@ -99,14 +118,14 @@ export function ComposerFooter({
   model?: ReactNode;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const entries = useQuery(api.promptStash.listForRepo, repoId ? { repoId } : "skip") ?? [];
   const hasDraft = composer.text.trim() !== "" || attachments.items.length > 0;
   const stash =
     repoId && (entries.length > 0 || hasDraft) ? (
       <StashChip repoId={repoId} entries={entries} composer={composer} attachments={attachments} />
     ) : null;
-  const modelChip = simpleView ? null : model;
+  const modelChip = simpleModelPicker ? null : model;
   if (!leading && !status && !stash && !modelChip) return null;
   return (
     <View
@@ -127,10 +146,6 @@ export function ComposerFooter({
 
 const LEADING_MIN_WIDTH =
   2 * PROMPT_INPUT_CHIP.paddingX + PROMPT_INPUT_CHIP.iconSize + 2 * PROMPT_INPUT_CHIP.gap + PROMPT_INPUT_CHIP.chevronSize;
-
-export function useSimpleView(): boolean {
-  return useQuery(api.auth.getExperimentalFlags, {})?.simpleView === true;
-}
 
 /**
  * A footer chip's bottom sheet: the title, then `children` in a scroll view

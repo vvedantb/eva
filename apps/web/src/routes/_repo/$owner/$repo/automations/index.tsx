@@ -67,6 +67,7 @@ function AutomationsHubPage() {
     <PageWrapper
       title="Automations Hub"
       headerRight={<NewAutomationButton />}
+      stableScrollbarGutter
     >
       <div className="flex flex-col gap-5">
         {systemAutomations !== undefined && (

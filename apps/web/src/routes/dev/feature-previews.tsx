@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
+import { HashPickerPreview } from "./_components/HashPickerPreview";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
@@ -9,7 +10,14 @@ import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath, type DiffSize } from "@eva/shared";
+import {
+  coordinatorWakeMessage,
+  toSandboxFilePath,
+  updateFoldLabel,
+  type DiffSize,
+} from "@eva/shared";
+
+const demoRow = (_id: string, content: string) => ({ _id, content });
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -31,6 +39,13 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
+import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
+import {
+  ConversationLine,
+  FoldedLines,
+  ProjectUpdateLine,
+} from "@/lib/components/chat/UpdateFold";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -50,6 +65,8 @@ const FEATURES = [
   "preview-tools",
   "activity-trace",
   "recap",
+  "view-message",
+  "hash-picker",
 ] as const;
 
 const searchSchema = z.object({
@@ -79,6 +96,8 @@ function FeaturePreviewsPage() {
   if (feature === "preview-tools") return <PreviewToolsPreview />;
   if (feature === "activity-trace") return <ActivityTracePreview />;
   if (feature === "recap") return <RecapPreview />;
+  if (feature === "view-message") return <ViewMessagePreview />;
+  if (feature === "hash-picker") return <HashPickerPreview />;
   return <CitePreview />;
 }
 
@@ -181,7 +200,7 @@ function ActivityTracePreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Activity timeline
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Trace lines</h1>
+      <h1 className="mt-1 text-xl font-medium">Trace lines</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {openedFile ? `Opened ${openedFile}` : "Click a file chip to open it."}
       </p>
@@ -229,7 +248,7 @@ function CitePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Cite-selection chips
         </p>
-        <h1 className="mt-1 text-xl font-semibold">Quote Eva, then send</h1>
+        <h1 className="mt-1 text-xl font-medium">Quote Eva, then send</h1>
         <div
           className="mt-8 max-w-xl rounded-lg border border-border bg-card p-5"
           data-message-id={DEMO_ASSISTANT_CITATION.messageId}
@@ -270,7 +289,7 @@ function DiffsFilesPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Diffs → Files
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Open this change in Files</h1>
+      <h1 className="mt-1 text-xl font-medium">Open this change in Files</h1>
       <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 border-b border-border bg-surface-secondary/95 px-3 py-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
@@ -325,7 +344,7 @@ function PrSizePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           PR size split
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           How much of this diff is code?
         </h1>
       </div>
@@ -360,7 +379,7 @@ function IgnoreWhitespacePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Ignore whitespace
         </p>
-        <h1 className="mt-1 text-xl font-semibold">Hide indent-only noise</h1>
+        <h1 className="mt-1 text-xl font-medium">Hide indent-only noise</h1>
       </div>
       <div className="mt-8 border-y border-border">
         <DiffsToolbar
@@ -415,7 +434,7 @@ function ContextMeterPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Live context meter
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Window occupancy, live</h1>
+      <h1 className="mt-1 text-xl font-medium">Window occupancy, live</h1>
       <div className="mt-8 flex max-w-xl items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
         <span className="text-sm font-medium">Billing empty state</span>
         <ContextUsageDisplay
@@ -435,7 +454,7 @@ function WebMcpPreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           WebMCP page tools
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           Call the page, don&apos;t click it
         </h1>
         <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
@@ -449,7 +468,7 @@ function WebMcpPreview() {
             />
           </div>
           <div className="p-6">
-            <h2 className="text-lg font-semibold">Billing</h2>
+            <h2 className="text-lg font-medium">Billing</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Refund and retry are page tools, not buttons Eva has to hunt.
             </p>
@@ -471,7 +490,7 @@ function SnapshotPreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Semantic preview snapshot
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           Page structure, not a screenshot
         </h1>
         <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
@@ -485,7 +504,7 @@ function SnapshotPreview() {
             />
           </div>
           <div className="p-6">
-            <h2 className="text-lg font-semibold">Billing</h2>
+            <h2 className="text-lg font-medium">Billing</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Current plan: Team. Failed to load invoices.
             </p>
@@ -520,7 +539,7 @@ function ThreadFindPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         In-thread find
       </p>
-      <h1 className="mt-1 max-w-xl text-xl font-semibold">
+      <h1 className="mt-1 max-w-xl text-xl font-medium">
         Search this transcript
       </h1>
       <div className="mt-8 max-w-xl space-y-3">
@@ -551,7 +570,7 @@ function MessageForkPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Message fork
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Branch a new chat here</h1>
+      <h1 className="mt-1 text-xl font-medium">Branch a new chat here</h1>
       <div className="mt-8 max-w-xl space-y-3">
         {DEMO_FORK_MESSAGES.map((message) => {
           const included = DEMO_FORK_PREFIX.turns.some(
@@ -609,7 +628,7 @@ function PreviewToolsPreview() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Preview tools menu
           </p>
-          <h1 className="mt-1 text-xl font-semibold">
+          <h1 className="mt-1 text-xl font-medium">
             One menu, not seven buttons
           </h1>
           <div className="mt-8 h-96 max-w-3xl overflow-hidden rounded-lg border border-border bg-card">
@@ -703,12 +722,90 @@ function RecapPreview() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Chat recap
           </p>
-          <h1 className="mt-1 text-xl font-semibold">
+          <h1 className="mt-1 text-xl font-medium">
             Since when, and was it helpful
           </h1>
           <RecapCards />
         </div>
       </RepoGate>
     </RepoProvider>
+  );
+}
+
+const DEMO_SENT_TO_TASK = `Please rename the **Save** button to **Save draft** on the settings page.
+
+- Keep the keyboard shortcut.
+- Run \`tsc\` before you commit.`;
+
+const DEMO_SENT_VIA_MCP =
+  "The nightly check found 2 failing tests in `checkout.test.ts`. Please fix them and open a PR.";
+
+const DEMO_TASK = "#83 Fix main's failing lint";
+const DEMO_LONG_TASK =
+  "#84 Fix main's failing lint so the check is green for every PR again";
+
+function DemoConversation({ task }: { task: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <ViewedMessage
+        sender={{ kind: "eva" }}
+        at={Date.now() - 600_000}
+        content={DEMO_SENT_TO_TASK}
+      />
+      <ViewedMessage
+        sender={{ kind: "task", label: task }}
+        at={Date.now() - 120_000}
+        content={"Done. The button reads **Save draft** and `tsc` passes."}
+      />
+    </div>
+  );
+}
+
+function ViewMessagePreview() {
+  return (
+    <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        System lines
+      </p>
+      <h1 className="mt-1 text-xl font-medium">View message</h1>
+      <div className="mt-8 flex max-w-2xl flex-col gap-4">
+        <ConversationLine
+          opener="messaged"
+          name={DEMO_TASK}
+          conversation={<DemoConversation task={DEMO_TASK} />}
+        />
+        <SentMessageLine
+          label="Automation: Nightly check"
+          content={DEMO_SENT_VIA_MCP}
+          sender={{ kind: "other" }}
+        />
+        <div className="w-[420px] self-center">
+          <ConversationLine
+            opener="fromTask"
+            name={DEMO_LONG_TASK}
+            conversation={<DemoConversation task={DEMO_LONG_TASK} />}
+          />
+        </div>
+        <FoldedLines label={updateFoldLabel(2)}>
+          <ConversationLine
+            opener="messaged"
+            name={DEMO_TASK}
+            conversation={<DemoConversation task={DEMO_TASK} />}
+          />
+          <ProjectUpdateLine
+            updates={[
+              {
+                update: demoRow("u1", coordinatorWakeMessage(["- #83 Fix main's failing lint finished a turn."])),
+                reply: demoRow("r1", "Noted. #83 is ready to merge."),
+              },
+              {
+                update: demoRow("u2", coordinatorWakeMessage(["- PR #1993 checks pass."])),
+                reply: demoRow("r2", "Noted. Nothing needs you."),
+              },
+            ]}
+          />
+        </FoldedLines>
+      </div>
+    </div>
   );
 }

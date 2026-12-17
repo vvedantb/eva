@@ -237,6 +237,7 @@ type WebMcpRequestMessage =
 
 /** The slice of a MessageEvent the reply listener reads. */
 export interface WebMcpMessageEvent {
+  origin: string;
   readonly source: object | null;
   readonly data: unknown;
 }
@@ -290,10 +291,14 @@ function answersRequest(
  */
 export function requestWebMcp(
   target: WebMcpTarget,
+  origin: string,
   request: WebMcpRequest,
   timeoutMs: number,
   host: WebMcpHost = window,
 ): Promise<WebMcpInbound> {
+  if (!origin || origin === "null" || origin === "*") {
+    return Promise.reject(new Error("Preview requires a specific origin"));
+  }
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timeoutId = setTimeout(() => {
@@ -306,7 +311,7 @@ export function requestWebMcp(
     }, timeoutMs);
 
     function onMessage(event: WebMcpMessageEvent) {
-      if (event.source !== target) return;
+      if (event.source !== target || event.origin !== origin) return;
       if (typeof event.data !== "object" || event.data === null) return;
       const inbound = parseWebMcpInbound(event.data);
       if (!inbound || inbound.requestId !== requestId) return;
@@ -317,7 +322,7 @@ export function requestWebMcp(
     }
 
     host.addEventListener("message", onMessage);
-    target.postMessage(toRequestMessage(request, requestId), "*");
+    target.postMessage(toRequestMessage(request, requestId), origin);
   });
 }
 

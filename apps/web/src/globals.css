@@ -268,7 +268,6 @@
 
 @utility landing-display {
   font-family: "Geist Sans", var(--font-sans);
-  letter-spacing: -0.035em;
 }
 
 @utility landing-mock-body {
@@ -480,33 +479,6 @@
   }
   main {
     position: relative;
-  }
-
-  /*
-   * Optical sizing for the arbitrary px sizes still in the codebase. The named
-   * tiers get their tracking from `@vvedantb/ui/tokens/css/type-scale.css`, but
-   * `text-[10px]`-style utilities bypass the theme, so the smallest text in the
-   * app would otherwise inherit `--tracking-normal` — a *negative* value, which
-   * is backwards for glyphs this size.
-   *
-   * These sit in `base`, so an explicit `tracking-*` utility still wins.
-   * Prefer a named tier for new code; these exist to cover what is already here.
-   */
-  .text-\[7px\],
-  .text-\[8px\],
-  .text-\[9px\] {
-    letter-spacing: 0.02em;
-  }
-  .text-\[10px\],
-  .text-\[11px\] {
-    letter-spacing: 0.01em;
-  }
-  .text-\[12px\],
-  .text-\[13px\] {
-    letter-spacing: 0.005em;
-  }
-  .text-\[15px\] {
-    letter-spacing: -0.006em;
   }
 
   /*
@@ -1151,7 +1123,7 @@ html[data-page-hidden] .question-nudge,
   }
 }
 .logo-draw-poly {
-  stroke-width: 10;
+  stroke-width: 12;
   stroke-linejoin: round;
   stroke-linecap: round;
   stroke-dasharray: 1;
@@ -1168,6 +1140,15 @@ html[data-page-hidden] .question-nudge,
  * approved preview's 512-unit poses at the 48px disc (1px = 10.67 units);
  * SVG parts (star, shimmer, sweep) keep their 512 units.
  * ─────────────────────────────────────────────────────────────────── */
+/* The star fills with --foreground: white in dark mode, near-black in light.
+ * Eyes take the opposite pole so they read on it: black on the white star,
+ * white on the black one. */
+.ave-face {
+  --ave-eye: #fff;
+}
+.dark .ave-face {
+  --ave-eye: #000;
+}
 .ave-star {
   transform-box: view-box;
   transform-origin: 256px 256px;
@@ -1248,7 +1229,7 @@ html[data-page-hidden] .question-nudge,
   animation: ave-squint 1.6s ease-in-out both;
 }
 .ave-happy {
-  stroke: var(--foreground);
+  stroke: var(--ave-eye);
   opacity: 0;
   animation: ave-happy 1.6s ease-in-out both;
 }

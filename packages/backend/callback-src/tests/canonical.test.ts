@@ -12,6 +12,7 @@ import {
   callbackState as S,
   parsePriorStepForTest,
   resetStateForTests,
+  resetAttemptState,
 } from "../runtime/state.js";
 
 test("applyCanonicalEvents sets pending question", () => {
@@ -476,4 +477,19 @@ test("parsePriorStepForTest round-trips questions and answers", () => {
     },
   ]);
   expect(step?.answers).toEqual({ "Which database?": "Postgres" });
+});
+
+test("first runtime text distinguishes a delta from a block and resets on retry", () => {
+  resetStateForTests();
+  S.activeAttemptStartedAt = Date.now() - 50;
+  applyCanonicalEvents([{ kind: "stream_text_delta", text: "" }]);
+  expect(S.firstRuntimeText).toBeNull();
+  applyCanonicalEvents([{ kind: "stream_text_delta", text: "one" }, { kind: "append_text", text: "two" }]);
+  expect(S.firstRuntimeText?.name).toBe("agentFirstDelta");
+  expect(S.firstRuntimeText?.value).toBeGreaterThanOrEqual(50);
+  resetAttemptState();
+  applyCanonicalEvents([{ kind: "append_text", text: "three" }]);
+  expect(S.firstRuntimeText?.name).toBe("agentFirstBlock");
+  S.activeAttemptStartedAt = 0;
+  resetStateForTests();
 });

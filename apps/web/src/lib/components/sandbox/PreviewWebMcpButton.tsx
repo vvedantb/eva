@@ -42,7 +42,12 @@ export function usePreviewWebMcp({
     }
 
     setDiscovering(true);
-    void requestWebMcp(target, { type: "list" }, DISCOVER_TIMEOUT_MS).then(
+    void requestWebMcp(
+      target,
+      new URL(frame.src).origin,
+      { type: "list" },
+      DISCOVER_TIMEOUT_MS,
+    ).then(
       (inbound) => {
         setDiscovering(false);
         if (inbound.type === "error") {

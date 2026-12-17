@@ -28,8 +28,12 @@ const pendingBashToolUses = new Map<string, PendingBash>();
 const pendingKillShellUses = new Map<string, PendingKill>();
 const eventQueue: QueueEvent[] = [];
 
-let flushInFlight = false;
-let flushCooldownUntil = 0;
+type Drain =
+  | { phase: "idle" }
+  | { phase: "sending"; event: QueueEvent }
+  | { phase: "backoff"; event: QueueEvent; until: number };
+
+let drain: Drain = { phase: "idle" };
 
 function trimMap<K, V>(map: Map<K, V>, cap: number): void {
   while (map.size > cap) {
@@ -127,20 +131,14 @@ function canFlushBackgroundShells(): boolean {
  */
 export async function flushBackgroundShellQueue(): Promise<void> {
   if (!canFlushBackgroundShells()) return;
-  if (flushInFlight) return;
-  if (Date.now() < flushCooldownUntil) return;
-  if (eventQueue.length === 0) return;
-
-  flushInFlight = true;
+  if (drain.phase === "sending") return;
+  if (drain.phase === "backoff" && Date.now() < drain.until) return;
   const sessionId = ENTITY_ID;
-  if (typeof sessionId !== "string" || sessionId.length === 0) {
-    flushInFlight = false;
-    return;
-  }
-  try {
-    while (eventQueue.length > 0) {
-      const event = eventQueue[0];
-      if (!event) break;
+  if (typeof sessionId !== "string" || sessionId.length === 0) return;
+  let event = drain.phase === "backoff" ? drain.event : eventQueue.shift();
+  while (event) {
+    drain = { phase: "sending", event };
+    try {
       if (event.kind === "register") {
         const registerArgs: JsonObject = {
           sessionId,
@@ -162,15 +160,15 @@ export async function flushBackgroundShellQueue(): Promise<void> {
           { sessionId, shellId: event.shellId },
         );
       }
-      eventQueue.shift();
+    } catch (error) {
+      drain = { phase: "backoff", event, until: Date.now() + FLUSH_FAILURE_COOLDOWN_MS };
+      log(
+        "backgroundShells flush failed: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return;
     }
-  } catch (error) {
-    flushCooldownUntil = Date.now() + FLUSH_FAILURE_COOLDOWN_MS;
-    log(
-      "backgroundShells flush failed: " +
-        (error instanceof Error ? error.message : String(error)),
-    );
-  } finally {
-    flushInFlight = false;
+    event = eventQueue.shift();
   }
+  drain = { phase: "idle" };
 }

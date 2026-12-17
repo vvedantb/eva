@@ -147,7 +147,7 @@ export function TypographySection({
                 onClick={() => onLetterSpacingChange(value)}
               >
                 <span
-                  className="text-xs font-semibold"
+                  className="text-xs font-medium"
                   style={{
                     letterSpacing: LETTER_SPACING_VALUES[value].value,
                   }}

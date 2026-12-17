@@ -7,10 +7,10 @@ import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
+import { ActionSheetIOS, Platform } from "react-native";
 import {
   chatAttachmentErrorMessage,
   contentTypeForUpload,
-  isAllowedAttachmentFile,
   isImageContentType,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
@@ -21,8 +21,8 @@ import { takeClipboardImage } from "@/chat/clipboardImage";
 type Pending = AttachmentData & { storageId?: Id<"_storage"> };
 
 /**
- * Composer attachments, as the web composer's + menu and paste: pick images
- * or files (HTML, Markdown, text, as the web), paste images into the field, or
+ * Composer attachments, as the web composer's + menu and paste: attach files
+ * of any type, images included (as the web), paste images into the field, or
  * take the clipboard's from the chip; upload each to Convex storage
  * (`messages.generateUploadUrl`), and hand the storage ids to the send.
  * Uploads start on pick, so Send waits only for the last one. With
@@ -72,10 +72,9 @@ export function useAttachments({
   };
 
   const admit = <T extends { mediaType?: string; filename?: string; size?: number }>(picked: T[]): T[] => {
-    const allowed = picked.filter((file) => isAllowedAttachmentFile(file));
-    const small = allowed.filter((file) => (file.size ?? 0) <= MAX_CHAT_ATTACHMENT_BYTES);
+    const small = picked.filter((file) => (file.size ?? 0) <= MAX_CHAT_ATTACHMENT_BYTES);
     const kept = small.slice(0, Math.max(0, MAX_CHAT_ATTACHMENTS - existing - items.length));
-    const code = allowed.length < picked.length ? "accept" : small.length < allowed.length ? "max_file_size" : kept.length < small.length ? "max_files" : null;
+    const code = small.length < picked.length ? "max_file_size" : kept.length < small.length ? "max_files" : null;
     if (code) toast.error(chatAttachmentErrorMessage({ code }));
     return kept;
   };
@@ -102,14 +101,26 @@ export function useAttachments({
   const pickFiles = async () => {
     const result = await DocumentPicker.getDocumentAsync({ type: "*/*", multiple: true, copyToCacheDirectory: true });
     if (result.canceled) return;
-    const picked = result.assets.map((asset) => {
-      const declared = asset.mimeType !== undefined && UPLOAD_TYPES.test(asset.mimeType) ? asset.mimeType : undefined;
-      return { asset, filename: asset.name, mediaType: contentTypeForUpload({ mediaType: declared, filename: asset.name }, ""), size: asset.size };
-    });
+    const picked = result.assets.map((asset) => ({
+      asset,
+      filename: asset.name,
+      mediaType: contentTypeForUpload({ mediaType: asset.mimeType, filename: asset.name }, ""),
+      size: asset.size,
+    }));
     for (const { asset, mediaType, filename } of admit(picked)) {
       const bytes = asset.file ? asset.file.arrayBuffer() : new File(asset.uri).arrayBuffer();
       add({ id: asset.uri, url: asset.uri, mediaType, filename }, bytes);
     }
+  };
+
+  const attach = async () => {
+    const filesPickerReachesPhotos = Platform.OS !== "ios";
+    if (filesPickerReachesPhotos) return pickFiles();
+    const choice = await new Promise<number>((resolve) =>
+      ActionSheetIOS.showActionSheetWithOptions({ options: ["Photos", "Files", "Cancel"], cancelButtonIndex: 2 }, resolve),
+    );
+    if (choice === 0) return pick();
+    if (choice === 1) return pickFiles();
   };
 
   const paste = async () => {
@@ -132,8 +143,7 @@ export function useAttachments({
 
   return {
     items,
-    pick,
-    pickFiles,
+    attach,
     paste,
     pasteFiles,
     remove: (id: string) => setItems((current) => current.filter((item) => item.id !== id)),
@@ -142,8 +152,6 @@ export function useAttachments({
     storageIds: items.flatMap((item) => (item.storageId ? [item.storageId] : [])),
   };
 }
-
-const UPLOAD_TYPES = /^(image\/(jpeg|png|gif|webp|svg\+xml)|text\/(html|markdown|plain))$/;
 
 function base64Bytes(base64: string): ArrayBuffer {
   const binary = atob(base64);

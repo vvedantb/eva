@@ -9,6 +9,7 @@ import {
   SettingsSection,
   SettingsEmptyState,
   ListEnter,
+  CenteredSpinner,
 } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
@@ -155,7 +156,9 @@ export function TabsSettingsClient() {
       </SettingsSection>
 
       <SettingsSection title="Custom tabs" bodyVariant="list">
-        {tabs && tabs.length > 0 ? (
+        {tabs === undefined ? (
+          <CenteredSpinner label="Loading tabs" />
+        ) : tabs.length > 0 ? (
           <div className="divide-y divide-border/50">
             {tabs.map((tab, index) => (
               <ListEnter key={tab._id} index={index}>

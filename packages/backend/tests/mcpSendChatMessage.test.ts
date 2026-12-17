@@ -4,11 +4,11 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import { canonicalPrUrl } from "../convex/mcp/sessionRef";
-import { MCP_CLAUDE_MODELS } from "../convex/mcp/toolShared";
+import { mcpModelArg } from "../convex/mcp/toolShared";
 import { resolveAgentModel } from "../convex/mcp/orchestratorDelivery";
 import { normalizeAIModel } from "../convex/_validators/aiModels";
-import { z } from "zod";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -33,8 +33,7 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -42,8 +41,7 @@ async function fixture() {
       numId: 42,
       branchName: "eva/session-login",
     });
-    const strangerSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const strangerSessionId = await insertStandaloneSession(ctx.db, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",
@@ -414,20 +412,26 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
   });
 });
 
-describe("user MCP accepts fable on per-turn sends and runs it as Eva's Fable model", () => {
-  const schema = z.enum(MCP_CLAUDE_MODELS);
+describe("MCP model picks accept the whole model catalog", () => {
+  const modelArg = mcpModelArg("Test.");
 
-  test("the shared MCP model enum accepts fable and rejects grok", () => {
-    expect([...MCP_CLAUDE_MODELS]).toEqual([
-      "opus",
-      "sonnet",
-      "haiku",
-      "fable",
-    ]);
-    expect(schema.parse("fable")).toBe("fable");
-    expect(schema.safeParse("grok").success).toBe(false);
-    expect(schema.safeParse("cursor:grok-4.6").success).toBe(false);
-    expect(schema.safeParse("claude:claude-fable-5").success).toBe(false);
+  test("short Claude names, canonical ids and legacy aliases parse to the canonical model", () => {
+    expect(modelArg.parse("fable")).toBe("claude:claude-fable-5-2");
+    expect(modelArg.parse("sonnet")).toBe("claude:sonnet");
+    expect(modelArg.parse("cursor:grok-4.5")).toBe("cursor:grok-4.5");
+    expect(modelArg.parse("cursor:grok-4.6-high")).toBe("cursor:grok-4.6");
+    expect(modelArg.parse("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+    expect(modelArg.parse("opencode:openai/gpt-6-astra")).toBe(
+      "opencode:openai/gpt-6-astra",
+    );
+    expect(modelArg.parse(undefined)).toBeUndefined();
+  });
+
+  test("an unknown model fails with the list instead of running on the default", () => {
+    const result = modelArg.safeParse("grok");
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain("cursor:grok-4.5");
+    expect(modelArg.safeParse("claude:claude-opus-9").success).toBe(false);
   });
 
   test("send_chat_message canonicalizes fable", () => {

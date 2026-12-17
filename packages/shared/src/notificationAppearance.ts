@@ -39,9 +39,7 @@ const TYPE_APPEARANCE: Record<
   task_complete: { icon: "Check", label: "Task Done", tone: "success" },
   task_assigned: { icon: "UserPlus", label: "Assigned", tone: "warning" },
   status_changed: { icon: "Progress", label: "Status", tone: "secondary" },
-  comment_added: { icon: "Message", label: "Comment", tone: "primary" },
   changes_requested: { icon: "Pencil", label: "Changes", tone: "warning" },
-  comment_reply: { icon: "MessageReply", label: "Reply", tone: "primary" },
   thread_reply: { icon: "MessageReply", label: "Reply", tone: "primary" },
   thread_answer: { icon: "MessageReply", label: "Answer", tone: "primary" },
   mention: { icon: "At", label: "Mention", tone: "primary" },
@@ -70,9 +68,10 @@ function haystack(notification: AppearanceInput): string {
 }
 
 /**
- * The appearance of one notification. `session_archived` items come from a
- * GitHub PR merge or close, so they name the PR outcome instead of only
- * "Archived". `\bmerged\b` does not match "without merging" on a close.
+ * The appearance of one notification. `session_archived` items (an old
+ * name: the session no longer archives) come from a GitHub PR merge or
+ * close, so they name the PR outcome. `\bmerged\b` does not match "without
+ * merging" on a close.
  */
 export function getNotificationAppearance(
   notification: AppearanceInput,

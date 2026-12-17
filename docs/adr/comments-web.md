@@ -118,7 +118,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ChatBody.tsx, rowsAnimateIn: Rows present on open render in place and only later rows animate, because fading the last turn in on every open read as a flicker.
 - apps/web/src/lib/components/chat/ChatBody.tsx, scrollClassName: Native scroll anchoring is off, because ChatEarlierTurnsLoader holds the reader's place. Until the backlog commits, the scroll thumb is transparent, because the thumb would fill the track and then jump.
 - apps/web/src/lib/components/chat/ChatBody.tsx, serverForkPrefix: The fork prefix is built on the server while older history is not loaded, because the client does not hold the messages up to the fork point.
-- apps/web/src/lib/components/chat/ChatBody.tsx, simpleView: The simple view hides sandbox banners, system alerts, diffs and the sub-agent row, because it has no Agents tab; one gate covers all chat surfaces.
+- apps/web/src/lib/components/chat/ChatBody.tsx, simpleChatActivity: Simple view's chat activity part hides sandbox banners, system alerts and diffs; one gate covers all chat surfaces.
 - apps/web/src/lib/components/chat/ChatBody.tsx, streamingTarget: The oldest unfinished Working bubble owns the streaming row, because turns run first in, first out and a newer placeholder must not take an older turn's tokens.
 - apps/web/src/lib/components/chat/ChatBody.tsx, transcriptTail: The tail is bottom-anchored, so it sits in the same place above the composer whether or not messages exist.
 - apps/web/src/lib/components/chat/ChatBody.tsx, useAgentReplyChime isOwnTurn: The reply chime checks whether the last user message is the viewer's own, and treats unattributed legacy or optimistic rows as own, to match how the transcript attributes them.
@@ -131,7 +131,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ChatComposer.tsx, readiness.reset: The readiness verdict resets on send, because the judged draft no longer exists once sent.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, readiness: The readiness verdict is keyed by the exact text it judged, and readers look it up against the live input text, which is the only copy of the draft.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, setIsUploading: Upload progress shows as a busy state, because fetch uploads report no bytes, so the submit button spins and stops accepting input.
-- apps/web/src/lib/components/chat/ChatComposer.tsx, simpleView: The simple view hides the model picker, but the selected model still drives skill items, so skill suggestions stay correct.
+- apps/web/src/lib/components/chat/ChatComposer.tsx, simpleModelPicker: Simple view's model picker part hides the model picker, but the selected model still drives skill items, so skill suggestions stay correct.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, status chip row: The chip row uses the same inset as the stash dock, so it lines up with the input card, and it takes no height when empty.
 - apps/web/src/lib/components/chat/ChatDraftSync.tsx, dependency arrays: The push effect depends only on the input value, and the pull effect only on the remote content. The other values are left out on purpose: the target is stable per session, the mention ref is a ref, and the save identity change does not matter to an autosave.
 - apps/web/src/lib/components/chat/ChatDraftSync.tsx, mount skip: The first run skips the initial save when the value equals the seeded draft, because the save would be a server no-op that costs a round trip on every session mount.
@@ -183,7 +183,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, onDraftChange prop: The draft is reported after every edit through a separate callback, so a caller can react to typing without the whole composer subscribing to each keystroke.
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, placeholder: While a prediction shows, the placeholder is cleared, because both would overlap.
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, prediction and completion: A prediction needs an empty draft and a completion needs text, so the two are never shown together.
-- apps/web/src/lib/components/chat/MentionTextarea.tsx, simpleView and skill chip: Skills settings are hidden in simple view, so the skill chip and empty state do not link to a page that redirects straight back out.
+- apps/web/src/lib/components/chat/MentionTextarea.tsx, simpleChatActivity and skill chip: Skills settings are hidden in Simple view, so the skill chip and empty state do not link to a page that redirects straight back out.
 - apps/web/src/lib/components/chat/MessageMentionText.tsx, AtMentionChip call: The text is the author's own draft or queued text, so a token may name a teammate or a data entity. AtMentionChip resolves which.
 - apps/web/src/lib/components/chat/PendingReviewCommentChips.tsx, remove button: The remove button is a 20px paint with a 40px hit target, because it is the smallest composer control and the one most often missed.
 - apps/web/src/lib/components/chat/PromptInputTypingBridge.tsx, seenInitial: The first value is ignored, so opening a chat with a saved draft does not mark the user as typing.
@@ -191,7 +191,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ReviewCommentMessage.tsx, MessageText: Messages here come from users. The composer offers teammates and data entities, so every @ token uses atKind "user" and is not assumed to be data.
 - apps/web/src/lib/components/chat/ReviewCommentMessage.tsx, segments order: Cited quotes come first, because the prompt appends them after the text, and a reply quotes what it answers before it responds.
 - apps/web/src/lib/components/chat/SandboxBranchChip.tsx, isMismatched: A branch that moved inside the sandbox, such as through a checkout, rebase or stacked branch, is shown in the warning colour with a tooltip. It is hinted, not shouted, because it is worth knowing but not an error.
-- apps/web/src/lib/components/chat/SandboxBranchChip.tsx, simpleView: The chip is hidden for a stopped sandbox, because the last reported branch is stale and would state a false live fact.
+- apps/web/src/lib/components/chat/SandboxBranchChip.tsx, simpleSandboxControls: The chip is hidden for a stopped sandbox, because the last reported branch is stale and would state a false live fact.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, binding keys: The owner's session keys stay undefined until the session exists, and the first send creates it.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, blockingQuestion: The pending question is keyed on the entity id, not the stream key, because that is the id the sandbox posts with.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, openThreadTurn: While Eva's open turn answers in a reply thread, the main chat shows no running bubble, only a status line that opens the thread.
@@ -199,7 +199,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, BackgroundAgentsChip: Simple view hides the background agents chip, because the subagent chip belongs to agent internals such as reasoning and tool detail.
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, GoalBanner and UsageLimitRecoveryBanner: The goal and the recovery card are not gated by simple view. The user set the goal and can clear it, and recovery is a user action, not an internal detail.
 - apps/web/src/lib/components/chat/SandboxChatPreInput.tsx, stopDialog placement: The stop dialog sits outside the chip popover, because the popover closes when the dialog opens.
-- apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, canStop: Only a backgrounded run can be stopped from the thread, the same rule as the Agents tab.
+- apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, canStop: Only a backgrounded run can be stopped from the thread.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, hidden chat container: The chat is aria-hidden as well as inert, because isComposerVisible reads aria-hidden, so type-to-focus cannot write keystrokes into the hidden draft.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, liveActivity: A streaming payload is read only while its turn runs, because a payload can outlive its turn. The surface's isExecuting is the same turn rule the composer uses.
 - apps/web/src/lib/components/chat/SubagentThreadLayer.tsx, onClose: Closing replaces the history entry, so Back from the parent chat does not reopen the thread.
@@ -220,7 +220,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/UsageLimitRecoveryBanner.tsx, handleRetry: The account switch completes before the retry stages the turn, because the replacement daemon would otherwise still run the exhausted credential.
 - apps/web/src/lib/components/chat/UsageLimitRecoveryBanner.tsx, showsCard: The card is decided before the usage query runs, so a chat that never hit a limit does not subscribe to usage readings it will not show. The card waits for the entity, because offering a switch to the account already in use is worse than waiting.
 - apps/web/src/lib/components/chat/UserMessageAttachments.tsx, galleryImages: Only images join the lightbox, so a thumb's gallery position counts images only, not all attachments.
-- apps/web/src/lib/components/chat/_components/AgentSpawnCtaRow.tsx, dotClass: Eva has no info colour token, so a live batch uses the primary colour.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, canScroll check: The loader does not load while the chat is locked to the bottom, because the marker can pass through view before the chat settles. Loading then added 25 turns per visit and froze the page for about a second. Scrolling up releases the lock, and a chat too short to scroll still loads.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, marker class: The marker has zero height, and -mb-3 cancels the transcript gap, so it takes no space and the first row sits where it would without the marker.
 - apps/web/src/lib/components/chat/_components/ChatEarlierTurnsLoader.tsx, reached check: A hidden transcript in a cached shell has a zero-size viewport, and IntersectionObserver counts a zero-area edge touch as intersecting. The height check stops every switch away from loading 25 more turns into the hidden chat.
@@ -435,8 +434,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/projects/ProjectCard.tsx | menu kebab | Touch has no right-click, so below sm the same menu items get a visible kebab, lifted above the stretched link.
 - apps/web/src/lib/components/projects/ProjectChatTabs.tsx | ProjectChatTabs | Eva stays pinned on the left and only the task tabs scroll, so the coordinator is always in reach.
 - apps/web/src/lib/components/projects/ProjectDescription.tsx | ProjectDescription | Click-to-edit is a real button stretched over the preview, because the div had no keyboard path and the editor cannot itself be the button.
-- apps/web/src/lib/components/projects/ProjectMainTabs.tsx | ProjectMainTabs | Live status ranks stopping over starting over active, because a stale isSandboxActive can read true while the sandbox is on its way up or down.
-- apps/web/src/lib/components/projects/ProjectMainTabs.tsx | ProjectMainTabs | The tabs are segmented to match the other header switchers.
 - apps/web/src/lib/components/projects/ProjectProgressBar.tsx | ProjectProgressBar | Fills are full-width and scale from the left, using the same compositor rule as UsageBar, so the global page-motion switch can snap them.
 - apps/web/src/lib/components/projects/ProjectSandboxChatPanel.tsx | ProjectSandboxChatPanel | The coordinator chat shows Eva's replies as bubbles, not diffs, because the coordinator only talks and delegates.
 - apps/web/src/lib/components/projects/ProjectSandboxPanel.tsx | COORDINATOR_HIDDEN_TABS | The coordinator reads code and delegates only, so Preview, Browser, Review, Computer, Editor and Files are hidden; an old link to one of them lands on Tasks.
@@ -608,7 +605,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toJsonValue (objects) | Only plain objects are kept, because Date, Map, Set and RegExp survive structured clone but do not round-trip through JSON.
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toJsonValue | Structured clone can deliver cycles, BigInt, Date, Map and Set, which break JSON.stringify, so the schema is rebuilt as plain JSON and undefined drops an entry.
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toPreviewToolCallOutcome | Discovery is plain JSON by construction, but a tool result is structured-cloned page data, so stringify sits in a try/catch for cycles and BigInt.
-- apps/web/src/lib/components/sandbox/sandboxPaletteCommands.ts | buildSandboxPaletteCommands | toggle-rail-labels sits outside the simpleView gate because the rail stays visible in simple view and the palette is how users learn the labels exist.
+- apps/web/src/lib/components/sandbox/sandboxPaletteCommands.ts | buildSandboxPaletteCommands | toggle-rail-labels sits outside the simpleSandboxTabs gate because the rail stays visible in simple view and the palette is how users learn the labels exist.
 - apps/web/src/lib/components/sandbox/sandboxStatusStyles.ts | module header | Labels use the wake/sleep wording (never Running/Stopped) to match the controls the user taps.
 - apps/web/src/lib/components/sandbox/sandboxStatusStyles.ts | re-export | Status styles moved to @eva/shared so the phone's wake control shows the same states.
 - apps/web/src/lib/components/sandbox/treeTheme.ts | treeThemeVars (font) | The tree defaults to system-ui; the app sans stack keeps it on the user's theme font.
@@ -647,7 +644,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sandbox/useSandboxPreview.ts | setIsLoading(true) | The on-screen iframe is stale while the dev server is unreachable, so the spinner shows during polling.
 - apps/web/src/lib/components/sandbox/useSandboxPreview.ts | target compare | getPreviewUrl mints a fresh grant on each call, so grant-stripped targets are compared; otherwise every return reloads the app.
 - apps/web/src/lib/components/sandbox/useSandboxRailLabels.ts | STORAGE_KEY | One fixed key gives every sandbox rail the same label preference.
-- apps/web/src/lib/components/sandbox/useSubagentRoster.ts | isExecuting | Streams fold only while a turn runs, since payloads can outlive their turn; a quick task's first-run stream is excluded.
 - apps/web/src/lib/components/sandboxes/SandboxStatusClient.tsx | formatClock | An absolute time is shown, because the page re-renders only when data changes and a relative time would go stale.
 - apps/web/src/lib/components/sandboxes/SandboxStatusClient.tsx | turnOffLabel | The sweep runs every 5 minutes, so a passed deadline means the next tick.
 - apps/web/src/lib/components/settings/ExperimentalSettingsClient.tsx | GROUP_START_INDEX | Each group's first row index lets the enter stagger flow down the page.
@@ -675,7 +671,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sidebar/RepoTopNav.tsx | standup | Today exists only while the Daily standup automation is on, so the entry follows install and uninstall.
 - apps/web/src/lib/components/sidebar/ReviewsSidebar.tsx | runners | Runners are bound once so a row needs only a () => void, keeping the query module free of the Convex client.
 - apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | fork handler | The running source sandbox is stopped first, so its disk including databases is snapshotted for the fork to boot from.
-- apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | simpleView | Simple view hides branch and PR actions, to match the hidden PR chip on the row.
+- apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | hideGitDetails | Simple view's PR and git part hides branch and PR actions, to match the hidden PR chip on the row.
 - apps/web/src/lib/components/sidebar/SettingsSidebar.tsx | navigationGroups | Simple view redirects out of /settings, so the list needs no filtering.
 - apps/web/src/lib/components/sidebar/SharedLayoutNav.tsx | motion-press | Nav rows press like rail tiles, and 0.99 scale suits a full-width row, since a deeper scale makes the panel flex.
 - apps/web/src/lib/components/sidebar/SharedLayoutNav.tsx | showStaticActive | A static fill shows the resting active row, because a layoutId inside AnimatePresence parents often fails to paint until hover remounts it.
@@ -1023,14 +1019,13 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/main.tsx | defaultPreloadDelay | The delay is 100 ms, because the 50 ms default queues a fetch for every link the pointer crosses.
 - apps/web/src/main.tsx | defaultViewTransition | Page swaps key on the leaf route, so param-only moves stay instant; rail clicks always animate and carry their direction; panel links animate only when they change the leaf route.
 - apps/web/src/main.tsx | hadSession | The signed-in hint is read at boot, because Clerk's handshake costs about 200 kB plus a round trip that anonymous visitors do not need.
-- apps/web/src/main.tsx | installStaleDeployReload | The stale-deploy param is _eva_reload, because the deployed index.html already strips that name.
+- apps/web/src/main.tsx | installStaleDeployReload | Uses the default stale-deploy param; the `staleDeployReload` Vite plugin from `@vvedantb/ui/vite` adds the matching boot script.
 - apps/web/src/main.tsx | router basepath | The app serves under the redline build prefix, so routes resolve inside BASE_URL.
 - apps/web/src/previewAuth/main.tsx | PreviewAuth render | The page stays blank during the handoff, because the handoff takes well under a second.
 - apps/web/src/previewAuth/main.tsx | module | The handshake is its own Vite entry, not a route, because every cold preview link waits on it and the main app would boot its whole shell first.
 - apps/web/src/previewAuth/main.tsx | returnPath | Only the path, query and hash of the return URL are used, because the backend picks the origin, so a crafted return cannot redirect the grant to another host.
 - apps/web/src/previewAuth/main.tsx | searchSchema | Each field falls back to empty, so a bad link shows the error message instead of crashing.
 - apps/web/src/routes/__root.tsx | DevAgentation | The lazy import keeps the agentation package out of the production bundle.
-- apps/web/src/routes/__root.tsx | DevRedline | The lazy import keeps the redline package out of the production bundle.
 - apps/web/src/routes/__root.tsx | RootComponent (IS_EMBEDDED analytics) | Embedded documents skip analytics, because the host page already counts the visit.
 - apps/web/src/routes/__root.tsx | RootComponent (PreviewIframeHost) | Preview iframes live outside the router so they survive route changes, and they mount after AppShell so equal-z layers paint above routed content.
 - apps/web/src/routes/__root.tsx | RootComponent (TooltipProvider) | One TooltipProvider sits above everything, because Radix throws when a Tooltip has no provider above it.
@@ -1279,7 +1274,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - file: apps/web/src/lib/components/ConnectionStatusToast.tsx | symbol: GRACE_MS | The disconnect toast waits three seconds, because short drops recover on their own.
 - file: apps/web/src/lib/components/ConnectionStatusToast.tsx | symbol: disconnectedToastShown | The flag is module-level, so a remount cannot lose the pending "Back online" message.
 - file: apps/web/src/lib/components/DeploymentErrorFallback.tsx | symbol: DeploymentErrorFallback (Go home) | Go home is a plain anchor, not a Link, because the router may have caused the error, so the fallback must leave the SPA.
-- file: apps/web/src/lib/components/DevRedline.tsx | symbol: DevRedline | Redline ignores reduced motion in dev, because the overlay has no motion worth respecting and must stay visible for review.
 - file: apps/web/src/lib/components/EntityNumIdGate.tsx | symbol: EntityNumIdGate (redirect) | Legacy id links redirect with replace, so Back does not return to the redirecting link.
 - file: apps/web/src/lib/components/EnvVarsTable.tsx | symbol: handleBulkImport | The success message is built before the try block, because a ternary inside try makes the React Compiler bail out of the whole file.
 - file: apps/web/src/lib/components/EnvVarsTable.tsx | symbol: saveEdit | The sandboxExclude value is read before the try block, because optional chaining and ?? inside try make the React Compiler bail out of the whole file.

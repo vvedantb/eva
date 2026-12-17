@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|fork-stack";
@@ -20,8 +21,7 @@ async function fixture() {
       connectedBy: userId,
       defaultBaseBranch: "main",
     });
-    const id = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const id = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Seed the invoices table",

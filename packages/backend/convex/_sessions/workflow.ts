@@ -1,9 +1,11 @@
+import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { defineEvent } from "@convex-dev/workflow";
+import type { WorkflowCtx } from "@convex-dev/workflow";
 import { toWorkflowId, workflow } from "../workflowManager";
 import { ensureSandboxStartedSteps } from "../_sandbox_runtime/resumeSandboxSteps";
 import {
@@ -31,7 +33,10 @@ import {
   scheduleQueueDrainAfterBackgroundAgents,
 } from "../_queues/helpers";
 import { z } from "zod";
-import { formatDelayedPublishFailureError } from "./resultTarget";
+import {
+  formatDelayedPublishFailureError,
+  PUBLISH_FAILURE_ALERT_TITLE,
+} from "./resultTarget";
 import {
   applyChatTurnResult,
   insertAssistantPlaceholderIfNeeded,
@@ -39,6 +44,7 @@ import {
   turnCheckpointPatch,
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
+import { splitCoordinatorTurnReply } from "../_projects/replyParts";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -57,6 +63,7 @@ import {
 } from "../streaming";
 import { backgroundAgentEntryValidator } from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
+import { claimedCoordinatorContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { isStreamingActivityStale } from "../_chat/turnLease";
@@ -84,7 +91,13 @@ import {
 } from "../_sessionChats/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
-import { isStandaloneSession, sessionOwnerTaskId } from "./owner";
+import {
+  isReadOnlySandboxOwner,
+  isStandaloneSession,
+  sessionOwner,
+  sessionOwnerTaskId,
+} from "./owner";
+import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
 export const sessionCompleteEvent = defineEvent({
   name: "sessionComplete",
@@ -200,6 +213,10 @@ export const sessionExecuteWorkflow = workflow.define({
     await step.runMutation(internal.sessionWorkflow.addAssistantPlaceholder, {
       chatId: args.chatId,
     });
+    const freshBranch = await step.runMutation(
+      internal._agentTasks.reopen.reopenTaskOnTurnStart,
+      { chatId: args.chatId },
+    );
 
     const data = await step.runQuery(internal.sessionWorkflow.getSessionData, {
       chatId: args.chatId,
@@ -288,6 +305,17 @@ export const sessionExecuteWorkflow = workflow.define({
     if (sandboxId === null) {
       throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
     }
+    if (freshBranch !== null) {
+      await checkOutFreshTaskBranch(step, {
+        sandboxId,
+        installationId: args.installationId,
+        repoOwner: data.repoOwner,
+        repoName: data.repoName,
+        repoId: data.repoId,
+        baseBranch: data.baseBranch,
+        branchName: freshBranch,
+      });
+    }
 
     await step.runMutation(internal.turns.markLaunching, {
       turnId: args.turnId,
@@ -298,6 +326,7 @@ export const sessionExecuteWorkflow = workflow.define({
       repoId: data.repoId,
       userId: args.userId,
       branchName: data.branchName ?? buildSessionBranchName(sessionId),
+      readOnly: data.readOnlyGit,
     });
     await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
       sessionId,
@@ -408,7 +437,7 @@ export const sessionExecuteWorkflow = workflow.define({
     let pushSucceeded = false;
     let pushedCommits = false;
     let branchPublished = false;
-    if (result.success && data.branchName) {
+    if (result.success && data.branchName && !data.readOnlyGit) {
       try {
         const pushResult = await step.runAction(
           internal.sandbox.pushSandboxBranch,
@@ -512,36 +541,61 @@ export const sessionExecuteWorkflow = workflow.define({
         alert: { chatId: args.chatId },
       });
     }
+    if (data.ownerTaskId !== undefined) {
+      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: data.ownerTaskId,
+      });
+    }
   },
 });
 
+async function checkOutFreshTaskBranch(
+  step: WorkflowCtx,
+  p: {
+    sandboxId: string;
+    installationId: number;
+    repoOwner: string;
+    repoName: string;
+    repoId: Id<"githubRepos">;
+    baseBranch: string;
+    branchName: string;
+  },
+): Promise<void> {
+  try {
+    await step.runAction(internal.sandbox.fetchBaseBranch, {
+      sandboxId: p.sandboxId,
+      installationId: p.installationId,
+      repoOwner: p.repoOwner,
+      repoName: p.repoName,
+      baseBranch: p.baseBranch,
+      repoId: p.repoId,
+    });
+  } catch (error) {
+    console.warn(
+      `[sessionWorkflow] fetch base (${p.baseBranch}) before ${p.branchName} failed — using local refs: ${errorMessage(error)}`,
+    );
+  }
+  await step.runAction(internal.sandbox.setupSandboxBranch, {
+    sandboxId: p.sandboxId,
+    branchName: p.branchName,
+    baseBranch: p.baseBranch,
+    repoId: p.repoId,
+  });
+}
+
 /** Queues deployment status polling for a session branch after a successful execute. */
 export const scheduleSessionDeploymentTracking = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    repoId: v.id("githubRepos"),
-    branchName: v.string(),
-    deploymentProjectName: v.optional(v.string()),
-  },
+  args: deploymentTarget,
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, { deploymentStatus: "queued" });
+    const session = await ctx.db.get(args.sessionId);
+    if (!session) return null;
+    const next = startDeploymentPoll(session.deploymentPoll);
+    await ctx.db.patch(args.sessionId, next);
     await ctx.scheduler.runAfter(
-      30_000,
+      POLL_INTERVAL_MS,
       internal.taskWorkflowActions.pollSessionDeploymentStatus,
-      {
-        sessionId: args.sessionId,
-        installationId: args.installationId,
-        repoOwner: args.repoOwner,
-        repoName: args.repoName,
-        repoId: args.repoId,
-        branchName: args.branchName,
-        deploymentProjectName: args.deploymentProjectName,
-        attempt: 0,
-      },
+      { ...args, generation: next.deploymentPoll.generation, attempt: 0 },
     );
     return null;
   },
@@ -692,18 +746,13 @@ export const getSessionData = internalQuery({
     sandboxSetupPending: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
     ownerTaskId: v.optional(v.id("agentTasks")),
+    readOnlyGit: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
       getSessionChatOrThrow(ctx.db, args.chatId),
       ctx.db.get(args.userId),
-      ctx.db
-        .query("messages")
-        .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", args.chatId).eq("role", "user"),
-        )
-        .order("desc")
-        .first(),
+      newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
     ]);
 
     const [repo, primaryPr] = await Promise.all([
@@ -743,6 +792,7 @@ export const getSessionData = internalQuery({
       sandboxSetupPending: session.sandboxSetupPending === true,
       ownsPullRequests: isStandaloneSession(session),
       ownerTaskId: sessionOwnerTaskId(session),
+      readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
   },
 });
@@ -884,7 +934,7 @@ export const saveResult = internalMutation({
       result: args.result,
       error: args.error,
       activityLog: args.activityLog,
-      alertTitle: "Failed to publish session branch",
+      alertTitle: PUBLISH_FAILURE_ALERT_TITLE,
       pendingQuestion: args.pendingQuestion,
       model: args.model,
       content:
@@ -894,6 +944,9 @@ export const saveResult = internalMutation({
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
+    if (turn) {
+      await splitCoordinatorTurnReply(ctx, { session, chatId: chat._id, turn });
+    }
 
     const now = Date.now();
     await ctx.db.patch(chat._id, { updatedAt: now });
@@ -1037,7 +1090,13 @@ export const claimPendingTurn = authMutation({
     }
     if (claim.status !== "leased") return drained;
     const turnLease = claim.lease;
-    await ctx.db.patch(chat._id, { pendingTurn: undefined });
+    await ctx.db.patch(chat._id, {
+      pendingTurn: undefined,
+      ...(chat.coordinatorContext !== undefined ||
+      chat.pendingTurn.coordinatorContext !== undefined
+        ? await claimedCoordinatorContext(ctx, chat, pendingTurnId)
+        : {}),
+    });
     console.log(
       `[sessionWorkflow] claimPendingTurn chatId=${chat._id} claimWaitMs=${claimWaitMs} attachments=${attachmentUrls.length}`,
     );
@@ -1151,11 +1210,7 @@ export const ensurePendingTurn = internalMutation({
 
     const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn || isTurnClaimed(openTurn)) return null;
-    const last = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .first();
+    const last = await newestChatRow(ctx.db, args.chatId);
     if (
       !isUnclaimedOpenTurn({
         hasPendingTurn: isPendingTurnLive({
@@ -1212,11 +1267,7 @@ export const restageOpenTurn = internalMutation({
     if (pendingTurnLive)
       return { restaged: false as const, reason: "pendingTurn already set" };
 
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .take(5);
+    const messages = await newestChatRows(ctx.db, args.chatId, 5);
     const lastAssistant = messages.find((m) => m.role === "assistant");
     if (
       lastAssistant === undefined ||
@@ -1252,13 +1303,14 @@ export const restageOpenTurn = internalMutation({
       };
     }
     const user = await ctx.db.get(session.userId);
-    const { prompt } = await buildSessionPrompt(ctx, {
+    const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
       session,
       chat,
       repo,
       user,
       message: lastUser.content,
       model: chat.lastModel ?? lastUser.model ?? DEFAULT_AI_MODEL,
+      resendContext: true,
     });
 
     const pendingTurn = {
@@ -1268,6 +1320,7 @@ export const restageOpenTurn = internalMutation({
       attachmentStorageIds: lastUser.attachmentStorageIds,
       ...(chat.lastModel !== undefined ? { model: chat.lastModel } : {}),
       interactionMode: "default" as const,
+      coordinatorContext,
     };
     await ctx.db.patch(args.chatId, {
       pendingTurn,

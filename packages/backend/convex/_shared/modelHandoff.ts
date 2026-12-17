@@ -13,6 +13,7 @@ import {
 } from "../_chatSource/helpers";
 import { chatLogDigestBlock } from "../chatLog";
 import { bumpThreadRoot } from "../_messages/replies";
+import { isTaskEvent } from "../_messages/taskEvents";
 
 const HANDOFF_CONTEXT_LIMIT = 24_000;
 const RECENT_MESSAGE_COUNT = 6;
@@ -251,6 +252,7 @@ export async function readHandoffHistory(
       .order("desc")
       .take(HANDOFF_SCAN_BATCH);
     for (const message of batch) {
+      if (isTaskEvent(message)) continue;
       newestFirst.push(message);
       bytes += JSON.stringify(message).length;
     }

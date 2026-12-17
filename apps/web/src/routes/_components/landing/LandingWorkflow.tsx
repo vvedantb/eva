@@ -34,7 +34,7 @@ export function LandingWorkflow() {
                 )}
               >
                 <div className="flex items-start justify-between">
-                  <span className="landing-display text-5xl font-semibold tabular-nums text-foreground/15 motion-base group-hover:text-foreground/30">
+                  <span className="landing-display text-5xl font-medium tabular-nums text-foreground/15 motion-base group-hover:text-foreground/30">
                     {pillar.step}
                   </span>
                   <IconArrowDownRight
@@ -43,7 +43,7 @@ export function LandingWorkflow() {
                     className="motion-base text-muted-foreground group-hover:translate-x-0.5 group-hover:translate-y-0.5 group-hover:text-foreground"
                   />
                 </div>
-                <p className="mt-10 text-lg font-semibold tracking-tight text-foreground">
+                <p className="mt-10 text-lg font-medium tracking-tight text-foreground">
                   {pillar.label}
                 </p>
                 <p className="mt-1.5 text-pretty text-sm leading-relaxed text-muted-foreground">

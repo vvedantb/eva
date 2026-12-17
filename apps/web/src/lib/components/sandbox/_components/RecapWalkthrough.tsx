@@ -91,7 +91,7 @@ export function RecapWalkthrough({
 
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 text-base font-semibold">
+          <h3 className="min-w-0 flex-1 text-base font-medium">
             {step.title}
           </h3>
           <RecapAskAgentButton

@@ -1,3 +1,4 @@
+import { chatCompletionContext } from "@eva/shared/inlineSuggestion";
 import {
   cn,
   BorderBeam,
@@ -24,7 +25,6 @@ import { ComposerSpeechButton } from "@/lib/components/chat/_components/Composer
 import {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
-  CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentErrorMessage,
   ChatAttachmentPreview,
 } from "@/lib/components/chat/imageAttachments";
@@ -34,6 +34,7 @@ import {
   type MentionTextareaHandle,
 } from "@/lib/components/chat/MentionTextarea";
 import { IconPlayerStop } from "@tabler/icons-react";
+import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
 import type { Id } from "@eva/backend";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
@@ -79,8 +80,8 @@ export function ComposerInputChrome({
   hasPendingContext,
   onPromptSubmit,
   onCancel,
-  seedMentionMap,
-  seedSkillMap,
+  sendsInstantly = false,
+  seedTokenMap,
   messageHistory,
   allowEmptySubmit,
   predictionTarget,
@@ -101,8 +102,8 @@ export function ComposerInputChrome({
   hasPendingContext: boolean;
   onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onCancel: () => Promise<void>;
-  seedMentionMap?: Map<string, string>;
-  seedSkillMap?: Map<string, string>;
+  sendsInstantly?: boolean;
+  seedTokenMap?: Map<string, string>;
   messageHistory: string[];
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
@@ -122,7 +123,7 @@ export function ComposerInputChrome({
     isComposerVisible(mentionRef.current?.getElement());
 
   useShortcut("cancelTurn", () => {
-    if (!isExecuting) return;
+    if (!isExecuting || sendsInstantly) return;
     if (!isVisibleComposer()) return;
     void onCancel();
   });
@@ -151,9 +152,7 @@ export function ComposerInputChrome({
       className="flex items-center gap-1"
     >
       <ComposerPlusMenu
-        dataItems={plusDataItems}
-        skillItems={skillItems}
-        mentionRef={mentionRef}
+        inserts={{ dataItems: plusDataItems, skillItems, mentionRef }}
         compact={compact}
       />
     </m.div>
@@ -168,7 +167,7 @@ export function ComposerInputChrome({
     >
       <ComposerSpeechButton disabled={isInputDisabled} />
       <AnimatePresence initial={false}>
-        {isExecuting ? (
+        {isExecuting && !sendsInstantly ? (
           <m.div
             key="composer-stop"
             className="inline-flex"
@@ -199,7 +198,7 @@ export function ComposerInputChrome({
       </AnimatePresence>
       <ChatBodySubmit
         disabled={isInputDisabled}
-        isExecuting={isExecuting}
+        queues={isExecuting && !sendsInstantly}
         isUploading={isUploading}
         hasPendingContext={hasPendingContext}
         allowEmptySubmit={allowEmptySubmit}
@@ -211,14 +210,13 @@ export function ComposerInputChrome({
     <LayoutGroup id={layoutScope}>
       <div ref={chromeRef} className="min-w-0 w-full" data-chat-composer="">
         <BorderBeam
-          active={isExecuting}
+          active={composerBeamActive(isExecuting, sendsInstantly)}
           colorVariant="colorful"
           className={compact ? "rounded-full" : "rounded-surface"}
         >
           <PromptInput
             data-mention-popup-anchor=""
             onSubmit={onPromptSubmit}
-            accept={CHAT_ATTACHMENT_ACCEPT}
             multiple
             maxFiles={MAX_CHAT_ATTACHMENTS}
             maxFileSize={MAX_CHAT_ATTACHMENT_BYTES}
@@ -258,18 +256,13 @@ export function ComposerInputChrome({
               mentionEva={mentionEva}
               skillItems={skillItems}
               placeholder={placeholder}
-              initialMentionMap={seedMentionMap}
-              initialSkillMap={seedSkillMap}
+              initialTokenMap={seedTokenMap}
               history={messageHistory}
               enableAttachmentPaste
               onBlockedSubmit={handleBlockedSubmit}
               onDraftChange={onDraftChange}
               predictionTarget={predictionTarget}
-              completionContext={
-                repo
-                  ? `a message instructing an AI coding agent working on the repository ${repo.basePath.replace(/^\//, "")}`
-                  : "a message to Manager Ave, an assistant that runs and watches AI coding agents"
-              }
+              completionContext={chatCompletionContext(repo?.basePath)}
               className={compact ? COMPACT_EDITOR : EXPANDED_EDITOR}
             />
             {compact ? (
@@ -294,13 +287,13 @@ export function ComposerInputChrome({
 
 function ChatBodySubmit({
   disabled,
-  isExecuting,
+  queues,
   isUploading,
   hasPendingContext,
   allowEmptySubmit,
 }: {
   disabled: boolean;
-  isExecuting: boolean;
+  queues: boolean;
   isUploading: boolean;
   hasPendingContext: boolean;
   allowEmptySubmit?: boolean;
@@ -320,13 +313,13 @@ function ChatBodySubmit({
       title={
         isUploading
           ? "Uploading attachments…"
-          : isExecuting
+          : queues
             ? "Queue message"
             : "Send message"
       }
     >
       <CrossfadeIconSlot iconKey={isUploading ? "uploading" : "send"}>
-        {isUploading ? <Spinner /> : <SendQueueIcon queued={isExecuting} />}
+        {isUploading ? <Spinner /> : <SendQueueIcon queued={queues} />}
       </CrossfadeIconSlot>
     </PromptInputSubmit>
   );

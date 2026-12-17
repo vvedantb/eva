@@ -61,6 +61,39 @@ export function delayedPublishFailureError(
   return error;
 }
 
+/** Chat alert posted when a turn's branch could not be published. */
+export const PUBLISH_FAILURE_ALERT_TITLE = "Failed to publish session branch";
+
+/**
+ * The publish failure that followed the last finished turn, or undefined. The
+ * alert is a chat row the agent never sees, so without this an agent kept
+ * working for 11 turns while each publish failed (carepulse-ts project 12,
+ * Dec 2026). `history` is oldest first; the current turn's user message and
+ * placeholder, and other alerts, are skipped.
+ */
+export function lastTurnPublishFailure(
+  history: readonly {
+    role: string;
+    content: string;
+    isSystemAlert?: boolean;
+    errorDetail?: string;
+  }[],
+): string | undefined {
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index];
+    if (message.isSystemAlert === true) {
+      if (message.content === PUBLISH_FAILURE_ALERT_TITLE) {
+        return message.errorDetail ?? PUBLISH_FAILURE_ALERT_TITLE;
+      }
+      continue;
+    }
+    if (message.role === "assistant" && message.content.trim() !== "") {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The message a turn's result should be written to, given the newest messages
  * first.

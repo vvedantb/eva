@@ -47,8 +47,6 @@ test("quick task prompt carries memory only when enabled", () => {
       "eva",
       undefined,
       undefined,
-      undefined,
-      undefined,
       [],
       enabled,
     );

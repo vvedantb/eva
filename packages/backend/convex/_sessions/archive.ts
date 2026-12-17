@@ -1,7 +1,10 @@
+import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { syncSessionTaskArchive } from "./sessionTask";
+import { sessionRecordTaskId } from "./owner";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -28,13 +31,12 @@ export async function archiveSession(
   const sandboxDeleteAfter = session.sandboxId
     ? now + SANDBOX_DELETE_GRACE_MS
     : undefined;
+  const archivedAt = session.archive?.archivedAt ?? now;
   await ctx.db.patch(session._id, {
-    archive: {
-      archivedAt: session.archive?.archivedAt ?? now,
-      sandboxDeleteAfter,
-    },
+    archive: { archivedAt, sandboxDeleteAfter },
     updatedAt: now,
   });
+  await syncSessionTaskArchive(ctx, session, archivedAt);
   if (sandboxDeleteAfter === undefined) return;
   await ctx.scheduler.runAfter(
     SANDBOX_DELETE_GRACE_MS,
@@ -58,6 +60,38 @@ export async function unarchiveSession(
     archive: undefined,
     ...(options.touch ? { updatedAt: Date.now() } : {}),
   });
+  const session = await ctx.db.get(sessionId);
+  if (session) await syncSessionTaskArchive(ctx, session, undefined);
+}
+
+/**
+ * A message to a done session reopens it: it is live again and moves to the
+ * top of the list. A standalone session's task record goes back to In
+ * progress or Code review; a Done project's coordinator session reopens its
+ * project (`reopenProject`). Other sessions are returned as they are.
+ */
+export async function reopenDoneSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<Doc<"sessions">> {
+  if (!isSessionArchived(session) || !(await reopensOnMessage(ctx.db, session))) {
+    return session;
+  }
+  if (session.owner.kind === "project") {
+    await reopenProject(ctx, session.owner.projectId);
+  }
+  await unarchiveSession(ctx, session._id, { touch: true });
+  return { ...session, archive: undefined };
+}
+
+async function reopensOnMessage(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "owner">,
+): Promise<boolean> {
+  if (session.owner.kind === "standalone") return true;
+  if (session.owner.kind !== "project") return false;
+  const project = await db.get(session.owner.projectId);
+  return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
 /**
@@ -76,9 +110,10 @@ export async function clearDeletedSessionSandbox(
 }
 
 /**
- * A repo's non-deleted standalone sessions, live or archived. Sessions a task
- * or project owns never list here. `newest` reads only that many, newest
- * first (archived: most recently archived).
+ * A repo's non-deleted listed sessions, live or archived: the standalone
+ * ones (a quick task is one). A project's sessions, including one moved in
+ * by "Add to project", list under the project instead. `newest` reads only
+ * that many, newest first (archived: most recently archived).
  */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
@@ -98,6 +133,26 @@ export async function listRepoSessionsByArchive(
         : notDeleted.eq("archive.archivedAt", undefined);
     });
   return newest === undefined
-    ? query.collect()
-    : query.order("desc").take(newest);
+    ? await query.collect()
+    : await query.order("desc").take(newest);
+}
+
+/**
+ * The listed sessions whose work has started: a task record in To do (a quick
+ * task not run yet) shows on the Board only.
+ */
+export async function filterStartedSessions(
+  db: DatabaseReader,
+  sessions: Doc<"sessions">[],
+): Promise<Doc<"sessions">[]> {
+  const records = await Promise.all(
+    sessions.map((session) => {
+      const taskId = sessionRecordTaskId(session);
+      return taskId === undefined ? null : db.get(taskId);
+    }),
+  );
+  return sessions.filter((_, index) => {
+    const status = records[index]?.status;
+    return status !== "todo" && status !== "draft";
+  });
 }

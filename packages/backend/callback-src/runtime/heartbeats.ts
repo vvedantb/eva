@@ -44,6 +44,17 @@ let lastSentShape = "";
 
 const TEXT_ONLY_SEND_INTERVAL_MS = 1_000;
 
+let heartbeatChain: Promise<void> = Promise.resolve();
+
+function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 function streamingShape(): string {
   const complete = S.accumulatedSteps.filter(
     (step) => step.status === "complete",
@@ -138,11 +149,13 @@ function noteHeartbeatFailure(error: Error | string): void {
 async function sendStreamingHeartbeatUpdate(payload: string): Promise<boolean> {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      S.currentStreamedContent,
-      S.pendingQuestionData || undefined,
+    await oneAtATime(() =>
+      callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        S.currentStreamedContent,
+        S.pendingQuestionData || undefined,
+      ),
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -192,7 +205,7 @@ async function flushStreamingPass(force: boolean): Promise<void> {
   ) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       S.lastStreamingSentAt = Date.now();
     }
   }
@@ -270,7 +283,7 @@ async function heartbeatPing(): Promise<void> {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     S.lastStreamingSentAt = Date.now();
     S.consecutiveHeartbeatFailures = 0;
     S.heartbeatFailureStreakStartedAt = 0;

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useRef } from "react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
@@ -17,7 +18,6 @@ import {
   IconCalendarClock,
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { usePrLinkMenuItems } from "@/lib/components/PrLinkMenuItems";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
@@ -91,18 +91,16 @@ function getShowRunButton({
   task,
   status,
   hasRuns,
-  hasActiveRun,
 }: {
   task: Doc<"agentTasks"> | undefined;
   status: TaskStatus | undefined;
   hasRuns: boolean;
-  hasActiveRun: boolean;
 }): boolean {
   return (
     !task?.projectId &&
     task?.archivedAt === undefined &&
-    ((status === "todo" && !hasRuns) ||
-      (status === "in_progress" && !hasActiveRun))
+    status === "todo" &&
+    !hasRuns
   );
 }
 
@@ -161,7 +159,7 @@ export function TaskFooter({
   onResolveConfirm,
   variant = "footer",
 }: TaskFooterProps) {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const isHeader = variant === "header";
   const layout = TASK_FOOTER_LAYOUT[variant];
   const { buttonSize, iconSize } = layout;
@@ -169,7 +167,6 @@ export function TaskFooter({
     task,
     status,
     hasRuns,
-    hasActiveRun,
   });
   const showSandboxToggle = isSandboxActive || canStartSandbox;
   const sleepBlockedMidTurn = isAgentActive;
@@ -184,7 +181,7 @@ export function TaskFooter({
     hasDeployment: deploymentStatus !== undefined,
   });
   const moreMenu = getMoreMenuVisibility({
-    simpleView,
+    hideGitDetails,
     hasActiveRun,
     status,
     isHeader,
@@ -232,7 +229,7 @@ export function TaskFooter({
         )}
         <div className={layout.actions}>
           {isHeader && task?.archivedAt !== undefined ? (
-            <ArchivedLabel />
+            <ArchivedLabel kind="task" />
           ) : null}
           {isHeader ? (
             <PrMergeConfetti owner={{ kind: "task", taskId }} />

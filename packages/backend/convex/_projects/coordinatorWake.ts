@@ -3,21 +3,28 @@ import { internal } from "../_generated/api";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 
-/** Failed tasks and finished batches inside this window share one turn. */
+/** Failed tasks, turn ends and finished batches inside this window share one turn. */
 export const BATCHED_WAKE_WINDOW_MS = 2 * 60_000;
 
 type WakeReason = Doc<"projectCoordinatorWakes">["reason"];
 
+/** The idempotency key of a batch's batch_done wake. */
+export function batchWakeKey(batchId: Id<"projectTaskBatches">): string {
+  return `batch:${batchId}`;
+}
+
 /**
  * Asks for a coordinator turn for one reason. Idempotent by `key`: a second
  * request with the same key does nothing. An ask or a handoff is
- * delivered at once; a failure or a finished batch waits for the batch window.
+ * delivered at once; a failure, a turn end or a finished batch waits for the
+ * batch window.
  */
 export async function requestCoordinatorWake(
   ctx: MutationCtx,
   request: {
     projectId: Id<"projects">;
     reason: WakeReason;
+    taskId?: Id<"agentTasks">;
     key: string;
     text: string;
   },

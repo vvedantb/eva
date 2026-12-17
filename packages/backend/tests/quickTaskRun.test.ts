@@ -94,7 +94,7 @@ describe("a quick task's Run is a turn in its chat", () => {
           { mode: "implementation" },
         ],
       ]);
-      expect(queued[0]?.content).toContain("IMPLEMENTATION MODE");
+      expect(queued[0]?.content).toContain("Implement this task by editing the source files directly.");
 
       await expect(
         asUser.mutation(api.agentTasks.startExecution, { id: ids.taskId }),

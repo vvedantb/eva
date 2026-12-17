@@ -165,22 +165,21 @@ export async function startSessionServices(
   rootDir: string,
   overrides?: { devPort?: number; devCommand?: string },
 ): Promise<{ port: number; devCommand: string; restoreError?: string }> {
-  const restoreError = await restoreSeededRuntimeState(sandbox);
+  const command = overrides?.devCommand;
+  const [restoreError, port, pm] = await Promise.all([
+    restoreSeededRuntimeState(sandbox),
+    overrides?.devPort ?? detectDevPort(sandbox, rootDir),
+    command?.trim() ? null : detectPackageManager(sandbox, rootDir),
+  ]);
 
-  const port =
-    overrides?.devPort !== undefined
-      ? overrides.devPort
-      : await detectDevPort(sandbox, rootDir);
-
-  if (overrides?.devCommand && overrides.devCommand.trim().length > 0) {
+  if (pm === null) {
     return {
       port,
-      devCommand: `cd ${workspaceDirShell()} && HOSTNAME=0.0.0.0 PORT=${port} ${overrides.devCommand}`,
+      devCommand: `cd ${workspaceDirShell()} && HOSTNAME=0.0.0.0 PORT=${port} ${command}`,
       restoreError,
     };
   }
 
-  const pm = await detectPackageManager(sandbox, rootDir);
   const dir = packageDirShell(rootDir, workspaceDirShell());
   const devCommand = `cd ${dir} && HOSTNAME=0.0.0.0 PORT=${port} ${pm} run dev`;
   return { port, devCommand, restoreError };

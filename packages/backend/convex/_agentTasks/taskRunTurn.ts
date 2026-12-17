@@ -3,7 +3,11 @@ import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  ensureWorkSession,
+  syncOwnedSessionWithTaskStatus,
+} from "../_sessions/ownedSession";
+import { reconcileTaskCloseTimes } from "./closeTimes";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
@@ -13,6 +17,7 @@ import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
+import type { CoordinatorLink } from "../_projects/exchange";
 
 type TaskRunMode = Infer<typeof runModeValidator>;
 
@@ -20,17 +25,19 @@ async function attachmentsAddedSince(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
   previousRunStartedAt: number | undefined,
-): Promise<Id<"_storage">[] | undefined> {
+): Promise<Id<"_storage">[]> {
   const ids = task.attachmentStorageIds ?? [];
-  if (previousRunStartedAt === undefined || ids.length === 0)
-    return ids.length > 0 ? ids : undefined;
+  if (previousRunStartedAt === undefined || ids.length === 0) return ids;
   const blobs = await Promise.all(
     ids.map((id) => ctx.db.system.get("_storage", id)),
   );
-  const added = ids.filter(
+  return ids.filter(
     (_id, index) => (blobs[index]?._creationTime ?? 0) > previousRunStartedAt,
   );
-  return added.length > 0 ? added : undefined;
+}
+
+function nonEmpty<T>(items: T[]): T[] | undefined {
+  return items.length > 0 ? items : undefined;
 }
 
 /** What started a run, as the chat's user row says it. */
@@ -38,11 +45,9 @@ export function runChatPrompt(p: {
   task: Pick<Doc<"agentTasks">, "title" | "description">;
   mode: TaskRunMode;
   isFirstRun: boolean;
-  comment: string | undefined;
   note: string | undefined;
 }): string {
   if (p.mode === "resolve_conflicts") return "Resolve merge conflicts";
-  if (p.comment !== undefined) return p.comment;
   if (p.note !== undefined) return p.note;
   if (p.isFirstRun) {
     return p.task.description
@@ -66,10 +71,11 @@ export async function startTaskRunTurn(
   p: {
     mode?: TaskRunMode;
     userId: Id<"users"> | undefined;
-    commentId?: Id<"taskComments">;
     note?: string;
     displayContent?: string;
+    attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   if (await hasActiveTaskRun(ctx.db, task)) {
@@ -85,10 +91,6 @@ export async function startTaskRunTurn(
     .withIndex("by_task", (q) => q.eq("taskId", task._id))
     .unique();
   const previousRunStartedAt = summary?.lastRunStartedAt;
-  const commentId = p.commentId ?? task.pendingChangeRequestCommentId;
-  const comment = commentId
-    ? (await ctx.db.get(commentId))?.content
-    : undefined;
   const context = await ensureWorkSession(ctx, { kind: "task", task });
   let chat = context.mainChat;
   const project =
@@ -108,7 +110,6 @@ export async function startTaskRunTurn(
     repo,
     mode,
     branchName: context.session.branchName || taskBranchName(task),
-    commentsSince: previousRunStartedAt,
     linkedRepoRows: await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("sessionRepos")
@@ -122,23 +123,24 @@ export async function startTaskRunTurn(
   await setTaskLastRunStartedAt(ctx, task._id, repoId, now);
   await ctx.db.patch(task._id, {
     status: "in_progress",
-    pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
+  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
+  await reconcileTaskCloseTimes(ctx, task._id);
   await queueTaskRunMessage(ctx, {
     context: { session: context.session, chat },
     userId: p.userId ?? task.createdBy,
     content: note ? `${prompt}\n\n${note}` : prompt,
     displayContent:
       p.displayContent ??
-      runChatPrompt({ task, mode, isFirstRun, comment, note }),
+      runChatPrompt({ task, mode, isFirstRun, note }),
     taskRun: { mode },
-    attachmentStorageIds: await attachmentsAddedSince(
-      ctx,
-      task,
-      previousRunStartedAt,
-    ),
+    attachmentStorageIds: nonEmpty([
+      ...(await attachmentsAddedSince(ctx, task, previousRunStartedAt)),
+      ...(p.attachmentStorageIds ?? []),
+    ]),
     sentViaOrchestrator: p.sentViaOrchestrator,
+    coordinatorLink: p.coordinatorLink,
   });
 }
 

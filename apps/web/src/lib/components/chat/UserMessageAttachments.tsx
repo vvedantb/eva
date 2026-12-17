@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { toast, ImageLightbox, ListEnter } from "@vvedantb/ui";
+import { cn, toast, ImageLightbox, ListEnter } from "@vvedantb/ui";
 import {
   iconForAttachment,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
@@ -12,11 +13,16 @@ export type ChatAttachmentMeta = {
   contentType: string | null;
 };
 
-/** Renders a user message's attachments — image thumbs or text file chips. */
+/**
+ * Renders a user message's attachments: image thumbs, or file chips. A text
+ * chip opens the text viewer; any other file opens in a new tab.
+ */
 export function UserMessageAttachments({
   attachments,
+  className,
 }: {
   attachments?: ChatAttachmentMeta[];
+  className?: string;
 }) {
   const [viewer, setViewer] = useState<{
     title: string;
@@ -37,7 +43,7 @@ export function UserMessageAttachments({
   return (
     <>
       {resolved.length > 0 ? (
-        <div className="mb-2 flex flex-wrap gap-2">
+        <div className={cn("mb-2 flex flex-wrap gap-2", className)}>
           {resolved.map((item, index) => {
             if (isImageContentType(item.contentType)) {
               const galleryIndex = galleryImages.findIndex(
@@ -67,6 +73,10 @@ export function UserMessageAttachments({
                   type="button"
                   className="flex max-w-56 items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2.5 py-1.5 text-xs text-foreground hover:bg-surface-secondary/80"
                   onClick={() => {
+                    if (!isTextAttachment(undefined, item.contentType)) {
+                      window.open(item.url, "_blank", "noreferrer");
+                      return;
+                    }
                     void (async () => {
                       try {
                         const response = await fetch(item.url);

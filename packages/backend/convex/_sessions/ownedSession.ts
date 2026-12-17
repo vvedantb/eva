@@ -14,7 +14,6 @@ import {
   normalizeAIModel,
   reasoningLevelValidator,
 } from "../validators";
-import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   resolveProjectBranchName,
   taskBranchName,
@@ -25,23 +24,32 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { projectTaskModel } from "../_projects/modelBudget";
+import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { insertSessionRepos } from "./repos";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import {
+  archiveSession,
+  isSessionArchived,
+  unarchiveSession,
+} from "./archive";
 import {
   findOwnedSession,
+  findProjectPreviewSession,
   findWorkSession,
-  sessionOwnerEntityId,
   sessionOwnerProjectId,
+  sessionRecordTaskId,
   workSessionOwner,
   type OwnedSessionOwner,
   type OwnerChat,
+  type SessionOwner,
   type OwnerEntity,
 } from "./owner";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
-import { evaChatSettings } from "../_projects/projectAccount";
+import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
 /** A task's or project's session and its Main chat. */
 export type OwnedSessionContext = {
@@ -96,11 +104,30 @@ export async function ensureWorkSession(
 }
 
 /**
+ * Gives a new quick task its session at once, so it has a session number and
+ * page (`/sessions/N`) before it first runs.
+ */
+export async function ensureNewTaskSession(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task) await ensureWorkSession(ctx, { kind: "task", task });
+}
+
+/** A deleted or Done project's coordinator session is retired. */
+export function projectRetiresSession(
+  project: Pick<Doc<"projects">, "archivedAt" | "completedAt">,
+): boolean {
+  return project.archivedAt !== undefined || project.completedAt !== undefined;
+}
+
+/**
  * A coordinator (project-owned) session that an old phase-based close
- * archived comes back live on use: a project has no closed state (decision
- * 19). `ensureWorkSession` and every chat send call it, until the
- * `convertProjects` migration revives the rest. Idempotent; leaves other
- * sessions and an archived project's session as they are.
+ * archived comes back live on use. `ensureWorkSession` and every chat send
+ * call it. Idempotent; leaves other sessions, and a deleted or Done
+ * project's session (`projectRetiresSession`), as they are: a message
+ * reopens a Done project through `reopenDoneSession`.
  */
 export async function reviveCoordinatorSession(
   ctx: MutationCtx,
@@ -109,22 +136,32 @@ export async function reviveCoordinatorSession(
   const projectId = sessionOwnerProjectId(session);
   if (projectId === undefined || !isSessionArchived(session)) return session;
   const project = await ctx.db.get(projectId);
-  if (!project || project.archivedAt !== undefined) return session;
+  if (!project || projectRetiresSession(project)) return session;
   await unarchiveSession(ctx, session._id, { touch: false });
   return { ...session, archive: undefined };
+}
+
+function insertedSessionOwner(target: OwnerEntity): SessionOwner {
+  return target.kind === "task" && target.task.projectId === undefined
+    ? { kind: "standalone", taskId: target.task._id }
+    : workSessionOwner(target);
 }
 
 /**
  * Inserts the session the task or project works on, without its Main chat.
  * `ensureWorkSession` adds a new Main chat; Step 9's conversion instead moves
- * a task's old chat in as Main. The caller checks that none exists.
+ * a task's old chat in as Main. The caller checks that none exists. A task
+ * with no project becomes a standalone session's record (`origin: "session"`).
  */
 export async function insertWorkSession(
   ctx: MutationCtx,
   target: OwnerEntity,
 ): Promise<Doc<"sessions">> {
-  const owner = workSessionOwner(target);
-  const seed = ownedSessionSeed(target);
+  const owner = insertedSessionOwner(target);
+  if (owner.kind === "standalone" && target.kind === "task" && target.task.origin !== "session") {
+    await ctx.db.patch(target.task._id, { origin: "session" });
+  }
+  const seed = await ownedSessionSeed(ctx.db, target);
   const repo = await ctx.db.get(seed.repoId);
   if (!repo) throw new Error("Repository not found");
   const sessionId = await ctx.db.insert("sessions", {
@@ -210,32 +247,40 @@ export type ChatSeed = typeof chatSeedValidator.type;
  * `getOwnedWithSeed` and the mobile chat target return it, so clients show it
  * before the chat exists. From then on the chat keeps its own picks.
  *
- * A project child task starts on Eva's chat (its project's coordinator chat);
- * anything else, and a child task before Eva's chat exists, on the repo's
- * defaults, then `DEFAULT_AI_MODEL`.
+ * A project child task starts on its project's default task model
+ * (`projectTaskModel`: Sonnet unless the project sets one), not its
+ * coordinator's model; the coordinator names another one when the work needs
+ * it. Anything else starts on the repo's defaults, then
+ * `DEFAULT_AI_MODEL`. Traits come from the repo's defaults. The account is the
+ * session creator's own for that model (`resolveDefaultProviderAccountId`, as
+ * a new session or quick task does): the project owner's for Eva's chat, the
+ * task creator's for a task. Team only when they have none; the picker then
+ * shows Team.
  */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
 ): Promise<ChatSeed> {
-  if (entity.kind === "task" && entity.task.projectId !== undefined) {
-    const project = await db.get(entity.task.projectId);
-    const eva = project ? await evaChatSettings(db, project) : null;
-    if (eva?.lastModel !== undefined) {
-      return {
-        model: normalizeAIModel(eva.lastModel),
-        traits: storedComposerTraits(eva),
-        ...(eva.providerAccountId !== undefined
-          ? { providerAccountId: eva.providerAccountId }
-          : {}),
-      };
-    }
-  }
   const repoId =
     entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
-  const repo = repoId !== undefined ? await db.get(repoId) : null;
+  const projectId =
+    entity.kind === "task" ? entity.task.projectId : undefined;
+  const [repo, project] = await Promise.all([
+    repoId !== undefined ? db.get(repoId) : null,
+    projectId !== undefined ? db.get(projectId) : null,
+  ]);
+  const model =
+    projectId !== undefined
+      ? projectTaskModel(project)
+      : normalizeAIModel(repo?.defaultModel);
+  const providerAccountId = await resolveDefaultProviderAccountId(
+    db,
+    entity.kind === "task" ? entity.task.createdBy : entity.project.userId,
+    model,
+  );
   return {
-    model: normalizeAIModel(repo?.defaultModel),
+    model,
+    ...(providerAccountId !== undefined ? { providerAccountId } : {}),
     traits: {
       effortLevel: repo?.defaultReasoningLevel,
       thinkingEnabled: repo?.defaultThinkingEnabled,
@@ -258,7 +303,7 @@ export function chatSeedFields(seed: ChatSeed): ChatSettingsSource {
   };
 }
 
-function ownedSessionSeed(entity: OwnerEntity) {
+async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
   if (entity.kind === "task") {
     const { task } = entity;
     if (!task.repoId) throw new Error("Task has no repository");
@@ -267,7 +312,7 @@ function ownedSessionSeed(entity: OwnerEntity) {
       userId: task.createdBy,
       title: task.title,
       branchName: taskBranchName(task),
-      baseBranch: task.baseBranch,
+      baseBranch: await loadTaskBaseBranch(db, task),
     };
   }
   const { project } = entity;
@@ -281,21 +326,43 @@ function ownedSessionSeed(entity: OwnerEntity) {
 }
 
 /**
- * True while an owned session holds its sandbox for something else: a turn
- * open (a chat reply or a run) or a start/stop in flight. A new run waits (user starts
- * are refused, scheduled ones retry): the same one-agent-per-sandbox rule
- * the chat queue applies to runs and builds.
+ * What an owned session is doing now (`ownedSessionActivity`). `turnOpen`:
+ * its chat has a turn in flight, so the agent executes now. `busy`: it holds
+ * its sandbox for something else, a turn open (a chat reply or a run) or a
+ * start/stop in flight. A new run waits (user starts are refused, scheduled
+ * ones retry): the same one-agent-per-sandbox rule the chat queue applies to
+ * runs and builds.
  */
+export interface OwnedSessionActivity {
+  session: Doc<"sessions"> | null;
+  turnOpen: boolean;
+  busy: boolean;
+}
+
+/** The owned session, whether a turn is in flight, and whether it is busy. */
+export async function ownedSessionActivity(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+): Promise<OwnedSessionActivity> {
+  const session = await findOwnedSession(db, owner);
+  if (!session) return { session: null, turnOpen: false, busy: false };
+  const turnOpen = await hasOpenChatTurn(db, session._id);
+  return {
+    session,
+    turnOpen,
+    busy:
+      turnOpen ||
+      session.status === "starting" ||
+      session.status === "stopping",
+  };
+}
+
+/** True while an owned session is busy (`OwnedSessionActivity.busy`). */
 export async function ownedSessionBusy(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<boolean> {
-  const session = await findOwnedSession(db, owner);
-  if (!session) return false;
-  if (session.status === "starting" || session.status === "stopping") {
-    return true;
-  }
-  return await hasOpenChatTurn(db, session._id);
+  return (await ownedSessionActivity(db, owner)).busy;
 }
 
 /**
@@ -310,8 +377,10 @@ export async function mirrorOwnerIntoSession(
 ): Promise<void> {
   const session = await findWorkSession(ctx.db, entity);
   if (!session) return;
-  const seed = ownedSessionSeed(entity);
-  const repo = await ctx.db.get(session.repoId);
+  const [seed, repo] = await Promise.all([
+    ownedSessionSeed(ctx.db, entity),
+    ctx.db.get(session.repoId),
+  ]);
   const baseBranch = resolveSessionBaseBranch(
     { baseBranch: seed.baseBranch },
     repo,
@@ -429,9 +498,10 @@ export function isLiveSandboxStatus(status: Doc<"sessions">["status"]): boolean 
 
 /**
  * Live sandbox status of every task or project session in these repos, keyed
- * by owner id. Lists show it as the owner's sandbox status: one indexed read
- * per repo and live status (few rows), never one read per listed row. An
- * owner absent from the map has a closed (or no) session sandbox.
+ * by task or project id; a standalone session counts under its task record.
+ * Lists show it as the owner's sandbox status: one indexed read per repo and
+ * live status (few rows), never one read per listed row. An owner absent
+ * from the map has a closed (or no) session sandbox.
  */
 export async function liveOwnedSessionStatuses(
   db: DatabaseReader,
@@ -453,12 +523,12 @@ export async function liveOwnedSessionStatuses(
     ),
   );
   const byOwner = new Map<string, Doc<"sessions">["status"]>();
-  for (const session of rows
-    .flat()
-    .filter(
-      (row) => row.owner.kind === kind && row.deletedAt === undefined,
-    )) {
-    const ownerId = sessionOwnerEntityId(session);
+  for (const session of rows.flat()) {
+    if (session.deletedAt !== undefined) continue;
+    const ownerId =
+      kind === "task"
+        ? sessionRecordTaskId(session)
+        : sessionOwnerProjectId(session);
     if (ownerId) byOwner.set(String(ownerId), session.status);
   }
   return byOwner;
@@ -489,7 +559,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation.
+ * mutation, which gives a task with no project its new session at once.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -523,10 +593,6 @@ export async function reviveOwnedSession(
   await unarchiveSession(ctx, session._id, { touch: false });
 }
 
-/** Task statuses that retire the task's session. */
-export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
-  return status === "done" || status === "cancelled";
-}
 
 async function syncOwnedSessionWithTerminal(
   ctx: MutationCtx,
@@ -538,28 +604,33 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Task status change → its session (`syncOwnedSessionWithTerminal`). */
+/**
+ * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
+ * Cancelled stops the sandbox and starts the 48h delete grace; the task's
+ * status and place on the board stay.
+ */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   task: Pick<Doc<"agentTasks">, "_id">,
   previous: Doc<"agentTasks">["status"],
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
+  const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
   await syncOwnedSessionWithTerminal(
     ctx,
-    { kind: "task", taskId: task._id },
+    owner,
     isTerminalTaskStatus(previous),
     isTerminalTaskStatus(next),
   );
 }
 
 /**
- * Project archive → its session. Reads the project's current state rather
- * than a transition, so it is safe to call after any write and to run late
- * (`syncProjectSessionLifecycle`): an archived project's session is retired,
- * any other is live. The stored phase plays no part: a project has no closed
- * state (decision 19), so its coordinator chat stays reachable when every
- * task is done, and a session an old phase-based close archived revives.
+ * Project delete or Done → its session. Reads the project's current state
+ * rather than a transition, so it is safe to call after any write and to run
+ * late (`syncProjectSessionLifecycle`): a deleted or Done project's session
+ * is retired (sandbox stopped, 48h delete grace), any other is live and its
+ * pending delete is cancelled. Finished tasks alone never retire it: only a
+ * person marks a project Done.
  */
 export async function syncProjectSession(
   ctx: MutationCtx,
@@ -569,8 +640,13 @@ export async function syncProjectSession(
     ctx.db.get(projectId),
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
-  if (!project || !session) return;
-  const retired = project.archivedAt !== undefined;
+  if (!project) return;
+  const retired = projectRetiresSession(project);
+  const preview = await findProjectPreviewSession(ctx.db, projectId);
+  if (retired && preview && preview.status !== "closed") {
+    await requestSessionSandboxStop(ctx, preview._id);
+  }
+  if (!session) return;
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

@@ -38,6 +38,7 @@ import {
   type RoleUser,
 } from "./validators";
 import type { Infer } from "convex/values";
+import { newestChatRows } from "./_messages/taskEvents";
 
 type SourceKind = Infer<typeof routedSourceKindValidator>;
 type ThreadStatus = Infer<typeof routedThreadStatusValidator>;
@@ -158,11 +159,7 @@ async function latestUserRequest(
       ? (await findWorkChat(ctx.db, owner))?.chat._id
       : undefined;
   if (!parentId) return undefined;
-  const rows = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(30);
+  const rows = await newestChatRows(ctx.db, parentId, 30);
   const user = rows.find(
     (row) =>
       row.role === "user" &&

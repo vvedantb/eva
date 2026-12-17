@@ -1,6 +1,7 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
+import { waitsForReply } from "@eva/shared/notificationRouting";
 
 const MAX_THREAD_PARTICIPANTS = 200;
 
@@ -134,13 +135,16 @@ export async function newestReplyAt(
 /**
  * Opening a thread, or posting in it: the participant has read it up to its
  * newest reply, and the person's unread notifications about this thread
- * (replies, mentions, Eva's answers) are read. Notifications about the main
- * chat or other threads stay. Writes only what changed.
+ * (replies, Eva's answers) are read. A mention is read only when the person
+ * `answered` (posted in the thread): opening it leaves it waiting
+ * (`waitsForReply`). Notifications about the main chat or other threads stay.
+ * Writes only what changed.
  */
 export async function markThreadRead(
   ctx: MutationCtx,
   userId: Id<"users">,
   root: Doc<"messages">,
+  answered: boolean,
 ): Promise<void> {
   const [row, readAt, unread] = await Promise.all([
     findThreadParticipant(ctx.db, userId, root._id),
@@ -156,8 +160,8 @@ export async function markThreadRead(
     await ctx.db.patch(row._id, { lastReadAt: readAt });
   }
   await Promise.all(
-    unread.map((notification) =>
-      ctx.db.patch(notification._id, { read: true }),
-    ),
+    unread
+      .filter((notification) => answered || !waitsForReply(notification))
+      .map((notification) => ctx.db.patch(notification._id, { read: true })),
   );
 }

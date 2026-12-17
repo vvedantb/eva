@@ -1,11 +1,12 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { MENTION_TOKEN_REGEX } from "./mentionToken";
+import { MENTION_TOKEN_REGEX } from "@eva/shared/mentionText";
 
 /**
  * Walks `@[Name](userId)` tokens in `content` and returns deduped, validated
- * user IDs. Same token format as doc mentions — `db.normalizeId` filters out
- * any IDs that don't actually point at the `users` table.
+ * user IDs. Only `@` tokens name people: a `#[Title](id)` data token never
+ * counts. Old messages hold data as `@` tokens too, so `db.normalizeId`
+ * filters out any IDs that don't point at the `users` table.
  */
 export function extractMentionedUserIds(
   ctx: QueryCtx,

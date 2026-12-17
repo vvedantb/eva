@@ -1,3 +1,4 @@
+import { ShellTiming } from "./ShellTiming";
 import type { ReactNode } from "react";
 import { AuthGate } from "@/lib/components/ClientProvider";
 import { AveLauncherProvider } from "@/lib/components/ave/AveLauncherProvider";
@@ -34,6 +35,7 @@ export function AppShellChrome({
 }) {
   return (
     <AuthGate>
+      <ShellTiming />
       <div className="relative min-h-dvh bg-app-shell">
         <SidebarProvider>
           <PageTitleProvider>

@@ -7,6 +7,8 @@ import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
 import { originHints } from "@vvedantb/config";
+import { authHints } from "./vite/authHints";
+import { staleDeployReload } from "@vvedantb/ui/vite";
 import { convexDevProxy } from "./vite/convexDevProxy";
 import { redline } from "@vvedantb/redline/vite";
 
@@ -89,7 +91,15 @@ function previewAuthEntryPlugin(): Plugin {
     name: "preview-auth-entry",
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
-        if (req.url === "/preview-auth" || req.url?.startsWith("/preview-auth?")) {
+        if (
+          req.url &&
+          /^\/p\/(session|task|project)\/[^/?]+\/?(?:\?|$)/.test(req.url)
+        ) {
+          req.url = req.url.replace(/^[^?]+/, "/preview-auth.html");
+        } else if (
+          req.url === "/preview-auth" ||
+          req.url?.startsWith("/preview-auth?")
+        ) {
           req.url = req.url.replace("/preview-auth", "/preview-auth.html");
         }
         next();
@@ -116,7 +126,8 @@ export default defineConfig({
     react({ compiler: true, exclude: COMPILER_EXCLUDE }),
     tablerDeepImports(),
     tablerIconData(),
-    originHints(),
+    authHints(originHints()),
+    staleDeployReload({ appName: "Eva" }),
     convexDevProxy(),
     agentLoginPlugin(),
     previewAuthEntryPlugin(),
@@ -210,7 +221,6 @@ export default defineConfig({
       "@pierre/diffs",
       "@pierre/trees",
       "shiki",
-      "frimousse",
       "sonner",
       "@vvedantb/ui",
     ],
@@ -226,6 +236,10 @@ export default defineConfig({
       },
       output: {
         codeSplitting: {
+          inlineChunks: {
+            maxSize: 5 * 1024,
+            maxDuplicatedSize: 2 * 1024,
+          },
           groups: [
             {
               name: "vendor-convex",

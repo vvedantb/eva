@@ -173,6 +173,7 @@ type CallbackState = {
   claudeInitAt: number;
   activeAttemptStartedAt: number;
   firstAssistantEventAt: number;
+  firstRuntimeText: { name: "agentFirstDelta" | "agentFirstBlock"; value: number } | null;
   firstTextBlockAt: number;
   currentStreamedContent: string;
   streamedAssistantTextThisMessage: boolean;
@@ -226,6 +227,7 @@ export const callbackState: CallbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
   streamedAssistantTextThisMessage: false,
@@ -303,6 +305,7 @@ export function assignRawLogStream(stream: WriteStream | null): void {
  * turns persist an empty activity log.
  */
 export function resetDaemonTurnStreamingState(): void {
+  callbackState.firstRuntimeText = null;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -318,6 +321,7 @@ export function resetDaemonTurnStreamingState(): void {
 }
 
 export function resetAttemptState(): void {
+  callbackState.firstRuntimeText = null;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -337,6 +341,7 @@ export function resetAttemptState(): void {
 
 /** @internal test-only state resets */
 export function resetStateForTests(): void {
+  callbackState.firstRuntimeText = null;
   callbackState.accumulatedSteps.length = 0;
   callbackState.transientThinkingStep = null;
   callbackState.lastStepType = "";

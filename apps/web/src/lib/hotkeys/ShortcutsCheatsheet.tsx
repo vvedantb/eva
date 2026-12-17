@@ -24,7 +24,7 @@ import { useShortcut } from "@/lib/hotkeys/useShortcut";
 
 function SectionHeading({ children }: { children: string }) {
   return (
-    <h3 className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <h3 className="px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
       {children}
     </h3>
   );

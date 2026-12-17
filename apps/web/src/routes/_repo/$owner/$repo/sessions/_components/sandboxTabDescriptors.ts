@@ -12,7 +12,6 @@ import {
   IconLayoutDashboardFilled,
   IconPalette,
   IconPaletteFilled,
-  IconRobot,
 } from "@tabler/icons-react";
 import type { Doc } from "@eva/backend";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
@@ -25,8 +24,6 @@ interface BuildSandboxTabDescriptorsArgs {
   showEditorTab: boolean;
   showComputerTab: boolean;
   showFilesTab: boolean;
-  showAgentsTab: boolean;
-  hasRunningAgents: boolean;
   showPrdTab: boolean;
   hasPrdContent: boolean;
   showDesignsTab: boolean;
@@ -51,8 +48,6 @@ export function buildSandboxTabDescriptors({
   showEditorTab,
   showComputerTab,
   showFilesTab,
-  showAgentsTab,
-  hasRunningAgents,
   showPrdTab,
   hasPrdContent,
   showDesignsTab,
@@ -103,16 +98,6 @@ export function buildSandboxTabDescriptors({
         Icon: IconFileText,
         ActiveIcon: IconFileTextFilled,
       },
-    });
-  }
-
-  if (showAgentsTab) {
-    descriptors.push({
-      value: "agents",
-      label: "Agents",
-      icon: { kind: "component", Icon: IconRobot },
-      indicator: hasRunningAgents ? "activity" : undefined,
-      indicatorLabel: hasRunningAgents ? "Agents running" : undefined,
     });
   }
 

@@ -48,8 +48,8 @@ export function MaintenanceScreen() {
     >
       <View className="w-full max-w-md rounded-lg p-6" style={{ backgroundColor: EVA_THEME[scheme].card }}>
         <Text
-          className="font-instrument-sans-semibold text-center text-lg"
-          style={{ color: EVA_THEME[scheme].foreground, fontWeight: "600" }}
+          className="font-instrument-sans-medium text-center text-lg"
+          style={{ color: EVA_THEME[scheme].foreground, fontWeight: "500" }}
         >
           Eva is down for maintenance
         </Text>

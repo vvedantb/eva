@@ -1,5 +1,5 @@
-import { CONVEX_TOKEN, CONVEX_URL, REPO_ID } from "../config.js";
-import { fetchWithTimeout } from "../http/convexClient.js";
+import { CONVEX_URL, REPO_ID } from "../config.js";
+import { currentVmToken, fetchWithTimeout } from "../http/convexClient.js";
 import type { JsonValue } from "../types.js";
 import { isJsonObject, readResponseJson } from "../utils.js";
 
@@ -76,7 +76,7 @@ export async function refreshDaemonGithubTokenFromEnv(): Promise<{
 }> {
   return ensureGithubToken({
     convexUrl: CONVEX_URL,
-    convexToken: CONVEX_TOKEN,
+    convexToken: await currentVmToken(),
     repoId: REPO_ID,
   });
 }

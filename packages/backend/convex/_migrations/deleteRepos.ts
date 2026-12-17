@@ -92,17 +92,6 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const task of tasks) {
-          const comments = await readAllPages((cursor) =>
-            pagedReader(ctx.db)
-              .query("taskComments")
-              .withIndex("by_task", (q) => q.eq("taskId", task._id))
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
-          for (const c of comments) {
-            await ctx.db.delete(c._id);
-            deleted++;
-          }
-
           const streaming = await readAllPages((cursor) =>
             pagedReader(ctx.db)
               .query("streamingActivity")
@@ -133,6 +122,16 @@ export const deleteRepoStep = internalMutation({
         );
         for (const summary of summaries) {
           await ctx.db.delete(summary._id);
+          deleted++;
+        }
+        const runs = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("taskRuns")
+            .withIndex("by_repo_and_finishedAt", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
+        for (const run of runs) {
+          await ctx.db.delete(run._id);
           deleted++;
         }
         const tasks = await readAllPages((cursor) =>

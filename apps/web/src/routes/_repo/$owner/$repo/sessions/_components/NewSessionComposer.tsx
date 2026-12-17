@@ -14,6 +14,7 @@ import { IconStack2 } from "@tabler/icons-react";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { ChatComposer } from "@/lib/components/chat/ChatComposer";
 import { tokenizedToEditable } from "@/lib/components/mentions";
+import { SANDBOX_CHAT_COPY } from "@eva/shared";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   useAvailableAiModels,
@@ -70,11 +71,8 @@ export function NewSessionComposer() {
     defaultModel,
     storedTraitsFromRepoDefaults(repo),
   );
-  const {
-    displayText: draftDisplay,
-    mentionMap: draftMentionMap,
-    skillMap: draftSkillMap,
-  } = tokenizedToEditable(draftTokenized);
+  const { displayText: draftDisplay, tokenMap: draftTokenMap } =
+    tokenizedToEditable(draftTokenized);
 
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
   const { options: accounts, resolveId: resolveAccountId } =
@@ -142,7 +140,7 @@ export function NewSessionComposer() {
       </div>
       <div className="flex w-full max-w-2xl flex-col gap-3">
         <EvaSetupCard />
-        <h1 className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+        <h1 className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xl font-medium tracking-tight text-foreground sm:text-2xl">
           <span>
             {firstName ? (
               <>
@@ -157,12 +155,11 @@ export function NewSessionComposer() {
         </h1>
         <ChatComposer
           repo={{ id: repo._id, basePath }}
-          conversationId={`new-session-${repo._id}`}
           queuedMessages={[]}
           messageHistory={[]}
           isExecuting={false}
           isInputDisabled={isSubmitting}
-          placeholder="Ask Eva anything... / for skills · @ to mention"
+          placeholder={SANDBOX_CHAT_COPY.activePlaceholder}
           modelPicker={{
             model,
             setModel: (next) => {
@@ -184,8 +181,7 @@ export function NewSessionComposer() {
           onCancel={async () => {}}
           localDraft={{
             initialDisplay: draftDisplay,
-            mentionMap: draftMentionMap,
-            skillMap: draftSkillMap,
+            tokenMap: draftTokenMap,
             onSave: setDraft,
           }}
           underCardLeading={

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCrown, IconPhoto, IconTrash, IconUser, IconUserMinus, IconUsers } from "@tabler/icons-react-native";
@@ -10,7 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
+import { ConnectionRows } from "@/settings/ConnectionRows";
 import { pickAndUploadImage } from "@/settings/imageUpload";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
@@ -20,7 +21,7 @@ import { useScheme } from "@/ui/theme";
 
 type Team = NonNullable<FunctionReturnType<typeof api.teams.get>>;
 type Member = FunctionReturnType<typeof api.teamMembers.list>[number];
-type Tab = "members" | "codebases";
+type Tab = "members" | "codebases" | "connections";
 
 const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to Eva first.";
 
@@ -28,7 +29,9 @@ const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to
  * A team, as the web team page at phone width: its logo and sidebar
  * background, then Members (owners add by email, change roles and remove)
  * and Codebases (owners add or remove repositories; hidden in simple view),
- * and Delete team for owners, each destructive step with the web's confirm.
+ * and Connections (the team's sign-ins; owners connect and disconnect; hidden
+ * in simple view), and Delete team for owners, each destructive step with
+ * the web's confirm.
  * The web's Activity and Artifacts tabs are not here; its Env Variables are
  * the phone Env Variables page's Team scope.
  */
@@ -50,24 +53,50 @@ export default function TeamScreen() {
 }
 
 function TeamDetail({ team }: { team: Team }) {
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const [tab, setTab] = useState<Tab>("members");
   const isOwner = team.userRole === "owner";
-  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleView
-    ? [{ value: "members", label: "Members" }]
+  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleNavigation
+    ? [
+        { value: "members", label: "Members" },
+        { value: "connections", label: "Connections" },
+      ]
     : [
         { value: "members", label: "Members" },
         { value: "codebases", label: "Codebases" },
+        { value: "connections", label: "Connections" },
       ];
+  const shownTab = tabs.some((option) => option.value === tab) ? tab : "members";
   return (
     <ScreenContainer>
       <View className="gap-6">
         <TeamMedia team={team} />
-        {tabs.length > 1 ? <SegmentedTabs value={tab} options={tabs} onChange={setTab} /> : null}
-        {tab === "codebases" && !simpleView ? <TeamCodebases team={team} isOwner={isOwner} /> : <TeamMembers team={team} isOwner={isOwner} />}
+        <SegmentedTabs value={shownTab} options={tabs} onChange={setTab} />
+        {shownTab === "members" ? (
+          <TeamMembers team={team} isOwner={isOwner} />
+        ) : shownTab === "codebases" ? (
+          <TeamCodebases team={team} isOwner={isOwner} />
+        ) : (
+          <TeamConnections team={team} />
+        )}
         {isOwner ? <DeleteTeam team={team} /> : null}
       </View>
     </ScreenContainer>
+  );
+}
+
+function TeamConnections({ team }: { team: Team }) {
+  const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
+  return (
+    <SettingsSection title="Connections" bodyVariant="list">
+      <ConnectionRows
+        statuses={connections?.statuses}
+        writes={connections?.writes ?? []}
+        returnPath={`/teams/${team._id}/connections`}
+        teamId={team._id}
+        canManage={connections?.canManage ?? false}
+      />
+    </SettingsSection>
   );
 }
 

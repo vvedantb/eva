@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "@eva/backend";
+import { endsInChipTrigger } from "@eva/shared";
 import type { DraftReadiness } from "./readinessHints";
 import { useIdleCallback } from "@vvedantb/ui";
 
@@ -53,8 +54,7 @@ export function useDraftReadiness(): {
       if (!enabled) return;
       const trimmed = description.trim();
       if (trimmed.length < READINESS_MIN_CHARS) return;
-      const lastWord = trimmed.split(/\s+/).at(-1) ?? "";
-      if (lastWord.startsWith("@") || lastWord.startsWith("/")) return;
+      if (endsInChipTrigger(trimmed)) return;
       schedule(title, description);
     },
     dismiss: () => setDismissedFor(state?.forText ?? null),

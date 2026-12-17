@@ -1,5 +1,5 @@
 import { LIST_LIMIT } from "../_shared/readLimits";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -23,6 +23,18 @@ function doItHereReply(title: string): string {
   return `Do it here, in this chat: ${title}`;
 }
 
+async function isProjectChat(
+  db: DatabaseReader,
+  entityKind: Infer<typeof chatEntityKindValidator>,
+  entityId: string,
+): Promise<boolean> {
+  if (entityKind === "project") return true;
+  if (entityKind !== "task") return false;
+  const taskId = db.normalizeId("agentTasks", entityId);
+  const task = taskId ? await db.get(taskId) : null;
+  return task?.projectId !== undefined;
+}
+
 /**
  * Stores a pending proposal. Called by the `propose_session` MCP tool, which
  * has already resolved and access-checked the chat, so this stays internal.
@@ -40,6 +52,11 @@ export const create = internalMutation({
   handler: async (ctx, { entityKind, entityId, ...fields }) => {
     const parentId = await resolveChatParent(ctx.db, entityKind, entityId);
     if (!parentId) return null;
+    if (await isProjectChat(ctx.db, entityKind, entityId)) {
+      throw new Error(
+        "Project chats cannot propose sessions. Add the work as a task instead.",
+      );
+    }
     const messageId = await latestChatMessageId(ctx.db, parentId);
     return await ctx.db.insert("sessionProposals", {
       ...fields,
@@ -91,7 +108,7 @@ async function owningSessionId(
 /**
  * "New session": opens a session in the proposing chat's repo on the repo's
  * defaults and queues the agent's brief as its first message. A session's
- * proposal joins that session's linked-session group.
+ * proposal joins that session's project, or starts one with it.
  */
 export const start = authMutation({
   args: { proposalId: v.id("sessionProposals") },

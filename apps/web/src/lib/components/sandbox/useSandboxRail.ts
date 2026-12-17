@@ -8,17 +8,21 @@ import {
 } from "@/lib/components/chat/sandboxChatBinding";
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import { useSandboxPreview } from "./useSandboxPreview";
-import { useSubagentRoster } from "./useSubagentRoster";
+
+const APP_PREVIEW_TABS: ReadonlySet<string> = new Set(["preview", "designs"]);
 
 /**
  * What every sandbox rail reads (session, quick task, project, a project's
  * task pane): the owner's view state, the preview, the chat its preview
- * annotations and review comments go to, and the Agents roster. `paneSlots`
- * spreads into `SandboxPaneSlots`; the host adds its tab, panes and the
- * props only it knows.
+ * annotations and review comments go to. `paneSlots` spreads into
+ * `SandboxPaneSlots`; the host adds its tab, panes and the props only it
+ * knows.
  *
  * `active` false (a hidden cached session shell) skips the live reads and
  * holds what was last painted.
+ *
+ * The preview (and so the dev server, which Eva starts on demand) only loads
+ * while the rail is expanded on a tab that shows the app.
  */
 export function useSandboxRail({
   owner,
@@ -28,6 +32,8 @@ export function useSandboxRail({
   devPort,
   devCommand,
   binding,
+  activeTab,
+  collapsed,
   active = true,
 }: {
   owner: SandboxOwner;
@@ -37,6 +43,8 @@ export function useSandboxRail({
   devPort: number | undefined;
   devCommand: string | undefined;
   binding: SandboxChatBinding;
+  activeTab: string;
+  collapsed: boolean;
   active?: boolean;
 }) {
   const viewState = useHeldQuery(
@@ -49,16 +57,15 @@ export function useSandboxRail({
     sandboxId,
     isActive,
     isRouteActive: active,
+    previewOpen: !collapsed && APP_PREVIEW_TABS.has(activeTab),
     repoId,
     devPort,
   });
-  const annotation = useSandboxAnnotationSend(binding);
-  const roster = useSubagentRoster({ binding, sandboxRunning: isActive });
+  const annotation = useSandboxAnnotationSend(binding, repoId);
   const { draftTarget } = sandboxChatKeys(binding.entity);
 
   return {
     preview,
-    roster,
     reviewTarget: draftTarget ?? null,
     agentBrowsingAt: viewState?.agentBrowsingAt,
     paneSlots: {

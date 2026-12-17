@@ -224,7 +224,7 @@ Name no chat and it answers for your own. Use it before guessing at ports, branc
       name: "get_dev_server_logs",
       description: `The last lines of the chat's Preview Console — the tmux pane Eva runs the app dev server in — plus whether anything is listening on the app port. Use it when the preview is blank, erroring or stuck compiling, before deciding to restart.
 
-Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log usually means the server crashed; restart_dev_server brings it back.`,
+Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up.`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -292,7 +292,7 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ...(result.consoleSessionExists
             ? {}
             : {
-                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use restart_dev_server to start it.",
+                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use start_dev_server to start it.",
               }),
         });
       },
@@ -301,13 +301,21 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
 
   tools.push(
     defineTool({
-      name: "restart_dev_server",
-      description: `Stop whatever is serving the chat's app port and relaunch the dev server in the Preview Console, with the chat's own dev command and port — the same launch Eva does at sandbox start. Use this instead of ever starting your own dev server (no \`pnpm dev &\`, no second server on another port): a server you start yourself is invisible in the Console and fights Eva's for the port.
+      name: "start_dev_server",
+      description: `Start the app dev server in the Preview Console, with the chat's own dev command and port. Eva does not start it at sandbox start: it starts when the user opens the Preview tab or preview link, when get_preview_url runs, or when you call this. Use this instead of ever starting your own dev server (no \`pnpm dev &\`, no second server on another port): a server you start yourself is invisible in the Console and fights Eva's for the port.
 
-Name no chat and it restarts your own. Refused while the sandbox is starting, stopping or closed, and it never wakes a stopped VM. The reply means the launch was sent, not that the app is up: a cold compile takes 1-2 minutes, so follow with get_dev_server_logs or get_preview_url.`,
+Name no chat and it starts your own. A server that already listens is left alone ("alreadyRunning": true); pass "restart": true to stop it and relaunch. Refused while the sandbox is starting, stopping or closed, and it never wakes a stopped VM. The reply means the launch was sent, not that the app is up: a cold compile takes 1-2 minutes, so follow with get_dev_server_logs or get_preview_url.`,
       mutating: true,
-      input: entityRefArgs,
-      handler: async (ref) => {
+      input: {
+        ...entityRefArgs,
+        restart: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Stop whatever serves the app port first, then relaunch. Default false.",
+          ),
+      },
+      handler: async ({ restart, ...ref }) => {
         const chat = await resolveChatDetails(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
@@ -317,17 +325,17 @@ Name no chat and it restarts your own. Refused while the sandbox is starting, st
           UNSETTLED_SANDBOX_STATUSES.has(target.sandboxStatus)
         ) {
           return toolErrorResult(
-            `This ${target.kind}'s sandbox is "${target.sandboxStatus}". Restart only runs on an active sandbox; while it is starting, Eva launches the dev server itself.`,
+            `This ${target.kind}'s sandbox is "${target.sandboxStatus}". The dev server only starts on an active sandbox: call start_sandbox, or wait until it is active.`,
           );
         }
         if (details.devPort === undefined || details.devCommand === undefined) {
           return toolErrorResult(
-            "No dev command or port is recorded for this chat or its repo, so there is nothing to relaunch. Set them in the repo's app settings.",
+            "No dev command or port is recorded for this chat or its repo, so there is nothing to start. Set them in the repo's app settings.",
           );
         }
 
         const result = await ctx.runAction(
-          internal.mcp.chatSelfNodeActions.restartDevServer,
+          internal.mcp.chatSelfNodeActions.startDevServer,
           {
             repoId: target.repoId,
             sandboxId: target.sandboxId,
@@ -335,20 +343,23 @@ Name no chat and it restarts your own. Refused while the sandbox is starting, st
             devPort: details.devPort,
             devCommand: details.devCommand,
             rootDirectory: target.repoRootDirectory ?? "",
+            restart,
           },
         );
-        if (!result.restarted) {
+        if (!result.started) {
           return toolErrorResult(
-            `The VM is "${result.vmState}", not running, so nothing was restarted. Call start_sandbox first.`,
+            `The VM is "${result.vmState}", not running, so nothing was started. Call start_sandbox first.`,
           );
         }
         return toolJsonResult({
           ...entitySummary(target),
-          restarted: true,
+          alreadyRunning: result.alreadyRunning,
           devPort: details.devPort,
           listenPort: result.listenPort,
           devCommand: details.devCommand,
-          note: "Launch sent. Give it a minute to compile, then check get_dev_server_logs.",
+          note: result.alreadyRunning
+            ? "Something already listens on the app port. Pass restart: true to relaunch it."
+            : "Launch sent. Give it a minute to compile, then check get_dev_server_logs.",
         });
       },
     }),
@@ -562,7 +573,7 @@ The new session knows nothing about this chat, so the brief must stand alone. Na
       name: "set_preview_path",
       description: `Point the user's main (first) Preview pane at a route and/or port, the same as typing it into its address bar. Use it to show the user the page you just built ("/settings/billing") or an app on another port.
 
-Name no chat and it steers your own. Pass "path", "port" or both. The choice sticks for that chat. Changing "port" also changes which port Eva treats as the app port for that chat (get_preview_url, restart_dev_server), so only set it to a port something is serving.`,
+Name no chat and it steers your own. Pass "path", "port" or both. The choice sticks for that chat. Changing "port" also changes which port Eva treats as the app port for that chat (get_preview_url, start_dev_server), so only set it to a port something is serving.`,
       mutating: true,
       input: {
         ...entityRefArgs,

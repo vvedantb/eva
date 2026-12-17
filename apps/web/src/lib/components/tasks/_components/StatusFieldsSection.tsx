@@ -20,7 +20,6 @@ import {
   DeploymentRow,
   PrioritySelectField,
   ProjectSelectField,
-  ReviewerSelectField,
   StatusSelectField,
   type TaskDeploymentStatus,
 } from "./StatusFieldsControls";
@@ -30,7 +29,6 @@ interface StatusFieldsSectionProps {
   taskId: Id<"agentTasks">;
   task: Doc<"agentTasks"> | undefined;
   status: TaskStatus | undefined;
-  users: FunctionReturnType<typeof api.users.listAll> | undefined;
   projects: FunctionReturnType<typeof api.projects.list> | undefined;
   baseBranch: string;
   deploymentStatus: TaskDeploymentStatus;
@@ -42,7 +40,6 @@ export function StatusFieldsSection({
   taskId,
   task,
   status,
-  users,
   projects,
   baseBranch,
   deploymentStatus,
@@ -78,14 +75,6 @@ export function StatusFieldsSection({
         <PrioritySelectField
           taskId={taskId}
           priority={task?.priority}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
-
-        <ReviewerSelectField
-          taskId={taskId}
-          assignedTo={task?.assignedTo}
-          users={users}
           updateTask={updateTask}
           disabled={readOnly}
         />
@@ -173,7 +162,6 @@ function useTaskUpdate() {
         repoId: _repoId,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       const nullSafe = {
@@ -181,9 +169,6 @@ function useTaskUpdate() {
         ...(priority !== undefined ? { priority: priority ?? undefined } : {}),
         ...(projectId !== undefined
           ? { projectId: projectId ?? undefined }
-          : {}),
-        ...(assignedTo !== undefined
-          ? { assignedTo: assignedTo ?? undefined }
           : {}),
       };
       patchLoadedQuery(

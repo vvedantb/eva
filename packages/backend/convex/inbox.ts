@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
 import {
   INBOX_NEW_COUNT_CAP,
   inboxActionForNeedsYou,
@@ -23,6 +24,7 @@ import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
 import { sessionOwnerEntityId } from "./_sessions/owner";
+import { newestChatRows } from "./_messages/taskEvents";
 
 const inboxChatIdValidator = v.union(
   v.id("agentTasks"),
@@ -118,7 +120,8 @@ async function loadInboxChat(
   const taskId = db.normalizeId("agentTasks", parentId);
   if (taskId) {
     const doc = await db.get(taskId);
-    return doc && doc.archivedAt === undefined ? { kind: "task", doc } : null;
+    if (!doc || doc.archivedAt !== undefined || doc.repoId === undefined) return null;
+    return { kind: "task", doc };
   }
   const projectId = db.normalizeId("projects", parentId);
   if (projectId) {
@@ -193,20 +196,21 @@ async function newChatRows(
     .slice(0, NEW_ROW_LIMIT);
   return await Promise.all(
     waiting.map(async ({ repo, chat, row, activityAt }): Promise<InboxRow> => {
-      const [latest, projectTitle] = await Promise.all([
-        latestMessages(db, chat),
-        chatProjectTitle(db, chat),
+      const unread = activityAt > row.lastReadAt;
+      const [latest, identity] = await Promise.all([
+        latestMessages(db, chat, unread ? INBOX_NEW_COUNT_CAP + 1 : 1),
+        chatIdentity(db, repo, chat),
       ]);
       const newCount = latest.filter((m) => m.timestamp > row.lastReadAt).length;
       return {
         key: String(chat.doc._id),
         group: "new",
         kind: "chat",
-        ...chatIdentity(repo, chat, projectTitle),
+        ...identity,
         preview: latest[0] ? inboxPreview(latest[0].content) : undefined,
         at: activityAt,
         newCount: newCount > 0 ? newCount : undefined,
-        unread: activityAt > row.lastReadAt,
+        unread,
         doneChatId: chat.doc._id,
         repoId: repo._id,
       };
@@ -214,11 +218,13 @@ async function newChatRows(
   );
 }
 
-function chatIdentity(
+async function chatIdentity(
+  db: DatabaseReader,
   repo: Doc<"githubRepos">,
   chat: InboxChat,
-  projectTitle: string | undefined,
-): Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "taskId"> {
+): Promise<
+  Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "taskId">
+> {
   if (chat.kind === "session") {
     return {
       contextLabel: inboxContextLabel({ source: "session", numId: chat.doc.numId }),
@@ -236,14 +242,18 @@ function chatIdentity(
     };
   }
   const task = chat.doc;
+  const [href, project] = await Promise.all([
+    taskHref(db, repo, task),
+    task.projectId === undefined ? null : db.get(task.projectId),
+  ]);
   return {
     contextLabel: inboxContextLabel({
       source: task.projectId === undefined ? "quick_task" : "project",
-      projectTitle,
+      projectTitle: project?.title,
       numId: task.numId,
     }),
     title: task.title,
-    href: entityHref("task", repo, task.numId),
+    href,
     chatTarget: String(task._id),
     taskId: task._id,
   };
@@ -252,6 +262,7 @@ function chatIdentity(
 async function latestMessages(
   db: DatabaseReader,
   chat: InboxChat,
+  count: number,
 ): Promise<Doc<"messages">[]> {
   const mainChat =
     chat.kind === "session"
@@ -265,13 +276,9 @@ async function latestMessages(
           )
         )?.chat;
   if (!mainChat) return [];
-  return await db
-    .query("messages")
-    .withIndex("by_parent_and_reply_to", (q) =>
-      q.eq("parentId", mainChat._id).eq("replyTo", undefined),
-    )
-    .order("desc")
-    .take(INBOX_NEW_COUNT_CAP + 1);
+  return await newestChatRows(db, mainChat._id, count, {
+    kind: "topLevel",
+  });
 }
 
 async function alertRows(
@@ -301,19 +308,16 @@ async function alertRows(
       const chat = repo ? await notificationChat(db, repo, n) : null;
       if (!repo || !chat) return inboxHistoryRow(n);
       const { event } = splitNotificationTitle(n);
-      const [read, projectTitle] = await Promise.all([
-        getReadRow(db, userId, chat.doc._id),
-        chatProjectTitle(db, chat),
-      ]);
-      if ((read?.doneAt ?? 0) >= n.createdAt) return null;
-      const identity = chatIdentity(repo, chat, projectTitle);
+      const read = await getReadRow(db, userId, chat.doc._id);
+      if ((read?.doneAt ?? 0) >= (n.remindedAt ?? n.createdAt)) return null;
+      const identity = await chatIdentity(db, repo, chat);
       return {
         key: String(chat.doc._id),
         group: "new",
         kind: "chat",
         ...identity,
         preview: alertLine(event, n.message),
-        at: n.createdAt,
+        at: n.remindedAt ?? n.createdAt,
         unread: true,
         doneChatId: chat.doc._id,
         notificationId: n._id,
@@ -334,14 +338,6 @@ function noticeOf(n: Doc<"notifications">): InboxRow["notice"] {
 function alertLine(event: string | undefined, message: string | undefined): string | undefined {
   const text = message ? inboxPreview(message) : undefined;
   return joinInboxLine(event, text, ": ");
-}
-
-async function chatProjectTitle(
-  db: DatabaseReader,
-  chat: InboxChat,
-): Promise<string | undefined> {
-  if (chat.kind !== "task" || chat.doc.projectId === undefined) return undefined;
-  return (await db.get(chat.doc.projectId))?.title;
 }
 
 async function notificationChat(

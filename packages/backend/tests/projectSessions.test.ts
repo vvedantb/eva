@@ -3,7 +3,7 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { DEFAULT_AI_MODEL } from "../convex/validators";
+import { DEFAULT_AI_MODEL, PROJECT_TASK_DEFAULT_MODEL } from "../convex/validators";
 import { openTurn } from "../convex/_chat/turnStore";
 import { ensureWorkSession, ownedSessionBusy } from "../convex/_sessions/ownedSession";
 import { sessionAccountHolder } from "../convex/_projects/projectAccount";
@@ -170,6 +170,29 @@ describe("projects on sessions", () => {
   );
 
   test(
+    "Mark as Done retires the coordinator session; Reopen revives it",
+    async () => {
+      const f = await fixture();
+      const { sessionId } = await ensureProjectSession(f);
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: true,
+      });
+      const retired = await f.t.run((ctx) => ctx.db.get(sessionId));
+      expect(retired?.archive).toBeDefined();
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: false,
+      });
+      vi.advanceTimersByTime(1);
+      await f.t.finishInProgressScheduledFunctions();
+      const revived = await f.t.run((ctx) => ctx.db.get(sessionId));
+      expect(revived?.archive).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a contributor reaches the coordinator: the project's sandbox starts",
     async () => {
       const f = await fixture();
@@ -183,7 +206,29 @@ describe("projects on sessions", () => {
   );
 
   test(
-    "a person chatting in a child task runs on Eva's account, unlocked as the project owner",
+    "a project task whose coordinator runs Opus still starts on Sonnet",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        const project = await ctx.db.get(f.projectId);
+        if (!project) throw new Error("project missing");
+        await ensureWorkSession(
+          ctx,
+          { kind: "project", project },
+          { lastModel: "claude:opus" },
+        );
+      });
+      const { chatId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "task", taskId: f.taskId },
+      });
+      const chat = await f.t.run((ctx) => ctx.db.get(chatId));
+      expect(chat?.lastModel).toBe("claude:sonnet");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a person chatting in a child task keeps an explicit account, unlocked as the project owner",
     async () => {
       const f = await fixture();
       const { creatorId, accountId } = await f.t.run(async (ctx) => {
@@ -214,8 +259,8 @@ describe("projects on sessions", () => {
         { owner: { kind: "task", taskId: f.taskId } },
       );
       const seeded = await f.t.run((ctx) => ctx.db.get(chatId));
-      expect(seeded?.providerAccountId).toBe(accountId);
-      expect(seeded?.lastModel).toBe(DEFAULT_AI_MODEL);
+      expect(seeded?.providerAccountId).toBeUndefined();
+      expect(seeded?.lastModel).toBe(PROJECT_TASK_DEFAULT_MODEL);
       const holders = await f.t.run(async (ctx) => {
         const session = await ctx.db.get(sessionId);
         if (!session) throw new Error("session missing");
@@ -233,3 +278,58 @@ describe("projects on sessions", () => {
     TIMEOUT_MS,
   );
 });
+
+test(
+  "a person with a personal account starts a project: Eva's chat and a child task run on it, not Team",
+  async () => {
+    const f = await fixture();
+    const accountId = await f.t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("userProviderAccounts", {
+        userId: f.userId,
+        provider: "claude",
+        label: "Mine",
+        credentials: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    const projectId = await f.asUser.mutation(api.projects.create, {
+      repoId: f.repoId,
+      rawInput: "Ship it",
+    });
+    const eva = await f.asUser.mutation(api.sessions.ensureOwned, {
+      owner: { kind: "project", projectId },
+    });
+    const taskId = await f.t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("agentTasks", {
+        repoId: f.repoId,
+        projectId,
+        title: "Child task",
+        status: "todo",
+        numId: 2,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: f.userId,
+      });
+    });
+    const child = await f.asUser.mutation(api.sessions.ensureOwned, {
+      owner: { kind: "task", taskId },
+    });
+    const [evaAccount, childAccount, holder] = await f.t.run(async (ctx) => {
+      const session = await ctx.db.get(child.sessionId);
+      if (!session) throw new Error("session missing");
+      const childChat = await ctx.db.get(child.chatId);
+      return [
+        (await ctx.db.get(eva.chatId))?.providerAccountId,
+        childChat?.providerAccountId,
+        await sessionAccountHolder(ctx.db, session, childChat?.providerAccountId),
+      ];
+    });
+    expect(evaAccount).toBe(accountId);
+    expect(childAccount).toBe(accountId);
+    expect(holder).toBe(f.userId);
+  },
+  TIMEOUT_MS,
+);

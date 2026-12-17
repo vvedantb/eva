@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
@@ -23,7 +24,6 @@ import {
   type SessionListMode,
   type SessionSortOrder,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { isSessionSidebarActive } from "@/routes/_repo/$owner/$repo/sessions/_utils/sessionReadOnly";
 
@@ -37,7 +37,7 @@ interface GlobalSessionGroupProps {
   onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
   listMode: SessionListMode;
@@ -56,7 +56,7 @@ export function GlobalSessionGroup({
   onOpenChange,
   onNavigate,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   sessionSortOrder,
   sessionPreviewCount,
   listMode,
@@ -88,13 +88,13 @@ export function GlobalSessionGroup({
     selectedId: selectedSessionId,
     limit: sessionPreviewCount,
   });
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const runningCount =
     sourceSessions?.filter(
       (s) => s.status === "active" && isSessionSidebarActive(s),
     ).length ?? 0;
   const runningLabel =
-    listMode === "active" && !simpleView ? countLabel(runningCount) : null;
+    listMode === "active" && !simpleNavigation ? countLabel(runningCount) : null;
   const hasNoResults = !isLoading && sortedSessions.length === 0;
 
   return (
@@ -135,7 +135,7 @@ export function GlobalSessionGroup({
         <div className="px-2.5 py-3 text-center">
           <p className="text-xs font-medium text-foreground">
             {listMode === "archived"
-              ? "No archived sessions"
+              ? "No done sessions"
               : "No sessions yet"}
           </p>
           <p className="mt-0.5 text-2xs text-muted-foreground">
@@ -160,7 +160,7 @@ export function GlobalSessionGroup({
                 onNavigate={onNavigate}
                 onForkNavigate={openFork}
                 onRenameRequest={onRenameRequest}
-                onArchiveRequest={onArchiveRequest}
+                onMarkDoneRequest={onMarkDoneRequest}
               />
             ))}
           </AnimatePresence>

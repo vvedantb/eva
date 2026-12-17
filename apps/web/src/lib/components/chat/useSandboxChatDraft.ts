@@ -19,8 +19,7 @@ export function useSandboxChatDraft(target: ChatDraftTarget | undefined): {
     ? {
         target,
         initialDisplay: draftSeed.initialDisplay,
-        mentionMap: draftSeed.mentionMap,
-        skillMap: draftSeed.skillMap,
+        tokenMap: draftSeed.tokenMap,
       }
     : undefined;
   return { draftBundle, isDraftLoading: !draftSeed.isReady };

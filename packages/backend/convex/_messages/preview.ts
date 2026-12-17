@@ -2,6 +2,7 @@ import type { DatabaseReader } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
 import { stripSkillTokens } from "../_mentions/skillToken";
+import { isTaskEvent } from "./taskEvents";
 
 const PREVIEW_MAX_CHARS = 160;
 
@@ -33,7 +34,7 @@ export async function firstUserMessagePreview(
 
   for (const message of messages) {
     if (message.role !== "user") continue;
-    if (message.isSystemAlert === true) continue;
+    if (message.isSystemAlert === true || isTaskEvent(message)) continue;
     const preview = formatMessagePreview(message.content);
     if (preview.length > 0) return preview;
   }

@@ -159,10 +159,10 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
       },
       {
         icon: ChecklistIcon,
-        name: "Quick Tasks",
+        name: "Sessions board",
         summary: "Small changes, many at once.",
         points: [
-          "Self-contained tasks that run in parallel",
+          "Self-contained sessions that run in parallel",
           "Kanban and list views, filters and bulk actions",
           "Each one gets its own sandbox and branch",
         ],

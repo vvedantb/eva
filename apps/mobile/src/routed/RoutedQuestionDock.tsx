@@ -147,7 +147,7 @@ function QuestionCard({ thread }: { thread: RoutedThread }) {
   return (
     <View className="gap-2.5">
       <ScrollView style={{ maxHeight: 280 }} contentContainerClassName="gap-2.5" nestedScrollEnabled>
-        <Text className="font-instrument-sans-semibold text-[15px] leading-snug" style={{ color: theme.foreground, fontWeight: "600" }}>
+        <Text className="font-instrument-sans-medium text-[15px] leading-snug" style={{ color: theme.foreground, fontWeight: "500" }}>
           {thread.title}
         </Text>
         {briefing?.context ? (

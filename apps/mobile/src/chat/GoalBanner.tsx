@@ -5,6 +5,7 @@ import { IconTargetArrow, IconX } from "@tabler/icons-react-native";
 import { Badge, Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
+import { useChatSend } from "@/chat/useChatSend";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
@@ -18,7 +19,7 @@ import { useScheme } from "@/ui/theme";
 export function GoalBanner({ chatId, target }: { chatId: Id<"sessionChats"> | undefined; target: string }) {
   const theme = EVA_THEME[useScheme()];
   const sessionChat = useQuery(api.sessionChats.get, chatId ? { chatId } : "skip");
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const [clearing, setClearing] = useState(false);
   const goal = sessionChat?.goal;
   if (!goal) return null;

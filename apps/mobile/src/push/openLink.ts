@@ -1,6 +1,6 @@
 import { parseAppHref } from "@eva/shared/appHref";
 import { router } from "expo-router";
-import { Linking } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
 
 /**
@@ -28,5 +28,5 @@ export function openAppLink(link: { chatTarget?: string; threadRootId?: string; 
     }
     return;
   }
-  void Linking.openURL(`${WEB_URL}${link.href}`);
+  void openExternalUrl(`${WEB_URL}${link.href}`);
 }

@@ -6,7 +6,7 @@ type DynamicLinkProps = Omit<ComponentProps<typeof Link>, "to"> & {
 };
 
 /**
- * Link wrapper for dynamically constructed paths (e.g. `${basePath}/quick-tasks`)
+ * Link wrapper for dynamically constructed paths (e.g. `${basePath}/sessions`)
  * that can't satisfy TanStack Router's strict route-tree typing.
  * Prefer the typed <Link to="/$owner/$repo/..." params={...}> when possible.
  */

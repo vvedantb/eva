@@ -1,3 +1,4 @@
+import { projectCompletionContext } from "@eva/shared/inlineSuggestion";
 import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
@@ -14,7 +15,7 @@ import {
 } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import { newProjectSubmitBlocker } from "@eva/shared";
+import { newProjectSubmitBlocker, projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useBaseBranchState } from "@/lib/hooks/useBaseBranchState";
@@ -115,7 +116,7 @@ export function NewProjectModal({
       } else {
         navigate({
           to: toInternalRepoHref(
-            `${basePath}/projects/${projectId}/sandbox/documents`,
+            projectEvaPath(basePath, projectId, "documents"),
           ),
         });
       }
@@ -154,11 +155,11 @@ export function NewProjectModal({
             ref={editorRef}
             value={prompt}
             onValueChange={setPrompt}
-            placeholder="Describe the project… @ for data, / for skills."
+            placeholder="Describe the project… # for data, / for skills."
             ariaLabel="Describe the project"
             minHeight="min-h-[160px]"
             className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
-            completionContext={`the brief of a coding project for the repository ${repo.owner}/${repo.name}`}
+            completionContext={projectCompletionContext(repo)}
           />
         </div>
 

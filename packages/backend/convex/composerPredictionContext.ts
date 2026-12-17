@@ -3,6 +3,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalQuery } from "./_generated/server";
 import { assertMessageParentAccess, authQuery } from "./functions";
 import { chatTurnEntityIdValidator } from "./validators";
+import { newestChatRows } from "./_messages/taskEvents";
 
 const PREDICTION_CONTEXT_MESSAGE_LIMIT = 30;
 
@@ -28,11 +29,11 @@ export const getPredictionTarget = authQuery({
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .order("desc")
-      .take(PREDICTION_CONTEXT_MESSAGE_LIMIT);
+    const recent = await newestChatRows(
+      ctx.db,
+      args.parentId,
+      PREDICTION_CONTEXT_MESSAGE_LIMIT,
+    );
     const latest = recent.find((message) => message.isSystemAlert !== true);
     return latest && waitsOnUser(latest) ? latest._id : null;
   },
@@ -49,11 +50,11 @@ export const getPredictionMessages = internalQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const newestFirst = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .order("desc")
-      .take(PREDICTION_CONTEXT_MESSAGE_LIMIT);
+    const newestFirst = await newestChatRows(
+      ctx.db,
+      args.parentId,
+      PREDICTION_CONTEXT_MESSAGE_LIMIT,
+    );
     return newestFirst.reverse().map((message) => ({
       role: message.role,
       content: message.content,

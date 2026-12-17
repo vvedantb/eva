@@ -1,8 +1,11 @@
-import { projectTaskPrLine } from "@eva/shared/projectView";
+import {
+  projectPullRequestLine,
+  projectPullRequestTitle,
+  type ProjectPullRequest,
+} from "@eva/shared/projectView";
 import { IconGitPullRequest } from "@tabler/icons-react";
 import { ListRow } from "@vvedantb/ui";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
-import type { ProjectTaskListRow } from "../useProjectStatus";
 import {
   FLAT_ROW_CLASS,
   FLAT_ROW_CONTENT_CLASS,
@@ -10,19 +13,16 @@ import {
 } from "./ProjectTaskRow";
 
 /**
- * A Pull requests row: the PR icon in its state colour, the task title, and
- * "#9003 · Open · via #904" (with the repo for a multi-repo task's PR). A
- * click opens the PR in a new tab.
+ * A Pull requests row: the PR icon in its state colour, the PR title, and
+ * "#9003 · Open · via #904" (with the repo for a PR outside the project's
+ * repo). A click opens the PR in a new tab.
  */
-export function ProjectTaskPrRow({
-  task,
-}: {
-  task: ProjectTaskListRow & { prUrl: string; repoName?: string };
-}) {
+export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
+  const title = projectPullRequestTitle(pr);
   return (
     <ListRow
-      link={<a href={task.prUrl} target="_blank" rel="noreferrer" />}
-      aria-label={`Open the PR for ${task.title}`}
+      link={<a href={pr.prUrl} target="_blank" rel="noreferrer" />}
+      aria-label={`Open the PR ${title}`}
       className={FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
@@ -30,12 +30,12 @@ export function ProjectTaskPrRow({
         icon={
           <IconGitPullRequest
             size={14}
-            className={prStateIconClass(task.prState)}
+            className={prStateIconClass(pr.state)}
             aria-hidden
           />
         }
-        title={task.title}
-        line={projectTaskPrLine(task)}
+        title={title}
+        line={projectPullRequestLine(pr)}
       />
     </ListRow>
   );

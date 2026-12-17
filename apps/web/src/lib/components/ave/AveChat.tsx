@@ -61,6 +61,7 @@ function AveChatBody({
         conversationId={chat.conversationId}
         messages={chat.messages}
         isLoadingMessages={chat.isLoadingMessages}
+        hasOlderHistory={false}
         queuedMessages={[]}
         heldFollowUps={chat.followUps}
         streamingActivity={chat.streamingActivity}

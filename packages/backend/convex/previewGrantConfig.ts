@@ -5,10 +5,10 @@ export const PREVIEW_GRANT_ISSUER = "eva-preview";
 export const PREVIEW_GRANT_AUDIENCE = "eva-preview";
 
 /** Lifetime of the short-lived bootstrap grant carried in the URL (seconds). */
-export const PREVIEW_GRANT_TTL_SECONDS = 5 * 60;
+export const PREVIEW_GRANT_TTL_SECONDS = 60;
 
 /** Lifetime of the proxy-issued session cookie that the grant is exchanged for. */
-export const PREVIEW_SESSION_TTL_SECONDS = 24 * 60 * 60;
+export const PREVIEW_SESSION_TTL_SECONDS = 60 * 60;
 
 /** Cookie name the in-sandbox proxy sets after validating a grant. */
 export const PREVIEW_SESSION_COOKIE = "__eva_preview_session";

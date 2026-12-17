@@ -4,6 +4,7 @@ import { findMainChat } from "../_sessionChats/helpers";
 import type { ChatEntityKind } from "../_validators/enums";
 import { findOwnedSession } from "../_sessions/owner";
 import { findWorkChat } from "../_sessions/ownerState";
+import { newestChatRow } from "../_messages/taskEvents";
 
 type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
 
@@ -61,12 +62,7 @@ export async function latestChatMessageId(
   db: DatabaseReader,
   parentId: ChatParentId,
 ): Promise<Id<"messages"> | undefined> {
-  const latest = await db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .first();
-  return latest?._id;
+  return (await newestChatRow(db, parentId))?._id;
 }
 
 /**

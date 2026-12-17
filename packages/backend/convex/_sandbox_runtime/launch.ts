@@ -1,7 +1,7 @@
 "use node";
 
 import { requiredEnv, errorMessage } from "@vvedantb/server";
-import { createHmac } from "crypto";
+import { createHmac, randomUUID } from "crypto";
 import { quote } from "shell-quote";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
   resolvePublicConvexCloudUrl,
   resolvePublicConvexSiteUrl,
 } from "../_env/publicConvexUrls";
+import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
 import { DAEMON_PID_LIVE_FN, entityDaemonPaths } from "./daemonPaths";
@@ -22,6 +23,7 @@ import {
   CLAUDE_CLI_INSTALL_DIR,
   CODEX_CLI_INSTALL_DIR,
   EVA_ENV_SOURCE_CMD,
+  RUNTIME_DIR,
 } from "../_sandbox/vercelEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
@@ -52,8 +54,8 @@ const OPENCODE_FALLBACK_INSTALL_DIR = "/tmp/opencode-cli";
 const OPENCODE_FALLBACK_BIN_PATH = `${OPENCODE_FALLBACK_INSTALL_DIR}/bin/opencode`;
 const OPENCODE_FALLBACK_VERSION = "1.18.16";
 const EVA_TOOLING_PREP_TIMEOUT_SECONDS = 30;
-const CALLBACK_READY_POLL_ATTEMPTS = 60;
-const CALLBACK_READY_POLL_INTERVAL_MS = 1000;
+const CALLBACK_READY_POLL_ATTEMPTS = 240;
+const CALLBACK_READY_POLL_INTERVAL_MS = 250;
 
 const RUNNER_LOG_TAIL_MAX_CHARS = 2_000;
 
@@ -350,6 +352,7 @@ export async function launchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     mcpToken?: string;
+    renewal?: string;
     mcpBaseUrl?: string;
     systemSkillsJson?: string;
     claimMutation?: string;
@@ -379,7 +382,11 @@ export async function launchScript(
     ),
     ensureEvaToolingAvailable(sandbox),
     ensureSharedPnpmStore(sandbox),
-  ]);
+  ]).then(() => {
+    console.log(
+      `[sandbox][launchScript] provider prep done in ${Date.now() - launchStartedAt}ms entityId=${entityId}`,
+    );
+  });
   function uploadWithTiming(
     path: string,
     content: string,
@@ -425,7 +432,6 @@ export async function launchScript(
   );
   const envParts = [
     `CONVEX_URL=${quote([convexUrl])}`,
-    `CONVEX_TOKEN=${quote([convexToken])}`,
     `ENTITY_ID=${quote([entityId])}`,
     `COMPLETION_MUTATION=${quote([completionMutation])}`,
     `ENTITY_ID_FIELD=${quote([entityIdField])}`,
@@ -498,7 +504,6 @@ export async function launchScript(
     }
   }
   if (opts.mcpBaseUrl && opts.mcpToken) {
-    envParts.push(`EVA_MCP_AUTH=${quote([opts.mcpToken])}`);
     envParts.push(`EVA_MCP_BASE_URL=${quote([opts.mcpBaseUrl])}`);
   }
   for (const [key, val] of Object.entries(
@@ -513,7 +518,7 @@ export async function launchScript(
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     EVA_ENV_SOURCE_CMD,
-    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json",
+    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json /tmp/eva-launch-runner.sh",
     ...exportLines,
     'rm -f "$0"',
     "if command -v flock >/dev/null 2>&1; then",
@@ -524,19 +529,24 @@ export async function launchScript(
     "echo $! > /tmp/run-design.pid",
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
-  await writeSandboxFile(
-    sandbox,
-    "/tmp/eva-launch-runner.sh",
-    runnerLaunchScript,
-  );
+  const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
+  await prepareRuntimeDirectory(sandbox);
+  await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,
     "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/run-design.done",
     5,
   );
   await sandbox.execDetached(
-    "chmod +x /tmp/eva-launch-runner.sh && /tmp/eva-launch-runner.sh",
-    { timeoutSeconds: 15 },
+    `bash ${launchPath}`,
+    {
+      timeoutSeconds: 15,
+      env: {
+        CONVEX_TOKEN: convexToken,
+        ...(opts.renewal ? { EVA_VM_RENEWAL: opts.renewal } : {}),
+        ...(opts.mcpBaseUrl && opts.mcpToken ? { EVA_MCP_AUTH: opts.mcpToken } : {}),
+      },
+    },
   );
   await waitForRunnerReady(sandbox, entityId, {
     runnerLockPath,

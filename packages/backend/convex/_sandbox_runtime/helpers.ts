@@ -1,4 +1,5 @@
 "use node";
+import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { randomToken, sha256Hex } from "@vvedantb/server";
 import { createHash } from "crypto";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -70,6 +71,18 @@ export function workspaceDirShell(): string {
  */
 export const PREFER_OOM_KILL_LINE =
   "echo 500 > /proc/self/oom_score_adj 2>/dev/null || true";
+
+/**
+ * Detaches background command `i` (`/tmp/bg-cmd-<i>.sh`, already written).
+ * A small `bash -c` wrapper owns the pid file and writes the script's exit
+ * code to `/tmp/bg-<i>.exit`, so a one-shot setup command that exits 0 (for
+ * example `supabase start`) reads as done, not dead. A wrapper killed by a
+ * signal writes no exit file, which also reads as dead.
+ */
+export function backgroundLaunchLine(i: number): string {
+  const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+}
 
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
 export const SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS = 30;
@@ -234,6 +247,7 @@ export async function ensureSandboxRunning(
   options: {
     timeoutSeconds?: number;
     onRestoring?: () => Promise<void>;
+    onStarted?: () => Promise<void>;
     skipDocker?: boolean;
     skipExecProbe?: boolean;
     resumeAfterStop?: boolean;
@@ -309,6 +323,7 @@ export async function ensureSandboxRunning(
   console.log(
     `[sandbox] ensureSandboxRunning: sandbox.start() completed in ${Date.now() - startStartedAt}ms`,
   );
+  await options.onStarted?.();
   if (!options.skipExecProbe) {
     await execHandle(sandbox, "echo 1", 5);
   }
@@ -510,7 +525,7 @@ export async function getSandboxHandle(
   repoId: Id<"githubRepos">,
   sandboxId: string,
 ): Promise<SandboxHandle> {
-  const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+  const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
   return getSandboxClient(credentials).get(sandboxId);
 }
 
@@ -640,12 +655,15 @@ export async function signAndLaunchScript(
     linkedRepos = linkedRows;
   }
 
-  const { sandboxToken, mcpToken } = await ctx.runAction(
+  const { sandboxToken, mcpToken, renewal } = await ctx.runAction(
     internal.sandboxJwt.mintSandboxSessionTokens,
     {
       userId,
       repoId,
       enableMcp: opts.enableMcp !== false,
+      session: launchSession
+        ? { sandboxId: sandbox.id, attempt: launchSession.sandboxStartAttempt ?? 0 }
+        : undefined,
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
@@ -659,14 +677,25 @@ export async function signAndLaunchScript(
 
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
-  if (opts.enableMcp !== false) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId);
+  if (mcpToken && mcpBaseUrl) {
+    const connectorEnv = await resolveConnectorLaunchEnv(ctx, repoId, {
+      baseUrl: mcpBaseUrl,
+      auth: mcpToken.token,
+    });
     if (Object.keys(connectorEnv).length > 0) {
       extraEnvVars = { ...extraEnvVars, ...connectorEnv };
     }
   }
 
   const provider = getAIModelProvider(normalizeAIModel(opts.model));
+  if (provider === "codex") {
+    const auth = await codexLaunchEnv(ctx, {
+      repoId,
+      ownerUserId: credentialOwnerUserId,
+      accountId: opts.providerAccountId,
+    });
+    extraEnvVars = { ...extraEnvVars, ...auth };
+  }
   let harnessCatalogToken: string | undefined;
   if (provider === "claude") {
     harnessCatalogToken = randomToken(32, "hex");
@@ -696,6 +725,7 @@ export async function signAndLaunchScript(
       {
         ...opts,
         extraEnvVars,
+        renewal,
         mcpToken: mcpToken?.token,
         mcpBaseUrl,
         systemSkillsJson: JSON.stringify({ skills: systemSkillStubs }),

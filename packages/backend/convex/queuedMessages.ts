@@ -34,6 +34,7 @@ const queuedMessageValidator = v.object({
 /**
  * Lists queued messages for a parent entity, ordered by run order. Queued
  * thread replies are left out: they answer in their thread, not the chat.
+ * Instant sends are left out too: they already show as sent bubbles.
  */
 export const listByParent = authQuery({
   args: { parentId: parentIdValidator },
@@ -47,13 +48,14 @@ export const listByParent = authQuery({
     if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
       return [];
     }
-    return await ctx.db
+    const rows = await ctx.db
       .query("queuedMessages")
       .withIndex("by_parent_and_reply_to_and_order", (q) =>
         q.eq("parentId", parentId).eq("replyTo", undefined),
       )
       .order("asc")
       .take(LIST_LIMIT);
+    return rows.filter((row) => row.shownAsSent !== true);
   },
 });
 

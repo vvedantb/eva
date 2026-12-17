@@ -1,6 +1,7 @@
 import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
-import { entityHref, repoBasePath } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
 import {
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
@@ -8,13 +9,20 @@ import {
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, hasTaskAccess } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
-import { loadProjectTaskRows } from "./_projects/taskTable";
+import {
+  listProjectTasks,
+  loadProjectFactsContext,
+  projectTaskFacts,
+} from "./_projects/scheduler";
+import { clip } from "./_projects/taskTable";
+import { projectTaskNeedsYou } from "@eva/shared/projectStatus";
 import { findOpenAsk } from "./_projects/reports";
 import { isSessionArchived } from "./_sessions/archive";
+import { isSessionRecord } from "./_sessions/sessionTask";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
@@ -144,7 +152,7 @@ async function notificationRows(
         chatKey: chatTarget,
         notificationId: row._id,
         repoId,
-        at: row.createdAt,
+        at: row.remindedAt ?? row.createdAt,
       };
     }),
   );
@@ -193,31 +201,28 @@ async function projectRows(
     )
     .take(LIST_LIMIT);
   const base = repoBasePath(repo);
+  const now = Date.now();
   const perProject = await Promise.all(
     projects.map(async (project) => {
-      const rows = await loadProjectTaskRows(db, project, userId, (task) =>
-        mayNeedYou(db, task),
-      );
-      const waiting = rows.flatMap((row) => {
-        if (row.locked) return [];
-        const group = needsYouGroupForProjectTask(row.needsYou);
-        return group ? [{ row, group }] : [];
-      });
-      const tasks = await Promise.all(
-        waiting.map(({ row }) => db.get(row.taskId)),
-      );
-      return waiting.flatMap(({ row, group }, index): NeedsYouRow[] => {
-        const task = tasks[index];
-        if (!task) return [];
-        const number = task.numId !== undefined ? `#${task.numId}` : undefined;
-        const detail =
-          group === "question"
-            ? row.openAsk
-            : group === "review" && task.prUrl
-              ? `PR ${prLabel(task.prUrl)}`
-              : number;
-        return [
-          {
+      const [tasks, context] = await Promise.all([
+        listProjectTasks(db, project._id),
+        loadProjectFactsContext(db, project, now),
+      ]);
+      const rows = await Promise.all(
+        tasks.map(async (task): Promise<NeedsYouRow | null> => {
+          if (!(await mayNeedYou(db, task))) return null;
+          if (!(await hasTaskAccess(db, task, userId))) return null;
+          const facts = await projectTaskFacts(db, context, task);
+          const group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
+          if (!group) return null;
+          const number = task.numId !== undefined ? `#${task.numId}` : undefined;
+          const detail =
+            group === "question"
+              ? await openAskText(db, task._id)
+              : group === "review" && task.prUrl
+                ? `PR ${prLabel(task.prUrl)}`
+                : number;
+          return {
             key: `${group}:${task._id}`,
             group,
             title: task.title,
@@ -229,19 +234,28 @@ async function projectRows(
             prUrl: group === "review" ? task.prUrl : undefined,
             href:
               project.numId !== undefined && task.numId !== undefined
-                ? `${base}/projects/${project.numId}/${task.numId}/activity`
+                ? projectTaskPath(base, project.numId, task.numId)
                 : undefined,
             chatTarget: String(task._id),
             chatKey: String(task._id),
             numId: task.numId,
             repoId: repo._id,
             at: task.updatedAt,
-          },
-        ];
-      });
+          };
+        }),
+      );
+      return rows.filter((row) => row !== null);
     }),
   );
   return perProject.flat();
+}
+
+async function openAskText(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+): Promise<string | undefined> {
+  const ask = await findOpenAsk(db, taskId);
+  return ask ? clip(ask.text) : undefined;
 }
 
 async function mayNeedYou(
@@ -276,8 +290,8 @@ async function quickTaskRows(
     byStatus("todo"),
   ]);
   const quick = (tasks: Doc<"agentTasks">[]) =>
-    tasks.filter((task) => task.projectId === undefined);
-  const todoTasks = quick(todo);
+    tasks.filter((task) => task.projectId === undefined && !isSessionRecord(task));
+  const todoTasks = todo.filter((task) => task.projectId === undefined);
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
   );
@@ -298,7 +312,10 @@ async function quickTaskRows(
       };
     }),
   ];
-  return candidates.flatMap(({ task, lastRunFailed, runError, at }): NeedsYouRow[] => {
+  const hrefs = await Promise.all(
+    candidates.map(({ task }) => taskHref(db, repo, task)),
+  );
+  return candidates.flatMap(({ task, lastRunFailed, runError, at }, index): NeedsYouRow[] => {
     const group = needsYouGroupForQuickTask({
       status: task.status,
       prState: task.prState,
@@ -319,7 +336,7 @@ async function quickTaskRows(
         source: "quick_task",
         taskId: task._id,
         prUrl: group === "review" ? task.prUrl : undefined,
-        href: entityHref("task", repo, task.numId),
+        href: hrefs[index],
         chatTarget: String(task._id),
         chatKey: String(task._id),
         numId: task.numId,
@@ -422,6 +439,7 @@ async function questionRows(
           href: entityHref("session", repo, session.numId),
         };
       }
+      if (owner.kind === "projectPreview") return null;
       if (owner.kind === "project") {
         const project = await db.get(owner.projectId);
         if (!project) return null;
@@ -446,7 +464,7 @@ async function questionRows(
           taskId: task._id,
           chatKey: String(task._id),
           numId: task.numId,
-          href: entityHref("task", repo, task.numId),
+          href: entityHref("session", repo, session.numId),
         };
       }
       const project = await db.get(task.projectId);
@@ -462,7 +480,7 @@ async function questionRows(
         numId: task.numId,
         href:
           project.numId !== undefined && task.numId !== undefined
-            ? `${base}/projects/${project.numId}/${task.numId}/activity`
+            ? projectTaskPath(base, project.numId, task.numId)
             : undefined,
       };
     }),

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   cn,
   Spinner,
@@ -12,6 +12,7 @@ import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState"
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import {
   buildUrlWithPath,
+  navigatePreviewIframe,
   normalizePreviewPath,
   type PreviewPortOption,
 } from "@/lib/components/PreviewNavBar";
@@ -32,11 +33,16 @@ import {
   type PreviewMiniPlayerSource,
 } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import { registerPreviewPageHandler } from "@/lib/components/sandbox/previewCommentPage";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useQueryState } from "nuqs";
-import { api, type Id } from "@eva/backend";
-import { messageLinkParser } from "@/lib/search-params";
-import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { api } from "@eva/backend";
+import {
+  nextPreviewSelectMode,
+  PREVIEW_SELECT_GLOW_SHADOW,
+  previewPagePathname,
+  type PreviewSelectEvent,
+  type PreviewSelectMode,
+} from "@eva/shared/previewComments";
 import { usePreviewScreenshot } from "./_components/usePreviewScreenshot";
 import { usePreviewToolbarBridge } from "./_components/usePreviewToolbarBridge";
 import { PreviewAnnotationLayer } from "./_components/PreviewAnnotationLayer";
@@ -44,6 +50,9 @@ import {
   PreviewCommentsDrawer,
   isResolved,
 } from "./_components/PreviewCommentsDrawer";
+import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
+import { PreviewCommentPopover } from "./_components/PreviewCommentPopover";
+import type { PreviewComment } from "./_components/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
 import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext";
@@ -73,6 +82,7 @@ interface PreviewInfo {
 
 interface WebPreviewPanelProps {
   isActive: boolean;
+  isShown: boolean;
   sandboxId: string | undefined;
   previewInfo: PreviewInfo | null;
   isLoading: boolean;
@@ -95,6 +105,7 @@ interface WebPreviewPanelProps {
 
 export function WebPreviewPanel({
   isActive,
+  isShown,
   sandboxId,
   previewInfo,
   isLoading,
@@ -115,17 +126,15 @@ export function WebPreviewPanel({
   externalHrefForPath,
 }: WebPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [annotationMode, setAnnotationMode] = useState(false);
+  const [selectMode, setSelectMode] = useState<PreviewSelectMode>("off");
+  const changeSelect = (event: PreviewSelectEvent) =>
+    setSelectMode((mode) => nextPreviewSelectMode(mode, event));
   const [commentsOpen, setCommentsOpen] = useState(false);
   const comments =
     useQuery(
       api.previewComments.list,
       isActive && annotation?.chatId ? { chatId: annotation.chatId } : "skip",
     ) ?? [];
-  const [linkedMessageId, setLinkedMessageId] = useQueryState(
-    MESSAGE_LINK_PARAM,
-    messageLinkParser,
-  );
   const [sketchMode, setSketchMode] = useState(false);
   const canSketch = usePendingPreviewSnapshots() !== undefined;
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -141,9 +150,20 @@ export function WebPreviewPanel({
       : undefined;
   const iframeElement = usePreviewIframeElement(pathStorageKey);
   const screenshot = usePreviewScreenshot(iframeElement);
+  const drawerShown =
+    annotation !== undefined && commentsOpen && !sketchMode && !isFloating;
+  const pins = usePreviewCommentPins({
+    iframeElement,
+    comments,
+    shown: annotation !== undefined && !sketchMode && !isFloating,
+    drawerOpen: drawerShown,
+    onPinOpen: () => setCommentsOpen(true),
+  });
   usePreviewToolbarBridge({
     iframeElement,
+    shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
+      selectMode,
       selectEnabled: annotation !== undefined,
       commentsEnabled: annotation !== undefined,
       commentsActive: commentsOpen,
@@ -152,11 +172,11 @@ export function WebPreviewPanel({
       sketchActive: sketchMode,
     },
     actions: {
-      select: () => setAnnotationMode(!annotationMode),
+      select: changeSelect,
       comments: () => setCommentsOpen(!commentsOpen),
       sketch: () => {
         setSketchMode(!sketchMode);
-        setAnnotationMode(false);
+        changeSelect("exit");
       },
       screenshot: screenshot.capture,
     },
@@ -245,13 +265,37 @@ export function WebPreviewPanel({
     onPathChange(normalizePreviewPath(next));
   }
 
-  function viewInChat(messageId: Id<"messages">) {
-    if (isFullscreen) toggleFullscreen();
-    if (linkedMessageId === messageId) {
-      void setLinkedMessageId(null).then(() => setLinkedMessageId(messageId));
-      return;
-    }
-    void setLinkedMessageId(messageId);
+  function openPreviewPage(pagePath: string) {
+    if (!iframeElement || !previewInfo) return;
+    const next = normalizePreviewPath(pagePath);
+    onPathChange(next);
+    navigatePreviewIframe(iframeElement, previewInfo.url, next);
+  }
+
+  const openCommentPage = useEffectEvent((pagePath: string) =>
+    openPreviewPage(pagePath),
+  );
+  const commentIds = comments.map((comment) => comment.id).join(",");
+  const takesCommentPages =
+    isShown && isActive && !isFloating && iframeElement !== null && previewInfo !== null;
+  /* eslint-disable no-effect/no-event-handler --
+     A subscription: while this preview is shown and can navigate, a page chip
+     on one of its chat's comments opens the page here. */
+  useEffect(() => {
+    if (!takesCommentPages) return;
+    const ids = new Set(commentIds.split(","));
+    return registerPreviewPageHandler({
+      owns: (messageId) => ids.has(messageId),
+      open: openCommentPage,
+    });
+  }, [takesCommentPages, commentIds]);
+  /* eslint-enable no-effect/no-event-handler */
+
+  function viewComment(comment: PreviewComment) {
+    const onOtherPage =
+      previewPagePathname(comment.pagePath) !== previewPagePathname(previewPath);
+    if (onOtherPage) openPreviewPage(comment.pagePath);
+    pins.reveal(comment, onOtherPage);
   }
 
   if (!isActive || !sandboxId) {
@@ -419,6 +463,13 @@ export function WebPreviewPanel({
               }
             />
           </PreviewViewportFrame>
+          {selectMode !== "off" ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-20"
+              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
+            />
+          ) : null}
           {sketchMode ? (
             <PreviewSketchLayer
               iframeElement={iframeElement}
@@ -427,18 +478,35 @@ export function WebPreviewPanel({
           ) : null}
           {annotation ? (
             <PreviewAnnotationLayer
-              mode={annotationMode}
-              onModeChange={setAnnotationMode}
+              mode={selectMode !== "off"}
+              repoId={annotation.repoId}
+              onCommentSent={() => changeSelect("commentSent")}
               onSubmit={annotation.submit}
             />
           ) : null}
-          {annotation && commentsOpen && !sketchMode && !isFloating ? (
+          {drawerShown ? (
             <PreviewCommentsDrawer
               iframeElement={iframeElement}
               comments={comments}
+              detached={pins.detached}
+              focus={pins.focus}
               previewPath={previewPath}
-              onViewInChat={viewInChat}
+              onView={viewComment}
+              onOpenPage={openPreviewPage}
+              onSelectElement={() => changeSelect("drawer")}
               onClose={() => setCommentsOpen(false)}
+            />
+          ) : null}
+          {pins.popover ? (
+            <PreviewCommentPopover
+              iframeElement={iframeElement}
+              popover={pins.popover}
+              comments={comments}
+              detached={pins.detached}
+              previewPath={previewPath}
+              onStep={pins.stepPopover}
+              onExpand={() => setCommentsOpen(true)}
+              onClose={pins.closePopover}
             />
           ) : null}
         </div>

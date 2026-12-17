@@ -23,7 +23,7 @@ export function RepoGroup({
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="px-4 text-balance text-sm font-semibold text-foreground">
+      <h2 className="px-4 text-balance text-sm font-medium text-foreground">
         {groupName}
       </h2>
       <div className="space-y-4">

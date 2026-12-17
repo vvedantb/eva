@@ -1,9 +1,9 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { AppTag } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   cn,
   Badge,
-  BorderBeam,
   Checkbox,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
@@ -14,8 +14,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { api, type Id } from "@eva/backend";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { UserInitials } from "@eva/shared/user-initials";
 import {
@@ -23,11 +22,9 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconClock,
   IconDots,
-  IconPencil,
   IconTag,
 } from "@tabler/icons-react";
 import {
@@ -71,7 +68,6 @@ interface QuickTaskCardProps {
   isActive?: boolean;
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
   onOpenMenu?: (button: HTMLElement) => void;
-  repoId?: Id<"githubRepos">;
   isAgentActive?: boolean;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
@@ -99,7 +95,6 @@ export function QuickTaskCard({
   isActive,
   onToggleSelect,
   onOpenMenu,
-  repoId,
   isAgentActive = false,
   hasUnread = false,
   isAwaitingAnswer = false,
@@ -111,18 +106,10 @@ export function QuickTaskCard({
   const accentClass = showError ? "bg-destructive" : statusMeta.bar;
   const isInProgress = !hasError && status === "in_progress";
   const showAgentPulse = !hasError && !isInProgress && isAgentActive;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [armed, setArmed] = useState(false);
 
-  const draftMarks = useQuery(
-    api.drafts.listMarks,
-    repoId ? { repoId } : "skip",
-  );
-  const hasDraftComment = draftMarks?.taskIds.includes(id) ?? false;
-
-  const hasMetadata =
-    (tags !== undefined && tags.length > 0) ||
-    hasDraftComment;
+  const hasMetadata = tags !== undefined && tags.length > 0;
 
   const creatorFirstName =
     createdByUser?.firstName ?? createdByUser?.fullName?.split(/\s+/)[0];
@@ -182,7 +169,7 @@ export function QuickTaskCard({
         </span>
       ) : null}
       <EntityNumLabel numId={numId} />
-      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
+      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
@@ -221,7 +208,7 @@ export function QuickTaskCard({
             <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
           </span>
         </CardHint>
-      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
         <CardHint armed={armed} hint={SANDBOX_STATUS_STYLES[sandboxStatus].label}>
           <span
             className={cn(
@@ -249,12 +236,6 @@ export function QuickTaskCard({
       {age}
       <div className="flex shrink-0 items-center gap-1.5">
         {marks}
-        {hasDraftComment ? (
-          <IconPencil
-            className="size-3 shrink-0 text-muted-foreground"
-            aria-label="Draft comment"
-          />
-        ) : null}
         {menu}
       </div>
     </div>
@@ -273,17 +254,6 @@ export function QuickTaskCard({
       {hasMetadata ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {tagBadges}
-          {hasDraftComment ? (
-            <Badge
-              variant="secondary"
-              className="px-1.5 py-0 text-3xs font-medium leading-4"
-            >
-              <span className="flex min-w-0 items-center gap-0.5">
-                <IconPencil className="size-2.5 shrink-0" />
-                Draft comment
-              </span>
-            </Badge>
-          ) : null}
         </div>
       ) : null}
 
@@ -341,14 +311,6 @@ export function QuickTaskCard({
     </ListRow>
   );
 
-  const beamedCard = isInProgress ? (
-    <BorderBeam active colorVariant="progress" className="rounded-surface">
-      {card}
-    </BorderBeam>
-  ) : (
-    card
-  );
-
   const wrappedCard = isRow ? (
     <SidebarListHoverCard
       title={title}
@@ -361,10 +323,10 @@ export function QuickTaskCard({
         ) : undefined
       }
     >
-      {beamedCard}
+      {card}
     </SidebarListHoverCard>
   ) : (
-    beamedCard
+    card
   );
 
   return wrappedCard;

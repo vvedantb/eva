@@ -7,7 +7,7 @@ import {
   Markdown,
 } from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import dayjs from "@eva/shared/dates";
 import type { Id } from "@eva/backend";
 import {
@@ -39,10 +39,7 @@ export function ChatMessage({
   const isUser = role === "user";
 
   const evaIcon = (
-    <EvaIcon
-      size={20}
-      className="rounded-full outline-solid outline-1 outline-black/10 dark:outline-white/10"
-    />
+    <IconEva title="Eva" size={20} />
   );
 
   const messageBody = (

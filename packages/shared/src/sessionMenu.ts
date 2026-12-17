@@ -14,39 +14,39 @@ export type SessionMenuAction =
   | "commitPush"
   | "openPr"
   | "sendForReview"
-  | "removeFromGroup"
-  | "unarchive"
-  | "archive";
+  | "addToProject"
+  | "groupIntoProject"
+  | "reopen"
+  | "markDone";
 
 /**
  * The actions in the web order and groups: the menu draws a divider between
  * two groups, as the web `ContextMenuSeparator`s do (the main block, then the
  * git group: Commit & push, the web header button, while there is work to
- * push, Open PR and Send for Review; then Remove from group for a row in a
- * linked-session group, then Unarchive or Archive on its own). An archived
- * session drops Rename, Regenerate title and Send for Review and has Unarchive
- * in place of Archive; simple view drops the branch and PR items, as the web
- * does. Fork follows Regenerate title on a live session. The PR submenus are web-only.
+ * push, Open PR and Send for Review; then Add to project and Group into
+ * project on a live session, then Mark as Done or Reopen on its own). A done
+ * session drops the project moves and has Reopen in place of Mark as Done;
+ * `hideGit` (Simple view's PR and git part) drops the branch and PR items, as
+ * the web does. The PR submenus are web-only.
  */
 export function sessionMenuActions(session: {
   archived: boolean;
   branchName?: string;
   prUrl?: string;
-  simpleView: boolean;
-  inGroup?: boolean;
+  hideGit: boolean;
   prState?: PrState;
   hasUnpushedWork?: boolean;
 }): SessionMenuAction[][] {
-  const showGit = !session.simpleView;
-  const main: SessionMenuAction[] = session.archived ? [] : ["rename", "regenerateTitle", "fork"];
-  main.push("copyTitle", "copyLink");
+  const showGit = !session.hideGit;
+  const main: SessionMenuAction[] = ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"];
   if (showGit && session.branchName) main.push("copyBranchName");
   const pr: SessionMenuAction[] = [];
-  if (!session.archived && session.hasUnpushedWork) pr.push("commitPush");
+  if (session.hasUnpushedWork) pr.push("commitPush");
   if (showGit && session.prUrl) pr.push("openPr");
-  if (showGit && !session.archived && canSendSessionForReview(session)) pr.push("sendForReview");
-  const lastAction = session.archived ? "unarchive" : "archive";
-  const groups: SessionMenuAction[][] = [main, pr, session.inGroup ? ["removeFromGroup"] : [], [lastAction]];
+  if (showGit && canSendSessionForReview(session)) pr.push("sendForReview");
+  const lastAction = session.archived ? "reopen" : "markDone";
+  const move: SessionMenuAction[] = session.archived ? [] : ["addToProject", "groupIntoProject"];
+  const groups: SessionMenuAction[][] = [main, pr, move, [lastAction]];
   return groups.filter((group) => group.length > 0);
 }
 
@@ -69,9 +69,4 @@ export function sessionForkBlockedReason(session: { sandboxId?: string; isExecut
   if (session.sandboxId === undefined) return "No sandbox";
   if (session.isExecuting === true) return "Agent working";
   return null;
-}
-
-/** "1 session", "3 sessions": the group archive's count, on the web and the phone. */
-export function sessionCountLabel(count: number): string {
-  return `${count} ${count === 1 ? "session" : "sessions"}`;
 }

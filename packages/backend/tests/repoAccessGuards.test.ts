@@ -5,6 +5,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { cancelTrackedWorkflow } from "../convex/workflowManager";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|access-owner";
@@ -50,8 +51,7 @@ async function fixture() {
       rawInput: "billing",
       numId: 1,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -160,19 +160,14 @@ describe("public functions refuse callers without repo access", () => {
   );
 
   test(
-    "sessions and tasks",
+    "only authorized users can read task details",
     async () => {
       const f = await fixture();
-      expect(
-        await f.stranger.query(api.agentTasks.getStatusesByIds, {
-          ids: [f.taskId],
-        }),
-      ).toEqual([]);
-      expect(
-        await f.owner.query(api.agentTasks.getStatusesByIds, {
-          ids: [f.taskId],
-        }),
-      ).toEqual([{ id: f.taskId, status: "todo" }]);
+      expect(await f.stranger.query(api.agentTasks.get, { id: f.taskId })).toBeNull();
+      expect(await f.owner.query(api.agentTasks.get, { id: f.taskId })).toMatchObject({
+        _id: f.taskId,
+        status: "todo",
+      });
     },
     TIMEOUT_MS,
   );

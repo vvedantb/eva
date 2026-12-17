@@ -142,7 +142,7 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
         {taskId !== undefined ? (
           <Pressable
             accessibilityRole="link"
-            onPress={() => router.push({ pathname: "/quick-task/[taskId]", params: { taskId } })}
+            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: taskId } })}
             hitSlop={8}
             className="flex-row items-center gap-1 pr-1 active:opacity-70"
           >
@@ -158,7 +158,7 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
           accessibilityRole="link"
           onPress={() => {
             const duplicateId = duplicateOf.duplicateOfTaskId;
-            if (duplicateId) router.push({ pathname: "/quick-task/[taskId]", params: { taskId: duplicateId } });
+            if (duplicateId) router.push({ pathname: "/chat/[target]", params: { target: duplicateId } });
           }}
           className="font-instrument-sans pb-2 pl-14 pr-3 text-xs"
           style={{ color: theme.mutedForeground }}

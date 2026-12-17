@@ -99,6 +99,13 @@ const REDUCED_MOTION_RE =
   /prefers-reduced-motion|\buseReducedMotion\b|\breducedMotion\s*[:=]\s*\{?\s*["'](?:user|always)["']/;
 const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*)/;
 
+const CSS_FONT_WEIGHT_RE =
+  /font-weight:\s*(?!(?:400|500|600)\s*[;}!])(?:\d{3}|bold|bolder|lighter)\s*[;}!]|@apply[^;]*\bfont-(?:thin|extralight|light|bold|extrabold|black)\b/;
+const CSS_FONT_SEMIBOLD_RE =
+  /font-weight:\s*600\s*[;}!]|@apply[^;]*\bfont-semibold\b/;
+const SEMIBOLD_FILE_RE =
+  /markdown|prose|editor|page-title|page-header|breadcrumb|code-block/i;
+
 const found = new Map();
 function addViolation(relPath, reason, lineNumber) {
   const key = `${relPath} :: ${reason}`;
@@ -138,6 +145,7 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
     "apps/web/src/routes/_components/landing/",
   );
   const isCss = relPath.endsWith(".css");
+  const isStageshow = relPath.startsWith("apps/web/src/lib/stageshow/");
 
   let classDepth = 0;
 
@@ -153,7 +161,20 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
     ) {
       addViolation(relPath, "reduced-motion", lineNumber);
     }
-    if (isCss) continue;
+    if (isCss) {
+      if (!ignored && !isStageshow && CSS_FONT_WEIGHT_RE.test(line)) {
+        addViolation(relPath, "css-font-weight", lineNumber);
+      }
+      if (
+        !ignored &&
+        !isStageshow &&
+        !SEMIBOLD_FILE_RE.test(relPath) &&
+        CSS_FONT_SEMIBOLD_RE.test(line)
+      ) {
+        addViolation(relPath, "css-font-semibold", lineNumber);
+      }
+      continue;
+    }
 
     if (!ignored && RAW_BUTTON_RE.test(line)) {
       addViolation(relPath, "raw-button", lineNumber);

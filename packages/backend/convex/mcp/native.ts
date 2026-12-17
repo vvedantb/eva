@@ -12,6 +12,7 @@ import {
   clerkIssuer,
   type McpPrincipal,
 } from "./authenticate";
+import { mcpClientName } from "./toolShared";
 
 export const oauthMetadata = httpAction(
   createAuthorizationServerMetadataProxy({ issuer: clerkIssuer }),
@@ -23,9 +24,10 @@ export const protectedResourceMetadata = httpAction(
 
 const handleMcp = createMcpHttpHandler<McpPrincipal, ActionCtx>({
   authenticate: ({ ctx, token }) => authenticateMcpToken(ctx, token),
-  handleRpc: ({ ctx, principal, body }) =>
+  handleRpc: ({ ctx, principal, body, request }) =>
     ctx.runAction(internal.mcp.nodeActions.handleMcpRequest, {
       clerkUserId: principal.clerkUserId,
+      client: mcpClientName(request.headers.get("user-agent")),
       scopedRepoId: principal.scopedRepoId,
       entityId: principal.entityId,
       entityKind: principal.entityKind,

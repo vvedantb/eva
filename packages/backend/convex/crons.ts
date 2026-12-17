@@ -4,10 +4,19 @@ import { DIGEST_CRON } from "./_notifications/digestWindow";
 
 const crons = cronJobs();
 
+crons.interval("expire performance samples", { hours: 1 }, internal.performanceMetrics.expire, {});
+
 crons.cron(
   "daily notification digest",
   DIGEST_CRON,
   internal.notificationDigest.sendDailyDigests,
+  {},
+);
+
+crons.cron(
+  "3-day reminders for waiting mentions",
+  "0 8 * * *",
+  internal._notifications.reminders.remindWaiting,
   {},
 );
 
@@ -78,6 +87,13 @@ crons.cron(
   "orphan snapshot purge",
   "30 3 * * 0",
   internal.snapshotActions.purgeOrphanSnapshotsScheduled,
+  {},
+);
+
+crons.cron(
+  "sandbox security audit",
+  "15 5 * * *",
+  internal.snapshotActions.auditSandboxSecurity,
   {},
 );
 

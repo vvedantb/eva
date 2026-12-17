@@ -25,6 +25,19 @@ describe("isUiImplementationTask", () => {
     ).toBe(true);
   });
 
+  it("ignores keywords inside other words", () => {
+    expect(isUiImplementationTask({ title: "Run /eval-builder" })).toBe(false);
+    expect(
+      isUiImplementationTask({ title: "Optimize Quick Tasks Performance" }),
+    ).toBe(false);
+  });
+
+  it("matches inflected keywords", () => {
+    expect(
+      isUiImplementationTask({ title: "Hide tabs when the drawer is closed" }),
+    ).toBe(true);
+  });
+
   it("returns false for backend-only tasks", () => {
     expect(
       isUiImplementationTask({
@@ -42,13 +55,13 @@ describe("ui implementation prompt sections", () => {
 
   it("includes locate-the-UI step for UI tasks", () => {
     const steps = buildImplementationSteps(typecheck, commit, branch, true);
-    expect(steps).toMatch(/Locate the UI \(required before editing\)/);
-    expect(steps).toMatch(/Do NOT change unrelated Selects\/dropdowns/);
+    expect(steps).toMatch(/Locate the UI before editing/);
+    expect(steps).toMatch(/Leave unrelated selects and dropdowns/);
   });
 
   it("omits UI locate step for backend tasks", () => {
     const steps = buildImplementationSteps(typecheck, commit, branch, false);
-    expect(steps).not.toMatch(/Locate the UI \(required before editing\)/);
+    expect(steps).not.toMatch(/Locate the UI before editing/);
   });
 
   it("uses UI summary rules when task looks like UI work", () => {
@@ -58,7 +71,7 @@ describe("ui implementation prompt sections", () => {
     expect(uiTask).toBe(true);
     const summary = buildSummarySection(uiTask);
     expect(summary).toMatch(/route and the specific control you changed/);
-    expect(summary).toMatch(/Do NOT claim "No user-facing routes changed"/);
+    expect(summary).toMatch(/a user-facing route changed: name it/);
   });
 
   it("uses default summary rules for backend tasks", () => {

@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/ui/client";
 import { isMaintenanceError } from "@eva/shared";
 import { MaintenanceScreen } from "./MaintenanceScreen";
-import { STALE_DEPLOY_RELOAD_PARAM } from "@/lib/utils/staleDeployReloadParam";
 
 /**
  * TanStack Router error fallback that silently reloads on stale deployment errors
@@ -29,9 +28,9 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
 
   useEffect(() => {
     if (shouldReload) {
-      reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
+      reloadForStaleDeploy({ error });
     }
-  }, [shouldReload]);
+  }, [shouldReload, error]);
 
   if (shouldReload) {
     return <div className="min-h-dvh w-full bg-background" />;
@@ -44,7 +43,7 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background p-4">
       <div className="w-full max-w-md rounded-lg bg-card p-6 text-center">
-        <h1 className="text-balance text-lg font-semibold text-foreground">
+        <h1 className="text-balance text-lg font-medium text-foreground">
           Something went wrong
         </h1>
         <p className="mt-2 text-pretty text-sm text-muted-foreground">
@@ -54,9 +53,7 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <Button
             size="sm"
-            onClick={() =>
-              reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM })
-            }
+            onClick={() => reloadForStaleDeploy({ error })}
           >
             Refresh
           </Button>

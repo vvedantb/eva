@@ -41,7 +41,6 @@ const filterArgs = {
   status: displayStatusValidator,
   q: v.string(),
   user: v.string(),
-  assignee: v.string(),
   tags: v.array(v.string()),
   timeRange: literalUnion(QUICK_TASK_TIME_RANGES),
   sortField: literalUnion(QUICK_TASK_SORT_FIELDS),

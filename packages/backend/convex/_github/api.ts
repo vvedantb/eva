@@ -8,7 +8,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
   getInstallationOctokit,
   mintSandboxGitToken,
-  SANDBOX_GIT_WRITE,
 } from "../githubAuth";
 import { isReadOnlyGitIdentity } from "../_auth/sandboxIdentity";
 import { detectAppsForRepo, resolveInstallationRepo } from "./helpers";
@@ -43,7 +42,7 @@ export const getInstallationTokenAction = action({
     const readOnly = isReadOnlyGitIdentity(await ctx.auth.getUserIdentity());
     const { token } = await mintSandboxGitToken(
       repo.installationId,
-      readOnly ? { kind: "read", repo } : SANDBOX_GIT_WRITE,
+      readOnly ? { kind: "read", repo } : { kind: "write", repo },
     );
     return { token };
   },

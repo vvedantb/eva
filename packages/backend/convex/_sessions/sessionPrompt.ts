@@ -1,8 +1,10 @@
+import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { entityVisible } from "../numId";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { buildEditPrompt, chatSystemPrompt } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
@@ -15,9 +17,22 @@ import {
   prependModelHandoffContext,
   readHandoffHistory,
 } from "../_shared/modelHandoff";
-import { buildSessionBranchName } from "../_git/branchNames";
+import {
+  buildSessionBranchName,
+  resolveProjectBranchName,
+} from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
-import { sessionOwner } from "./owner";
+import { loadSessionTask, sessionOwner } from "./owner";
+import { lastTurnPublishFailure } from "./resultTarget";
+import { peopleSaidBlock } from "./quietMessages";
+import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
+import {
+  coordinatorContextBlocks,
+  heldCoordinatorContext,
+  type CoordinatorContext,
+} from "./coordinatorContext";
+import { getAIModelProvider } from "../_validators/aiModels";
+import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
   loadProjectTaskRows,
@@ -89,93 +104,138 @@ async function projectBriefBlock(
   );
 }
 
-const CHILD_TASK_RULES = `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to main.
+/** Wording for `report_to_coordinator`, shared by the child task prompt and the MCP tool description. */
+export const REPORT_KIND_RULE =
+  'kind "report" is for information only: the task keeps working and no answer is needed.';
+export const ASK_KIND_RULE =
+  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the task, what you tried and the exact decision needed, so the coordinator can relay it with context.';
+
+function childTaskRules(prBase: string): string {
+  return `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to ${prBase}.
 - Do only this task. Keep your change safe to merge alone.
 - Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
-- report_to_coordinator with kind "report" tells the coordinator something other tasks need (for example a changed API). Keep working after it.
-- report_to_coordinator with kind "ask" asks a question you cannot answer yourself. After an ask, stop and end your turn: the answer starts your next run.
-- If main moved and your branch conflicts, rebase and fix the conflicts yourself.
+- ${REPORT_KIND_RULE}
+- ${ASK_KIND_RULE}
+- When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge into ${prBase}. End the turn early only to send an ask. Without that instruction, do not merge: the coordinator asks the person first.
+- If ${prBase} moved and your branch conflicts, rebase and fix the conflicts yourself.
+- A message after your PR merged reopens this task: it starts from the latest ${prBase} on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
+}
 
 /**
- * The project half of a child task's prompt: its place in the project and
- * the project brief (`projectBriefBlock`). A snapshot when
- * the turn or run starts. Shared by the task's chat turns (`ownerPromptContext`)
- * and its runs (`taskWorkflow.getTaskData`).
+ * The project half of a child task's prompt: its place in the project, the
+ * branch its PR targets (`prBase`: the project branch, or the base for an
+ * older project) and the project brief (`projectBriefBlock`). A snapshot when
+ * the turn starts (`ownerPromptContext`).
  */
 export async function childTaskProjectBlock(
   ctx: QueryCtx,
   project: Pick<Doc<"projects">, "title" | "description" | "summaryDocId">,
+  prBase: string,
 ): Promise<string> {
   return joinBlocks(
     `This task is part of project "${project.title}".`,
-    CHILD_TASK_RULES,
+    childTaskRules(prBase),
     await projectBriefBlock(ctx, project),
   );
 }
 
-/** How a coordinator works; leads every coordinator turn. */
-export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
-- Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
-- Reply like a teammate in a chat: 1-3 short lines in plain words. No headings. Use a list only when you list tasks.
-- Split work into child tasks with create_tasks_batch (or create_task): a short title, a full description and a phase label each. Split by files, so tasks running at the same time do not touch the same code. When two tasks must touch the same area, create the second only after the first is merged.
-- Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.
-- Route new items to an existing task when one already covers that area and its PR is not merged: send them to that task with send_chat_message instead of creating a new task. Create a new task only when no open task fits.
-- After you sort a batch, reply with each item and where it went (which task, or why you left it out).
-- A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
-- One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
-- Plan each task so its PR is safe to merge alone, or put the work behind a flag. If the repo has no flag method, ask the person.
-- Tasks you create start at once: the scheduler starts them all, in task-number order. Create them in the order they should run.
-- People's asks arrive in this chat or handed to you; group related ones into one task. A handed task never starts by itself: add it to an open task that covers its area (send_chat_message to that task, then merge_task_into), or start it as its own task with start_task. Then reply with where each one went.
-- Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
-- A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
-- Answer a task's question with send_chat_message to that task. If you cannot, say so in this chat so a person answers.
-- A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
-- Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
+function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
+  return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs when the repo has it.
+- Merging a child PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the task in its brief; otherwise ask the person before a task merges.
+- Never merge ${projectBranch} into ${baseBranch} unless the person asks.`;
+}
+
+const NO_PROJECT_BRANCH_RULE = `Branches: this project has no project branch, so child-task PRs target the base branch and the preview never gets their changes. When the person asks for the preview, call use_project_branch first, then start_project_preview (or restart_project_preview when it already runs).`;
 
 async function ownerPromptContext(
   ctx: QueryCtx,
-  session: Doc<"sessions">,
-  message: string,
-): Promise<{ message: string; planContent?: string; prUrl?: string }> {
+  args: {
+    session: Doc<"sessions">;
+    chat: Doc<"sessionChats">;
+    model: string;
+    message: string;
+    resendContext: boolean;
+  },
+): Promise<{
+  message: string;
+  planContent?: string;
+  prUrl?: string;
+  inProject: boolean;
+  coordinatorContext?: CoordinatorContext;
+}> {
+  const { session, message } = args;
   const owner = sessionOwner(session);
-  const taskId = owner.kind === "task" ? owner.taskId : undefined;
-  const task = taskId ? await ctx.db.get(taskId) : null;
+  const loaded = await loadSessionTask(ctx.db, session);
+  const task =
+    owner.kind === "task" || loaded?.description !== undefined ? loaded : null;
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
     return {
       message: project
         ? joinBlocks(
-            await childTaskProjectBlock(ctx, project),
+            await childTaskProjectBlock(
+              ctx,
+              project,
+              await loadTaskBaseBranch(ctx.db, task),
+            ),
             withTaskContext(task, message),
           )
         : withTaskContext(task, message),
       planContent: task.description,
-      prUrl: taskPrUrl(task, project?.prUrl),
+      prUrl:
+        owner.kind === "standalone"
+          ? session.prUrl
+          : taskPrUrl(task, project?.prUrl),
+      inProject: project !== null,
     };
   }
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (project) {
+    const timeZone = project.timeZone ?? "UTC";
+    const held = args.resendContext
+      ? undefined
+      : await heldCoordinatorContext(ctx, args.chat, args.model);
+    const context = coordinatorContextBlocks(
+      {
+        summary: await projectBriefBlock(ctx, project),
+        table: formatProjectTaskTable(
+          await loadProjectTaskRows(ctx.db, project, session.userId),
+          timeZone,
+        ),
+      },
+      held,
+    );
+    const rulesInTurn = sessionSystemPrompt(args.model, "project") === undefined;
     return {
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
-        COORDINATOR_RULES,
-        await projectBriefBlock(ctx, project),
-        formatProjectTaskTable(
-          await loadProjectTaskRows(ctx.db, project, session.userId),
-        ),
+        rulesInTurn ? COORDINATOR_RULES : "",
+        modelBudgetLine(project),
+        project.usesProjectBranch === true
+          ? coordinatorBranchRules(
+              resolveProjectBranchName(project._id, project),
+              resolveSessionBaseBranch(session, null),
+            )
+          : NO_PROJECT_BRANCH_RULE,
+        `Person's time zone: ${timeZone}. Local time now: ${formatInTimeZone(Date.now(), timeZone)}.`,
+        ...context.text,
         message,
       ),
       prUrl: project.prUrl,
+      inProject: true,
+      coordinatorContext:
+        getAIModelProvider(args.model) === "claude" ? context.current : undefined,
     };
   }
-  return { message, prUrl: session.prUrl };
+  return { message, prUrl: session.prUrl, inProject: false };
 }
 
 /**
  * Builds the agent prompt for a chat turn (doc `@` mentions resolved, custom
- * instructions + system prompt folded in). Shared single source of truth so
+ * instructions + system prompt folded in, led by the people-only messages
+ * since the last turn: `peopleSaidBlock`). Shared single source of truth so
  * both the workflow's `getSessionData` query and the daemon-pull staging in the queue
  * dequeue produce byte-identical prompts — the daemon must run exactly what
  * the workflow would have handed it, never a second variant. Takes
@@ -192,13 +252,18 @@ export async function buildSessionPrompt(
     user: Doc<"users"> | null;
     message: string;
     model: string;
+    resendContext?: boolean;
   },
-): Promise<{ prompt: string; branchName: string }> {
+): Promise<{
+  prompt: string;
+  branchName: string;
+  coordinatorContext?: CoordinatorContext;
+}> {
   const { session, chat, repo, user } = args;
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
     ctx,
     args.message,
-    session.repoId,
+    { repoId: session.repoId, userId: session.userId },
   );
   const rootDirectory = repo.rootDirectory ?? "";
   const customInstructionsBlock = buildCustomInstructionsBlock(
@@ -211,7 +276,8 @@ export async function buildSessionPrompt(
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
 
-  const [readableRepos, linkedRepoRows, owner, history] = await Promise.all([
+  const [readableRepos, linkedRepoRows, owner, history, peopleSaid] =
+    await Promise.all([
     listReadableSiblingRepos(ctx.db, session.userId, repo._id),
     readAllPages((cursor) =>
       pagedReader(ctx.db)
@@ -219,8 +285,17 @@ export async function buildSessionPrompt(
         .withIndex("by_session", (q) => q.eq("sessionId", session._id))
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
-    ownerPromptContext(ctx, session, resolvedMessage),
+    ownerPromptContext(ctx, {
+      session,
+      chat,
+      model: args.model,
+      message: resolvedMessage,
+      resendContext: args.resendContext === true,
+    }),
     readHandoffHistory(ctx, chat._id),
+    peopleSaidBlock(ctx, chat._id, {
+      withMessageIds: sessionOwner(session).kind === "project",
+    }),
   ]);
   const handoff = detectModelHandoffFromMessages(
     history,
@@ -254,6 +329,7 @@ export async function buildSessionPrompt(
     staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
+      inProject: owner.inProject,
       prUrl: owner.prUrl,
       devCommand: session.devCommand ?? repo.devCommand,
       startupCommands: repo.startupCommands,
@@ -265,6 +341,11 @@ export async function buildSessionPrompt(
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
   }
+  prompt = joinBlocks(peopleSaid, prompt);
+  const publishFailure = lastTurnPublishFailure(history);
+  if (publishFailure !== undefined) {
+    prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
+  }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
-  return { prompt, branchName };
+  return { prompt, branchName, coordinatorContext: owner.coordinatorContext };
 }

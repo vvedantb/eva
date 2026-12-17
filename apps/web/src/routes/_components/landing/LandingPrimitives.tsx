@@ -104,7 +104,7 @@ export function LandingSectionHeading({
     >
       <div>
         <LandingEyebrow>{eyebrow}</LandingEyebrow>
-        <h2 className="landing-display mt-5 text-balance text-4xl font-semibold leading-[1.02] text-foreground sm:text-5xl">
+        <h2 className="landing-display mt-5 text-balance text-4xl font-medium leading-[1.02] text-foreground sm:text-5xl">
           {heading}
         </h2>
       </div>

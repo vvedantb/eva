@@ -53,17 +53,21 @@ function previewOneLine(text: string, maxLength = 72): string {
 }
 
 export interface MentionRowProps {
-  prefix: "@" | "/";
+  prefix: "@" | "#" | "/";
   label: string;
   description?: string;
   badge?: string;
   provider?: AIProvider;
   kind?: MentionKind;
+  repoLabel?: string;
   personUserId?: Id<"users">;
 }
 
+const BADGE_PILL_CLASS =
+  "flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground";
+
 /**
- * One picker entry. Shared by the `@`/`/` popup and the composer "+" menu so
+ * One picker entry. Shared by the `@`/`#`/`/` popups and the composer "+" menu so
  * the same mention reads identically in both.
  */
 export function MentionRow({
@@ -73,14 +77,20 @@ export function MentionRow({
   badge,
   provider,
   kind,
+  repoLabel,
   personUserId,
 }: MentionRowProps): ReactNode {
   const detail = description ? previewOneLine(description) : null;
   const trailing =
-    kind !== undefined ? (
+    kind !== undefined && repoLabel !== undefined ? (
+      <span className={BADGE_PILL_CLASS}>
+        <MentionKindIcon kind={kind} size={11} />
+        {repoLabel}
+      </span>
+    ) : kind !== undefined ? (
       <MentionKindIcon kind={kind} />
     ) : badge !== undefined ? (
-      <span className="flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
+      <span className={BADGE_PILL_CLASS}>
         <BadgeLogo provider={provider} />
         {badge}
       </span>

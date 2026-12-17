@@ -96,7 +96,7 @@ export function Kpi({
           <div className="min-w-0">
             <p
               className={cn(
-                "font-bold tabular-nums text-foreground",
+                "font-medium tabular-nums text-foreground",
                 size === "lg" ? "text-xl sm:text-3xl" : "text-lg sm:text-2xl",
               )}
             >
@@ -139,7 +139,7 @@ export function Kpi({
         <div className="min-w-0">
           <p
             className={cn(
-              "font-semibold tabular-nums tracking-tight text-foreground",
+              "font-medium tabular-nums tracking-tight text-foreground",
               size === "lg" ? "text-4xl sm:text-5xl" : "text-3xl",
             )}
           >

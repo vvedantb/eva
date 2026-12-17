@@ -1,11 +1,35 @@
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
 import type { ParsedQuestion } from "@eva/shared/pendingQuestion";
+import { cn } from "@vvedantb/ui";
 
-interface ChatQuestionDockProps {
+interface ChatQuestionProps {
   questions: ParsedQuestion[];
   onAnswer: (answer: string) => Promise<void>;
   onAnswerStructured?: (answers: Record<string, string>) => Promise<void>;
   isLoading: boolean;
+}
+
+function QuestionCard({
+  questions,
+  onAnswer,
+  onAnswerStructured,
+  isLoading,
+  className,
+}: ChatQuestionProps & { className?: string }) {
+  return (
+    <div
+      className={cn("rounded-surface bg-card p-3", className)}
+      data-chat-question-dock
+    >
+      <MultipleChoiceQuestion
+        key={questions.map((question) => question.question).join("\u0000")}
+        questions={questions}
+        onAnswer={onAnswer}
+        {...(onAnswerStructured ? { onAnswerStructured } : {})}
+        isLoading={isLoading}
+      />
+    </div>
+  );
 }
 
 /**
@@ -16,23 +40,23 @@ interface ChatQuestionDockProps {
  * swap does not shift the pane; long option lists scroll inside the card rather
  * than pushing the conversation out of view.
  */
-export function ChatQuestionDock({
-  questions,
-  onAnswer,
-  onAnswerStructured,
-  isLoading,
-}: ChatQuestionDockProps) {
+export function ChatQuestionDock(props: ChatQuestionProps) {
   return (
-    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full" data-chat-question-dock>
-      <div className="max-h-[min(60dvh,34rem)] overflow-y-auto rounded-surface bg-card p-3">
-        <MultipleChoiceQuestion
-          key={questions.map((question) => question.question).join("\u0000")}
-          questions={questions}
-          onAnswer={onAnswer}
-          {...(onAnswerStructured ? { onAnswerStructured } : {})}
-          isLoading={isLoading}
-        />
-      </div>
+    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full">
+      <QuestionCard
+        {...props}
+        className="max-h-[min(60dvh,34rem)] overflow-y-auto"
+      />
     </div>
   );
+}
+
+/**
+ * A coordinator's question (`pendingQuestions.getPinned`), in the transcript
+ * under the Eva reply that asked it, at the chat column's width. Its turn
+ * already ended, so the composer stays open and work goes on; the card leaves
+ * once the answer is sent.
+ */
+export function ChatInlineQuestion(props: ChatQuestionProps) {
+  return <QuestionCard {...props} />;
 }

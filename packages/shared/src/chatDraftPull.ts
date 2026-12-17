@@ -8,6 +8,9 @@ import { tokenizedToEditable } from "./mentionText";
  */
 export const ECHO_HISTORY_LIMIT = 64;
 
+/** A composer saves its draft this long after the last edit, so typing sends one write, not one per key. */
+export const DRAFT_SAVE_DELAY_MS = 300;
+
 /**
  * Appends a tokenized content this client just put on the wire, dropping the
  * oldest entries so the echo window stays bounded. Newest last.
@@ -31,8 +34,7 @@ export type DraftPullDecision =
   | {
       apply: true;
       displayText: string;
-      mentionMap: Map<string, string>;
-      skillMap: Map<string, string>;
+      tokenMap: Map<string, string>;
     };
 
 /**
@@ -64,12 +66,11 @@ export function decideDraftPull(args: {
     return { apply: false, reason: "echo" };
   }
 
-  const { displayText, mentionMap, skillMap } =
-    tokenizedToEditable(remoteContent);
+  const { displayText, tokenMap } = tokenizedToEditable(remoteContent);
   if (displayText === editorValue) return { apply: false, reason: "unchanged" };
   if (editorValue.trim().length !== 0 && !displayText.startsWith(editorValue)) {
     return { apply: false, reason: "not-additive" };
   }
 
-  return { apply: true, displayText, mentionMap, skillMap };
+  return { apply: true, displayText, tokenMap };
 }

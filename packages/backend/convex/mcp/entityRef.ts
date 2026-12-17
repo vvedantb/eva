@@ -6,13 +6,18 @@ import { internal } from "../_generated/api";
 import { entityHref } from "@eva/shared";
 import { canonicalPrUrl } from "./sessionRef";
 import {
+  APP_PARAM_DESCRIPTION,
   matchRepoByName,
   mcpGetContext,
   mcpListUserRepos,
   type McpCredentials,
 } from "./toolShared";
 import { CHAT_ENTITY_KINDS } from "../_validators/enums";
-import { projectCallerOf, projectTargetRefusal } from "./projectScope";
+import {
+  projectCallerOf,
+  projectTargetRefusal,
+  type TargetIntent,
+} from "./projectScope";
 
 /** The three chat surfaces an MCP caller can name. */
 export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
@@ -39,9 +44,7 @@ export const repoRefArgs = {
   app: z
     .string()
     .optional()
-    .describe(
-      'App name within a monorepo (e.g. "web"). Used with repoName when a repo has multiple apps.',
-    ),
+    .describe(APP_PARAM_DESCRIPTION),
 };
 
 /** Naming one existing chat: Convex id, PR link, or numId plus kind and repo. */
@@ -131,15 +134,17 @@ export function entityPath(location: EntityLocation): string | undefined {
 
 /**
  * The Preview tab under that path. A session puts its sandbox tabs directly on
- * the chat route; a quick task and a project nest theirs under `/sandbox`.
+ * the chat route; a quick task nests them under `/sandbox`, a project under
+ * its Eva chat (`/eva`).
  */
 export function entityPreviewPath(
   location: EntityLocation,
 ): string | undefined {
   const base = entityPath(location);
   if (base === undefined) return undefined;
-  return location.kind === "session"
-    ? `${base}/preview`
+  if (location.kind === "session") return `${base}/preview`;
+  return location.kind === "project"
+    ? `${base}/eva/preview`
     : `${base}/sandbox/preview`;
 }
 
@@ -257,7 +262,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   async function resolveEntityTarget(
     ref: EntityRef,
     userId: string,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -313,7 +318,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
   async function resolveChat(
     ref: EntityRef,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
     return resolveEntityTarget(

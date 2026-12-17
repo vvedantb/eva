@@ -11,11 +11,6 @@ export interface PrRecapDiffStats {
   truncated: boolean;
 }
 
-export interface PrRecapReviewerFeedback {
-  anchorText?: string;
-  content: string;
-}
-
 /** Sentinel separating the markdown recap from the walkthrough JSON in agent output. */
 export const PR_RECAP_WALKTHROUGH_MARKER = "===EVA_RECAP_WALKTHROUGH===";
 
@@ -32,26 +27,10 @@ export function buildPrRecapPrompt(params: {
   headSha: string;
   diffText: string;
   diffStats: PrRecapDiffStats;
-  reviewerFeedback?: PrRecapReviewerFeedback[];
 }): string {
   const truncatedNote = params.diffStats.truncated
     ? " (diff truncated for size)"
     : "";
-
-  const feedbackSection =
-    params.reviewerFeedback && params.reviewerFeedback.length > 0
-      ? `
-## Reviewer feedback to address
-Revise the recap to incorporate this feedback from reviewers on the previous version:
-
-${params.reviewerFeedback
-  .map((item) => {
-    const anchor = item.anchorText ? `On "${item.anchorText}": ` : "";
-    return `- ${anchor}${item.content}`;
-  })
-  .join("\n")}
-`
-      : "";
 
   return `You are generating a PR recap for code reviewers in TWO formats.
 
@@ -59,7 +38,7 @@ PR #${params.prNumber}: ${params.prTitle}
 URL: ${params.prUrl}
 Head SHA: ${params.headSha}
 Stats: +${params.diffStats.additions} -${params.diffStats.deletions} across ${params.diffStats.changedFiles} files${truncatedNote}
-${feedbackSection}
+
 Produce your output as exactly two parts, in this order, separated by a line containing ONLY the marker ${PR_RECAP_WALKTHROUGH_MARKER}
 
 ## PART 1 — Markdown recap (before the marker)

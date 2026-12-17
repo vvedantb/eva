@@ -15,6 +15,10 @@ var TURN_MAX_RUNTIME_ERROR = "The assistant exceeded the maximum turn runtime.";
 var ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT = "terminated after max runtime of";
 var TURN_CONTINUE_DISPLAY = \`Continue: the last turn hit the \${TURN_MAX_RUNTIME_HOURS}-hour limit.\`;
 var TURN_CONTINUE_PROMPT = \`Your last turn reached the \${TURN_MAX_RUNTIME_HOURS}-hour runtime limit and was stopped. Eva committed your work at that point. Check git status and git log, then continue the task from where you stopped. Do not repeat finished steps. If a step is very long (a benchmark or load test), run it in the background and check on it, so one turn does not hit the limit again.\`;
+var USAGE_LIMIT_PATTERN = /out of extra usage|rate limit|usage limit|session limit|spend limit|token limit exceeded|hit your [\\w\\s-]*limit/;
+function isUsageLimitError(text) {
+  return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
+}
 
 // callback-src/jsonGuards.ts
 function isJsonObject(value) {
@@ -274,6 +278,7 @@ var REASONING_EFFORT = process.env.AI_REASONING_EFFORT || "";
 var AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 var AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
+var OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
@@ -288,19 +293,13 @@ var codexReasoningEffort = PROVIDER === "codex" ? CODEX_REASONING_EFFORT[REASONI
 var codexFastMode = PROVIDER === "codex" && AI_FAST_MODE === "1";
 var cursorFastMode = PROVIDER === "cursor" && AI_FAST_MODE === "1";
 var cursorUse1mContext = PROVIDER === "cursor" && AI_CONTEXT_1M === "1";
-var claudeThinkingDisabled = AI_THINKING_ENABLED === "0" || PROVIDER === "claude" && REASONING_EFFORT === "off";
-function buildSettingsJson() {
-  const settings = {
-    attribution: { commit: "", pr: "" }
-  };
-  if (claudeThinkingDisabled) {
-    settings.alwaysThinkingEnabled = false;
-  }
-  return JSON.stringify(settings);
-}
-var settingsJson = buildSettingsJson();
+var claudeThinkingDisabled = PROVIDER === "claude" && AI_THINKING_ENABLED === "0";
+var settingsJson = JSON.stringify({
+  attribution: { commit: "", pr: "" }
+});
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
+var CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = "400000";
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
 var normalizedOpencodeModel = MODEL.startsWith("opencode:") ? MODEL.slice("opencode:".length) : MODEL;
 var CURSOR_REASONING_LEVELS = ["xhigh", "medium", "low", "high"];
@@ -391,13 +390,14 @@ import {
 } from "fs";
 
 // ../shared/src/redactSecrets.ts
+var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
-  [/\\bgithub_pat_[A-Za-z0-9_]+/g, "***"],
-  [/\\bsk-[A-Za-z0-9_-]{10,}\\b/g, "***"],
-  [/\\bAKIA[0-9A-Z]{16}\\b/g, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
-  [/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+/g, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
   [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
 function redactSecrets(text) {
@@ -410,6 +410,26 @@ function redactSecrets(text) {
 
 // callback-src/runtime/gitExec.ts
 import { spawnSync } from "child_process";
+
+// ../shared/src/gitDefaults.ts
+var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
+var READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
+var COMMIT_EXCLUDE_PATHSPECS = [
+  ":!*.png",
+  ":!*.jpg",
+  ":!*.jpeg",
+  ":!*.gif",
+  ":!*.webp",
+  ":!*.webm",
+  ":!*.mp4",
+  ":!*.mov",
+  ":!screenshots/",
+  ":!recordings/",
+  ":!plan.md"
+];
+
+// callback-src/runtime/gitExec.ts
 var GIT_STEP_TIMEOUT_MS = 2e4;
 function git(args, {
   cwd = WORK_DIR,
@@ -427,6 +447,13 @@ function git(args, {
 function readCurrentBranch(options = {}) {
   const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
   return result.ok ? result.stdout : "";
+}
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function isReadOnlyCheckout() {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
 }
 
 // callback-src/parse/questionInput.ts
@@ -591,6 +618,7 @@ var callbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
   streamedAssistantTextThisMessage: false,
@@ -654,6 +682,7 @@ function assignRawLogStream(stream) {
   callbackState.rawLogStream = stream;
 }
 function resetDaemonTurnStreamingState() {
+  callbackState.firstRuntimeText = null;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -668,6 +697,7 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastStepType = "thinking";
 }
 function resetAttemptState() {
+  callbackState.firstRuntimeText = null;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -879,8 +909,7 @@ function elapsedAttemptMs() {
 }
 
 // callback-src/evaMcp.ts
-var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
-var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -894,59 +923,58 @@ function buildEvaMcpServers({
     }
   };
 }
-function takeBearerServer(env, name, authKey, urlKey, fallbackUrl) {
-  const auth = env[authKey];
-  const url = env[urlKey] || (auth ? fallbackUrl : void 0);
-  delete env[authKey];
-  delete env[urlKey];
-  if (!auth || !url) return { servers: {}, handoff: {} };
+function connectorServer(entry) {
   return {
-    servers: {
-      [name]: {
-        type: "http",
-        url,
-        headers: { Authorization: \`Bearer \${auth}\` }
-      }
-    },
-    handoff: {
-      [authKey]: auth,
-      [urlKey]: url
-    }
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: \`Bearer \${entry.auth}\` }
   };
+}
+function stringField(value, key) {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+function parseConnectorMcpEntries(text) {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (!isJsonObject2(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth
+      }
+    ];
+  });
 }
 function consumeEvaMcpEnvironment(env) {
-  const eva = buildEvaMcpServers({
-    auth: env.EVA_MCP_AUTH,
-    baseUrl: env.EVA_MCP_BASE_URL
-  });
   const evaAuth = env.EVA_MCP_AUTH;
   const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
   delete env.EVA_MCP_AUTH;
   delete env.EVA_MCP_BASE_URL;
-  const linear = takeBearerServer(
-    env,
-    "linear",
-    "LINEAR_MCP_AUTH",
-    "LINEAR_MCP_URL",
-    LINEAR_MCP_DEFAULT_URL
-  );
-  const figma = takeBearerServer(
-    env,
-    "figma",
-    "FIGMA_MCP_AUTH",
-    "FIGMA_MCP_URL",
-    FIGMA_MCP_DEFAULT_URL
-  );
+  delete env[EVA_CONNECTOR_MCP_ENV];
+  const servers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
+  }
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers,
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
-      ...linear.handoff,
-      ...figma.handoff
+      ...connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1026,8 +1054,8 @@ function mergeRepoMcpServers(evaServers, repoServers) {
   const kept = {};
   const warnings = [];
   for (const [name, server] of Object.entries(repoServers)) {
-    if (RESERVED_MCP_SERVER_NAMES.has(name)) {
-      warnings.push("skipped server " + name + ": name is reserved for Eva");
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
     } else {
       kept[name] = server;
     }
@@ -1285,12 +1313,43 @@ async function postSignedForm(url, body, label) {
   }
   return res.text();
 }
+var renewal = process.env.EVA_VM_RENEWAL;
+delete process.env.EVA_VM_RENEWAL;
+var accessToken = CONVEX_TOKEN;
+var refreshAt = Date.now() + 12 * 6e4;
+var refreshing;
+async function renewVmToken(ticket) {
+  const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: "sandboxJwt:renewVm",
+      args: { renewal: ticket },
+      format: "json"
+    })
+  });
+  const data = await readResponseJson(response);
+  if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
+    throw new Error("Sandbox session renewal failed");
+  }
+  accessToken = data.value;
+  refreshAt = Date.now() + 12 * 6e4;
+  return accessToken;
+}
+async function currentVmToken() {
+  if (!renewal || Date.now() < refreshAt) return accessToken;
+  refreshing ??= renewVmToken(renewal).finally(() => {
+    refreshing = void 0;
+  });
+  return refreshing;
+}
 async function callConvex(type, path3, args) {
   const endpoint = type === "mutation" ? "/api/mutation" : "/api/action";
   const headers = {
     "Content-Type": "application/json"
   };
-  if (CONVEX_TOKEN) headers["Authorization"] = "Bearer " + CONVEX_TOKEN;
+  const token = await currentVmToken();
+  if (token) headers["Authorization"] = "Bearer " + token;
   const res = await fetchWithTimeout(CONVEX_URL + endpoint, {
     method: "POST",
     headers,
@@ -1329,6 +1388,19 @@ async function callHarnessSkillCatalogReport(provider, cliVersion, skills) {
     () => postSignedForm(url, body, "Harness skill catalog report"),
     shouldRetryHttpError
   );
+}
+async function reportFirstText(name, value) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value)
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
 }
 async function callStreamingHeartbeatTouchOnce(entityId) {
   const identity = getCurrentTurnLease();
@@ -2179,6 +2251,50 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
+// ../shared/src/branchPublish.ts
+var EVA_BRANCH_PREFIX = "eva/";
+function isEvaOwnedBranch(branchName) {
+  return branchName.startsWith(EVA_BRANCH_PREFIX);
+}
+function isChatSideBranch(currentBranch, chatBranch) {
+  return isEvaOwnedBranch(chatBranch) && currentBranch.length > chatBranch.length + 1 && currentBranch.startsWith(\`\${chatBranch}-\`);
+}
+function isDetachedHead(currentBranch) {
+  return currentBranch === "" || currentBranch === "HEAD";
+}
+function planBranchPublish(facts) {
+  const { currentBranch, chatBranch } = facts;
+  if (currentBranch === chatBranch) {
+    return { action: "publish", branch: chatBranch };
+  }
+  if (isChatSideBranch(currentBranch, chatBranch)) {
+    return facts.pinned ? {
+      action: "skip",
+      reason: \`side branch \${currentBranch} is left unpublished by the branch policy\`
+    } : { action: "publish", branch: currentBranch };
+  }
+  if (isDetachedHead(currentBranch)) {
+    if (!facts.chatBranchExists) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD and \${chatBranch} does not exist\`
+      };
+    }
+    if (facts.strayCommits > 0) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD with \${facts.strayCommits} commit(s) on no branch. Run \\\`git switch -c <name>\\\` to keep them, then \\\`git switch \${chatBranch}\\\`\`
+      };
+    }
+    return { action: "switch-to-chat" };
+  }
+  if (!facts.chatBranchExists) return { action: "create-chat" };
+  return {
+    action: "refuse",
+    reason: \`sandbox is on \${currentBranch}, not \${chatBranch}. Run \\\`git switch \${chatBranch}\\\`\`
+  };
+}
+
 // callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
@@ -2202,7 +2318,7 @@ function resetTurnCheckpoint() {
 function appendTurnCheckpoint(args) {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!readCurrentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch()) || isReadOnlyCheckout()) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -2332,7 +2448,7 @@ async function ensureGithubToken(params) {
 async function refreshDaemonGithubTokenFromEnv() {
   return ensureGithubToken({
     convexUrl: CONVEX_URL,
-    convexToken: CONVEX_TOKEN,
+    convexToken: await currentVmToken(),
     repoId: REPO_ID
   });
 }
@@ -2360,6 +2476,18 @@ function buildClaudeStartupStep() {
     label: "Starting Claude CLI...",
     detail: "Launching Claude process..."
   };
+}
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var contextLostReason = null;
+function markClaudeContextLost(reason) {
+  contextLostReason = reason;
+  log("claude context lost: " + reason);
+}
+function withContextLossNotice(prompt) {
+  if (contextLostReason === null) return prompt;
+  pushNoticeStep("Earlier context lost", contextLostReason);
+  contextLostReason = null;
+  return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
 }
 function readClaudeSessionState() {
   if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
@@ -2472,8 +2600,8 @@ function resolveClaudeSessionMode() {
     )) {
       return { mode: "resume", sessionId: persistedState.resumeSessionId };
     }
-    log(
-      "resolveClaudeSessionMode: persisted state without transcript, starting fresh session"
+    markClaudeContextLost(
+      "The saved Claude transcript was missing, so a fresh session started."
     );
     return { mode: "session", sessionId: configuredSessionId };
   }
@@ -2550,8 +2678,7 @@ var BG_SHELL_ID_RE = /running in (?:the )?background.*?ID:?\\s*([\\w-]+)/i;
 var pendingBashToolUses = /* @__PURE__ */ new Map();
 var pendingKillShellUses = /* @__PURE__ */ new Map();
 var eventQueue = [];
-var flushInFlight = false;
-var flushCooldownUntil = 0;
+var drain = { phase: "idle" };
 function trimMap(map, cap) {
   while (map.size > cap) {
     const first = map.keys().next();
@@ -2609,19 +2736,14 @@ function canFlushBackgroundShells() {
 }
 async function flushBackgroundShellQueue() {
   if (!canFlushBackgroundShells()) return;
-  if (flushInFlight) return;
-  if (Date.now() < flushCooldownUntil) return;
-  if (eventQueue.length === 0) return;
-  flushInFlight = true;
+  if (drain.phase === "sending") return;
+  if (drain.phase === "backoff" && Date.now() < drain.until) return;
   const sessionId = ENTITY_ID;
-  if (typeof sessionId !== "string" || sessionId.length === 0) {
-    flushInFlight = false;
-    return;
-  }
-  try {
-    while (eventQueue.length > 0) {
-      const event = eventQueue[0];
-      if (!event) break;
+  if (typeof sessionId !== "string" || sessionId.length === 0) return;
+  let event = drain.phase === "backoff" ? drain.event : eventQueue.shift();
+  while (event) {
+    drain = { phase: "sending", event };
+    try {
       if (event.kind === "register") {
         const registerArgs = {
           sessionId,
@@ -2643,16 +2765,16 @@ async function flushBackgroundShellQueue() {
           { sessionId, shellId: event.shellId }
         );
       }
-      eventQueue.shift();
+    } catch (error) {
+      drain = { phase: "backoff", event, until: Date.now() + FLUSH_FAILURE_COOLDOWN_MS };
+      log(
+        "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
+      );
+      return;
     }
-  } catch (error) {
-    flushCooldownUntil = Date.now() + FLUSH_FAILURE_COOLDOWN_MS;
-    log(
-      "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
-    );
-  } finally {
-    flushInFlight = false;
+    event = eventQueue.shift();
   }
+  drain = { phase: "idle" };
 }
 
 // callback-src/runtime/usageLimits.ts
@@ -2867,10 +2989,7 @@ async function captureClaudeUsage(readUsage, recordAttempt = false) {
 }
 function captureClaudeUsageLimitError(error) {
   if (!error) return;
-  const message = error.toLowerCase();
-  if (!message.includes("out of extra usage") && !message.includes("rate limit") && !message.includes("usage limit") && !message.includes("session limit") && !message.includes("spend limit") && !message.includes("token limit exceeded")) {
-    return;
-  }
+  if (!isUsageLimitError(error)) return;
   const snapshot = ensureSnapshot();
   snapshot.status = "rejected";
 }
@@ -2968,7 +3087,7 @@ function readStringArray(value) {
   }
   return out;
 }
-function pushNoticeStep(label, detail) {
+function pushNoticeStep2(label, detail) {
   return [
     {
       kind: "push_step",
@@ -3086,12 +3205,12 @@ function parseModelReroute(event) {
   const subtype = trimmedString(event.subtype);
   if (subtype === "model_reroute" || subtype === "model_fallback") {
     const reason = trimmedString(event.reason) ?? trimmedString(event.message) ?? trimmedString(event.content);
-    return pushNoticeStep("Model rerouted", reason);
+    return pushNoticeStep2("Model rerouted", reason);
   }
   if (subtype === "informational") {
     const content = trimmedString(event.content);
     if (content && (content.toLowerCase().includes("rerouted") || content.toLowerCase().includes("fallback model"))) {
-      return pushNoticeStep("Model rerouted", content);
+      return pushNoticeStep2("Model rerouted", content);
     }
   }
   return null;
@@ -3170,11 +3289,11 @@ function parseClaudeSdkTaxonomy(event) {
   }
   completeActiveStatusStep();
   if (subtype === "compact_boundary") {
-    return pushNoticeStep("Context compacted");
+    return pushNoticeStep2("Context compacted");
   }
   if (subtype === "files_persisted") {
     const names = readFileNamesFromPersisted(event);
-    return pushNoticeStep(
+    return pushNoticeStep2(
       "Files persisted",
       names.length > 0 ? names : void 0
     );
@@ -3218,7 +3337,7 @@ function parseClaudeSdkTaxonomy(event) {
     for (const taskId of newly) {
       const description = descriptions.get(taskId);
       events.push(
-        ...pushNoticeStep("Agent moved to background", description ?? taskId)
+        ...pushNoticeStep2("Agent moved to background", description ?? taskId)
       );
     }
     return events;
@@ -4280,7 +4399,7 @@ function appendResponseText(added) {
   callbackState.accumulatedSteps.push(step);
   stepStartedAt.set(step, Date.now());
 }
-function pushNoticeStep2(label, detail) {
+function pushNoticeStep(label, detail) {
   pushProgressStep({ type: "notice", label, detail, status: "complete" });
 }
 function pushSteerStep(text) {
@@ -4329,6 +4448,13 @@ function parseToCanonical(event, provider = PROVIDER) {
 function applyCanonicalEvents(events) {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!callbackState.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") && ev.text && callbackState.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - callbackState.activeAttemptStartedAt;
+      callbackState.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {
+      });
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -4443,22 +4569,6 @@ function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
-
-// ../shared/src/gitDefaults.ts
-var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
-var COMMIT_EXCLUDE_PATHSPECS = [
-  ":!*.png",
-  ":!*.jpg",
-  ":!*.jpeg",
-  ":!*.gif",
-  ":!*.webp",
-  ":!*.webm",
-  ":!*.mp4",
-  ":!*.mov",
-  ":!screenshots/",
-  ":!recordings/",
-  ":!plan.md"
-];
 
 // callback-src/runtime/branchWatcher.ts
 import { statSync as statSync2, watch } from "fs";
@@ -4706,27 +4816,79 @@ function tipAlreadyPublished(exclusion) {
 function persistTurnWork() {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
   try {
-    commitAndPushTurnWork();
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
   } finally {
     requestGitStateCheck();
   }
 }
+function restoreReadOnlyCheckout() {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = \`refs/remotes/origin/\${branch}\`;
+  const fetch2 = git(
+    ["fetch", "--no-tags", "origin", \`+refs/heads/\${branch}:\${remoteRef}\`],
+    { timeoutMs: PUSH_TIMEOUT_MS }
+  );
+  if (!fetch2.ok) {
+    log(\`persistTurnWork: read-only fetch failed: \${fetch2.out.slice(0, 200)}\`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    \`persistTurnWork: read-only checkout \${from} -> origin/\${branch} \${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}\`
+  );
+}
+function settleTurnCheckout() {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch = readGitConfig(CHAT_BRANCH_GIT_CONFIG) || pinnedBranch || (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        \`refs/heads/\${chatBranch}\`
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch) ? Number(
+        git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"]).stdout
+      ) || 0 : 0
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          \`persistTurnWork: detached HEAD; switch to \${chatBranch} \${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}\`
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(\`persistTurnWork: skipped \\u2014 no local \${chatBranch}; left to the workflow publish\`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(\`persistTurnWork: skipped \\u2014 \${plan.reason}\`);
+        return null;
+    }
+  }
+  return null;
+}
 function commitAndPushTurnWork() {
   const startedAt = Date.now();
-  const branch = readCurrentBranch();
-  if (!branch.startsWith("eva/")) {
-    if (branch) {
-      log(\`persistTurnWork: skipped \\u2014 branch "\${branch}" is not eva-owned\`);
-    }
-    return;
-  }
-  const pinned = git(["config", "--get", AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  if (pinned.ok && pinned.stdout.length > 0 && pinned.stdout !== branch) {
-    log(
-      \`persistTurnWork: skipped \\u2014 branch "\${branch}" is not the chat branch "\${pinned.stdout}"\`
-    );
-    return;
-  }
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
   const dirty = git(["status", "--porcelain"]);
   if (dirty.ok && dirty.out.length > 0) {
     git(COMMIT_ADD_ARGS);
@@ -4779,6 +4941,15 @@ var flushRequested = false;
 var forceRequested = false;
 var lastSentShape = "";
 var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+var heartbeatChain = Promise.resolve();
+function oneAtATime(send) {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
 function streamingShape() {
   const complete = callbackState.accumulatedSteps.filter(
     (step) => step.status === "complete"
@@ -4840,11 +5011,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      callbackState.currentStreamedContent,
-      callbackState.pendingQuestionData || void 0
+    await oneAtATime(
+      () => callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        callbackState.currentStreamedContent,
+        callbackState.pendingQuestionData || void 0
+      )
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -4884,7 +5057,7 @@ async function flushStreamingPass(force) {
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       callbackState.lastStreamingSentAt = Date.now();
     }
   }
@@ -4943,7 +5116,7 @@ async function heartbeatPing() {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     callbackState.lastStreamingSentAt = Date.now();
     callbackState.consecutiveHeartbeatFailures = 0;
     callbackState.heartbeatFailureStreakStartedAt = 0;
@@ -5330,11 +5503,8 @@ function readSyntheticResult(output) {
         found.durationMs = readNumberField2(parsed, "duration_ms");
         found.totalCostUsd = readNumberField2(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== void 0) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)) {
           found.inputTokens = readNumberField2(parsed.usage, "input_tokens");
           found.outputTokens = readNumberField2(parsed.usage, "output_tokens");
@@ -5445,10 +5615,9 @@ function extractResultEvent(output) {
       const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider
         };
@@ -5708,6 +5877,11 @@ async function uploadAndAttachSandboxMedia(target2) {
 function hasToolActivity() {
   return callbackState.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
 }
+function resultEventText(parsed) {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === void 0) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
+}
 
 // callback-src/providers/index.ts
 function getProviderAdapter(provider = PROVIDER) {
@@ -5806,12 +5980,14 @@ function readClaimedAnswer(result) {
   const answer = payload.answer;
   return typeof answer === "string" ? answer : null;
 }
-async function postQuestion(toolUseId, payload) {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+var QUESTION_PINNED_MESSAGE = "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+async function postQuestionBlocks(toolUseId, payload) {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
 async function pollForAnswer(toolUseId, signal) {
   const args = { entityId: ENTITY_ID ?? "", toolUseId };
@@ -5856,7 +6032,9 @@ function buildCanUseTool() {
     log("canUseTool: AskUserQuestion \\u2014 posting question, awaiting user answer");
     try {
       const payload = JSON.stringify(input);
-      await postQuestion(toolUseId, payload);
+      if (!await postQuestionBlocks(toolUseId, payload)) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
       const outcome = await pollForAnswer(toolUseId, options.signal);
       if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
@@ -6066,6 +6244,13 @@ function buildSdkOptions(sessionMode) {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents"
+];
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6085,13 +6270,16 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
     ENABLE_TOOL_SEARCH: "true",
-    CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
+    CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: CLAUDE_AUTO_COMPACT_WINDOW_TOKENS
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }
   const effortOption = claudeEffort === "low" || claudeEffort === "medium" || claudeEffort === "high" || claudeEffort === "xhigh" || claudeEffort === "max" ? { effort: claudeEffort } : {};
-  const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
+  const thinkingOption = claudeThinkingDisabled ? { thinking: { type: "disabled" } } : { thinking: { type: "adaptive", display: "summarized" } };
+  const outputSchema = OUTPUT_SCHEMA_JSON ? tryParseJsonObject(OUTPUT_SCHEMA_JSON) : null;
+  const outputFormatOption = outputSchema ? { outputFormat: { type: "json_schema", schema: outputSchema } } : {};
   return {
     cwd: WORK_DIR,
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
@@ -6112,6 +6300,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: UNSUPPORTED_TOOLS,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
@@ -6120,6 +6309,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
+    ...outputFormatOption,
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
   };
 }
@@ -6145,8 +6335,9 @@ async function runClaudeSdkAttempt(sessionMode) {
   let sawZeroWorkTaskNotification = false;
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
-    prompt: readTurnPrompt(),
+    prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode)
   });
   const interrupt = async () => {
@@ -6208,7 +6399,7 @@ async function runClaudeSdkAttempt(sessionMode) {
         );
         sawZeroWorkTaskNotification = false;
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: turnPrompt,
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -6216,15 +6407,15 @@ async function runClaudeSdkAttempt(sessionMode) {
     } catch (error) {
       const messageText = error instanceof Error ? error.message : String(error);
       if (effectiveMode.mode === "resume" && effectiveMode.sessionId && messageText.includes("No conversation found with session ID")) {
-        log(
-          "runClaudeSdkAttempt: resume target missing \\u2014 retrying as a new session with the same id"
-        );
         recordSdkRetry(messageText);
+        markClaudeContextLost(
+          "Claude could not find the saved conversation, so a fresh session started."
+        );
         sawResult = false;
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -6258,29 +6449,56 @@ async function runClaudeSdkAttempt(sessionMode) {
 
 // callback-src/runtime/turnAttachments.ts
 import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+
+// ../shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6293,9 +6511,12 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
       writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
@@ -6305,7 +6526,7 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
 // callback-src/runtime/steering.ts
@@ -6319,9 +6540,9 @@ function readSteers(result) {
     if (!isJsonObject(item)) {
       continue;
     }
-    const { id, text } = item;
+    const { id, text, prompt } = item;
     if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text });
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
     }
   }
   return steers;
@@ -6334,7 +6555,7 @@ function confirmSteerAcks(sent) {
 }
 async function deliverSteers(steers, inject) {
   for (const steer of steers) {
-    const delivered = await inject(steer.text).catch(() => false);
+    const delivered = await inject(steer.prompt).catch(() => false);
     if (delivered) pushSteerStep(steer.text);
     pendingAcks.push({ id: steer.id, delivered });
   }
@@ -6576,7 +6797,33 @@ function sameGoal(a, b) {
 var goal;
 var modelWorkedThisTurn = false;
 var backgroundTaskCount = 0;
-var writeChain = Promise.resolve();
+function createGoalWriter(persist, retry) {
+  let state = { phase: "idle" };
+  async function write(value) {
+    state = { phase: "writing", desired: value };
+    try {
+      await persist(value);
+    } catch {
+      state = { phase: "retry", desired: state.desired };
+      retry(() => {
+        if (state.phase === "retry") void write(state.desired);
+      });
+      return;
+    }
+    if (!sameGoal(value, state.desired)) {
+      void write(state.desired);
+    } else {
+      state = { phase: "idle", acknowledged: value };
+    }
+  }
+  return (desired) => {
+    if (state.phase !== "idle") {
+      state.desired = desired;
+    } else if (state.acknowledged === void 0 || !sameGoal(state.acknowledged, desired)) {
+      void write(desired);
+    }
+  };
+}
 function goalJson(value) {
   if (value === null) return null;
   return {
@@ -6586,19 +6833,25 @@ function goalJson(value) {
     ...value.lastCheck === void 0 ? {} : { lastCheck: value.lastCheck }
   };
 }
+var persistGoal = createGoalWriter(
+  async (value) => {
+    if (!UPDATE_GOAL_MUTATION) return;
+    const args = buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, {
+      goal: goalJson(value)
+    });
+    await callConvexWithRetry("mutation", UPDATE_GOAL_MUTATION, args);
+  },
+  (resume) => {
+    log("daemon: retrying latest goal after sync failure");
+    setTimeout(resume, 1e4).unref();
+  }
+);
 function setGoal(next) {
   if (goal !== void 0 && sameGoal(goal, next)) return;
   goal = next;
-  const mutation = UPDATE_GOAL_MUTATION;
-  if (!mutation) return;
+  if (!UPDATE_GOAL_MUTATION) return;
   log("daemon: goal " + (next === null ? "cleared" : next.status));
-  const args = buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, {
-    goal: goalJson(next)
-  });
-  writeChain = writeChain.then(async () => {
-    await callConvexWithRetry("mutation", mutation, args);
-  }).catch(() => {
-  });
+  persistGoal(next);
 }
 function trackClaudeGoalFrame(message) {
   if (message.type === "system" && message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
@@ -7195,7 +7448,7 @@ async function startRealAgentTurn(turn, agentRunner) {
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(turn.prompt);
+  agentRunner.push(withContextLossNotice(turn.prompt));
   callbackState.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");
@@ -8372,12 +8625,12 @@ var finalText = "";
 var exitWithError = false;
 var threadTotalUsage = null;
 var turnStartUsage = null;
-function stringField(value, field) {
+function stringField2(value, field) {
   const object = asJsonObject(value);
   return typeof object[field] === "string" ? object[field] : "";
 }
 function nestedId(value, field) {
-  return stringField(asJsonObject(value)[field], "id");
+  return stringField2(asJsonObject(value)[field], "id");
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
@@ -9376,7 +9629,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Started a fresh Cursor agent",
           "The saved agent could not be restored, so Eva recovered with a clean context."
         );
@@ -9388,7 +9641,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Retrying the saved Cursor agent",
           "The run stalled before any output, so Eva reopened the same agent to keep its context."
         );
@@ -9402,7 +9655,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
             );
             recordSdkRetry(retryError.message);
             resetForRecovery(agent);
-            pushNoticeStep2(
+            pushNoticeStep(
               "Started a fresh Cursor agent",
               "The saved agent could not be restored, so Eva recovered with a clean context."
             );
@@ -9740,6 +9993,7 @@ async function runClaimedTurn(turn) {
     throw new Error("cursor daemon: could not enter running state");
   }
   turnStartedAtMs2 = Date.now();
+  callbackState.activeAttemptStartedAt = turnStartedAtMs2;
   log("cursor daemon: starting isolated turn worker");
   try {
     writeFileSync11(promptFile, turn.prompt);

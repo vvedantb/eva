@@ -1,4 +1,4 @@
-import { attachmentFileKind, isImageContentType, labelForAttachment, type AttachmentFileKind } from "@eva/shared";
+import { attachmentFileKind, isImageContentType, isTextAttachment, labelForAttachment, type AttachmentFileKind } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconFile, IconFileTypeTxt, IconHtml, IconMarkdown, IconX, type IconProps } from "@tabler/icons-react-native";
 import { MONO_FONT } from "@vvedantb/native-ui/ai";
@@ -19,9 +19,9 @@ const FILE_ICONS: Record<AttachmentFileKind, ComponentType<IconProps>> = {
 /**
  * A user message's attachments, as the web `UserMessageAttachments`, above
  * the text in the bubble: 96 square image thumbs that open the full-screen
- * viewer at that image (images only take part), and a chip per text file
- * (its icon and name) that loads the file and shows it read-only in a sheet,
- * the web's read-only text modal. With `onRemove` (a task's files) each has
+ * viewer at that image (images only take part), and a chip per file (its
+ * icon and name). A text chip loads the file and shows it read-only in a
+ * sheet, the web's read-only text modal; any other file opens in the browser. With `onRemove` (a task's files) each has
  * the kit attachment chip's remove "x": in the corner of a thumb, at the end
  * of a file chip.
  */
@@ -87,13 +87,14 @@ export function UserAttachments({
           }
           const Icon = FILE_ICONS[attachmentFileKind(undefined, item.contentType)];
           const label = labelForAttachment(undefined, item.contentType);
+          const isText = isTextAttachment(undefined, item.contentType);
           return (
             <Pressable
               key={item.url}
               accessibilityRole="button"
               accessibilityLabel={label}
               accessibilityHint="Shows the file"
-              onPress={() => void openText(item.url, label)}
+              onPress={() => void (isText ? openText(item.url, label) : WebBrowser.openBrowserAsync(item.url))}
               className="min-h-11 max-w-56 flex-row items-center gap-2 rounded-2xl px-2.5 active:opacity-70"
               style={{ backgroundColor: theme.muted, borderWidth: 1, borderColor: theme.border }}
             >

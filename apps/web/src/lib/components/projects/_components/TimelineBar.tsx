@@ -38,7 +38,7 @@ export function TimelineBar({ name, stage, counts }: TimelineBarProps) {
           </span>
           {total > 0 && (
             <span
-              className={`relative z-1 ml-auto shrink-0 text-3xs font-semibold tabular-nums ${config.text}`}
+              className={`relative z-1 ml-auto shrink-0 text-3xs font-medium tabular-nums ${config.text}`}
             >
               {pct}%
             </span>

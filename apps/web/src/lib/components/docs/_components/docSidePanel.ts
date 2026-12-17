@@ -1,5 +1,5 @@
 /**
- * Shell shared by the three doc side panels — comments, suggestions, history.
+ * Shell shared by the two doc side panels — suggestions and history.
  *
  * At `md`+ it is a 320px column beside the editor, as before. Below `md` it is a
  * full-width overlay over the editor instead of a sibling of it: 320px that
@@ -13,3 +13,14 @@
  */
 export const DOC_SIDE_PANEL_CLASS =
   "flex h-full min-h-0 flex-col border-border bg-background max-md:absolute max-md:inset-0 max-md:z-20 md:w-80 md:shrink-0 md:border-l";
+
+/** The doc side panel that is open beside the editor; one at a time. */
+export type DocSidePanel = "history" | "suggestions" | null;
+
+/** Opens `panel`, or closes it when it is already open. */
+export function toggleDocSidePanel(
+  current: DocSidePanel,
+  panel: Exclude<DocSidePanel, null>,
+): DocSidePanel {
+  return current === panel ? null : panel;
+}

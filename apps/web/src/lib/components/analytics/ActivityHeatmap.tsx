@@ -110,14 +110,14 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
       subtitle="Tasks completed over the last year."
     >
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <p className="text-3xl font-bold tabular-nums text-foreground">
+        <p className="text-3xl font-medium tabular-nums text-foreground">
           {countedTotal}
         </p>
         <div className="flex items-center gap-4">
           {currentStreak > 0 && (
             <div className="flex items-center gap-1.5">
               <IconFlame size={18} className="text-warning" />
-              <p className="text-sm font-semibold tabular-nums text-foreground">
+              <p className="text-sm font-medium tabular-nums text-foreground">
                 {currentStreak} day streak
               </p>
             </div>
@@ -125,7 +125,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
           {longestStreak > currentStreak && (
             <p className="text-xs text-muted-foreground">
               Longest:{" "}
-              <span className="font-semibold tabular-nums text-foreground">
+              <span className="font-medium tabular-nums text-foreground">
                 {longestStreak}d
               </span>
             </p>

@@ -1,0 +1,241 @@
+import { api } from "@eva/backend";
+import {
+  conversationLinePrefix,
+  forwardedAttachments,
+  PROJECT_UPDATE_LABEL,
+  projectUpdateEntries,
+  systemLineKey,
+  systemLines,
+  systemMessageLabel,
+  systemMessageSender,
+  taskThreadEntries,
+  taskThreadStatus,
+  taskThreadTaskId,
+  UPDATE_FOLD_COLLAPSE_LABEL,
+  UPDATE_FOLD_EXPAND_LABEL,
+  updateFoldLabel,
+  VIEW_CONVERSATION_LABEL,
+  VIEW_UPDATE_LABEL,
+  type ConversationOpener,
+  type ResolvedMediaEntry,
+  type ProjectUpdate,
+  type SystemLine,
+  type TaskThread,
+} from "@eva/shared";
+import {
+  COORDINATOR_SENDER_NAME,
+  coordinatorExchangeTaskLabel,
+  forwardedMediaNamesTask,
+  forwardedTaskMedia,
+} from "@eva/shared/coordinatorExchange";
+import { EVA_THEME } from "@eva/shared/evaTheme";
+import type { Doc } from "@eva/backend";
+import { IconEva } from "@vvedantb/native-ui/brand";
+import { useQuery } from "convex/react";
+import { useRouter } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
+import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages";
+import { AgentMedia } from "@/chat/media/AgentMedia";
+import { UserAttachments } from "@/chat/media/UserAttachments";
+import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
+import { ViewedMessage } from "@/chat/TeammateTurn";
+import { useScheme } from "@/ui/theme";
+
+type LineMessage = Pick<
+  Doc<"messages">,
+  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
+> & { _id: string; timestamp?: number };
+
+/**
+ * One centered "<label> · View" line for a run of folded lines, as the web
+ * `FoldedLines`. "View" shows `children` below it; "Hide" folds them.
+ */
+export function FoldedLines({ label, children }: { label: string; children: ReactNode }) {
+  const theme = EVA_THEME[useScheme()];
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View className="items-center gap-1">
+      <Pressable
+        onPress={() => setExpanded(!expanded)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        hitSlop={8}
+        className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
+      >
+        <SystemMessageLabel>{label}</SystemMessageLabel>
+        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+          ·
+        </Text>
+        <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
+          {expanded ? UPDATE_FOLD_COLLAPSE_LABEL : UPDATE_FOLD_EXPAND_LABEL}
+        </Text>
+      </Pressable>
+      {expanded ? children : null}
+    </View>
+  );
+}
+
+/**
+ * The lines of one or more automatic rows (`systemLines`), as the web
+ * `SystemLines`: one line alone, or one "N updates · View" row over two or
+ * more lines.
+ */
+export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
+  const lines = systemLines(rows);
+  const [only] = lines;
+  if (lines.length === 1 && only) return <SystemLineView line={only} />;
+  return (
+    <FoldedLines label={updateFoldLabel(lines.length)}>
+      {lines.map((line) => (
+        <SystemLineView key={systemLineKey(line)} line={line} />
+      ))}
+    </FoldedLines>
+  );
+}
+
+function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
+  if (line.kind === "conversation") return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
+  if (line.kind === "projectUpdate") return <ProjectUpdateLine updates={line.updates} />;
+  return <SentMessageLine label={systemMessageLabel(line.row)} content={line.row.content} sender={systemMessageSender(line.row)} />;
+}
+
+function TaskConversationLine({ row, opener }: { row: LineMessage; opener: ConversationOpener }) {
+  const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  const task = useQuery(
+    api.projects.coordinatorExchangeTask,
+    taskId === undefined || opener === "fromCoordinator" ? "skip" : { taskId },
+  );
+  const name = opener === "fromCoordinator" ? COORDINATOR_SENDER_NAME : task ? coordinatorExchangeTaskLabel(task) : undefined;
+  if (taskId === undefined || name === undefined) return null;
+  const prefix = conversationLinePrefix(opener);
+  return (
+    <SystemMessageLine
+      title={`${prefix} ${name}`}
+      viewLabel={VIEW_CONVERSATION_LABEL}
+      body={<CoordinatorExchangeMessages taskId={taskId} />}
+    >
+      <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
+      {opener === "fromCoordinator" ? <IconEva title="Eva" size={14} /> : null}
+      <SystemMessageLabel strong>{name}</SystemMessageLabel>
+    </SystemMessageLine>
+  );
+}
+
+function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<LineMessage>> }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <SystemMessageLine
+      title={PROJECT_UPDATE_LABEL}
+      viewLabel={VIEW_UPDATE_LABEL}
+      body={
+        <View className="gap-3">
+          {projectUpdateEntries(updates).map((entry) =>
+            entry.kind === "event" ? (
+              <Text key={entry.id} className="font-instrument-sans px-2 text-center text-xs" style={{ color: theme.mutedForeground }}>
+                {entry.text}
+              </Text>
+            ) : (
+              <ViewedMessage key={entry.id} sender={{ kind: "eva" }} content={entry.content} />
+            ),
+          )}
+        </View>
+      }
+    >
+      <SystemMessageLabel fixed>{PROJECT_UPDATE_LABEL}</SystemMessageLabel>
+    </SystemMessageLine>
+  );
+}
+
+/**
+ * "#83 Fix lint · <latest status> · View", as the web `TaskThreadLine`: every
+ * automatic row about one task. "View" opens the rows in a sheet as a short
+ * conversation, oldest first; the sheet title opens the task.
+ */
+export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
+  const theme = EVA_THEME[useScheme()];
+  const router = useRouter();
+  const taskId = taskThreadTaskId(thread);
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskId === undefined ? "skip" : { taskIds: [taskId] });
+  const task = tasks?.[0];
+  if (!task) return null;
+  const name = coordinatorExchangeTaskLabel(task);
+  const status = taskThreadStatus(thread);
+  const openTask = () => router.push({ pathname: "/chat/[target]", params: { target: task._id } });
+  return (
+    <SystemMessageLine
+      title={name}
+      heading={
+        <Text onPress={openTask} accessibilityRole="link" className="font-instrument-sans-medium text-base" style={{ color: theme.foreground }}>
+          {name}
+        </Text>
+      }
+      viewLabel={UPDATE_FOLD_EXPAND_LABEL}
+      body={
+        <View className="w-full gap-3">
+          {taskThreadEntries(thread, name).map((entry) => (
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at} content={entry.content} />
+          ))}
+        </View>
+      }
+    >
+      <SystemMessageLabel strong>{name}</SystemMessageLabel>
+      {status ? (
+        <>
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            ·
+          </Text>
+          <SystemMessageLabel>{status}</SystemMessageLabel>
+        </>
+      ) : null}
+    </SystemMessageLine>
+  );
+}
+
+/**
+ * The screenshots and recordings tasks shared on these rows, as the web
+ * `ForwardedTaskMedia`: under a link to the task only when the rows show as
+ * more than one line.
+ */
+export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineMessage & { media?: ResolvedMediaEntry[] }> }) {
+  const theme = EVA_THEME[useScheme()];
+  const router = useRouter();
+  const shared = forwardedTaskMedia(messages);
+  const namesTask = forwardedMediaNamesTask(messages);
+  const taskIds = [...new Set(shared.map((row) => row.taskId))];
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, namesTask && taskIds.length > 0 ? { taskIds } : "skip");
+  if (shared.length === 0 || (namesTask && tasks === undefined)) return null;
+  const taskById = new Map((tasks ?? []).map((task) => [task._id, task]));
+  return shared.map((row) => {
+    const task = namesTask ? taskById.get(row.taskId) : undefined;
+    return (
+      <View key={row.messageId} className="gap-1">
+        {task ? (
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            className="max-w-full self-start"
+            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+          >
+            <Text numberOfLines={1} className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+              {coordinatorExchangeTaskLabel(task)}
+            </Text>
+          </Pressable>
+        ) : null}
+        <AgentMedia entries={row.media} />
+      </View>
+    );
+  });
+}
+
+/**
+ * The files forwarded with these rows, as the web `ForwardedAttachments`:
+ * centered under their line as the thumbs and chips of a person's upload.
+ */
+export function ForwardedAttachments({ messages }: { messages: ReadonlyArray<LineMessage & { attachments?: ResolvedMediaEntry[] }> }) {
+  return forwardedAttachments(messages).map((row) => (
+    <View key={row.messageId} className="items-center">
+      <UserAttachments attachments={row.attachments} />
+    </View>
+  ));
+}

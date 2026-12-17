@@ -1,3 +1,4 @@
+import type { RepoAdditions } from "../repoAdditions";
 import { useState } from "react";
 import { Button, Input } from "@vvedantb/ui";
 import { RepoSetupCard, type GitHubRepo } from "./RepoSetupCard";
@@ -7,9 +8,7 @@ const FILTER_THRESHOLD = 8;
 
 interface RepoSetupListProps {
   repos: GitHubRepo[];
-  addedKeys: Set<string>;
-  addingKeys: Set<string>;
-  failures: Record<string, string>;
+  additions: RepoAdditions;
   expandedRepo: string | null;
   monorepoApps: Record<string, MonorepoApp[]>;
   detectingMonorepo: string | null;
@@ -25,9 +24,7 @@ interface RepoSetupListProps {
  */
 export function RepoSetupList({
   repos,
-  addedKeys,
-  addingKeys,
-  failures,
+  additions,
   expandedRepo,
   monorepoApps,
   detectingMonorepo,
@@ -60,42 +57,40 @@ export function RepoSetupList({
         </p>
       ) : null}
 
-      {visible.map((repo) => (
-        <div key={repo.id} className="space-y-2">
-          <RepoSetupCard
-            repo={repo}
-            isExpanded={expandedRepo === repo.fullName}
-            isAdded={addedKeys.has(repo.fullName)}
-            isAdding={addingKeys.has(repo.fullName)}
-            onToggleExpand={() => onToggleExpand(repo)}
-            onAdd={() => onAdd(repo)}
-          >
-            <MonorepoAppsPanel
-              apps={monorepoApps[repo.fullName] ?? []}
-              isDetecting={detectingMonorepo === repo.fullName}
-              addedRepos={addedKeys}
-              repoFullName={repo.fullName}
-              onAddApp={(path) => onAddApp(repo, path)}
-            />
-          </RepoSetupCard>
+      {visible.map((repo) => {
+        const entry = additions[repo.fullName];
+        return (
+          <div key={repo.id} className="space-y-2">
+            <RepoSetupCard
+              repo={repo}
+              isExpanded={expandedRepo === repo.fullName}
+              isAdded={entry?.phase === "added"}
+              isAdding={entry?.phase === "adding"}
+              onToggleExpand={() => onToggleExpand(repo)}
+              onAdd={() => onAdd(repo)}
+            >
+              <MonorepoAppsPanel
+                apps={monorepoApps[repo.fullName] ?? []}
+                isDetecting={detectingMonorepo === repo.fullName}
+                additions={additions}
+                repoFullName={repo.fullName}
+                onAddApp={(path) => onAddApp(repo, path)}
+              />
+            </RepoSetupCard>
 
-          {failures[repo.fullName] ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-surface bg-destructive/10 px-3 py-2">
-              <p className="min-w-0 text-xs text-destructive">
-                Couldn&apos;t add {repo.fullName} — {failures[repo.fullName]}
-              </p>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={addingKeys.has(repo.fullName)}
-                onClick={() => onAdd(repo)}
-              >
-                Retry
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ))}
+            {entry?.phase === "failed" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-surface bg-destructive/10 px-3 py-2">
+                <p className="min-w-0 text-xs text-destructive">
+                  Couldn&apos;t add {repo.fullName} — {entry.reason}
+                </p>
+                <Button size="sm" variant="secondary" onClick={() => onAdd(repo)}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

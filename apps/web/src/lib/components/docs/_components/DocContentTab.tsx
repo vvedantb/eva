@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
-import { BubbleMenu } from "@tiptap/react/menus";
 import type { Transaction } from "@tiptap/pm/state";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -9,12 +8,9 @@ import type { FunctionReturnType } from "convex/server";
 import type { Id } from "@eva/backend";
 import { useQueryState } from "nuqs";
 import { docModeParser, type DocMode } from "@/lib/search-params";
-import { nanoid } from "nanoid";
-import { Button, Spinner, tokenTransition } from "@vvedantb/ui";
+import { Spinner, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconMessage } from "@tabler/icons-react";
 import { FloatingToc } from "../FloatingToc";
-import { DocCommentsPanel } from "./DocCommentsPanel";
 import { DocSaveStatus, type DocSaveState } from "./DocSaveStatus";
 import { DocHistoryPanel } from "./DocHistoryPanel";
 import { DocSuggestionsPanel } from "./DocSuggestionsPanel";
@@ -26,15 +22,7 @@ import {
   collectSuggestions,
   setContentUntracked,
 } from "@/lib/components/editor/suggestChanges";
-import {
-  DocCommentMark,
-  DocCommentHighlight,
-  applyCommentAnchor,
-  removeCommentAnchor,
-  collectPresentAnchorIds,
-  setCommentHighlightState,
-  scrollToAnchor,
-} from "../_utils/docCommentAnchors";
+import type { DocSidePanel } from "./docSidePanel";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { baseDocEditorExtensions, useDocSync } from "../_utils/useDocSync";
 
@@ -44,21 +32,13 @@ const VERSION_IDLE_MS = 15_000;
 
 export function DocContentTab({
   doc,
-  commentsOpen,
-  onToggleComments,
-  historyOpen,
-  onToggleHistory,
-  suggestionsOpen,
-  onToggleSuggestions,
+  sidePanel,
+  onCloseSidePanel,
   onSuggestionCount,
 }: {
   doc: Doc;
-  commentsOpen: boolean;
-  onToggleComments: () => void;
-  historyOpen: boolean;
-  onToggleHistory: () => void;
-  suggestionsOpen: boolean;
-  onToggleSuggestions: () => void;
+  sidePanel: DocSidePanel;
+  onCloseSidePanel: () => void;
   onSuggestionCount: (count: number) => void;
 }) {
   "use no memo";
@@ -73,43 +53,15 @@ export function DocContentTab({
   useEffect(() => {
     userIdRef.current = currentUserId ?? null;
   }, [currentUserId]);
-  const anchorClickRef = useRef<(anchorId: string) => void>(() => undefined);
   const extensions = [
     ...baseDocEditorExtensions,
     SuggestChangesKit.configure({ getUserId: () => userIdRef.current }),
-    DocCommentMark,
-    DocCommentHighlight.configure({
-      onAnchorClick: (anchorId) => anchorClickRef.current(anchorId),
-    }),
   ];
 
   const { sync, isLoading: syncLoading } = useDocSync(doc._id);
 
-  const [composingAnchorId, setComposingAnchorId] = useState<string | null>(
-    null,
-  );
-  const [composingAnchorText, setComposingAnchorText] = useState<string | null>(
-    null,
-  );
-  const [activeAnchorId, setActiveAnchorId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] =
     useState<Id<"docVersions"> | null>(null);
-  const [presentAnchorIds, setPresentAnchorIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-
-  const comments =
-    useQuery(api.docComments.listByDoc, { docId: doc._id }) ?? [];
-  const openAnchorIds = (() => {
-    const ids = new Set<string>();
-    for (const c of comments) {
-      if (!c.parentId && c.resolvedAt === undefined && c.anchorId) {
-        ids.add(c.anchorId);
-      }
-    }
-    if (composingAnchorId) ids.add(composingAnchorId);
-    return ids;
-  })();
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const [tocContent, setTocContent] = useState(doc.content);
@@ -250,66 +202,6 @@ export function DocContentTab({
     };
   }, [editor, doc._id, touchDraft]);
 
-  useEffect(() => {
-    if (!editor) return;
-    setCommentHighlightState(editor, { openAnchorIds, activeAnchorId });
-  }, [editor, openAnchorIds, activeAnchorId]);
-
-  /* eslint-disable no-effect/no-external-store-subscription --
-     Same TipTap event bus as above: no snapshot function to subscribe with. */
-  useEffect(() => {
-    if (!editor) return;
-    const update = () =>
-      setPresentAnchorIds(collectPresentAnchorIds(editor.state.doc));
-    update();
-    editor.on("update", update);
-    return () => {
-      editor.off("update", update);
-    };
-  }, [editor]);
-  /* eslint-enable no-effect/no-external-store-subscription */
-
-  /* eslint-disable no-effect/no-event-handler --
-     Keeps a ref fresh for a callback the TipTap extension calls imperatively
-     from a DOM click, outside React's event system. */
-  useEffect(() => {
-    anchorClickRef.current = (anchorId: string) => {
-      setActiveAnchorId(anchorId);
-      if (!commentsOpen) onToggleComments();
-    };
-  }, [commentsOpen, onToggleComments]);
-  /* eslint-enable no-effect/no-event-handler */
-
-  const handleAnchorActivate = (anchorId: string) => {
-    setActiveAnchorId(anchorId);
-    if (editor) scrollToAnchor(editor, anchorId);
-  };
-
-  const handleStartComment = () => {
-    if (!editor) return;
-    const { from, to } = editor.state.selection;
-    if (from === to) return;
-    const text = editor.state.doc.textBetween(from, to, " ");
-    const anchorId = nanoid();
-    applyCommentAnchor(editor, anchorId);
-    setComposingAnchorId(anchorId);
-    setComposingAnchorText(text);
-    setActiveAnchorId(anchorId);
-    if (!commentsOpen) onToggleComments();
-  };
-
-  const handleCancelCompose = () => {
-    if (editor && composingAnchorId)
-      removeCommentAnchor(editor, composingAnchorId);
-    setComposingAnchorId(null);
-    setComposingAnchorText(null);
-  };
-
-  const handleCommentCreated = () => {
-    setComposingAnchorId(null);
-    setComposingAnchorText(null);
-  };
-
   const handleRestoreVersion = async (pmContent: string) => {
     if (!editor) return;
     await withMutationToast(
@@ -370,10 +262,7 @@ export function DocContentTab({
               exit={{ opacity: 0 }}
               transition={tokenTransition.fast}
             >
-              {!commentsOpen &&
-                !historyOpen &&
-                !suggestionsOpen &&
-                tocContent.trim().length > 0 && (
+              {sidePanel === null && tocContent.trim().length > 0 && (
                   <FloatingToc
                     containerRef={contentScrollRef}
                     content={tocContent}
@@ -389,22 +278,6 @@ export function DocContentTab({
                   editor={editor}
                   className="[&_.tiptap]:min-h-48 [&_.tiptap]:outline-hidden max-sm:[&_pre]:overflow-x-auto"
                 />
-                {editor && (
-                  <BubbleMenu
-                    editor={editor}
-                    className="rounded-menu-item bg-popover/95 p-1 backdrop-blur-md smooth-shadow-ring-md"
-                  >
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs max-sm:h-10 max-sm:px-3"
-                      onClick={handleStartComment}
-                    >
-                      <IconMessage size={14} aria-hidden />
-                      Comment
-                    </Button>
-                  </BubbleMenu>
-                )}
               </div>
             </m.div>
           )}
@@ -412,29 +285,7 @@ export function DocContentTab({
       </div>
 
       <AnimatePresence mode="wait">
-        {commentsOpen ? (
-          <m.div
-            key="comments"
-            className="flex h-full min-h-0"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            <DocCommentsPanel
-              docId={doc._id}
-              allowAskEva={isPrRecap}
-              activeAnchorId={activeAnchorId}
-              onAnchorClick={handleAnchorActivate}
-              onClose={onToggleComments}
-              composingAnchorId={composingAnchorId}
-              composingAnchorText={composingAnchorText}
-              onCancelCompose={handleCancelCompose}
-              onCommentCreated={handleCommentCreated}
-              presentAnchorIds={presentAnchorIds}
-            />
-          </m.div>
-        ) : historyOpen ? (
+        {sidePanel === "history" ? (
           <m.div
             key="history"
             className="flex h-full min-h-0"
@@ -448,10 +299,10 @@ export function DocContentTab({
               docKind={doc.kind}
               selectedVersionId={selectedVersionId}
               onSelectVersion={(id) => setSelectedVersionId(id)}
-              onClose={onToggleHistory}
+              onClose={onCloseSidePanel}
             />
           </m.div>
-        ) : suggestionsOpen && editor ? (
+        ) : sidePanel === "suggestions" && editor ? (
           <m.div
             key="suggestions"
             className="flex h-full min-h-0"
@@ -462,7 +313,7 @@ export function DocContentTab({
           >
             <DocSuggestionsPanel
               editor={editor}
-              onClose={onToggleSuggestions}
+              onClose={onCloseSidePanel}
             />
           </m.div>
         ) : null}

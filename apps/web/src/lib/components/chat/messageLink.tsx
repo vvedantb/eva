@@ -7,7 +7,8 @@ import { messageLinkParser } from "@/lib/search-params";
 
 /**
  * The current page URL aimed at one message. The rest of the URL stays
- * (`?tasks=…`, `?subagent=…`), so the link opens the same chat it came from.
+ * (the task in a project path, `?subagent=…`), so the link opens the same
+ * chat it came from.
  */
 export function messageLinkUrl(messageId: string): string {
   return messageLinkHref(window.location.href, messageId);
@@ -23,6 +24,17 @@ export function copyMessageLink(messageId: string) {
 export function useLinkedMessageId(): string | null {
   const [messageId] = useQueryState(MESSAGE_LINK_PARAM, messageLinkParser);
   return messageId;
+}
+
+/**
+ * Shows one message of the open chat as a shared link does (`?message=`):
+ * older history loads, the row scrolls into view and flashes.
+ */
+export function useShowMessage(): (messageId: string) => void {
+  const [, setMessageId] = useQueryState(MESSAGE_LINK_PARAM, messageLinkParser);
+  return (messageId) => {
+    void setMessageId(messageId);
+  };
 }
 
 /**

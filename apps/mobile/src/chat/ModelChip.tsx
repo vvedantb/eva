@@ -69,7 +69,7 @@ function InstanceIcon({ instance, size, badge }: { instance: Instance; size: num
           className="absolute -bottom-0.5 -right-0.5 h-3 min-w-3 items-center justify-center rounded-full px-0.5"
           style={{ backgroundColor: theme.secondary, borderWidth: 1.5, borderColor: theme.popover }}
         >
-          <Text style={{ fontSize: 7, lineHeight: 8, fontWeight: "600", color: theme.mutedForeground }}>
+          <Text style={{ fontSize: 7, lineHeight: 8, fontWeight: "500", color: theme.mutedForeground }}>
             {instanceInitials(instance.label)}
           </Text>
         </View>

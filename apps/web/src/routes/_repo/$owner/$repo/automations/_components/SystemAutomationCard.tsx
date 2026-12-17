@@ -15,6 +15,7 @@ import {
   IconClock,
   IconEye,
   IconFileText,
+  IconAt,
   IconMessageCircle,
   IconMoon,
   IconRadioactive,
@@ -38,6 +39,7 @@ const ENTRY_ICONS: Record<string, Icon> = {
   "thermo-nuclear-code-review": IconRadioactive,
   "ci-autofix": IconTool,
   "review-responder": IconMessageCircle,
+  "mention-responder": IconAt,
   "issue-to-task": IconTicket,
   "memory-dreaming": IconMoon,
 };

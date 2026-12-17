@@ -1,3 +1,5 @@
+import { taskCompletionContext } from "@eva/shared/inlineSuggestion";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
@@ -46,7 +48,6 @@ import {
 } from "@/lib/utils/defaultProviderAccount";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconFileText,
   IconTrash,
@@ -73,11 +74,12 @@ import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
-import { AssigneeSelector } from "./_components/AssigneeSelector";
 import { ProjectPicker } from "./_components/ProjectPicker";
 import { TaskFilesSection } from "./_components/TaskFilesSection";
 import { useTaskAttachments } from "./useTaskAttachments";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "./_utils/optionBadge";
+import { ScheduleChip } from "./_components/ScheduleChip";
+import { newTaskSubmitLabels } from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
@@ -89,7 +91,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
@@ -102,7 +103,6 @@ function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
 interface QuickTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  users?: User[];
   projects?: Project[];
   allTags?: string[];
   initialDraft?: QuickTaskDraft;
@@ -115,10 +115,7 @@ type RequestConfirm = ReturnType<typeof useRequestConfirm>["request"];
 function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
   return initialDraft
     ? tokenizedToEditable(draftPrompt(initialDraft))
-    : {
-        mentionMap: new Map<string, string>(),
-        skillMap: new Map<string, string>(),
-      };
+    : { tokenMap: new Map<string, string>() };
 }
 
 function useQuickTaskDrafts(repoId: Repo["_id"]) {
@@ -221,12 +218,14 @@ function VoiceInputButton({
   isPolishing,
   isLoading,
   onToggle,
+  onWarm,
 }: {
   isListening: boolean;
   isConnecting: boolean;
   isPolishing: boolean;
   isLoading: boolean;
   onToggle: () => void;
+  onWarm: () => void;
 }) {
   return (
     <Tooltip>
@@ -236,6 +235,8 @@ function VoiceInputButton({
           size="icon"
           variant={isListening && !isConnecting ? "destructive" : "secondary"}
           onClick={onToggle}
+          onPointerEnter={onWarm}
+          onFocus={onWarm}
           disabled={isLoading || isPolishing}
           className="h-8 w-8"
           aria-label={
@@ -543,14 +544,13 @@ function DraftsMenu({
 export function QuickTaskModal({
   isOpen,
   onClose,
-  users,
   projects,
   allTags,
   initialDraft,
   appPicker,
 }: QuickTaskModalProps) {
   const { repo } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const {
     baseBranch,
     setBaseBranch,
@@ -569,9 +569,6 @@ export function QuickTaskModal({
   const [selectedProjectId, setSelectedProjectId] = useState<
     Id<"projects"> | undefined
   >(initialDraft?.projectId);
-  const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(
-    undefined,
-  );
   const [selectedTags, setSelectedTags] = useState<string[]>(
     initialDraft?.tags ?? [],
   );
@@ -589,8 +586,12 @@ export function QuickTaskModal({
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
-  const { isListening, isConnecting, toggle } =
-    useGatewayDictation(setDescription);
+  const {
+    isListening,
+    isConnecting,
+    toggle,
+    warm: warmDictation,
+  } = useGatewayDictation(setDescription);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value: description,
     setInput: setDescription,
@@ -602,6 +603,8 @@ export function QuickTaskModal({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const submitLabels = newTaskSubmitLabels(scheduledAt);
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -646,10 +649,10 @@ export function QuickTaskModal({
     setAccountDefaulted(accounts.length > 0);
     setActiveDraftId(null);
     setSelectedProjectId(undefined);
-    setAssignedTo(undefined);
     setSelectedTags([]);
     setTagSearch("");
     setPriority(undefined);
+    setScheduledAt(null);
     setHydratedDraftId(null);
     attachments.reset();
     readiness.reset();
@@ -682,6 +685,10 @@ export function QuickTaskModal({
     const taskTags = undefinedIfEmpty(selectedTags);
     const taskTraits = toRunTraitArgs(traits);
     setIsLoading(true);
+    const submit = run ? { run: true } : { scheduledAt: scheduledAt ?? undefined };
+    const errorMessage = submit.scheduledAt !== undefined
+      ? "Couldn't schedule task. Check the time and try again."
+      : "Couldn't create task";
     try {
       const attachmentStorageIds = await attachments.upload();
       const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
@@ -695,11 +702,10 @@ export function QuickTaskModal({
             providerAccountId: taskAccountId,
             ...taskTraits,
             tags: taskTags,
-            assignedTo,
             attachmentStorageIds: taskAttachmentIds,
-            run,
+            ...submit,
           }),
-          "Couldn't create task",
+          errorMessage,
           "task-create",
         );
       } else {
@@ -713,12 +719,11 @@ export function QuickTaskModal({
             ...taskTraits,
             projectId: selectedProjectId,
             tags: taskTags,
-            assignedTo,
             priority,
             attachmentStorageIds: taskAttachmentIds,
-            run,
+            ...submit,
           }),
-          "Couldn't create task",
+          errorMessage,
           "task-create",
         );
       }
@@ -828,13 +833,12 @@ export function QuickTaskModal({
                   setDescription(next);
                   readiness.noteChange(next);
                 }}
-                placeholder="Describe the task… @ for data, / for skills."
+                placeholder="Describe the task… # for data, / for skills."
                 ariaLabel="Describe the task"
                 minHeight="min-h-[160px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
-                initialMentionMap={initialDescMaps.mentionMap}
-                initialSkillMap={initialDescMaps.skillMap}
-                completionContext={`the description of a coding task for the repository ${repo.owner}/${repo.name}`}
+                initialTokenMap={initialDescMaps.tokenMap}
+                completionContext={taskCompletionContext(repo)}
                 onImageFiles={attachments.add}
                 onLargeTextPaste={(text) =>
                   attachPastedTextIfLarge(
@@ -869,6 +873,7 @@ export function QuickTaskModal({
                 isPolishing={isPolishing}
                 isLoading={isLoading}
                 onToggle={() => handleToggle({ isListening, toggle })}
+                onWarm={warmDictation}
               />
             ) : null}
             {appPicker}
@@ -878,13 +883,7 @@ export function QuickTaskModal({
               className={QUICK_TASK_OPTION_BADGE_CLASS}
             />
 
-            <AssigneeSelector
-              users={users}
-              assignedTo={assignedTo}
-              setAssignedTo={setAssignedTo}
-            />
-
-            {simpleView ? null : (
+            {simpleModelPicker ? null : (
               <ModelSelectWithTraits
                 value={model}
                 options={modelOptions}
@@ -932,6 +931,7 @@ export function QuickTaskModal({
               setOpen={setProjectPickerOpen}
               onCreateProject={() => setIsCreatingProject(true)}
             />
+            <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
           </div>
 
           <DialogFooter className="flex-col-reverse gap-2 px-5 py-3 sm:flex-row sm:justify-between">
@@ -946,19 +946,21 @@ export function QuickTaskModal({
               />
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => void handleSubmit(true)}
-                disabled={!canSubmit}
-              >
-                Save and Run
-              </Button>
+              {submitLabels.showRun ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleSubmit(true)}
+                  disabled={!canSubmit}
+                >
+                  Save and Run
+                </Button>
+              ) : null}
               <Button
                 onClick={() => void handleSubmit(false)}
                 disabled={!canSubmit}
               >
                 {isLoading && <Spinner size="sm" />}
-                Save
+                {submitLabels.save}
                 <ShortcutKbd
                   id="submitComposerForm"
                   className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"

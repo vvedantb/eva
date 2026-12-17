@@ -1,9 +1,9 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconGitPullRequest } from "@tabler/icons-react";
 import { api } from "@eva/backend";
 import { projectTaskFacts } from "@eva/shared/projectView";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ProjectTaskListRow } from "./useProjectStatus";
 
 /**
@@ -14,11 +14,11 @@ import type { ProjectTaskListRow } from "./useProjectStatus";
  * view hides the PRs, as it does everywhere.
  */
 export function ProjectTaskFacts({ task }: { task: ProjectTaskListRow }) {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const repos = useQuery(api.githubRepos.list, {});
   const prs = useQuery(
     api.pullRequests.listForOwner,
-    simpleView ? "skip" : { owner: { kind: "task", taskId: task._id } },
+    hideGitDetails ? "skip" : { owner: { kind: "task", taskId: task._id } },
   );
   const facts = projectTaskFacts(task, repos ?? [], prs ?? []);
   return (

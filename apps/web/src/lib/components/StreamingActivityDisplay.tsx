@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { IconBrain } from "@tabler/icons-react";
@@ -28,7 +29,6 @@ import {
 import { formatDuration } from "@eva/shared/duration";
 import { splitStepsAtQuestions, type QuestionSplitChunk } from "@eva/shared";
 import { AssistantQuestionRecord } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useActivityLayout } from "@/lib/hooks/useActivityLayout";
 import { SandboxStartupIndicator } from "@/lib/components/sandbox/SandboxStartupIndicator";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
@@ -161,7 +161,7 @@ export function StreamingActivityDisplay({
   onOpenFile?: (path: string) => void;
   isSandboxStartup?: boolean;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const layout = useActivityLayout();
   const lastOutputAt = useLastVisibleOutputAt(activity, isStreaming, startedAt);
   const streamIsSilent = useSilentStreamNotice(
@@ -172,7 +172,7 @@ export function StreamingActivityDisplay({
   const startingSandbox =
     isSandboxStartup || isSandboxStartupActivity(activity);
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     if (!isStreaming) return null;
     if (startingSandbox) return <SandboxStartupIndicator />;
     return (
@@ -367,13 +367,13 @@ export function ActivityLogDisplay({
   finishedAt?: number;
   onOpenFile?: (path: string) => void;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const layout = useActivityLayout();
   const { fullLog, request } = useFullActivityLog(messageId);
   const duration =
     startedAt && finishedAt ? formatDuration(startedAt, finishedAt) : undefined;
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     return null;
   }
 

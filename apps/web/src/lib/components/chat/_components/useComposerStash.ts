@@ -6,7 +6,6 @@ import { api, type Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { toast, usePromptInputController } from "@vvedantb/ui";
 import {
-  isAllowedAttachmentFile,
   labelForAttachment,
   MAX_CHAT_ATTACHMENTS,
 } from "@/lib/components/attachments/attachmentMeta";
@@ -153,16 +152,6 @@ export function useComposerStash({
     if (busyRef.current) return false;
     busyRef.current = true;
 
-    for (const attachment of entry.attachments) {
-      const mediaType =
-        attachment.contentType === null ? undefined : attachment.contentType;
-      if (!isAllowedAttachmentFile({ mediaType })) {
-        toast.error("This stash has attachments this composer cannot accept.");
-        busyRef.current = false;
-        return false;
-      }
-    }
-
     if (
       attachments.files.length + entry.attachments.length >
       MAX_CHAT_ATTACHMENTS
@@ -179,10 +168,8 @@ export function useComposerStash({
       return false;
     }
 
-    const { displayText, mentionMap, skillMap } = tokenizedToEditable(
-      entry.content,
-    );
-    mentionRef.current?.addTokenMaps(mentionMap, skillMap);
+    const { displayText, tokenMap } = tokenizedToEditable(entry.content);
+    mentionRef.current?.addTokenMap(tokenMap);
 
     const current = textInput.value;
     const next =

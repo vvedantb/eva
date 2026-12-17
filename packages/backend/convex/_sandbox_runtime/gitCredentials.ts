@@ -6,14 +6,22 @@ import { internal } from "../_generated/api";
 import type { DataModel } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { execHandle, LEGACY_WORKSPACE_DIR, WORKSPACE_DIR } from "./helpers";
+import { RUNTIME_DIR } from "../_sandbox/vercelEnvFile";
 import { writeSandboxFile } from "./sandboxFiles";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 
 const HELPER_SCRIPT_PATH = "/home/eva/.local/bin/git-credential-eva";
-const HELPER_CONFIG_DIR = "/home/eva/.config/eva";
+const HELPER_CONFIG_DIR = RUNTIME_DIR;
 export const HELPER_CONFIG_PATH = `${HELPER_CONFIG_DIR}/git-credentials.env`;
 
-const KNOWN_REPO_DIRS = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR];
+export async function prepareRuntimeDirectory(sandbox: SandboxHandle) {
+  await execHandle(
+    sandbox,
+    `test "$(stat -f -c %T /dev/shm)" = tmpfs && umask 077 && mkdir -p ${RUNTIME_DIR} && test ! -L ${RUNTIME_DIR} && chmod 700 ${RUNTIME_DIR}`,
+    10,
+    "/",
+  );
+}
 
 export const HELPER_SCRIPT = `#!/usr/bin/env bash
 set -u
@@ -61,7 +69,7 @@ fi
 # git supplied — a cache hit for one repo must never serve another repo's
 # token. "home" covers the no-path case (old baked helper scripts).
 CACHE_KEY=$(printf '%s' "\${REQ_PATH:-home}" | cksum | cut -d' ' -f1)
-CACHE_FILE="/tmp/git-cred-cache-$CACHE_KEY"
+CACHE_FILE="${RUNTIME_DIR}/git-cred-cache-$CACHE_KEY"
 # The backend can hand out a token that is already up to 59 minutes old (the
 # GitHub App client caches it), so the cache runs to the token's own expiry
 # minus this margin — never a fixed TTL from fetch time, which served dead
@@ -112,6 +120,57 @@ fi
 printf 'username=x-access-token\\npassword=%s\\n' "$TOKEN"
 `;
 
+const GH_SHIM_PATH = "/home/eva/.local/bin/gh";
+
+/**
+ * `gh` reads `GH_TOKEN` before any other credential, and the sandbox env
+ * holds an installation token minted once at start-up that GitHub expires
+ * after an hour. This shim sits ahead of the real `gh` on `PATH` and asks
+ * `git-credential-eva` (git's on-demand source) for the token on each call,
+ * keyed by the `--repo` flag or the current checkout's origin so a linked
+ * repo gets its own installation's token. If the helper fails, the env token
+ * is used as before.
+ */
+export const GH_SHIM_SCRIPT = `#!/usr/bin/env bash
+SELF=$(readlink -f "$0")
+REAL_GH=""
+while IFS= read -r CANDIDATE; do
+  if [ "$(readlink -f "$CANDIDATE")" != "$SELF" ]; then
+    REAL_GH="$CANDIDATE"
+    break
+  fi
+done < <(type -ap gh)
+if [ -z "$REAL_GH" ]; then
+  echo "gh: command not found" >&2
+  exit 127
+fi
+
+REPO=""
+PREV=""
+for ARG in "$@"; do
+  case "$PREV" in -R|--repo) REPO="$ARG" ;; esac
+  case "$ARG" in --repo=*) REPO="\${ARG#--repo=}" ;; esac
+  PREV="$ARG"
+done
+if [ -z "$REPO" ]; then
+  REPO=$(git remote get-url origin 2>/dev/null || true)
+fi
+REPO="\${REPO#*github.com[:/]}"
+case "$REPO" in */*) ;; *) REPO="" ;; esac
+
+TOKEN=$(
+  {
+    printf 'protocol=https\\nhost=github.com\\n'
+    if [ -n "$REPO" ]; then printf 'path=%s\\n' "$REPO"; fi
+    printf '\\n'
+  } | "${HELPER_SCRIPT_PATH}" get 2>/dev/null | sed -n 's/^password=//p'
+)
+if [ -n "$TOKEN" ]; then
+  export GH_TOKEN="$TOKEN" GITHUB_TOKEN="$TOKEN"
+fi
+exec "$REAL_GH" "$@"
+`;
+
 function resolveConvexSiteUrl(): string {
   return (
     resolvePublicConvexSiteUrl(process.env) ??
@@ -146,6 +205,7 @@ export async function ensureGitCredentialHelper(
   homeRepo: { owner: string; name: string },
   extraInstallationIds: number[] = [],
 ): Promise<void> {
+  await prepareRuntimeDirectory(sandbox);
   const secret = randomToken(32, "hex");
   const siteUrl = resolveConvexSiteUrl();
   const envFileContent = `EVA_SANDBOX_SECRET=${secret}\nCONVEX_SITE_URL=${siteUrl}\n`;
@@ -163,10 +223,11 @@ export async function ensureGitCredentialHelper(
     }),
     writeSandboxFile(sandbox, HELPER_SCRIPT_PATH, HELPER_SCRIPT),
     writeSandboxFile(sandbox, HELPER_CONFIG_PATH, envFileContent),
+    writeSandboxFile(sandbox, GH_SHIM_PATH, GH_SHIM_SCRIPT),
   ]);
 
   // `remote.origin.url` (e.g. `https://x-access-token:ghs_xxx@github.com/...`).
-  const repoCleanupSteps = KNOWN_REPO_DIRS.flatMap((dir) => [
+  const repoCleanupSteps = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR].flatMap((dir) => [
     `if [ -f ${dir}/.git/config ]; then sed -i -E 's|(https?://)[^@/[:space:]]+:[^@/[:space:]]+@github\\.com/|\\1github.com/|g' ${dir}/.git/config; fi`,
     `if [ -d ${dir}/.git ]; then git -C ${dir} config --unset-all http.https://github.com/.extraheader 2>/dev/null || true; fi`,
   ]);
@@ -177,8 +238,8 @@ export async function ensureGitCredentialHelper(
       `mkdir -p ${HELPER_CONFIG_DIR}`,
       `chmod 700 ${HELPER_CONFIG_DIR}`,
       `chmod 600 ${HELPER_CONFIG_PATH}`,
-      `chmod 755 ${HELPER_SCRIPT_PATH}`,
-      `rm -f /tmp/git-cred-cache /tmp/git-cred-cache-*`,
+      `chmod 755 ${HELPER_SCRIPT_PATH} ${GH_SHIM_PATH}`,
+      `rm -f /home/eva/.config/eva/git-credentials.env /tmp/git-cred-cache /tmp/git-cred-cache-* ${RUNTIME_DIR}/git-cred-cache-*`,
       `git config --global --unset-all http.https://github.com/.extraheader 2>/dev/null || true`,
       `git config --global credential.useHttpPath true`,
       `git config --global --unset-all credential.helper 2>/dev/null || true`,

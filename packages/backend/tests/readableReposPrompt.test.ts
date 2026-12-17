@@ -61,9 +61,7 @@ test("buildImplementationPrompt appends the block after the system prompt", () =
     "vvedantb",
     "eva",
     undefined,
-    undefined,
     "Repo system prompt text",
-    undefined,
     TWO_REPOS,
   );
 

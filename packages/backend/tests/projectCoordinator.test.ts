@@ -3,6 +3,7 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
@@ -15,6 +16,7 @@ import {
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
+  resolveNewTaskProject,
   type ProjectCaller,
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
@@ -115,15 +117,15 @@ describe("a child task's ask", () => {
       expect(waiting?.openAsk).toBe("coordinator");
 
       await f.t.run(async (ctx) => {
-        await ctx.db.insert("sessions", {
-          repoId: f.repoId,
-          userId: f.userId,
-          createdBy: f.userId,
-          title: "Project",
-          owner: { kind: "project", projectId: f.projectId },
+        const coordinator = await ctx.db
+          .query("sessions")
+          .withIndex("by_owner_kind_and_project", (q) =>
+            q.eq("owner.kind", "project").eq("owner.projectId", f.projectId),
+          )
+          .unique();
+        if (!coordinator) throw new Error("coordinator session missing");
+        await ctx.db.patch(coordinator._id, {
           status: "closed",
-          numId: 9,
-          updatedAt: Date.now(),
           lastTurnFinishedAt: Date.now() + 1_000,
         });
       });
@@ -143,6 +145,7 @@ describe("a child task's ask", () => {
         return (await ensureTaskChat(ctx, task)).chat._id;
       });
       await f.asUser.mutation(api.chats.send, {
+        timeZone: "UTC",
         target: chatId,
         message: "Use v2.",
       });
@@ -355,6 +358,80 @@ describe("coordinator wake-ups", () => {
   );
 });
 
+describe("a follow-up task from a project task", () => {
+  const create = (
+    f: Fixture,
+    repoId: Id<"githubRepos">,
+    extra: { projectId?: string; fromProjectTask?: boolean; run?: boolean },
+  ) =>
+    f.t.mutation(internal._agentTasks.mutations.createAgentTask, {
+      userId: f.userId,
+      run: extra.run ?? true,
+      repoId,
+      description: "Follow up",
+      projectId: extra.projectId,
+      fromProjectTask: extra.fromProjectTask,
+    });
+
+  test(
+    "joins the project in its home repo and goes to the coordinator, not to the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBe(f.projectId);
+      expect(task?.taskNumber).toBe(3);
+      expect(task?.handedToCoordinatorAt).toBeDefined();
+      const handed = (await wakes(f)).find((row) => row.reason === "triage");
+      expect(handed?.text).toContain(taskId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "stays standalone in another repo, which has no project branch",
+    async () => {
+      const f = await fixture();
+      const otherRepoId = await f.t.run((ctx) =>
+        ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 2,
+          connectedBy: f.userId,
+        }),
+      );
+      const { taskId, joinedProject } = await create(f, otherRepoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(false);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBeUndefined();
+      expect(await wakes(f)).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an explicit project outside a project task chat starts through the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.approvedAt).toBeDefined();
+      expect(task?.handedToCoordinatorAt).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("project tool rules", () => {
   const coordinator: ProjectCaller = { role: "coordinator", projectId: "p1" };
   const child: ProjectCaller = { role: "child", projectId: "p1", taskId: "t1" };
@@ -367,6 +444,7 @@ describe("project tool rules", () => {
           "create_and_run_task",
           "stop_agent",
           "update_project_summary",
+          "quiet_reply",
           "retry_task",
           "start_task",
           "merge_task_into",
@@ -381,6 +459,7 @@ describe("project tool rules", () => {
       create_and_run_task: "hide",
       stop_agent: "allow",
       update_project_summary: "allow",
+      quiet_reply: "allow",
       retry_task: "allow",
       start_task: "allow",
       merge_task_into: "allow",
@@ -394,6 +473,7 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "hide",
       update_project_summary: "hide",
+      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
@@ -407,6 +487,7 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "allow",
       update_project_summary: "hide",
+      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
@@ -415,6 +496,45 @@ describe("project tool rules", () => {
       send_chat_message: "allow",
       list_agents: "allow",
     });
+  });
+
+  test("a new task joins the caller's project by default", () => {
+    expect(resolveNewTaskProject(coordinator, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: false,
+    });
+    expect(resolveNewTaskProject(coordinator, { projectId: "p2" }).kind).toBe(
+      "refused",
+    );
+    expect(resolveNewTaskProject(child, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(child, { projectId: "p1" })).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(undefined, {})).toEqual({ kind: "none" });
+    expect(resolveNewTaskProject(undefined, { projectId: "p9" })).toEqual({
+      kind: "project",
+      projectId: "p9",
+      handToCoordinator: false,
+    });
+  });
+
+  test("standalone opts a project task out of the default", () => {
+    expect(resolveNewTaskProject(child, { standalone: true })).toEqual({
+      kind: "none",
+    });
+    expect(
+      resolveNewTaskProject(child, { standalone: true, projectId: "p1" }).kind,
+    ).toBe("refused");
+    expect(resolveNewTaskProject(coordinator, { standalone: true }).kind).toBe(
+      "refused",
+    );
   });
 
   test("a refused tool answers with an error instead of running", async () => {
@@ -460,6 +580,31 @@ describe("project tool rules", () => {
     expect(projectTargetRefusal(undefined, sibling, "write")).toBeNull();
   });
 
+  test("a coordinator renames and messages other projects, and nothing else there", () => {
+    const otherProject: ProjectTargetFacts = {
+      kind: "project",
+      targetId: "p2",
+      projectId: "p2",
+    };
+    const otherTask: ProjectTargetFacts = {
+      kind: "task",
+      targetId: "t9",
+      projectId: "p2",
+    };
+    expect(projectTargetRefusal(coordinator, otherProject, "rename")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "message")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "write")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "rename")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "message")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(child, otherProject, "message")).toBeNull();
+  });
+
   test(
     "a token's chat resolves to the coordinator's project or the child task",
     async () => {
@@ -501,3 +646,103 @@ describe("project tool rules", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("a message to a launched task", () => {
+  test(
+    "reopens a merged task on a new branch and runs it; a cancelled task stays closed",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.a, { status: "done", prState: "merged" });
+        await ctx.db.patch(f.b, { status: "cancelled", prState: "merged" });
+        await insertMergedPr(ctx, f, f.a, 1);
+        await insertMergedPr(ctx, f, f.b, 2);
+      });
+      const send = (taskId: Id<"agentTasks">) =>
+        f.t.mutation(internal._projects.reports.answerAskAsCoordinator, {
+          taskId,
+          projectId: f.projectId,
+          userId: f.userId,
+          message: "Also fix the label.",
+        });
+
+      expect(await send(f.a)).toBe("reopened");
+      const reopened = await f.t.run((ctx) => ctx.db.get(f.a));
+      expect(reopened?.status).toBe("in_progress");
+      expect(reopened?.branchName).toBe(`eva/task-${f.a}-2`);
+      const queued = await f.t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(queued.map((row) => [row.displayContent, row.taskRun])).toEqual([
+        ["Also fix the label.", { mode: "implementation" }],
+      ]);
+
+      expect(await send(f.b)).toBe("none");
+      const cancelled = await f.t.run((ctx) => ctx.db.get(f.b));
+      expect(cancelled?.status).toBe("cancelled");
+      expect(cancelled?.branchName).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a task whose PRs all merged settles to done only once no turn is queued",
+    async () => {
+      const f = await fixture();
+      const chatId = await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.a, { status: "business_review" });
+        await insertMergedPr(ctx, f, f.a, 3);
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { chat: mainChat } = await ensureTaskChat(ctx, task);
+        await ctx.db.insert("queuedMessages", {
+          parentId: mainChat._id,
+          userId: f.userId,
+          content: "One more thing",
+          order: 1,
+          createdAt: 1,
+        });
+        return mainChat._id;
+      });
+      const settle = () =>
+        f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+          taskId: f.a,
+        });
+      await settle();
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe(
+        "business_review",
+      );
+      await f.t.run(async (ctx) => {
+        for (const row of await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .collect()) {
+          await ctx.db.delete(row._id);
+        }
+      });
+      await settle();
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe("done");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+async function insertMergedPr(
+  ctx: MutationCtx,
+  f: Fixture,
+  taskId: Id<"agentTasks">,
+  prNumber: number,
+): Promise<void> {
+  await ctx.db.insert("pullRequests", {
+    repoId: f.repoId,
+    prUrl: `https://github.com/vvedantb/eva/pull/${prNumber}`,
+    prNumber,
+    headBranch: `eva/task-${taskId}`,
+    state: "merged",
+    primary: true,
+    origin: "eva",
+    owner: { kind: "task", taskId },
+    createdAt: 1,
+    updatedAt: 1,
+  });
+}

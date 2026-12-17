@@ -71,7 +71,7 @@ export function ChatDraftSync({
     });
     if (!decision.apply) return;
 
-    mentionRef.current?.addTokenMaps(decision.mentionMap, decision.skillMap);
+    mentionRef.current?.addTokenMap(decision.tokenMap);
     textInput.setInput(decision.displayText);
   }, [remoteContent]); // eslint-disable-line react-hooks/exhaustive-deps
 

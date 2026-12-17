@@ -8,8 +8,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { RepoAppMark, type RepoAppMarkRepo } from "@/lib/components/RepoLogo";
+import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
 
 function authorDisplayName(user: {
   firstName?: string | null;
@@ -57,6 +56,23 @@ function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
       <span data-pii className="truncate text-xs text-muted-foreground">
         {authorDisplayName(user)}
       </span>
+    </div>
+  );
+}
+
+function HoverCardDates({
+  createdAt,
+  updatedAt,
+}: {
+  createdAt: number;
+  updatedAt?: number;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
+      <span>Created {compactRelativeTime(createdAt)}</span>
+      {updatedAt !== undefined && updatedAt !== createdAt ? (
+        <span>Updated {compactRelativeTime(updatedAt)}</span>
+      ) : null}
     </div>
   );
 }
@@ -129,9 +145,9 @@ interface SessionHoverCardBodyProps {
   sessionId?: Id<"sessions">;
   preview?: string | null;
   createdAt: number;
+  updatedAt?: number;
   userId: Id<"users">;
   baseBranch?: string;
-  app?: RepoAppMarkRepo;
 }
 
 /**
@@ -143,9 +159,9 @@ export function SessionHoverCardBody({
   sessionId,
   preview: previewProp,
   createdAt,
+  updatedAt,
   userId,
   baseBranch,
-  app,
 }: SessionHoverCardBodyProps) {
   const fetchedPreview = useQuery(
     api.sessions.getFirstMessagePreview,
@@ -153,18 +169,19 @@ export function SessionHoverCardBody({
   );
   const preview =
     sessionId !== undefined ? (fetchedPreview ?? null) : (previewProp ?? null);
+  const status = useQuery(
+    api.sessions.recordStatus,
+    sessionId ? { id: sessionId } : "skip",
+  );
 
   return (
     <>
-      {app ? (
-        <div className="mb-1.5 flex min-w-0 items-center gap-1.5">
-          <RepoAppMark repo={app} />
-          <span className="truncate text-xs text-muted-foreground">
-            {repoDisplayLabel(app)}
-          </span>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {status ? (
+        <div className="mt-2">
+          <TaskStatusBadge status={status} />
         </div>
       ) : null}
-      <p className="text-sm font-medium text-foreground">{title}</p>
       {preview ? (
         <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
           {preview}
@@ -184,9 +201,7 @@ export function SessionHoverCardBody({
       {sessionId ? <SessionForkLinks sessionId={sessionId} /> : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <HoverCardAuthor userId={userId} />
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {compactRelativeTime(createdAt)}
-        </span>
+        <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
       </div>
     </>
   );
@@ -196,16 +211,18 @@ interface SidebarListHoverCardProps {
   title: string;
   preview?: string | null;
   createdAt: number;
+  updatedAt?: number;
   userId?: Id<"users">;
   details?: ReactNode;
   children: ReactNode;
 }
 
-/** Whole-row hover card: title, optional preview (3 lines), author + created time. */
+/** Whole-row hover card: title, optional preview (3 lines), author + created and updated times. */
 export function SidebarListHoverCard({
   title,
   preview,
   createdAt,
+  updatedAt,
   userId,
   details,
   children,
@@ -228,9 +245,7 @@ export function SidebarListHoverCard({
         {details ? <div className="mt-3">{details}</div> : null}
         <div className="mt-3 flex items-center justify-between gap-2">
           {userId ? <HoverCardAuthor userId={userId} /> : <span />}
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {compactRelativeTime(createdAt)}
-          </span>
+          <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
         </div>
       </HoverCardContent>
     </HoverCard>

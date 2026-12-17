@@ -171,6 +171,7 @@ export const stopSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const issuedBefore = Date.now();
     try {
       await withTimeout(
         (async () => {
@@ -214,6 +215,9 @@ export const stopSandbox = internalAction({
         STOP_SANDBOX_BUDGET_MS,
         `stop ${args.sandboxId}`,
       );
+      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+        sandboxId: args.sandboxId, issuedBefore,
+      });
       console.log(`[sandbox] stopSandbox ok sandboxId=${args.sandboxId}`);
     } catch (error) {
       const message = errorMessage(error);
@@ -224,6 +228,9 @@ export const stopSandbox = internalAction({
         ) &&
           !/did not reach a terminal stopped state/i.test(message));
       if (benign) {
+        await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+          sandboxId: args.sandboxId, issuedBefore,
+        });
         console.log(
           `[sandbox] stopSandbox ignored benign error for ${args.sandboxId}: ${message}`,
         );
@@ -314,6 +321,7 @@ export const archiveSandbox = internalAction({
       const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
       await sandbox.refresh();
       const state = sandbox.state;
+      const issuedBefore = Date.now();
       console.log(
         `[sandbox] Archiving sandbox ${args.sandboxId}, current state: ${state}`,
       );
@@ -330,6 +338,9 @@ export const archiveSandbox = internalAction({
       }
 
       await sandbox.archive();
+      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+        sandboxId: args.sandboxId, issuedBefore,
+      });
       console.log(`[sandbox] Archived sandbox ${args.sandboxId}`);
     } catch (error) {
       console.warn(

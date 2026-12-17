@@ -1,6 +1,10 @@
 /** Path for the sourced env file written into Vercel sandboxes. */
 export const EVA_ENV_FILE = "/vercel/sandbox/.eva-env.sh";
 
+export const RUNTIME_DIR = "/dev/shm/eva-runtime";
+export const RUNTIME_ENV = `${RUNTIME_DIR}/env.sh`;
+export const RUNTIME_ENV_LOADER = `if [ -f ${RUNTIME_ENV} ]; then . ${RUNTIME_ENV}; fi\n`;
+
 /** Shell snippet that loads sandbox env when the file exists. */
 export const EVA_ENV_SOURCE_CMD = `[ -f ${EVA_ENV_FILE} ] && . ${EVA_ENV_FILE}`;
 

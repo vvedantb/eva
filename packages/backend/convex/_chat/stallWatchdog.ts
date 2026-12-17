@@ -13,6 +13,7 @@ import {
   detachPendingQuestions,
   findOpenChatQuestion,
 } from "../pendingQuestions";
+import { newestChatRows } from "../_messages/taskEvents";
 
 /**
  * Cancels a workflow by ID and clears streaming activity for associated
@@ -74,11 +75,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
     }
   }
 
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", id))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, id, 20);
   const last = recent.find(
     (message) => !(message.role === "user" && message.replyTo !== undefined),
   );

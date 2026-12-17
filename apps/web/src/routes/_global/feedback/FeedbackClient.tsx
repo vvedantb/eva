@@ -16,11 +16,8 @@ import {
   feedbackSentimentParser,
 } from "@/lib/search-params";
 import { FeedbackFilter } from "./_components/FeedbackFilter";
-import { FeedbackRow, type FeedbackListRow } from "./_components/FeedbackRow";
-
-function repoKey(row: FeedbackListRow): string | null {
-  return row.source ? `${row.source.owner}/${row.source.repo}` : null;
-}
+import { feedbackRepoKey } from "@eva/shared/chatFeedback";
+import { FeedbackRow } from "./_components/FeedbackRow";
 
 /**
  * Every thumbs rating and agent `submit_feedback` report the viewer can see,
@@ -38,7 +35,7 @@ export function FeedbackClient() {
   const repos = [
     ...new Set(
       (rows ?? [])
-        .map(repoKey)
+        .map(feedbackRepoKey)
         .filter((key): key is string => key !== null),
     ),
   ].sort();
@@ -46,7 +43,7 @@ export function FeedbackClient() {
     (row) =>
       (sentiment === null || row.sentiment === sentiment) &&
       (author === null || row.author === author) &&
-      (repo === null || repoKey(row) === repo),
+      (repo === null || feedbackRepoKey(row) === repo),
   );
 
   return (
@@ -58,8 +55,8 @@ export function FeedbackClient() {
           <EmptyState.Icon icon={IconThumbUp} size={24} />
           <EmptyState.Title>No feedback yet</EmptyState.Title>
           <EmptyState.Description>
-            Thumbs on Eva replies and recaps, and feedback Eva sends when a chat goes well
-            or badly, show up here.
+            Thumbs on Eva replies and recaps, and feedback agents send when something goes
+            well or badly, show up here.
           </EmptyState.Description>
         </EmptyState.Root>
       ) : (

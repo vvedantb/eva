@@ -11,7 +11,6 @@ function getCyclableSandboxTabs(
   showFilesTab?: boolean,
   showComputerTab?: boolean,
   showEditorTab?: boolean,
-  showAgentsTab?: boolean,
   showArtifactsTab?: boolean,
   showDocumentsTab?: boolean,
   leadingTabSlugs: ReadonlyArray<string> = [],
@@ -24,8 +23,7 @@ function getCyclableSandboxTabs(
     ? [...withEditor, "computer"]
     : withEditor;
   const withFiles = showFilesTab ? [...withComputer, "files"] : withComputer;
-  const withAgents = showAgentsTab ? [...withFiles, "agents"] : withFiles;
-  const withPrd = showPrdTab ? [...withAgents, "prd"] : withAgents;
+  const withPrd = showPrdTab ? [...withFiles, "prd"] : withFiles;
   const withDesigns = showDesignsTab ? [...withPrd, "designs"] : withPrd;
   const withArtifacts = showArtifactsTab
     ? [...withDesigns, "artifacts"]
@@ -65,7 +63,6 @@ export function useCycleSandboxTabHotkey({
   leadingTabSlugs,
   showComputerTab,
   showEditorTab,
-  showAgentsTab,
   showArtifactsTab,
   showDocumentsTab,
   enabled = true,
@@ -80,7 +77,6 @@ export function useCycleSandboxTabHotkey({
   leadingTabSlugs?: ReadonlyArray<string>;
   showComputerTab?: boolean;
   showEditorTab?: boolean;
-  showAgentsTab?: boolean;
   showArtifactsTab?: boolean;
   showDocumentsTab?: boolean;
   enabled?: boolean;
@@ -93,8 +89,7 @@ export function useCycleSandboxTabHotkey({
     showFilesTab,
     showComputerTab,
     showEditorTab,
-    showAgentsTab,
-    showArtifactsTab,
+      showArtifactsTab,
     showDocumentsTab,
     leadingTabSlugs,
   );

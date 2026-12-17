@@ -10,6 +10,8 @@
 export const PREVIEW_FRAME_MESSAGE = {
   navigation: "navigation",
   unload: "eva-preview-unload",
+  reload: "eva-preview-reload",
+  paint: "eva-preview-paint",
   historyBack: "eva-preview-history-back",
   historyForward: "eva-preview-history-forward",
   annotateReady: "eva-preview-annotate-ready",
@@ -31,7 +33,36 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpList: "eva-preview-webmcp-list",
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
+  toolbarDrawerInset: "eva-preview-toolbar-drawer-inset",
+  toast: "eva-preview-toast",
+  commentPins: "eva-preview-comment-pins",
+  commentPinOpen: "eva-preview-comment-pin-open",
+  commentPinResolve: "eva-preview-comment-pin-resolve",
+  commentPinsDetached: "eva-preview-comment-pins-detached",
+  commentReveal: "eva-preview-comment-reveal",
 } as const;
+
+/** How a preview toast looks: a confirmation or a failure. */
+export type PreviewToastTone = "success" | "error";
+
+/**
+ * Default key for "Select element". The shortcut registry uses it as the
+ * rebindable default; a direct sandbox link has no Eva settings, so its
+ * toolbar uses it as is.
+ */
+export const PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
+
+/**
+ * A resolved key combo sent to the page, so the injected script can match it
+ * without the hotkey library. `Mod` is already resolved for the platform.
+ */
+export interface PreviewHotkey {
+  key: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  meta: boolean;
+}
 
 /**
  * Resolved colours of Eva's own design tokens, read from the live app by Eva
@@ -65,6 +96,10 @@ export interface PreviewToolbarTheme {
   inputBorder: string;
   focusBorder: string;
   secondaryText: string;
+  avatarBg: string;
+  avatarText: string;
   tabTrack: string;
   tabPill: string;
+  inputBackground: string;
+  colorScheme: "light" | "dark";
 }

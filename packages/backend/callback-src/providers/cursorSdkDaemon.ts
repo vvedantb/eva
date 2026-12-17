@@ -409,6 +409,7 @@ async function runClaimedTurn(turn: ClaimedTurn): Promise<void> {
     throw new Error("cursor daemon: could not enter running state");
   }
   turnStartedAtMs = Date.now();
+  S.activeAttemptStartedAt = turnStartedAtMs;
   log("cursor daemon: starting isolated turn worker");
   try {
     writeFileSync(promptFile, turn.prompt);

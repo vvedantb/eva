@@ -122,7 +122,7 @@ export function LandingShowcase({
           swapKey={`copy-${active.preview}`}
           className="flex h-full flex-col rounded-surface bg-card p-6 sm:p-8"
         >
-          <h3 className="landing-display text-2xl font-semibold text-foreground">
+          <h3 className="landing-display text-2xl font-medium text-foreground">
             {active.name}
           </h3>
           <p className="mt-2 text-pretty text-base leading-relaxed text-muted-foreground">

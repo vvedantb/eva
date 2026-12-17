@@ -3,7 +3,6 @@ import { Children } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
 import {
   Markdown,
   ScreenshotPreview,
@@ -27,7 +26,6 @@ import { ChatMarkdownLink } from "./ChatMarkdownLink";
 interface MarkdownMentionTextProps {
   text: string;
   repoBasePath: string;
-  repoId: Id<"githubRepos">;
   className?: string;
   atKind?: "doc" | "user";
 }
@@ -79,18 +77,16 @@ function childrenToText(children: ReactNode): string {
 export function AtMentionChip({
   id,
   label,
-  repoId,
   onNavigateToData,
 }: {
   id: string;
   label: string;
-  repoId: Id<"githubRepos">;
   onNavigateToData: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const isEva = id === EVA_MENTION_ID;
   const entity = useQuery(
     api.mentions.getEntity,
-    isEva ? "skip" : { id, repoId },
+    isEva ? "skip" : { id },
   );
 
   if (isEva || entity === undefined) {
@@ -102,27 +98,26 @@ export function AtMentionChip({
   return (
     <DataMentionChip
       entityId={id}
-      repoId={repoId}
       label={label}
+      prefix="@"
       onClick={onNavigateToData}
     />
   );
 }
 
 /**
- * Renders Markdown content while turning `@[Label](id)` / `/[Label](id)` mention
- * tokens into the same data/user/skill chips used elsewhere. Markdown formatting
+ * Renders Markdown content while turning `@[Label](id)`, `#[Label](id)` and
+ * `/[Label](id)` tokens into the same data/user/skill chips used elsewhere. Markdown formatting
  * (bold, lists, code, etc.) and inline mentions both work.
  */
 export function MarkdownMentionText({
   text,
   repoBasePath,
-  repoId,
   className,
   atKind = "doc",
 }: MarkdownMentionTextProps) {
   const navigate = useNavigate();
-  const navigateToData = useDataMentionNavigate(repoBasePath, repoId);
+  const navigateToData = useDataMentionNavigate();
 
   return (
     <Markdown
@@ -205,12 +200,21 @@ export function MarkdownMentionText({
             void navigateToData(id);
           };
 
+          if (prefix === "hash") {
+            return (
+              <DataMentionChip
+                entityId={id}
+                label={label}
+                onClick={onNavigateToData}
+              />
+            );
+          }
+
           if (atKind === "user") {
             return (
               <AtMentionChip
                 id={id}
                 label={label}
-                repoId={repoId}
                 onNavigateToData={onNavigateToData}
               />
             );
@@ -219,8 +223,8 @@ export function MarkdownMentionText({
           return (
             <DataMentionChip
               entityId={id}
-              repoId={repoId}
               label={label}
+              prefix="@"
               onClick={onNavigateToData}
             />
           );

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY } from "@eva/shared/previewFrameMessages";
 
 /** Section headings on the Shortcuts settings page, in render order. */
 export const SHORTCUT_GROUPS = [
@@ -133,6 +134,13 @@ export const SHORTCUT_DEFS = {
     description: "Step back through the open sandbox tabs.",
     group: "Sandbox",
     defaultHotkey: "Control+Alt+ArrowLeft",
+  },
+  previewSelectElement: {
+    name: "Select element in preview",
+    description:
+      "Turn Select element on or off in the preview, to add the next comment.",
+    group: "Sandbox",
+    defaultHotkey: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
   },
   togglePreviewConsole: {
     name: "Toggle terminal panel",

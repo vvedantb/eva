@@ -4,7 +4,12 @@ import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 
 interface PageWrapperProps extends PageHeaderProps {
   fillHeight?: boolean;
+  stableScrollbarGutter?: boolean;
   children: React.ReactNode;
+}
+
+function reserveScrollbarGutter(scroller: HTMLDivElement | null) {
+  scroller?.style.setProperty("scrollbar-gutter", "stable");
 }
 
 /**
@@ -12,8 +17,15 @@ interface PageWrapperProps extends PageHeaderProps {
  * that fixes eva's layout (inline title, a centred middle column at `md`, entry
  * animations, the themed scrollbar on the body) and mirrors the title into
  * eva's page-title context. Keeps eva's prop surface and import path unchanged.
+ *
+ * `stableScrollbarGutter` reserves the scrollbar's width on the body, so the
+ * centred column does not move sideways when late data makes the page scroll.
  */
-export function PageWrapper({ children, ...props }: PageWrapperProps) {
+export function PageWrapper({
+  children,
+  stableScrollbarGutter = false,
+  ...props
+}: PageWrapperProps) {
   usePageTitleSync(props.title);
 
   return (
@@ -23,6 +35,7 @@ export function PageWrapper({ children, ...props }: PageWrapperProps) {
       titleLayout="inline"
       headerColumns="three-at-md"
       bodyScrollbar
+      scrollRef={stableScrollbarGutter ? reserveScrollbarGutter : undefined}
     >
       {children}
     </SharedPageWrapper>

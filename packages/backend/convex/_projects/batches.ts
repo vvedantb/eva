@@ -8,7 +8,9 @@ import {
 } from "../functions";
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
-import { coordinatorTurnMessageId } from "./chatTaskCards";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
+import { scheduleTaskRun } from "../_agentTasks/runState";
+import { linkCoordinatorThreadToTasks } from "./exchange";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -16,6 +18,9 @@ const coordinatorTaskInput = v.object({
   repoId: v.optional(v.id("githubRepos")),
   linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
   phaseLabel: v.optional(v.string()),
+  model: v.optional(v.string()),
+  startAt: v.optional(v.number()),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 });
 
 type CoordinatorTask = Infer<typeof coordinatorTaskInput>;
@@ -45,7 +50,12 @@ async function linkedReposError(
   return validateRepoGroupMembers(home, linked);
 }
 
-/** Creates the coordinator's tasks and their batch row. */
+/**
+ * Creates the coordinator's tasks and their batch rows: one batch for the
+ * tasks that start at once, and one for each task with a `startAt`. A
+ * scheduled task is approved like the others; its schedule keeps the project
+ * scheduler off it until it fires (`_projects/scheduledTasks.ts`).
+ */
 export async function createCoordinatorTasks(
   ctx: MutationCtx,
   params: {
@@ -53,9 +63,20 @@ export async function createCoordinatorTasks(
     userId: Id<"users">;
     tasks: ReadonlyArray<CoordinatorTask>;
   },
-): Promise<{ taskIds: Id<"agentTasks">[]; batchId: Id<"projectTaskBatches"> }> {
+): Promise<{
+  taskIds: Id<"agentTasks">[];
+  batchIds: Id<"projectTaskBatches">[];
+}> {
   const { projectId, userId, tasks } = params;
   if (tasks.length === 0) throw new Error("Create at least one task.");
+  const now = Date.now();
+  for (const task of tasks) {
+    if (task.startAt !== undefined && task.startAt <= now) {
+      throw new ConvexError(
+        `Cannot schedule "${taskLabel(task)}": ${new Date(task.startAt).toISOString()} is not in the future. Pick a later startAt.`,
+      );
+    }
+  }
   const project = await getProjectWithAccess(ctx.db, projectId, userId);
   const access = await Promise.all(
     tasks.map(async (task) => {
@@ -90,30 +111,58 @@ export async function createCoordinatorTasks(
   }
   const userCtx = { ...ctx, userId };
   const taskIds: Id<"agentTasks">[] = [];
+  const batchIds: Id<"projectTaskBatches">[] = [];
+  const startNow: Id<"agentTasks">[] = [];
   for (const task of tasks) {
-    taskIds.push(
-      await createTodoTask(
-        userCtx,
-        {
-          repoId: task.repoId ?? project.repoId,
-          projectId,
-          title: task.title,
-          description: task.description,
-          phaseLabel: task.phaseLabel,
-          linkedRepoIds: task.linkedRepoIds,
-        },
-        { start: true },
-      ),
+    const taskId = await createTodoTask(
+      userCtx,
+      {
+        repoId: task.repoId ?? project.repoId,
+        projectId,
+        title: task.title,
+        description: task.description,
+        phaseLabel: task.phaseLabel,
+        linkedRepoIds: task.linkedRepoIds,
+        attachmentStorageIds: task.attachmentStorageIds,
+      },
+      { start: true },
+    );
+    if (task.model !== undefined) {
+      const created = await ctx.db.get(taskId);
+      if (created) {
+        await setWorkChatModel(ctx, { kind: "task", task: created }, task.model);
+      }
+    }
+    taskIds.push(taskId);
+    if (task.startAt === undefined) {
+      startNow.push(taskId);
+      continue;
+    }
+    const scheduled = await scheduleTaskRun(
+      ctx,
+      taskId,
+      "schedule",
+      task.startAt,
+    );
+    if (!scheduled.ok) throw new ConvexError(scheduled.reason);
+    batchIds.push(
+      await ctx.db.insert("projectTaskBatches", {
+        projectId,
+        taskIds: [taskId],
+        createdAt: now,
+      }),
     );
   }
-  const messageId = await coordinatorTurnMessageId(ctx.db, projectId);
-  const batchId = await ctx.db.insert("projectTaskBatches", {
-    projectId,
-    ...(messageId ? { messageId } : {}),
-    taskIds,
-    createdAt: Date.now(),
-  });
-  return { taskIds, batchId };
+  if (startNow.length > 0) {
+    batchIds.unshift(
+      await ctx.db.insert("projectTaskBatches", {
+        projectId,
+        taskIds: startNow,
+        createdAt: now,
+      }),
+    );
+  }
+  return { taskIds, batchIds };
 }
 
 /** The coordinator's `create_task` / `create_tasks_batch` (`mcp/tools.ts`). */
@@ -131,16 +180,17 @@ export const createTasksFromCoordinator = internalMutation({
   },
   returns: v.object({
     taskIds: v.array(v.id("agentTasks")),
-    batchId: v.id("projectTaskBatches"),
+    batchIds: v.array(v.id("projectTaskBatches")),
   }),
-  handler: async (ctx, args) =>
-    await createCoordinatorTasks(ctx, {
-      projectId: normalizeIdOrThrow(
-        ctx.db,
-        "projects",
-        args.projectId,
-        "Project",
-      ),
+  handler: async (ctx, args) => {
+    const projectId = normalizeIdOrThrow(
+      ctx.db,
+      "projects",
+      args.projectId,
+      "Project",
+    );
+    const created = await createCoordinatorTasks(ctx, {
+      projectId,
       userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
       tasks: args.tasks.map(({ repoId, linkedRepoIds, ...task }) => ({
         ...task,
@@ -157,5 +207,11 @@ export const createTasksFromCoordinator = internalMutation({
             }
           : {}),
       })),
-    }),
+    });
+    const project = await ctx.db.get(projectId);
+    if (project) {
+      await linkCoordinatorThreadToTasks(ctx, project, created.taskIds);
+    }
+    return created;
+  },
 });

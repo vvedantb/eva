@@ -22,6 +22,7 @@ export async function postRunCommentLater(
   run: Doc<"automationRuns">,
 ): Promise<void> {
   if (run.headSha === undefined || run.targetUrl === undefined) return;
+  if (run.eventKind === "mentioned") return;
   await ctx.scheduler.runAfter(
     0,
     internal._automations.prComment.postRunComment,

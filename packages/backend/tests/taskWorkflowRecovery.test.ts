@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { isSandboxNetworkIssue } from "../convex/_sandbox/networkIssue";
-import {
-  isUsageLimitError,
-  parseUsageLimitResetTime,
-} from "../convex/_queues/usageLimitReset";
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
+import { parseUsageLimitResetTime } from "../convex/_queues/usageLimitReset";
 
 test("isSandboxNetworkIssue requires sandbox/snapshot marker plus network/status", () => {
   expect(isSandboxNetworkIssue("Sandbox timed out: status code 503")).toBe(
@@ -39,7 +37,14 @@ test("isUsageLimitError matches Claude usage/rate limit copy", () => {
   expect(
     isUsageLimitError("You've hit your session limit · resets 12pm (UTC)"),
   ).toBe(true);
+  expect(
+    isUsageLimitError("You've hit your 5-hour limit · resets 1pm (UTC)"),
+  ).toBe(true);
+  expect(
+    isUsageLimitError("You've hit your weekly limit · resets 11pm (UTC)"),
+  ).toBe(true);
   expect(isUsageLimitError("sandbox timed out")).toBe(false);
+  expect(isUsageLimitError("Turn exceeded the 3.5-hour limit")).toBe(false);
 });
 
 test("parseUsageLimitResetTime parses UTC reset clock and advances past times", () => {

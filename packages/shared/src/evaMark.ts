@@ -1,23 +1,19 @@
 /**
- * Eva's mark: a filled circle with a two-tone star across its middle.
- *
- * Single source of truth for the geometry, shared by the web (`EvaIcon`,
- * `LogoMark`, the favicon data URI) and the mobile app. The two static files
- * in apps/web/public (`icon.svg`, `favicon.svg`) mirror these numbers by hand —
- * edit them alongside anything here.
+ * Eva's mark: the four-point star from the UI kit, drawn in one colour. Single source of
+ * truth for the favicon, `LogoMark`, both Ave discs and the preview drawer. `icon.svg` and
+ * `favicon.svg` in apps/web/public mirror these numbers by hand.
  */
-export const EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
-export const EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
+export const EVA_STAR_PATH =
+  "M232 512Q450 450 512 232Q574 450 792 512Q574 574 512 792Q450 574 232 512Z";
+/** Kit's square frame around the star (`APP_MARK_VIEWBOX.eva`). */
+export const EVA_STAR_VIEWBOX = "197.5 197.5 629 629";
+/** Centre of the star in the 1024 grid. */
+export const EVA_STAR_CENTRE = 512;
+/** Star ink colour on light surfaces (the favicon and app icon disc are light). */
+export const EVA_STAR_INK = "#17181A";
 /**
- * Thicker-waisted star for the disc marks (favicon, Manager Ave). They enlarge
- * the star 1.45x into a small circle, where the logo's thin waist shrinks to a
- * hairline cross at 16 px. Same tips, wider inner points.
+ * Places the star at the centre of a 512 disc canvas. 0.7 puts the tips at
+ * about 0.77 of the disc radius, which keeps the thin waist legible at 16 px.
  */
-export const EVA_DISC_STAR_TOP_POINTS = "0,256 204,222 256,64 308,222 512,256";
-export const EVA_DISC_STAR_BOTTOM_POINTS =
-  "0,256 204,290 256,449 308,290 512,256";
-/** Star enlargement inside a disc mark; the overflow is clipped to the disc. */
-export const EVA_DISC_STAR_SCALE = 1.45;
-export const EVA_MARK_PURPLE = "#8B3FB8";
-export const EVA_MARK_BLUE = "#3B7DD8";
-
+export const EVA_DISC_STAR_SCALE = 0.7;
+export const EVA_DISC_STAR_TRANSFORM = `translate(256 256) scale(${EVA_DISC_STAR_SCALE}) translate(-${EVA_STAR_CENTRE} -${EVA_STAR_CENTRE})`;

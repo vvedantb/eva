@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -21,7 +21,20 @@ const MIGRATION_SOURCES = [
   "packages/backend/convex/migrations.ts",
 ];
 const MIGRATIONS_DIR = "packages/backend/convex/_migrations";
-const MIGRATIONS_HISTORY_PATH = "packages/backend/convex";
+/**
+ * Where migrations live, now and in history. Every marker git history holds
+ * (34 on 07 Dec 2026) names an export of one of these paths, so the history
+ * search reads their 178 commits, not the 2283 of all of convex/.
+ */
+const MIGRATION_PATHS = [...MIGRATION_SOURCES, MIGRATIONS_DIR];
+const TEST_FILE = "scripts/check-schema-narrowing.test.mjs";
+/** Everything the check and its test read: a PR that changes none skips both. */
+const INPUTS = [
+  ...WATCHED_FILES,
+  ...MIGRATION_PATHS,
+  "scripts/check-schema-narrowing.mjs",
+  TEST_FILE,
+];
 const MARKER = "schema-narrowing-ok:";
 const MARKER_RE = new RegExp(`${MARKER}\\s*([\\w$]+)`, "g");
 
@@ -221,7 +234,8 @@ function currentMigrationSources() {
 
 /**
  * The export lines git history holds for `names`: one `git log -G` pass over
- * the backend, so a one-off migration deleted after it ran still resolves.
+ * the migration paths, so a one-off migration deleted after it ran still
+ * resolves.
  * `exportsMigration` then matches the exact name in these lines.
  */
 export function historicMigrationExports(names) {
@@ -235,7 +249,7 @@ export function historicMigrationExports(names) {
     "-E",
     `-G(export .*(${escaped.join("|")}))`,
     "--",
-    MIGRATIONS_HISTORY_PATH,
+    ...MIGRATION_PATHS,
   ]);
   return output
     .split("\n")
@@ -244,15 +258,59 @@ export function historicMigrationExports(names) {
     .join("\n");
 }
 
+/**
+ * Whether a pull request leaves every input untouched against `mergeBase`.
+ * Pushes and local runs never skip.
+ */
+function untouchedPullRequest(mergeBase) {
+  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return false;
+  try {
+    git(["diff", "--quiet", mergeBase, "HEAD", "--", ...INPUTS]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveMergeBase(base) {
+  try {
+    return git(["merge-base", base, "HEAD"]).trim();
+  } catch {
+    return null;
+  }
+}
+
+/** `--test`: the node test suite, under the same pull request skip. */
+function runTests() {
+  const base = resolveBase();
+  const mergeBase = resolveMergeBase(base);
+  if (mergeBase && untouchedPullRequest(mergeBase)) {
+    console.log(
+      `check-schema-narrowing: tests skipped, no input changed against ${base}.`,
+    );
+    return 0;
+  }
+  const result = spawnSync(process.execPath, ["--test", TEST_FILE], {
+    cwd: ROOT,
+    stdio: "inherit",
+  });
+  return result.status ?? 1;
+}
+
 function main() {
   const base = resolveBase();
-  let mergeBase;
-  try {
-    mergeBase = git(["merge-base", base, "HEAD"]).trim();
-  } catch {
+  const mergeBase = resolveMergeBase(base);
+  if (!mergeBase) {
     console.warn(
       `check-schema-narrowing: cannot resolve base "${base}" — skipping.\n` +
         "In CI, check out with fetch-depth: 0 so the base branch is available.",
+    );
+    return 0;
+  }
+
+  if (untouchedPullRequest(mergeBase)) {
+    console.log(
+      `check-schema-narrowing: skipped, no input changed against ${base}.`,
     );
     return 0;
   }
@@ -325,5 +383,5 @@ function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(main());
+  process.exit(process.argv.includes("--test") ? runTests() : main());
 }

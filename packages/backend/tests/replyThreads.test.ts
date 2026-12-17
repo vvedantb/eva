@@ -13,6 +13,7 @@ import {
   threadTurnStatusText,
 } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|reply-threads";
@@ -36,8 +37,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Threads",
@@ -70,6 +70,27 @@ function transcript(
 }
 
 describe("reply threads", () => {
+  test(
+    "a reply's files are stored on the reply, as on a chat message",
+    async () => {
+      const f = await fixture();
+      const storageId = await f.t.run((ctx) =>
+        ctx.storage.store(new Blob(["png"], { type: "image/png" })),
+      );
+      const replyId = await f.asUser.mutation(api.sessionWorkflow.addReply, {
+        rootId: f.rootId,
+        content: "",
+        model: "claude:sonnet",
+        attachmentStorageIds: [storageId],
+      });
+
+      const reply = await f.t.run((ctx) => ctx.db.get(replyId));
+      expect(reply?.attachmentStorageIds).toEqual([storageId]);
+      expect(reply?.replyTo).toBe(f.rootId);
+    },
+    TIMEOUT_MS,
+  );
+
   test(
     "a reply stays out of the transcript, counts into its root, and wakes no one",
     async () => {

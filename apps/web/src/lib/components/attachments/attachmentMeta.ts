@@ -9,17 +9,16 @@ import { toast } from "@vvedantb/ui";
 import {
   attachmentFileKind,
   chatAttachmentErrorMessage,
-  isAllowedAttachmentFile,
-  MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
+  splitAttachmentFiles,
   type AttachmentFileKind,
 } from "@eva/shared";
 
 export {
   chatAttachmentErrorMessage,
   contentTypeForUpload,
-  isAllowedAttachmentFile,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
@@ -28,16 +27,6 @@ export {
 
 /** Pasted plain text longer than this attaches as a `.txt` file instead. */
 export const PASTE_ATTACHMENT_THRESHOLD_CHARS = 2000;
-
-/** Images only — ComposerPlusMenu "Add photos" picker. */
-export const IMAGE_ATTACHMENT_ACCEPT = "image/*";
-
-/**
- * All chat composers (sessions, sandbox, quick tasks): images plus
- * design/spec text files (Claude Design HTML exports, markdown/txt specs).
- */
-export const CHAT_ATTACHMENT_ACCEPT =
-  "image/*,text/html,text/markdown,text/plain,.html,.htm,.md,.txt";
 
 /** Icon for a non-image attachment, keyed by MIME type or extension. */
 export function iconForAttachment(
@@ -62,19 +51,7 @@ export function acceptAttachmentFiles(
   files: File[],
   currentCount: number,
 ): File[] {
-  const rejections = new Set<"max_files" | "max_file_size" | "accept">();
-  const accepted: File[] = [];
-  for (const file of files) {
-    if (!isAllowedAttachmentFile({ mediaType: file.type, filename: file.name })) {
-      rejections.add("accept");
-    } else if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
-      rejections.add("max_file_size");
-    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
-      rejections.add("max_files");
-    } else {
-      accepted.push(file);
-    }
-  }
+  const { accepted, rejections } = splitAttachmentFiles(files, currentCount);
   for (const code of rejections) {
     toast.error(chatAttachmentErrorMessage({ code }));
   }

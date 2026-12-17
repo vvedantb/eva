@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { messageMediaStorageIds } from "../_messages/media";
 import { isScreenshotType, MAX_SCREENSHOTS } from "./visual";
+import { newestChatRows } from "../_messages/taskEvents";
 
 const RECENT_MESSAGE_LIMIT = 60;
 
@@ -63,11 +64,11 @@ export const getTurnContext = internalQuery({
     const repoId = await resolveRepoId(ctx, message.parentId);
     if (repoId === null) return null;
 
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", message.parentId))
-      .order("desc")
-      .take(RECENT_MESSAGE_LIMIT);
+    const recent = await newestChatRows(
+      ctx.db,
+      message.parentId,
+      RECENT_MESSAGE_LIMIT,
+    );
     const index = recent.findIndex((row) => row._id === message._id);
     if (index < 0) return null;
     const prompt = recent

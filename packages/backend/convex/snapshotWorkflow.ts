@@ -51,8 +51,10 @@ export const snapshotBuildWorkflow = workflow.define({
     repoSnapshotId: v.id("repoSnapshots"),
     appRepoId: v.optional(v.id("githubRepos")),
     forceImageRebuild: v.optional(v.boolean()),
+    fencedPublication: v.optional(v.boolean()),
   },
   handler: async (step, args) => {
+    const ownership = args.fencedPublication ? { buildId: args.buildId } : {};
     const snapshotOwner = await step.runQuery(
       internal.repoSnapshots.getRepoSnapshotInternal,
       { repoSnapshotId: args.repoSnapshotId },
@@ -77,6 +79,23 @@ export const snapshotBuildWorkflow = workflow.define({
       return;
     }
     const appRepoId = args.appRepoId ?? config.repoId;
+    const rejectPublication = async (
+      snapshotName: string,
+      discard: boolean,
+    ) => {
+      if (discard) {
+        await step.runAction(internal.snapshotActions.deleteSeededSnapshot, {
+          snapshotName,
+          repoId: appRepoId,
+        });
+      }
+      await step.runMutation(internal.repoSnapshots.completeBuild, {
+        buildId: args.buildId,
+        status: "error",
+        logs: "",
+        error: "Snapshot build no longer owns publication. Start a new build.",
+      });
+    };
     const repo = await step.runQuery(internal.repoSnapshots.getRepo, {
       repoId: appRepoId,
     });
@@ -106,7 +125,6 @@ export const snapshotBuildWorkflow = workflow.define({
     if (rebuildBaseImage) {
       const baseSnapshotLabel = `base-${config.repoId}`;
       let prepSandboxId: string | null = null;
-      const previousBaseSnapshotId = config.baseSnapshotId ?? null;
 
       await step.runMutation(internal.repoSnapshots.appendLogs, {
         buildId: args.buildId,
@@ -256,10 +274,21 @@ export const snapshotBuildWorkflow = workflow.define({
         });
         prepSandboxId = null;
 
-        await step.runMutation(internal.repoSnapshots.setBaseSnapshotId, {
-          repoSnapshotId: args.repoSnapshotId,
-          baseSnapshotId: effectiveBaseId,
-        });
+        const publication = await step.runMutation(
+          internal.repoSnapshots.setBaseSnapshotId,
+          {
+            ...ownership,
+            repoSnapshotId: args.repoSnapshotId,
+            baseSnapshotId: effectiveBaseId,
+          },
+        );
+        if (publication?.kind === "rejected") {
+          await rejectPublication(effectiveBaseId, publication.discard);
+          return;
+        }
+        const previousBaseSnapshotId = publication
+          ? publication.previous
+          : config.baseSnapshotId;
         rebuiltBaseSnapshotId = effectiveBaseId;
 
         if (
@@ -431,8 +460,6 @@ export const snapshotBuildWorkflow = workflow.define({
         return;
       }
 
-      const previousSeededSnapshotName = repo.seededSnapshotName ?? null;
-
       await step.runMutation(internal.repoSnapshots.appendLogs, {
         buildId: args.buildId,
         chunk:
@@ -481,11 +508,22 @@ export const snapshotBuildWorkflow = workflow.define({
       });
       prepSandboxId = null;
 
-      await step.runMutation(internal.repoSnapshots.setSeededSnapshotName, {
-        repoId: appRepoId,
-        seededSnapshotName: effectiveSeededName,
-        ...(seededFingerprint !== null ? { seededFingerprint } : {}),
-      });
+      const publication = await step.runMutation(
+        internal.repoSnapshots.setSeededSnapshotName,
+        {
+          ...ownership,
+          repoId: appRepoId,
+          seededSnapshotName: effectiveSeededName,
+          ...(seededFingerprint !== null ? { seededFingerprint } : {}),
+        },
+      );
+      if (publication?.kind === "rejected") {
+        await rejectPublication(effectiveSeededName, publication.discard);
+        return;
+      }
+      const previousSeededSnapshotName = publication
+        ? publication.previous
+        : repo.seededSnapshotName;
       await step.runMutation(internal.repoSnapshots.recordSeededApp, {
         buildId: args.buildId,
         repoId: appRepoId,

@@ -35,10 +35,10 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DocCommentsButton } from "@/docs/DocCommentsButton";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { copyText } from "@/ui/copyText";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -49,14 +49,14 @@ type DocTab = "content" | "html";
 
 /**
  * One document, as the web doc page (`DocPrdViewer`) on a phone: the
- * "Documents" header (back, Comments, and the web "Options" menu as a sheet:
+ * "Documents" header (back, and the web "Options" menu as a sheet:
  * Copy PRD, Edit, Interview Me, Generate Tests or View Tests PR, Interview
  * History), the title and its age, the web "Processing PRD..." /
  * "Generating tests..." strip with Stop while Eva works on it, then the web
  * tabs Markdown and HTML. Edit opens the title and Markdown in a sheet and
  * saves with `docs.update`. A PR recap opens in Reviews, as the web
  * redirects it. Not here from the web: the Suggesting mode, version history
- * and presence; a new comment thread starts from a text selection on the web.
+ * and presence.
  */
 export default function DocScreen() {
   const router = useRouter();
@@ -122,22 +122,19 @@ function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">;
     <Screen
       onBack={onBack}
       headerRight={
-        <View className="flex-row items-center">
-          <DocCommentsButton docId={doc._id} repoId={repoId} />
-          <DocOptions
-            doc={doc}
-            generatingTests={generatingTests}
-            onEdit={() => setEditing(true)}
-            onInterview={() => openInterview(false)}
-            onInterviewHistory={() => openInterview(true)}
-            onGenerateTests={() => setConfirmTests(true)}
-          />
-        </View>
+        <DocOptions
+          doc={doc}
+          generatingTests={generatingTests}
+          onEdit={() => setEditing(true)}
+          onInterview={() => openInterview(false)}
+          onInterviewHistory={() => openInterview(true)}
+          onGenerateTests={() => setConfirmTests(true)}
+        />
       }
     >
       <View className="gap-3 px-4 pb-2 pt-2">
         <View className="flex-row items-start gap-3">
-          <Text accessibilityRole="header" className="font-instrument-sans-semibold min-w-0 flex-1 text-lg" style={{ fontWeight: "600", color: theme.foreground }}>
+          <Text accessibilityRole="header" className="font-instrument-sans-medium min-w-0 flex-1 text-lg" style={{ fontWeight: "500", color: theme.foreground }}>
             {displayTitle(doc.title)}
           </Text>
           <Text className="font-instrument-sans pt-1.5 text-xs" style={{ color: theme.mutedForeground, letterSpacing: XS_TRACKING, fontVariant: ["tabular-nums"] }}>
@@ -253,7 +250,7 @@ function DocOptions({
         <SheetRow icon={IconPencil} title="Edit" onPress={pick(onEdit)} />
         <SheetRow icon={IconMessageChatbot} title="Interview Me" onPress={pick(onInterview)} />
         {testsPrUrl ? (
-          <SheetRow icon={IconExternalLink} title="View Tests PR" onPress={pick(() => void Linking.openURL(testsPrUrl))} />
+          <SheetRow icon={IconExternalLink} title="View Tests PR" onPress={pick(() => void openExternalUrl(testsPrUrl))} />
         ) : (
           <SheetRow icon={IconTestPipe} title="Generate Tests" disabled={generatingTests} onPress={pick(onGenerateTests)} />
         )}
@@ -304,8 +301,8 @@ function DocEditSheet({ open, onOpenChange, doc }: { open: boolean; onOpenChange
             onChangeText={setTitle}
             placeholder="Document title"
             placeholderTextColor={theme.mutedForeground}
-            className="font-instrument-sans-semibold rounded-xl border px-3 py-3 text-base"
-            style={{ color: theme.foreground, borderColor: theme.border, fontWeight: "600" }}
+            className="font-instrument-sans-medium rounded-xl border px-3 py-3 text-base"
+            style={{ color: theme.foreground, borderColor: theme.border, fontWeight: "500" }}
           />
           <Textarea accessibilityLabel="Document markdown" value={content} onChangeText={setContent} className="min-h-80" />
         </SheetBody>

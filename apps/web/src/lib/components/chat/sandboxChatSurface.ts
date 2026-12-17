@@ -5,7 +5,7 @@ import type {
   Id,
 } from "@eva/backend";
 import type { ModelAccount } from "@vvedantb/ui";
-import type { ChatBodyMessage } from "./chatBodyUtils";
+import type { ChatBodyMessage, ChatBodyQueuedMessage } from "./chatBodyUtils";
 
 /**
  * Which chat a sandbox surface belongs to: one chat of a session. A quick
@@ -19,6 +19,7 @@ export type ChatEntityRef = {
 
 interface UsageLimitRecoveryInputs {
   messages: ReadonlyArray<ChatBodyMessage>;
+  queuedMessages: ReadonlyArray<ChatBodyQueuedMessage>;
   accounts: ReadonlyArray<ModelAccount>;
   resolveAccountId: (
     id: string | null,
@@ -67,6 +68,7 @@ export function buildSandboxChatSurface({
   doc,
   canSwitchAccount,
   messages,
+  queuedMessages,
   accounts,
   resolveAccountId,
   switchProviderAccount,
@@ -81,6 +83,7 @@ export function buildSandboxChatSurface({
   doc: SandboxChatOwnerDoc | null | undefined;
   canSwitchAccount: boolean;
   messages: UsageLimitRecoveryInputs["messages"] | undefined;
+  queuedMessages: UsageLimitRecoveryInputs["queuedMessages"] | undefined;
   accounts: UsageLimitRecoveryInputs["accounts"];
   resolveAccountId: UsageLimitRecoveryInputs["resolveAccountId"];
   switchProviderAccount: UsageLimitRecoveryInputs["onSwitchAccount"];
@@ -98,6 +101,7 @@ export function buildSandboxChatSurface({
       canSwitchAccount && doc
         ? {
             messages: messages ?? [],
+            queuedMessages: queuedMessages ?? [],
             accounts,
             resolveAccountId,
             currentAccountId: doc.providerAccountId ?? null,

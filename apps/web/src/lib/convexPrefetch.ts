@@ -63,11 +63,11 @@ export async function prefetchAllAppsProjects(searchStr: string) {
 }
 
 /**
- * Warms the Quick Tasks page: each app's drafts, projects and draft marks,
+ * Warms the Sessions Board: each app's drafts, projects and draft marks,
  * and, when the link carries no filters, each column's first page and count
  * (`quickTaskFirstQueries`) under the default filters.
  */
-export async function prefetchAllAppsQuickTasks(searchStr: string) {
+export async function prefetchSessionsBoard(searchStr: string) {
   const apps = await prefetchApps(searchStr);
   if (apps === null) return;
   prewarm(api.users.listAll, {});

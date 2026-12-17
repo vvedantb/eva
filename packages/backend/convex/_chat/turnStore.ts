@@ -2,6 +2,7 @@ import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
 } from "../_agentTasks/taskRunStatus";
+import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -21,6 +22,11 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import { requestTurnEndWake } from "../_projects/turnEndWake";
+import {
+  holdFinishedTaskSession,
+  releaseFinishedTaskSession,
+} from "../_sessions/finishedTaskSession";
 import { stampChatActivity } from "../chatReads";
 
 export type TurnLeaseIdentity = {
@@ -163,6 +169,7 @@ export async function openSessionChatTurn(
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
   if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
 }
 
@@ -421,7 +428,12 @@ export async function closeTurn(
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   });
   if (current.taskRun !== undefined) {
-    await onTaskRunTurnClosed(ctx, current, state);
+    await onTaskRunTurnClosed(ctx, current, state, finishedAt);
+  }
+  if (current.sessionId !== undefined) {
+    await settleTaskOnTurnClose(ctx, current.sessionId);
+    await releaseFinishedTaskSession(ctx, current.sessionId);
+    await requestTurnEndWake(ctx, current, state);
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);

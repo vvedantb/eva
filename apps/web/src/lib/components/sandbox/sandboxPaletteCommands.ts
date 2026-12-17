@@ -10,7 +10,6 @@ import {
   IconLayoutDashboard,
   IconLetterCase,
   IconPalette,
-  IconRobot,
   IconTerminal2,
   IconWorld,
 } from "@tabler/icons-react";
@@ -31,7 +30,6 @@ interface BuildSandboxPaletteCommandsArgs {
   activeTab: string;
   tabs: ReadonlyArray<SandboxCommandTab>;
   showFilesTab: boolean;
-  showAgentsTab: boolean;
   showPrdTab: boolean;
   showDesignsTab: boolean;
   showArtifactsTab: boolean;
@@ -44,7 +42,7 @@ interface BuildSandboxPaletteCommandsArgs {
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
   newPreviewDisabled: boolean;
-  simpleView?: boolean;
+  simpleSandboxTabs?: boolean;
   showRailLabels: boolean;
   onToggleRailLabels: () => void;
 }
@@ -54,7 +52,6 @@ export function buildSandboxPaletteCommands({
   activeTab,
   tabs,
   showFilesTab,
-  showAgentsTab,
   showPrdTab,
   showDesignsTab,
   showArtifactsTab,
@@ -67,7 +64,7 @@ export function buildSandboxPaletteCommands({
   onTabChange,
   onNewPreview,
   newPreviewDisabled,
-  simpleView = false,
+  simpleSandboxTabs = false,
   showRailLabels,
   onToggleRailLabels,
 }: BuildSandboxPaletteCommandsArgs): SandboxPaletteCommand[] {
@@ -86,15 +83,6 @@ export function buildSandboxPaletteCommands({
       keywords: "view tab tree repository",
       icon: IconFileText,
       run: () => onTabChange("files"),
-    });
-  }
-  if (showAgentsTab) {
-    commands.push({
-      id: "show-agents",
-      label: "Show Agents",
-      keywords: "view tab subagents background transcripts",
-      icon: IconRobot,
-      run: () => onTabChange("agents"),
     });
   }
   if (showPrdTab) {
@@ -169,7 +157,7 @@ export function buildSandboxPaletteCommands({
     run: onToggleRailLabels,
   });
 
-  if (!simpleView && onNewPreview) {
+  if (!simpleSandboxTabs && onNewPreview) {
     commands.push({
       id: "new-preview",
       label: "New Preview",
@@ -194,7 +182,7 @@ export function buildSandboxPaletteCommands({
     });
   }
 
-  if (!simpleView) {
+  if (!simpleSandboxTabs) {
     commands.push(
       {
         id: "toggle-terminal-panel",

@@ -32,7 +32,8 @@ const teamWithLogoValidator = v.object({
   userRole: v.union(v.literal("owner"), v.literal("member")),
 });
 
-async function resolveDisplayName(
+/** The team's name as the user sees it: personal teams read "My Team" or "<owner>'s Team". */
+export async function resolveDisplayName(
   ctx: QueryCtx,
   team: Doc<"teams">,
   currentUserId: Id<"users">,
@@ -317,6 +318,16 @@ export const remove = authMutation({
     );
     for (const repo of teamRepos) {
       await ctx.db.patch(repo._id, { teamId: undefined });
+    }
+
+    const teamConnections = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("connectedAccounts")
+        .withIndex("by_team_and_provider", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    for (const connection of teamConnections) {
+      await ctx.db.delete(connection._id);
     }
 
     const teamEnvVars = await ctx.db

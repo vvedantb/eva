@@ -11,6 +11,7 @@ import {
   closeTurnForWorkflow,
   type ChatTurnEntityId,
 } from "./turnStore";
+import { newestChatRow } from "../_messages/taskEvents";
 
 const CANCELLED_BY_USER = "Cancelled by the user";
 
@@ -101,11 +102,7 @@ export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
 
   if (cancelOwnsCurrentTurn) {
     const syntheticTurnMessageId = latest.syntheticTurnMessageId;
-    const last = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", p.id))
-      .order("desc")
-      .first();
+    const last = await newestChatRow(ctx.db, p.id);
     if (
       last &&
       last.role === "assistant" &&

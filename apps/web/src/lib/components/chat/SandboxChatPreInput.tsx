@@ -1,11 +1,16 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import type { Id } from "@eva/backend";
 import type { ReactNode } from "react";
+import {
+  SandboxErrorNotice,
+  useSessionSandboxError,
+} from "@/lib/components/sandbox/SandboxErrorNotice";
 import { BackgroundAgentsChip } from "./BackgroundAgentsChip";
 import { GoalBanner } from "./GoalBanner";
 import { PendingReviewCommentChips } from "./PendingReviewCommentChips";
 import type { SandboxChatSurface } from "./sandboxChatSurface";
 import { UsageLimitRecoveryBanner } from "./UsageLimitRecoveryBanner";
 import { useStopBackgroundAgent } from "./useStopBackgroundAgent";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { RoutedThreadsBanner } from "@/lib/components/routed/RoutedThreadsBanner";
 
 /**
@@ -18,10 +23,12 @@ export function SandboxChatPreInput({
   surface,
   beforeBanner,
   afterBanner,
+  onRetrySandbox,
 }: {
   surface: SandboxChatSurface;
   beforeBanner?: ReactNode;
   afterBanner?: ReactNode;
+  onRetrySandbox?: () => void;
 }) {
   return (
     <>
@@ -31,8 +38,26 @@ export function SandboxChatPreInput({
       <UsageLimitRecoveryBanner surface={surface} />
       {afterBanner}
       {surface.entity ? <RoutedThreadsBanner entity={surface.entity} /> : null}
+      {surface.entity && onRetrySandbox ? (
+        <SandboxStartError
+          sessionId={surface.entity.sessionId}
+          onRetry={onRetrySandbox}
+        />
+      ) : null}
     </>
   );
+}
+
+function SandboxStartError({
+  sessionId,
+  onRetry,
+}: {
+  sessionId: Id<"sessions">;
+  onRetry: () => void;
+}) {
+  const sandboxError = useSessionSandboxError(sessionId);
+  if (sandboxError === undefined) return null;
+  return <SandboxErrorNotice sandboxError={sandboxError} onRetry={onRetry} />;
 }
 
 /**
@@ -49,11 +74,11 @@ export function SandboxChatStatusChips({
   children?: ReactNode;
 }) {
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
-  const simpleView = useSimpleView();
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
 
   return (
     <>
-      {simpleView ? null : (
+      {hideBackgroundChips ? null : (
         <BackgroundAgentsChip
           backgroundAgents={surface.backgroundAgents}
           isReadOnly={surface.isReadOnly}

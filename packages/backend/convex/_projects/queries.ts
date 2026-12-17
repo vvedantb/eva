@@ -19,11 +19,17 @@ import { resolveProjectBranchName } from "../_git/branchNames";
 import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
-import { projectStatus } from "@eva/shared/projectStatus";
+import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
 import { loadProjectTaskFacts } from "./taskTable";
 import {
+  chatSeedSettings,
+  liveOwnedSessionStatuses,
   projectSandboxStatus,
+  type OwnerEntity,
 } from "../_sessions/ownedSession";
+import { findWorkChat } from "../_sessions/ownerState";
+import { aiModelValidator, normalizeAIModel } from "../validators";
+import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 
 function projectsForRepo(
   db: GenericDatabaseReader<DataModel>,
@@ -90,6 +96,41 @@ export const list = authQuery({
   },
 });
 
+/**
+ * Owners of the live projects in the repo whose coordinator sandbox is awake
+ * (active or starting): the rail badge. The client applies the list's "Show all
+ * projects" filter (`filterProjectsOwnedBy`), so the badge counts what the
+ * list shows.
+ */
+export const listAwakeProjectOwners = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(
+    v.object({
+      userId: v.id("users"),
+      projectLead: v.optional(v.id("users")),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const sessionStatuses = await liveOwnedSessionStatuses(
+      ctx.db,
+      [args.repoId],
+      "project",
+    );
+    const awakeProjects = await Promise.all(
+      [...sessionStatuses]
+        .filter(([, status]) => status === "active" || status === "starting")
+        .map(([projectId]) => {
+          const id = ctx.db.normalizeId("projects", projectId);
+          return id ? ctx.db.get(id) : null;
+        }),
+    );
+    return filterUnarchived(
+      awakeProjects.filter((project) => project !== null),
+    ).map(({ userId, projectLead }) => ({ userId, projectLead }));
+  },
+});
+
 /** Lists the archived projects of a repo, most recently archived first. */
 export const listArchived = authQuery({
   args: { repoId: v.id("githubRepos") },
@@ -109,10 +150,11 @@ const displayStatusCountsValidator = v.object({
 
 /**
  * Every live (or, with `archived`, archived) project of a repo with its
- * derived status, in one call for the projects list (`projectStatus` over each project's task facts): its stage,
+ * status, in one call for the projects list (`projectStatus` over each
+ * project's task facts and its Done mark): its stage,
  * task counts by display status, how many tasks need a person, and whether its
- * coordinator's automatic turns are paused at the hourly cap (that needs a
- * person too). Tasks in repos the caller cannot open still count.
+ * coordinator runs a turn now (`projectRunning`). Tasks in repos the caller cannot open
+ * still count.
  */
 export const listStatusesForRepo = authQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
@@ -126,6 +168,7 @@ export const listStatusesForRepo = authQuery({
       ),
       counts: displayStatusCountsValidator,
       needsYouCount: v.number(),
+      running: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -133,13 +176,18 @@ export const listStatusesForRepo = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const facts = await loadProjectTaskFacts(ctx.db, project);
-        const status = projectStatus([...facts.values()]);
+        const { byId, coordinatorTurnOpen } = await loadProjectTaskFacts(
+          ctx.db,
+          project,
+        );
+        const facts = [...byId.values()];
+        const status = projectStatus(facts, project.completedAt);
         return {
           projectId: project._id,
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
+          running: projectRunning(coordinatorTurnOpen),
         };
       }),
     );
@@ -157,6 +205,37 @@ export const get = authQuery({
     }
     if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
     return project;
+  },
+});
+
+/**
+ * The project's model budget as its fields show it: Eva's model (her chat's,
+ * or the model her chat will start on), the default task model and the Opus
+ * cap, each with its default applied. Null without access.
+ */
+export const getModelBudget = authQuery({
+  args: { id: v.id("projects") },
+  returns: v.union(
+    v.object({
+      coordinatorModel: aiModelValidator,
+      taskModel: aiModelValidator,
+      maxOpusTasks: v.number(),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.id);
+    if (!project) return null;
+    if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
+    const entity: OwnerEntity = { kind: "project", project };
+    const eva = await findWorkChat(ctx.db, entity);
+    const coordinatorModel =
+      eva?.chat.lastModel ?? (await chatSeedSettings(ctx.db, entity)).model;
+    return {
+      coordinatorModel: normalizeAIModel(coordinatorModel),
+      taskModel: projectTaskModel(project),
+      maxOpusTasks: projectMaxOpusTasks(project),
+    };
   },
 });
 

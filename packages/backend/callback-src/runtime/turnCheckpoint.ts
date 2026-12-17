@@ -1,7 +1,8 @@
+import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { ENTITY_ID_FIELD, REPO_CHECKOUT_DIRS, RUN_ID } from "../config.js";
 import type { JsonObject } from "../types.js";
 import { readGitHeadSha } from "../utils.js";
-import { readCurrentBranch } from "./gitExec.js";
+import { isReadOnlyCheckout, readCurrentBranch } from "./gitExec.js";
 
 type RepoSha = { path: string; sha: string };
 
@@ -32,9 +33,10 @@ export function resetTurnCheckpoint(): void {
 /**
  * Stamps `beforeSha`/`afterSha` onto a completion payload. Must run AFTER
  * `persistTurnWork()` so `afterSha` includes the turn-end auto-commit. Skipped
- * for automation runs (`RUN_ID`) and non-eva branches, mirroring
- * persistTurnWork: those turns have no session-owned commits to diff or
- * restore.
+ * for automation runs (`RUN_ID`), non-eva branches and read-only sandboxes,
+ * mirroring persistTurnWork: those turns have no session-owned commits to
+ * diff or restore. A read-only turn end resets to origin, so its shas would
+ * show others' merges as the turn's own diff.
  *
  * Chat turns only (`chatId`): session, quick-task and project chats persist
  * the shas onto the assistant message, task runs included (a task run is a
@@ -47,7 +49,7 @@ export function resetTurnCheckpoint(): void {
 export function appendTurnCheckpoint(args: JsonObject): void {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!readCurrentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch()) || isReadOnlyCheckout()) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;

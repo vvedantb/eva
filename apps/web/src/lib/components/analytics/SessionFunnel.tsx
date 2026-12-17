@@ -46,7 +46,7 @@ export function SessionFunnel({
         <div className="pt-2">
           <p className="text-sm text-muted-foreground">
             Session PR rate:{" "}
-            <span className="font-bold text-foreground">
+            <span className="font-medium text-foreground">
               {sessionPrRateDisplay}
             </span>
           </p>

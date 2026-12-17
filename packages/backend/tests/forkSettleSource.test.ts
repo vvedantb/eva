@@ -4,6 +4,7 @@ import { internal } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -21,8 +22,7 @@ async function fixture(source: {
       installationId: 1,
       connectedBy: userId,
     });
-    const sourceId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sourceId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Seeded local DB",
@@ -32,8 +32,7 @@ async function fixture(source: {
       branchName: "eva/session-source",
       ...(source.archived ? { archive: { archivedAt: 1 } } : {}),
     });
-    const forkId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const forkId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fork · Seeded local DB",

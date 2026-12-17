@@ -34,7 +34,7 @@
 .dc .dc-section {
   color: var(--ss-text-strong);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .dc .dc-lines {
@@ -95,7 +95,7 @@
   background: var(--who);
   color: #fff;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
 }

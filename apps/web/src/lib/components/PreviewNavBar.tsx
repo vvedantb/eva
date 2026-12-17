@@ -1,3 +1,6 @@
+import { record } from "@/lib/rum";
+import { measurePreviewPaint, startPreviewReload } from "@/lib/utils/previewTiming";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   useState,
   useEffect,
@@ -23,18 +26,18 @@ import {
   IconExternalLink,
   IconMaximize,
 } from "@tabler/icons-react";
-import { stripPreviewGrant, carryPreviewGrant } from "@/lib/utils/previewGrant";
+import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import { reloadPreviewFrame } from "./sandbox/reloadPreviewFrame";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { PreviewPathInput } from "./PreviewPathInput";
 import {
   setPreviewDocumentLoading,
   usePreviewDocumentLoading,
 } from "./sandbox/previewDocumentLoading";
-import { normalizePreviewPath } from "./previewPathHistory";
+import { buildUrlWithPath, normalizePreviewPath } from "./previewPathHistory";
 
-export { normalizePreviewPath };
+export { buildUrlWithPath, normalizePreviewPath };
 
 function getPathFromUrl(fullUrl: string): string {
   try {
@@ -45,15 +48,14 @@ function getPathFromUrl(fullUrl: string): string {
   }
 }
 
-export function buildUrlWithPath(baseUrl: string, path: string): string {
-  try {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol === "http:") parsed.protocol = "https:";
-    const fullPath = normalizePreviewPath(path);
-    return carryPreviewGrant(baseUrl, `${parsed.origin}${fullPath}`);
-  } catch {
-    return baseUrl;
-  }
+/** Loads a path in the preview iframe, the way the address bar does. */
+export function navigatePreviewIframe(
+  iframe: HTMLIFrameElement,
+  previewUrl: string,
+  path: string,
+): void {
+  setPreviewDocumentLoading(iframe, true);
+  iframe.src = buildUrlWithPath(previewUrl, path);
 }
 
 function readIframeHref(iframe: HTMLIFrameElement | null): string | null {
@@ -136,7 +138,7 @@ export function PreviewNavBar({
   function currentIframe(): HTMLIFrameElement | null {
     return iframeElement !== undefined ? iframeElement : iframeRef.current;
   }
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const documentLoading = usePreviewDocumentLoading(iframeElement ?? null);
   const [portInput, setPortInput] = useState(String(port));
   const [pathDraft, setPathDraft] = useState<string | null>(null);
@@ -202,6 +204,14 @@ export function PreviewNavBar({
       ) {
         return;
       }
+      if (event.data.type === PREVIEW_FRAME_MESSAGE.paint &&
+          "timeOrigin" in event.data && typeof event.data.timeOrigin === "number" &&
+          "paintMs" in event.data && typeof event.data.paintMs === "number") {
+        if ("proxyMs" in event.data && typeof event.data.proxyMs === "number") record("proxyBeforeUpstream", event.data.proxyMs);
+        if ("upstreamMs" in event.data && typeof event.data.upstreamMs === "number") record("proxyUpstream", event.data.upstreamMs);
+        measurePreviewPaint(source, event.data.timeOrigin, event.data.paintMs);
+        return;
+      }
       if (event.data.type === PREVIEW_FRAME_MESSAGE.unload) {
         setPreviewDocumentLoading(source, true);
         return;
@@ -244,8 +254,8 @@ export function PreviewNavBar({
     const iframe = currentIframe();
     if (iframe) {
       setPreviewDocumentLoading(iframe, true);
-      const currentSrc = iframe.src;
-      iframe.src = currentSrc;
+      startPreviewReload(iframe);
+      reloadPreviewFrame(iframe, path ?? lastNotifiedPathRef.current);
     }
   }
 
@@ -255,8 +265,7 @@ export function PreviewNavBar({
     const nextPath = normalizePreviewPath(path);
     settlePath(nextPath);
     notifyPathChange(nextPath);
-    setPreviewDocumentLoading(iframe, true);
-    iframe.src = buildUrlWithPath(previewUrl, nextPath);
+    navigatePreviewIframe(iframe, previewUrl, nextPath);
   }
 
   function commitPort() {
@@ -315,7 +324,7 @@ export function PreviewNavBar({
         onValueChange={setPathDraft}
         onCommit={commitPath}
       />
-      {simpleView ? null : (
+      {simpleSandboxTabs ? null : (
         <>
           <Input
             className="h-8 w-14 max-sm:shrink-0 text-base text-center px-1 sm:w-16 sm:text-xs"

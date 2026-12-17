@@ -125,22 +125,22 @@ export function toSandboxGitCredential(auth: { token: string; expiresAt: string 
 
 /** Internal action wrapper so HTTP actions can mint an installation token via ctx.runAction. */
 export const mintInstallationToken = internalAction({
-  args: { installationId: v.number() },
+  args: { installationId: v.number(), name: v.string() },
   returns: sandboxGitCredentialValidator,
   handler: async (_ctx, args) => {
-    return await mintSandboxGitToken(args.installationId, SANDBOX_GIT_WRITE);
+    return await mintSandboxGitToken(args.installationId, { kind: "write", repo: { name: args.name } });
   },
 });
 
 /**
  * What a sandbox may do with GitHub. Every sandbox pushes its own work
- * (`write`: a full installation token), except a project coordinator's
+ * (`write`: a repository-scoped token), except a project coordinator's
  * (plan decision 6): it only reads one repository (`read`: contents and
  * metadata read, scoped to that repository), and GitHub refuses its push.
  * Who gets `read` is decided by `isReadOnlySandboxOwner` (`_sessions/owner.ts`).
  */
 export type SandboxGitAccess =
-  | { kind: "write" }
+  | { kind: "write"; repo?: { githubId?: number; name: string } }
   | { kind: "read"; repo: { githubId?: number; name: string } };
 
 export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
@@ -155,17 +155,13 @@ export async function mintSandboxGitToken(
   installationId: number,
   access: SandboxGitAccess,
 ): Promise<{ token: string; expiresAt: number }> {
-  if (access.kind === "write") {
-    return toSandboxGitCredential(
-      await appAuth()({ type: "installation", installationId }),
-    );
-  }
   const { repo } = access;
+  if (!repo) throw new Error("Sandbox Git credentials require a repository");
   return toSandboxGitCredential(
     await appAuth()({
       type: "installation",
       installationId,
-      permissions: { contents: "read", metadata: "read" },
+      ...(access.kind === "read" ? { permissions: { contents: "read", metadata: "read" } as const } : {}),
       ...(repo.githubId !== undefined
         ? { repositoryIds: [repo.githubId] }
         : { repositoryNames: [repo.name] }),

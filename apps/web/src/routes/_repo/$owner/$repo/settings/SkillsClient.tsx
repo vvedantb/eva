@@ -14,6 +14,7 @@ import {
   SettingsSection,
   SettingsEmptyState,
   ListEnter,
+  CenteredSpinner,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconSparkles } from "@tabler/icons-react";
@@ -54,7 +55,13 @@ export function SkillsClient() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  if (!skills) return null;
+  if (skills === undefined || systemSkills === undefined) {
+    return (
+      <SettingsPage title="Skills">
+        <CenteredSpinner label="Loading skills" />
+      </SettingsPage>
+    );
+  }
 
   const availableSkills = skills.filter((skill) => skill.available);
   const staleSkills = skills.filter((skill) => !skill.available);
@@ -144,7 +151,7 @@ export function SkillsClient() {
         bodyVariant="list"
       >
         <div className="divide-y divide-border/50">
-          {(systemSkills ?? []).map((skill, index) => (
+          {systemSkills.map((skill, index) => (
             <m.div
               key={skill.name}
               initial={{ opacity: 0, y: 8 }}

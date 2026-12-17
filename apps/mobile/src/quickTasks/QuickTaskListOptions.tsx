@@ -13,24 +13,24 @@ import {
   toggleQuickTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
-import { EVA_THEME } from "@eva/shared/evaTheme";
+import type { RailView } from "@eva/shared/railView";
 import {
+  IconApps,
   IconClock,
   IconFileImport,
   IconFilter,
-  IconSettings,
   IconSortDescending,
   IconTag,
   IconUser,
-  IconUserCheck,
   IconX,
 } from "@tabler/icons-react-native";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
-import { SearchInput } from "@vvedantb/native-ui/search-input";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { SessionsOptionsTrigger, SessionViewChoices, SessionViewRow } from "@/sessions/SessionListOptions";
+import { AppChoices, type App } from "@/ui/AppFilter";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
+import { repoName } from "@/ui/RepoPicker";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useScheme } from "@/ui/theme";
 
@@ -41,57 +41,56 @@ export function userLabel(user: User | undefined): string | undefined {
   return user?.fullName ?? user?.firstName;
 }
 
-type Page = "root" | "sort" | "user" | "assignee" | "statuses" | "tags" | "timeRange";
+type Page = "root" | "view" | "app" | "sort" | "user" | "statuses" | "tags" | "timeRange";
 
 /**
- * The web Quick Tasks toolbar at phone width: the search field ("Search
- * tasks...") and the Options menu, as a bottom sheet with a page per web
- * submenu: Sort, Created by, Code reviewer, Statuses, Tags (when
- * there are any) and the time range, then "Clear all filters" when a filter
- * is on. A radio pick closes the sheet, as the web menu closes; a status or
- * tag toggle keeps it open. "Import from Linear" stays on the web.
+ * The Board's options and filters as the Sessions header button and a
+ * bottom sheet (the web Quick Tasks Options menu plus its app filter), with
+ * a page per web submenu: View (List or Board), App ("All apps" or one
+ * app), Import from Linear (one app), Sort, Created by,
+ * Statuses, Tags (when there are any) and the time range, then "Clear all
+ * filters" when a filter is on. A radio pick closes the sheet, as the web
+ * menu closes; a status or tag toggle keeps it open.
  */
-export function QuickTaskToolbar({
+export function QuickTaskOptionsButton({
   filters,
   onChange,
   users,
   allTags,
+  apps,
   onImport,
+  onViewChange,
 }: {
   filters: QuickTaskListFilters;
   onChange: (patch: Partial<QuickTaskListFilters>) => void;
   users: User[] | undefined;
   allTags: string[];
+  apps: { repos: App[]; selected: App | undefined; onChange: (value: string) => void } | undefined;
   onImport?: () => void;
+  onViewChange: (view: RailView) => void;
 }) {
   const scheme = useScheme();
-  const theme = EVA_THEME[scheme];
   const [page, setPage] = useState<Page | null>(null);
   const pick = (patch: Partial<QuickTaskListFilters>) => {
     onChange(patch);
     setPage(null);
   };
   const userName = (id: string) => userLabel(users?.find((user) => user._id === id));
-  const reviewers = (users ?? []).filter((user) => user.role === "dev");
 
   const userFilterLabel = filters.user === "all" ? "All Users" : (userName(filters.user) ?? "User");
-  const assigneeLabel =
-    filters.assignee === "all"
-      ? "All Code Reviewers"
-      : filters.assignee === "unassigned"
-        ? "Unassigned"
-        : (userName(filters.assignee) ?? "Code Reviewer");
   const statusesLabel =
     filters.statuses.length === TASK_STATUSES.length ? "All Statuses" : `${filters.statuses.length} Statuses`;
   const tagsLabel =
     filters.tags.length === 0 ? "All Tags" : `${filters.tags.length} Tag${filters.tags.length > 1 ? "s" : ""}`;
   const sortLabel = `Sort: ${QUICK_TASK_SORT_FIELD_LABELS[filters.sortField]} ${filters.sortDir === "asc" ? "↑" : "↓"}`;
 
+  const appLabel = apps?.selected ? repoName(apps.selected) : "All apps";
   const titles: Record<Page, string> = {
-    root: "Options",
+    root: "Sessions options",
+    view: "View",
+    app: "App",
     sort: sortLabel,
     user: userFilterLabel,
-    assignee: assigneeLabel,
     statuses: statusesLabel,
     tags: tagsLabel,
     timeRange: QUICK_TASK_TIME_RANGE_LABELS[filters.timeRange],
@@ -103,6 +102,9 @@ export function QuickTaskToolbar({
       case "root":
         return (
           <>
+            <SessionViewRow view="board" onPress={() => setPage("view")} />
+            {apps ? <SubmenuRow icon={IconApps} title="App" detail={appLabel} onPress={() => setPage("app")} /> : null}
+            <MenuDivider />
             {onImport ? (
               <>
                 <SheetRow
@@ -119,7 +121,6 @@ export function QuickTaskToolbar({
             <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
             <MenuDivider />
             <SubmenuRow icon={IconUser} title={userFilterLabel} onPress={() => setPage("user")} />
-            <SubmenuRow icon={IconUserCheck} title={assigneeLabel} onPress={() => setPage("assignee")} />
             <SubmenuRow icon={IconFilter} title={statusesLabel} onPress={() => setPage("statuses")} />
             {allTags.length > 0 ? <SubmenuRow icon={IconTag} title={tagsLabel} onPress={() => setPage("tags")} /> : null}
             <SubmenuRow
@@ -135,6 +136,27 @@ export function QuickTaskToolbar({
             ) : null}
           </>
         );
+      case "view":
+        return (
+          <SessionViewChoices
+            view="board"
+            onPick={(view) => {
+              setPage(null);
+              onViewChange(view);
+            }}
+          />
+        );
+      case "app":
+        return apps ? (
+          <AppChoices
+            repos={apps.repos}
+            selected={apps.selected}
+            onPick={(value) => {
+              apps.onChange(value);
+              setPage(null);
+            }}
+          />
+        ) : null;
       case "sort":
         return (
           <>
@@ -162,30 +184,6 @@ export function QuickTaskToolbar({
                 title={userLabel(user) ?? "Unknown"}
                 active={filters.user === user._id}
                 onPress={() => pick({ user: user._id })}
-              />
-            ))}
-          </>
-        );
-      case "assignee":
-        return (
-          <>
-            <SheetRow
-              title="All Code Reviewers"
-              active={filters.assignee === "all"}
-              onPress={() => pick({ assignee: "all" })}
-            />
-            <SheetRow
-              title="Unassigned"
-              active={filters.assignee === "unassigned"}
-              onPress={() => pick({ assignee: "unassigned" })}
-            />
-            {reviewers.length > 0 ? <MenuDivider /> : null}
-            {reviewers.map((user) => (
-              <SheetRow
-                key={user._id}
-                title={userLabel(user) ?? "Unknown"}
-                active={filters.assignee === user._id}
-                onPress={() => pick({ assignee: user._id })}
               />
             ))}
           </>
@@ -229,28 +227,8 @@ export function QuickTaskToolbar({
   })();
 
   return (
-    <View className="flex-row items-center gap-1.5 px-4 pb-2">
-      <View className="min-w-0 flex-1">
-        <SearchInput
-          size="md"
-          value={filters.q}
-          onChange={(q) => onChange({ q })}
-          label="Search tasks"
-          placeholder="Search tasks..."
-          returnKeyType="search"
-        />
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Options"
-        accessibilityState={{ expanded: page !== null }}
-        onPress={() => setPage("root")}
-        hitSlop={2}
-        className="h-10 w-10 items-center justify-center rounded-full active:opacity-70"
-        style={{ backgroundColor: theme.secondary }}
-      >
-        <IconSettings size={16} color={theme.secondaryForeground} />
-      </Pressable>
+    <>
+      <SessionsOptionsTrigger onPress={() => setPage("root")} />
       <MenuSheet
         open={page !== null}
         onOpenChange={(open) => {
@@ -261,7 +239,7 @@ export function QuickTaskToolbar({
       >
         {body}
       </MenuSheet>
-    </View>
+    </>
   );
 }
 

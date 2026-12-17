@@ -1,4 +1,12 @@
-export type ConnectorProviderId = "linear" | "figma";
+export type ConnectorProviderId =
+  | "linear"
+  | "figma"
+  | "paper"
+  | "sentry"
+  | "posthog"
+  | "vercel"
+  | "axiom"
+  | "supabase";
 
 type ConnectorSource = "oauth" | "env" | "none";
 
@@ -7,34 +15,19 @@ export interface ConnectorStatus {
   label: string;
   oauthConfigured: boolean;
   source: ConnectorSource;
-  workspaceName: string | null;
-  accountLabel: string | null;
-  actor: "user" | "app" | null;
-  shared: boolean;
-  envKey: string | null;
-  envTeamName: string | null;
+  needsReconnect: boolean;
 }
 
-/** A connection's line under its name (Settings → Connections, web and phone). */
-export function statusDetail(status: ConnectorStatus): string {
-  if (status.source === "oauth") {
-    const who = status.accountLabel ?? "you";
-    const workspace = status.workspaceName
-      ? ` · ${status.workspaceName}`
-      : "";
-    return `Signed in as ${who}${workspace}`;
-  }
-  if (status.source === "env") {
-    const team = status.envTeamName ?? "team";
-    const key = status.envKey ?? "API key";
-    return `Using ${team} ${key}`;
-  }
-  return "Not connected";
+/** True when Eva cannot sign in to this connector and nothing else covers it; the only state with a badge. */
+export function isConnectorUnavailable({
+  source,
+  oauthConfigured,
+}: ConnectorStatus): boolean {
+  return !oauthConfigured && source === "none";
 }
 
-/** A connection's source badge: Connected, Env key or Not connected. */
-export function connectorSourceLabel(source: ConnectorStatus["source"]): string {
-  if (source === "oauth") return "Connected";
-  if (source === "env") return "Env key";
-  return "Not connected";
+/** A team's "Allow writes" choice for one connector that can opt in to writes. */
+export interface ConnectorWritesChoice {
+  provider: ConnectorProviderId;
+  allowWrites: boolean;
 }

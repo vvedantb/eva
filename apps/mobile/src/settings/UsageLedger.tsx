@@ -84,10 +84,10 @@ function Ledger<Log extends Completion>({
   return (
     <View className="gap-6">
       <View className="gap-1 px-4">
-        <Text className="font-instrument-sans-semibold text-sm" style={{ color: theme.foreground, fontWeight: "600" }}>
+        <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
           {title}
         </Text>
-        <Text className="font-instrument-sans-semibold text-3xl" style={{ color: theme.foreground, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+        <Text className="font-instrument-sans-medium text-3xl" style={{ color: theme.foreground, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
           {formatCost(totals.totalCost)}
         </Text>
         <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>

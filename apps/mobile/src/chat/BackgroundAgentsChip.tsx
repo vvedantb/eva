@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   BACKGROUND_AGENT_STOP_FAILED,
@@ -15,7 +16,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { FOOTER_CHIP, FooterSheet, useFooterChipColor, useSimpleView } from "@/chat/ComposerFooter";
+import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -29,8 +30,8 @@ import { useScheme } from "@/ui/theme";
 export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"sessionChats"> | undefined; readOnly: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const color = useFooterChipColor();
-  const simpleView = useSimpleView();
-  const chat = useQuery(api.sessionChats.get, chatId && !simpleView ? { chatId } : "skip");
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
+  const chat = useQuery(api.sessionChats.get, chatId && !hideBackgroundChips ? { chatId } : "skip");
   const requestStop = useMutation(api.sessionWorkflow.requestStopBackgroundAgent);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<{ toolUseId: string; title: string } | null>(null);

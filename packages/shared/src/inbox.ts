@@ -1,6 +1,6 @@
 import type { NeedsYouGroup } from "./needsYou";
 import { ownerLabel } from "./chatSourceLabel";
-import { parseEvaEntityLink } from "./repoPath";
+import { parseEvaEntityLink, parseProjectTaskHref } from "./repoPath";
 import type { Doc, Id } from "@eva/backend";
 import { getNotificationAppearance } from "./notificationAppearance";
 import { splitNotificationTitle } from "./notificationTitle";
@@ -191,16 +191,8 @@ export function inboxChatRefFromHref(href: string): InboxChatRef | undefined {
   if (link.section === "sessions") return { kind: "session", numId: link.numId };
   if (link.section === "quick-tasks") return { kind: "task", numId: link.numId };
   if (link.section !== "projects") return undefined;
-  const [path = "", query = ""] = href.split("#")[0]?.split("?") ?? [];
-  const segments = path.split("/");
-  const after = segments[segments.indexOf("projects") + 2];
-  const taskText =
-    after !== undefined && /^\d+$/.test(after)
-      ? after
-      : new URLSearchParams(query).get("task") ?? undefined;
-  return taskText !== undefined && /^\d+$/.test(taskText)
-    ? { kind: "task", numId: Number(taskText) }
-    : { kind: "project", numId: link.numId };
+  const task = parseProjectTaskHref(href);
+  return task !== null ? { kind: "task", numId: task.taskNumId } : { kind: "project", numId: link.numId };
 }
 
 /**

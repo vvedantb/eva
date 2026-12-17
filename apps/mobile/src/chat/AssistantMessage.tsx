@@ -1,6 +1,8 @@
 import { api } from "@eva/backend";
-import { splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
   IconAlertTriangle,
@@ -56,6 +58,7 @@ import {
   Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
@@ -67,6 +70,7 @@ import { textColor, useScheme } from "@/ui/theme";
 import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
+import { TypingBubble } from "./TypingIndicator";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -358,6 +362,7 @@ export function AssistantMessage({
   activityLog,
   duration,
   hideTrace = false,
+  hideOpenQuestion = false,
   media,
   tabPanels,
   live = false,
@@ -369,13 +374,14 @@ export function AssistantMessage({
   activityLog?: string;
   duration?: string;
   hideTrace?: boolean;
+  hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
   tabPanels?: ReactNode;
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
 }) {
-  const steps = parseActivityLog(activityLog);
+  const steps = parseActivityLog(activityLog).filter((step) => !(hideOpenQuestion && step.type === "question" && isOpenQuestionStep(step)));
   const segments = foldedActivitySegments(steps);
   const [foldOpen, setFoldOpen] = useState(false);
   const chunks = splitStepsAtQuestions(steps);
@@ -399,7 +405,7 @@ export function AssistantMessage({
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText}>
+    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
       {content}
     </Markdown>
   );
@@ -459,6 +465,9 @@ function StoppedLine() {
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
   const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
   const activity = useDeferredValue(streaming?.currentActivity);
+  if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
+    return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;
+  }
   return (
     <AssistantMessage messageId={messageId} content={streaming?.currentContent ?? ""} activityLog={activity} live />
   );

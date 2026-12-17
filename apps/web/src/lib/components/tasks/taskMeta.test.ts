@@ -49,7 +49,7 @@ describe("task meta", () => {
     const now = 100 * day;
     const tasks = [
       { id: "a", title: "Fix footer", status: "todo" as const, createdAt: now - day, updatedAt: 1, createdBy: "u1", tags: ["ui"], priority: "low" as const },
-      { id: "b", title: "Bump deps", description: "footer too", status: "done" as const, createdAt: now - 2 * day, updatedAt: 2, createdBy: "u2", assignedTo: "u1", priority: "urgent" as const },
+      { id: "b", title: "Bump deps", description: "footer too", status: "done" as const, createdAt: now - 2 * day, updatedAt: 2, createdBy: "u2", priority: "urgent" as const },
       { id: "c", title: "Old footer", status: "todo" as const, createdAt: now - 40 * day, updatedAt: 3, createdBy: "u1" },
     ];
     const pick = (patch: Partial<typeof QUICK_TASK_LIST_DEFAULTS>) =>
@@ -57,15 +57,14 @@ describe("task meta", () => {
     expect(pick({ q: "FOOTER", sortField: "priority" })).toEqual(["b", "a", "c"]);
     expect(pick({ timeRange: "30d", sortField: "created", sortDir: "asc" })).toEqual(["b", "a"]);
     expect(pick({ user: "u1", tags: ["ui"] })).toEqual(["a"]);
-    expect(pick({ assignee: "unassigned" })).toEqual(["c", "a"]);
     expect(pick({ statuses: ["done"] })).toEqual(["b"]);
     expect(pick({ sortField: "title", sortDir: "asc" })).toEqual(["b", "a", "c"]);
   });
 
   it("names the active filters as chips and clears them back to the defaults", () => {
-    const filters = { ...QUICK_TASK_LIST_DEFAULTS, assignee: "u1", statuses: toggleQuickTaskStatus(QUICK_TASK_LIST_DEFAULTS.statuses, "done") };
+    const filters = { ...QUICK_TASK_LIST_DEFAULTS, user: "u1", statuses: toggleQuickTaskStatus(QUICK_TASK_LIST_DEFAULTS.statuses, "done") };
     expect(quickTaskFilterChips(filters, { user: () => "Ada" })).toEqual([
-      { key: "assignee", text: "Code reviewer: ", person: "Ada" },
+      { key: "user", text: "Created by: ", person: "Ada" },
       { key: "statuses", text: "5 Statuses" },
     ]);
     expect(quickTaskFilterChips({ ...filters, ...clearedQuickTaskFilters() }, { user: () => undefined })).toEqual([]);

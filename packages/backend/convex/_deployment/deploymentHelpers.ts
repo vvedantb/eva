@@ -5,9 +5,7 @@ import type { DataModel, Id } from "../_generated/dataModel";
 import { type deploymentStatusValidator } from "../validators";
 import { resolveAllEnvVars } from "../envVarResolver";
 import { fetchStableBranchAlias } from "../_deployment/vercel";
-
-export const MAX_POLL_ATTEMPTS = 20;
-export const POLL_INTERVAL_MS = 30_000;
+import { MAX_POLL_ATTEMPTS } from "./poll";
 
 export type DeploymentStatus = typeof deploymentStatusValidator.type;
 
@@ -31,21 +29,7 @@ export function mapGitHubDeploymentState(state: string): DeploymentStatus {
   }
 }
 
-/** Checks whether a deployment status is a final state (deployed or error). */
-export function isTerminalDeploymentStatus(status: DeploymentStatus): boolean {
-  return status === "deployed" || status === "error";
-}
-
-/**
- * Resolves the deployment URL to store, preferring Vercel's stable branch
- * alias over the per-commit URL GitHub reports. Never flips a stored URL:
- * while the alias isn't attached yet we return `undefined` (the mutation
- * leaves the field untouched, since it spreads `deploymentUrl` only when
- * not undefined) and signal the caller to keep polling. On the final
- * attempt we fall back to the per-commit URL as a safety net so the UI
- * isn't permanently empty. If the token isn't configured we degrade to the
- * per-commit URL immediately — same behaviour as before this change.
- */
+/** Prefer a stable branch alias, then fall back to the per-commit URL near the retry limit. */
 export async function resolveStableDeploymentUrl(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,

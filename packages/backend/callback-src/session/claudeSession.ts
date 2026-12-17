@@ -8,7 +8,7 @@ import {
   CLAUDE_RUNTIME_CONFIG_DIR,
   WORK_DIR,
 } from "../config.js";
-import { updateThinkingStep } from "../parse/canonical.js";
+import { pushNoticeStep, updateThinkingStep } from "../parse/canonical.js";
 import { callbackState as S } from "../runtime/state.js";
 import type { SessionMode, StartupStep } from "../types.js";
 import {
@@ -54,6 +54,28 @@ export function buildClaudeStartupStep(): StartupStep {
         label: "Starting Claude CLI...",
         detail: "Launching Claude process...",
       };
+}
+
+const CONTEXT_LOST_NOTICE =
+  "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+
+let contextLostReason: string | null = null;
+
+/**
+ * Earlier turns ran, but this one starts a fresh Claude session (transcript
+ * missing, or the CLI could not find it). The next prompt tells the model.
+ */
+export function markClaudeContextLost(reason: string): void {
+  contextLostReason = reason;
+  log("claude context lost: " + reason);
+}
+
+/** Prefixes the context-loss notice once, and logs a visible activity row. */
+export function withContextLossNotice(prompt: string): string {
+  if (contextLostReason === null) return prompt;
+  pushNoticeStep("Earlier context lost", contextLostReason);
+  contextLostReason = null;
+  return CONTEXT_LOST_NOTICE + "\n\n" + prompt;
 }
 
 function readClaudeSessionState(): { resumeSessionId: string } | null {
@@ -203,8 +225,8 @@ function resolveClaudeSessionMode(): SessionMode {
     ) {
       return { mode: "resume", sessionId: persistedState.resumeSessionId };
     }
-    log(
-      "resolveClaudeSessionMode: persisted state without transcript, starting fresh session",
+    markClaudeContextLost(
+      "The saved Claude transcript was missing, so a fresh session started.",
     );
     return { mode: "session", sessionId: configuredSessionId };
   }

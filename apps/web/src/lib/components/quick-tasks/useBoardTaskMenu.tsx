@@ -37,7 +37,7 @@ function taskIdAt(target: EventTarget): string | null {
 
 /**
  * One task menu for a whole quick-task board or list: a single right-click
- * menu around the board, a single kebab dropdown and a single set of Archive
+ * menu around the board, a single kebab dropdown and a single set of Delete
  * and Move dialogs, all for the task the user last opened a menu on. A board
  * renders dozens of cards; giving each its own menu roots, mutation hooks and
  * dialogs cost more than drawing the cards themselves.
@@ -137,8 +137,6 @@ function ActiveTaskMenu({
   onKebabOpenChange: (open: boolean) => void;
 }) {
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
-  const users = useQuery(api.users.listAll);
-  const currentUserId = useQuery(api.auth.me);
   const projects = usePerAppRows<Project>(
     api.projects.list,
     "projects",
@@ -150,12 +148,9 @@ function ActiveTaskMenu({
     status: task.status,
     href: placement.hrefFor(task),
     showOpenInNewTab: true,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
     groupedCodebases: groupedCodebases ?? undefined,
-    users: users ?? undefined,
-    currentUserId: currentUserId ?? undefined,
     projects: projects ?? undefined,
     archived,
   });

@@ -1,5 +1,5 @@
 import { api, type Doc } from "@eva/backend";
-import { formatSkillToken, systemSkillTokenId } from "@eva/shared";
+import { formatChipToken, systemSkillTokenId } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconSparkles } from "@tabler/icons-react-native";
 import { SettingsSection } from "@vvedantb/native-ui/layout";
@@ -8,7 +8,8 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useScheme } from "@/ui/theme";
 
 const EVA_SETUP_SKILL = "eva-setup";
@@ -22,7 +23,7 @@ export function CommandsSection({ app }: { app: Doc<"githubRepos"> }) {
   const evaConfig = app.evaConfig;
   const setUp = () => {
     setStarting(true);
-    start({ repoId: app._id, title: "Set up with Eva", prompt: formatSkillToken(EVA_SETUP_SKILL, systemSkillTokenId(EVA_SETUP_SKILL)) })
+    start({ repoId: app._id, title: "Set up with Eva", prompt: formatChipToken("slash", EVA_SETUP_SKILL, systemSkillTokenId(EVA_SETUP_SKILL)) })
       .then(({ sessionId }) => router.push({ pathname: "/chat/[target]", params: { target: sessionId } }))
       .catch((error: Error) => {
         toast.error(error.message || "Couldn't start a session");
@@ -48,7 +49,7 @@ export function CommandsSection({ app }: { app: Doc<"githubRepos"> }) {
               accessibilityRole="link"
               className="font-mono"
               style={{ color: theme.primary }}
-              onPress={() => void Linking.openURL(`https://github.com/${app.owner}/${app.name}/blob/${evaConfig.ref}/.eva/config.json`)}
+              onPress={() => void openExternalUrl(`https://github.com/${app.owner}/${app.name}/blob/${evaConfig.ref}/.eva/config.json`)}
             >
               .eva/config.json
             </Text>

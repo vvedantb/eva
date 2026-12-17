@@ -14,7 +14,6 @@ import {
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import {
   PROJECT_STAGES,
-  PROJECT_TASK_LAYOUTS,
 } from "@eva/shared/projectView";
 import {
   parseAsBoolean,
@@ -70,10 +69,6 @@ export const quickTaskUserParser = parseAsString
   .withDefault(QUICK_TASK_FILTER_DEFAULTS.user)
   .withOptions(searchOptions);
 
-export const quickTaskAssigneeParser = parseAsString
-  .withDefault(QUICK_TASK_FILTER_DEFAULTS.assignee)
-  .withOptions(searchOptions);
-
 export const quickTaskTagsParser = parseAsArrayOf(parseAsString)
   .withDefault([])
   .withOptions(searchOptions);
@@ -106,11 +101,12 @@ export function isSessionSandboxTab(s: string): s is SandboxTab {
 const NON_VM_SANDBOX_TABS = new Set([
   "tasks",
   "review",
-  "agents",
   "prd",
   "designs",
   "artifacts",
   "documents",
+  "replies",
+  "task-replies",
 ]);
 
 /**
@@ -146,9 +142,9 @@ const taskRouteSandboxTabs = [
   "computer",
   "review",
   "files",
-  "agents",
   "artifacts",
   "documents",
+  "replies",
 ] as const;
 export type TaskRouteSandboxTab = (typeof taskRouteSandboxTabs)[number];
 
@@ -249,7 +245,7 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-/** Search fields used by the PR/Diffs tab (quick-tasks validateSearch must allow these). */
+/** Search fields used by the PR/Diffs tab. */
 export function parseDiffSearchFields(search: {
   diffFile?: string;
   diffView?: string;
@@ -270,18 +266,6 @@ export function parseDiffSearchFields(search: {
         ? canonicalReviewTab(search.prTab)
         : undefined,
   };
-}
-
-/**
- * The comment anchor a notification click-through carries. A route with a
- * `validateSearch` drops any key it does not name, so every route a comment
- * notification can land on has to spread this in — otherwise TanStack strips
- * the param before nuqs ever sees it.
- */
-export function parseCommentAnchorSearchField(search: { comment?: string }): {
-  comment?: string;
-} {
-  return typeof search.comment === "string" ? { comment: search.comment } : {};
 }
 
 export const designVariationParser = parseAsString
@@ -360,8 +344,6 @@ export const inboxHistoryParser = parseAsBoolean
   .withDefault(false)
   .withOptions(searchOptions);
 
-export const commentAnchorParser = parseAsString.withOptions(searchOptions);
-
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 
 export type { PullRequestListState } from "@eva/shared";
@@ -381,19 +363,6 @@ export const subagentParser = parseAsString.withOptions(tabOptions);
 /** The open reply thread in a coordinator chat: its root message id. */
 export const replyThreadParser = parseAsString.withOptions(tabOptions);
 
-/** A project's selected task tab (`?task=`): its numId; absent = Eva. */
-export const projectPanelTaskParser = parseAsInteger.withOptions(tabOptions);
-
-/** A project's open task tabs (`?tasks=903,907`), in tab order. */
-export const projectTaskTabsParser = parseAsArrayOf(parseAsInteger)
-  .withDefault([])
-  .withOptions(tabOptions);
-
-/** The project Tasks rail's layout (`?taskView=board`); absent = list. */
-export const projectTaskViewParser = parseAsStringLiteral(PROJECT_TASK_LAYOUTS)
-  .withDefault("list")
-  .withOptions(searchOptions);
-
 export const branchParser = parseAsString
   .withDefault("main")
   .withOptions(searchOptions);
@@ -412,6 +381,7 @@ export const teamDetailTabs = [
   "members",
   "codebases",
   "env",
+  "connections",
   "artifacts",
 ] as const;
 export type TeamDetailTab = (typeof teamDetailTabs)[number];

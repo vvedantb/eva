@@ -23,7 +23,8 @@ export type OwnedChatBindingCommon = Pick<
  * The sandbox chat of a task or project on its owned session
  * (`useOwnedSession`): the session chat's own sticky model, traits and
  * account drive the composer, and sends go through the session chat ports.
- * Before the chat exists there is no chat to read (`entity` is undefined)
+ * Until the owned session loads, `chatPending` is true: whether a chat exists
+ * is not known yet. Before the chat exists there is no chat to read (`entity` is undefined)
  * and the backend's `chatSeed` (what `ensureOwned` gives the chat) shows in
  * the picker. Stop is `chats.stop` on the chat (which also stops a
  * task run streaming into it), or on `stopTarget` before the chat exists.
@@ -46,7 +47,11 @@ export function useOwnedChatBinding({
   const { repo } = useRepo();
   const { owned, session, chatSource, chatSeed } = ownedSession;
   const chatModel = useChatModel(chatSource, normalizeAIModel(chatSeed?.model));
-  const ports = useSessionTurnPorts(chatSource, common.accounts);
+  const ports = useSessionTurnPorts(
+    chatSource,
+    common.accounts,
+    ownerLabel,
+  );
   const stopChat = useMutation(api.chats.stop);
   const { model, chat } = chatModel;
   const traits = chat ? chatModel.traits : (chatSeed?.traits ?? {});
@@ -64,6 +69,7 @@ export function useOwnedChatBinding({
       owned?.chatId !== undefined
         ? { kind: "session", sessionId: owned.sessionId, chatId: owned.chatId }
         : undefined,
+    chatPending: owned === undefined,
     ownerLabel,
     prOwner,
     active: true,
@@ -78,6 +84,7 @@ export function useOwnedChatBinding({
         },
     intendedBranch: session?.branchName,
     model,
+    modelPending: owned === undefined || chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

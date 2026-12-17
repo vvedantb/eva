@@ -35,7 +35,10 @@ rm -rf "$WORK/apps/mobile" "$WORK/packages/shared"
 git -C "$WORK" checkout -q "$TAG" -- apps/mobile packages/shared
 (cd "$WORK" && pnpm install --frozen-lockfile=false --prefer-offline >/dev/null 2>&1)
 
-if (cd "$WORK/apps/mobile" && npx tsc --noEmit -p . >"$WORK/tsc.log" 2>&1); then
+# tsrs, as the phone app's own typecheck script uses: about 2 s where tsc took
+# about 50 s, and tsc also reported errors inside node_modules that are not
+# about the backend.
+if (cd "$WORK/apps/mobile" && pnpm exec tsrs --noEmit --fast -p tsconfig.json >"$WORK/tsc.log" 2>&1); then
   echo "check-apk-compat: $TAG works against this backend."
   exit 0
 fi

@@ -7,7 +7,6 @@ import {
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
-  snapshotBuildStatusValidator,
   seededAppStatusValidator,
   snapshotBuildFields,
 } from "../validators";
@@ -134,6 +133,7 @@ export const triggerScheduledBuild = internalMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId: args.repoSnapshotId,
         forceImageRebuild: args.forceImageRebuild,
@@ -233,6 +233,7 @@ export const startBuild = authMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId: config._id,
         appRepoId: effectiveAppRepoId,
@@ -314,6 +315,7 @@ export const startBuildForRepo = internalMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId,
         appRepoId: args.repoId,
@@ -329,7 +331,7 @@ export const startBuildForRepo = internalMutation({
 export const completeBuild = internalMutation({
   args: {
     buildId: v.id("snapshotBuilds"),
-    status: snapshotBuildStatusValidator,
+    status: v.union(v.literal("success"), v.literal("error")),
     logs: v.string(),
     error: v.optional(v.string()),
   },
@@ -366,6 +368,7 @@ export const completeBuild = internalMutation({
         ctx,
         internal.snapshotWorkflow.snapshotBuildWorkflow,
         {
+          fencedPublication: true,
           buildId: retryBuildId,
           repoSnapshotId: build.repoSnapshotId,
         },
@@ -416,7 +419,7 @@ export const appendLogs = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (build?.status !== "running") return null;
     await ctx.db.patch(args.buildId, {
       logs: build.logs + args.chunk,
     });
@@ -440,7 +443,7 @@ export const recordSeededApp = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (build?.status !== "running") return null;
     const repo = await ctx.db.get(args.repoId);
     const seededApps = [
       ...(build.seededApps ?? []).filter((a) => a.repoId !== args.repoId),
