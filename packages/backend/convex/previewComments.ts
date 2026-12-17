@@ -12,7 +12,6 @@ import {
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
-import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
 import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -296,7 +295,6 @@ export const linkTarget = internalQuery({
     v.object({
       userId: v.id("users"),
       chatId: v.id("sessionChats"),
-      webPath: v.string(),
     }),
     v.null(),
   ),
@@ -324,11 +322,9 @@ export const linkTarget = internalQuery({
     if (!chatSession) return null;
     const chat = await findMainChat(ctx.db, chatSession._id);
     if (!chat) return null;
-    const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
       userId: user._id,
       chatId: chat._id,
-      webPath: resolved?.chat.webPath ?? "",
     };
   },
 });

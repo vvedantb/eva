@@ -5,6 +5,8 @@ import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { userInitials } from "@eva/shared";
+import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
 import { cn, Button } from "@vvedantb/ui";
 import {
@@ -28,11 +30,11 @@ export type PreviewComment = FunctionReturnType<
 export function PreviewCommentCard({
   comment,
   detached,
-  onViewInChat,
+  onView,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  onViewInChat: (messageId: Id<"messages">) => void;
+  onView: (comment: PreviewComment) => void;
 }) {
   const setResolved = useMutation(api.previewComments.setResolved);
   const [threadOpen, setThreadOpen] = useState(false);
@@ -46,6 +48,7 @@ export function PreviewCommentCard({
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
+        <InitialsAvatar initials={userInitials({ fullName: comment.author })} />
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>
@@ -134,9 +137,9 @@ export function PreviewCommentCard({
             size="sm"
             variant="secondary"
             className="ml-auto h-7 px-2 text-xs"
-            onClick={() => onViewInChat(comment.id)}
+            onClick={() => onView(comment)}
           >
-            {PREVIEW_COMMENTS_COPY.viewInChat}
+            {PREVIEW_COMMENTS_COPY.view}
             <IconArrowUpRight className="size-3.5" aria-hidden />
           </Button>
         </div>

@@ -124,7 +124,7 @@ function PreviewParity() {
           detached={new Set()}
           focus={null}
           previewPath="/"
-          onViewInChat={() => {}}
+          onView={() => {}}
           onOpenPage={() => {}}
           onSelectElement={() => {}}
           onClose={() => {}}
