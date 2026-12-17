@@ -19,7 +19,6 @@ import {
   IconFileText,
   IconFileTextFilled,
   IconGitPullRequest,
-  IconRobot,
   IconWorld,
   IconWorldFilled,
 } from "@tabler/icons-react";
@@ -69,11 +68,6 @@ const TASK_TAB_DESCRIPTORS: {
       Icon: IconFileText,
       ActiveIcon: IconFileTextFilled,
     },
-  },
-  "task-agents": {
-    value: "task-agents",
-    label: "Agents",
-    icon: { kind: "component", Icon: IconRobot },
   },
   "task-replies": { ...REPLIES_TAB, value: "task-replies" },
 };

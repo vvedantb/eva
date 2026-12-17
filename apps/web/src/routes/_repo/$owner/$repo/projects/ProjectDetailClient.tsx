@@ -137,15 +137,6 @@ export function ProjectDetailClient({
     setExpandRightSignal((n) => n + 1);
   };
 
-  const openAgentsTab = () => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: evaHref(projectPathSegment, "agents"),
-      search: true,
-    });
-    setExpandRightSignal((n) => n + 1);
-  };
-
   const chatTabs = (
     <ProjectChatTabs
       rows={taskTabRows.rows}
@@ -219,7 +210,6 @@ export function ProjectDetailClient({
             chatTabs={chatTabs}
             openFile={openFile}
             openDiffs={openDiffs}
-            openAgentsTab={openAgentsTab}
             openDocument={openDocument}
           />
         }

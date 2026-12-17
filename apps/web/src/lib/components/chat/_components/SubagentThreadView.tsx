@@ -12,7 +12,7 @@ import {
 import { api } from "@eva/backend";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
-import { AgentStopButton } from "@/lib/components/sandbox/AgentsPanel";
+import { AgentStopButton } from "@/lib/components/sandbox/AgentStopButton";
 import type { RequestAgentStop } from "@/lib/components/chat/useStopBackgroundAgent";
 import {
   subagentTone,

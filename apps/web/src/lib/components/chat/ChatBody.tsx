@@ -88,12 +88,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useChatTeammates } from "@/lib/hooks/useChatTeammates";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
-import {
-  api,
-  type BackgroundAgentEntry,
-  type Doc,
-  type Id,
-} from "@eva/backend";
+import { api, type Doc, type Id } from "@eva/backend";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -210,9 +205,7 @@ export interface ChatBodyProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
-  backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
@@ -289,9 +282,7 @@ function ChatBodyInner({
   onOpenFile,
   onViewDiff,
   hasPendingContext,
-  onOpenAgentsTab,
   onOpenDocument,
-  backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
@@ -951,8 +942,6 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
-          backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
           turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={

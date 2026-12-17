@@ -101,7 +101,6 @@ export function isSessionSandboxTab(s: string): s is SandboxTab {
 const NON_VM_SANDBOX_TABS = new Set([
   "tasks",
   "review",
-  "agents",
   "prd",
   "designs",
   "artifacts",
@@ -143,7 +142,6 @@ const taskRouteSandboxTabs = [
   "computer",
   "review",
   "files",
-  "agents",
   "artifacts",
   "documents",
   "replies",

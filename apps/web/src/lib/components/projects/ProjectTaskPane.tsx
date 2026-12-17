@@ -18,7 +18,7 @@ import type { ProjectTaskTab } from "./projectSandboxTabs";
 import { ProjectTaskFacts } from "./ProjectTaskFacts";
 import type { ProjectTaskListRow } from "./useProjectStatus";
 
-type TaskPaneTab = "preview" | "browser" | "review" | "files" | "agents";
+type TaskPaneTab = "preview" | "browser" | "review" | "files";
 
 type PaneTaskTab = Exclude<ProjectTaskTab, "task-replies">;
 
@@ -27,14 +27,12 @@ const PANE_TAB: Record<PaneTaskTab, TaskPaneTab> = {
   "task-browser": "browser",
   "task-review": "review",
   "task-files": "files",
-  "task-agents": "agents",
 };
 
 /**
  * The selected task tab's panel: a header with its number, title, status and
- * PR line (`ProjectTaskFacts`), then its Preview, Browser, Review, Files and
- * Agents panes (`SandboxPaneSlots` and `SandboxRailPanes`, as a quick task's
- * panel).
+ * PR line (`ProjectTaskFacts`), then its Preview, Browser, Review and Files
+ * panes (`SandboxPaneSlots` and `SandboxRailPanes`, as a quick task's panel).
  * Its chat is in the chat column (`ProjectTaskChat`). An archived task is
  * read-only.
  */
@@ -62,7 +60,6 @@ export function ProjectTaskPane({
     isSandboxStopping,
     handleStartSandbox,
     hasActiveRun,
-    isArchived,
     taskSession,
   } = detail;
   const { sandbox } = taskSession;
@@ -113,7 +110,6 @@ export function ProjectTaskPane({
                   isBusy: hasActiveRun,
                 })}
                 onScreen={!collapsed}
-                isArchived={isArchived}
               />
             ) : null}
           </div>
@@ -135,7 +131,6 @@ function ProjectTaskSandboxPanes({
   isSandboxStarting,
   autoWakeEligible,
   onScreen,
-  isArchived,
 }: {
   taskId: Id<"agentTasks">;
   owner: SandboxOwner;
@@ -148,7 +143,6 @@ function ProjectTaskSandboxPanes({
   isSandboxStarting: boolean;
   autoWakeEligible: boolean;
   onScreen: boolean;
-  isArchived: boolean;
 }) {
   const panes = useSandboxPanes({
     owner,
@@ -188,11 +182,6 @@ function ProjectTaskSandboxPanes({
             wake={{ onStartSandbox, isSandboxStarting }}
           />
         }
-        agents={{
-          entity: chatBinding.entity,
-          list: rail.roster.agents,
-          isReadOnly: isArchived,
-        }}
       />
       <ReviewChatTargetProvider value={rail.reviewTarget}>
         <SandboxPaneSlots

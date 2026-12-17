@@ -23,7 +23,6 @@ interface ChatPanelProps {
   onSandboxToggle: (action: "start" | "stop") => void;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
   onThreadOpen: (rootId: string) => void;
   isRouteActive: boolean;
@@ -45,7 +44,6 @@ export function ChatPanel({
   onSandboxToggle,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
   onOpenDocument,
   onThreadOpen,
   isRouteActive,
@@ -91,7 +89,6 @@ export function ChatPanel({
       onSandboxToggle={onSandboxToggle}
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
-      onOpenAgentsTab={onOpenAgentsTab}
       onOpenDocument={onOpenDocument}
       onThreadOpen={onThreadOpen}
       onForkTranscript={handleForkTranscript}

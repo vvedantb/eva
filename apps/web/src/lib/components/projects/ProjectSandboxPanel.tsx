@@ -94,7 +94,6 @@ interface ProjectSandboxPanelProps {
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
   autoWakeEligible?: boolean;
-  isArchived: boolean;
   previewCanStart: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
@@ -124,7 +123,6 @@ export function ProjectSandboxPanel({
   onStartSandbox,
   isSandboxStarting,
   autoWakeEligible,
-  isArchived,
   previewCanStart,
   collapsed = false,
   onToggle,
@@ -185,7 +183,6 @@ export function ProjectSandboxPanel({
   const artifactSource = { kind: "project" as const, projectId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
-  const { agents, hasAgents, hasRunningAgents } = rail.roster;
 
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
 
@@ -232,8 +229,6 @@ export function ProjectSandboxPanel({
             trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
-            showAgentsTab={!taskSelected && hasAgents}
-            hasRunningAgents={hasRunningAgents}
             artifactCount={artifactCount}
             documentCount={documentCount}
             agentBrowsingAt={rail.agentBrowsingAt}
@@ -307,11 +302,6 @@ export function ProjectSandboxPanel({
             activeTab={activeTab}
             artifactSource={artifactSource}
             projectDocuments={projectDocuments}
-            agents={{
-              entity: chatBinding.entity,
-              list: agents,
-              isReadOnly: isArchived,
-            }}
           />
           <ReviewChatTargetProvider value={rail.reviewTarget}>
             <SandboxPaneSlots

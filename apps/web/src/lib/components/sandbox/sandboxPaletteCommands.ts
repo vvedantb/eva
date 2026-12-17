@@ -10,7 +10,6 @@ import {
   IconLayoutDashboard,
   IconLetterCase,
   IconPalette,
-  IconRobot,
   IconTerminal2,
   IconWorld,
 } from "@tabler/icons-react";
@@ -31,7 +30,6 @@ interface BuildSandboxPaletteCommandsArgs {
   activeTab: string;
   tabs: ReadonlyArray<SandboxCommandTab>;
   showFilesTab: boolean;
-  showAgentsTab: boolean;
   showPrdTab: boolean;
   showDesignsTab: boolean;
   showArtifactsTab: boolean;
@@ -54,7 +52,6 @@ export function buildSandboxPaletteCommands({
   activeTab,
   tabs,
   showFilesTab,
-  showAgentsTab,
   showPrdTab,
   showDesignsTab,
   showArtifactsTab,
@@ -86,15 +83,6 @@ export function buildSandboxPaletteCommands({
       keywords: "view tab tree repository",
       icon: IconFileText,
       run: () => onTabChange("files"),
-    });
-  }
-  if (showAgentsTab) {
-    commands.push({
-      id: "show-agents",
-      label: "Show Agents",
-      keywords: "view tab subagents background transcripts",
-      icon: IconRobot,
-      run: () => onTabChange("agents"),
     });
   }
   if (showPrdTab) {
