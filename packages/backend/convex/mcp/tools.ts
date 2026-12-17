@@ -23,7 +23,11 @@ import { previewTools } from "../_mcp/previewTools";
 import { renderUiTool } from "../_mcp/renderUiTool";
 import { renderHtmlTool } from "../_mcp/renderHtmlTool";
 import { sendEmailTool } from "../_mcp/sendEmailTool";
-import { submitFeedbackTool } from "../_mcp/submitFeedbackTool";
+import {
+  submitFeedbackTool,
+  type SubmitFeedbackOutcome,
+} from "../_mcp/submitFeedbackTool";
+import { EXTERNAL_FEEDBACK_DAILY_LIMIT } from "../feedback";
 import {
   entityAccess,
   entityRefArgs,
@@ -540,20 +544,58 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  if (entityKind !== undefined && chatContentId !== undefined) {
-    tools.push(
-      submitFeedbackTool(async (input) => {
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        return ctx.runMutation(internal.feedback.createFromAgent, {
-          entityKind,
-          entityId: chatContentId,
+  tools.push(
+    submitFeedbackTool(async (input): Promise<SubmitFeedbackOutcome> => {
+      const { userId } = await getContext();
+      if (entityKind !== undefined && chatContentId !== undefined) {
+        const feedbackId = await ctx.runMutation(
+          internal.feedback.createFromAgent,
+          {
+            entityKind,
+            entityId: chatContentId,
+            userId,
+            sentiment: input.sentiment,
+            comment: input.summary,
+          },
+        );
+        return feedbackId === null
+          ? {
+              kind: "error",
+              result: toolErrorResult(
+                "submit_feedback could not store the feedback: this sandbox is not attached to a chat any more.",
+              ),
+            }
+          : { kind: "chat", feedbackId };
+      }
+      let repoId = scopedRepoId;
+      if (input.repoName !== undefined) {
+        const resolved = await resolveRepoByName(
+          input.repoName,
+          input.app,
           userId,
+        );
+        if ("content" in resolved) return { kind: "error", result: resolved };
+        repoId = resolved.repo.id;
+      }
+      const stored = await ctx.runMutation(
+        internal.feedback.createExternalFromAgent,
+        {
+          userId,
+          ...(repoId !== undefined ? { repoId } : {}),
           sentiment: input.sentiment,
           comment: input.summary,
-        });
-      }),
-    );
-  }
+        },
+      );
+      return stored.status === "rate_limited"
+        ? {
+            kind: "error",
+            result: toolErrorResult(
+              `submit_feedback takes at most ${EXTERNAL_FEEDBACK_DAILY_LIMIT} reports per 24 hours from outside Eva. Do not retry now; tell the user the limit is reached.`,
+            ),
+          }
+        : { kind: "external", feedbackId: stored.feedbackId };
+    }),
+  );
 
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
