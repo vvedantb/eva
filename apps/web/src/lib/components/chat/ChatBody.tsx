@@ -72,7 +72,10 @@ import {
   usePendingPullRequests,
 } from "@/lib/contexts/PendingPullRequestsContext";
 import type { TurnCheckpointContext } from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import { ChatQuestionDock } from "@/lib/components/chat/ChatQuestionDock";
+import {
+  ChatInlineQuestion,
+  ChatQuestionDock,
+} from "@/lib/components/chat/ChatQuestionDock";
 import { useAgentReplyChime } from "@/lib/components/chat/useAgentReplyChime";
 import { useChatReadState } from "@/lib/components/chat/useChatReadState";
 import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFrame";
@@ -116,7 +119,10 @@ import {
 } from "@eva/shared/typingPresence";
 import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import {
+  findQuestionAnchorId,
+  parsePendingQuestion,
+} from "@eva/shared/pendingQuestion";
 
 import {
   ChatMessageScroll,
@@ -832,6 +838,31 @@ function ChatBodyInner({
     false,
   );
 
+  const renderedFrom =
+    lastUserMessageIndex < 0
+      ? 0
+      : backlogReady
+        ? windowStart
+        : lastUserMessageIndex;
+  const renderedIds = new Set(
+    displayMessages.slice(renderedFrom).map((message) => message._id),
+  );
+  const questionAnchorId = pinnedQuestion
+    ? findQuestionAnchorId(
+        shownRows.filter((row) => renderedIds.has(row._id)),
+        pinnedQuestion.askedAt,
+      )
+    : undefined;
+  const inlineQuestion =
+    pinnedQuestions && !isArchived ? (
+      <ChatInlineQuestion
+        key={pinnedQuestion?.askedAt}
+        questions={pinnedQuestions}
+        onAnswer={handlePinnedAnswer}
+        isLoading={isAnsweringQuestion}
+      />
+    ) : null;
+
   const handleRetryTurn =
     isArchived || isExecuting
       ? undefined
@@ -968,6 +999,7 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
+        {message._id === questionAnchorId ? inlineQuestion : null}
         <TaskEventLines
           events={taskEvents.afterRow.get(message._id) ?? []}
         />
@@ -1062,6 +1094,7 @@ function ChatBodyInner({
           {showTranscript ? (
             <>
               {lastUserMessageIndex < 0 ? recapCard : null}
+              {questionAnchorId === undefined ? inlineQuestion : null}
               {transcriptTail}
             </>
           ) : null}
@@ -1138,14 +1171,6 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
-              {pinnedQuestions ? (
-                <ChatQuestionDock
-                  questions={pinnedQuestions}
-                  onAnswer={handlePinnedAnswer}
-                  isLoading={isAnsweringQuestion}
-                  pinned
-                />
-              ) : null}
               <ChatComposer
                 repo={repo}
                 mentionEva={repo !== undefined}
