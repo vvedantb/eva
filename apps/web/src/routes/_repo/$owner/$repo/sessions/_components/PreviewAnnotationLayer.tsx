@@ -40,7 +40,6 @@ function useCommentSnapshot() {
   };
 }
 
-/** The card's files, uploaded; a read failure counts as all of them failed. */
 async function uploadCommentFiles(
   upload: ReturnType<typeof useUploadChatAttachments>,
   files: PromptInputMessage["files"],

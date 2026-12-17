@@ -96,7 +96,6 @@ const FILE_ICON =
   '<svg viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/></svg>';
 const X_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
 
-/** A file on the card, with a preview URL when it is an image. */
 interface CardFile {
   file: File;
   previewUrl: string | null;
@@ -138,9 +137,7 @@ export function openSelectionCard({
   placeholder: string;
   submitLabel: string;
   requireNote: boolean;
-  /** A send that failed after the card closed: its note, files and error. */
   draft?: { note: string; files: File[]; error: string };
-  /** Paste, drop and pick files, as in Eva's own card (only when sending to Eva). */
   acceptsFiles: boolean;
   onSubmit: (note: string, files: File[]) => Promise<string | null>;
   onCancel: () => void;

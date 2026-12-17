@@ -1,3 +1,5 @@
+import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
+
 /**
  * Eva's preview-comments API, for a direct sandbox link.
  *
@@ -7,8 +9,6 @@
  * token names. No token (an old session, a sandbox with no chat) means no
  * Eva features: the toolbar then offers copy only.
  */
-
-import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
 
 export interface EvaSession {
   token: string;
@@ -45,7 +45,6 @@ export interface EvaCommentInput {
   feedback: string;
   context: object;
   snapshot: string | undefined;
-  /** Storage ids from `uploadAttachment`. */
   attachments: string[];
 }
 
