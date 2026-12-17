@@ -17,8 +17,11 @@ import {
   messageAttachments,
   previewCommentAttachments,
 } from "@eva/shared";
-import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
-import { PreviewCommentMeta } from "@/lib/components/chat/PreviewCommentMeta";
+import {
+  previewCommentDisplay,
+  type PreviewCommentDisplay,
+} from "@eva/shared/previewAnnotationDisplay";
+import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import {
@@ -471,7 +474,7 @@ function UserTurn({
       ) : null}
       <UserTurnBubble
         message={message}
-        commentText={comment?.text}
+        comment={comment}
         repo={repo}
         isOtherUser={isOtherUser}
         sender={sender}
@@ -479,11 +482,9 @@ function UserTurn({
         bubble={bubble}
       />
       {comment ? (
-        <PreviewCommentMeta
-          messageId={message._id}
-          comment={comment}
-          images={previewCommentAttachments(message)}
-          className={cn("mt-1", isOtherUser ? "items-start pl-6" : "items-end")}
+        <UserMessageAttachments
+          attachments={previewCommentAttachments(message)}
+          className={cn("mt-1 mb-0", isOtherUser && "pl-6")}
         />
       ) : null}
       {isHandoffBoundary && message.model !== undefined ? (
@@ -504,7 +505,7 @@ function UserTurn({
 
 function UserTurnBubble({
   message,
-  commentText,
+  comment,
   repo,
   isOtherUser,
   sender,
@@ -512,7 +513,7 @@ function UserTurnBubble({
   bubble,
 }: {
   message: ChatBodyMessage;
-  commentText: string | undefined;
+  comment: PreviewCommentDisplay | null;
   repo?: ChatRepo;
   isOtherUser: boolean;
   sender?: UserInitialsFields;
@@ -537,10 +538,16 @@ function UserTurnBubble({
           isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined
         }
       >
-        {commentText === undefined ? (
+        {comment === null ? (
           <UserMessageBody message={message} repo={repo} />
         ) : (
-          <UserMessageText text={commentText} repo={repo} />
+          <>
+            <PreviewCommentPage
+              messageId={message._id}
+              pagePath={comment.pagePath}
+            />
+            <UserMessageText text={comment.text} repo={repo} />
+          </>
         )}
       </MessageContent>
     </div>
