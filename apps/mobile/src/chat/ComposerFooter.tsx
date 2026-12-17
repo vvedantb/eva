@@ -48,15 +48,21 @@ export function composerHeader(
     <>
       {quotes ? <QuoteChips quotes={quotes} /> : null}
       {reviewChips}
-      {attachments.items.length > 0 ? (
-        <Attachments>
-          {attachments.items.map((item) => (
-            <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
-          ))}
-        </Attachments>
-      ) : null}
+      <AttachmentChips attachments={attachments} />
       <ComposerMentionChips picks={composer.picks} onRemove={composer.removePick} />
     </>
+  );
+}
+
+/** A composer's pending attachments as removable chips; nothing when there are none. Also the preview comment reply box's header. */
+export function AttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <Attachments>
+      {attachments.items.map((item) => (
+        <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
+      ))}
+    </Attachments>
   );
 }
 

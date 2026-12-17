@@ -498,6 +498,7 @@ export {
 export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
+  COMPOSER_PLUS_MENU_COPY,
   contentTypeForUpload,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
@@ -508,6 +509,7 @@ export {
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
+  pastedImageFiles,
   previewCommentAttachments,
   previewCommentImages,
   splitAgentMedia,

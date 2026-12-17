@@ -215,12 +215,14 @@ export async function listThread(
   }));
 }
 
+/** Replies in a thread; `attachments` are storage ids from `uploadAttachment`. */
 export async function sendReply(
   session: EvaSession,
   id: string,
   content: string,
+  attachments: string[],
 ): Promise<void> {
-  await call(session, "reply", { id, content });
+  await call(session, "reply", { id, content, attachments });
 }
 
 /** The `@` picker's teammates for the chat's repo (Eva is added by the card). */

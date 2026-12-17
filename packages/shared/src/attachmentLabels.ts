@@ -60,6 +60,27 @@ export function splitAttachmentFiles<T extends { size: number }>(
 }
 
 /**
+ * The images in a paste. A paste attaches images only; other files come
+ * through the "+" menu or a drop. Every composer that takes pasted images
+ * (chat, preview comment cards and thread replies) applies this rule.
+ */
+export function pastedImageFiles<T extends { type: string }>(
+  files: Iterable<T>,
+): T[] {
+  return [...files].filter((file) => isImageContentType(file.type));
+}
+
+/**
+ * The composer "+" menu's copy: the trigger's label and its attach item.
+ * The chat composer and the preview comment composers (card and thread
+ * reply, in both apps and the injected preview script) use the same words.
+ */
+export const COMPOSER_PLUS_MENU_COPY = {
+  trigger: "Add to message",
+  attachFiles: "Attach files",
+} as const;
+
+/**
  * Toast copy for a rejected attachment. `accept` comes only from a picker
  * given an accept list (the image-only ones).
  */
