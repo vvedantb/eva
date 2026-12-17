@@ -66,6 +66,8 @@ const MEASURE = String.raw`(() => {
   const first = (root, sel) => root.querySelector(sel);
   const text = (root, sel, t) => [...root.querySelectorAll(sel)].find((e) => e.textContent.trim().startsWith(t));
   const out = {};
+  document.activeElement?.blur?.();
+  for (const host of document.querySelectorAll('[data-eva-annotate-overlay]')) host.shadowRoot?.activeElement?.blur?.();
   if (document.querySelector('[data-testid=preview-comments-drawer]')) {
     const card = [...document.querySelectorAll('div')].find((d) => d.querySelector('textarea') && d.className.includes('smooth-shadow-ring-lg'));
     const drawer = document.querySelector('[data-testid=preview-comments-drawer]');

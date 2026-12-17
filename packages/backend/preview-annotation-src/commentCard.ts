@@ -24,7 +24,7 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 :host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.commentCard}; font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .card { box-sizing: border-box; width: min(${CARD_WIDTH_PX}px, calc(100vw - ${GUTTER_PX * 2}px)); padding: 12px; border-radius: var(--tip-radius); background: var(--popover); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.96); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .card.in { opacity: 1; transform: none; }
-textarea { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 80px; padding: 10px 14px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--disc); color: var(--surface-text); font: 14px/20px var(--font); letter-spacing: 0; white-space: pre-wrap; resize: none; }
+textarea { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 80px; padding: 10px 14px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--input-bg); color: var(--surface-text); font: 14px/20px var(--font); letter-spacing: 0; white-space: pre-wrap; resize: none; }
 textarea::placeholder { color: var(--idle-text); }
 textarea:focus-visible { border-color: var(--focus-border); outline: none; }
 .actions .plus { margin-right: auto; }
@@ -32,7 +32,7 @@ textarea:focus-visible { border-color: var(--focus-border); outline: none; }
 .error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--destructive); }
 .error[hidden] { display: none; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; }

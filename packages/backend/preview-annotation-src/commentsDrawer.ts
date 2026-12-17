@@ -63,8 +63,8 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 .resize.active::after { background: var(--primary); transition: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
 .filters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 6px; }
-.seg { box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 4px; border-radius: var(--tip-radius); background: var(--tab-track); color: var(--idle-text); }
-.seg button { gap: 0; height: 24px; padding: 0 10px; border-radius: 16px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
+.seg { box-sizing: border-box; display: inline-flex; align-items: center; gap: 3px; height: 32px; padding: 3px; border-radius: 48px; background: var(--tab-track); color: var(--surface-text); }
+.seg button { gap: 6px; height: 24px; padding: 0 10px; border-radius: 48px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
 .seg button[aria-pressed="true"] { background: var(--tab-pill); color: var(--surface-text); }
 .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
@@ -89,7 +89,7 @@ const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
 .note { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 .row button.secondary { margin-left: auto; }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }

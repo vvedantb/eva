@@ -32,17 +32,15 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
   const muted = probe("bg-surface-secondary");
   const warning = probe("text-warning");
   const input = document.createElement("textarea");
-  input.className = "border border-input";
+  input.className = "border border-border bg-field-background";
   input.style.cssText = "position:fixed;left:-9999px;top:0;pointer-events:none";
   const focus = document.createElement("textarea");
-  focus.className = "border border-ring/50";
+  focus.className = "border border-focus-border";
   focus.style.cssText = input.style.cssText;
   const secondary = probe("text-secondary-foreground");
   const avatar = probe("bg-accent-soft text-accent-soft-foreground");
   const tabTrack = probe("");
-  tabTrack.style.backgroundColor = document.documentElement.classList.contains("dark")
-    ? "var(--surface-card)"
-    : "var(--default)";
+  tabTrack.style.backgroundColor = "var(--tabs-bar-bg)";
   const tabPill = probe("");
   tabPill.style.backgroundColor = "var(--segment)";
   const probes = [
@@ -97,6 +95,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
       muted: getComputedStyle(muted).backgroundColor,
       warning: getComputedStyle(warning).color,
       inputBorder: getComputedStyle(input).borderTopColor,
+      inputBackground: getComputedStyle(input).backgroundColor,
       focusBorder: getComputedStyle(focus).borderTopColor,
       secondaryText: getComputedStyle(secondary).color,
       avatarBg: getComputedStyle(avatar).backgroundColor,

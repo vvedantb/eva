@@ -100,5 +100,6 @@ export interface PreviewToolbarTheme {
   avatarText: string;
   tabTrack: string;
   tabPill: string;
+  inputBackground: string;
   colorScheme: "light" | "dark";
 }
