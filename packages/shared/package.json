@@ -5,10 +5,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./performanceMetrics": "./src/performanceMetrics.ts",
     "./activityTrace": "./src/activityTrace.ts",
+    "./evaReply": "./src/evaReply.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
     "./previewComments": "./src/previewComments.ts",
+    "./previewOverlay": "./src/previewOverlay.ts",
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",
     "./automations": "./src/automations.ts",
@@ -73,6 +76,8 @@
     "./gitDefaults": "./src/gitDefaults.ts",
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
+    "./mentionDraft": "./src/mentionDraft.ts",
+    "./mentionPicker": "./src/mentionPicker.ts",
     "./evaMention": "./src/evaMention.ts",
     "./messageLink": "./src/messageLink.ts",
     "./messageMenu": "./src/messageMenu.ts",
@@ -111,7 +116,8 @@
     "./uiTaskPrompt": "./src/uiTaskPrompt.ts",
     "./usageLimitRecovery": "./src/usageLimitRecovery.ts",
     "./usageLimits": "./src/usageLimits.ts",
-    "./user-initials": "./src/components/user-initials.tsx"
+    "./user-initials": "./src/components/user-initials.tsx",
+    "./userInitials": "./src/components/userInitials.ts"
   },
   "peerDependencies": {
     "@eva/backend": "workspace:*",
@@ -130,7 +136,7 @@
     "@json-render/core": "0.21.0",
     "@json-render/react": "0.21.0",
     "@types/react": "^19.0.0",
-    "@vvedantb/ui": "0.105.1",
+    "@vvedantb/ui": "0.106.2",
     "cron-parser": "^5.5.0",
     "cronstrue": "^3.13.0",
     "tailwind-merge": "^3.5.0",

@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { mentionsEva } from "@eva/shared";
+import { MAX_CHAT_ATTACHMENTS, mentionsEva } from "@eva/shared";
 import { internal } from "../_generated/api";
 import {
   internalMutation,
@@ -597,6 +597,7 @@ export const sendFromMcp = internalMutation({
     sentViaOrchestrator: v.boolean(),
     systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: sendOutcomeValidator,
   handler: async (ctx, args) => {
@@ -617,6 +618,7 @@ export const sendFromMcp = internalMutation({
       settings: {
         model: args.model,
         providerAccountId: args.providerAccountId,
+        attachmentStorageIds: args.attachmentStorageIds,
       },
       personTyped: false,
       sentViaOrchestrator: args.sentViaOrchestrator,
@@ -653,7 +655,8 @@ export const addReply = authMutation({
 /**
  * Stores a person's reply in a thread (`addReply`, and a preview comment
  * thread on a direct link). `settings`: the turn Eva runs when the reply
- * mentions her. `inChat` limits the root to one chat (a direct link's token
+ * mentions her; its `attachmentStorageIds` are the reply's files, stored on
+ * the reply as on a chat message and handed to Eva's turn. `inChat` limits the root to one chat (a direct link's token
  * names one chat).
  */
 export async function addThreadReply(
@@ -667,7 +670,13 @@ export async function addThreadReply(
   },
 ): Promise<Id<"messages">> {
   const content = params.content.trim();
-  if (!content) throw new Error("A reply needs text");
+  const attachmentStorageIds = params.settings.attachmentStorageIds ?? [];
+  if (!content && attachmentStorageIds.length === 0) {
+    throw new Error("A reply needs text or a file");
+  }
+  if (attachmentStorageIds.length > MAX_CHAT_ATTACHMENTS) {
+    throw new Error(`A reply can have up to ${MAX_CHAT_ATTACHMENTS} files`);
+  }
   const targetId = ctx.db.normalizeId("messages", params.rootId);
   const target = targetId ? await ctx.db.get(targetId) : null;
   if (!target) throw new Error("This message cannot take replies yet");
@@ -690,6 +699,7 @@ export async function addThreadReply(
     timestamp: Date.now(),
     userId: params.userId,
     replyTo: root._id,
+    ...(attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {}),
   });
   await bumpThreadRoot(ctx, root._id, params.userId);
   await touchUserActivity(ctx, sessionActivityRef(session), {
@@ -802,6 +812,7 @@ export async function sendSessionChatMessage(
     context: params.context,
     userId: params.userId,
     message: params.content,
+    attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
   const queuedId = await enqueueChatMessage(ctx, params);

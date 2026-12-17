@@ -1,5 +1,7 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
@@ -7,6 +9,7 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { getSandboxHandle } from "./helpers";
 import { launchPreviewDevServer } from "./sessions";
+import { vercelAppListenPort } from "./vercelAppPorts";
 import { sandboxOwnerKey } from "@eva/shared";
 
 async function recoverSessionPreview(
@@ -20,7 +23,7 @@ async function recoverSessionPreview(
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;
-  if (devPort !== args.expectedPort) return null;
+  if (vercelAppListenPort(devPort) !== args.expectedPort) return null;
 
   const [handle, repo] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
@@ -31,6 +34,7 @@ async function recoverSessionPreview(
   console.log(
     `[sandbox] preview recovery: relaunching dev server sandbox=${args.sandboxId} port=${devPort}`,
   );
+  const started = Date.now();
   await launchPreviewDevServer(
     handle,
     sandboxOwnerKey({ kind: "session", sessionId: session._id }),
@@ -38,6 +42,7 @@ async function recoverSessionPreview(
     devPort,
     repo?.rootDirectory ?? "",
   );
+  await measureServer(ctx, "devLaunch", started);
   return null;
 }
 

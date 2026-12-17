@@ -1,3 +1,9 @@
+import { contentTypeForUpload } from "@eva/shared/attachmentLabels";
+import {
+  parsePreviewCommentAnchor,
+  type PreviewCommentAnchor,
+} from "@eva/shared/previewComments";
+
 /**
  * Eva's preview-comments API, for a direct sandbox link.
  *
@@ -11,7 +17,6 @@
 export interface EvaSession {
   token: string;
   site: string;
-  view: string;
 }
 
 export interface EvaComment {
@@ -22,12 +27,18 @@ export interface EvaComment {
   feedback: string;
   element: string;
   pagePath: string;
-  selector: string;
-  text: string | undefined;
+  pageTitle: string;
+  anchor: PreviewCommentAnchor | null;
   snapshotUrl: string;
+  attachments: EvaAttachment[];
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
   resolved: { at: number; byName: string } | null;
+}
+
+export interface EvaAttachment {
+  url: string;
+  contentType: string | null;
 }
 
 export interface EvaThreadReply {
@@ -35,6 +46,7 @@ export interface EvaThreadReply {
   author: string;
   eva: boolean;
   text: string;
+  attachments: EvaAttachment[];
   timestamp: number;
   working: boolean;
 }
@@ -43,7 +55,10 @@ export interface EvaCommentInput {
   feedback: string;
   context: object;
   snapshot: string | undefined;
+  attachments: string[];
 }
+
+import type { PickerItem } from "@eva/shared/mentionPicker";
 
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
 
@@ -66,7 +81,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
     const data: unknown = await response.json();
     const token = str(data, "token");
     const site = str(data, "site");
-    return token && site ? { token, site, view: str(data, "view") } : null;
+    return token && site ? { token, site } : null;
   } catch {
     return null;
   }
@@ -74,7 +89,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
 
 async function call(
   session: EvaSession,
-  op: "list" | "send" | "resolve" | "thread" | "reply",
+  op: "list" | "send" | "upload" | "resolve" | "thread" | "reply" | "people",
   body: object,
 ): Promise<unknown> {
   const response = await fetch(`${session.site}/preview-comments/${op}`, {
@@ -92,6 +107,16 @@ async function call(
   return data;
 }
 
+function attachmentsOf(value: unknown): EvaAttachment[] {
+  const raw =
+    typeof value === "object" && value !== null ? Reflect.get(value, "attachments") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    const url = str(item, "url");
+    return url ? [{ url, contentType: str(item, "contentType") || null }] : [];
+  });
+}
+
 function parseComment(raw: unknown): EvaComment | null {
   const kind = str(raw, "kind");
   if (kind !== "message" && kind !== "queued") return null;
@@ -106,12 +131,10 @@ function parseComment(raw: unknown): EvaComment | null {
     feedback: str(raw, "feedback"),
     element: str(raw, "element"),
     pagePath: str(raw, "pagePath"),
-    selector: str(raw, "selector"),
-    text:
-      typeof raw === "object" && raw && typeof Reflect.get(raw, "text") === "string"
-        ? str(raw, "text")
-        : undefined,
+    pageTitle: str(raw, "pageTitle"),
+    anchor: typeof raw === "object" && raw ? parsePreviewCommentAnchor(raw) : null,
     snapshotUrl: str(raw, "snapshotUrl"),
+    attachments: attachmentsOf(raw),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
     resolved: resolved
@@ -139,6 +162,31 @@ export async function sendComment(
   await call(session, "send", input);
 }
 
+/**
+ * Stores one file the way the chat composer does: Eva hands out a one-time
+ * upload URL, the file goes straight to it, and the storage id comes back.
+ */
+export async function uploadAttachment(
+  session: EvaSession,
+  file: File,
+): Promise<string> {
+  const url = str(await call(session, "upload", {}), "url");
+  if (!url) throw new Error("Eva could not be reached");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": contentTypeForUpload(
+        { mediaType: file.type, filename: file.name },
+        file.type,
+      ),
+    },
+    body: file,
+  });
+  const storageId = str(await response.json().catch(() => null), "storageId");
+  if (!response.ok || !storageId) throw new Error("Upload failed");
+  return storageId;
+}
+
 export async function setCommentResolved(
   session: EvaSession,
   id: string,
@@ -159,16 +207,32 @@ export async function listThread(
     author: str(item, "author") || "Someone",
     eva: typeof item === "object" && item !== null && Reflect.get(item, "eva") === true,
     text: str(item, "text"),
+    attachments: attachmentsOf(item),
     timestamp: num(item, "timestamp"),
     working:
       typeof item === "object" && item !== null && Reflect.get(item, "working") === true,
   }));
 }
 
+/** Replies in a thread; `attachments` are storage ids from `uploadAttachment`. */
 export async function sendReply(
   session: EvaSession,
   id: string,
   content: string,
+  attachments: string[],
 ): Promise<void> {
-  await call(session, "reply", { id, content });
+  await call(session, "reply", { id, content, attachments });
+}
+
+/** The `@` picker's teammates for the chat's repo (Eva is added by the card). */
+export async function listPeople(session: EvaSession): Promise<PickerItem[]> {
+  const data = await call(session, "people", {});
+  const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item: unknown) => {
+    const id = str(item, "id");
+    const label = str(item, "label");
+    const badge = str(item, "badge");
+    return id && label ? [{ id, label, ...(badge ? { badge } : {}) }] : [];
+  });
 }

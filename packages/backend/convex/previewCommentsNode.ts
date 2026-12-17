@@ -9,6 +9,8 @@ import {
   buildAnnotationPrompt,
   parseAnnotationContext,
 } from "@eva/shared/previewAnnotationContext";
+import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
+import { peopleMentionItems } from "@eva/shared";
 import { verifyPreviewCommentsToken } from "./previewGrant";
 
 const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
@@ -22,10 +24,15 @@ const sendBody = z.object({
     .max(SNAPSHOT_MAX_CHARS)
     .startsWith(SNAPSHOT_PREFIX)
     .optional(),
+  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 const threadBody = z.object({ id: z.string() });
-const replyBody = z.object({ id: z.string(), content: z.string().max(4_000) });
+const replyBody = z.object({
+  id: z.string(),
+  content: z.string().max(4_000),
+  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
+});
 
 interface HandleResult {
   status: number;
@@ -37,9 +44,11 @@ export const handle = internalAction({
     op: v.union(
       v.literal("list"),
       v.literal("send"),
+      v.literal("upload"),
       v.literal("resolve"),
       v.literal("thread"),
       v.literal("reply"),
+      v.literal("people"),
     ),
     token: v.string(),
     body: v.string(),
@@ -61,6 +70,18 @@ export const handle = internalAction({
         );
         return { status: 200, json: JSON.stringify({ comments }) };
       }
+      if (args.op === "upload") {
+        const url = await ctx.storage.generateUploadUrl();
+        return { status: 200, json: JSON.stringify({ url }) };
+      }
+      if (args.op === "people") {
+        const teammates = await ctx.runQuery(
+          internal.previewComments.peopleForUser,
+          { userId, chatId },
+        );
+        const people = peopleMentionItems(teammates);
+        return { status: 200, json: JSON.stringify({ people }) };
+      }
       const raw: unknown = JSON.parse(args.body || "{}");
       if (args.op === "send") {
         const body = sendBody.parse(raw);
@@ -80,6 +101,7 @@ export const handle = internalAction({
           feedback: body.feedback,
           prompt: buildAnnotationPrompt(body.feedback, context),
           ref: { ...annotationRef(context), ...(snapshot ? { snapshot } : {}) },
+          attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }
@@ -98,6 +120,7 @@ export const handle = internalAction({
           chatId,
           id: body.id,
           content: body.content,
+          attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }

@@ -6,6 +6,7 @@ import { buildEvaAskContent } from "./evaAsk";
 import { buildEvaGrabProofContent } from "./evaGrabProof";
 import { buildEvaResolveConflictsContent } from "./evaResolveConflicts";
 import { buildEvaSetupContent } from "./evaSetup";
+import { buildEvaTaskBriefContent } from "./evaTaskBrief";
 
 /**
  * Eva-provided ("system") skills. Definitions live here rather than in a table
@@ -21,6 +22,7 @@ export const SYSTEM_SKILL_NAMES = [
   "eva-grab-proof",
   "eva-resolve-conflicts",
   "eva-setup",
+  "eva-task-brief",
 ] as const;
 
 export type SystemSkillName = (typeof SYSTEM_SKILL_NAMES)[number];
@@ -100,6 +102,13 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
     description:
       "Write this repo's .eva/config.json (install, start, seed commands per app) and .eva/mcp.json so Eva can run it, then prove the app starts. Use when the user asks to set up the repo for Eva or to move its commands into the repo.",
     buildContent: buildEvaSetupContent,
+    alwaysInstalled: true,
+  },
+  "eva-task-brief": {
+    name: "eva-task-brief",
+    description:
+      "Write a complete task brief: goal, acceptance, agreed facts, verified names, environment, stop rules, report rule and model hint. Use before you create a task or message one as a project coordinator.",
+    buildContent: buildEvaTaskBriefContent,
     alwaysInstalled: true,
   },
 };

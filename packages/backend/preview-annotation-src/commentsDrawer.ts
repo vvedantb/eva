@@ -3,16 +3,43 @@ import {
   listThread,
   sendReply,
   setCommentResolved,
+  uploadAttachment,
+  type EvaAttachment,
   type EvaComment,
   type EvaSession,
 } from "./evaApi";
-import { messageLinkHref } from "@eva/shared/messageLink";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
-import { applyTheme, getTheme } from "./theme";
+import {
+  PREVIEW_COMMENTS_COPY,
+  previewAuthorInitials,
+  previewCommentTextParts,
+  previewThreadStep,
+  type PreviewCommentsView,
+} from "@eva/shared/previewComments";
+import {
+  isImageContentType,
+  labelForAttachment,
+  previewCommentImages,
+} from "@eva/shared/attachmentLabels";
+import { EVA_STAR_PATH, EVA_STAR_VIEWBOX } from "@eva/shared/evaMark";
+import {
+  clampPreviewCommentsDrawerHeight,
+  clampPreviewCommentsDrawerWidth,
+  PREVIEW_COMMENTS_DRAWER,
+  PREVIEW_OVERLAY_Z,
+  previewThreadPopoverBox,
+  storedPreviewCommentsDrawerHeight,
+  type PreviewPinRect,
+} from "@eva/shared/previewOverlay";
+import type { PickerItem } from "@eva/shared/mentionPicker";
+import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
+import { MENTION_CSS, mentionList } from "./mentionList";
+import { LIGHTBOX_STYLES, openImageLightbox } from "./lightbox";
+import { attachmentTray, TRAY_CSS } from "./attachmentTray";
 
 export interface CommentsDrawer {
   setDetached(ids: string[]): void;
   focusComment(id: string): void;
+  refresh(): void;
   close(): void;
 }
 
@@ -20,18 +47,24 @@ export type DrawerScope = "page" | "all";
 
 const POLL_MS = 3_000;
 const REOPEN_KEY = "eva-preview-comments-reopen";
-const MAX_WIDTH_PX = 320;
-const MAX_SHARE = 0.62;
-const INSET_PX = 8;
+const REVEAL_KEY = "eva-preview-comments-reveal";
+const INSET_PX = PREVIEW_COMMENTS_DRAWER.insetPx;
+const RESIZE_KEY_STEP_PX = 16;
 
-const STYLES = `
-:host { all: initial; position: fixed; z-index: 2147483647; top: ${INSET_PX}px; right: ${INSET_PX}px; bottom: ${INSET_PX}px; font: 16px/24px var(--font); letter-spacing: -0.02em; }
+const STYLES = `${SCROLLBAR_CSS}${TRAY_CSS}${MENTION_CSS}
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.drawer}; top: ${INSET_PX}px; right: ${INSET_PX}px; height: var(--drawer-height); font: 16px/24px var(--font); letter-spacing: -0.02em; }
 .drawer { box-sizing: border-box; display: flex; flex-direction: column; width: var(--drawer-width); height: 100%; overflow: hidden; border-radius: var(--tip-radius); background: var(--field); color: var(--surface-text); box-shadow: var(--bar-shadow); opacity: 0; transform: scale(0.98); transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .drawer.in { opacity: 1; transform: none; }
+.resize { position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; cursor: ew-resize; touch-action: none; outline: none; }
+.resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5.5px; width: 1px; transition: background-color 150ms; }
+.resize.y { top: auto; bottom: -6px; left: 0; right: 0; width: auto; height: 12px; cursor: ns-resize; }
+.resize.y::after { top: 5.5px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; }
+.resize:hover::after, .resize:focus-visible::after { background: color-mix(in oklab, var(--primary) 50%, transparent); }
+.resize.active::after { background: var(--primary); transition: none; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
 .filters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 6px; }
-.seg { box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 4px; border-radius: var(--tip-radius); background: var(--tab-track); color: var(--idle-text); }
-.seg button { gap: 0; height: 24px; padding: 0 10px; border-radius: 16px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
+.seg { box-sizing: border-box; display: inline-flex; align-items: center; gap: 3px; height: 32px; padding: 3px; border-radius: 48px; background: var(--tab-track); color: var(--surface-text); }
+.seg button { gap: 6px; height: 24px; padding: 0 10px; border-radius: 48px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; color: var(--idle-text); }
 .seg button[aria-pressed="true"] { background: var(--tab-pill); color: var(--surface-text); }
 .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
@@ -44,7 +77,6 @@ const STYLES = `
 .item.done { opacity: 0.7; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .meta { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
-.chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); color: var(--surface-text); font-family: Menlo, ui-monospace, SFMono-Regular, monospace; }
 .time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 .feedback { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply { margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: var(--muted); font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--idle-text); }
@@ -55,8 +87,9 @@ const STYLES = `
 @keyframes pulse { 50% { opacity: 0.5; } }
 .queued { margin: 8px 0 0; padding: 6px 8px; border-radius: 10px; background: var(--muted); font-size: 12px; line-height: 16px; letter-spacing: 0.005em; color: var(--warning); }
 .note { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.row button.secondary { margin-left: auto; }
+button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 1px; }
@@ -66,24 +99,49 @@ button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
 .actions { display: flex; align-items: center; gap: 4px; }
 .author { flex: none; font-weight: 500; color: var(--surface-text); }
-.thread-link { height: 24px; margin: 6px 0 0 -4px; padding: 0 4px; border-radius: 8px; font-weight: 500; color: var(--active-text); }
-.thread { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.post { font-size: 12px; line-height: 16px; letter-spacing: 0.005em; }
-.post .meta { margin-bottom: 2px; }
-.post p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.compose { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: var(--tip-radius); background: var(--field); }
-.compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 13px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
+.thread-head { display: flex; align-items: center; gap: 4px; padding: 8px 12px 4px; }
+.thread-head .actions { margin-left: auto; }
+button.back { gap: 6px; margin-left: -6px; padding: 0 6px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--surface-text); }
+.thread-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--idle-text); }
+.who .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--surface-text); }
+.who .when { flex: none; font-variant-numeric: tabular-nums; }
+.avatar { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); font-size: 10px; line-height: 1; font-weight: 500; letter-spacing: 0; user-select: none; }
+.avatar svg { width: 16px; height: 16px; stroke: none; }
+.text { margin: 6px 0 0; font-size: 14px; line-height: 20px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.post .text { margin-top: 4px; padding-left: 28px; }
+.mention { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--active-bg); color: var(--surface-text); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.005em; }
+.page { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: var(--muted); color: var(--surface-text); }
+button.page { height: auto; justify-content: flex-start; font-weight: 400; letter-spacing: 0; white-space: normal; text-align: left; }
+button.page:hover { background: var(--hover-bg); color: var(--surface-text); }
+button.page:active { transform: none; }
+.page svg { color: var(--idle-text); }
+.page span { display: flex; flex-direction: column; min-width: 0; }
+.page b, .page small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page b { font-size: 12px; line-height: 16px; font-weight: 500; }
+.page small { font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
+.post .working { margin-top: 4px; padding-left: 28px; font-size: 12px; line-height: 16px; color: var(--idle-text); }
+.root-actions { display: flex; margin: 6px 0 0 -8px; }
+.footer { padding: 0 12px 12px; }
+.compose { position: relative; padding: 8px 12px; border-radius: var(--tip-radius); background: var(--disc); }
+.compose .line { display: flex; align-items: center; gap: 6px; }
+.compose textarea { all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 20px; max-height: 120px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--surface-text); }
 .compose textarea::placeholder { color: var(--idle-text); }
 .item.focus { animation: nudge 300ms ease-out; }
 @keyframes nudge { 50% { transform: scale(1.02); } }
 @media (prefers-reduced-motion: reduce) { .item.focus { animation: none; } }
 .detached { margin: 8px 0 0; font-size: 11px; line-height: 16px; letter-spacing: 0.01em; color: var(--warning); }
-.snap { display: block; width: 100%; max-height: 160px; margin-top: 6px; object-fit: cover; object-position: center; border-radius: 8px; background: var(--muted); }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.post .thumbs { padding-left: 28px; }
+.thumbs .thumb { width: 96px; height: 96px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--tip-radius); background: var(--muted); }
+.thumbs .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumbs .thumb:hover { background: var(--muted); opacity: 0.9; }
+.thumbs a { max-width: 224px; padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: var(--tip-radius); background: var(--muted); color: var(--surface-text); font-size: 12px; line-height: 16px; text-decoration: none; }
 .error { margin: 0; font-size: 11px; line-height: 16px; color: var(--destructive); }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-`;
+${LIGHTBOX_STYLES}`;
 
-const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
+export const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 const UNDO =
   '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
 const CLICK =
@@ -92,10 +150,19 @@ const REPLY =
   '<svg viewBox="0 0 24 24"><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12"/><path d="M11 8l-3 3l3 3"/><path d="M16 11h-8"/></svg>';
 const SEND =
   '<svg viewBox="0 0 24 24"><path d="M12 5l0 14"/><path d="M18 11l-6 -6"/><path d="M6 11l6 -6"/></svg>';
+const BACK =
+  '<svg viewBox="0 0 24 24"><path d="M5 12l14 0"/><path d="M5 12l6 6"/><path d="M5 12l6 -6"/></svg>';
+const CHEVRON_UP = '<svg viewBox="0 0 24 24"><path d="M6 15l6 -6l6 6"/></svg>';
+const CHEVRON_DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6l6 -6"/></svg>';
+const CLOSE =
+  '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
+const WORLD =
+  '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>';
+const EVA = `<svg viewBox="${EVA_STAR_VIEWBOX}" aria-hidden="true"><path d="${EVA_STAR_PATH}" fill="currentColor"/></svg>`;
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
-function ago(timestamp: number): string {
+export function ago(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   if (seconds < 60) return "now";
   const minutes = Math.floor(seconds / 60);
@@ -109,23 +176,90 @@ function pathOnly(path: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-/** The drawer scope saved by a page link before the page loads, once. */
-export function takeReopenScope(): DrawerScope | null {
+/**
+ * What a page link saved before the page loaded, read once: the drawer scope
+ * to reopen, and the comment a View should reveal on the new page.
+ */
+export function takeReopen(): { scope: DrawerScope; reveal: string | null } | null {
   try {
-    const saved = window.sessionStorage.getItem(REOPEN_KEY);
+    const scope = window.sessionStorage.getItem(REOPEN_KEY);
+    const reveal = window.sessionStorage.getItem(REVEAL_KEY);
     window.sessionStorage.removeItem(REOPEN_KEY);
-    return saved === "page" || saved === "all" ? saved : null;
+    window.sessionStorage.removeItem(REVEAL_KEY);
+    return scope === "page" || scope === "all" ? { scope, reveal } : null;
   } catch {
     return null;
   }
 }
 
-function openPage(path: string, scope: DrawerScope): void {
+function openPage(path: string, scope: DrawerScope, reveal?: string): void {
   try {
     window.sessionStorage.setItem(REOPEN_KEY, scope);
+    if (reveal) window.sessionStorage.setItem(REVEAL_KEY, reveal);
   } catch {
   }
   window.location.assign(path);
+}
+
+function readStored(key: string, fallback: number): number {
+  try {
+    const stored = Number(window.localStorage.getItem(key));
+    return stored > 0 ? stored : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key: string, px: number): void {
+  try {
+    window.localStorage.setItem(key, String(px));
+  } catch {
+  }
+}
+
+function resizeHandle(
+  vertical: boolean,
+  label: string,
+  size: () => number,
+  set: (px: number, persist: boolean) => void,
+): HTMLDivElement {
+  const handle = el("div", vertical ? "resize" : "resize y");
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+  handle.setAttribute("aria-label", label);
+  handle.tabIndex = 0;
+  const along = (event: PointerEvent): number => (vertical ? -event.clientX : event.clientY);
+  let start: { pointerId: number; at: number; size: number } | null = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    start = { pointerId: event.pointerId, at: along(event), size: size() };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("active");
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (start && event.pointerId === start.pointerId) set(start.size + along(event) - start.at, false);
+  });
+  const end = (event: PointerEvent): void => {
+    if (!start || event.pointerId !== start.pointerId) return;
+    start = null;
+    handle.classList.remove("active");
+    set(size(), true);
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("keydown", (event) => {
+    const step =
+      event.key === (vertical ? "ArrowLeft" : "ArrowDown")
+        ? RESIZE_KEY_STEP_PX
+        : event.key === (vertical ? "ArrowRight" : "ArrowUp")
+          ? -RESIZE_KEY_STEP_PX
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    set(size() + step, true);
+  });
+  return handle;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -139,29 +273,61 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * The comments drawer at the right of the page, or with `at` a thread popover
+ * beside that pin: no resize, closes on an outside press, Back calls `onExpand`.
+ */
 export function openCommentsDrawer({
   session,
+  people,
   scope: initialScope,
   onClose,
   onCount,
   onSelectElement,
   onComments,
+  onReveal,
+  onWidth,
   selectShortcutLabel,
+  at,
+  onExpand,
 }: {
   session: EvaSession;
+  people: Promise<PickerItem[]>;
   scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
   onComments: (comments: EvaComment[]) => void;
+  onReveal: (comment: EvaComment) => void;
   onSelectElement: () => void;
+  onWidth: (widthPx: number) => void;
   selectShortcutLabel: string;
+  at?: PreviewPinRect;
+  onExpand?: () => void;
 }): CommentsDrawer {
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
   applyTheme(host, getTheme());
+  let wantedWidth = readStored(PREVIEW_COMMENTS_DRAWER.storageKey, PREVIEW_COMMENTS_DRAWER.defaultPx);
+  let wantedHeight = readStored(PREVIEW_COMMENTS_DRAWER.heightStorageKey, 0);
+  let width = 0;
+  let height = 0;
   const resize = (): void => {
-    const width = Math.min(MAX_WIDTH_PX, Math.round(window.innerWidth * MAX_SHARE));
+    if (at) {
+      const box = previewThreadPopoverBox(at, window.innerWidth, window.innerHeight);
+      host.style.left = `${box.left}px`;
+      host.style.top = `${box.top}px`;
+      host.style.right = "auto";
+      host.style.setProperty("--drawer-width", `${box.width}px`);
+      host.style.setProperty("--drawer-height", `${box.height}px`);
+      return;
+    }
+    height = clampPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight);
+    host.style.setProperty("--drawer-height", `${height}px`);
+    const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
+    if (next === width) return;
+    width = next;
     host.style.setProperty("--drawer-width", `${width}px`);
+    onWidth(width);
   };
   resize();
   window.addEventListener("resize", resize);
@@ -172,7 +338,9 @@ export function openCommentsDrawer({
   let comments: EvaComment[] = [];
   let shownJson = "";
   let loaded = false;
-  const threads = new Map<string, CommentThread>();
+  let pendingFocus: string | null = null;
+  let view: PreviewCommentsView = { kind: "list" };
+  let pane: ThreadPane | null = null;
   let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
   let detached = new Set<string>();
@@ -183,9 +351,8 @@ export function openCommentsDrawer({
   head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
   const closeButton = el("button", "icon");
   closeButton.type = "button";
-  closeButton.setAttribute("aria-label", "Close comments");
-  closeButton.innerHTML =
-    '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
+  closeButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.close);
+  closeButton.innerHTML = CLOSE;
   const selectButton = el("button", "icon");
   selectButton.type = "button";
   selectButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.selectElement);
@@ -199,6 +366,25 @@ export function openCommentsDrawer({
   const list = el("div", "list");
   drawer.append(head, filters, list);
   shadow.append(style, drawer);
+  if (!at) {
+    shadow.append(
+      resizeHandle(true, PREVIEW_COMMENTS_DRAWER.resizeLabel, () => width, (px, persist) => {
+        wantedWidth = clampPreviewCommentsDrawerWidth(px, window.innerWidth);
+        resize();
+        if (persist) writeStored(PREVIEW_COMMENTS_DRAWER.storageKey, wantedWidth);
+      }),
+      resizeHandle(false, PREVIEW_COMMENTS_DRAWER.heightResizeLabel, () => height, (px, persist) => {
+        wantedHeight = clampPreviewCommentsDrawerHeight(px, window.innerHeight);
+        resize();
+        if (persist) {
+          writeStored(
+            PREVIEW_COMMENTS_DRAWER.heightStorageKey,
+            storedPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight),
+          );
+        }
+      }),
+    );
+  }
 
   function segment<T extends string>(
     label: string,
@@ -227,113 +413,184 @@ export function openCommentsDrawer({
     }
     item.dataset.id = comment.id;
     const meta = el("div", "meta");
-    meta.append(
-      el("span", "author", comment.author),
-      el("span", "chip", comment.element),
-      el("span", "time", ago(comment.timestamp)),
-    );
-    item.append(meta, el("p", "feedback", comment.feedback));
+    const avatar = el("span", "avatar", previewAuthorInitials(comment.author));
+    avatar.setAttribute("aria-hidden", "true");
+    meta.append(avatar, el("span", "author", comment.author));
+    meta.appendChild(el("span", "time", ago(comment.timestamp)));
+    item.append(meta, textWithChips(comment.feedback, "feedback"));
+    appendMedia(item, shadow, commentImages(comment));
     if (detached.has(comment.id)) {
       item.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
-      if (comment.snapshotUrl) {
-        const snap = el("img", "snap");
-        snap.src = comment.snapshotUrl;
-        snap.alt = PREVIEW_COMMENTS_COPY.snapshotAlt;
-        snap.loading = "lazy";
-        snap.addEventListener("error", () => snap.remove());
-        item.appendChild(snap);
-      }
     }
     if (comment.kind === "queued") {
-      item.appendChild(el("p", "queued", "Queued, sends when Eva finishes"));
+      item.appendChild(el("p", "queued", PREVIEW_COMMENTS_COPY.queued));
       return item;
     }
     const reply = comment.reply;
     if (reply && (reply.status === "working" || reply.status === "done")) {
-      const box = el("div", "reply");
-      box.appendChild(el("b", "", "Eva"));
-      if (reply.status === "working") {
-        const working = el("p", "working");
-        working.append(el("i", ""), document.createTextNode("Working…"));
-        box.appendChild(working);
-      } else {
-        box.appendChild(el("p", "", reply.excerpt));
-      }
-      item.appendChild(box);
-    }
-    const thread = threads.get(comment.id);
-    if (comment.replies > 0) {
-      const link = el(
-        "button",
-        "thread-link",
-        comment.replies === 1 ? "1 reply" : `${comment.replies} replies`,
-      );
-      link.type = "button";
-      link.addEventListener("click", () => toggleThread(comment.id));
-      item.appendChild(link);
-    }
-    if (thread) {
-      thread.refresh();
-      item.appendChild(thread.node);
+      item.appendChild(evaReplyBox(reply));
     }
     if (comment.resolved) {
-      item.appendChild(
-        el(
-          "p",
-          "note",
-          `Resolved by ${comment.resolved.byName} · ${ago(comment.resolved.at)}`,
-        ),
-      );
+      item.appendChild(resolvedNote(comment.resolved));
     }
     const row = el("div", "row");
-    if (comment.replies === 0 && !thread) {
-      const replyButton = el("button", "");
-      replyButton.type = "button";
-      replyButton.innerHTML = REPLY;
-      replyButton.append(document.createTextNode(PREVIEW_COMMENTS_COPY.reply));
-      replyButton.addEventListener("click", () => toggleThread(comment.id));
-      row.appendChild(replyButton);
-    }
+    const threadButton = el("button", "");
+    threadButton.type = "button";
+    threadButton.innerHTML = REPLY;
+    threadButton.append(
+      document.createTextNode(
+        comment.replies > 0
+          ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
+          : PREVIEW_COMMENTS_COPY.reply,
+      ),
+    );
+    threadButton.addEventListener("click", () => openThread(comment.id));
+    row.appendChild(threadButton);
+    const toggle = resolveButton(comment);
+    row.appendChild(toggle);
+    const open = el("button", "secondary");
+    open.type = "button";
+    open.append(document.createTextNode(PREVIEW_COMMENTS_COPY.view));
+    open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
+    open.addEventListener("click", () => {
+      if (pathOnly(comment.pagePath) === pathOnly(window.location.pathname)) {
+        onReveal(comment);
+        if (detached.has(comment.id) && comment.snapshotUrl) {
+          openImageLightbox(shadow, [comment.snapshotUrl], 0);
+        }
+      } else {
+        openPage(comment.pagePath, scope, comment.id);
+      }
+    });
+    row.appendChild(open);
+    item.appendChild(row);
+    return item;
+  }
+
+  function resolveButton(comment: EvaComment): HTMLButtonElement {
     const toggle = el("button", "");
     toggle.type = "button";
     toggle.innerHTML = comment.resolved ? UNDO : CHECK;
-    toggle.append(document.createTextNode(comment.resolved ? "Reopen" : "Resolve"));
+    toggle.append(
+      document.createTextNode(
+        comment.resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve,
+      ),
+    );
     toggle.addEventListener("click", () => {
       toggle.disabled = true;
       void setCommentResolved(session, comment.id, !comment.resolved)
         .then(refresh)
         .catch(() => {});
     });
-    row.appendChild(toggle);
-    const view = session.view;
-    if (view) {
-      const open = el("button", "secondary");
-      open.type = "button";
-      open.append(document.createTextNode("View in chat"));
-      open.insertAdjacentHTML("beforeend", ARROW_UP_RIGHT);
-      open.addEventListener("click", () => {
-        window.open(messageLinkHref(view, comment.id), "_blank", "noopener");
-      });
-      row.appendChild(open);
-    }
-    item.appendChild(row);
-    return item;
+    return toggle;
   }
 
-  function toggleThread(id: string): void {
-    const open = threads.get(id);
-    if (open) {
-      threads.delete(id);
-    } else {
-      const created = openThread(session, id, () => void refresh());
-      threads.set(id, created);
-    }
+  function openThread(id: string): void {
+    view = { kind: "thread", id };
     render();
-    threads.get(id)?.focus();
+  }
+
+  function showList(): void {
+    view = { kind: "list" };
+    render();
+  }
+
+  function threadIds(): string[] {
+    const here = pathOnly(window.location.pathname + window.location.search);
+    const shown = comments.filter(
+      (c) =>
+        c.kind === "message" &&
+        (c.resolved !== null) === (status === "resolved") &&
+        (scope === "all" || pathOnly(c.pagePath) === here),
+    );
+    if (scope === "page") return shown.map((c) => c.id);
+    const groups = new Map<string, string[]>();
+    for (const c of shown) {
+      const key = pathOnly(c.pagePath);
+      groups.set(key, [...(groups.get(key) ?? []), c.id]);
+    }
+    return [...groups.values()].flat();
+  }
+
+  function renderThread(comment: EvaComment): void {
+    if (!pane || pane.id !== comment.id) {
+      pane = openThreadPane(session, people, shadow, comment.id, {
+        onBack: onExpand
+          ? () => {
+              close();
+              onClose();
+              onExpand();
+            }
+          : showList,
+        onStep: openThread,
+        onClose: () => {
+          close();
+          onClose();
+        },
+        onSent: () => void refresh(),
+      });
+    }
+    if (drawer.firstChild !== pane.head) {
+      drawer.replaceChildren(pane.head, pane.body, pane.footer);
+    }
+    const ids = threadIds();
+    const here = pathOnly(window.location.pathname);
+    pane.update({
+      root: threadRoot(comment, pathOnly(comment.pagePath) === here),
+      previous: previewThreadStep(ids, comment.id, -1),
+      next: previewThreadStep(ids, comment.id, 1),
+    });
+  }
+
+  function threadRoot(comment: EvaComment, onThisPage: boolean): HTMLElement {
+    const root = el("div", "");
+    root.append(
+      who(el("span", "avatar", previewAuthorInitials(comment.author)), comment.author, comment.timestamp),
+    );
+    root.appendChild(textWithChips(comment.feedback, "text"));
+    appendMedia(root, shadow, commentImages(comment));
+    if (detached.has(comment.id)) {
+      root.appendChild(el("p", "detached", PREVIEW_COMMENTS_COPY.detached));
+    }
+    const page = el(onThisPage ? "div" : "button", "page");
+    page.innerHTML = WORLD;
+    const label = el("span", "");
+    if (comment.pageTitle) label.appendChild(el("b", "", comment.pageTitle));
+    label.appendChild(el("small", "", comment.pagePath));
+    page.appendChild(label);
+    if (page instanceof HTMLButtonElement) {
+      page.type = "button";
+      page.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.pageCard(comment.pagePath));
+      page.addEventListener("click", () => openPage(comment.pagePath, scope));
+    }
+    root.appendChild(page);
+    const reply = comment.reply;
+    if (reply && (reply.status === "working" || reply.status === "done")) {
+      root.appendChild(evaReplyBox(reply));
+    }
+    if (comment.resolved) root.appendChild(resolvedNote(comment.resolved));
+    const actions = el("div", "root-actions");
+    actions.appendChild(resolveButton(comment));
+    root.appendChild(actions);
+    return root;
   }
 
   function render(): void {
     const active = shadow.activeElement;
+    const current = view;
+    const threadComment =
+      current.kind === "thread" ? comments.find((c) => c.id === current.id) : undefined;
+    if (view.kind === "thread" && !threadComment) view = { kind: "list" };
+    if (threadComment) {
+      renderThread(threadComment);
+      onCount(comments.filter((c) => c.resolved === null).length);
+      if (active instanceof HTMLElement && active.isConnected) active.focus();
+      return;
+    }
+    if (drawer.firstChild !== head) {
+      pane = null;
+      drawer.replaceChildren(head, filters, list);
+    }
     const here = pathOnly(window.location.pathname + window.location.search);
     const isDone = (c: EvaComment) => c.resolved !== null;
     const inScope = (c: EvaComment) => scope === "all" || pathOnly(c.pagePath) === here;
@@ -430,7 +687,12 @@ export function openCommentsDrawer({
           render();
           onComments(next);
         }
-        else for (const thread of threads.values()) thread.refresh();
+        if (pendingFocus !== null) {
+          const id = pendingFocus;
+          pendingFocus = null;
+          focus(id);
+        }
+        if (pane) pane.refresh();
       },
       () => {
         loaded = true;
@@ -439,15 +701,40 @@ export function openCommentsDrawer({
     );
   }
 
+  function focus(id: string): void {
+    const comment = comments.find((c) => c.id === id);
+    if (!comment) return;
+    if (comment.kind === "message") {
+      openThread(id);
+      return;
+    }
+    view = { kind: "list" };
+    status = comment.resolved ? "resolved" : "open";
+    render();
+    const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    if (!item) return;
+    item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    item.classList.remove("focus");
+    void item.offsetWidth;
+    item.classList.add("focus");
+  }
+
   let closed = false;
   function close(): void {
     if (closed) return;
     closed = true;
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
+    document.removeEventListener("pointerdown", outside, true);
     host.remove();
-    onComments([]);
   }
+  function outside(event: PointerEvent): void {
+    if (!event.composedPath().includes(host)) {
+      close();
+      onClose();
+    }
+  }
+  if (at) document.addEventListener("pointerdown", outside, true);
   closeButton.addEventListener("click", () => {
     close();
     onClose();
@@ -457,6 +744,10 @@ export function openCommentsDrawer({
   }
   shadow.addEventListener("keydown", (event) => {
     if (event instanceof KeyboardEvent && event.key === "Escape") {
+      if (view.kind === "thread" && !at) {
+        showList();
+        return;
+      }
       close();
       onClose();
     }
@@ -478,48 +769,158 @@ export function openCommentsDrawer({
       render();
     },
     focusComment(id) {
-      const comment = comments.find((c) => c.id === id);
-      if (!comment) return;
-      status = comment.resolved ? "resolved" : "open";
-      render();
-      const item = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
-      if (!item) return;
-      item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      item.classList.remove("focus");
-      void item.offsetWidth;
-      item.classList.add("focus");
+      if (loaded) focus(id);
+      else pendingFocus = id;
     },
+    refresh: () => void refresh(),
     close,
   };
 }
 
-interface CommentThread {
-  node: HTMLElement;
-  refresh(): void;
-  focus(): void;
+function who(avatar: HTMLElement, name: string, at: number): HTMLElement {
+  const row = el("div", "who");
+  row.append(avatar, el("span", "name", name), el("span", "when", ago(at)));
+  return row;
 }
 
-function openThread(
+function textWithChips(text: string, className: string): HTMLElement {
+  const node = el("p", className);
+  for (const part of previewCommentTextParts(text)) {
+    node.append(
+      part.kind === "chip" ? el("span", "mention", part.text) : document.createTextNode(part.text),
+    );
+  }
+  return node;
+}
+
+function commentImages(comment: EvaComment): EvaAttachment[] {
+  return previewCommentImages(comment.snapshotUrl || undefined, comment.attachments);
+}
+
+function appendMedia(parent: HTMLElement, shadow: ShadowRoot, items: readonly EvaAttachment[]): void {
+  if (items.length === 0) return;
+  const images = items.filter((item) => isImageContentType(item.contentType)).map((item) => item.url);
+  const row = el("div", "thumbs");
+  for (const item of items) {
+    if (isImageContentType(item.contentType)) {
+      const thumb = el("button", "thumb");
+      thumb.type = "button";
+      thumb.setAttribute("aria-label", "Attached image");
+      const image = el("img", "");
+      image.src = item.url;
+      image.alt = "Attached image";
+      image.loading = "lazy";
+      image.addEventListener("error", () => thumb.remove());
+      thumb.appendChild(image);
+      const index = images.indexOf(item.url);
+      thumb.addEventListener("click", () => openImageLightbox(shadow, images, index));
+      row.appendChild(thumb);
+    } else {
+      const link = el("a", "", labelForAttachment(undefined, item.contentType));
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      row.appendChild(link);
+    }
+  }
+  parent.appendChild(row);
+}
+
+function evaReplyBox(reply: { status: string; excerpt: string }): HTMLElement {
+  const box = el("div", "reply");
+  box.appendChild(el("b", "", "Eva"));
+  if (reply.status === "working") {
+    const working = el("p", "working");
+    working.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+    box.appendChild(working);
+  } else {
+    box.appendChild(el("p", "", reply.excerpt));
+  }
+  return box;
+}
+
+function resolvedNote(resolved: { at: number; byName: string }): HTMLElement {
+  return el("p", "note", `Resolved by ${resolved.byName} · ${ago(resolved.at)}`);
+}
+
+function iconButton(svg: string, label: string): HTMLButtonElement {
+  const button = el("button", "icon");
+  button.type = "button";
+  button.innerHTML = svg;
+  button.setAttribute("aria-label", label);
+  return button;
+}
+
+interface ThreadPane {
+  id: string;
+  head: HTMLElement;
+  body: HTMLElement;
+  footer: HTMLElement;
+  update(next: { root: HTMLElement; previous: string | null; next: string | null }): void;
+  refresh(): void;
+}
+
+function openThreadPane(
   session: EvaSession,
+  people: Promise<PickerItem[]>,
+  shadow: ShadowRoot,
   id: string,
-  onSent: () => void,
-): CommentThread {
-  const node = el("div", "thread");
-  const posts = el("div", "thread");
-  posts.style.marginTop = "0";
+  handlers: {
+    onBack: () => void;
+    onStep: (id: string) => void;
+    onClose: () => void;
+    onSent: () => void;
+  },
+): ThreadPane {
+  const head = el("div", "thread-head");
+  const back = el("button", "back");
+  back.type = "button";
+  back.innerHTML = BACK;
+  back.append(document.createTextNode(PREVIEW_COMMENTS_COPY.back));
+  back.addEventListener("click", handlers.onBack);
+  const up = iconButton(CHEVRON_UP, PREVIEW_COMMENTS_COPY.previousThread);
+  const down = iconButton(CHEVRON_DOWN, PREVIEW_COMMENTS_COPY.nextThread);
+  const close = iconButton(CLOSE, PREVIEW_COMMENTS_COPY.close);
+  close.addEventListener("click", handlers.onClose);
+  let previous: string | null = null;
+  let next: string | null = null;
+  up.addEventListener("click", () => previous && handlers.onStep(previous));
+  down.addEventListener("click", () => next && handlers.onStep(next));
+  const actions = el("div", "actions");
+  actions.append(up, down, close);
+  head.append(back, actions);
+
+  const body = el("div", "thread-body");
+  const rootSlot = el("div", "");
+  const posts = el("div", "thread-body");
+  posts.style.padding = "0";
+  posts.style.overflow = "visible";
+  body.append(rootSlot, posts);
+
+  const footer = el("div", "footer");
   const compose = el("div", "compose");
   const field = el("textarea", "");
   field.rows = 1;
-  field.placeholder = PREVIEW_COMMENTS_COPY.replyPlaceholder;
-  field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.replyPlaceholder);
-  const send = el("button", "icon");
-  send.type = "button";
-  send.setAttribute("aria-label", "Send reply");
-  send.innerHTML = SEND;
+  field.placeholder = PREVIEW_COMMENTS_COPY.threadReplyPlaceholder;
+  field.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.threadReplyPlaceholder);
+  const send = iconButton(SEND, PREVIEW_COMMENTS_COPY.sendReply);
+  const mentions = mentionList(field, people, () => {});
   const error = el("p", "error");
   error.hidden = true;
-  compose.append(field, send);
-  node.append(posts, compose, error);
+  const showError = (message: string): void => {
+    error.textContent = message;
+    error.hidden = false;
+  };
+  const tray = attachmentTray({
+    field,
+    dropZone: compose,
+    onChange: () => {},
+    onError: showError,
+  });
+  const line = el("div", "line");
+  line.append(tray.plus, field, send);
+  compose.append(mentions.list, tray.strip, line);
+  footer.append(compose, error);
 
   let shown = "";
   function refresh(): void {
@@ -531,15 +932,18 @@ function openThread(
         posts.replaceChildren(
           ...replies.map((reply) => {
             const post = el("div", "post");
-            const meta = el("div", "meta");
-            meta.append(el("span", "author", reply.author), el("span", "time", ago(reply.timestamp)));
-            const body = reply.working
-              ? el("p", "working")
-              : el("p", "", reply.text);
+            const avatar = el("span", "avatar");
+            if (reply.eva) avatar.innerHTML = EVA;
+            else avatar.textContent = previewAuthorInitials(reply.author);
+            post.appendChild(who(avatar, reply.author, reply.timestamp));
             if (reply.working) {
-              body.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+              const working = el("p", "working");
+              working.append(el("i", ""), document.createTextNode(PREVIEW_COMMENTS_COPY.working));
+              post.appendChild(working);
+            } else {
+              if (reply.text) post.appendChild(textWithChips(reply.text, "text"));
+              appendMedia(post, shadow, reply.attachments);
             }
-            post.append(meta, body);
             return post;
           }),
         );
@@ -549,31 +953,56 @@ function openThread(
   }
 
   function submit(): void {
-    const content = field.value.trim();
-    if (!content || send.disabled) return;
+    const content = mentions.note();
+    const files = tray.files();
+    if ((!content && files.length === 0) || send.disabled) return;
     send.disabled = true;
+    tray.lock(true);
     error.hidden = true;
-    sendReply(session, id, content).then(
-      () => {
-        field.value = "";
-        send.disabled = false;
-        refresh();
-        onSent();
-      },
-      (reason: unknown) => {
-        send.disabled = false;
-        error.textContent = reason instanceof Error ? reason.message : "Could not send";
-        error.hidden = false;
-      },
-    );
+    const done = (): void => {
+      send.disabled = false;
+      tray.lock(false);
+    };
+    Promise.all(files.map((file) => uploadAttachment(session, file)))
+      .catch(() => {
+        throw new Error("Couldn't upload the attachments. Try again.");
+      })
+      .then((attachments) => sendReply(session, id, content, attachments))
+      .then(
+        () => {
+          done();
+          mentions.load("");
+          tray.clear();
+          refresh();
+          handlers.onSent();
+        },
+        (reason: unknown) => {
+          done();
+          showError(reason instanceof Error ? reason.message : "Could not send");
+        },
+      );
   }
   send.addEventListener("click", submit);
   field.addEventListener("keydown", (event) => {
+    if (mentions.keydown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
     }
   });
   refresh();
-  return { node, refresh, focus: () => field.focus() };
+  return {
+    id,
+    head,
+    body,
+    footer,
+    update(state) {
+      rootSlot.replaceChildren(state.root);
+      previous = state.previous;
+      next = state.next;
+      up.disabled = previous === null;
+      down.disabled = next === null;
+    },
+    refresh,
+  };
 }

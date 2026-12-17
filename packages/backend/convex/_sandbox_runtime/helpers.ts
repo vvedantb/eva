@@ -72,6 +72,18 @@ export function workspaceDirShell(): string {
 export const PREFER_OOM_KILL_LINE =
   "echo 500 > /proc/self/oom_score_adj 2>/dev/null || true";
 
+/**
+ * Detaches background command `i` (`/tmp/bg-cmd-<i>.sh`, already written).
+ * A small `bash -c` wrapper owns the pid file and writes the script's exit
+ * code to `/tmp/bg-<i>.exit`, so a one-shot setup command that exits 0 (for
+ * example `supabase start`) reads as done, not dead. A wrapper killed by a
+ * signal writes no exit file, which also reads as dead.
+ */
+export function backgroundLaunchLine(i: number): string {
+  const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+}
+
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
 export const SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS = 30;
 export const ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS = 600;

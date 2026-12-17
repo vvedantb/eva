@@ -1,9 +1,11 @@
+import { wakeMessageLines } from "./projectUpdates";
+
 /** Who sent a message no person typed (stored as `systemSender`). */
 export type SystemSender =
   | { kind: "ave" }
   | { kind: "agent"; name: string }
   | { kind: "prCheck" }
-  | { kind: "projectUpdate" }
+  | { kind: "projectUpdate"; taskId?: string }
   | { kind: "automation"; name: string };
 
 /** The fields of a chat message that say who sent it. */
@@ -67,14 +69,83 @@ export function foldsIntoUpdates(row: FoldableChatRow): boolean {
 }
 
 /**
- * Runs of two or more consecutive automatic rows (`foldsIntoUpdates`). Each
- * run shows as its lines (`systemLines`): one line alone, or one
- * "N updates · View" row over two or more. A row that never folds ends the
- * run; dividers (a new day, the "NEW" line) do not, so the row draws them
- * above itself (`foldDividerRow`).
+ * All automatic rows about one task in a project coordinator chat: the
+ * coordinator's sends to it, its reports, project updates about it alone and
+ * Eva's quiet replies to those updates. Oldest first.
+ */
+export type TaskThread<TMessage> = {
+  rows: [TMessage, ...TMessage[]];
+};
+
+/** The fields of a row that can name its task, typed by the caller's id type. */
+export type TaskThreadRow<TTaskId extends string> = {
+  sentToTask?: { taskId: TTaskId };
+  coordinatorLink?: { direction: string; taskId: TTaskId };
+  systemSender?: { kind: string; taskId?: TTaskId };
+};
+
+/**
+ * The task a row in a coordinator chat is about: a send to a task, a task's
+ * report, or a project update about one task. Rows in a task's own chat
+ * (`to_task`) have none, so a task chat never groups into threads.
+ */
+export function threadTaskId<TTaskId extends string>(
+  row: TaskThreadRow<TTaskId>,
+): TTaskId | undefined {
+  if (row.sentToTask !== undefined) return row.sentToTask.taskId;
+  if (row.coordinatorLink?.direction === "to_coordinator") {
+    return row.coordinatorLink.taskId;
+  }
+  return row.systemSender?.kind === "projectUpdate"
+    ? row.systemSender.taskId
+    : undefined;
+}
+
+/** The task a thread is about: the first row that names it. */
+export function taskThreadTaskId<TTaskId extends string>(thread: {
+  rows: ReadonlyArray<TaskThreadRow<TTaskId>>;
+}): TTaskId | undefined {
+  for (const row of thread.rows) {
+    const taskId = threadTaskId(row);
+    if (taskId !== undefined) return taskId;
+  }
+  return undefined;
+}
+
+function isProjectUpdate(row: FoldableChatRow): boolean {
+  return row.role === "user" && row.systemSender?.kind === "projectUpdate";
+}
+
+function findTaskThreads<TMessage extends FoldableChatRow>(
+  messages: ReadonlyArray<TMessage>,
+): Map<string, TaskThread<TMessage>> {
+  const threads = new Map<string, TaskThread<TMessage>>();
+  let updateTaskId: string | undefined;
+  for (const message of messages) {
+    if (isProjectUpdate(message)) updateTaskId = threadTaskId(message);
+    if (!foldsIntoUpdates(message)) continue;
+    const taskId = isQuietReply(message)
+      ? updateTaskId
+      : threadTaskId(message);
+    if (taskId === undefined) continue;
+    const thread = threads.get(taskId);
+    if (thread) thread.rows.push(message);
+    else threads.set(taskId, { rows: [message] });
+  }
+  return threads;
+}
+
+/**
+ * How a chat's automatic rows show:
+ * - Rows about one task make one thread row (`TaskThread`), drawn at the
+ *   task's latest row (`threads`); its other rows are `hidden`.
+ * - Other automatic rows (`foldsIntoUpdates`) fold in runs of two or more
+ *   into one "N updates · View" row (`byLastId`), drawn at the run's last
+ *   row; the others are `hidden`. A thread row or a row that never folds ends
+ *   the run; dividers (a new day, the "NEW" line) do not, so the row draws
+ *   them above itself (`foldDividerRow`).
  *
- * The last row of a run shows its lines (`byLastId`); the others are
- * `hidden`. The last row is the one a split transcript (older turns not
+ * The latest or last row is the one a split transcript (older turns not
  * loaded yet) always has.
  */
 export function findUpdateFolds<
@@ -82,9 +153,24 @@ export function findUpdateFolds<
   TMessage extends FoldableChatRow & { _id: TId },
 >(
   messages: ReadonlyArray<TMessage>,
-): { byLastId: Map<TId, TMessage[]>; hidden: Set<TId> } {
+): {
+  byLastId: Map<TId, TMessage[]>;
+  threads: Map<TId, TaskThread<TMessage>>;
+  hidden: Set<TId>;
+} {
   const byLastId = new Map<TId, TMessage[]>();
+  const threads = new Map<TId, TaskThread<TMessage>>();
   const hidden = new Set<TId>();
+  const inThread = new Set<TId>();
+  for (const thread of findTaskThreads(messages).values()) {
+    const latest = thread.rows[thread.rows.length - 1];
+    if (!latest) continue;
+    threads.set(latest._id, thread);
+    for (const row of thread.rows) {
+      inThread.add(row._id);
+      if (row._id !== latest._id) hidden.add(row._id);
+    }
+  }
   let run: TMessage[] = [];
   const close = () => {
     const last = run[run.length - 1];
@@ -97,14 +183,102 @@ export function findUpdateFolds<
     run = [];
   };
   for (const message of messages) {
-    if (foldsIntoUpdates(message)) {
+    if (hidden.has(message._id)) continue;
+    if (!inThread.has(message._id) && foldsIntoUpdates(message)) {
       run.push(message);
     } else {
       close();
     }
   }
   close();
-  return { byLastId, hidden };
+  return { byLastId, threads, hidden };
+}
+
+function firstLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .map((line) => line.replace(/^[-*]\s+/, "").trim())
+      .find((line) => line.length > 0) ?? ""
+  );
+}
+
+/**
+ * The latest status of a task thread: the first line of its newest row. A
+ * project update shows its first update line, not the wake-up header.
+ */
+export function taskThreadStatus(
+  thread: TaskThread<FoldableChatRow & { content: string }>,
+): string {
+  const latest = thread.rows[thread.rows.length - 1] ?? thread.rows[0];
+  return firstLine(taskThreadContent(latest));
+}
+
+function taskThreadContent(row: { content: string }): string {
+  const lines = wakeMessageLines(row.content);
+  return lines ? lines.join("\n") : row.content;
+}
+
+/** One message of an expanded task thread. */
+export type TaskThreadEntry = {
+  id: string;
+  sender: ViewedMessageSender;
+  content: string;
+  at?: number;
+};
+
+/**
+ * An expanded task thread as a short conversation, oldest first: the task's
+ * reports under its label, Eva's sends and quiet replies as Eva, and project
+ * updates as system messages.
+ */
+export function taskThreadEntries(
+  thread: TaskThread<
+    FoldableChatRow & { _id: string; content: string; timestamp?: number }
+  >,
+  taskLabel: string,
+): TaskThreadEntry[] {
+  return thread.rows.map((row) => ({
+    id: row._id,
+    sender:
+      row.coordinatorLink?.direction === "to_coordinator"
+        ? { kind: "task", label: taskLabel }
+        : systemMessageSender(row),
+    content: taskThreadContent(row),
+    at: row.timestamp,
+  }));
+}
+
+/**
+ * One item of an expanded project update line: an event as a plain system
+ * line, or Eva's quiet reply as one of her normal chat messages.
+ */
+export type ProjectUpdateEntry =
+  | { id: string; kind: "event"; text: string }
+  | { id: string; kind: "reply"; content: string };
+
+/**
+ * The items of an expanded project update line, oldest first. Each update
+ * shows its event lines (never the coordinator instructions), then Eva's
+ * quiet reply.
+ */
+export function projectUpdateEntries(
+  updates: ReadonlyArray<ProjectUpdate<{ _id: string; content: string }>>,
+): ProjectUpdateEntry[] {
+  return updates.flatMap(({ update, reply }) => {
+    const events = (wakeMessageLines(update.content) ?? [])
+      .map((line) => line.replace(/^[-*]\s+/, "").trim())
+      .filter((line) => line.length > 0);
+    const entries: ProjectUpdateEntry[] = events.map((text, index) => ({
+      id: `${update._id}:${index}`,
+      kind: "event",
+      text,
+    }));
+    if (reply) {
+      entries.push({ id: reply._id, kind: "reply", content: reply.content });
+    }
+    return entries;
+  });
 }
 
 /** The first row of a fold that a divider sits on; it shows above the fold. */
@@ -127,8 +301,8 @@ export type ConversationOpener = "messaged" | "fromTask" | "fromCoordinator";
  * One centered line in a chat for one or more automatic rows.
  * - `conversation`: consecutive messages to and from one task. Its view is
  *   the whole coordinator ↔ task conversation.
- * - `projectUpdate`: a "[project-update]" wake and Eva's quiet reply to it,
- *   if the reply is loaded and quiet.
+ * - `projectUpdate`: every back-to-back "[project-update]" wake, each with
+ *   Eva's quiet reply to it if the reply is loaded and quiet.
  * - `single`: any other automatic row (PR checks, automations, MCP sends).
  */
 export type SystemLine<TMessage> =
@@ -137,8 +311,11 @@ export type SystemLine<TMessage> =
       opener: ConversationOpener;
       rows: [TMessage, ...TMessage[]];
     }
-  | { kind: "projectUpdate"; update: TMessage; reply?: TMessage }
+  | { kind: "projectUpdate"; updates: [ProjectUpdate<TMessage>, ...ProjectUpdate<TMessage>[]] }
   | { kind: "single"; row: TMessage };
+
+/** One automatic wake and Eva's quiet reply to it, if loaded. */
+export type ProjectUpdate<TMessage> = { update: TMessage; reply?: TMessage };
 
 function conversationTaskId(row: FoldableChatRow): string | undefined {
   return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
@@ -149,10 +326,6 @@ function conversationOpener(row: FoldableChatRow): ConversationOpener {
   return row.coordinatorLink?.direction === "to_task"
     ? "fromCoordinator"
     : "fromTask";
-}
-
-function isProjectUpdate(row: FoldableChatRow): boolean {
-  return row.role === "user" && row.systemSender?.kind === "projectUpdate";
 }
 
 function quietReplyTo<TMessage extends FoldableChatRow>(
@@ -185,7 +358,8 @@ function openConversation<TMessage extends FoldableChatRow>(
  * The lines a run of automatic rows shows, in order. Consecutive messages to
  * and from one task make one conversation line; a project update line between
  * them does not split it (a task's report wakes Eva, and Eva answers that task
- * in the same turn). A wake and its quiet reply make one project update line.
+ * in the same turn). Back-to-back wakes, each with its quiet reply, make one
+ * project update line.
  * The "N updates" fold counts these lines.
  */
 export function systemLines<TMessage extends FoldableChatRow>(
@@ -212,7 +386,12 @@ export function systemLines<TMessage extends FoldableChatRow>(
     if (isProjectUpdate(row)) {
       const reply = quietReplyTo(rows, index);
       if (reply) pairedReplies.add(reply);
-      lines.push({ kind: "projectUpdate", update: row, reply });
+      const last = lines[lines.length - 1];
+      if (last?.kind === "projectUpdate") {
+        last.updates.push({ update: row, reply });
+      } else {
+        lines.push({ kind: "projectUpdate", updates: [{ update: row, reply }] });
+      }
       return;
     }
     lines.push({ kind: "single", row });
@@ -225,7 +404,9 @@ export function systemLineKey<TMessage extends { _id: string }>(
   line: SystemLine<TMessage>,
 ): string {
   if (line.kind === "conversation") return line.rows[0]._id;
-  return line.kind === "projectUpdate" ? line.update._id : line.row._id;
+  return line.kind === "projectUpdate"
+    ? line.updates[0].update._id
+    : line.row._id;
 }
 
 /** "Messaged" or "Message from": the text before a conversation line's name. */

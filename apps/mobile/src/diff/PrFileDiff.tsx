@@ -10,8 +10,6 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconAlertTriangle,
   IconArrowsVertical,
-  IconChevronLeft,
-  IconChevronRight,
   IconCopy,
   IconDots,
   IconExternalLink,
@@ -41,6 +39,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { BackHandler, Pressable, ScrollView, View, type TextInput } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
+import { StepButton } from "@/ui/StepButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textColor, useScheme } from "@/ui/theme";
 import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "./prDiffStore";
@@ -277,11 +276,11 @@ export function PrFileDiff({
         className="flex-row items-center justify-between px-2 pt-1"
         style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: EVA_THEME[scheme].border }}
       >
-        <StepButton direction="previous" disabled={index === 0} onPress={() => step(-1)} />
+        <StepButton direction="previous" label="Previous file" disabled={index === 0} onPress={() => step(-1)} />
         <Text variant="muted" className="text-xs" style={[muted, { fontVariant: ["tabular-nums"] }]}>
           {`${index + 1} of ${entries.length}`}
         </Text>
-        <StepButton direction="next" disabled={index === entries.length - 1} onPress={() => step(1)} />
+        <StepButton direction="next" label="Next file" disabled={index === entries.length - 1} onPress={() => step(1)} />
       </View>
       <FileMenu
         open={menuOpen}
@@ -480,23 +479,5 @@ function FileNote({ text }: { text: string }) {
     <Text variant="muted" className="px-4 py-4 text-xs" style={textColor(scheme, "muted")}>
       {text}
     </Text>
-  );
-}
-
-function StepButton({ direction, disabled, onPress }: { direction: "previous" | "next"; disabled: boolean; onPress: () => void }) {
-  const scheme = useScheme();
-  const Icon = direction === "previous" ? IconChevronLeft : IconChevronRight;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={direction === "previous" ? "Previous file" : "Next file"}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      className="size-11 items-center justify-center rounded-full"
-      style={{ opacity: disabled ? 0.4 : 1 }}
-    >
-      <Icon size={20} color={EVA_THEME[scheme].foreground} />
-    </Pressable>
   );
 }

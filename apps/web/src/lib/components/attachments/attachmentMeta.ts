@@ -9,8 +9,8 @@ import { toast } from "@vvedantb/ui";
 import {
   attachmentFileKind,
   chatAttachmentErrorMessage,
-  MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
+  splitAttachmentFiles,
   type AttachmentFileKind,
 } from "@eva/shared";
 
@@ -51,17 +51,7 @@ export function acceptAttachmentFiles(
   files: File[],
   currentCount: number,
 ): File[] {
-  const rejections = new Set<"max_files" | "max_file_size">();
-  const accepted: File[] = [];
-  for (const file of files) {
-    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
-      rejections.add("max_file_size");
-    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
-      rejections.add("max_files");
-    } else {
-      accepted.push(file);
-    }
-  }
+  const { accepted, rejections } = splitAttachmentFiles(files, currentCount);
   for (const code of rejections) {
     toast.error(chatAttachmentErrorMessage({ code }));
   }

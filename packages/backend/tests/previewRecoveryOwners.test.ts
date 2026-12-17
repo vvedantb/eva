@@ -22,7 +22,7 @@ type OwnerState = {
 
 const RECOVERABLE: OwnerState = {
   status: "active",
-  devPort: EXPECTED_PORT,
+  devPort: 3000,
   devCommand: DEV_COMMAND,
 };
 

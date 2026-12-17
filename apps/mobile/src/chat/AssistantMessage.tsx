@@ -2,6 +2,7 @@ import { api } from "@eva/backend";
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
   IconAlertTriangle,
@@ -361,6 +362,7 @@ export function AssistantMessage({
   activityLog,
   duration,
   hideTrace = false,
+  hideOpenQuestion = false,
   media,
   tabPanels,
   live = false,
@@ -372,13 +374,14 @@ export function AssistantMessage({
   activityLog?: string;
   duration?: string;
   hideTrace?: boolean;
+  hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
   tabPanels?: ReactNode;
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
 }) {
-  const steps = parseActivityLog(activityLog);
+  const steps = parseActivityLog(activityLog).filter((step) => !(hideOpenQuestion && step.type === "question" && isOpenQuestionStep(step)));
   const segments = foldedActivitySegments(steps);
   const [foldOpen, setFoldOpen] = useState(false);
   const chunks = splitStepsAtQuestions(steps);

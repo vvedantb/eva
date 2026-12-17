@@ -1,15 +1,10 @@
+import { PREVIEW_OVERLAY_Z } from "@eva/shared/previewOverlay";
 import {
   applyTheme,
   getTheme,
   setTheme,
   type ToolbarTheme,
 } from "./theme";
-import {
-  EVA_MARK_BLUE,
-  EVA_MARK_BOTTOM_POINTS,
-  EVA_MARK_PURPLE,
-  EVA_MARK_TOP_POINTS,
-} from "@eva/shared/evaMark";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 
 export interface ToolbarView {
@@ -23,7 +18,7 @@ export interface ToolbarView {
   sketchEnabled: boolean;
   sketchActive: boolean;
   capturing: boolean;
-  notice: string;
+  drawerInset: number;
 }
 
 export interface ToolbarActions {
@@ -35,7 +30,6 @@ export interface ToolbarActions {
 }
 
 export interface Toolbar {
-  open(): void;
   update(patch: Partial<ToolbarView>): void;
   setTheme(theme: ToolbarTheme): void;
 }
@@ -46,7 +40,6 @@ const STORAGE_KEY = "eva-preview-toolbar";
 const DRAG_THRESHOLD_PX = 4;
 const TIP_DELAY_MS = 300;
 const EDGE_PX = 8;
-const NOTICE_MS = 2500;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const TOOL_ICONS: Record<ToolName, string[]> = {
@@ -76,8 +69,6 @@ const TOOL_ICONS: Record<ToolName, string[]> = {
   ],
 };
 
-const CLOSE_ICON = ["M18 6l-12 12", "M6 6l12 12"];
-
 const TOOL_LABELS: Record<ToolName, string> = {
   select: PREVIEW_COMMENTS_COPY.selectElement,
   comments: "Comments",
@@ -95,37 +86,24 @@ const TOOL_ORDER: ToolName[] = [
 ];
 
 const STYLES = `
-:host { all: initial; position: fixed; z-index: 2147483647; font: 13px/1.3 var(--font); --ease: cubic-bezier(0.2, 0, 0, 1); }
-.bar { display: flex; align-items: center; height: 40px; box-sizing: border-box; padding: 0; border-radius: 999px; background: var(--surface); color: var(--surface-text); box-shadow: var(--bar-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+:host { all: initial; position: fixed; z-index: ${PREVIEW_OVERLAY_Z.toolbar}; font: 13px/1.3 var(--font); --ease: cubic-bezier(0.2, 0, 0, 1); }
+.bar { display: flex; align-items: center; height: 40px; box-sizing: border-box; padding: 4px; border-radius: 999px; background: var(--surface); color: var(--surface-text); box-shadow: var(--bar-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); touch-action: none; }
 button { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; cursor: pointer; color: var(--idle-text); transition: transform 120ms ease; }
 button:hover { background: var(--hover-bg); color: var(--hover-text); }
 button:active { transform: scale(0.96); }
 button:focus-visible { outline: 2px solid var(--active-text); outline-offset: 2px; }
 button[aria-pressed="true"] { background: var(--active-bg); color: var(--active-text); }
 button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
-button[hidden], .notice[hidden], .badge[hidden], .tip[hidden] { display: none; }
-.handle, .handle:hover { cursor: grab; touch-action: none; background: none; }
-.handle { width: 40px; height: 40px; }
-.bar.open { padding: 4px; }
-.bar.open .handle { width: 32px; height: 32px; }
-.bar, .handle { transition: padding 200ms var(--ease), width 200ms var(--ease), height 200ms var(--ease), transform 120ms ease; }
-.reveal { display: grid; grid-template-columns: minmax(0, 0fr); opacity: 0; transition: grid-template-columns 200ms var(--ease), opacity 150ms ease; }
-.bar.open .reveal { grid-template-columns: minmax(0, 1fr); opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .bar, .handle, .reveal { transition: none; } }
-.handle:active { cursor: grabbing; }
-.handle svg.icon { color: var(--destructive); }
-.tools { display: flex; align-items: center; gap: 3px; min-width: 0; overflow-x: clip; padding-right: 3px; }
+button[hidden], .badge[hidden], .tip[hidden] { display: none; }
+.tools { display: flex; align-items: center; gap: 3px; }
 svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-svg.mark { width: 100%; height: 100%; }
 .badge { position: absolute; top: -2px; right: -2px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--badge-bg); color: var(--badge-text); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.notice { padding: 0 8px 0 6px; font-size: 13px; white-space: nowrap; color: var(--idle-text); }
 .tip { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 6px 10px; border-radius: var(--tip-radius); background: var(--surface); color: var(--surface-text); box-shadow: var(--tip-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 `;
 
 interface StoredToolbar {
   right: number;
   top: number;
-  expanded: boolean;
 }
 
 function readStored(): StoredToolbar | null {
@@ -136,9 +114,8 @@ function readStored(): StoredToolbar | null {
     if (typeof parsed !== "object" || parsed === null) return null;
     const right = Reflect.get(parsed, "right");
     const top = Reflect.get(parsed, "top");
-    const expanded = Reflect.get(parsed, "expanded");
     if (typeof right !== "number" || typeof top !== "number") return null;
-    return { right, top, expanded: expanded === true };
+    return { right, top };
   } catch {
     return null;
   }
@@ -168,26 +145,6 @@ function toolIcon(tool: ToolName): SVGElement {
   return svg;
 }
 
-function evaMark(): SVGElement {
-  const svg = svgElement("svg", { viewBox: "0 0 512 512", class: "mark" });
-  svg.appendChild(
-    svgElement("circle", { cx: "256", cy: "256", r: "256", fill: "var(--disc)" }),
-  );
-  svg.appendChild(
-    svgElement("polygon", {
-      points: EVA_MARK_TOP_POINTS,
-      fill: EVA_MARK_PURPLE,
-    }),
-  );
-  svg.appendChild(
-    svgElement("polygon", {
-      points: EVA_MARK_BOTTOM_POINTS,
-      fill: EVA_MARK_BLUE,
-    }),
-  );
-  return svg;
-}
-
 export function mountToolbar(
   actions: ToolbarActions,
   initial: Partial<ToolbarView>,
@@ -203,12 +160,10 @@ export function mountToolbar(
     sketchEnabled: false,
     sketchActive: false,
     capturing: false,
-    notice: "",
+    drawerInset: 0,
     ...initial,
   };
   const stored = readStored();
-  let expanded = stored?.expanded ?? false;
-  let noticeTimer = 0;
 
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
@@ -245,14 +200,6 @@ export function mountToolbar(
     button.addEventListener("pointerdown", hideTip);
   }
 
-  const handle = document.createElement("button");
-  handle.type = "button";
-  handle.className = "handle";
-  const mark = evaMark();
-  const closeIcon = svgElement("svg", { viewBox: "0 0 24 24", class: "icon" });
-  for (const d of CLOSE_ICON) closeIcon.appendChild(svgElement("path", { d }));
-  handle.append(mark, closeIcon);
-
   const tools = document.createElement("div");
   tools.className = "tools";
   const buttons = new Map<ToolName, HTMLButtonElement>();
@@ -276,27 +223,11 @@ export function mountToolbar(
     buttons.set(tool, button);
     tools.appendChild(button);
   }
-  const notice = document.createElement("span");
-  notice.className = "notice";
-  tools.appendChild(notice);
-  const reveal = document.createElement("div");
-  reveal.className = "reveal";
-  reveal.appendChild(tools);
 
-  withTip(handle, () => (expanded ? "Collapse" : "Eva tools"));
-  bar.append(reveal, handle, tip);
+  bar.append(tools, tip);
   shadow.append(style, bar);
 
   function render(): void {
-    handle.setAttribute(
-      "aria-label",
-      expanded ? "Collapse Eva toolbar" : "Open Eva toolbar",
-    );
-    handle.setAttribute("aria-expanded", String(expanded));
-    bar.classList.toggle("open", expanded);
-    tools.inert = !expanded;
-    mark.style.display = expanded ? "none" : "";
-    closeIcon.style.display = expanded ? "" : "none";
     const pressed: Record<ToolName, boolean> = {
       select: view.selecting,
       comments: view.commentsActive,
@@ -324,8 +255,6 @@ export function mountToolbar(
       badge.textContent =
         view.commentCount > 99 ? "99+" : String(view.commentCount);
     }
-    notice.hidden = view.notice === "";
-    notice.textContent = view.notice;
   }
 
   function viewportWidth(): number {
@@ -336,24 +265,22 @@ export function mountToolbar(
     return viewportWidth() - rect.right;
   }
 
-  function place(right: number, top: number): void {
-    host.style.right = `${right}px`;
-    host.style.top = `${top}px`;
-  }
+  let position = {
+    right: stored?.right ?? 16,
+    top: stored?.top ?? window.innerHeight - 40 - 16,
+  };
 
   function clampIntoView(): void {
     const rect = host.getBoundingClientRect();
     const maxRight = Math.max(EDGE_PX, viewportWidth() - rect.width - EDGE_PX);
+    const minRight = Math.min(maxRight, view.drawerInset + EDGE_PX);
     const maxTop = Math.max(EDGE_PX, window.innerHeight - rect.height - EDGE_PX);
-    place(
-      Math.min(Math.max(EDGE_PX, rightOf(rect)), maxRight),
-      Math.min(Math.max(EDGE_PX, rect.top), maxTop),
-    );
+    host.style.right = `${Math.min(Math.max(minRight, position.right), maxRight)}px`;
+    host.style.top = `${Math.min(Math.max(EDGE_PX, position.top), maxTop)}px`;
   }
 
   function save(): void {
-    const rect = host.getBoundingClientRect();
-    writeStored({ right: rightOf(rect), top: rect.top, expanded });
+    writeStored(position);
   }
 
   let dragStart: {
@@ -365,7 +292,7 @@ export function mountToolbar(
   } | null = null;
   let dragged = false;
 
-  handle.addEventListener("pointerdown", (event) => {
+  bar.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     const rect = host.getBoundingClientRect();
     dragStart = {
@@ -376,64 +303,52 @@ export function mountToolbar(
       top: rect.top,
     };
     dragged = false;
-    handle.setPointerCapture(event.pointerId);
   });
-  handle.addEventListener("pointermove", (event) => {
+  bar.addEventListener("pointermove", (event) => {
     if (!dragStart || event.pointerId !== dragStart.pointerId) return;
     const dx = event.clientX - dragStart.x;
     const dy = event.clientY - dragStart.y;
-    if (!dragged && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-    dragged = true;
-    place(dragStart.right - dx, dragStart.top + dy);
+    if (!dragged) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      dragged = true;
+      hideTip();
+      bar.setPointerCapture(event.pointerId);
+    }
+    position = { right: dragStart.right - dx, top: dragStart.top + dy };
     clampIntoView();
   });
   function endDrag(event: PointerEvent): void {
     if (!dragStart || event.pointerId !== dragStart.pointerId) return;
     dragStart = null;
-    if (dragged) save();
-  }
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-  function setExpanded(next: boolean): void {
-    if (expanded === next) return;
-    expanded = next;
-    render();
+    if (!dragged) return;
+    const rect = host.getBoundingClientRect();
+    position = { right: rightOf(rect), top: rect.top };
     save();
   }
-
-  handle.addEventListener("click", () => {
-    if (dragged) {
+  bar.addEventListener("pointerup", endDrag);
+  bar.addEventListener("pointercancel", endDrag);
+  bar.addEventListener(
+    "click",
+    (event) => {
+      if (!dragged) return;
       dragged = false;
-      return;
-    }
-    setExpanded(!expanded);
-  });
+      event.stopPropagation();
+    },
+    true,
+  );
 
-  reveal.addEventListener("transitionend", clampIntoView);
   window.addEventListener("resize", clampIntoView);
 
   applyTheme(host, getTheme());
 
   render();
-  const size = 40;
-  place(stored?.right ?? 16, stored?.top ?? window.innerHeight - size - 16);
   document.documentElement.appendChild(host);
   clampIntoView();
 
   return {
-    open() {
-      setExpanded(true);
-    },
     update(patch) {
       Object.assign(view, patch);
       render();
-      if (patch.notice) {
-        window.clearTimeout(noticeTimer);
-        noticeTimer = window.setTimeout(() => {
-          view.notice = "";
-          render();
-        }, NOTICE_MS);
-      }
       clampIntoView();
     },
     setTheme(theme) {

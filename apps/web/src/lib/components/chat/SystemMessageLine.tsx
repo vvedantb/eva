@@ -5,7 +5,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Markdown,
 } from "@vvedantb/ui";
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { ViewedMessage } from "./MessageBubble";
@@ -19,11 +18,13 @@ import { ViewedMessage } from "./MessageBubble";
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -47,7 +48,7 @@ export function SystemMessageLine({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle>{heading}</DialogTitle>
           </DialogHeader>
           <DialogBody className="text-sm">{body}</DialogBody>
         </DialogContent>
@@ -73,9 +74,7 @@ export function SentMessageLine({
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <span className="min-w-0 truncate">{label}</span>

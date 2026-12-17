@@ -65,7 +65,7 @@ export const DescriptionMentionEditor = forwardRef<
   );
   const navigate = useNavigate();
   const items = useDataMentionItems(repo._id);
-  const navigateToData = useDataMentionNavigate(basePath, repo._id);
+  const navigateToData = useDataMentionNavigate();
 
   const handleMentionChipClick = (id: string) => {
     void navigateToData(id);
@@ -82,6 +82,7 @@ export const DescriptionMentionEditor = forwardRef<
       value={value}
       onValueChange={onValueChange}
       items={items}
+      otherReposFrom={repo._id}
       slashItems={slashItems}
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
@@ -95,7 +96,7 @@ export const DescriptionMentionEditor = forwardRef<
       }
       onDismissSuggestion={dismiss}
       renderMentionChipHoverCard={(id) => (
-        <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
+        <DataMentionHoverCardBody entityId={id} />
       )}
       renderSkillChipHoverCard={(id) =>
         isSkillTokenId(id) ? <SkillMentionHoverCardBody skillId={id} /> : null

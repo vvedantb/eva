@@ -1,4 +1,6 @@
-import { useAuth } from "@clerk/react";
+import { useAuth, useClerk } from "@clerk/react";
+import { publishSamples } from "@/lib/rum";
+import { servePreviewLinks } from "@/previewAuth/connectedTab";
 import { restorePreview } from "./sandbox/previewPrefetch";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -9,7 +11,6 @@ import {
   Unauthenticated,
 } from "convex/react";
 import usePresence from "@convex-dev/presence/react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexQueryCacheProvider } from "convex-helpers/react/cache/provider";
 import { BlurPidEffect } from "@/lib/components/BlurPidEffect";
 import { PageMotionProvider } from "@/lib/components/PageMotionProvider";
@@ -20,7 +21,6 @@ import { Navigate, useLocation } from "@tanstack/react-router";
 import {
   ensureRuntimeVisibility,
   useEnsureUser,
-  useStableAuth,
 } from "@vvedantb/ui";
 import { ThemeProvider } from "../contexts/ThemeContext";
 import { AuthLoadingScreen } from "./AuthLoadingScreen";
@@ -41,13 +41,28 @@ function EnsureUser() {
 function TrackConvexAuth() {
   const { isAuthenticated } = useConvexAuth();
   const { sessionId } = useAuth();
+  const clerk = useClerk();
   useEffect(() => {
     setConvexAuthenticated(isAuthenticated);
-    if (isAuthenticated && sessionId)
+    if (isAuthenticated && sessionId) {
       restorePreview(sessionId, (args) =>
         convex.action(api.sandbox.getPreviewUrl, args),
       );
-  }, [isAuthenticated, sessionId]);
+      const stopMetrics = publishSamples(async samples => {
+        if (clerk.session?.id === sessionId)
+          await convex.mutation(api.performanceMetrics.collect, { compact: window.innerWidth < 768, samples });
+      });
+      const stopLinks = servePreviewLinks(async (args) => {
+        if (clerk.session?.id !== sessionId || clerk.session.status !== "active")
+          return { ready: false, url: "" };
+        return convex.action(api.sandbox.openPreviewLink, args);
+      });
+      return () => {
+        stopMetrics?.();
+        stopLinks?.();
+      };
+    }
+  }, [clerk, isAuthenticated, sessionId]);
   return null;
 }
 
@@ -101,21 +116,19 @@ const QUERY_CACHE_MAX_IDLE_ENTRIES = 50;
 export function ClientProvider({ children }: { children: React.ReactNode }) {
   "use no memo";
   return (
-    <ConvexProviderWithClerk client={convex} useAuth={useStableAuth}>
-      <ConvexQueryCacheProvider
-        expiration={QUERY_CACHE_EXPIRATION_MS}
-        maxIdleEntries={QUERY_CACHE_MAX_IDLE_ENTRIES}
-      >
-        <EnsureUser />
-        <TrackConvexAuth />
-        <ThemeModeProvider>
-          <PageMotionProvider>
-            <MaintenanceGate>{children}</MaintenanceGate>
-            <FaviconController />
-          </PageMotionProvider>
-        </ThemeModeProvider>
-      </ConvexQueryCacheProvider>
-    </ConvexProviderWithClerk>
+    <ConvexQueryCacheProvider
+      expiration={QUERY_CACHE_EXPIRATION_MS}
+      maxIdleEntries={QUERY_CACHE_MAX_IDLE_ENTRIES}
+    >
+      <EnsureUser />
+      <TrackConvexAuth />
+      <ThemeModeProvider>
+        <PageMotionProvider>
+          <MaintenanceGate>{children}</MaintenanceGate>
+          <FaviconController />
+        </PageMotionProvider>
+      </ThemeModeProvider>
+    </ConvexQueryCacheProvider>
   );
 }
 

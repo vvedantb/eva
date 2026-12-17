@@ -58,7 +58,6 @@ interface ResizablePanelLayoutProps {
   rightCollapsedSizePx?: number;
   seamlessSeparator?: boolean;
   expandRightSignal?: number;
-  collapseRightSignal?: number;
   mobilePaneLabels?: MobilePaneLabels;
   hotkeyEnabled?: boolean;
   chatPane?: "left" | "right";
@@ -82,7 +81,6 @@ export function ResizablePanelLayout({
   rightCollapsedSizePx = 0,
   seamlessSeparator = false,
   expandRightSignal,
-  collapseRightSignal,
   mobilePaneLabels = DEFAULT_MOBILE_PANE_LABELS,
   hotkeyEnabled = true,
   chatPane,
@@ -124,15 +122,6 @@ export function ResizablePanelLayout({
   const restoredLeftSize = initialCollapsed
     ? "100%"
     : complementaryPercentage(initialRightSize, leftDefaultSize);
-
-  const [prevCollapseSignal, setPrevCollapseSignal] =
-    useState(collapseRightSignal);
-  if (collapseRightSignal !== prevCollapseSignal) {
-    setPrevCollapseSignal(collapseRightSignal);
-    if (isMobile && collapseRightSignal !== undefined) {
-      setMobileShowsRight(false);
-    }
-  }
 
   const railMinSizePx = rightCollapsedSizePx > 0 ? rightMinWidthPx : 0;
 

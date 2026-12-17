@@ -79,6 +79,10 @@ import {
 } from "./validators";
 
 const schema = defineSchema({
+  performanceSamples: defineTable({
+    source: v.union(v.literal("web"), v.literal("compact"), v.literal("android"), v.literal("ios"), v.literal("server")),
+    samples: v.array(v.object({ name: v.string(), value: v.number() })),
+  }),
   users: defineTable(userFields)
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
@@ -99,12 +103,14 @@ const schema = defineSchema({
   ),
 
   projects: defineTable(projectFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
 
   agentTasks: defineTable(agentTaskFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
@@ -235,6 +241,7 @@ const schema = defineSchema({
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
   sessions: defineTable(sessionFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
@@ -328,6 +335,7 @@ const schema = defineSchema({
     .index("by_entity", ["entityId"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
   docs: defineTable(docFields)
+    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_session", ["sessionId"])

@@ -151,7 +151,7 @@ The reply is the chat's identity with the title it now has.`,
           );
         }
 
-        const resolved = await resolveChat(ref);
+        const resolved = await resolveChat(ref, "rename");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 

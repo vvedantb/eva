@@ -16,6 +16,7 @@ import {
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
+  resolveNewTaskProject,
   type ProjectCaller,
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
@@ -357,6 +358,80 @@ describe("coordinator wake-ups", () => {
   );
 });
 
+describe("a follow-up task from a project task", () => {
+  const create = (
+    f: Fixture,
+    repoId: Id<"githubRepos">,
+    extra: { projectId?: string; fromProjectTask?: boolean; run?: boolean },
+  ) =>
+    f.t.mutation(internal._agentTasks.mutations.createAgentTask, {
+      userId: f.userId,
+      run: extra.run ?? true,
+      repoId,
+      description: "Follow up",
+      projectId: extra.projectId,
+      fromProjectTask: extra.fromProjectTask,
+    });
+
+  test(
+    "joins the project in its home repo and goes to the coordinator, not to the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBe(f.projectId);
+      expect(task?.taskNumber).toBe(3);
+      expect(task?.handedToCoordinatorAt).toBeDefined();
+      const handed = (await wakes(f)).find((row) => row.reason === "triage");
+      expect(handed?.text).toContain(taskId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "stays standalone in another repo, which has no project branch",
+    async () => {
+      const f = await fixture();
+      const otherRepoId = await f.t.run((ctx) =>
+        ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 2,
+          connectedBy: f.userId,
+        }),
+      );
+      const { taskId, joinedProject } = await create(f, otherRepoId, {
+        projectId: f.projectId,
+        fromProjectTask: true,
+      });
+      expect(joinedProject).toBe(false);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.projectId).toBeUndefined();
+      expect(await wakes(f)).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an explicit project outside a project task chat starts through the scheduler",
+    async () => {
+      const f = await fixture();
+      const { taskId, joinedProject } = await create(f, f.repoId, {
+        projectId: f.projectId,
+      });
+      expect(joinedProject).toBe(true);
+      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      expect(task?.approvedAt).toBeDefined();
+      expect(task?.handedToCoordinatorAt).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("project tool rules", () => {
   const coordinator: ProjectCaller = { role: "coordinator", projectId: "p1" };
   const child: ProjectCaller = { role: "child", projectId: "p1", taskId: "t1" };
@@ -423,6 +498,45 @@ describe("project tool rules", () => {
     });
   });
 
+  test("a new task joins the caller's project by default", () => {
+    expect(resolveNewTaskProject(coordinator, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: false,
+    });
+    expect(resolveNewTaskProject(coordinator, { projectId: "p2" }).kind).toBe(
+      "refused",
+    );
+    expect(resolveNewTaskProject(child, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(child, { projectId: "p1" })).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(undefined, {})).toEqual({ kind: "none" });
+    expect(resolveNewTaskProject(undefined, { projectId: "p9" })).toEqual({
+      kind: "project",
+      projectId: "p9",
+      handToCoordinator: false,
+    });
+  });
+
+  test("standalone opts a project task out of the default", () => {
+    expect(resolveNewTaskProject(child, { standalone: true })).toEqual({
+      kind: "none",
+    });
+    expect(
+      resolveNewTaskProject(child, { standalone: true, projectId: "p1" }).kind,
+    ).toBe("refused");
+    expect(resolveNewTaskProject(coordinator, { standalone: true }).kind).toBe(
+      "refused",
+    );
+  });
+
   test("a refused tool answers with an error instead of running", async () => {
     let ran = false;
     const tool: EvaTool = defineTool({
@@ -464,6 +578,31 @@ describe("project tool rules", () => {
       /own project/,
     );
     expect(projectTargetRefusal(undefined, sibling, "write")).toBeNull();
+  });
+
+  test("a coordinator renames and messages other projects, and nothing else there", () => {
+    const otherProject: ProjectTargetFacts = {
+      kind: "project",
+      targetId: "p2",
+      projectId: "p2",
+    };
+    const otherTask: ProjectTargetFacts = {
+      kind: "task",
+      targetId: "t9",
+      projectId: "p2",
+    };
+    expect(projectTargetRefusal(coordinator, otherProject, "rename")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "message")).toBeNull();
+    expect(projectTargetRefusal(coordinator, otherProject, "write")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "rename")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(coordinator, otherTask, "message")).toMatch(
+      /own project/,
+    );
+    expect(projectTargetRefusal(child, otherProject, "message")).toBeNull();
   });
 
   test(

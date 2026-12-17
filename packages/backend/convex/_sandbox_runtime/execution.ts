@@ -1,5 +1,7 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
 import { DEFAULT_PREVIEW_PORT, DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
@@ -9,7 +11,7 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { action, internalAction } from "../_generated/server";
 import { api, internal } from "../_generated/api";
-import { chatEntityKindValidator } from "../_validators/enums";
+import { previewWakeKindValidator } from "../_validators/enums";
 import {
   getAIModelProvider,
   launchReasoningLevel,
@@ -29,6 +31,7 @@ import {
   signAndLaunchScript,
   KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
+  backgroundLaunchLine,
   sessionClaudeUuid,
   restartUnresponsiveSandbox,
 } from "./helpers";
@@ -106,6 +109,7 @@ import {
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
   writeBranchPublishPolicy,
+  type BranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
   restoreRuntimeCredentials,
@@ -463,8 +467,7 @@ export const runBackgroundCommands = internalAction({
         await writeSandboxFile(sandbox, scriptPath, scriptBody, {
           executable: true,
         });
-        const launchCmd = `(setsid nohup bash -l ${scriptPath} </dev/null > ${logPath} 2>&1 & echo $! > /tmp/bg-${i}.pid) && echo LAUNCHED`;
-        await execHandle(sandbox, launchCmd, 10);
+        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
         launched += 1;
         if (isConvexCommand) launchedConvex = true;
       } catch (e) {
@@ -894,7 +897,7 @@ async function buildPreviewUrl(
 
 type PreviewEntry =
   | { mode: "iframe"; healDue: boolean; warmOnly?: boolean }
-  | { mode: "active" | "wake" | "poll" };
+  | { mode: "active" | "wake" | "poll"; warmOnly?: boolean };
 
 async function loadAppPreview(
   ctx: ActionCtx,
@@ -915,7 +918,7 @@ async function loadAppPreview(
   }, subject, mode === "wake", {
     origin: mode === "active" || mode === "iframe" ? origin : undefined,
     embedded: mode === "iframe",
-    warmOnly: entry.mode === "iframe" && entry.warmOnly,
+    warmOnly: entry.warmOnly,
     onHit: () => { cacheHit = true; },
   }).catch((error: Error) => {
     if (mode !== "active") throw error;
@@ -940,13 +943,14 @@ async function loadAppPreview(
 /** Resolves an authorized shared link and wakes its owner only when needed. */
 export const openPreviewLink = action({
   args: {
-    kind: chatEntityKindValidator,
+    kind: previewWakeKindValidator,
     id: v.string(),
     port: v.optional(v.number()),
     poll: v.optional(v.boolean()),
+    warmOnly: v.optional(v.boolean()),
   },
   returns: previewUrlResult,
-  handler: async (ctx, { kind, id, port, poll }): Promise<Infer<typeof previewUrlResult>> => {
+  handler: async (ctx, { kind, id, port, poll, warmOnly }): Promise<Infer<typeof previewUrlResult>> => {
     const started = Date.now();
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
@@ -960,9 +964,14 @@ export const openPreviewLink = action({
       if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
       return loadAppPreview(ctx, {
         sandboxId, repoId, port: port ?? target.devPort ?? DEFAULT_PREVIEW_PORT,
-      }, identity.subject, { mode }, target.previewOrigin, started, resolved);
+      }, identity.subject, { mode, warmOnly }, target.previewOrigin, started, resolved);
     };
 
+    if (warmOnly) {
+      if (initial.status === "active" && initial.sandboxId && initial.previewOrigin)
+        return prepare(initial, "active");
+      return { ready: false, url: "", port: port ?? initial.devPort ?? DEFAULT_PREVIEW_PORT };
+    }
     if (poll) return prepare(initial, "poll");
     if (initial.status === "active" && initial.sandboxId) {
       const preview = await prepare(initial, "active");
@@ -1271,9 +1280,11 @@ export const readSandboxHead = internalAction({
 
 /**
  * Per-turn branch policy, written before the agent runs: names the chat
- * branch for both publishers. With the sender's `manualSideBranchPublish` flag
- * on, only the chat branch is auto-committed and auto-pushed at turn end; side
- * branches are left for the agent, or the user's "Commit & push", to publish.
+ * branch for both publishers. A read-only sandbox (a project coordinator's)
+ * never publishes; its turn end resets the checkout to the chat branch. With
+ * the sender's `manualSideBranchPublish` flag on, only the chat branch is
+ * auto-committed and auto-pushed at turn end; side branches are left for the
+ * agent, or the user's "Commit & push", to publish.
  * Best-effort: a failed write keeps the previous turn's policy, never fails
  * the turn.
  */
@@ -1283,20 +1294,16 @@ export const applyBranchPublishPolicy = internalAction({
     repoId: v.id("githubRepos"),
     userId: v.id("users"),
     branchName: v.string(),
+    readOnly: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
-      const [flags, sandbox] = await Promise.all([
-        ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
-          userId: args.userId,
-        }),
+      const [policy, sandbox] = await Promise.all([
+        readBranchPublishPolicy(ctx, args),
         getSandboxHandle(ctx, args.repoId, args.sandboxId),
       ]);
-      await writeBranchPublishPolicy(sandbox, {
-        chatBranch: args.branchName,
-        pinned: flags.manualSideBranchPublish === true,
-      });
+      await writeBranchPublishPolicy(sandbox, policy);
     } catch (error) {
       console.error(
         `[sandbox][execution] applyBranchPublishPolicy failed sandbox=${args.sandboxId} branch=${args.branchName}: ${errorMessage(error, "unknown error")}`,
@@ -1305,6 +1312,21 @@ export const applyBranchPublishPolicy = internalAction({
     return null;
   },
 });
+
+async function readBranchPublishPolicy(
+  ctx: ActionCtx,
+  args: { userId: Id<"users">; branchName: string; readOnly: boolean },
+): Promise<BranchPublishPolicy> {
+  if (args.readOnly) return { mode: "readOnly", chatBranch: args.branchName };
+  const flags = await ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
+    userId: args.userId,
+  });
+  return {
+    mode: "publish",
+    chatBranch: args.branchName,
+    pinned: flags.manualSideBranchPublish === true,
+  };
+}
 
 /**
  * The branch chip's "Commit & push": commits the sandbox's uncommitted work on
@@ -2111,6 +2133,7 @@ async function launchAgentOnSandbox(
       enableMcp: true,
     },
   );
+  await measureServer(ctx, "agentLaunch", launchStartedAt);
   console.log(
     `[sandbox][execution] launchOnExistingSandbox finished in ${Date.now() - launchStartedAt}ms entityId=${args.entityId} sandboxId=${args.sandboxId}`,
   );

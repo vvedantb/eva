@@ -47,7 +47,7 @@ export async function sendInstantly(
   const row = await ctx.db.get(queuedId);
   if (!row) return;
   const now = Date.now();
-  await insertQueuedUserMessage(ctx, {
+  const sentMessageId = await insertQueuedUserMessage(ctx, {
     chatId: context.chat._id,
     session: context.session,
     next: row,
@@ -61,7 +61,9 @@ export async function sendInstantly(
     pendingSentRowBefore(ctx, row),
     loadSteerTarget(ctx, row.parentId),
   ]);
-  const merged = previous ? mergeRows(previous, row) : { ...row };
+  const merged = previous
+    ? mergeRows(previous, row, sentMessageId)
+    : { ...row, sentMessageIds: [sentMessageId] };
   const native =
     target !== null &&
     decideSteerDelivery({
@@ -85,11 +87,16 @@ export async function sendInstantly(
       thinkingEnabled: merged.thinkingEnabled,
       use1mContext: merged.use1mContext,
       fastMode: merged.fastMode,
+      sentMessageIds: merged.sentMessageIds,
       steer,
     });
     await ctx.db.delete(row._id);
   } else {
-    await ctx.db.patch(row._id, { shownAsSent: true, steer });
+    await ctx.db.patch(row._id, {
+      shownAsSent: true,
+      sentMessageIds: merged.sentMessageIds,
+      steer,
+    });
   }
   if (native && target) {
     await ctx.db.patch(target.entityId, {
@@ -124,6 +131,7 @@ async function pendingSentRowBefore(
 function mergeRows(
   previous: Doc<"queuedMessages">,
   next: Doc<"queuedMessages">,
+  nextMessageId: Id<"messages">,
 ): Doc<"queuedMessages"> {
   const attachments = [
     ...(previous.attachmentStorageIds ?? []),
@@ -139,5 +147,6 @@ function mergeRows(
     thinkingEnabled: next.thinkingEnabled,
     use1mContext: next.use1mContext,
     fastMode: next.fastMode,
+    sentMessageIds: [...(previous.sentMessageIds ?? []), nextMessageId],
   };
 }

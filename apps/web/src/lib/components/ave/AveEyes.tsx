@@ -8,7 +8,7 @@ const FULL_TRAVEL_DISTANCE_PX = 160;
 const MAX_SKEW_DEG = 14;
 const EYE_SPRING = { stiffness: 320, damping: 16, mass: 0.6 };
 
-const EYE_CLASS = "h-[10px] w-[6px] rounded-full bg-foreground";
+const EYE_CLASS = "h-[10px] w-[6px] rounded-full bg-(--ave-eye)";
 
 function randomBlinkPeriod() {
   return `${7 + Math.random() * 2}s`;

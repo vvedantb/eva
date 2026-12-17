@@ -8,6 +8,9 @@ import { tokenizedToEditable } from "./mentionText";
  */
 export const ECHO_HISTORY_LIMIT = 64;
 
+/** A composer saves its draft this long after the last edit, so typing sends one write, not one per key. */
+export const DRAFT_SAVE_DELAY_MS = 300;
+
 /**
  * Appends a tokenized content this client just put on the wire, dropping the
  * oldest entries so the echo window stays bounded. Newest last.

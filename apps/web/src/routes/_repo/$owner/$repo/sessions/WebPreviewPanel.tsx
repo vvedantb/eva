@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   cn,
   Spinner,
@@ -33,13 +33,13 @@ import {
   type PreviewMiniPlayerSource,
 } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import { registerPreviewPageHandler } from "@/lib/components/sandbox/previewCommentPage";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useQueryState } from "nuqs";
-import { api, type Id } from "@eva/backend";
-import { messageLinkParser } from "@/lib/search-params";
-import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { api } from "@eva/backend";
 import {
   nextPreviewSelectMode,
+  PREVIEW_SELECT_GLOW_SHADOW,
+  previewPagePathname,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -51,6 +51,8 @@ import {
   isResolved,
 } from "./_components/PreviewCommentsDrawer";
 import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
+import { PreviewCommentPopover } from "./_components/PreviewCommentPopover";
+import type { PreviewComment } from "./_components/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
 import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext";
@@ -133,10 +135,6 @@ export function WebPreviewPanel({
       api.previewComments.list,
       isActive && annotation?.chatId ? { chatId: annotation.chatId } : "skip",
     ) ?? [];
-  const [linkedMessageId, setLinkedMessageId] = useQueryState(
-    MESSAGE_LINK_PARAM,
-    messageLinkParser,
-  );
   const [sketchMode, setSketchMode] = useState(false);
   const canSketch = usePendingPreviewSnapshots() !== undefined;
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -157,7 +155,9 @@ export function WebPreviewPanel({
   const pins = usePreviewCommentPins({
     iframeElement,
     comments,
-    shown: drawerShown,
+    shown: annotation !== undefined && !sketchMode && !isFloating,
+    drawerOpen: drawerShown,
+    onPinOpen: () => setCommentsOpen(true),
   });
   usePreviewToolbarBridge({
     iframeElement,
@@ -272,13 +272,30 @@ export function WebPreviewPanel({
     navigatePreviewIframe(iframeElement, previewInfo.url, next);
   }
 
-  function viewInChat(messageId: Id<"messages">) {
-    if (isFullscreen) toggleFullscreen();
-    if (linkedMessageId === messageId) {
-      void setLinkedMessageId(null).then(() => setLinkedMessageId(messageId));
-      return;
-    }
-    void setLinkedMessageId(messageId);
+  const openCommentPage = useEffectEvent((pagePath: string) =>
+    openPreviewPage(pagePath),
+  );
+  const commentIds = comments.map((comment) => comment.id).join(",");
+  const takesCommentPages =
+    isShown && isActive && !isFloating && iframeElement !== null && previewInfo !== null;
+  /* eslint-disable no-effect/no-event-handler --
+     A subscription: while this preview is shown and can navigate, a page chip
+     on one of its chat's comments opens the page here. */
+  useEffect(() => {
+    if (!takesCommentPages) return;
+    const ids = new Set(commentIds.split(","));
+    return registerPreviewPageHandler({
+      owns: (messageId) => ids.has(messageId),
+      open: openCommentPage,
+    });
+  }, [takesCommentPages, commentIds]);
+  /* eslint-enable no-effect/no-event-handler */
+
+  function viewComment(comment: PreviewComment) {
+    const onOtherPage =
+      previewPagePathname(comment.pagePath) !== previewPagePathname(previewPath);
+    if (onOtherPage) openPreviewPage(comment.pagePath);
+    pins.reveal(comment, onOtherPage);
   }
 
   if (!isActive || !sandboxId) {
@@ -446,6 +463,13 @@ export function WebPreviewPanel({
               }
             />
           </PreviewViewportFrame>
+          {selectMode !== "off" ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-20"
+              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
+            />
+          ) : null}
           {sketchMode ? (
             <PreviewSketchLayer
               iframeElement={iframeElement}
@@ -455,6 +479,7 @@ export function WebPreviewPanel({
           {annotation ? (
             <PreviewAnnotationLayer
               mode={selectMode !== "off"}
+              repoId={annotation.repoId}
               onCommentSent={() => changeSelect("commentSent")}
               onSubmit={annotation.submit}
             />
@@ -466,10 +491,22 @@ export function WebPreviewPanel({
               detached={pins.detached}
               focus={pins.focus}
               previewPath={previewPath}
-              onViewInChat={viewInChat}
+              onView={viewComment}
               onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
               onClose={() => setCommentsOpen(false)}
+            />
+          ) : null}
+          {pins.popover ? (
+            <PreviewCommentPopover
+              iframeElement={iframeElement}
+              popover={pins.popover}
+              comments={comments}
+              detached={pins.detached}
+              previewPath={previewPath}
+              onStep={pins.stepPopover}
+              onExpand={() => setCommentsOpen(true)}
+              onClose={pins.closePopover}
             />
           ) : null}
         </div>

@@ -2,7 +2,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 
 ## Git / ship
 
-- Outside Eva sessions, when a task is done, commit and push to main; no new branch or PR unless the user asks.
+- In this repo, outside Eva sessions, when a task is done, commit and push to main; no new branch or PR unless the user asks.
 - Inside an Eva session, its session prompt overrides this section's branch, staging and push rules.
 - Prefer `/preflight` occasionally over husky commit/push gates.
 - Before reporting no GitHub access, push via `http.extraheader` with `$GH_TOKEN`; if it 401s, `git credential fill` for vvedantb/eva gives a fresh token for every installed repo.
@@ -46,6 +46,8 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 ## Product facts
 
 - This repo is a platform for managing other codebases and running them remotely (sandbox app ≠ this codebase).
+- Rules in this file govern this codebase only; never copy them into prompts, defaults or plans for user repos.
+- Platform behaviour must work for any repo; make a repo-specific rule a per-repo or per-project setting, not a global default.
 - Sandbox provider is Vercel; Daytona is legacy. Sandboxes: IPv4 only (no IPv6).
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.

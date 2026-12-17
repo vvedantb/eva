@@ -1,3 +1,4 @@
+import { raceConnectedTab } from "./connectedTab";
 import { preconnect } from "@/lib/utils/previewConnection";
 import { useEffect, useRef, useState } from "react";
 import { RedirectToSignIn, useAuth } from "@clerk/react";
@@ -32,6 +33,16 @@ const deployment = convexDeploymentUrl(
 preconnect(new URL(deployment).origin, true);
 if (window.location.pathname.startsWith("/p/")) warmLastPreview();
 
+let navigating = false;
+function navigate(url: string, source: "connected" | "standalone") {
+  if (navigating) return;
+  navigating = true;
+  performance.measure("eva-preview-handoff-" + source, { start: 0 });
+  stopRace?.();
+  window.location.replace(url);
+}
+const stopRace = raceConnectedTab(window.location, (url) => navigate(url, "connected"));
+
 async function mintGrantUrl(convex: ConvexHttpClient): Promise<string> {
   const search = searchSchema.parse(
     Object.fromEntries(new URLSearchParams(window.location.search)),
@@ -56,7 +67,8 @@ export function PreviewHandoff() {
 
   /* eslint-disable-next-line no-effect/no-event-handler -- Start the handoff once Clerk restores the signed-in session. */
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || ran.current) return;
+    if (isLoaded && !isSignedIn) stopRace?.();
+    if (!isLoaded || !isSignedIn || ran.current || navigating) return;
     ran.current = true;
     const location = new URL(window.location.href);
     const convex = new ConvexHttpClient(deployment);
@@ -65,10 +77,11 @@ export function PreviewHandoff() {
     refresh()
       .then((token) => {
         if (!token) throw new Error("Sign in to Eva to open this preview.");
+        if (navigating) throw new Error("Preview already opened.");
         convex.setAuth(token);
         if (!isShared) return mintGrantUrl(convex);
         return openSharedPreview(location, async (args) => {
-          if (location.href !== window.location.href)
+          if (navigating || location.href !== window.location.href)
             throw new Error("Preview navigation cancelled.");
           if (args.poll) {
             const current = await refresh();
@@ -82,9 +95,11 @@ export function PreviewHandoff() {
       .then((url) => {
         if (location.href !== window.location.href) return;
         performance.measure("eva-preview-handoff", "eva-preview-authenticated");
-        window.location.replace(url);
+        navigate(url, "standalone");
       })
       .catch((err: Error) => {
+        if (navigating) return;
+        stopRace?.();
         setError(err.message || "You do not have access to this preview.");
       });
   }, [isLoaded, isSignedIn, getToken, isShared]);

@@ -132,6 +132,12 @@ http.route({
       currentContent: params.get("currentContent") ?? "",
       pendingQuestion: params.get("pendingQuestion") ?? undefined,
     });
+    const name = params.get("timing");
+    const value = Number(params.get("elapsed") ?? NaN);
+    if (lease.status === "renewed" && (name === "agentFirstDelta" || name === "agentFirstBlock")
+        && Number.isSafeInteger(value) && value >= 0 && value <= 86_400_000) {
+      await ctx.runMutation(internal.performanceMetrics.backend, { name, value });
+    }
     return Response.json({ ok: true, lease });
   }),
 });

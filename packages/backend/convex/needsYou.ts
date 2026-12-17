@@ -9,11 +9,17 @@ import {
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, hasTaskAccess } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
-import { loadProjectTaskRows } from "./_projects/taskTable";
+import {
+  listProjectTasks,
+  loadProjectFactsContext,
+  projectTaskFacts,
+} from "./_projects/scheduler";
+import { clip } from "./_projects/taskTable";
+import { projectTaskNeedsYou } from "@eva/shared/projectStatus";
 import { findOpenAsk } from "./_projects/reports";
 import { isSessionArchived } from "./_sessions/archive";
 import { isSessionRecord } from "./_sessions/sessionTask";
@@ -195,31 +201,28 @@ async function projectRows(
     )
     .take(LIST_LIMIT);
   const base = repoBasePath(repo);
+  const now = Date.now();
   const perProject = await Promise.all(
     projects.map(async (project) => {
-      const rows = await loadProjectTaskRows(db, project, userId, (task) =>
-        mayNeedYou(db, task),
-      );
-      const waiting = rows.flatMap((row) => {
-        if (row.locked) return [];
-        const group = needsYouGroupForProjectTask(row.needsYou);
-        return group ? [{ row, group }] : [];
-      });
-      const tasks = await Promise.all(
-        waiting.map(({ row }) => db.get(row.taskId)),
-      );
-      return waiting.flatMap(({ row, group }, index): NeedsYouRow[] => {
-        const task = tasks[index];
-        if (!task) return [];
-        const number = task.numId !== undefined ? `#${task.numId}` : undefined;
-        const detail =
-          group === "question"
-            ? row.openAsk
-            : group === "review" && task.prUrl
-              ? `PR ${prLabel(task.prUrl)}`
-              : number;
-        return [
-          {
+      const [tasks, context] = await Promise.all([
+        listProjectTasks(db, project._id),
+        loadProjectFactsContext(db, project, now),
+      ]);
+      const rows = await Promise.all(
+        tasks.map(async (task): Promise<NeedsYouRow | null> => {
+          if (!(await mayNeedYou(db, task))) return null;
+          if (!(await hasTaskAccess(db, task, userId))) return null;
+          const facts = await projectTaskFacts(db, context, task);
+          const group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
+          if (!group) return null;
+          const number = task.numId !== undefined ? `#${task.numId}` : undefined;
+          const detail =
+            group === "question"
+              ? await openAskText(db, task._id)
+              : group === "review" && task.prUrl
+                ? `PR ${prLabel(task.prUrl)}`
+                : number;
+          return {
             key: `${group}:${task._id}`,
             group,
             title: task.title,
@@ -238,12 +241,21 @@ async function projectRows(
             numId: task.numId,
             repoId: repo._id,
             at: task.updatedAt,
-          },
-        ];
-      });
+          };
+        }),
+      );
+      return rows.filter((row) => row !== null);
     }),
   );
   return perProject.flat();
+}
+
+async function openAskText(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+): Promise<string | undefined> {
+  const ask = await findOpenAsk(db, taskId);
+  return ask ? clip(ask.text) : undefined;
 }
 
 async function mayNeedYou(

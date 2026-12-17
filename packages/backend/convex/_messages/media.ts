@@ -55,10 +55,14 @@ export function messageMediaStorageIds<TId>(doc: MediaFields<TId>): TId[] {
  * `Promise.all` over every doc on every chat subscription.
  */
 export function messageNeedsUrlResolution<TId>(
-  doc: MediaFields<TId> & { attachmentStorageIds?: TId[] },
+  doc: MediaFields<TId> & {
+    attachmentStorageIds?: TId[];
+    annotation?: { snapshot?: TId };
+  },
 ): boolean {
   return (
     (doc.attachmentStorageIds?.length ?? 0) > 0 ||
-    messageMediaStorageIds(doc).length > 0
+    messageMediaStorageIds(doc).length > 0 ||
+    doc.annotation?.snapshot !== undefined
   );
 }

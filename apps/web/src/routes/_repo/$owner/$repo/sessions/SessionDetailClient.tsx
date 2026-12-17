@@ -175,6 +175,10 @@ export function SessionDetailClient({
     <SandboxSurfaceProviders
       onOpenFile={onOpenFile}
       onOpenDiffsTab={handleViewDiff}
+      onShowPreview={(taken) => {
+        if (!taken) onSandboxTabChange("preview");
+        setExpandRightSignal((n) => n + 1);
+      }}
     >
       <SandboxWorkspace
         owner={{ kind: "session", sessionId }}

@@ -385,7 +385,11 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("ave") }),
   v.object({ kind: v.literal("agent"), name: v.string() }),
   v.object({ kind: v.literal("prCheck") }),
-  v.object({ kind: v.literal("projectUpdate") }),
+  v.object({
+    kind: v.literal("projectUpdate"),
+    /** The one task every line of the update is about; unset for batch or mixed updates. */
+    taskId: v.optional(v.id("agentTasks")),
+  }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
@@ -688,6 +692,11 @@ export const sessionFields = {
   forkedFromSessionId: v.optional(v.id("sessions")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
+  /**
+   * Project created for the first spawn from this still-standalone session.
+   * Later spawns join it until the source itself moves in (`addSessionWhenIdle`).
+   */
+  groupingProjectId: v.optional(v.id("projects")),
 };
 
 /**
@@ -963,6 +972,10 @@ export const projectFields = {
   watchedByAve: v.optional(v.id("aveThreads")),
   /** The shared preview's last sync; unset until its first start. */
   preview: v.optional(projectPreviewSyncValidator),
+  /** The model a child task starts on when its coordinator names none (`projectTaskModel`). */
+  taskModel: v.optional(aiModelValidator),
+  /** How many Opus child tasks the scheduler runs at once (`projectMaxOpusTasks`). */
+  maxOpusTasks: v.optional(v.number()),
 };
 
 /**
@@ -1108,11 +1121,22 @@ export const logFields = {
   ...logUsageFields,
 };
 
+/** A click point in page pixels (`PreviewPagePoint`). */
+export const previewPagePointValidator = v.object({ x: v.number(), y: v.number() });
+
+/**
+ * Where a preview comment points. `selector`, `path`, `text` and `point` are its
+ * pin anchor (`PreviewCommentAnchor`); comments made before pin anchors have no
+ * `path` or `point`.
+ */
 const previewAnnotationFields = {
   pagePath: v.string(),
   element: v.string(),
   selector: v.optional(v.string()),
+  path: v.optional(v.string()),
   text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
+  pageTitle: v.optional(v.string()),
   snapshot: v.optional(v.id("_storage")),
 };
 
@@ -1247,6 +1271,8 @@ export const queuedMessageFields = {
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
   /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */
   shownAsSent: v.optional(v.boolean()),
+  /** The sent bubbles this row stands for, so a steer names them to the agent. */
+  sentMessageIds: v.optional(v.array(v.id("messages"))),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };

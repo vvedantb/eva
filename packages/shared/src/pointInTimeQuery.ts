@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { type ConvexReactClient, useConvex } from "convex/react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type Entry<Result> = {
   result: Result | undefined;
@@ -80,3 +80,40 @@ export const useMentionData = pointInTimeQuery(
     client.query(api.mentions.listData, args),
   60_000,
 );
+
+const useOtherRepoMentionSearch = pointInTimeQuery(
+  (client, args: { repoId: Id<"githubRepos">; query: string }) =>
+    client.query(api.mentions.searchOtherRepos, args),
+  60_000,
+);
+
+const OTHER_REPO_SEARCH_DEBOUNCE_MS = 200;
+const OTHER_REPO_SEARCH_MIN_LENGTH = 2;
+
+/**
+ * `#` candidates from the user's other repos for the query typed after `#`
+ * (`mentions.searchOtherRepos`). Waits 200 ms after the last keystroke and
+ * needs 2 or more characters; `null` while no `#` picker is open. While the
+ * next query loads it keeps the last results, which the picker filters by
+ * the current query, so rows do not blink out on each keystroke.
+ */
+export function useOtherRepoMentionData(
+  repoId: Id<"githubRepos"> | undefined,
+  hashQuery: string | null,
+) {
+  const typed = hashQuery?.trim() ?? "";
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), OTHER_REPO_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const searching =
+    repoId !== undefined && settled.length >= OTHER_REPO_SEARCH_MIN_LENGTH;
+  const result = useOtherRepoMentionSearch(
+    searching ? { repoId, query: settled } : "skip",
+  );
+  const [lastResult, setLastResult] = useState(result);
+  if (result !== undefined && result !== lastResult) setLastResult(result);
+  if (!searching) return undefined;
+  return result ?? lastResult;
+}

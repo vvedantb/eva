@@ -64,6 +64,18 @@ export {
   type MentionTrigger,
   type SlashItem,
 } from "./mentionComposer";
+export type { PickerItem, PickerPools } from "./mentionPicker";
+export {
+  EMPTY_MENTION_DRAFT,
+  dismissMentionDraft,
+  editMentionDraft,
+  mentionDraftFromTokenized,
+  mentionDraftMenu,
+  pickMention,
+  tokenizeMentionDraft,
+  type MentionDraft,
+  type MentionDraftMenu,
+} from "./mentionDraft";
 export {
   chatMessageRoute,
   expectedChatMessageRoute,
@@ -110,6 +122,7 @@ export {
 export {
   PREVIEW_WAKE_KINDS,
   previewWakePath,
+  previewWakeUrl,
   previewWakeSearchSchema,
   type PreviewWakeKind,
   type PreviewWakeParams,
@@ -166,11 +179,19 @@ export {
   findBubbleGroups,
   findUpdateFolds,
   foldDividerRow,
+  taskThreadEntries,
+  taskThreadTaskId,
+  taskThreadStatus,
+  type TaskThread,
+  type TaskThreadEntry,
   foldsIntoUpdates,
   conversationLinePrefix,
   systemLineKey,
   systemLines,
+  projectUpdateEntries,
   type ConversationOpener,
+  type ProjectUpdate,
+  type ProjectUpdateEntry,
   type SystemLine,
   VIEW_CONVERSATION_LABEL,
   VIEW_UPDATE_LABEL,
@@ -485,22 +506,30 @@ export {
 export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
+  COMPOSER_PLUS_MENU_COPY,
   contentTypeForUpload,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
+  forwardedAttachments,
   isImageContentType,
   isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
+  pastedImageFiles,
+  previewCommentAttachments,
+  previewCommentImages,
   splitAgentMedia,
+  splitAttachmentFiles,
   type AgentMediaItem,
   type AttachmentFileKind,
+  type AttachmentRejection,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
+  DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,
   decideDraftPull,
   rememberOwnSave,
@@ -535,3 +564,4 @@ export {
   visibleChatMessages,
 } from "./chatRows";
 export type { QuestionSplitChunk } from "./chatRows";
+export { coordinatorWakeMessage, wakeMessageLines } from "./projectUpdates";

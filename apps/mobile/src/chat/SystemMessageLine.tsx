@@ -1,6 +1,5 @@
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -16,11 +15,13 @@ import { useScheme } from "@/ui/theme";
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -46,7 +47,7 @@ export function SystemMessageLine({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="gap-3 px-3">
           <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
+            <SheetTitle>{heading}</SheetTitle>
           </SheetHeader>
           <SheetBody>{open ? <View className="pb-2">{body}</View> : null}</SheetBody>
         </SheetContent>
@@ -89,9 +90,7 @@ export function SentMessageLine({ label, content, sender }: { label: string; con
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <SystemMessageLabel>{label}</SystemMessageLabel>

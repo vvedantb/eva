@@ -108,6 +108,26 @@ async function projectOfOwner(
   return await ctx.db.get(task.projectId);
 }
 
+async function ownedOrReservedProject(
+  ctx: MutationCtx,
+  source: Doc<"sessions">,
+): Promise<Doc<"projects"> | null> {
+  const owned = await projectOfOwner(ctx, source.owner);
+  if (owned && !isEntityArchived(owned)) return owned;
+  if (source.groupingProjectId === undefined) return null;
+  const reserved = await ctx.db.get(source.groupingProjectId);
+  if (!reserved || isEntityArchived(reserved)) return null;
+  return reserved;
+}
+
+async function reserveProjectForLaterSpawns(
+  ctx: MutationCtx,
+  midTurnSource: Doc<"sessions">,
+  project: Doc<"projects">,
+): Promise<void> {
+  await ctx.db.patch(midTurnSource._id, { groupingProjectId: project._id });
+}
+
 export async function groupSpawnedSession(
   ctx: MutationCtx,
   params: {
@@ -118,8 +138,8 @@ export async function groupSpawnedSession(
 ): Promise<void> {
   const spawned = await ctx.db.get(params.spawnedId);
   if (!spawned) return;
-  const sourceProject = await projectOfOwner(ctx, params.source.owner);
-  if (sourceProject && !isEntityArchived(sourceProject)) {
+  const sourceProject = await ownedOrReservedProject(ctx, params.source);
+  if (sourceProject) {
     await moveSessionIntoProject(ctx, {
       session: spawned,
       project: sourceProject,
@@ -135,6 +155,7 @@ export async function groupSpawnedSession(
     sessions: [params.source, spawned],
     userId: params.userId,
   });
+  await reserveProjectForLaterSpawns(ctx, params.source, project);
   await moveSessionIntoProject(ctx, {
     session: spawned,
     project,
@@ -160,7 +181,12 @@ export const addSessionWhenIdle = internalMutation({
       ctx.db.get(args.projectId),
     ]);
     if (!session || !project || isEntityArchived(project)) return null;
-    if (!isStandaloneSession(session)) return null;
+    if (!isStandaloneSession(session)) {
+      if (session.groupingProjectId !== undefined) {
+        await ctx.db.patch(session._id, { groupingProjectId: undefined });
+      }
+      return null;
+    }
     if (isEntityDeleted(session) || session.archive !== undefined) return null;
     if (await sessionHasOpenTurn(ctx, session._id)) {
       if (args.attempt >= IDLE_RETRY_LIMIT) return null;
@@ -176,6 +202,7 @@ export const addSessionWhenIdle = internalMutation({
       project,
       creator: session.createdBy ?? session.userId,
     });
+    await ctx.db.patch(args.sessionId, { groupingProjectId: undefined });
     return null;
   },
 });

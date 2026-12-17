@@ -1,3 +1,5 @@
+import { begin, finish, sampled } from "./lib/rum";
+import { convex, hadSession } from "./lib/appStartup";
 import { MotionProvider } from "@vvedantb/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,7 +11,6 @@ import { routeTree } from "./routeTree.gen";
 import { createAppHistory } from "./lib/history";
 import { toDisplayRepoHref, toInternalRepoHref } from "./lib/utils/repoUrl";
 import { clientEnv } from "./env/client";
-import { convex } from "./lib/convex";
 import { DeploymentErrorFallback } from "./lib/components/DeploymentErrorFallback";
 import { RouteNotFound } from "./lib/components/RouteNotFound";
 import {
@@ -18,7 +19,6 @@ import {
   isChunkLoadError,
   reloadForStaleDeploy,
 } from "@vvedantb/ui/client";
-import { readSignedInHint } from "./lib/authHint";
 import { migrateLegacyStorageKeys } from "./lib/migrateLegacyStorageKeys";
 import { takeNavDirection } from "./lib/railNavDirection";
 import { InnerApp } from "./InnerApp";
@@ -71,6 +71,21 @@ const router = createRouter({
   },
 });
 
+if (sampled) {
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
+    begin("pageNavigation");
+    if (toLocation.pathname.includes("/sessions/")) {
+      begin("chatOpen");
+      if (fromLocation.pathname.includes("/sessions/")) begin("tabSwitch");
+    }
+  });
+  router.subscribe("onResolved", () => {
+    finish("pageNavigation");
+    finish("tabSwitch");
+  });
+}
+
 const ENTITY_PREFIX =
   /^(.*?\/(?:sessions|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;
 
@@ -88,8 +103,6 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
 }
-
-const hadSession = readSignedInHint();
 
 function reloadOnStaleChunk(error: Error) {
   if (!isChunkLoadError(error)) return;
@@ -115,6 +128,7 @@ if (rootElement) {
       <QueryClientProvider client={queryClient}>
         <MotionProvider reducedMotion="never">
           <ClerkProvider
+            prefetchUI={false}
             publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
             signInFallbackRedirectUrl="/home"
             signUpFallbackRedirectUrl="/home"

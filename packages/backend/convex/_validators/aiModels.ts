@@ -271,6 +271,15 @@ export interface AIProviderAvailability {
 
 export const DEFAULT_AI_MODEL: AIModel = "claude:sonnet";
 
+/** A project task whose coordinator names no model runs on this one, unless the project sets `taskModel`. */
+export const PROJECT_TASK_DEFAULT_MODEL: AIModel = "claude:sonnet";
+
+/** Whether a model spends Opus usage on a Claude account: every Opus id, Opus Plan too. */
+export function isOpusModel(model: string | null | undefined): boolean {
+  const normalized = normalizeAIModel(model);
+  return normalized.startsWith("claude:") && normalized.includes("opus");
+}
+
 export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
   {
     id: "claude:claude-fable-5-2",
@@ -520,6 +529,7 @@ export const AI_MODEL_ALIASES: ReadonlyArray<
   readonly [AIModel, ReadonlyArray<string>]
 > = [
   ["claude:opus", ["opus", "claude:opus"]],
+  ["claude:sonnet", ["sonnet", "claude:sonnet"]],
   ["claude:haiku", ["haiku", "claude:haiku"]],
   ["claude:opusplan", ["opusplan", "claude:opusplan"]],
   [
@@ -621,6 +631,16 @@ const AI_MODEL_BY_ALIAS: ReadonlyMap<string, AIModel> = new Map(
 /** Normalizes a raw model string (including legacy formats) to a canonical AIModel value. */
 export function normalizeAIModel(model: string | null | undefined): AIModel {
   return (model && AI_MODEL_BY_ALIAS.get(model)) || DEFAULT_AI_MODEL;
+}
+
+/**
+ * The canonical AIModel a known alias or id names, or undefined for a string
+ * the catalog does not know. Unlike {@link normalizeAIModel} there is no
+ * default fallback, so an input boundary can reject a typo instead of running
+ * it on Sonnet.
+ */
+export function findAIModel(model: string): AIModel | undefined {
+  return AI_MODEL_BY_ALIAS.get(model);
 }
 
 /** Returns the AI provider ("claude" | "codex" | "opencode") for a given model string. */

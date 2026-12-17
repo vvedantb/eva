@@ -6,6 +6,7 @@ import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CustomThemeSync } from "@/settings/customTheme";
+import { NativePerformance } from "./NativePerformance";
 import { AccountThemeSync } from "@/settings/themeMode";
 
 /** Milliseconds `ensureUserExists` may take before the screen shows an error. */
@@ -84,6 +85,7 @@ export function EnsureUser({ children }: { children: ReactNode }) {
     return (
       <>
         {children}
+        <NativePerformance />
         <AccountThemeSync />
         <CustomThemeSync />
       </>

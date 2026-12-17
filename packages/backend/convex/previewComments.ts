@@ -12,8 +12,8 @@ import {
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
-import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
+import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -23,10 +23,15 @@ import {
   readAllPages,
 } from "./_shared/readLimits";
 import { isTaskEvent } from "./_messages/taskEvents";
+import { resolveStorageEntries } from "./_chat/storageUrls";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
-import { previewAnnotationValidator } from "./_validators/tableFields";
+import {
+  previewAnnotationValidator,
+  previewPagePointValidator,
+} from "./_validators/tableFields";
+import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -43,15 +48,24 @@ const replyValidator = v.union(
   v.object({ status: v.literal("failed") }),
 );
 
+const attachmentValidator = v.object({
+  url: v.string(),
+  contentType: v.union(v.string(), v.null()),
+});
+
 const commentFields = {
   author: v.string(),
   feedback: v.string(),
   element: v.string(),
   pagePath: v.string(),
+  pageTitle: v.optional(v.string()),
   timestamp: v.number(),
   selector: v.optional(v.string()),
+  path: v.optional(v.string()),
   text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
+  attachments: v.array(attachmentValidator),
 };
 
 const previewCommentValidator = v.union(
@@ -133,25 +147,47 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
+async function attachmentsOf(
+  ctx: QueryCtx,
+  storageIds: Id<"_storage">[] | undefined,
+): Promise<Infer<typeof attachmentValidator>[]> {
+  const entries = await resolveStorageEntries(
+    (id) => ctx.storage.getUrl(id),
+    (id) => ctx.storage.getMetadata(id),
+    storageIds,
+  );
+  return entries.flatMap((entry) =>
+    entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
+  );
+}
+
 function feedbackOf(content: string): string {
-  return parseAnnotationDisplay(content)?.feedback ?? content;
+  return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }
 
 async function pinOf(
   ctx: QueryCtx,
   annotation: Infer<typeof previewAnnotationValidator>,
+  attachmentStorageIds: Id<"_storage">[] | undefined,
 ) {
-  const snapshotUrl = annotation.snapshot
-    ? await ctx.storage.getUrl(annotation.snapshot)
-    : null;
+  const [snapshotUrl, attachments] = await Promise.all([
+    annotation.snapshot ? ctx.storage.getUrl(annotation.snapshot) : null,
+    attachmentsOf(ctx, attachmentStorageIds),
+  ]);
   return {
     element: annotation.element,
     pagePath: annotation.pagePath,
+    ...(annotation.pageTitle !== undefined
+      ? { pageTitle: annotation.pageTitle }
+      : {}),
     ...(annotation.selector !== undefined
       ? { selector: annotation.selector }
       : {}),
+    ...(annotation.path !== undefined ? { path: annotation.path } : {}),
     ...(annotation.text !== undefined ? { text: annotation.text } : {}),
+    ...(annotation.point !== undefined ? { point: annotation.point } : {}),
     ...(snapshotUrl ? { snapshotUrl } : {}),
+    attachments,
   };
 }
 
@@ -178,7 +214,12 @@ async function listComments(
         .take(LIST_LIMIT),
     ]);
     const newest = rows
-      .filter((row) => row.role === "user" && row.annotation !== undefined)
+      .filter(
+        (row) =>
+          row.role === "user" &&
+          row.annotation !== undefined &&
+          row.replyTo === undefined,
+      )
       .sort((a, b) => b._creationTime - a._creationTime)
       .slice(0, MAX_COMMENTS);
     const names = await namesOf(ctx, [
@@ -199,7 +240,7 @@ async function listComments(
           id: row._id,
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
-          ...(await pinOf(ctx, annotation)),
+          ...(await pinOf(ctx, annotation, row.attachmentStorageIds)),
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],
@@ -224,7 +265,7 @@ async function listComments(
         const annotation = row.annotation;
         if (!annotation || row.replyTo !== undefined) return [];
         return [
-          pinOf(ctx, annotation).then((pin) => ({
+          pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
             kind: "queued" as const,
             id: row._id,
             author: nameOf(names, row.userId),
@@ -280,8 +321,10 @@ export const setResolved = authMutation({
 
 /**
  * The user and chat a preview comments token is minted for: the grant's user
- * and the main chat of the session that owns `sandboxId`. Null when the
- * sandbox has no session or the user may not open it.
+ * and the main chat of the session that owns `sandboxId`. A project preview's
+ * hidden session has no chat of its own in Eva: its comments go to the
+ * project's Eva chat, as in the embedded Preview tab. Null when the sandbox
+ * has no session or the user may not open it.
  */
 export const linkTarget = internalQuery({
   args: {
@@ -293,7 +336,6 @@ export const linkTarget = internalQuery({
     v.object({
       userId: v.id("users"),
       chatId: v.id("sessionChats"),
-      webPath: v.string(),
     }),
     v.null(),
   ),
@@ -310,13 +352,20 @@ export const linkTarget = internalQuery({
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
     if (!session || session.repoId !== args.repoId) return null;
-    const chat = await findMainChat(ctx.db, session._id);
+    const owner = sessionOwner(session);
+    const chatSession =
+      owner.kind === "projectPreview"
+        ? await findOwnedSession(ctx.db, {
+            kind: "project",
+            projectId: owner.projectId,
+          })
+        : session;
+    if (!chatSession) return null;
+    const chat = await findMainChat(ctx.db, chatSession._id);
     if (!chat) return null;
-    const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
       userId: user._id,
       chatId: chat._id,
-      webPath: resolved?.chat.webPath ?? "",
     };
   },
 });
@@ -348,6 +397,26 @@ export const setResolvedForUser = internalMutation({
     ),
 });
 
+/** The direct link card's `@` picker: the teammates of the chat's repo. */
+export const peopleForUser = internalQuery({
+  args: { userId: v.string(), chatId: v.string() },
+  returns: v.array(teammateValidator),
+  handler: async (ctx, args) => {
+    const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const chatId = normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat");
+    const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+    return listRepoTeammates(ctx.db, session.repoId, userId);
+  },
+});
+
+function storageIdsOf(ctx: MutationCtx, raw: string[]): Id<"_storage">[] {
+  return raw.map((value) => {
+    const id = ctx.db.system.normalizeId("_storage", value);
+    if (!id) throw new Error("Attachment not found");
+    return id;
+  });
+}
+
 /** Sends a comment from a direct link: the same path as the Eva page's card. */
 export const sendForUser = internalMutation({
   args: {
@@ -356,12 +425,14 @@ export const sendForUser = internalMutation({
     feedback: v.string(),
     prompt: v.string(),
     ref: previewAnnotationValidator,
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const feedback = args.feedback.trim();
     if (!feedback) throw new Error("Write a note first");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const attachmentStorageIds = storageIdsOf(ctx, args.attachments);
     return sendChatMessage(
       { ...ctx, userId },
       {
@@ -369,6 +440,8 @@ export const sendForUser = internalMutation({
         message: args.prompt,
         displayContent: buildAnnotationDisplay(feedback, args.ref),
         annotation: args.ref,
+        attachmentStorageIds:
+          attachmentStorageIds.length > 0 ? attachmentStorageIds : undefined,
         timeZone: undefined,
       },
     );
@@ -380,6 +453,7 @@ const threadReplyValidator = v.object({
   author: v.string(),
   eva: v.boolean(),
   text: v.string(),
+  attachments: v.array(attachmentValidator),
   timestamp: v.number(),
   working: v.boolean(),
 });
@@ -407,17 +481,20 @@ async function threadOf(
     ctx,
     posts.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
-  return posts.map((row) => {
-    const eva = row.role === "assistant";
-    return {
-      id: row._id,
-      author: eva ? "Eva" : nameOf(names, row.userId),
-      eva,
-      text: tokenizedToDisplayText(row.content),
-      timestamp: row.timestamp,
-      working: eva && row.finishedAt === undefined,
-    };
-  });
+  return Promise.all(
+    posts.map(async (row) => {
+      const eva = row.role === "assistant";
+      return {
+        id: row._id,
+        author: eva ? "Eva" : nameOf(names, row.userId),
+        eva,
+        text: tokenizedToDisplayText(row.content),
+        attachments: await attachmentsOf(ctx, row.attachmentStorageIds),
+        timestamp: row.timestamp,
+        working: eva && row.finishedAt === undefined,
+      };
+    }),
+  );
 }
 
 /** A preview comment's thread replies, oldest first, for the comments drawer. */
@@ -445,6 +522,7 @@ async function replyInThread(
     userId: Id<"users">;
     id: string;
     content: string;
+    attachmentStorageIds: Id<"_storage">[];
     inChat?: Id<"sessionChats">;
   },
 ): Promise<null> {
@@ -457,7 +535,11 @@ async function replyInThread(
     userId: params.userId,
     rootId,
     content: withEvaMentionToken(params.content),
-    settings: stickyTurnSettings(chat, normalizeAIModel(chat.lastModel)),
+    settings: stickyTurnSettings(
+      chat,
+      normalizeAIModel(chat.lastModel),
+      params.attachmentStorageIds,
+    ),
     inChat: params.inChat,
   });
   return null;
@@ -466,13 +548,23 @@ async function replyInThread(
 /**
  * Replies in a preview comment's thread: the same path as a chat thread reply
  * (`addThreadReply`). A typed "@Eva" becomes the token, so it wakes Eva on the
- * chat's sticky model.
+ * chat's sticky model. `attachments`: the reply's files, from
+ * `messages.generateUploadUrl`.
  */
 export const reply = authMutation({
-  args: { id: v.id("messages"), content: v.string() },
+  args: {
+    id: v.id("messages"),
+    content: v.string(),
+    attachments: v.optional(v.array(v.id("_storage"))),
+  },
   returns: v.null(),
   handler: (ctx, args) =>
-    replyInThread(ctx, { userId: ctx.userId, id: args.id, content: args.content }),
+    replyInThread(ctx, {
+      userId: ctx.userId,
+      id: args.id,
+      content: args.content,
+      attachmentStorageIds: args.attachments ?? [],
+    }),
 });
 
 /** `reply` from a direct link, limited to the chat its token names. */
@@ -482,6 +574,7 @@ export const replyForUser = internalMutation({
     chatId: v.string(),
     id: v.string(),
     content: v.string(),
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: (ctx, args) =>
@@ -489,6 +582,7 @@ export const replyForUser = internalMutation({
       userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
       id: args.id,
       content: args.content,
+      attachmentStorageIds: storageIdsOf(ctx, args.attachments),
       inChat: normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
     }),
 });

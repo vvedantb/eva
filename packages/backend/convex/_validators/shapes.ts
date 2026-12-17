@@ -59,7 +59,7 @@ const daemonClaimDrainFields = {
   cancelRequested: v.boolean(),
   usageRefreshRequested: v.boolean(),
   interactionMode: v.optional(interactionModeValidator),
-  steers: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+  steers: v.optional(v.array(v.object({ id: v.string(), text: v.string(), prompt: v.string() }))),
 };
 
 /**

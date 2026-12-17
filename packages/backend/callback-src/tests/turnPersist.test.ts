@@ -83,6 +83,22 @@ describe("persistTurnWork with real git", () => {
     expect(originHas("eva/session-other")).toBe(false);
   });
 
+  test("a read-only checkout returns to origin's chat branch and pushes nothing", () => {
+    sh(repo, "config", "eva.readOnlyCheckout", "true");
+    const originTip = sh(repo, "rev-parse", CHAT);
+    sh(repo, "commit", "-q", "--allow-empty", "-m", "stray local commit");
+    sh(repo, "switch", "-q", "-c", "eva/task-child");
+    writeFileSync(join(repo, "start.txt"), "edit");
+    sh(repo, "add", "start.txt");
+
+    persistTurnWork();
+
+    expect(sh(repo, "branch", "--show-current")).toBe(CHAT);
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(originTip);
+    expect(sh(join(root, "origin.git"), "rev-parse", CHAT)).toBe(originTip);
+    expect(originHas("eva/task-child")).toBe(false);
+  });
+
   test("a side branch of the chat is pushed", () => {
     sh(repo, "switch", "-q", "-c", `${CHAT}-fix`);
     writeFileSync(join(repo, "fix.txt"), "side");

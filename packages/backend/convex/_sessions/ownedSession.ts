@@ -14,7 +14,6 @@ import {
   normalizeAIModel,
   reasoningLevelValidator,
 } from "../validators";
-import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   resolveProjectBranchName,
   taskBranchName,
@@ -25,6 +24,7 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { projectTaskModel } from "../_projects/modelBudget";
 import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { insertSessionRepos } from "./repos";
 import {
@@ -49,7 +49,6 @@ import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
-import { evaChatSettings } from "../_projects/projectAccount";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
 /** A task's or project's session and its Main chat. */
@@ -248,34 +247,32 @@ export type ChatSeed = typeof chatSeedValidator.type;
  * `getOwnedWithSeed` and the mobile chat target return it, so clients show it
  * before the chat exists. From then on the chat keeps its own picks.
  *
- * A project child task starts on Eva's chat (its project's coordinator chat);
- * anything else, and a child task before Eva's chat exists, on the repo's
- * defaults, then `DEFAULT_AI_MODEL`, and on the session creator's own account
- * for that model (`resolveDefaultProviderAccountId`, as a new session or
- * quick task does): the project owner's for Eva's chat, the task creator's for
- * a task. Team only when they have none; the picker then shows Team.
+ * A project child task starts on its project's default task model
+ * (`projectTaskModel`: Sonnet unless the project sets one), not its
+ * coordinator's model; the coordinator names another one when the work needs
+ * it. Anything else starts on the repo's defaults, then
+ * `DEFAULT_AI_MODEL`. Traits come from the repo's defaults. The account is the
+ * session creator's own for that model (`resolveDefaultProviderAccountId`, as
+ * a new session or quick task does): the project owner's for Eva's chat, the
+ * task creator's for a task. Team only when they have none; the picker then
+ * shows Team.
  */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
 ): Promise<ChatSeed> {
-  if (entity.kind === "task" && entity.task.projectId !== undefined) {
-    const project = await db.get(entity.task.projectId);
-    const eva = project ? await evaChatSettings(db, project) : null;
-    if (eva?.lastModel !== undefined) {
-      return {
-        model: normalizeAIModel(eva.lastModel),
-        traits: storedComposerTraits(eva),
-        ...(eva.providerAccountId !== undefined
-          ? { providerAccountId: eva.providerAccountId }
-          : {}),
-      };
-    }
-  }
   const repoId =
     entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
-  const repo = repoId !== undefined ? await db.get(repoId) : null;
-  const model = normalizeAIModel(repo?.defaultModel);
+  const projectId =
+    entity.kind === "task" ? entity.task.projectId : undefined;
+  const [repo, project] = await Promise.all([
+    repoId !== undefined ? db.get(repoId) : null,
+    projectId !== undefined ? db.get(projectId) : null,
+  ]);
+  const model =
+    projectId !== undefined
+      ? projectTaskModel(project)
+      : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,
     entity.kind === "task" ? entity.task.createdBy : entity.project.userId,
@@ -329,21 +326,43 @@ async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
 }
 
 /**
- * True while an owned session holds its sandbox for something else: a turn
- * open (a chat reply or a run) or a start/stop in flight. A new run waits (user starts
- * are refused, scheduled ones retry): the same one-agent-per-sandbox rule
- * the chat queue applies to runs and builds.
+ * What an owned session is doing now (`ownedSessionActivity`). `turnOpen`:
+ * its chat has a turn in flight, so the agent executes now. `busy`: it holds
+ * its sandbox for something else, a turn open (a chat reply or a run) or a
+ * start/stop in flight. A new run waits (user starts are refused, scheduled
+ * ones retry): the same one-agent-per-sandbox rule the chat queue applies to
+ * runs and builds.
  */
+export interface OwnedSessionActivity {
+  session: Doc<"sessions"> | null;
+  turnOpen: boolean;
+  busy: boolean;
+}
+
+/** The owned session, whether a turn is in flight, and whether it is busy. */
+export async function ownedSessionActivity(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+): Promise<OwnedSessionActivity> {
+  const session = await findOwnedSession(db, owner);
+  if (!session) return { session: null, turnOpen: false, busy: false };
+  const turnOpen = await hasOpenChatTurn(db, session._id);
+  return {
+    session,
+    turnOpen,
+    busy:
+      turnOpen ||
+      session.status === "starting" ||
+      session.status === "stopping",
+  };
+}
+
+/** True while an owned session is busy (`OwnedSessionActivity.busy`). */
 export async function ownedSessionBusy(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<boolean> {
-  const session = await findOwnedSession(db, owner);
-  if (!session) return false;
-  if (session.status === "starting" || session.status === "stopping") {
-    return true;
-  }
-  return await hasOpenChatTurn(db, session._id);
+  return (await ownedSessionActivity(db, owner)).busy;
 }
 
 /**

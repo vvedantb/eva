@@ -1,6 +1,8 @@
 "use node";
 
-import { createHmac, randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { PROXY_HASH, PROXY_TEMPLATE } from "./previewProxy.generated";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
@@ -16,7 +18,7 @@ import {
   PREVIEW_SESSION_COOKIE,
   PREVIEW_SESSION_TTL_SECONDS,
 } from "../previewGrantConfig";
-import { PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
+import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
 import { PREVIEW_HTML2CANVAS_SCRIPT } from "./html2canvasScript.generated";
 import { VERCEL_PREVIEW_PROXY_PORT } from "./vercelAppPorts";
 
@@ -37,7 +39,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v50";
+const SCRIPT_VERSION = "stream-v55";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -135,12 +137,19 @@ async function resolvePreviewProxyPort(
   );
 }
 
-function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
-  return String.raw`
+function compactProxy(source: TemplateStringsArray, ...values: (string | number)[]) {
+  const hash = createHash("sha256").update(source.raw.join("\0")).digest("hex");
+  if (hash !== PROXY_HASH) return String.raw(source, ...values);
+  return PROXY_TEMPLATE.replace(/__EVA_SLOT_(\d+)__/g, (_, index) => "(" + values[Number(index)] + ")");
+}
+
+export function buildPreviewProxyScript(params: PreviewProxyAuthParams): string {
+  return compactProxy`
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
-import { gzipSync, createGzip } from "node:zlib";
+import { promisify } from "node:util";
+import { gzipSync, createGzip, createBrotliCompress, brotliCompress, brotliCompressSync, constants } from "node:zlib";
 import { pipeline } from "node:stream";
 
 // The proxy runs detached with no supervisor: one uncaught throw (a socket
@@ -223,7 +232,7 @@ function postActivityHeartbeat() {
 
 // Called for every counted external request. Sends immediately when the
 // last heartbeat is older than the interval, otherwise marks the interval
-// tick to send one — so steady traffic costs one POST a minute.
+// tick to send one - so steady traffic costs one POST a minute.
 function noteExternalActivity(subject) {
   if (!ACTIVITY_ENABLED) return;
   if (subject) activitySubject = subject;
@@ -247,7 +256,7 @@ if (ACTIVITY_ENABLED) {
 if (!PUBLIC_KEY_JWK || !WEB_APP_URL) throw new Error("Missing preview authentication configuration");
 // Port shown to /preview-auth and matched against grant claims. May differ from
 // targetPort when the proxy fronts an internal-only upstream (Vercel desktop).
-const AUTH_PORT = ${params.authPort ?? "targetPort"};
+const AUTH_PORT = ${params.authPort ?? "null"} ?? targetPort;
 // Desktop (noVNC) and editor (code-server) HTML needs whole-document rewrites;
 // dev-server HTML is streamed with head-only injection so upstream streaming
 // (e.g. Next.js partial prerendering) reaches the browser incrementally.
@@ -411,7 +420,7 @@ function isBrowserRequest(req) {
   return Boolean(req.headers["sec-fetch-mode"]);
 }
 
-// Only top-level and iframe documents get the ping — never an HTML fragment an
+// Only top-level and iframe documents get the ping - never an HTML fragment an
 // app fetches and parses itself.
 function isDocumentRequest(req) {
   const dest = req.headers["sec-fetch-dest"];
@@ -428,14 +437,14 @@ function countsAsActivity(req) {
 
 // Clerk user behind the request's proxy session cookie, or "" when none.
 function requestSubject(req) {
-  const session = parseCookies(req.headers["cookie"])[SESSION_COOKIE];
-  const payload = session ? verifySession(session) : null;
+  // Reuse only this request's verified claims for activity attribution.
+  const payload = req.evaSession;
   return payload && typeof payload.sub === "string" ? payload.sub : "";
 }
 
 function authorize(clientReq, clientRes) {
   // In-sandbox clients (Inngest, BASE_APP_URL, agent-browser) hit the proxy on
-  // exposed 3000 via localhost — must not require a preview grant.
+  // exposed 3000 via localhost - must not require a preview grant.
   if (isLoopbackRequest(clientReq)) return true;
 
   let parsed = null;
@@ -453,7 +462,8 @@ function authorize(clientReq, clientRes) {
 
   const cookies = parseCookies(clientReq.headers["cookie"]);
   const session = cookies[SESSION_COOKIE];
-  const hasSession = Boolean(session && verifySession(session));
+  clientReq.evaSession = session ? verifySession(session) : null;
+  const hasSession = Boolean(clientReq.evaSession);
 
   // The grant is a short-lived bearer token, so it must never stay in the
   // browser-facing URL. Eva mints a fresh one on every preview load, so a GET
@@ -489,7 +499,6 @@ function authorize(clientReq, clientRes) {
                 Buffer.from(JSON.stringify({
                   token: claims.ct,
                   site: claims.site,
-                  view: typeof claims.view === "string" ? claims.view : "",
                 })),
               ) +
               cookieAttrs,
@@ -602,8 +611,8 @@ function resolveRoute(url) {
   };
 }
 
-// Tab apps (Supabase Studio, say) request root-absolute assets — /_next/…,
-// /api/… — that carry no prefix and would otherwise hit the dev server. The
+// Tab apps (Supabase Studio, say) request root-absolute assets - /_next/...,
+// /api/... - that carry no prefix and would otherwise hit the dev server. The
 // Referer of the tab page says which port they belong to. This also covers the
 // asset loads after a pushState navigation moves the iframe URL off the prefix
 // (fixing the iframe URL itself is out of scope).
@@ -627,8 +636,8 @@ function resolveRouteWithReferer(url, headers) {
 }
 
 // Upstream apps set their session cookies with the browser's SameSite=Lax
-// default, which cross-site iframes (Eva web app → *.vercel.run preview
-// origin) silently drop — so signing in to the previewed app only worked when
+// default, which cross-site iframes (Eva web app -> *.vercel.run preview
+// origin) silently drop - so signing in to the previewed app only worked when
 // opened top-level in a new tab. Rewrite Set-Cookie with the same attributes
 // the proxy's own session cookie uses (SameSite=None; Secure; Partitioned) so
 // the app's sign-in works inside the preview iframe. Domain= is stripped: the
@@ -753,7 +762,10 @@ const injectedScript = "(" + function (evaOrigin) {
       observer.disconnect();
       performance.measure("eva-preview-navigation-to-paint", { start: 0, end: paint.startTime });
       if (window.parent !== window && evaOrigin) {
+        const timings = performance.getEntriesByType("navigation")[0]?.serverTiming ?? [];
         window.parent.postMessage({
+          proxyMs: timings.find(t => t.name === "eva-proxy")?.duration,
+          upstreamMs: timings.find(t => t.name === "eva-upstream")?.duration,
           type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.paint)},
           timeOrigin: performance.timeOrigin,
           paintMs: paint.startTime,
@@ -765,8 +777,8 @@ const injectedScript = "(" + function (evaOrigin) {
 }.toString() + ")(" + JSON.stringify(annotationParentOrigin()) + ");";
 
 // The local Convex backend mints absolute URLs from its own loopback origin:
-// storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/…,
-// and storage.getUrl() the same host — unreachable from the user's browser.
+// storage.generateUploadUrl() returns http://127.0.0.1:3210/api/storage/...,
+// and storage.getUrl() the same host - unreachable from the user's browser.
 // Apps only point their Convex *client* at /__convex, so backend-minted URLs
 // reach page code verbatim; this patch rewrites loopback Convex targets in
 // fetch/XHR/WebSocket onto the proxied prefixes of the page's own origin.
@@ -892,7 +904,7 @@ const convexRewriteScript = "(" + function () {
 
 // Cookies the app writes client-side never pass through responseHeaders, so
 // without this patch they keep the browser's unpartitioned default while the
-// proxy's rewrite makes the server copies Partitioned — two same-name cookies
+// proxy's rewrite makes the server copies Partitioned - two same-name cookies
 // in the Cookie header (see unpartitionedCookieDeletion). document.cookie
 // therefore applies the very same attribute rules, deletion first so
 // non-CHIPS browsers (one jar) end up with the rewritten cookie, not none.
@@ -923,6 +935,7 @@ const cookiePatchScript =
   rewriteSetCookie.toString() + ", " + unpartitionedCookieDeletion.toString() + ");";
 
 const annotationUrl = annotationPath + "?v=" + SCRIPT_VERSION;
+const annotationBootstrap = ${JSON.stringify(PREVIEW_ANNOTATION_BOOTSTRAP)}.replace("__EVA_ANNOTATIONS_URL__", annotationUrl);
 const ANNOTATION_SCRIPT = ${JSON.stringify(PREVIEW_ANNOTATION_SCRIPT)};
 
 // The annotation script answers Eva over postMessage with page text, console
@@ -1024,27 +1037,36 @@ function buildInjectionTag() {
     "\n" +
     injectedScript +
     "\n" +
-    PARENT_ORIGIN_SCRIPT;
+    PARENT_ORIGIN_SCRIPT + "\n" + annotationBootstrap;
   const safeScript = combined.replace(/<\/script/gi, "<\\/script");
-  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>" +
-    '<script src="' + annotationUrl + '"></scr' + 'ipt>';
+  return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
 }
 
-let compressedAnnotations;
-function serveAnnotations(req, res) {
+// Each of the three static scripts is compressed at most once per encoding.
+const scriptVariants = new Map();
+function servePreviewScript(req, res, script) {
   const headers = {
     "content-type": "application/javascript; charset=utf-8",
-    "cache-control": "private, max-age=86400, immutable",
+    "cache-control": script === HTML2CANVAS_SCRIPT
+      ? "private, max-age=86400" : "private, max-age=86400, immutable",
     "vary": "Accept-Encoding",
   };
-  const gzip = String(req.headers["accept-encoding"] || "")
-    .split(",").some((value) => value.trim().toLowerCase() === "gzip");
-  if (gzip) {
-    headers["content-encoding"] = "gzip";
-    compressedAnnotations ??= gzipSync(ANNOTATION_SCRIPT);
+  const accepted = String(req.headers["accept-encoding"] || "").toLowerCase()
+    .split(",").map(value => value.trim());
+  const encoding = accepted.includes("br") ? "br" : accepted.includes("gzip") ? "gzip" : "";
+  let body = script;
+  if (encoding) {
+    headers["content-encoding"] = encoding;
+    const key = (script === ANNOTATION_SCRIPT ? "tools-" : script === HTML2CANVAS_SCRIPT ? "canvas-" : "ping-") + encoding;
+    if (!scriptVariants.has(key)) {
+      scriptVariants.set(key, encoding === "br"
+        ? brotliCompressSync(script, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+        : gzipSync(script, { level: 9 }));
+    }
+    body = scriptVariants.get(key);
   }
   res.writeHead(200, headers);
-  res.end(gzip ? compressedAnnotations : ANNOTATION_SCRIPT);
+  res.end(body);
 }
 
 const injectionTag = buildInjectionTag();
@@ -1138,7 +1160,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 
 // Vercel exposes each sandbox port on its OWN "*.vercel.run" subdomain. The proxy has no way to learn
 // its own external hostname (Vercel's edge terminates TLS before this
-// process), so it cannot rewrite a redirect to "the current host, new path" —
+// process), so it cannot rewrite a redirect to "the current host, new path" -
 // it can only strip the host entirely and rely on the browser resolving a
 // path-only Location against whatever origin it is already on. That is
 // exactly what we want: any absolute "*.vercel.run" Location (e.g. the app
@@ -1274,12 +1296,108 @@ function compressPreviewAsset(req, upstream, headers) {
   if (!/(?:^|,)\s*accept-encoding\s*(?:,|$)/i.test(vary)) {
     headers.vary = vary ? vary + ", Accept-Encoding" : "Accept-Encoding";
   }
-  if (!String(req.headers["accept-encoding"] || "").split(",").some((v) => v.trim().toLowerCase() === "gzip")) return false;
+  let br = 0, gzip = 0;
+  for (const token of String(req.headers["accept-encoding"] || "").toLowerCase().split(",")) {
+    const match = /^\s*(br|gzip)\s*(?:;\s*q\s*=\s*(0(?:\.\d*)?|1(?:\.0*)?))?\s*$/.exec(token);
+    if (!match) continue;
+    const quality = Number(match[2] ?? 1);
+    if (match[1] === "br") br = quality;
+    else gzip = quality;
+  }
+  if (!br && !gzip) return false;
   delete headers["content-length"];
   delete headers["accept-ranges"];
   if (headers.etag && headers.etag.startsWith('"')) headers.etag = "W/" + headers.etag;
-  headers["content-encoding"] = "gzip";
+  headers["content-encoding"] = br >= gzip ? "br" : "gzip";
   return true;
+}
+
+// Cache the compressed bytes, never the response or access decision. Hash the
+// actual body so even unversioned Vite modules reflect same-size edits immediately.
+function createAssetSender() {
+  const options = { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } };
+  const encode = promisify(brotliCompress);
+  const cache = new Map();
+  const pending = new Map();
+  const limit = 8 * 1024 * 1024;
+  let cachedBytes = 0;
+  let buffering = 0;
+
+  async function compressed(body) {
+    const key = crypto.createHash("sha256").update(body).digest("hex");
+    const hit = cache.get(key);
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+    if (pending.has(key)) return pending.get(key);
+    const job = encode(body, options);
+    pending.set(key, job);
+    try {
+      const result = await job;
+      cache.set(key, result);
+      cachedBytes += result.length;
+      while (cachedBytes > limit || cache.size > 256) {
+        const oldest = cache.keys().next().value;
+        cachedBytes -= cache.get(oldest).length;
+        cache.delete(oldest);
+      }
+      return result;
+    } finally {
+      pending.delete(key);
+    }
+  }
+
+  return async function send(req, upstream, res, encoding) {
+    const size = Number(upstream.headers["content-length"]);
+    const policy = upstream.headers["cache-control"] || "";
+    const cacheable = encoding === "br" && size <= 1024 * 1024 && buffering + size <= limit &&
+      !/\bprivate\b/i.test(policy) && (!appCookies(req.headers.cookie || "") || /\bpublic\b/i.test(policy));
+    const fail = (err) => { if (err && !res.destroyed) res.destroy(err); };
+    if (!cacheable) {
+      const stream = encoding === "br" ? createBrotliCompress(options) : createGzip({ level: 1 });
+      pipeline(upstream, stream, res, fail);
+      return;
+    }
+    buffering += size;
+    try {
+      const chunks = [];
+      for await (const chunk of upstream) chunks.push(chunk);
+      if (res.destroyed) return;
+      const body = Buffer.concat(chunks);
+      if (body.length !== size) throw new Error("Incomplete preview asset");
+      const result = await compressed(body);
+      if (!res.destroyed) res.end(result);
+    } catch (err) {
+      fail(err);
+    } finally {
+      buffering -= size;
+    }
+  };
+}
+const sendAsset = createAssetSender();
+
+// Only hint fixed, versioned runtime filenames from this proxy's primary app.
+// Drop the previous set when Vite re-optimizes its dependencies.
+const viteHints = new Map();
+function rememberViteRuntime(req, upstream, path) {
+  const match = /^\/node_modules\/\.vite\/deps\/(react|react-dom_client|react_jsx-dev-runtime|react_jsx-runtime)\.js\?v=([a-f0-9]{8})$/.exec(path);
+  if (!match) return;
+  const h = upstream.headers;
+  if (upstream.statusCode !== 200) {
+    if (viteHints.has(path)) viteHints.delete(path);
+    return;
+  }
+  if (req.method !== "GET" || req.headers["sec-fetch-dest"] !== "script" ||
+      req.headers.authorization || req.headers.range || h["set-cookie"] ||
+      !/^(?:text|application)\/javascript(?:;|$)/i.test(h["content-type"] || "") ||
+      !/\bimmutable\b/i.test(h["cache-control"] || "") ||
+      /\b(?:private|no-store|no-cache)\b/i.test(h["cache-control"])) return;
+  for (const previous of viteHints.keys()) {
+    if (!previous.endsWith("?v=" + match[2])) viteHints.delete(previous);
+  }
+  viteHints.set(path, Date.now() + 120000);
 }
 
 function cachePreviewAsset(req, upstream, headers, path) {
@@ -1320,6 +1438,7 @@ function checkWarmPreview(header, res) {
 }
 
 const server = http.createServer(function handleRequest(clientReq, clientRes) {
+  const requestStart = performance.now();
   const path = clientReq.url || "/";
   if (path === healthPath) {
     if (checkWarmPreview(clientReq.headers["x-eva-probe"], clientRes)) return;
@@ -1329,17 +1448,13 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   }
   if (path.split("?")[0] === html2canvasPath) {
     if (!authorize(clientReq, clientRes)) return;
-    clientRes.writeHead(200, {
-      "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "public, max-age=86400",
-    });
-    clientRes.end(HTML2CANVAS_SCRIPT);
+    servePreviewScript(clientReq, clientRes, HTML2CANVAS_SCRIPT);
     return;
   }
 
   if (!authorize(clientReq, clientRes)) return;
   if (path.split("?")[0] === annotationPath) {
-    serveAnnotations(clientReq, clientRes);
+    servePreviewScript(clientReq, clientRes, ANNOTATION_SCRIPT);
     return;
   }
   if (path.split("?")[0] === commentsPath) {
@@ -1358,11 +1473,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
     return;
   }
   if (path.split("?")[0] === activityScriptPath) {
-    clientRes.writeHead(200, {
-      "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "private, max-age=86400, immutable",
-    });
-    clientRes.end(visibilityPingScript);
+    servePreviewScript(clientReq, clientRes, visibilityPingScript);
     return;
   }
   if (path.split("?")[0] === activityPingPath) {
@@ -1390,6 +1501,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 
   const route = resolveRouteWithReferer(routePath, clientReq.headers);
 
+  const upstreamStart = performance.now();
   const upstreamReq = http.request(
     {
       hostname: "127.0.0.1",
@@ -1417,7 +1529,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       const addCors = AUTH_PORT === 6080 && STATIC_ASSET_RE.test(pathname);
 
       // Loopback clients (in-sandbox agent browser, curl, Inngest) talk plain
-      // http to localhost — leave their cookies untouched.
+      // http to localhost - leave their cookies untouched.
       const outgoing = responseHeaders(
         upstreamRes.headers,
         rewriteHtmlBody,
@@ -1426,11 +1538,21 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         route,
       );
       if (injectsHtml) {
-        const preload = "<" + annotationUrl + ">; rel=preload; as=script";
-        outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
+        const timing = "eva-proxy;dur=" + (upstreamStart - requestStart).toFixed(2) +
+          ", eva-upstream;dur=" + (performance.now() - upstreamStart).toFixed(2);
+        outgoing["server-timing"] = [outgoing["server-timing"], timing].filter(Boolean).join(", ");
+        const links = ["<" + annotationUrl + ">; rel=modulepreload; fetchpriority=low"];
+        if (!route.tabPrefix && upstreamRes.statusCode === 200) {
+          for (const [asset, expires] of viteHints) {
+            if (expires > Date.now()) links.push("<" + asset + ">; rel=modulepreload");
+            else viteHints.delete(asset);
+          }
+        }
+        outgoing.link = outgoing.link ? [].concat(outgoing.link, links) : links;
       }
       let compress = false;
       if (!rewriteHtmlBody && route.injects && !route.tabPrefix) {
+        rememberViteRuntime(clientReq, upstreamRes, route.path);
         cachePreviewAsset(clientReq, upstreamRes, outgoing, route.path);
         compress = compressPreviewAsset(clientReq, upstreamRes, outgoing);
       }
@@ -1438,9 +1560,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       if (injectsHtml) clientRes.flushHeaders();
 
       if (compress) {
-        pipeline(upstreamRes, createGzip({ level: 1 }), clientRes, function (err) {
-          if (err && !clientRes.destroyed) clientRes.destroy(err);
-        });
+        void sendAsset(clientReq, upstreamRes, clientRes, outgoing["content-encoding"]);
         return;
       }
       if (!rewriteHtmlBody) {
@@ -1541,15 +1661,16 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
 });
 
 server.on("upgrade", function handleUpgrade(req, socket, head) {
-  // WebSockets cannot follow the HTML grant→cookie 302. In cross-site iframes
-  // (Eva web app → *.vercel.run) the Partitioned session cookie is also often
+  // WebSockets cannot follow the HTML grant->cookie 302. In cross-site iframes
+  // (Eva web app -> *.vercel.run) the Partitioned session cookie is also often
   // missing on the upgrade request, which left noVNC stuck on "Loading".
   // Accept either a valid session cookie OR a grant on the upgrade URL
   // (DesktopPanel forwards __eva_grant via noVNC's path query param).
   if (!isLoopbackRequest(req)) {
     const cookies = parseCookies(req.headers["cookie"]);
     const session = cookies[SESSION_COOKIE];
-    let authorized = Boolean(session && verifySession(session));
+    req.evaSession = session ? verifySession(session) : null;
+    let authorized = Boolean(req.evaSession);
     if (!authorized) {
       try {
         const parsed = new URL(
@@ -1699,8 +1820,9 @@ async function launchProxy(
   const pidPath = `/tmp/eva-preview-proxy-${targetPort}.pid`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  await writeSandboxFile(sandbox, scriptPath, script);
+  await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
   const command = [
+    `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,
     `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; sleep 0.2; fi`,
     `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
     `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -ti :${proxyPort} 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,

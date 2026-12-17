@@ -1,13 +1,22 @@
+import type { PreviewPagePoint } from "./previewComments";
+
 /** Where an annotation points; stored on its chat row as `annotation`. */
 export interface PreviewAnnotationRef {
   pagePath: string;
   element: string;
 }
 
-/** The full ref a new annotation is sent with; the backfill has no selector. */
+/**
+ * The full ref a new annotation is sent with: its pin anchor
+ * (`PreviewCommentAnchor`) and page title. The backfill has no selector; older
+ * comments have no path or point.
+ */
 export interface PreviewAnnotation extends PreviewAnnotationRef {
   selector?: string;
+  path?: string;
   text?: string;
+  point?: PreviewPagePoint;
+  pageTitle?: string;
 }
 
 const SUFFIX_RE = /\n\n\[Annotated (<[^>\n]+>) on ([^\n]+)\]$/;
@@ -31,4 +40,32 @@ export function parseAnnotationDisplay(
   const feedback = content.slice(0, match.index).trim();
   if (!feedback) return null;
   return { feedback, element, pagePath };
+}
+
+/**
+ * A preview comment as its chat bubble shows it: the note and its page. The
+ * element stays saved for anchoring and agents, but no UI shows it.
+ */
+export interface PreviewCommentDisplay {
+  text: string;
+  pagePath: string;
+}
+
+/**
+ * A chat message read as a preview comment, for web and phone bubbles: the
+ * person's note without the `[Annotated …]` suffix, plus the page.
+ * The stored `annotation` wins over the suffix. Null for any other message.
+ * Rendering only: the stored text stays as the agent saw it.
+ */
+export function previewCommentDisplay(message: {
+  content: string;
+  annotation?: PreviewAnnotationRef;
+}): PreviewCommentDisplay | null {
+  const parsed = parseAnnotationDisplay(message.content);
+  const ref = message.annotation ?? parsed;
+  if (!ref) return null;
+  return {
+    text: parsed?.feedback ?? message.content,
+    pagePath: ref.pagePath,
+  };
 }

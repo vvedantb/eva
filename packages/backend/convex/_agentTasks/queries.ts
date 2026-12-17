@@ -217,13 +217,18 @@ async function sessionLookupsForRepos(
   return { flags, sandboxStatus };
 }
 
+/**
+ * `pointReads` reads each task's rows by index. Repo-wide lists over
+ * `POINT_READ_LIMIT` scan the repo once instead. A project's list always
+ * point-reads: a repo scan reads every task in the repo, not only the project's.
+ */
 export async function enrichTasksWithLastRun(
   db: QueryCtx["db"],
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,
+  pointReads = tasks.length <= POINT_READ_LIMIT,
 ) {
   const repoIds = repoIdsOf(tasks);
-  const pointReads = tasks.length <= POINT_READ_LIMIT;
   const [
     {
       flags: { openIds: openChatEntityIds, awaitingAnswerIds },
@@ -299,6 +304,7 @@ export const listByProject = authQuery({
       ctx.db,
       ctx.userId,
       rows.filter((row) => row.canAccess).map((row) => row.task),
+      true,
     );
     const enrichedById = new Map(enriched.map((row) => [String(row._id), row]));
     return rows.flatMap<Infer<typeof agentTaskWithLastRunValidator>>(

@@ -2,17 +2,23 @@ import {
   TURN_CONTINUE_DISPLAY,
   TURN_CONTINUE_PROMPT,
   TURN_MAX_RUNTIME_ERROR,
+  USAGE_LIMIT_RESUME_PROMPT,
 } from "@eva/shared/agentTurnLimits";
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { queueRuntimeContinue } from "../convex/_chat/runtimeContinue";
+import { queueAutomaticContinue } from "../convex/_chat/runtimeContinue";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
-async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
+async function queueAfterTurn(
+  prompt: string,
+  reply: string,
+  passes = 1,
+  errorType?: "rate_limit",
+) {
   const t = convexTest(schema, modules);
   return await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: "clerk|runner" });
@@ -47,9 +53,10 @@ async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
       role: "assistant",
       content: reply,
       timestamp: now - 1,
+      errorType,
     });
     for (let pass = 0; pass < passes; pass++) {
-      await queueRuntimeContinue(ctx, taskId, { lastUse1mContext: true });
+      await queueAutomaticContinue(ctx, taskId, { lastUse1mContext: true });
     }
     return await ctx.db
       .query("queuedMessages")
@@ -58,7 +65,7 @@ async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
   });
 }
 
-describe("queueRuntimeContinue", () => {
+describe("queueAutomaticContinue", () => {
   test(
     "queues one continue with the chat's model and traits after a runtime-cap failure",
     async () => {
@@ -93,6 +100,26 @@ describe("queueRuntimeContinue", () => {
           "Error: The assistant stopped responding. Please try again.",
         ),
       ).toHaveLength(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "queues one resume after a usage limit, again after a resume hits it",
+    async () => {
+      for (const prompt of ["Run the load test", USAGE_LIMIT_RESUME_PROMPT]) {
+        const queue = await queueAfterTurn(
+          prompt,
+          "Error: You've hit your 5-hour limit · resets 6pm (UTC)",
+          2,
+          "rate_limit",
+        );
+        expect(queue).toHaveLength(1);
+        expect(queue[0]).toMatchObject({
+          content: USAGE_LIMIT_RESUME_PROMPT,
+          model: "claude:opus",
+        });
+      }
     },
     TIMEOUT_MS,
   );

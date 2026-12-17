@@ -6,7 +6,8 @@ import { resolveTarget } from "./helpers";
 /**
  * Creates, updates, or deletes a draft for a surface target.
  * - Empty content after trimming → deletes the existing row (if any).
- * - Non-empty content → patches the existing row or inserts a new one.
+ * - Non-empty content → patches the existing row or inserts a new one; the
+ *   same content writes nothing.
  */
 export const set = authMutation({
   args: {
@@ -30,6 +31,7 @@ export const set = authMutation({
       return null;
     }
 
+    if (existing?.content === args.content) return null;
     if (existing) {
       await ctx.db.patch(existing._id, {
         content: args.content,

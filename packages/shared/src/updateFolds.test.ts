@@ -39,14 +39,40 @@ describe("system lines", () => {
         line.kind === "conversation"
           ? `${line.opener}:${line.rows.map((row) => row._id).join(",")}`
           : line.kind === "projectUpdate"
-            ? `update:${line.update._id}+${line.reply?._id}`
+            ? `update:${line.updates.map((u) => `${u.update._id}+${u.reply?._id}`).join(",")}`
             : line.row._id,
       ),
     ).toEqual(["messaged:s1,f1,s2", "update:w+q", "fromTask:f2"]);
   });
 
+  test("back-to-back wakes make one project update line", () => {
+    const wake2 = { ...wake, _id: "w2" };
+    const quiet2 = { ...quiet, _id: "q2" };
+    const lines = systemLines([wake, quiet, wake2, quiet2]);
+    expect(lines.length).toBe(1);
+    expect(lines[0]?.kind === "projectUpdate" && lines[0].updates.map((u) => u.reply?._id)).toEqual(["q", "q2"]);
+  });
+
   test("another line between two messages with one task splits them", () => {
     const lines = systemLines([fromTask("f1", "t83"), sent, fromTask("f2", "t83")]);
     expect(lines.map((line) => line.kind)).toEqual(["conversation", "single", "conversation"]);
+  });
+});
+
+describe("task threads", () => {
+  test("rows about one task group into one thread at its latest row; a quiet reply joins its update's task", () => {
+    const taskWake = { _id: "w83", role: "user", sentViaOrchestrator: true, systemSender: { kind: "projectUpdate" as const, taskId: "t83" } };
+    const { threads, byLastId, hidden } = findUpdateFolds([
+      fromTask("f1", "t83"),
+      person,
+      taskWake,
+      quiet,
+      wake,
+      sent,
+      toTask("s2", "t83"),
+    ]);
+    expect(threads.get("s2")?.rows.map((row) => row._id)).toEqual(["f1", "w83", "q", "s2"]);
+    expect(byLastId.get("s")?.map((row) => row._id)).toEqual(["w", "s"]);
+    expect(hidden).toEqual(new Set(["f1", "w83", "q", "w"]));
   });
 });

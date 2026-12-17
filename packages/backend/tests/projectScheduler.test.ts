@@ -186,7 +186,7 @@ describe("project scheduler", () => {
   );
 
   test(
-    "a task's chat starts on Eva's model and account",
+    "a task's chat starts on Sonnet and the creator's account, not Eva's model",
     async () => {
       const f = await fixture(1);
       const accountId = await f.t.run(async (ctx) => {
@@ -213,7 +213,7 @@ describe("project scheduler", () => {
       const chat = await f.t.run(
         async (ctx) => (await findWorkChat(ctx.db, { kind: "task", task }))?.chat,
       );
-      expect(chat?.lastModel).toBe("claude:opus");
+      expect(chat?.lastModel).toBe("claude:sonnet");
       expect(chat?.providerAccountId).toBe(accountId);
     },
     TIMEOUT_MS,

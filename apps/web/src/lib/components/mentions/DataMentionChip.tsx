@@ -1,12 +1,10 @@
 import type { MouseEvent } from "react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
-import type { Id } from "@eva/backend";
 import { MENTION_CHIP_CLASS } from "./mentionChipStyles";
 import { DataMentionHoverCardBody } from "./DataMentionHoverCardBody";
 
 interface DataMentionChipProps {
   entityId: string;
-  repoId: Id<"githubRepos">;
   label: string;
   prefix?: "#" | "@";
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
@@ -15,7 +13,6 @@ interface DataMentionChipProps {
 /** Clickable `#` chip for data mentions (docs, sessions, projects, tasks). */
 export function DataMentionChip({
   entityId,
-  repoId,
   label,
   prefix = "#",
   onClick,
@@ -37,7 +34,7 @@ export function DataMentionChip({
         side="top"
         className="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
       >
-        <DataMentionHoverCardBody entityId={entityId} repoId={repoId} />
+        <DataMentionHoverCardBody entityId={entityId} />
       </HoverCardContent>
     </HoverCard>
   );

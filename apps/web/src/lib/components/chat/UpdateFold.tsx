@@ -1,22 +1,28 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { Markdown } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
+  forwardedAttachments,
   PROJECT_UPDATE_LABEL,
+  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
   systemMessageSender,
+  taskThreadEntries,
+  taskThreadStatus,
+  taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   VIEW_CONVERSATION_LABEL,
   VIEW_UPDATE_LABEL,
   type ConversationOpener,
+  type ProjectUpdate,
   type SystemLine,
+  type TaskThread,
 } from "@eva/shared";
 import {
   COORDINATOR_SENDER_NAME,
@@ -30,6 +36,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
 import { ViewedMessage } from "./MessageBubble";
+import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
@@ -41,14 +48,18 @@ export function FoldedLines({
   label,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{label}</span>
+        {typeof label === "string" ? (
+          <span className="min-w-0 truncate">{label}</span>
+        ) : (
+          label
+        )}
         <span aria-hidden>·</span>
         {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
         <button
@@ -86,20 +97,14 @@ function SystemLineView({ line }: { line: SystemLine<ChatBodyMessage> }) {
   if (line.kind === "conversation") {
     return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
   }
-  if (line.kind === "projectUpdate" && line.reply) {
-    return (
-      <ProjectUpdateLine
-        update={line.update.content}
-        reply={line.reply.content}
-      />
-    );
+  if (line.kind === "projectUpdate") {
+    return <ProjectUpdateLine updates={line.updates} />;
   }
-  const row = line.kind === "single" ? line.row : line.update;
   return (
     <SentMessageLine
-      label={systemMessageLabel(row)}
-      content={row.content}
-      sender={systemMessageSender(row)}
+      label={systemMessageLabel(line.row)}
+      content={line.row.content}
+      sender={systemMessageSender(line.row)}
     />
   );
 }
@@ -165,32 +170,115 @@ export function ConversationLine({
 }
 
 /**
- * "Project update · View": an automatic wake and Eva's quiet reply to it.
- * "View" opens both, the update first.
+ * "Project update · View": back-to-back automatic wakes. "View" opens each
+ * update in time order: its event lines, then Eva's quiet reply. The wake's
+ * coordinator instructions never show.
  */
 export function ProjectUpdateLine({
-  update,
-  reply,
+  updates,
 }: {
-  update: string;
-  reply: string;
+  updates: ReadonlyArray<
+    ProjectUpdate<{ _id: string; content: string }>
+  >;
 }) {
   return (
     <SystemMessageLine
       title={PROJECT_UPDATE_LABEL}
       viewLabel={VIEW_UPDATE_LABEL}
       body={
-        <div className="flex flex-col gap-3">
-          <ViewedMessage sender={{ kind: "other" }}>
-            <Markdown>{update}</Markdown>
-          </ViewedMessage>
-          <ViewedMessage sender={{ kind: "eva" }}>
-            <Markdown>{reply}</Markdown>
-          </ViewedMessage>
+        <div className="flex w-full flex-col gap-3">
+          {projectUpdateEntries(updates).map((entry) =>
+            entry.kind === "event" ? (
+              <p
+                key={entry.id}
+                className="px-1.5 text-center text-xs text-muted-foreground"
+              >
+                {entry.text}
+              </p>
+            ) : (
+              <ViewedMessage
+                key={entry.id}
+                sender={{ kind: "eva" }}
+                content={entry.content}
+              />
+            ),
+          )}
         </div>
       }
     >
       <span className="shrink-0 whitespace-nowrap">{PROJECT_UPDATE_LABEL}</span>
+    </SystemMessageLine>
+  );
+}
+
+/**
+ * "#83 Fix lint · <latest status> · View": every automatic row about one
+ * task (`TaskThread`). The name links to the task; "View" opens the rows in a
+ * dialog as a short conversation, oldest first. The chat stays compact.
+ */
+export function TaskThreadLine({
+  thread,
+}: {
+  thread: TaskThread<ChatBodyMessage>;
+}) {
+  const taskId = taskThreadTaskId(thread);
+  const tasks = useQuery(
+    api.projects.coordinatorExchangeTasks,
+    taskId === undefined ? "skip" : { taskIds: [taskId] },
+  );
+  const task = tasks?.[0];
+  if (!task) return null;
+  const name = coordinatorExchangeTaskLabel(task);
+  const status = taskThreadStatus(thread);
+  return (
+    <SystemMessageLine
+      title={name}
+      heading={
+        task.path ? (
+          <TaskLink
+            taskId={task._id}
+            path={task.path}
+            className="underline-offset-2 hover:underline"
+          >
+            {name}
+          </TaskLink>
+        ) : (
+          name
+        )
+      }
+      viewLabel={UPDATE_FOLD_EXPAND_LABEL}
+      body={
+        <div className="flex w-full flex-col gap-3">
+          {taskThreadEntries(thread, name).map((entry) => (
+            <ViewedMessage
+              key={entry.id}
+              sender={entry.sender}
+              at={entry.at}
+              content={entry.content}
+            />
+          ))}
+        </div>
+      }
+    >
+      {task.path ? (
+        <TaskLink
+          taskId={task._id}
+          path={task.path}
+          className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+        >
+          {name}
+        </TaskLink>
+      ) : (
+        <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
+          {name}
+        </span>
+      )}
+      {status ? (
+        <>
+          <span aria-hidden>·</span>
+          <span className="min-w-0 truncate">{status}</span>
+        </>
+      ) : null}
     </SystemMessageLine>
   );
 }
@@ -234,6 +322,24 @@ export function ForwardedTaskMedia({
       </div>
     );
   });
+}
+
+/**
+ * The files forwarded with these rows (`forwardedAttachments`), centered
+ * under their line as the thumbs and chips of a person's upload.
+ */
+export function ForwardedAttachments({
+  messages,
+}: {
+  messages: ChatBodyMessage[];
+}) {
+  return forwardedAttachments(messages).map((row) => (
+    <UserMessageAttachments
+      key={row.messageId}
+      attachments={row.attachments}
+      className="mb-0 justify-center"
+    />
+  ));
 }
 
 function TaskLink({

@@ -29,7 +29,6 @@ function MessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
     <MarkdownMentionText
       text={text}
       repoBasePath={repo.basePath}
-      repoId={repo.id}
       className={BODY_CLASS}
       atKind="user"
     />

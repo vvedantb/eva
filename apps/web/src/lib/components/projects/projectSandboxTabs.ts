@@ -18,8 +18,7 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
   return PROJECT_TASK_TABS.some((tab) => tab === value);
 }
 
-/** The most task tabs a project's chat column holds; a 6th closes the oldest. */
-export const MAX_PROJECT_TASK_TABS = 5;
+const MAX_PROJECT_TASK_TABS = 5;
 
 /**
  * The project's task tabs, in order: the stored open tabs
@@ -59,11 +58,169 @@ export function closeProjectTaskTab(
 }
 
 /**
- * The selected task's tabs that have content: Preview, Browser and Files while
- * its sandbox runs; Review once it has a PR; Replies always. Files also shows
- * while a file link opened it (`open`).
+ * What the project page body shows: the Details tab (`/details`) or the
+ * coordinator (Eva or a task tab beside the sandbox panel).
  */
-export function visibleProjectTaskTabs(
+export type ProjectView = "overview" | "coordinator";
+
+/** What the chat tab transitions read: the open task tabs and the URL. */
+export interface ProjectTaskTabsState {
+  tabs: ReadonlyArray<number>;
+  selected: number | null;
+  view: ProjectView;
+  panelTab: ProjectSandboxTab;
+}
+
+/**
+ * A chat tab action. `openFromTasksList`: a Tasks panel row or a chat task
+ * link, which keeps the panel tab.
+ */
+export type ProjectTaskTabsAction =
+  | { type: "open"; numId: number }
+  | { type: "openFromTasksList"; numId: number }
+  | { type: "select"; numId: number | null }
+  | { type: "close"; numId: number };
+
+type ProjectChatTarget =
+  | { kind: "eva" }
+  | { kind: "task"; numId: number; panelTab: ProjectSandboxTab };
+
+/**
+ * What a chat tab action does: nothing, store the open tabs only, or store
+ * them and show a chat (`replace`: the URL entry is replaced, not pushed).
+ */
+export type ProjectTaskTabsTransition =
+  | { kind: "none" }
+  | { kind: "store"; tabs: number[] }
+  | {
+      kind: "show";
+      tabs: number[];
+      target: ProjectChatTarget;
+      replace: boolean;
+    };
+
+function showChat(
+  tabs: number[],
+  numId: number | null,
+  replace: boolean,
+  panelTab: ProjectSandboxTab = PROJECT_TASK_OPEN_TAB,
+): ProjectTaskTabsTransition {
+  return {
+    kind: "show",
+    tabs,
+    target: numId === null ? { kind: "eva" } : { kind: "task", numId, panelTab },
+    replace,
+  };
+}
+
+/**
+ * The project chat tabs' transitions. Open adds the task tab and shows it on
+ * `PROJECT_TASK_OPEN_TAB`; from the Tasks list it keeps the panel tab. Select
+ * of the shown chat does nothing. Close of a background tab only stores the
+ * list; close of the shown tab shows its nearest tab (`closeProjectTaskTab`)
+ * in place.
+ */
+export function projectTaskTabsTransition(
+  state: ProjectTaskTabsState,
+  action: ProjectTaskTabsAction,
+): ProjectTaskTabsTransition {
+  switch (action.type) {
+    case "open":
+      return showChat(
+        projectTaskTabList([...state.tabs, action.numId], action.numId),
+        action.numId,
+        false,
+      );
+    case "openFromTasksList":
+      return showChat(
+        projectTaskTabList([...state.tabs, action.numId], action.numId),
+        action.numId,
+        false,
+        state.panelTab,
+      );
+    case "select":
+      if (state.view === "coordinator" && action.numId === state.selected) {
+        return { kind: "none" };
+      }
+      return showChat([...state.tabs], action.numId, false);
+    case "close": {
+      const next = closeProjectTaskTab(
+        state.tabs,
+        state.selected,
+        action.numId,
+      );
+      if (next.selected === state.selected) {
+        return { kind: "store", tabs: next.tabs };
+      }
+      return showChat(next.tabs, next.selected, true);
+    }
+  }
+}
+
+const COORDINATOR_HIDDEN_TABS: ReadonlySet<string> = new Set([
+  "preview",
+  "browser",
+  "review",
+  "computer",
+  "editor",
+  "files",
+]);
+
+/** Whether the coordinator panel hides a sandbox tab (the tasks own them). */
+export function isCoordinatorHiddenTab(tab: string): boolean {
+  return COORDINATOR_HIDDEN_TABS.has(tab);
+}
+
+/** The selected task as the panel reads it: none (Eva), loading, or its row. */
+export type ProjectPanelTask<Task> =
+  | { kind: "none" }
+  | { kind: "loading" }
+  | { kind: "loaded"; task: Task };
+
+/** A tab the panel rail puts before the sandbox tabs. */
+export type ProjectPanelLeadingTab =
+  | "tasks"
+  | "replies"
+  | typeof PROJECT_PREVIEW_PANEL_TAB
+  | ProjectTaskTab;
+
+/**
+ * The panel's shown tab and its leading rail tabs. Tasks always leads. Eva
+ * shows Tasks, Preview and Replies; a hidden sandbox tab or a task tab falls
+ * back to Tasks. A task shows Tasks and its visible tabs; the URL's tab stays
+ * when it is Tasks or a visible task tab, else the task's default tab.
+ */
+export function projectPanelTabs<
+  Task extends { sandboxStatus?: string; prUrl?: string },
+>(
+  task: ProjectPanelTask<Task>,
+  panelTab: ProjectSandboxTab,
+): { active: ProjectSandboxTab; leading: ProjectPanelLeadingTab[] } {
+  switch (task.kind) {
+    case "none":
+      return {
+        active:
+          isCoordinatorHiddenTab(panelTab) || isProjectTaskTab(panelTab)
+            ? "tasks"
+            : panelTab,
+        leading: ["tasks", PROJECT_PREVIEW_PANEL_TAB, "replies"],
+      };
+    case "loading":
+      return { active: "tasks", leading: ["tasks"] };
+    case "loaded": {
+      const taskTabs = visibleProjectTaskTabs(task.task, panelTab);
+      const keeps =
+        panelTab === "tasks" ||
+        (isProjectTaskTab(panelTab) && taskTabs.includes(panelTab));
+      return {
+        active: keeps ? panelTab : defaultProjectTaskTab(task.task),
+        leading: ["tasks", ...taskTabs],
+      };
+    }
+  }
+}
+
+function visibleProjectTaskTabs(
   task: { sandboxStatus?: string; prUrl?: string },
   open?: string,
 ): ProjectTaskTab[] {

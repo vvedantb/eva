@@ -16,9 +16,11 @@ export const projectTaskFactsValidator = v.object({
   halted: v.optional(v.union(v.literal("failed"), v.literal("cancelled"))),
   usageLimited: v.boolean(),
   runPending: v.boolean(),
+  turnOpen: v.boolean(),
   scheduled: v.optional(v.boolean()),
   coordinatorRetries: v.optional(v.number()),
   openAsk: v.optional(v.union(v.literal("coordinator"), v.literal("person"))),
+  opus: v.boolean(),
 });
 
 const needsYouValidator = v.union(

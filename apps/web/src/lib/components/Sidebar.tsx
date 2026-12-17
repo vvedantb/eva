@@ -1,3 +1,4 @@
+import { useFirstReady } from "@/lib/hooks/usePerformance";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useLocation, useMatches } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
@@ -72,6 +73,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const simpleNavigation = useSimpleViewPart("navigation");
 
   const repos = useQuery(api.githubRepos.list, {});
+  useFirstReady("sidebar", repos !== undefined);
 
   const route = parseSidebarRepoRoute(panelPathname);
   const { isRepoRoute } = route;

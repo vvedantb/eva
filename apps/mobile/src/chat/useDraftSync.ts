@@ -1,5 +1,9 @@
 import { api } from "@eva/backend";
-import { decideDraftPull, rememberOwnSave } from "@eva/shared";
+import {
+  DRAFT_SAVE_DELAY_MS,
+  decideDraftPull,
+  rememberOwnSave,
+} from "@eva/shared";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { useState } from "react";
@@ -21,6 +25,7 @@ type DraftSync = {
   lastSaved: string | null;
   inFlight: boolean;
   next: string | null;
+  timer: ReturnType<typeof setTimeout> | null;
 };
 const syncs = new Map<string, DraftSync>();
 
@@ -32,6 +37,7 @@ function syncFor(key: string): DraftSync {
     lastSaved: null,
     inFlight: false,
     next: null,
+    timer: null,
   };
   syncs.set(key, created);
   return created;
@@ -84,7 +90,11 @@ export function useDraftSync(target: DraftTarget | null) {
     sync.lastSaved = tokenized;
     sync.ownSaves = rememberOwnSave(sync.ownSaves, tokenized);
     sync.next = tokenized;
-    if (!sync.inFlight) void flush(sync, setDraft, target);
+    if (sync.timer !== null) clearTimeout(sync.timer);
+    sync.timer = setTimeout(() => {
+      sync.timer = null;
+      if (!sync.inFlight) void flush(sync, setDraft, target);
+    }, DRAFT_SAVE_DELAY_MS);
   };
 
   const pull = (composer: {

@@ -8,7 +8,7 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <ClerkProvider publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}>
+      <ClerkProvider prefetchUI={false} publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}>
         <PreviewHandoff />
       </ClerkProvider>
     </StrictMode>,

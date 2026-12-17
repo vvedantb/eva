@@ -7,6 +7,7 @@ import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
 import { originHints } from "@vvedantb/config";
+import { authHints } from "./vite/authHints";
 import { staleDeployReload } from "@vvedantb/ui/vite";
 import { convexDevProxy } from "./vite/convexDevProxy";
 import { redline } from "@vvedantb/redline/vite";
@@ -125,7 +126,7 @@ export default defineConfig({
     react({ compiler: true, exclude: COMPILER_EXCLUDE }),
     tablerDeepImports(),
     tablerIconData(),
-    originHints(),
+    authHints(originHints()),
     staleDeployReload({ appName: "Eva" }),
     convexDevProxy(),
     agentLoginPlugin(),

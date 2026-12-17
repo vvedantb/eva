@@ -33,6 +33,53 @@ export type AttachmentFileMeta = {
   filename?: string;
 };
 
+/** Why a picked, pasted or dropped file was not attached. */
+export type AttachmentRejection = "max_files" | "max_file_size";
+
+/**
+ * Splits new files into the ones a composer accepts, given how many it already
+ * holds, and the kinds of rejection (each once). Every composer, the preview
+ * comment cards included, applies this one rule.
+ */
+export function splitAttachmentFiles<T extends { size: number }>(
+  files: readonly T[],
+  currentCount: number,
+): { accepted: T[]; rejections: AttachmentRejection[] } {
+  const rejections = new Set<AttachmentRejection>();
+  const accepted: T[] = [];
+  for (const file of files) {
+    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      rejections.add("max_file_size");
+    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
+      rejections.add("max_files");
+    } else {
+      accepted.push(file);
+    }
+  }
+  return { accepted, rejections: [...rejections] };
+}
+
+/**
+ * The images in a paste. A paste attaches images only; other files come
+ * through the "+" menu or a drop. Every composer that takes pasted images
+ * (chat, preview comment cards and thread replies) applies this rule.
+ */
+export function pastedImageFiles<T extends { type: string }>(
+  files: Iterable<T>,
+): T[] {
+  return [...files].filter((file) => isImageContentType(file.type));
+}
+
+/**
+ * The composer "+" menu's copy: the trigger's label and its attach item.
+ * The chat composer and the preview comment composers (card and thread
+ * reply, in both apps and the injected preview script) use the same words.
+ */
+export const COMPOSER_PLUS_MENU_COPY = {
+  trigger: "Add to message",
+  attachFiles: "Attach files",
+} as const;
+
 /**
  * Toast copy for a rejected attachment. `accept` comes only from a picker
  * given an accept list (the image-only ones).
@@ -186,6 +233,56 @@ export function messageAttachments(message: {
     [];
   return entries.flatMap((entry) =>
     entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
+  );
+}
+
+/**
+ * The files on rows that show as system lines (files a coordinator or agent
+ * forwarded with a message), one entry per row that has any, in row order.
+ * They show under the line, so they stay visible while the text is folded.
+ */
+export function forwardedAttachments(
+  rows: ReadonlyArray<{
+    _id: string;
+    attachments?: ResolvedMediaEntry[];
+    attachmentUrls?: Array<string | null>;
+  }>,
+): Array<{
+  messageId: string;
+  attachments: Array<{ url: string; contentType: string | null }>;
+}> {
+  return rows.flatMap((row) => {
+    const attachments = messageAttachments(row);
+    return attachments.length > 0 ? [{ messageId: row._id, attachments }] : [];
+  });
+}
+
+/**
+ * A preview comment's images, in the one order every surface shows them: the
+ * screenshot the comment took, then the comment's own attachments. The
+ * screenshot is also sent as an attachment (so Eva sees it); one storage id
+ * gives one URL, so that copy is dropped here.
+ */
+export function previewCommentImages(
+  screenshotUrl: string | undefined,
+  attachments: ReadonlyArray<{ url: string; contentType: string | null }>,
+): Array<{ url: string; contentType: string | null }> {
+  if (!screenshotUrl) return [...attachments];
+  return [
+    { url: screenshotUrl, contentType: "image/*" },
+    ...attachments.filter((item) => item.url !== screenshotUrl),
+  ];
+}
+
+/** A preview comment chat message's images under its bubble (`previewCommentImages`). */
+export function previewCommentAttachments(message: {
+  annotationSnapshotUrl?: string;
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+}): Array<{ url: string; contentType: string | null }> {
+  return previewCommentImages(
+    message.annotationSnapshotUrl,
+    messageAttachments(message),
   );
 }
 

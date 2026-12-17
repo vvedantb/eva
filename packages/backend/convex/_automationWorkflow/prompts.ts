@@ -18,7 +18,7 @@ export function buildAutomationPrompt(
 ## Steps:
 1. Read the files you plan to modify before editing them — understand existing code first
 2. Implement changes by editing source code files
-3. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the output, fix every issue, and re-run (max 3 attempts). Skip a full build (\`pnpm build\`, \`npm run build\`, \`vite build\`) — it exceeds sandbox memory and time limits.
+3. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the output, fix every issue, and re-run (max 3 attempts). Skip a full build — it exceeds sandbox memory and time limits.
 4. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "automation: ${title.replace(/"/g, '\\"')}"
 5. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
@@ -26,11 +26,11 @@ export function buildAutomationPrompt(
 After committing, output 3–5 short bullet lines (plain text, each starting with "- "). Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
 
 ## Rules:
-- Create no .md plan files. Run no lint, test or dev servers other than the typecheck, because they slow the run.
+- Create no .md plan files. Run no lint, test or dev servers other than the typecheck (when the repo has one), because they slow the run.
 - Do not use agent-browser, screenshots or recordings.
 - Run no git push, and do not create, merge or close pull requests: Eva publishes the branch.
 - Install with the package manager that matches the lockfile.
-- Prefix shell commands with timeouts: \`timeout 120 npm install\`, \`timeout 30 gh ...\`
+- Prefix shell commands with timeouts: \`timeout 120 <install command>\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
 - Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;

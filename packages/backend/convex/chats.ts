@@ -90,6 +90,7 @@ async function rememberProjectTimeZone(
  * a message from a direct sandbox link takes the same path as one from the app.
  * A message that `@`-mentions only teammates stays quiet, except as the first
  * message of a task's or project's chat, which creates the chat and runs.
+ * A preview comment's screenshot rides along as an attachment, so Eva sees it.
  */
 export async function sendChatMessage(
   ctx: AuthMutationCtx,
@@ -108,7 +109,10 @@ export async function sendChatMessage(
     entity.kind === "session"
       ? entity.context
       : await ensureOwnerChat(ctx, entity);
-  const { attachmentStorageIds } = args;
+  const snapshot = args.annotation?.snapshot;
+  const attachmentStorageIds = snapshot
+    ? [...(args.attachmentStorageIds ?? []), snapshot]
+    : args.attachmentStorageIds;
   await sendSessionChatMessage(ctx, {
     context,
     userId: ctx.userId,
