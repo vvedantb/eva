@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAction } from "convex/react";
 import { useQuery as useConvexQuery } from "convex-helpers/react/cache/hooks";
@@ -89,13 +89,8 @@ function EntityLink({
   const openTaskTab = useProjectTaskLinkClick(href);
   return (
     <LinkHoverCard
-      link={{
-        ...link,
-        onClick: (event) => {
-          link.onClick?.(event);
-          openTaskTab(event);
-        },
-      }}
+      link={link}
+      onClick={openTaskTab}
       contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
     >
       <EvaEntityCardBody link={entity} />
@@ -116,20 +111,13 @@ function DocLink({
     documentLinks !== null && target !== undefined && target !== null;
   return (
     <LinkHoverCard
-      link={{
-        ...link,
-        onClick: (event) => {
-          link.onClick?.(event);
-          if (
-            !opensInPanel ||
-            event.defaultPrevented ||
-            isModifiedClick(event)
-          ) {
-            return;
-          }
-          event.preventDefault();
-          documentLinks.openDocument(target.entityId);
-        },
+      link={link}
+      onClick={(event) => {
+        if (!opensInPanel || event.defaultPrevented || isModifiedClick(event)) {
+          return;
+        }
+        event.preventDefault();
+        documentLinks.openDocument(target.entityId);
       }}
       contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
     >
@@ -153,13 +141,8 @@ function TaskLink({
   const openTaskTab = useTaskTabLinkClick(target?.entityId);
   return (
     <LinkHoverCard
-      link={{
-        ...link,
-        onClick: (event) => {
-          link.onClick?.(event);
-          openTaskTab(event);
-        },
-      }}
+      link={link}
+      onClick={openTaskTab}
       contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
     >
       <EvaEntityCardBody link={entity} />
@@ -169,17 +152,25 @@ function TaskLink({
 
 function LinkHoverCard({
   link,
+  onClick,
   contentClassName,
   children,
 }: {
   link: ComponentProps<typeof MarkdownLink>;
+  onClick?: (event: MouseEvent) => void;
   contentClassName: string;
   children: ReactNode;
 }) {
+  const href = typeof link.href === "string" ? link.href : null;
   return (
     <HoverCard openDelay={300} closeDelay={100}>
       <HoverCardTrigger asChild>
-        <span>
+        <span
+          onClick={(event) => {
+            onClick?.(event);
+            if (href !== null) openSameOriginInNewTab(event, href);
+          }}
+        >
           <MarkdownLink {...link} />
         </span>
       </HoverCardTrigger>
@@ -188,6 +179,15 @@ function LinkHoverCard({
       </HoverCardContent>
     </HoverCard>
   );
+}
+
+function openSameOriginInNewTab(event: MouseEvent, href: string) {
+  if (event.defaultPrevented || isModifiedClick(event)) return;
+  if (!URL.canParse(href, window.location.origin)) return;
+  const url = new URL(href, window.location.origin);
+  if (url.origin !== window.location.origin) return;
+  event.preventDefault();
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function EvaEntityCardBody({ link }: { link: EvaEntityLink }) {
