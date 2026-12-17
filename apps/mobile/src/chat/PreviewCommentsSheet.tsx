@@ -9,6 +9,7 @@ import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, 
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+// oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useState } from "react";
 import { BackHandler, Image, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -23,8 +24,7 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
 type PostedComment = Extract<PreviewComment, { kind: "message" }>;
 type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number];
 
-/** The sheet shows the comment list, or one comment's thread pushed over it. */
-type Screen = { kind: "list" } | { kind: "thread"; id: Id<"messages"> };
+type SheetScreen = { kind: "list" } | { kind: "thread"; id: Id<"messages"> };
 
 const THREAD_COPY = {
   title: "Replies",
@@ -45,8 +45,12 @@ const THREAD_COPY = {
  * sheet, loads older history down to the message when it is not loaded yet
  * (`onReach`), scrolls it to the middle and flashes it (`onShown`), as a tapped
  * quote does. View replies and Reply push the comment's thread inside the sheet
- * (`CommentThread`); Back, or Android back, returns to the list. The sheet
- * opens on the list each time. Render it inside `Conversation`.
+ * (`CommentThread`): Back and previous / next thread, the comment with
+ * `PreviewCommentMeta` (the page chip calls `onOpenPage`), its replies
+ * (`previewComments.thread`) and a reply box the sheet keeps above the
+ * keyboard, posting into the comment's chat reply thread
+ * (`previewComments.reply`). Back, or Android back, returns to the list; the
+ * sheet opens on the list each time. Render it inside `Conversation`.
  */
 export function PreviewCommentsSheet({
   open,
@@ -65,11 +69,10 @@ export function PreviewCommentsSheet({
   reaching: boolean;
   onReach: (messageId: string) => void;
   onShown: (messageId: string) => void;
-  /** Opens the chat's preview at a page; undefined when the chat has no preview. */
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const [screen, setScreen] = useState<Screen>({ kind: "list" });
+  const [screen, setScreen] = useState<SheetScreen>({ kind: "list" });
   const [shownOpen, setShownOpen] = useState(open);
   if (open !== shownOpen) {
     setShownOpen(open);
@@ -285,16 +288,6 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
   );
 }
 
-/**
- * One comment's thread, pushed inside the sheet: a header with Back and the
- * previous / next thread in the list, the comment (author, element, note with
- * mention chips, then `PreviewCommentMeta`: page and element chips, the page
- * one opening the preview there, and the snapshot), its replies
- * (`previewComments.thread`), and a reply box at the bottom of the sheet, which
- * the sheet keeps above the keyboard. A reply goes into the comment's chat
- * reply thread (`previewComments.reply`), so a typed "@Eva" wakes Eva there.
- * Android back returns to the list. Keyed by comment, so stepping clears the draft.
- */
 function CommentThread({
   comment,
   threads,
