@@ -165,13 +165,9 @@ export const connectorProviderValidator = v.union(
   v.literal("supabase"),
 );
 
-/**
- * Whether one connector may write in all the team's apps. `enabled` is legacy,
- * unused, until `migrations:dropTeamConnectorEnabled` clears it.
- */
+/** Whether one connector may write in all the team's apps. */
 export const teamConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
-  enabled: v.optional(v.boolean()),
   allowWrites: v.optional(v.boolean()),
 });
 

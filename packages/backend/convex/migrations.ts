@@ -23,4 +23,3 @@ export { excludeConvexUrlFromSandbox } from "./_migrations/excludeConvexUrlFromS
 export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFlags";
 export { convertLegacyProjectThreads } from "./_migrations/legacyProjectThreads";
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
-export { dropTeamConnectorEnabled } from "./_migrations/dropTeamConnectorEnabled";
