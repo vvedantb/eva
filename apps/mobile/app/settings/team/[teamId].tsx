@@ -17,7 +17,6 @@ import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
-import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
 type Team = NonNullable<FunctionReturnType<typeof api.teams.get>>;
@@ -84,36 +83,16 @@ function TeamDetail({ team }: { team: Team }) {
 
 function TeamConnections({ team }: { team: Team }) {
   const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
-  const setWrites = useMutation(api.connectedAccounts.setTeamConnectorWrites);
-  const canManage = connections?.canManage ?? false;
   return (
-    <>
-      <SettingsSection title="Connections" bodyVariant="list">
-        <ConnectionRows
-          statuses={connections?.statuses}
-          returnPath={`/teams/${team._id}/connections`}
-          teamId={team._id}
-          canManage={canManage}
-        />
-      </SettingsSection>
-      {connections ? (
-        <SettingsSection title="Allow writes" bodyVariant="list">
-          {connections.writes.map((connector) => (
-            <SwitchRow
-              key={connector.provider}
-              title={connector.label}
-              checked={connector.allowWrites}
-              disabled={!canManage}
-              onCheckedChange={(allowWrites) => {
-                setWrites({ teamId: team._id, provider: connector.provider, allowWrites }).catch(() =>
-                  toast.error(`Couldn't update ${connector.label}`, { id: `team-connector-${connector.provider}` }),
-                );
-              }}
-            />
-          ))}
-        </SettingsSection>
-      ) : null}
-    </>
+    <SettingsSection title="Connections" bodyVariant="list">
+      <ConnectionRows
+        statuses={connections?.statuses}
+        writes={connections?.writes ?? []}
+        returnPath={`/teams/${team._id}/connections`}
+        teamId={team._id}
+        canManage={connections?.canManage ?? false}
+      />
+    </SettingsSection>
   );
 }
 

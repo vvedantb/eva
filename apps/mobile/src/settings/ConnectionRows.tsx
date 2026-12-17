@@ -1,5 +1,10 @@
 import { api, type Id } from "@eva/backend";
-import { connectorBadgeVariant, connectorSourceLabel, type ConnectorProviderId, type ConnectorStatus } from "@eva/shared/connectorStatus";
+import {
+  isConnectorUnavailable,
+  type ConnectorProviderId,
+  type ConnectorStatus,
+  type ConnectorWritesChoice,
+} from "@eva/shared/connectorStatus";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Button } from "@vvedantb/native-ui/button";
 import { Badge, CenteredSpinner } from "@vvedantb/native-ui/primitives";
@@ -8,19 +13,24 @@ import { useAction, useMutation } from "convex/react";
 import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
 /**
  * As the web `ConnectionRows`: one row per team connection, with Connect (the
- * provider's sign-in in the browser) or Disconnect for team owners (`canManage`).
+ * provider's sign-in in the browser) or Disconnect for team owners (`canManage`),
+ * and an indented "Allow writes" switch under a connected connector that can
+ * opt in to writes.
  */
 export function ConnectionRows({
   statuses,
+  writes,
   returnPath,
   teamId,
   canManage,
 }: {
   statuses: ReadonlyArray<ConnectorStatus> | undefined;
+  writes: ReadonlyArray<ConnectorWritesChoice>;
   returnPath: string;
   teamId: Id<"teams">;
   canManage: boolean;
@@ -28,6 +38,7 @@ export function ConnectionRows({
   const theme = EVA_THEME[useScheme()];
   const startOAuth = useMutation(api.connectedAccounts.startOAuth);
   const disconnect = useAction(api.connectedAccounts.disconnect);
+  const setWrites = useMutation(api.connectedAccounts.setTeamConnectorWrites);
   const [busy, setBusy] = useState<ConnectorProviderId | null>(null);
 
   const connect = (provider: ConnectorProviderId, label: string) => {
@@ -53,7 +64,7 @@ export function ConnectionRows({
         <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
           {status.label}
         </Text>
-        <Badge variant={connectorBadgeVariant(status)}>{connectorSourceLabel(status)}</Badge>
+        {isConnectorUnavailable(status) ? <Badge variant="outline">Unavailable</Badge> : null}
       </View>
       {!canManage ? null : status.source === "oauth" ? (
         <View className="flex-row items-center gap-2">
@@ -67,6 +78,24 @@ export function ConnectionRows({
       ) : (
         <ConnectButton status={status} busy={busy === status.provider} onPress={connect} />
       )}
+      {status.source === "none"
+        ? null
+        : writes
+            .filter((choice) => choice.provider === status.provider)
+            .map((choice) => (
+              <View key={choice.provider} className="-mx-4 pl-4">
+                <SwitchRow
+                  title="Allow writes"
+                  checked={choice.allowWrites}
+                  disabled={!canManage}
+                  onCheckedChange={(allowWrites) => {
+                    setWrites({ teamId, provider: status.provider, allowWrites }).catch(() =>
+                      toast.error(`Couldn't update ${status.label}`, { id: `team-connector-${status.provider}` }),
+                    );
+                  }}
+                />
+              </View>
+            ))}
     </View>
   ));
 }
