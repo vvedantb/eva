@@ -26,7 +26,9 @@ import {
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
   PREVIEW_OVERLAY_Z,
+  previewThreadPopoverBox,
   storedPreviewCommentsDrawerHeight,
+  type PreviewPinRect,
 } from "@eva/shared/previewOverlay";
 import type { PickerItem } from "@eva/shared/mentionPicker";
 import { applyTheme, getTheme, SCROLLBAR_CSS } from "./theme";
@@ -271,6 +273,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * The comments drawer at the right of the page, or with `at` a thread popover
+ * beside that pin: no resize, closes on an outside press, Back calls `onExpand`.
+ */
 export function openCommentsDrawer({
   session,
   people,
@@ -282,6 +288,8 @@ export function openCommentsDrawer({
   onReveal,
   onWidth,
   selectShortcutLabel,
+  at,
+  onExpand,
 }: {
   session: EvaSession;
   people: Promise<PickerItem[]>;
@@ -293,6 +301,8 @@ export function openCommentsDrawer({
   onSelectElement: () => void;
   onWidth: (widthPx: number) => void;
   selectShortcutLabel: string;
+  at?: PreviewPinRect;
+  onExpand?: () => void;
 }): CommentsDrawer {
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
@@ -302,6 +312,15 @@ export function openCommentsDrawer({
   let width = 0;
   let height = 0;
   const resize = (): void => {
+    if (at) {
+      const box = previewThreadPopoverBox(at, window.innerWidth, window.innerHeight);
+      host.style.left = `${box.left}px`;
+      host.style.top = `${box.top}px`;
+      host.style.right = "auto";
+      host.style.setProperty("--drawer-width", `${box.width}px`);
+      host.style.setProperty("--drawer-height", `${box.height}px`);
+      return;
+    }
     height = clampPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight);
     host.style.setProperty("--drawer-height", `${height}px`);
     const next = clampPreviewCommentsDrawerWidth(wantedWidth, window.innerWidth);
@@ -346,25 +365,26 @@ export function openCommentsDrawer({
   const filters = el("div", "filters");
   const list = el("div", "list");
   drawer.append(head, filters, list);
-  shadow.append(
-    style,
-    drawer,
-    resizeHandle(true, PREVIEW_COMMENTS_DRAWER.resizeLabel, () => width, (px, persist) => {
-      wantedWidth = clampPreviewCommentsDrawerWidth(px, window.innerWidth);
-      resize();
-      if (persist) writeStored(PREVIEW_COMMENTS_DRAWER.storageKey, wantedWidth);
-    }),
-    resizeHandle(false, PREVIEW_COMMENTS_DRAWER.heightResizeLabel, () => height, (px, persist) => {
-      wantedHeight = clampPreviewCommentsDrawerHeight(px, window.innerHeight);
-      resize();
-      if (persist) {
-        writeStored(
-          PREVIEW_COMMENTS_DRAWER.heightStorageKey,
-          storedPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight),
-        );
-      }
-    }),
-  );
+  shadow.append(style, drawer);
+  if (!at) {
+    shadow.append(
+      resizeHandle(true, PREVIEW_COMMENTS_DRAWER.resizeLabel, () => width, (px, persist) => {
+        wantedWidth = clampPreviewCommentsDrawerWidth(px, window.innerWidth);
+        resize();
+        if (persist) writeStored(PREVIEW_COMMENTS_DRAWER.storageKey, wantedWidth);
+      }),
+      resizeHandle(false, PREVIEW_COMMENTS_DRAWER.heightResizeLabel, () => height, (px, persist) => {
+        wantedHeight = clampPreviewCommentsDrawerHeight(px, window.innerHeight);
+        resize();
+        if (persist) {
+          writeStored(
+            PREVIEW_COMMENTS_DRAWER.heightStorageKey,
+            storedPreviewCommentsDrawerHeight(wantedHeight, window.innerHeight),
+          );
+        }
+      }),
+    );
+  }
 
   function segment<T extends string>(
     label: string,
@@ -495,7 +515,13 @@ export function openCommentsDrawer({
   function renderThread(comment: EvaComment): void {
     if (!pane || pane.id !== comment.id) {
       pane = openThreadPane(session, people, shadow, comment.id, {
-        onBack: showList,
+        onBack: onExpand
+          ? () => {
+              close();
+              onClose();
+              onExpand();
+            }
+          : showList,
         onStep: openThread,
         onClose: () => {
           close();
@@ -699,8 +725,16 @@ export function openCommentsDrawer({
     closed = true;
     window.clearInterval(timer);
     window.removeEventListener("resize", resize);
+    document.removeEventListener("pointerdown", outside, true);
     host.remove();
   }
+  function outside(event: PointerEvent): void {
+    if (!event.composedPath().includes(host)) {
+      close();
+      onClose();
+    }
+  }
+  if (at) document.addEventListener("pointerdown", outside, true);
   closeButton.addEventListener("click", () => {
     close();
     onClose();
@@ -710,7 +744,7 @@ export function openCommentsDrawer({
   }
   shadow.addEventListener("keydown", (event) => {
     if (event instanceof KeyboardEvent && event.key === "Escape") {
-      if (view.kind === "thread") {
+      if (view.kind === "thread" && !at) {
         showList();
         return;
       }
