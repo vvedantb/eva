@@ -111,3 +111,7 @@ export function nextPreviewSelectMode(mode: PreviewSelectMode, event: PreviewSel
       return "off";
   }
 }
+
+/** Select-element mode glow around the preview: one inset ring and soft glow, shared by Eva's wrapper and the injected overlay. Same blue as the injected element highlight. */
+export const PREVIEW_SELECT_GLOW_SHADOW =
+  "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
