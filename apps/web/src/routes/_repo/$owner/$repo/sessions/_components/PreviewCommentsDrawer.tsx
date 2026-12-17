@@ -179,7 +179,12 @@ function DrawerPanel({
   if (focus && focus !== shownFocus) {
     setShownFocus(focus);
     setStatus("open");
-    setView({ kind: "list" });
+    const focused = comments.find((comment) => comment.id === focus.id);
+    setView(
+      focused?.kind === "message"
+        ? { kind: "thread", id: focus.id }
+        : { kind: "list" },
+    );
   }
   const currentPage = pagePathname(previewPath);
   const inScope = (comment: PreviewComment) =>

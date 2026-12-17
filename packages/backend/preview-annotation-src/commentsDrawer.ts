@@ -135,7 +135,7 @@ button.page:active { transform: none; }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 ${LIGHTBOX_STYLES}`;
 
-const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
+export const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 const UNDO =
   '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
 const CLICK =
@@ -156,7 +156,7 @@ const EVA = `<svg viewBox="${EVA_STAR_VIEWBOX}" aria-hidden="true"><path d="${EV
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
-function ago(timestamp: number): string {
+export function ago(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   if (seconds < 60) return "now";
   const minutes = Math.floor(seconds / 60);
@@ -649,6 +649,10 @@ export function openCommentsDrawer({
   function focus(id: string): void {
     const comment = comments.find((c) => c.id === id);
     if (!comment) return;
+    if (comment.kind === "message") {
+      openThread(id);
+      return;
+    }
     view = { kind: "list" };
     status = comment.resolved ? "resolved" : "open";
     render();
