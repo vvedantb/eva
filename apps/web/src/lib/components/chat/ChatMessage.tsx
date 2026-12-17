@@ -12,10 +12,6 @@ import {
 import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
-import {
-  AgentSpawnCtaRow,
-  deriveAgentSpawnSummary,
-} from "@/lib/components/chat/_components/AgentSpawnCtaRow";
 import { isSystemSentMessage, messageAttachments } from "@eva/shared";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
@@ -23,7 +19,6 @@ import {
   api,
   findAIModelOption,
   getReasoningLevelLabel,
-  type BackgroundAgentEntry,
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
@@ -143,8 +138,6 @@ interface ChatMessageProps {
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
-  backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
@@ -186,8 +179,6 @@ export function ChatMessage({
   streamingContent,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
-  backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   citeHighlight = false,
@@ -321,9 +312,6 @@ export function ChatMessage({
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
                   onViewDiff={onViewDiff}
-                  onOpenAgentsTab={onOpenAgentsTab}
-                  backgroundAgents={backgroundAgents}
-                  sandboxRunning={sandboxRunning}
                   onRetryTurn={onRetryTurn}
                   precedingUser={precedingUser}
                   belowContent={belowContent}
@@ -540,9 +528,6 @@ interface AssistantTurnProps {
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
-  backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
-  sandboxRunning?: boolean;
   onRetryTurn?: ChatMessageProps["onRetryTurn"];
   precedingUser?: ChatMessageProps["precedingUser"];
   belowContent?: ReactNode;
@@ -560,9 +545,6 @@ function AssistantTurn({
   streamingContent,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
-  backgroundAgents,
-  sandboxRunning,
   onRetryTurn,
   precedingUser,
   belowContent,
@@ -589,9 +571,6 @@ function AssistantTurn({
         streamingActivity={streamingActivity}
         streamingContent={streamingContent}
         onOpenFile={onOpenFile}
-        onOpenAgentsTab={onOpenAgentsTab}
-        backgroundAgents={backgroundAgents}
-        sandboxRunning={sandboxRunning}
         onRetryTurn={onRetryTurn}
         precedingUser={precedingUser}
         belowContent={belowContent}
@@ -622,9 +601,6 @@ function AssistantTurnContent({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  onOpenAgentsTab,
-  backgroundAgents,
-  sandboxRunning,
   onRetryTurn,
   precedingUser,
   belowContent,
@@ -650,19 +626,6 @@ function AssistantTurnContent({
 
   const mediaEntries = message.media ?? [];
 
-  const agentSpawn = !onOpenAgentsTab
-    ? null
-    : deriveAgentSpawnSummary({
-        activityLog: message.activityLog,
-        streamingActivity,
-        backgroundAgents,
-        sandboxRunning,
-      });
-  const agentSpawnRow =
-    agentSpawn && onOpenAgentsTab ? (
-      <AgentSpawnCtaRow summary={agentSpawn} onOpen={onOpenAgentsTab} />
-    ) : null;
-
   const content = (
     <MessageContent
       className={bubble ? TINTED_BUBBLE_CLASS : "px-1 py-2"}
@@ -677,7 +640,6 @@ function AssistantTurnContent({
             startedAt={message.timestamp}
             onOpenFile={onOpenFile}
           />
-          {agentSpawnRow}
           {simpleChatActivity ? (
             <AssistantQuestionCards steps={streamingQuestionSteps} />
           ) : null}
@@ -707,7 +669,6 @@ function AssistantTurnContent({
               onOpenFile={onOpenFile}
             />
           )}
-          {agentSpawnRow}
           {bubble || simpleChatActivity ? (
             <AssistantQuestionCards steps={questionSteps} />
           ) : null}

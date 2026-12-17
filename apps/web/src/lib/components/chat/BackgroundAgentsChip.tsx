@@ -20,7 +20,7 @@ import {
 } from "@eva/shared/backgroundAgents";
 import { COMPOSER_CHIP_CLASS } from "./composerChip";
 import type { RequestAgentStop } from "./useStopBackgroundAgent";
-import { AgentStopButton } from "@/lib/components/sandbox/AgentsPanel";
+import { AgentStopButton } from "@/lib/components/sandbox/AgentStopButton";
 
 type BackgroundAgent = BackgroundAgentEntry;
 
