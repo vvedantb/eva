@@ -13,7 +13,11 @@ import {
   type McpCredentials,
 } from "./toolShared";
 import { CHAT_ENTITY_KINDS } from "../_validators/enums";
-import { projectCallerOf, projectTargetRefusal } from "./projectScope";
+import {
+  projectCallerOf,
+  projectTargetRefusal,
+  type TargetIntent,
+} from "./projectScope";
 
 /** The three chat surfaces an MCP caller can name. */
 export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
@@ -258,7 +262,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   async function resolveEntityTarget(
     ref: EntityRef,
     userId: string,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -314,7 +318,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
   async function resolveChat(
     ref: EntityRef,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
     return resolveEntityTarget(

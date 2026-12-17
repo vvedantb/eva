@@ -118,6 +118,17 @@ export const projectTaskByNumber = internalQuery({
   },
 });
 
+/** The "project N" label a cross-project message carries, or null. */
+export const projectNumber = internalQuery({
+  args: { projectId: v.string() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    return project?.numId ?? null;
+  },
+});
+
 /** The project a task belongs to, or null (a quick task, or no such task). */
 export const taskProjectId = internalQuery({
   args: { taskId: v.string() },
