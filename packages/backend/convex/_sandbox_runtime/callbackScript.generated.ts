@@ -405,6 +405,26 @@ function redactSecrets(text) {
 
 // callback-src/runtime/gitExec.ts
 import { spawnSync } from "child_process";
+
+// ../shared/src/gitDefaults.ts
+var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
+var READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
+var COMMIT_EXCLUDE_PATHSPECS = [
+  ":!*.png",
+  ":!*.jpg",
+  ":!*.jpeg",
+  ":!*.gif",
+  ":!*.webp",
+  ":!*.webm",
+  ":!*.mp4",
+  ":!*.mov",
+  ":!screenshots/",
+  ":!recordings/",
+  ":!plan.md"
+];
+
+// callback-src/runtime/gitExec.ts
 var GIT_STEP_TIMEOUT_MS = 2e4;
 function git(args, {
   cwd = WORK_DIR,
@@ -422,6 +442,13 @@ function git(args, {
 function readCurrentBranch(options = {}) {
   const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
   return result.ok ? result.stdout : "";
+}
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function isReadOnlyCheckout() {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
 }
 
 // callback-src/parse/questionInput.ts
@@ -2270,7 +2297,7 @@ function resetTurnCheckpoint() {
 function appendTurnCheckpoint(args) {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!isEvaOwnedBranch(readCurrentBranch())) return;
+  if (!isEvaOwnedBranch(readCurrentBranch()) || isReadOnlyCheckout()) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -4518,23 +4545,6 @@ function measureTickStallMs(input) {
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
 
-// ../shared/src/gitDefaults.ts
-var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
-var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
-var COMMIT_EXCLUDE_PATHSPECS = [
-  ":!*.png",
-  ":!*.jpg",
-  ":!*.jpeg",
-  ":!*.gif",
-  ":!*.webp",
-  ":!*.webm",
-  ":!*.mp4",
-  ":!*.mov",
-  ":!screenshots/",
-  ":!recordings/",
-  ":!plan.md"
-];
-
 // callback-src/runtime/branchWatcher.ts
 import { statSync as statSync2, watch } from "fs";
 var GIT_TIMEOUT_MS = 5e3;
@@ -4781,14 +4791,31 @@ function tipAlreadyPublished(exclusion) {
 function persistTurnWork() {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
   try {
-    commitAndPushTurnWork();
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
   } finally {
     requestGitStateCheck();
   }
 }
-function readGitConfig(key) {
-  const value = git(["config", "--get", key]);
-  return value.ok ? value.stdout : "";
+function restoreReadOnlyCheckout() {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = \`refs/remotes/origin/\${branch}\`;
+  const fetch2 = git(
+    ["fetch", "--no-tags", "origin", \`+refs/heads/\${branch}:\${remoteRef}\`],
+    { timeoutMs: PUSH_TIMEOUT_MS }
+  );
+  if (!fetch2.ok) {
+    log(\`persistTurnWork: read-only fetch failed: \${fetch2.out.slice(0, 200)}\`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    \`persistTurnWork: read-only checkout \${from} -> origin/\${branch} \${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}\`
+  );
 }
 function settleTurnCheckout() {
   const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);

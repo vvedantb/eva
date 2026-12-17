@@ -1,4 +1,5 @@
 import { spawnSync } from "child_process";
+import { READ_ONLY_CHECKOUT_GIT_CONFIG } from "@eva/shared/gitDefaults";
 import { WORK_DIR } from "../config.js";
 
 const GIT_STEP_TIMEOUT_MS = 20_000;
@@ -36,4 +37,14 @@ export function readCurrentBranch(
 ): string {
   const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
   return result.ok ? result.stdout : "";
+}
+
+export function readGitConfig(key: string): string {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+
+/** True in a read-only sandbox (a project coordinator's): turns there own no commits. */
+export function isReadOnlyCheckout(): boolean {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
 }
