@@ -413,25 +413,25 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
 });
 
 describe("MCP model picks accept the whole model catalog", () => {
-  const schema = mcpModelArg("Test.");
+  const modelArg = mcpModelArg("Test.");
 
   test("short Claude names, canonical ids and legacy aliases parse to the canonical model", () => {
-    expect(schema.parse("fable")).toBe("claude:claude-fable-5-2");
-    expect(schema.parse("sonnet")).toBe("claude:sonnet");
-    expect(schema.parse("cursor:grok-4.5")).toBe("cursor:grok-4.5");
-    expect(schema.parse("cursor:grok-4.6-high")).toBe("cursor:grok-4.6");
-    expect(schema.parse("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
-    expect(schema.parse("opencode:openai/gpt-6-astra")).toBe(
+    expect(modelArg.parse("fable")).toBe("claude:claude-fable-5-2");
+    expect(modelArg.parse("sonnet")).toBe("claude:sonnet");
+    expect(modelArg.parse("cursor:grok-4.5")).toBe("cursor:grok-4.5");
+    expect(modelArg.parse("cursor:grok-4.6-high")).toBe("cursor:grok-4.6");
+    expect(modelArg.parse("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+    expect(modelArg.parse("opencode:openai/gpt-6-astra")).toBe(
       "opencode:openai/gpt-6-astra",
     );
-    expect(schema.parse(undefined)).toBeUndefined();
+    expect(modelArg.parse(undefined)).toBeUndefined();
   });
 
   test("an unknown model fails with the list instead of running on the default", () => {
-    const result = schema.safeParse("grok");
+    const result = modelArg.safeParse("grok");
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toContain("cursor:grok-4.5");
-    expect(schema.safeParse("claude:claude-opus-9").success).toBe(false);
+    expect(modelArg.safeParse("claude:claude-opus-9").success).toBe(false);
   });
 
   test("send_chat_message canonicalizes fable", () => {

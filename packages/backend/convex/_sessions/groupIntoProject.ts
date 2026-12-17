@@ -108,17 +108,24 @@ async function projectOfOwner(
   return await ctx.db.get(task.projectId);
 }
 
-/** Live project the source already owns, or the one reserved while it is still mid-turn. */
-async function projectForSpawnSource(
+async function ownedOrReservedProject(
   ctx: MutationCtx,
   source: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
   const owned = await projectOfOwner(ctx, source.owner);
   if (owned && !isEntityArchived(owned)) return owned;
   if (source.groupingProjectId === undefined) return null;
-  const pending = await ctx.db.get(source.groupingProjectId);
-  if (!pending || isEntityArchived(pending)) return null;
-  return pending;
+  const reserved = await ctx.db.get(source.groupingProjectId);
+  if (!reserved || isEntityArchived(reserved)) return null;
+  return reserved;
+}
+
+async function reserveProjectForLaterSpawns(
+  ctx: MutationCtx,
+  midTurnSource: Doc<"sessions">,
+  project: Doc<"projects">,
+): Promise<void> {
+  await ctx.db.patch(midTurnSource._id, { groupingProjectId: project._id });
 }
 
 export async function groupSpawnedSession(
@@ -131,7 +138,7 @@ export async function groupSpawnedSession(
 ): Promise<void> {
   const spawned = await ctx.db.get(params.spawnedId);
   if (!spawned) return;
-  const sourceProject = await projectForSpawnSource(ctx, params.source);
+  const sourceProject = await ownedOrReservedProject(ctx, params.source);
   if (sourceProject) {
     await moveSessionIntoProject(ctx, {
       session: spawned,
@@ -148,9 +155,7 @@ export async function groupSpawnedSession(
     sessions: [params.source, spawned],
     userId: params.userId,
   });
-  // Remember the project on the still-standalone source so later spawns join
-  // it instead of each creating another project with the same title.
-  await ctx.db.patch(params.source._id, { groupingProjectId: project._id });
+  await reserveProjectForLaterSpawns(ctx, params.source, project);
   await moveSessionIntoProject(ctx, {
     session: spawned,
     project,
