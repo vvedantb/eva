@@ -42,10 +42,10 @@ export const CommentMentionInput = forwardRef<
   },
   ref,
 ) {
-  const { repo, basePath } = useRepo();
+  const { repo } = useRepo();
   const peopleItems = usePeopleMentionItems(repo._id);
   const dataItems = useDataMentionItems(repo._id);
-  const navigateToData = useDataMentionNavigate(basePath, repo._id);
+  const navigateToData = useDataMentionNavigate();
   const merged = mergeMentionItems(peopleItems, dataItems);
   const extraIds = new Set(extraPeopleItems.map((item) => item.id));
   const items = [...extraPeopleItems, ...merged.items];
@@ -66,7 +66,7 @@ export const CommentMentionInput = forwardRef<
         extraIds.has(id) ? null : peopleIds.has(id) ? (
           <UserProfileHoverCardBody userId={id} />
         ) : (
-          <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
+          <DataMentionHoverCardBody entityId={id} />
         )
       }
       placeholder={placeholder}

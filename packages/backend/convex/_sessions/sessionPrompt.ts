@@ -270,7 +270,7 @@ export async function buildSessionPrompt(
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
     ctx,
     args.message,
-    session.repoId,
+    { repoId: session.repoId, userId: session.userId },
   );
   const rootDirectory = repo.rootDirectory ?? "";
   const customInstructionsBlock = buildCustomInstructionsBlock(

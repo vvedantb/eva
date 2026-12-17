@@ -204,6 +204,7 @@ import type * as _measure from "../_measure.js";
 import type * as _mentions_bareHarnessCommand from "../_mentions/bareHarnessCommand.js";
 import type * as _mentions_dataKinds from "../_mentions/dataKinds.js";
 import type * as _mentions_extractMentionedUserIds from "../_mentions/extractMentionedUserIds.js";
+import type * as _mentions_findEntity from "../_mentions/findEntity.js";
 import type * as _mentions_listData from "../_mentions/listData.js";
 import type * as _mentions_mentionRecipients from "../_mentions/mentionRecipients.js";
 import type * as _mentions_notifyChatMentions from "../_mentions/notifyChatMentions.js";
@@ -845,6 +846,7 @@ declare const fullApi: ApiFromModules<{
   "_mentions/bareHarnessCommand": typeof _mentions_bareHarnessCommand;
   "_mentions/dataKinds": typeof _mentions_dataKinds;
   "_mentions/extractMentionedUserIds": typeof _mentions_extractMentionedUserIds;
+  "_mentions/findEntity": typeof _mentions_findEntity;
   "_mentions/listData": typeof _mentions_listData;
   "_mentions/mentionRecipients": typeof _mentions_mentionRecipients;
   "_mentions/notifyChatMentions": typeof _mentions_notifyChatMentions;
