@@ -279,7 +279,10 @@ export function openCommentsDrawer({
     }
     item.dataset.id = comment.id;
     const meta = el("div", "meta");
+    const avatar = el("span", "avatar", previewAuthorInitials(comment.author));
+    avatar.setAttribute("aria-hidden", "true");
     meta.append(
+      avatar,
       el("span", "author", comment.author),
       el("span", "chip", comment.element),
       el("span", "time", ago(comment.timestamp)),
