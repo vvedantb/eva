@@ -14,7 +14,12 @@ import {
   orchestratorQuestionTools,
 } from "./agentInteractionTools";
 import { defineTool, type EvaTool } from "./registry";
-import { applyProjectToolPolicy, projectCallerOf } from "./projectScope";
+import {
+  applyProjectToolPolicy,
+  projectCallerOf,
+  resolveNewTaskProject,
+  type NewTaskProject,
+} from "./projectScope";
 import { projectTools, siblingRowRefusal } from "./projectTools";
 import { projectPreviewTools } from "./projectPreviewTools";
 import { jsonValue } from "../_jev/jsonValue";
@@ -678,7 +683,13 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       .string()
       .optional()
       .describe(
-        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project coordinator chat the task joins this project by default.",
+        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project chat (the coordinator or one of its tasks) the task joins that project by default, in any repo; pass standalone: true to opt out.",
+      ),
+    standalone: z
+      .boolean()
+      .optional()
+      .describe(
+        "Project task chats only: set true to create a task outside the project, for work that is clearly unrelated. Without it, a task made from a project task joins the project and goes to its coordinator.",
       ),
     phaseLabel: z
       .string()
@@ -696,27 +707,21 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     baseBranch?: string;
     app?: string;
     projectId?: string;
+    standalone?: boolean;
     phaseLabel?: string;
     linkedRepoNames?: string[];
   };
 
   const caller = projectCallerOf(credentials.owner);
 
-  function coordinatorProject(
-    projectId: string | undefined,
-  ): string | ReturnType<typeof toolErrorResult> | undefined {
-    if (caller?.role === "child" && projectId === caller.projectId) {
-      return toolErrorResult(
-        "A project task cannot add tasks to its project. Suggest the task to the coordinator with report_to_coordinator.",
-      );
-    }
-    if (caller?.role !== "coordinator") return undefined;
-    if (projectId !== undefined && projectId !== caller.projectId) {
-      return toolErrorResult(
-        "The project coordinator creates tasks only in its own project.",
-      );
-    }
-    return caller.projectId;
+  function newTaskProject(input: {
+    projectId?: string;
+    standalone?: boolean;
+  }): Exclude<NewTaskProject, { kind: "refused" }> | ReturnType<typeof toolErrorResult> {
+    const resolved = resolveNewTaskProject(caller, input);
+    return resolved.kind === "refused"
+      ? toolErrorResult(resolved.message)
+      : resolved;
   }
 
   async function coordinatorRepoId(
@@ -796,6 +801,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     input: TaskInput,
     userId: string,
     run: boolean,
+    projectId: string | undefined,
   ): Promise<
     | { taskId: string; repoFullName: string }
     | ReturnType<typeof toolErrorResult>
@@ -816,8 +822,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         title: input.title,
         description: input.description,
         baseBranch: input.baseBranch || undefined,
-        projectId: input.projectId,
-        phaseLabel: input.projectId ? input.phaseLabel : undefined,
+        projectId,
+        phaseLabel: projectId ? input.phaseLabel : undefined,
       },
     );
 
@@ -830,22 +836,30 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_and_run_task",
       description:
-        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo.",
+        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project task's chat the new task joins that project by default (any repo) and goes to the project coordinator, which starts it; pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: taskArgs,
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = coordinatorProject(input.projectId);
-        if (typeof project === "object") return project;
+        const project = newTaskProject(input);
+        if ("content" in project) return project;
         if (input.linkedRepoNames !== undefined && input.linkedRepoNames.length > 0) {
           return toolErrorResult(
             "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
           );
         }
-        const result = await createTaskForRepo(input, userId, true);
+        const projectId = project.kind === "project" ? project.projectId : undefined;
+        const handToCoordinator =
+          project.kind === "project" && project.handToCoordinator;
+        const result = await createTaskForRepo(
+          input,
+          userId,
+          !handToCoordinator,
+          projectId,
+        );
         if ("content" in result) return result;
 
-        if (input.projectId === undefined) {
+        if (projectId === undefined) {
           await mcpCallAsUser(
             ctx,
             clerkUserId,
@@ -862,7 +876,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           taskId: result.taskId,
           repo: result.repoFullName,
           title: input.title,
-          status: "execution_started",
+          ...(projectId !== undefined ? { projectId } : {}),
+          status: projectId !== undefined ? "handed_to_coordinator" : "execution_started",
         });
       },
     }),
@@ -872,13 +887,13 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_task",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel.",
+        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project task's chat the task joins that project by default (any repo) and goes to the coordinator; pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: { ...taskArgs, model: mcpTaskModelArg, startAt: startAtArg },
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = coordinatorProject(input.projectId);
-        if (typeof project === "object") return project;
+        const project = newTaskProject(input);
+        if ("content" in project) return project;
         if (input.model !== undefined && caller?.role !== "coordinator") {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
         }
@@ -890,10 +905,10 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           userId,
         );
         if ("content" in linked) return linked;
-        if (project !== undefined) {
+        if (caller?.role === "coordinator" && project.kind === "project") {
           const repo = await coordinatorRepoId(input.repoName, input.app, userId);
           if ("content" in repo) return repo;
-          return createProjectTasks(project, userId, [
+          return createProjectTasks(project.projectId, userId, [
             {
               title: input.title,
               description: input.description,
@@ -905,14 +920,16 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
             },
           ]);
         }
-        const result = await createTaskForRepo(input, userId, false);
+        const projectId = project.kind === "project" ? project.projectId : undefined;
+        const result = await createTaskForRepo(input, userId, false, projectId);
         if ("content" in result) return result;
 
         return toolJsonResult({
           taskId: result.taskId,
           repo: result.repoFullName,
           title: input.title,
-          status: "created",
+          ...(projectId !== undefined ? { projectId } : {}),
+          status: projectId !== undefined ? "handed_to_coordinator" : "created",
         });
       },
     }),

@@ -16,6 +16,7 @@ import {
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
+  resolveNewTaskProject,
   type ProjectCaller,
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
@@ -421,6 +422,45 @@ describe("project tool rules", () => {
       send_chat_message: "allow",
       list_agents: "allow",
     });
+  });
+
+  test("a new task joins the caller's project by default", () => {
+    expect(resolveNewTaskProject(coordinator, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: false,
+    });
+    expect(resolveNewTaskProject(coordinator, { projectId: "p2" }).kind).toBe(
+      "refused",
+    );
+    expect(resolveNewTaskProject(child, {})).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(child, { projectId: "p1" })).toEqual({
+      kind: "project",
+      projectId: "p1",
+      handToCoordinator: true,
+    });
+    expect(resolveNewTaskProject(undefined, {})).toEqual({ kind: "none" });
+    expect(resolveNewTaskProject(undefined, { projectId: "p9" })).toEqual({
+      kind: "project",
+      projectId: "p9",
+      handToCoordinator: false,
+    });
+  });
+
+  test("standalone opts a project task out of the default", () => {
+    expect(resolveNewTaskProject(child, { standalone: true })).toEqual({
+      kind: "none",
+    });
+    expect(
+      resolveNewTaskProject(child, { standalone: true, projectId: "p1" }).kind,
+    ).toBe("refused");
+    expect(resolveNewTaskProject(coordinator, { standalone: true }).kind).toBe(
+      "refused",
+    );
   });
 
   test("a refused tool answers with an error instead of running", async () => {
