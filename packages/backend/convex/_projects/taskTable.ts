@@ -193,32 +193,47 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
   return `| ${taskLabel(row).replaceAll("|", "/")} (${row.taskId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
 }
 
+function isFinished(row: ProjectTaskRow): boolean {
+  return (
+    !row.locked &&
+    (row.stage === "launched" || row.stage === "cancelled") &&
+    row.openAsk === undefined &&
+    row.newReports.length === 0
+  );
+}
+
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
  * state (a scheduled task's start in the person's `timeZone`), and open asks
  * or new reports; an open task with neither shows its latest real assistant
- * reply. At most
- * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
- * the table is cut. Empty when the project has no tasks.
+ * reply. A finished task (launched or cancelled, with no open ask or new
+ * report) is not a row: one line counts them. At most
+ * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows. Empty when the project has no tasks.
  */
 export function formatProjectTaskTable(
   rows: readonly ProjectTaskRow[],
   timeZone: string,
 ): string {
   if (rows.length === 0) return "";
-  const open = rows.filter(
-    (row) => row.locked || (row.stage !== "launched" && row.stage !== "cancelled"),
-  );
-  const ended = rows.filter((row) => !open.includes(row));
-  const shown = [...open, ...ended].slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
-  const cut =
-    rows.length > shown.length
-      ? `\n[${rows.length - shown.length} more ended tasks not shown. Call list_agents with scope "project" for all.]`
-      : "";
-  return [
-    `Project tasks (live when this turn started):`,
-    `| Task | State | Phase | Repo | PR | Asks and reports |`,
-    `|---|---|---|---|---|---|`,
-    ...shown.map((row) => formatRow(row, timeZone)),
-  ].join("\n") + cut;
+  const open = rows.filter((row) => !isFinished(row));
+  const shown = open.slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
+  const finished = rows.length - open.length;
+  const notes = [
+    open.length > shown.length
+      ? `[${open.length - shown.length} more open tasks not shown. Call list_agents with scope "project" for all.]`
+      : "",
+    finished > 0
+      ? `[${finished} finished tasks (launched or cancelled, nothing open) not shown. Call list_agents with scope "project" for them.]`
+      : "",
+  ].filter((note) => note !== "");
+  const table =
+    shown.length === 0
+      ? [`Project tasks (live when this turn started): none open.`]
+      : [
+          `Project tasks (live when this turn started):`,
+          `| Task | State | Phase | Repo | PR | Asks and reports |`,
+          `|---|---|---|---|---|---|`,
+          ...shown.map((row) => formatRow(row, timeZone)),
+        ];
+  return [...table, ...notes].join("\n");
 }

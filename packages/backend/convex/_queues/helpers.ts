@@ -542,7 +542,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
       fastMode: next.fastMode,
     });
     if (usesChatDaemon(model)) {
-      const { prompt } = await buildSessionPrompt(ctx, {
+      const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
         session,
         chat,
         repo: prepared.repo,
@@ -556,6 +556,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           turnId,
           attachmentStorageIds: next.attachmentStorageIds,
           model,
+          coordinatorContext,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
