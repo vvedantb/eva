@@ -118,10 +118,7 @@ type RequestConfirm = ReturnType<typeof useRequestConfirm>["request"];
 function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
   return initialDraft
     ? tokenizedToEditable(draftPrompt(initialDraft))
-    : {
-        mentionMap: new Map<string, string>(),
-        skillMap: new Map<string, string>(),
-      };
+    : { tokenMap: new Map<string, string>() };
 }
 
 function useQuickTaskDrafts(repoId: Repo["_id"]) {
@@ -846,12 +843,11 @@ export function QuickTaskModal({
                   setDescription(next);
                   readiness.noteChange(next);
                 }}
-                placeholder="Describe the task… @ for data, / for skills."
+                placeholder="Describe the task… # for data, / for skills."
                 ariaLabel="Describe the task"
                 minHeight="min-h-[160px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
-                initialMentionMap={initialDescMaps.mentionMap}
-                initialSkillMap={initialDescMaps.skillMap}
+                initialTokenMap={initialDescMaps.tokenMap}
                 completionContext={taskCompletionContext(repo)}
                 onImageFiles={attachments.add}
                 onLargeTextPaste={(text) =>

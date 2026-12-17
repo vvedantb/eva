@@ -83,7 +83,7 @@ function docDescriptionPreview(doc: {
 }
 
 /**
- * Lists Data `@` mention candidates for a repo: documents, sessions, projects,
+ * Lists `#` data candidates for a repo: documents, sessions, projects,
  * and quick tasks (agentTasks). Lightweight fields only for the picker.
  *
  * Caps each source at 200 most-recent rows so a large repo cannot stream every
@@ -192,7 +192,7 @@ export const listData = authQuery({
 
 /**
  * Resolves a stored mention id to its kind + navigation fields. Used by chips
- * that only have the opaque Convex id from `@[Label](id)`.
+ * that only have the opaque Convex id from `#[Label](id)` (or an older `@`).
  */
 export const getEntity = authQuery({
   args: { id: v.string(), repoId: v.id("githubRepos") },

@@ -36,8 +36,7 @@ interface MentionTextareaProps {
   repo?: ChatRepo;
   skillItems?: SlashItem[];
   placeholder?: string;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
+  initialTokenMap?: Map<string, string>;
   history?: string[];
   enableAttachmentPaste?: boolean;
   completionContext?: string;
@@ -56,8 +55,7 @@ export const MentionTextarea = forwardRef<
     repo,
     skillItems = [],
     placeholder,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     history,
     enableAttachmentPaste,
     mentionEva = false,
@@ -159,11 +157,9 @@ export const MentionTextarea = forwardRef<
       items={items}
       slashItems={skillItems}
       popupLayout="panel"
-      mentionPopupTitle="Mentions"
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       renderMentionChipHoverCard={(id) =>
         id === EVA_MENTION_ID ? null : peopleIds.has(id) ? (
           <UserProfileHoverCardBody userId={id} />

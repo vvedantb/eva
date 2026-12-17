@@ -1,9 +1,9 @@
 import type { AIProvider, Id } from "@eva/backend";
-import { harnessSkillTokenId, systemSkillTokenId } from "./mentionText";
+import { MENTION_CHIP_CHAR, harnessSkillTokenId, systemSkillTokenId, type MentionChipKind } from "./mentionText";
 
 /**
- * What a Data `@` entry points at. Mirrors the backend `DataMentionKind`
- * union — a new kind there fails to assign here until it is added.
+ * What a `#` entry points at. Mirrors the backend `DataMentionKind` union — a
+ * new kind there fails to assign here until it is added.
  */
 export type MentionKind = "document" | "session" | "project" | "quickTask";
 
@@ -14,14 +14,50 @@ export interface MentionItem<TId extends string = string> {
   badge?: string;
   provider?: AIProvider;
   kind?: MentionKind;
+  numId?: number;
   personUserId?: Id<"users">;
 }
 
 export type SlashItem<TId extends string = string> = MentionItem<TId>;
 
-/** The `@` or `/` the draft is typing, and the query after it. */
+/**
+ * The picker lists a composer holds: `mentions` (people, Eva and data rows
+ * in one list, as `mergeMentionItems` builds it) and `skills`.
+ */
+export type MentionPools<TItem extends MentionItem = MentionItem> = {
+  mentions: readonly TItem[];
+  skills: readonly SlashItem[];
+};
+
+/**
+ * The one trigger table, so the web and phone pickers cannot drift: each
+ * chip kind's character, picker title and the rows it lists.
+ */
+export const MENTION_TRIGGERS = {
+  at: { char: MENTION_CHIP_CHAR.at, title: "Mentions" },
+  hash: { char: MENTION_CHIP_CHAR.hash, title: "Data" },
+  slash: { char: MENTION_CHIP_CHAR.slash, title: "Skills" },
+} as const satisfies Record<MentionChipKind, { char: string; title: string }>;
+
+const TRIGGER_KINDS = ["at", "hash", "slash"] as const satisfies readonly MentionChipKind[];
+
+/** The chip kind a picker row writes: `#` for data, `@` for people and Eva. */
+export function mentionItemChipKind(item: Pick<MentionItem, "kind">): "at" | "hash" {
+  return item.kind === undefined ? "at" : "hash";
+}
+
+/** The rows a trigger lists: people and Eva for `@`, data for `#`, skills for `/`. */
+export function triggerPool<TItem extends MentionItem>(
+  kind: MentionChipKind,
+  pools: MentionPools<TItem>,
+): readonly (TItem | SlashItem)[] {
+  if (kind === "slash") return pools.skills;
+  return pools.mentions.filter((item) => mentionItemChipKind(item) === kind);
+}
+
+/** The `@`, `#` or `/` the draft is typing, and the query after it. */
 export interface MentionTrigger {
-  kind: "mention" | "slash";
+  kind: MentionChipKind;
   query: string;
   startIndex: number;
 }
@@ -38,20 +74,41 @@ function isValidTrigger(value: string, triggerIndex: number): boolean {
   return triggerIndex === 0 || (charBefore !== undefined && /\s/.test(charBefore));
 }
 
-/** The last valid `@` or `/` trigger in `value`, or null. */
-export function findMentionTrigger(value: string, hasMentions: boolean, hasSlash: boolean): MentionTrigger | null {
-  const candidates: Array<{ kind: MentionTrigger["kind"]; index: number }> = [];
-  if (hasMentions) {
-    const atIndex = value.lastIndexOf("@");
-    if (atIndex !== -1 && isValidTrigger(value, atIndex)) candidates.push({ kind: "mention", index: atIndex });
+/**
+ * The last valid trigger in `value`, or null. A trigger opens only at the
+ * start or after whitespace, so `abc#1`, a URL's `#` and `src/app` stay text.
+ * `enabled` says which kinds have a picker on this surface.
+ */
+export function findMentionTrigger(
+  value: string,
+  enabled: Readonly<Record<MentionChipKind, boolean>>,
+): MentionTrigger | null {
+  let active: { kind: MentionChipKind; index: number } | null = null;
+  for (const kind of TRIGGER_KINDS) {
+    if (!enabled[kind]) continue;
+    const index = value.lastIndexOf(MENTION_TRIGGERS[kind].char);
+    if (index === -1 || !isValidTrigger(value, index)) continue;
+    if (active === null || index >= active.index) active = { kind, index };
   }
-  if (hasSlash) {
-    const slashIndex = value.lastIndexOf("/");
-    if (slashIndex !== -1 && isValidTrigger(value, slashIndex)) candidates.push({ kind: "slash", index: slashIndex });
-  }
-  if (candidates.length === 0) return null;
-  const active = candidates.reduce((best, candidate) => (candidate.index >= best.index ? candidate : best));
+  if (active === null) return null;
   return { kind: active.kind, query: value.slice(active.index + 1), startIndex: active.index };
+}
+
+/**
+ * Which triggers open on a surface: a kind opens when it has rows, and `/`
+ * also when the surface has an empty state for no skills. Gated on the
+ * *unfiltered* lists, so a query that matches nothing shows "No matches"
+ * instead of closing.
+ */
+export function enabledTriggers(
+  pools: MentionPools,
+  hasEmptySkills: boolean,
+): Record<MentionChipKind, boolean> {
+  return {
+    at: triggerPool("at", pools).length > 0,
+    hash: triggerPool("hash", pools).length > 0,
+    slash: pools.skills.length > 0 || hasEmptySkills,
+  };
 }
 
 /**
@@ -80,51 +137,51 @@ export function isInsertedTokenTrigger(
 }
 
 /**
- * Substring match against the label or description. A query can never contain
- * whitespace — a space ends the `@`/`/` trigger — so one substring is enough.
+ * Substring match against the label or description, or the row's exact
+ * number (`#64`). A query can never contain whitespace — a space ends the
+ * trigger — so one substring is enough.
  */
-export function matchesMentionQuery(item: Pick<MentionItem, "label" | "description">, query: string): boolean {
+export function matchesMentionQuery(
+  item: Pick<MentionItem, "label" | "description" | "numId">,
+  query: string,
+): boolean {
   const needle = query.toLowerCase();
   if (needle.length === 0) return true;
+  if (item.numId !== undefined && String(item.numId) === needle) return true;
   return `${item.label} ${item.description ?? ""}`.toLowerCase().includes(needle);
 }
 
+function numberRank(item: Pick<MentionItem, "kind" | "numId">, query: string): number {
+  if (!/^\d+$/.test(query) || item.numId === undefined || String(item.numId) !== query) return 2;
+  return item.kind === "quickTask" || item.kind === "session" ? 0 : 1;
+}
+
 /**
- * The picker rows for a query: every match, alphabetical. Not capped — callers
- * need every doc/skill/person available, not an alphabetical first-N subset.
+ * The picker rows for a query: every match, an exact `#64` number match
+ * first, then alphabetical. Not capped — callers need every doc/skill/person
+ * available, not an alphabetical first-N subset.
  */
 export function filterMentionItems<TItem extends MentionItem>(
   items: readonly TItem[],
   query: string,
   matches: (item: TItem, query: string) => boolean = matchesMentionQuery,
 ): TItem[] {
-  return items.filter((item) => matches(item, query)).sort((a, b) => a.label.localeCompare(b.label));
-}
-
-/**
- * Whether the picker shows. Gated on the *unfiltered* list so a query that
- * matches nothing shows "No matches" instead of closing; the `/` picker also
- * shows with no skills at all when the surface has an empty state for it.
- */
-export function shouldShowMentionPicker(
-  trigger: MentionTrigger | null,
-  counts: { mentions: number; skills: number; hasEmptySkills: boolean },
-): boolean {
-  if (trigger === null) return false;
-  return trigger.kind === "slash" ? counts.skills > 0 || counts.hasEmptySkills : counts.mentions > 0;
+  return items
+    .filter((item) => matches(item, query))
+    .sort((a, b) => numberRank(a, query) - numberRank(b, query) || a.label.localeCompare(b.label));
 }
 
 /**
  * Accepting a picker row: the trigger and its query become the visible chip
- * (`@Label` / `/Label`) and a space. Returns the new draft and the chip, for
- * `isInsertedTokenTrigger`.
+ * (`@Label` / `#Label` / `/Label`) and a space. Returns the new draft and the
+ * chip, for `isInsertedTokenTrigger`.
  */
 export function acceptMentionTrigger(
   value: string,
   trigger: MentionTrigger,
   label: string,
 ): { value: string; inserted: InsertedToken } {
-  const token = `${trigger.kind === "slash" ? "/" : "@"}${label}`;
+  const token = `${MENTION_TRIGGERS[trigger.kind].char}${label}`;
   const before = value.slice(0, trigger.startIndex);
   const after = value.slice(trigger.startIndex + trigger.query.length + 1);
   return { value: `${before}${token} ${after}`, inserted: { startIndex: trigger.startIndex, token } };
@@ -144,9 +201,9 @@ export function peopleMentionItems(
   });
 }
 
-/** Data `@` candidates (`mentions.listData`): docs, sessions, projects, quick tasks. */
+/** `#` candidates (`mentions.listData`): docs, sessions, projects, quick tasks. */
 export function dataMentionItems(
-  data: ReadonlyArray<{ id: string; label: string; badge: string; kind: MentionKind; description?: string }>,
+  data: ReadonlyArray<{ id: string; label: string; badge: string; kind: MentionKind; description?: string; numId?: number }>,
 ): MentionItem[] {
   return data.map((item) => ({
     id: item.id,
@@ -154,17 +211,19 @@ export function dataMentionItems(
     badge: item.badge,
     kind: item.kind,
     ...(item.description !== undefined ? { description: item.description } : {}),
+    ...(item.numId !== undefined ? { numId: item.numId } : {}),
   }));
 }
 
 /**
- * Merges teammate and data `@` mention candidates into one alphabetical picker
- * list, and returns the set of ids that belong to people.
+ * Merges teammate and data candidates into one alphabetical list (each
+ * trigger takes its own rows with `triggerPool`), and returns the set of ids
+ * that belong to people.
  *
- * Callers need that set because people and data tokens are byte-identical
- * (`@[Label](convexId)`), so on the client the id is the only way to tell them
- * apart — a chip click should navigate for data but do nothing for a person,
- * and each kind gets a different hover card.
+ * Callers need that set because old messages hold data mentions as `@` tokens
+ * byte-identical to a person's (`@[Label](convexId)`), so on the client the id
+ * is the only way to tell them apart — a chip click should navigate for data
+ * but do nothing for a person, and each kind gets a different hover card.
  */
 export function mergeMentionItems(
   peopleItems: ReadonlyArray<MentionItem>,

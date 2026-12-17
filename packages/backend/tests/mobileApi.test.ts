@@ -8,6 +8,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { DEFAULT_AI_MODEL, normalizeAIModel } from "../convex/_validators/aiModels";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import {
+  MENTION_TOKEN_REGEX,
   mentionTokensToChipLinks,
   parseMentionChipHref,
   sessionMenuActions,
@@ -19,7 +20,6 @@ import {
   runAllPlan,
   startAll,
 } from "@eva/shared";
-import { MENTION_TOKEN_REGEX } from "../convex/_mentions/mentionToken";
 import { SKILL_TOKEN_REGEX } from "../convex/_mentions/skillToken";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
@@ -732,10 +732,13 @@ describe("mobile api", () => {
       const { t, ids, asUser } = await fixture();
       const graceId = "k17grace00000000000000000000000g";
       const skillId = systemSkillTokenId("eva-capture");
-      const message = tokenizeMentionText("ask @Grace Hopper to /eva-capture", {
-        mentionMap: new Map([["Grace Hopper", graceId]]),
-        skillMap: new Map([["eva-capture", skillId]]),
-      });
+      const message = tokenizeMentionText(
+        "ask @Grace Hopper to /eva-capture",
+        new Map([
+          ["@Grace Hopper", graceId],
+          ["/eva-capture", skillId],
+        ]),
+      );
       expect([...message.matchAll(MENTION_TOKEN_REGEX)].map((match) => [match[1], match[2]])).toEqual([
         ["Grace Hopper", graceId],
       ]);

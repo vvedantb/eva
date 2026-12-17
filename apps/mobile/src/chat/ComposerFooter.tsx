@@ -33,7 +33,7 @@ function mutedFooterFill(theme: { muted: string; background: string }): string {
 /**
  * The composer's `header`: the quotes (a chat only), the pending review
  * comments (`reviewChips`, null when there are none), the attachments and the
- * `@` / `/` picks as chips (`ComposerMentionChips`), or `undefined` when there
+ * `@` / `#` / `/` picks as chips (`ComposerMentionChips`), or `undefined` when there
  * is nothing. `PromptInput` pads a header row for any header it gets, so an
  * empty one must not be passed at all.
  */
