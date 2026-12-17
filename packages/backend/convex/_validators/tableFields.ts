@@ -688,6 +688,11 @@ export const sessionFields = {
   forkedFromSessionId: v.optional(v.id("sessions")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
+  /**
+   * Project created for the first spawn from this still-standalone session.
+   * Later spawns join it until the source itself moves in (`addSessionWhenIdle`).
+   */
+  groupingProjectId: v.optional(v.id("projects")),
 };
 
 /**
