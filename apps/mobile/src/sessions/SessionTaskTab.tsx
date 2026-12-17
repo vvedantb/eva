@@ -4,7 +4,6 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { sessionTaskId } from "@eva/shared/quickTaskSessionPage";
 import {
   canEditTaskText,
-  getUserDisplayName,
   taskTextLockReason,
 } from "@eva/shared/taskDetail";
 import {
@@ -13,7 +12,6 @@ import {
   IconFolder,
   IconPlayerPlay,
   IconTag,
-  IconUserPlus,
 } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
@@ -29,7 +27,6 @@ import { FooterSheet } from "@/chat/ComposerFooter";
 import {
   PrioritySheet,
   ProjectSheet,
-  ReviewerSheet,
   TagsSheet,
   TaskStatusRows,
 } from "@/quickTasks/OptionChips";
@@ -41,15 +38,13 @@ import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useScheme } from "@/ui/theme";
 
 type Chat = FunctionReturnType<typeof api.chats.get>;
 type SessionRow = FunctionReturnType<typeof api.sessions.get>;
 type SessionTask = NonNullable<FunctionReturnType<typeof api.agentTasks.get>>;
-type User = FunctionReturnType<typeof api.users.listAll>[number];
-type Field = "status" | "priority" | "reviewer" | "tags" | "project";
+type Field = "status" | "priority" | "tags" | "project";
 
 /** Whether a chat has a Task tab: still loading, none, or the session's task record. */
 export type SessionTaskState =
@@ -76,7 +71,7 @@ export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | 
 /**
  * A session's Task tab, as the web `TaskDetailInline` on a phone, in one
  * column: the title, the schedule, the description, the attachments, the
- * Properties (Status, Priority, Code Reviewer, Model, Labels, Project, each a
+ * Properties (Status, Priority, Model, Labels, Project, each a
  * sheet that writes at once). Field changes show in the chat.
  * The title and the description edit in place while the web allows it
  * (`canEditTaskText`). The bottom bar holds Run Eva and Schedule while the
@@ -92,7 +87,6 @@ export function SessionTaskTab({
   repoId: Id<"githubRepos">;
   onRan: () => void;
 }) {
-  const users = useQuery(api.users.listAll, {});
   const projects = useQuery(api.projects.list, { repoId });
   const tasks = useQuery(api.agentTasks.getAllTasks, { repoId });
   const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: task._id });
@@ -176,7 +170,6 @@ export function SessionTaskTab({
 
         <TaskProperties
           task={task}
-          users={users}
           projects={projects}
           allTags={allTags}
           update={update}
@@ -213,14 +206,12 @@ type UpdateTask = (
 
 function TaskProperties({
   task,
-  users,
   projects,
   allTags,
   update,
   readOnly,
 }: {
   task: SessionTask;
-  users: User[] | undefined;
   projects: FunctionReturnType<typeof api.projects.list> | undefined;
   allTags: string[];
   update: UpdateTask;
@@ -231,9 +222,6 @@ function TaskProperties({
   const updateStatus = useMutation(api.agentTasks.updateStatus);
   const [field, setField] = useState<Field | null>(null);
   const openField = (next: Field) => (readOnly ? undefined : () => setField(next));
-  const reviewer = task.assignedTo
-    ? users?.find((user) => user._id === task.assignedTo)
-    : undefined;
   const project = task.projectId
     ? projects?.find((entry) => entry._id === task.projectId)
     : undefined;
@@ -257,19 +245,6 @@ function TaskProperties({
           value={task.priority ? PRIORITY_LABELS[task.priority] : "Priority"}
           color={task.priority ? undefined : muted}
           onPress={openField("priority")}
-        />
-        <FieldRow
-          label="Code Reviewer"
-          icon={
-            reviewer ? (
-              <InitialsAvatar user={reviewer} size={16} />
-            ) : (
-              <IconUserPlus size={16} color={muted} />
-            )
-          }
-          value={reviewer ? getUserDisplayName(reviewer) : "Code Reviewer"}
-          color={reviewer ? undefined : muted}
-          onPress={openField("reviewer")}
         />
         {task.repoId ? <TaskModelRow taskId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
         <FieldRow
@@ -310,15 +285,6 @@ function TaskProperties({
         value={task.priority}
         onChange={(priority) =>
           update({ priority: priority ?? null }, "Couldn't change the priority")
-        }
-      />
-      <ReviewerSheet
-        open={field === "reviewer"}
-        onOpenChange={(open) => setField(open ? "reviewer" : null)}
-        users={users}
-        value={task.assignedTo}
-        onChange={(assignedTo) =>
-          update({ assignedTo: assignedTo ?? null }, "Couldn't assign the task")
         }
       />
       <TagsSheet

@@ -28,7 +28,6 @@ import {
   IconFilter,
   IconUser,
   IconTag,
-  IconUserCheck,
   IconSortDescending,
   IconClock,
   IconX,
@@ -109,24 +108,9 @@ export function BoardToolbar({
     );
 
   const [filters, setParams] = useQuickTaskFilters();
-  const { statuses, assignee, tags, sortField, sortDir, timeRange } = filters;
+  const { statuses, tags, sortField, sortDir, timeRange } = filters;
   const visibleStatuses = new Set(statuses);
   const selectedTags = new Set(tags);
-
-  const reviewers = (users ?? []).filter((u) => u.role === "dev");
-
-  const assigneeLabel =
-    assignee === "all" ? (
-      "All Code Reviewers"
-    ) : assignee === "unassigned" ? (
-      "Unassigned"
-    ) : (
-      <span data-pii>
-        {users?.find((u) => u._id === assignee)?.fullName ??
-          users?.find((u) => u._id === assignee)?.firstName ??
-          "Code Reviewer"}
-      </span>
-    );
 
   const handleStatusToggle = (status: DisplayTaskStatus) => {
     setParams({ statuses: toggleQuickTaskStatus(statuses, status) });
@@ -264,37 +248,6 @@ export function BoardToolbar({
                     <>
                       <DropdownMenuSeparator />
                       {users.map((u) => (
-                        <DropdownMenuRadioItem key={u._id} value={u._id}>
-                          <span data-pii>
-                            {u.fullName ?? u.firstName ?? "Unknown"}
-                          </span>
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </>
-                  )}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <IconUserCheck size={16} className="mr-2" />
-                {assigneeLabel}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup
-                  value={assignee}
-                  onValueChange={(v) => setParams({ assignee: v })}
-                >
-                  <DropdownMenuRadioItem value="all">
-                    All Code Reviewers
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="unassigned">
-                    Unassigned
-                  </DropdownMenuRadioItem>
-                  {reviewers.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      {reviewers.map((u) => (
                         <DropdownMenuRadioItem key={u._id} value={u._id}>
                           <span data-pii>
                             {u.fullName ?? u.firstName ?? "Unknown"}

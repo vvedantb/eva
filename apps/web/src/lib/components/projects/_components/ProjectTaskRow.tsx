@@ -113,7 +113,6 @@ export function ProjectTaskRow({
     status: task.status,
     href,
     showOpenInNewTab: true,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
     archived: task.archivedAt !== undefined,

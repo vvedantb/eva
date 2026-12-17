@@ -19,7 +19,6 @@ import {
   quickTaskSortFieldParser,
   quickTaskTimeRangeParser,
   quickTaskUserParser,
-  quickTaskAssigneeParser,
   quickTaskTagsParser,
 } from "@/lib/search-params";
 
@@ -31,7 +30,6 @@ export function useQuickTaskFilters(): [
   const [urlFilters, setUrlFilters] = useQueryStates({
     q: searchParser,
     user: quickTaskUserParser,
-    assignee: quickTaskAssigneeParser,
     tags: quickTaskTagsParser,
     sortField: quickTaskSortFieldParser,
     sortDir: quickTaskSortDirParser,

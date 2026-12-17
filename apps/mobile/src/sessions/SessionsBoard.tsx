@@ -184,7 +184,6 @@ function BoardColumns({
   };
   const actions = useQuickTaskActions({
     repos,
-    users,
     projects,
     onSelect: oneApp
       ? (task) => {
@@ -359,10 +358,8 @@ function BoardColumns({
           selected={selected}
           tasks={shown}
           totalCount={shown.length}
-          users={users}
           projects={projects}
           allTags={allTags}
-          currentUserId={currentUserId}
           onExitSelect={exitSelect}
           onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
           onClearSelection={() => setSelected(new Set())}

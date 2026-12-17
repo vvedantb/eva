@@ -69,7 +69,6 @@ function quickTaskColumn(
     status: "todo",
     q: "",
     user: "all",
-    assignee: "all",
     tags: [],
     timeRange: "all",
     sortField: "updated",

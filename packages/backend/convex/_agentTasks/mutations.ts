@@ -9,7 +9,6 @@ import {
   aiModelValidator,
   priorityValidator,
 } from "../validators";
-import { createNotification } from "../notifications";
 import { ensureSubscribed, notifySubscribers } from "../taskSubscribers";
 import {
   assertProjectNotArchived,
@@ -68,7 +67,6 @@ import {
   buildTaskUpdates,
   logTaskUpdateActivity,
   maxTaskNumberOf,
-  notifyTaskAssignee,
   updateTaskArgs,
 } from "./updateTask";
 import { closeTaskReports } from "../_projects/reports";
@@ -148,7 +146,6 @@ export const update = authMutation({
       else if (detaches) await ensureNewTaskSession(ctx, task._id);
     }
     await logTaskUpdateActivity(ctx, task, args);
-    await notifyTaskAssignee(ctx, task, args);
     return null;
   },
 });
@@ -258,7 +255,7 @@ export const updateStatus = authMutation({
           ? `Completed: "${task.title}"`
           : `"${task.title}" moved to ${args.status.replace(/_/g, " ")}`,
         message: isDone
-          ? buildTaskNotificationMessage(task, "done")
+          ? buildTaskNotificationMessage(task)
           : `Status changed to ${args.status.replace(/_/g, " ")}.`,
         repoId: task.repoId,
         projectId: task.projectId,
@@ -387,7 +384,6 @@ const newTaskFields = {
   ...runTraitFields,
   projectId: v.optional(v.id("projects")),
   tags: v.optional(v.array(v.string())),
-  assignedTo: v.optional(v.id("users")),
   priority: v.optional(priorityValidator),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
@@ -450,7 +446,6 @@ export async function createTodoTask(
     projectId: args.projectId,
     taskNumber,
     tags: normalizeTaskTags(args.tags),
-    assignedTo: args.assignedTo,
     priority: args.priority,
     attachmentStorageIds: args.attachmentStorageIds,
     phaseLabel:
@@ -488,23 +483,6 @@ export async function createTodoTask(
     description: args.description,
     existingTags: normalizeTaskTags(args.tags) ?? [],
   });
-  if (args.assignedTo) {
-    await ensureSubscribed(ctx, taskId, args.assignedTo);
-  }
-  if (args.assignedTo && args.assignedTo !== ctx.userId) {
-    const task = await ctx.db.get(taskId);
-    if (task) {
-      await createNotification(ctx, {
-        userId: args.assignedTo,
-        type: "task_assigned",
-        title: `Assigned: "${title}"`,
-        repoId: args.repoId,
-        projectId: args.projectId,
-        taskId,
-        message: buildTaskNotificationMessage(task, "assigned"),
-      });
-    }
-  }
   return taskId;
 }
 
