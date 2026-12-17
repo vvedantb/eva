@@ -323,6 +323,11 @@ export function SandboxChatPanel({
             <SandboxChatPreInput
               surface={chatSurface}
               beforeBanner={beforeBanner?.(state)}
+              onRetrySandbox={
+                isArchived || !onSandboxToggle
+                  ? undefined
+                  : () => onSandboxToggle("start")
+              }
             />
           </>
         }

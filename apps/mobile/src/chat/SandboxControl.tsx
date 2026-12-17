@@ -99,7 +99,7 @@ export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; 
   );
 }
 
-/** The web `SandboxErrorNotice` under the header: why Eva did not wake, and "Try again" (the same start). */
+/** The web `SandboxErrorNotice` above the composer: why Eva did not wake, and "Try again" (the same start). */
 export function SandboxErrorBanner({ sandbox }: { sandbox: SessionSandbox }) {
   const theme = EVA_THEME[useScheme()];
   if (sandbox.startError === undefined) return null;

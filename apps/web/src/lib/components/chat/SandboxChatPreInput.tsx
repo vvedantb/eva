@@ -1,5 +1,10 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import type { Id } from "@eva/backend";
 import type { ReactNode } from "react";
+import {
+  SandboxErrorNotice,
+  useSessionSandboxError,
+} from "@/lib/components/sandbox/SandboxErrorNotice";
 import { BackgroundAgentsChip } from "./BackgroundAgentsChip";
 import { GoalBanner } from "./GoalBanner";
 import { PendingReviewCommentChips } from "./PendingReviewCommentChips";
@@ -18,10 +23,13 @@ export function SandboxChatPreInput({
   surface,
   beforeBanner,
   afterBanner,
+  onRetrySandbox,
 }: {
   surface: SandboxChatSurface;
   beforeBanner?: ReactNode;
   afterBanner?: ReactNode;
+  /** Wakes the sandbox again after a failed start; absent when the chat cannot. */
+  onRetrySandbox?: () => void;
 }) {
   return (
     <>
@@ -31,8 +39,27 @@ export function SandboxChatPreInput({
       <UsageLimitRecoveryBanner surface={surface} />
       {afterBanner}
       {surface.entity ? <RoutedThreadsBanner entity={surface.entity} /> : null}
+      {surface.entity && onRetrySandbox ? (
+        <SandboxStartError
+          sessionId={surface.entity.sessionId}
+          onRetry={onRetrySandbox}
+        />
+      ) : null}
     </>
   );
+}
+
+/** The failed-wake notice, shown only while the owned session is in the error state. */
+function SandboxStartError({
+  sessionId,
+  onRetry,
+}: {
+  sessionId: Id<"sessions">;
+  onRetry: () => void;
+}) {
+  const sandboxError = useSessionSandboxError(sessionId);
+  if (sandboxError === undefined) return null;
+  return <SandboxErrorNotice sandboxError={sandboxError} onRetry={onRetry} />;
 }
 
 /**
