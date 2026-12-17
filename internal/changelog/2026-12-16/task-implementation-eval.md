@@ -10,7 +10,7 @@
 - The spend cap covers every run of a variant: recorded spend counts, unfinished attempts are priced from streamed usage, and a finished run whose grading crashed is graded again, not run again.
 
 ## Research
-- Pilot, 16–17 Dec 2026: 3 cases, $4.52 in total. Finished agent runs on Claude Opus 5.5 cost $0.67, $0.87 and $1.34 (70–222 s); judge calls cost $0.02–$0.04. One backend case passed every check.
+- Pilot, 16–17 Dec 2026: 3 cases, $4.50 in total. Finished agent runs on Claude Opus 5.5 cost $0.67, $0.87 and $1.34 (70–222 s); judge calls cost $0.02–$0.04. One backend case passed every check.
 - The same judge input gave different verdicts on two runs, so judge variance needs measuring before full runs.
 - Briefs that ask the agent to push or merge conflict with the run's rules, and a summary can end up buried under the session's visual-change and "Not done" lists.
 
