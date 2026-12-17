@@ -51,7 +51,7 @@ const rowArb = fc.oneof(
   ),
 );
 
-test("#1771 #1809: the Needs you count equals the rows that show a reason", () => {
+test("#1771 #1809 #1332: the card and Tasks tab Needs you counts equal the rows that show a reason", () => {
   fc.assert(
     fc.property(fc.array(rowArb, { maxLength: 12 }), (generated) => {
       const rows = generated.map((row, index) => {
@@ -68,7 +68,11 @@ test("#1771 #1809: the Needs you count equals the rows that show a reason", () =
           "failed" in row && row.failed ? [`task${index}`] : [],
         ),
       );
-      const { counts } = projectStatusFromRows(rows, failed, undefined);
+      const { counts, needsYou } = projectStatusFromRows(
+        rows,
+        failed,
+        undefined,
+      );
       const needsYouRows =
         projectTaskStatusSections(rows, failed).find(
           (section) => section.status === "blocked",
@@ -77,6 +81,9 @@ test("#1771 #1809: the Needs you count equals the rows that show a reason", () =
         needsYouRows.filter(({ view }) => view.needsYou !== undefined).length,
       ).toBe(counts.blocked);
       expect(needsYouRows.length).toBe(counts.blocked);
+      expect(needsYou.map(({ id }) => id).sort()).toEqual(
+        needsYouRows.map(({ row }) => row._id).sort(),
+      );
     }),
   );
 });

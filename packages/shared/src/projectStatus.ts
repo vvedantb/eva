@@ -96,11 +96,14 @@ export const MAX_COORDINATOR_RETRIES = 1;
  * after that retry needs a person. An open ask needs a person only once the
  * coordinator passed on it. An open PR needs review only once the task's
  * agent stopped (`runPending` false): while it runs it may still fix or merge.
+ * A launched or cancelled task is archived, so it waits for nobody: a stale
+ * stop, usage limit or question on it would count with no row to show it.
  */
 export function projectTaskNeedsYou(
   task: ProjectTaskFacts,
 ): NeedsYouReason | undefined {
-  if (task.status === "cancelled") return undefined;
+  const stage = projectTaskStage(task);
+  if (stage === "launched" || stage === "cancelled") return undefined;
   if (task.usageLimited) return "usage_limit";
   if (task.openAsk === "person") return "question";
   if (task.halted === "failed") {
