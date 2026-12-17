@@ -37,7 +37,10 @@ export function SandboxErrorNotice({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-surface bg-destructive/10 px-2 py-1">
+    <div
+      title={sandboxError}
+      className="flex min-w-0 max-w-72 items-center gap-2 rounded-surface bg-destructive/10 px-2 py-1"
+    >
       <IconAlertTriangle
         size={14}
         className="shrink-0 text-destructive"

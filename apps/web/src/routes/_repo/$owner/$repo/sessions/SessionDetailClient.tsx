@@ -4,7 +4,7 @@ import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { sandboxAutoWakeEligible } from "@eva/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { ChatPanel } from "./ChatPanel";
@@ -29,6 +29,7 @@ export function SessionDetailClient({
   onOpenDocument,
   onOpenThread,
   isRouteActive = true,
+  header,
 }: {
   sessionId: Id<"sessions">;
   activeSandboxTab: string;
@@ -38,6 +39,8 @@ export function SessionDetailClient({
   onOpenDocument: (docId: string) => void;
   onOpenThread: (rootId: string) => void;
   isRouteActive?: boolean;
+  /** Page header and tab row: shown at the top of the chat column only. */
+  header: ReactNode;
 }) {
   const { basePath, repo } = useRepo();
   const sandboxRailWidthPx = useSandboxRailWidthPx();
@@ -134,18 +137,25 @@ export function SessionDetailClient({
     isRouteActive,
   );
 
+  const withHeader = (body: ReactNode) => (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      <div className="flex min-h-0 flex-1 flex-col">{body}</div>
+    </div>
+  );
+
   if (session === undefined || activeChat === undefined) {
-    return <CenteredSpinner label="Loading session" />;
+    return withHeader(<CenteredSpinner label="Loading session" />);
   }
 
   if (session === null) {
-    return (
-      <EntityNotFound entityLabel="session" backTo={`${basePath}/sessions`} />
+    return withHeader(
+      <EntityNotFound entityLabel="session" backTo={`${basePath}/sessions`} />,
     );
   }
 
   if (activeChat === null) {
-    return <CenteredSpinner label="Opening chat" />;
+    return withHeader(<CenteredSpinner label="Opening chat" />);
   }
 
   const chatPanel = (
@@ -183,7 +193,7 @@ export function SessionDetailClient({
         {(panes, owner, terminalPanel) => (
           <ResizablePanelLayout
             chatPane="left"
-            leftPanel={() => chatPanel}
+            leftPanel={() => withHeader(chatPanel)}
             rightPanel={({ rightPanelCollapsed, onToggleRightPanel }) => (
               <SandboxPanel
                 session={session}

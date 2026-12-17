@@ -33,7 +33,8 @@ interface SessionTaskPageProps {
   params: { owner: string; repo: string; numId: string };
   routeTab: string | undefined;
   isActiveRoute: boolean;
-  sandbox: ReactNode;
+  /** Builds the Sandbox surface; it places `header` (page header and tab row) atop its chat column. */
+  sandbox: (header: ReactNode) => ReactNode;
   onSurfaceChange: (surface: SandboxSurface) => void;
 }
 
@@ -93,40 +94,42 @@ export function SessionTaskPage({
     surface === "sandbox" ||
     canViewTaskSandbox(task.status, session, runFacts?.hasRuns ?? false);
 
+  const header = (
+    <>
+      <ChatHeaderRow
+        left={
+          <>
+            <div className="min-w-0 flex-1">
+              <SessionBreadcrumb sessionId={session._id} title={session.title} />
+            </div>
+            <SessionRepoBadges sessionId={session._id} />
+          </>
+        }
+        right={
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <TaskSubscribers taskId={taskId} />
+            <HeaderActionsSlot />
+          </div>
+        }
+      />
+      {showSwitch ? (
+        <SandboxSurfaceTabs
+          mainLabel="Task"
+          surface={surface}
+          isSandboxActive={session.status === "active"}
+          isSandboxStarting={session.status === "starting"}
+          isSandboxStopping={session.status === "stopping"}
+          isAgentActive={isAgentActive}
+          hasUnread={hasUnread}
+          onSurfaceChange={onSurfaceChange}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <HeaderActionsSlotProvider>
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-        <ChatHeaderRow
-          left={
-            <>
-              <div className="min-w-0 flex-1">
-                <SessionBreadcrumb
-                  sessionId={session._id}
-                  title={session.title}
-                />
-              </div>
-              <SessionRepoBadges sessionId={session._id} />
-            </>
-          }
-          right={
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <TaskSubscribers taskId={taskId} />
-              <HeaderActionsSlot />
-            </div>
-          }
-        />
-        {showSwitch ? (
-          <SandboxSurfaceTabs
-            mainLabel="Task"
-            surface={surface}
-            isSandboxActive={session.status === "active"}
-            isSandboxStarting={session.status === "starting"}
-            isSandboxStopping={session.status === "stopping"}
-            isAgentActive={isAgentActive}
-            hasUnread={hasUnread}
-            onSurfaceChange={onSurfaceChange}
-          />
-        ) : null}
         <TabsTransition
           value={surface}
           order={SANDBOX_SURFACES}
@@ -134,20 +137,23 @@ export function SessionTaskPage({
           panelClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           {surface === "main" ? (
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-3 pt-0">
-              <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden">
-                <TaskDetailInline
-                  taskId={taskId}
-                  routing={{
-                    mode: "session-task",
-                    onOpenSandbox: () => onSurfaceChange("sandbox"),
-                  }}
-                />
+            <>
+              {header}
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-3 pt-0">
+                <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden">
+                  <TaskDetailInline
+                    taskId={taskId}
+                    routing={{
+                      mode: "session-task",
+                      onOpenSandbox: () => onSurfaceChange("sandbox"),
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+            </>
           ) : (
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              {sandbox}
+              {sandbox(header)}
             </div>
           )}
         </TabsTransition>
