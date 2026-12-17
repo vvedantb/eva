@@ -22,7 +22,6 @@ export function SystemMessageLine({
 }: {
   children: ReactNode;
   title: string;
-  /** The sheet's header when it is more than `title`, such as a task link. */
   heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;

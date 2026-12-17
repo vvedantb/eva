@@ -25,7 +25,6 @@ export function SystemMessageLine({
 }: {
   children: ReactNode;
   title: string;
-  /** The dialog's header when it is more than `title`, such as a task link. */
   heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
