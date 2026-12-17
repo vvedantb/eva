@@ -22,7 +22,7 @@ import {
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
-import { useMentionData } from "@eva/shared/pointInTimeQuery";
+import { useMentionData, useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
 
 /** A pick still in the draft text: an `@` mention, a `#` data item or a `/` skill, by its label. */
@@ -39,6 +39,7 @@ export type MentionMenuState = {
 /**
  * The web chat composer's `@` people, `#` data and `/` skills for the phone:
  * the same candidate queries (`teamMembers.listForRepo`, `mentions.listData`,
+ * `mentions.searchOtherRepos` while a `#` query is typed,
  * `repoSkills.listByRepo`, `repoSystemSkills.listForRepo`,
  * `harnessSkills.getForProvider`), the same trigger table, filter and pick
  * (from `@eva/shared`), and `tokenize` builds the web's wire text on send.
@@ -74,7 +75,9 @@ export function useMentionComposer(
   const items = [...extraPeople, ...merged.items];
   const peopleIds = new Set([...merged.peopleIds, ...extraPeople.map((item) => item.id)]);
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
-  const pools = { mentions: items, skills };
+  const typing = mentionDraftMenu(draft, { mentions: items, skills }, true);
+  const otherRepoData = useOtherRepoMentionData(repoId, typing?.trigger.kind === "hash" ? typing.trigger.query : null);
+  const pools = { mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items, skills };
 
   const open = mentionDraftMenu(draft, pools, true);
   const menu: MentionMenuState | null = open ? { ...open, peopleIds } : null;

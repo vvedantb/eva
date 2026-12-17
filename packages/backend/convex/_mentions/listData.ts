@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess } from "../functions";
 import { archivedProjectIds, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
@@ -102,125 +102,218 @@ function docDescriptionPreview(doc: {
 }
 
 const HOME_REPO_CAP = 200;
-const OTHER_REPO_CAP = 25;
+const SEARCH_MIN_LENGTH = 2;
+const SEARCH_SCAN = 20;
+const SEARCH_PER_KIND = 5;
+
+function docItem(doc: Doc<"docs">): DataMentionItem {
+  const description = doc.description?.trim()
+    ? previewOneLine(doc.description)
+    : undefined;
+  return {
+    kind: "document",
+    id: doc._id,
+    label: doc.title,
+    badge: DATA_MENTION_BADGE.document,
+    ...(description !== undefined ? { description } : {}),
+    ...(doc.numId !== undefined ? { numId: doc.numId } : {}),
+  };
+}
+
+function sessionItem(session: Doc<"sessions">): DataMentionItem {
+  return {
+    kind: "session",
+    id: session._id,
+    label: session.title,
+    badge: DATA_MENTION_BADGE.session,
+    ...(session.numId !== undefined ? { numId: session.numId } : {}),
+  };
+}
+
+function projectItem(project: Doc<"projects">): DataMentionItem {
+  const description = project.description?.trim();
+  return {
+    kind: "project",
+    id: project._id,
+    label: project.title,
+    badge: DATA_MENTION_BADGE.project,
+    ...(description ? { description: previewOneLine(description) } : {}),
+    ...(project.numId !== undefined ? { numId: project.numId } : {}),
+  };
+}
+
+function taskItem(task: Doc<"agentTasks">): DataMentionItem {
+  const description = task.description?.trim();
+  return {
+    kind: "quickTask",
+    id: task._id,
+    label: task.title,
+    badge: DATA_MENTION_BADGE.quickTask,
+    ...(description ? { description: previewOneLine(description) } : {}),
+    ...(task.numId !== undefined ? { numId: task.numId } : {}),
+  };
+}
+
+const OPEN_STATUS_SET: ReadonlySet<Doc<"agentTasks">["status"]> = new Set(
+  OPEN_TASK_STATUSES,
+);
+
+function isListedTask(task: Doc<"agentTasks">): boolean {
+  return (
+    task.archivedAt === undefined &&
+    OPEN_STATUS_SET.has(task.status) &&
+    !isSessionRecord(task)
+  );
+}
+
+function isListedSession(session: Doc<"sessions">): boolean {
+  return (
+    session.deletedAt === undefined &&
+    session.owner.kind === "standalone" &&
+    session.archive?.archivedAt === undefined
+  );
+}
 
 async function repoMentionItems(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,
   cap: number,
 ): Promise<DataMentionItem[]> {
-  const items: DataMentionItem[] = [];
-
-  const docs = await db
-    .query("docs")
-    .withIndex("by_repo_and_deleted", (q) =>
-      q.eq("repoId", repoId).eq("deletedAt", undefined),
-    )
-    .order("desc")
-    .take(cap);
-  for (const doc of docs) {
-    const description = doc.description?.trim()
-      ? previewOneLine(doc.description)
-      : undefined;
-    items.push({
-      kind: "document",
-      id: doc._id,
-      label: doc.title,
-      badge: DATA_MENTION_BADGE.document,
-      ...(description !== undefined ? { description } : {}),
-      ...(doc.numId !== undefined ? { numId: doc.numId } : {}),
-    });
-  }
-
-  const sessions = await listRepoSessionsByArchive(db, repoId, false, cap);
-  for (const session of sessions) {
-    items.push({
-      kind: "session",
-      id: session._id,
-      label: session.title,
-      badge: DATA_MENTION_BADGE.session,
-      ...(session.numId !== undefined ? { numId: session.numId } : {}),
-    });
-  }
-
-  const projects = await db
-    .query("projects")
-    .withIndex("by_repo_and_archived", (q) =>
-      q.eq("repoId", repoId).eq("archivedAt", undefined),
-    )
-    .order("desc")
-    .take(cap);
-  for (const project of projects) {
-    const description = project.description?.trim();
-    items.push({
-      kind: "project",
-      id: project._id,
-      label: project.title,
-      badge: DATA_MENTION_BADGE.project,
-      ...(description ? { description: previewOneLine(description) } : {}),
-      ...(project.numId !== undefined ? { numId: project.numId } : {}),
-    });
-  }
-
-  const [archivedProjects, ...taskArrays] = await Promise.all([
-    archivedProjectIds(db, repoId),
-    ...OPEN_TASK_STATUSES.map((status) =>
-      takeMatching(
-        (cursor, numItems) =>
-          pagedReader(db)
-            .query("agentTasks")
-            .withIndex("by_repo_status_and_archived", (q) =>
-              q
-                .eq("repoId", repoId)
-                .eq("status", status)
-                .eq("archivedAt", undefined),
-            )
-            .paginate({ cursor, numItems }),
-        (task) => !isSessionRecord(task),
-        cap,
+  const [docs, sessions, projects, archivedProjects, ...taskArrays] =
+    await Promise.all([
+      db
+        .query("docs")
+        .withIndex("by_repo_and_deleted", (q) =>
+          q.eq("repoId", repoId).eq("deletedAt", undefined),
+        )
+        .order("desc")
+        .take(cap),
+      listRepoSessionsByArchive(db, repoId, false, cap),
+      db
+        .query("projects")
+        .withIndex("by_repo_and_archived", (q) =>
+          q.eq("repoId", repoId).eq("archivedAt", undefined),
+        )
+        .order("desc")
+        .take(cap),
+      archivedProjectIds(db, repoId),
+      ...OPEN_TASK_STATUSES.map((status) =>
+        takeMatching(
+          (cursor, numItems) =>
+            pagedReader(db)
+              .query("agentTasks")
+              .withIndex("by_repo_status_and_archived", (q) =>
+                q
+                  .eq("repoId", repoId)
+                  .eq("status", status)
+                  .eq("archivedAt", undefined),
+              )
+              .paginate({ cursor, numItems }),
+          (task) => !isSessionRecord(task),
+          cap,
+        ),
       ),
-    ),
-  ]);
-  for (const task of filterLiveTasks(taskArrays.flat(), archivedProjects)) {
-    const description = task.description?.trim();
-    items.push({
-      kind: "quickTask",
-      id: task._id,
-      label: task.title,
-      badge: DATA_MENTION_BADGE.quickTask,
-      ...(description ? { description: previewOneLine(description) } : {}),
-      ...(task.numId !== undefined ? { numId: task.numId } : {}),
-    });
-  }
+    ]);
+  return [
+    ...docs.map(docItem),
+    ...sessions.map(sessionItem),
+    ...projects.map(projectItem),
+    ...filterLiveTasks(taskArrays.flat(), archivedProjects).map(taskItem),
+  ];
+}
 
-  return items;
+async function searchRepoItems(
+  db: QueryCtx["db"],
+  repoId: Id<"githubRepos">,
+  text: string,
+): Promise<DataMentionItem[]> {
+  const [docs, sessions, projects, tasks] = await Promise.all([
+    db
+      .query("docs")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", text).eq("repoId", repoId),
+      )
+      .take(SEARCH_SCAN),
+    db
+      .query("sessions")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", text).eq("repoId", repoId),
+      )
+      .take(SEARCH_SCAN),
+    db
+      .query("projects")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", text).eq("repoId", repoId),
+      )
+      .take(SEARCH_SCAN),
+    db
+      .query("agentTasks")
+      .withSearchIndex("search_title", (q) =>
+        q.search("title", text).eq("repoId", repoId),
+      )
+      .take(SEARCH_SCAN),
+  ]);
+  const openTasks = tasks.filter(isListedTask);
+  const liveTasks = openTasks.some((task) => task.projectId !== undefined)
+    ? filterLiveTasks(openTasks, await archivedProjectIds(db, repoId))
+    : openTasks;
+  return [
+    ...docs
+      .filter((doc) => doc.deletedAt === undefined)
+      .slice(0, SEARCH_PER_KIND)
+      .map(docItem),
+    ...sessions.filter(isListedSession).slice(0, SEARCH_PER_KIND).map(sessionItem),
+    ...projects
+      .filter((project) => project.archivedAt === undefined)
+      .slice(0, SEARCH_PER_KIND)
+      .map(projectItem),
+    ...liveTasks.slice(0, SEARCH_PER_KIND).map(taskItem),
+  ];
 }
 
 /**
- * Lists `#` data candidates: the chat's repo in full (up to 200 per kind),
- * then the newest 25 per kind from every other repo the caller can reach.
- * Rows from other repos carry `repoLabel`; the picker lists them after the
- * chat's own repo.
+ * Lists `#` data candidates for the chat's repo (up to 200 per kind). Other
+ * repos are searched as the user types (`searchOtherRepos`).
  */
 export const listData = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(dataMentionItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const otherRepos = (
-      await gatherAccessibleRepos(ctx.db, ctx.userId, false)
-    ).filter((repo) => repo._id !== args.repoId);
-    const [home, ...others] = await Promise.all([
-      repoMentionItems(ctx.db, args.repoId, HOME_REPO_CAP),
-      ...otherRepos.map(async (repo) => {
+    const items = await repoMentionItems(ctx.db, args.repoId, HOME_REPO_CAP);
+    return items.sort((a, b) => a.label.localeCompare(b.label));
+  },
+});
+
+/**
+ * `#` candidates from every repo the caller can reach except `repoId`, for a
+ * typed query of 2 or more characters: up to 5 title matches per kind per
+ * repo. A query that matches a repo's name lists that repo's newest rows.
+ * Every row carries `repoLabel`.
+ */
+export const searchOtherRepos = authQuery({
+  args: { repoId: v.id("githubRepos"), query: v.string() },
+  returns: v.array(dataMentionItemValidator),
+  handler: async (ctx, args) => {
+    const text = args.query.trim();
+    if (text.length < SEARCH_MIN_LENGTH) return [];
+    const needle = text.toLowerCase();
+    const repos = (await gatherAccessibleRepos(ctx.db, ctx.userId, false)).filter(
+      (repo) => repo._id !== args.repoId,
+    );
+    const perRepo = await Promise.all(
+      repos.map(async (repo) => {
         const repoLabel = repoDisplayLabel(repo);
-        const items = await repoMentionItems(ctx.db, repo._id, OTHER_REPO_CAP);
+        const namesRepo =
+          repoLabel.toLowerCase().includes(needle) ||
+          repo.name.toLowerCase().includes(needle);
+        const items = namesRepo
+          ? await repoMentionItems(ctx.db, repo._id, SEARCH_PER_KIND)
+          : await searchRepoItems(ctx.db, repo._id, text);
         return items.map((item) => ({ ...item, repoLabel }));
       }),
-    ]);
-    return [...home, ...others.flat()].sort((a, b) =>
-      a.label.localeCompare(b.label),
     );
+    return perRepo.flat();
   },
 });
 

@@ -17,6 +17,7 @@ import {
   findMentionTrigger,
   isInsertedTokenTrigger,
   matchesMentionQuery,
+  dataMentionItems,
   mentionItemChipKind,
   tokenizeMentionText,
   triggerPool,
@@ -46,6 +47,8 @@ import {
   type MentionPopupPlacement,
 } from "./mentionPopupPosition";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
+import { useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
+import type { Id } from "@eva/backend";
 import {
   cn,
   composerSlashOptionId as optionId,
@@ -84,6 +87,7 @@ export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
   items: MentionItem[];
+  otherReposFrom?: Id<"githubRepos">;
   slashItems?: SlashItem[];
   placeholder?: string;
   className?: string;
@@ -521,6 +525,7 @@ export function MentionEditor(props: MentionEditorProps) {
     value,
     onValueChange,
     items,
+    otherReposFrom,
     placeholder,
     className,
     onEnterSubmit,
@@ -633,7 +638,14 @@ export function MentionEditor(props: MentionEditorProps) {
     [tokenMap, value, onValueChange],
   );
 
-  const pools = { mentions: items, skills: slashItems };
+  const otherRepoData = useOtherRepoMentionData(
+    otherReposFrom,
+    trigger?.kind === "hash" ? trigger.query : null,
+  );
+  const pools = {
+    mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items,
+    skills: slashItems,
+  };
   const hasEmptySkills = emptySlashContent !== undefined;
   const {
     at: atEnabled,

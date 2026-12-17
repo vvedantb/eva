@@ -82,6 +82,7 @@ export const DescriptionMentionEditor = forwardRef<
       value={value}
       onValueChange={onValueChange}
       items={items}
+      otherReposFrom={repo._id}
       slashItems={slashItems}
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
