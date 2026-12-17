@@ -25,6 +25,19 @@ describe("isUiImplementationTask", () => {
     ).toBe(true);
   });
 
+  it("ignores keywords inside other words", () => {
+    expect(isUiImplementationTask({ title: "Run /eval-builder" })).toBe(false);
+    expect(
+      isUiImplementationTask({ title: "Optimize Quick Tasks Performance" }),
+    ).toBe(false);
+  });
+
+  it("matches inflected keywords", () => {
+    expect(
+      isUiImplementationTask({ title: "Hide tabs when the drawer is closed" }),
+    ).toBe(true);
+  });
+
   it("returns false for backend-only tasks", () => {
     expect(
       isUiImplementationTask({
