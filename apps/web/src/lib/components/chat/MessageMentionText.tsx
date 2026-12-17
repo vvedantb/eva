@@ -26,7 +26,7 @@ export function MessageMentionText({
   as,
 }: MessageMentionTextProps) {
   const navigate = useNavigate();
-  const navigateToData = useDataMentionNavigate(repo?.basePath ?? "", repo?.id);
+  const navigateToData = useDataMentionNavigate();
 
   if (!repo) return <MentionText text={text} className={className} as={as} />;
 
@@ -45,7 +45,6 @@ export function MessageMentionText({
             <DataMentionChip
               key={key}
               entityId={match.id}
-              repoId={repo.id}
               label={match.label}
               onClick={onClick}
             />
@@ -56,7 +55,6 @@ export function MessageMentionText({
             key={key}
             id={match.id}
             label={match.label}
-            repoId={repo.id}
             onNavigateToData={onClick}
           />
         );

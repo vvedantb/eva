@@ -40,7 +40,7 @@ export const getTaskEvalInputs = internalQuery({
           description: await resolveTextForPrompt(
             ctx,
             task.description,
-            repo._id,
+            { repoId: repo._id, userId: task.createdBy },
           ),
           taskNumber: task.taskNumber,
           isQuickTask: task.projectId === undefined,

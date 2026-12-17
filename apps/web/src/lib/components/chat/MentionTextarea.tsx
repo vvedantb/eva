@@ -75,7 +75,7 @@ export const MentionTextarea = forwardRef<
   const peopleItems = mentionEva ? [EVA_MENTION_ITEM, ...teammates] : teammates;
   const dataItems = useDataMentionItems(repo?.id);
   const { items, peopleIds } = mergeMentionItems(peopleItems, dataItems);
-  const navigateToData = useDataMentionNavigate(repo?.basePath ?? "", repo?.id);
+  const navigateToData = useDataMentionNavigate();
   const flags = useQuery(api.auth.getExperimentalFlags);
   const completion = useInlineSuggestion(
     value,
@@ -164,7 +164,7 @@ export const MentionTextarea = forwardRef<
         id === EVA_MENTION_ID ? null : peopleIds.has(id) ? (
           <UserProfileHoverCardBody userId={id} />
         ) : repo ? (
-          <DataMentionHoverCardBody entityId={id} repoId={repo.id} />
+          <DataMentionHoverCardBody entityId={id} />
         ) : null
       }
       renderSkillChipHoverCard={(id) =>

@@ -17,6 +17,8 @@ export interface PickerItem<TId extends string = string> {
   badge?: string;
   kind?: MentionKind;
   numId?: number;
+  /** Set on `#` rows from a repo other than the chat's own; they list last. */
+  repoLabel?: string;
 }
 
 /** The rows a surface's pickers list: `mentions` (people, Eva, data) and `skills`. */
@@ -133,18 +135,18 @@ export function isInsertedTokenTrigger(
 }
 
 /**
- * Substring match against the label or description, or the row's exact
- * number (`#64`). A query can never contain whitespace — a space ends the
+ * Substring match against the label, description or other repo's name, or
+ * the row's exact number (`#64`). A query can never contain whitespace — a space ends the
  * trigger — so one substring is enough.
  */
 export function matchesMentionQuery(
-  item: Pick<PickerItem, "label" | "description" | "numId">,
+  item: Pick<PickerItem, "label" | "description" | "numId" | "repoLabel">,
   query: string,
 ): boolean {
   const needle = query.toLowerCase();
   if (needle.length === 0) return true;
   if (item.numId !== undefined && String(item.numId) === needle) return true;
-  return `${item.label} ${item.description ?? ""}`.toLowerCase().includes(needle);
+  return `${item.label} ${item.description ?? ""} ${item.repoLabel ?? ""}`.toLowerCase().includes(needle);
 }
 
 function numberRank(item: Pick<PickerItem, "kind" | "numId">, query: string): number {
@@ -152,9 +154,13 @@ function numberRank(item: Pick<PickerItem, "kind" | "numId">, query: string): nu
   return item.kind === "quickTask" || item.kind === "session" ? 0 : 1;
 }
 
+function otherRepoRank(item: Pick<PickerItem, "repoLabel">): number {
+  return item.repoLabel === undefined ? 0 : 1;
+}
+
 /**
  * The picker rows for a query: every match, an exact `#64` number match
- * first, then alphabetical. Not capped — callers need every doc/skill/person
+ * first, the chat's own repo before other repos, then alphabetical. Not capped — callers need every doc/skill/person
  * available, not an alphabetical first-N subset.
  */
 export function filterMentionItems<TItem extends PickerItem>(
@@ -164,7 +170,12 @@ export function filterMentionItems<TItem extends PickerItem>(
 ): TItem[] {
   return items
     .filter((item) => matches(item, query))
-    .sort((a, b) => numberRank(a, query) - numberRank(b, query) || a.label.localeCompare(b.label));
+    .sort(
+      (a, b) =>
+        numberRank(a, query) - numberRank(b, query) ||
+        otherRepoRank(a) - otherRepoRank(b) ||
+        a.label.localeCompare(b.label),
+    );
 }
 
 /**

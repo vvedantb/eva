@@ -124,6 +124,7 @@ function renderRow(kind: MentionChipKind, item: MentionItem): ReactNode {
       badge={item.badge}
       provider={item.provider}
       kind={item.kind}
+      repoLabel={item.repoLabel}
       personUserId={item.personUserId}
     />
   );

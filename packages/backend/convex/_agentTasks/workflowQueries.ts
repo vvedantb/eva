@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { runModeValidator } from "../validators";
 import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { branchMerged } from "./settle";
 import {
@@ -17,6 +17,7 @@ import {
   buildConflictResolutionPrompt,
 } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
+import type { MentionScope } from "../_mentions/resolveDocMentions";
 import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
 import { buildLinkedReposSection } from "../prompts";
 
@@ -24,14 +25,14 @@ import { buildLinkedReposSection } from "../prompts";
 export async function resolveTextForPrompt(
   ctx: QueryCtx,
   text: string | undefined,
-  repoId: Id<"githubRepos">,
+  scope: MentionScope,
 ): Promise<string | undefined> {
   const trimmed = text?.trim();
   if (!trimmed) return undefined;
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
     ctx,
     trimmed,
-    repoId,
+    scope,
   );
   return prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage;
 }
@@ -58,7 +59,7 @@ export async function buildTaskRunPrompt(
   const resolvedTaskDescription = await resolveTextForPrompt(
     ctx,
     task.description ?? undefined,
-    repo._id,
+    { repoId: repo._id, userId: task.createdBy },
   );
   if (p.mode === "resolve_conflicts") {
     return {
