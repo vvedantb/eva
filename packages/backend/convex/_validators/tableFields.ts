@@ -424,6 +424,11 @@ export const turnFields = {
   silentSince: v.optional(v.number()),
 };
 
+export const coordinatorContextValidator = v.object({
+  summaryHash: v.string(),
+  tableHash: v.string(),
+});
+
 export const pendingTurnFields = {
   prompt: v.string(),
   requestedAt: v.number(),
@@ -431,6 +436,7 @@ export const pendingTurnFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   model: v.optional(aiModelValidator),
   interactionMode: v.optional(interactionModeValidator),
+  coordinatorContext: v.optional(coordinatorContextValidator),
   daemonLaunch: v.optional(
     v.object({
       userId: v.id("users"),
@@ -594,6 +600,9 @@ export const sessionChatFields = {
   ),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
   posterIds: v.optional(v.array(v.id("users"))),
+  coordinatorContext: v.optional(
+    v.object({ ...coordinatorContextValidator.fields, fromTime: v.number() }),
+  ),
   ...chatDaemonEntityFields,
 };
 

@@ -166,7 +166,7 @@ async function stageAndStartChatTurn(
     await bumpThreadRoot(ctx, params.replyTo, undefined);
   }
 
-  const { prompt } = await buildSessionPrompt(ctx, {
+  const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
     session,
     chat,
     repo: params.repo,
@@ -203,6 +203,7 @@ async function stageAndStartChatTurn(
         turnId,
         attachmentStorageIds: settings.attachmentStorageIds,
         model: normalizedModel,
+        coordinatorContext,
       })
     : undefined;
   const now = Date.now();

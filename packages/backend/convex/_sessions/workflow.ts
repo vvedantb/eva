@@ -63,6 +63,7 @@ import {
 } from "../streaming";
 import { backgroundAgentEntryValidator } from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
+import { claimedCoordinatorContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { isStreamingActivityStale } from "../_chat/turnLease";
@@ -1089,7 +1090,13 @@ export const claimPendingTurn = authMutation({
     }
     if (claim.status !== "leased") return drained;
     const turnLease = claim.lease;
-    await ctx.db.patch(chat._id, { pendingTurn: undefined });
+    await ctx.db.patch(chat._id, {
+      pendingTurn: undefined,
+      ...(chat.coordinatorContext !== undefined ||
+      chat.pendingTurn.coordinatorContext !== undefined
+        ? await claimedCoordinatorContext(ctx, chat, pendingTurnId)
+        : {}),
+    });
     console.log(
       `[sessionWorkflow] claimPendingTurn chatId=${chat._id} claimWaitMs=${claimWaitMs} attachments=${attachmentUrls.length}`,
     );
@@ -1296,13 +1303,14 @@ export const restageOpenTurn = internalMutation({
       };
     }
     const user = await ctx.db.get(session.userId);
-    const { prompt } = await buildSessionPrompt(ctx, {
+    const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
       session,
       chat,
       repo,
       user,
       message: lastUser.content,
       model: chat.lastModel ?? lastUser.model ?? DEFAULT_AI_MODEL,
+      resendContext: true,
     });
 
     const pendingTurn = {
@@ -1312,6 +1320,7 @@ export const restageOpenTurn = internalMutation({
       attachmentStorageIds: lastUser.attachmentStorageIds,
       ...(chat.lastModel !== undefined ? { model: chat.lastModel } : {}),
       interactionMode: "default" as const,
+      coordinatorContext,
     };
     await ctx.db.patch(args.chatId, {
       pendingTurn,

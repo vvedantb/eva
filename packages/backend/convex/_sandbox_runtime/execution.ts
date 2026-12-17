@@ -131,7 +131,8 @@ import {
 } from "../previewGrant";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
-import { chatSystemPrompt } from "../_sessions/prompts";
+import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
+import { sessionOwner, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
@@ -1554,6 +1555,7 @@ type PrewarmEntityDaemonBaseParams = {
   sessionPersistenceId?: Infer<typeof sessionPersistenceIdValidator>;
   streamingEntityId?: string;
   skipPrewarm?: boolean;
+  ownerKind: SessionOwner["kind"];
 };
 
 type PrewarmEntityDaemonParams = PrewarmEntityDaemonBaseParams & {
@@ -1597,7 +1599,7 @@ async function runPrewarmEntityDaemon(
       );
       return { prewarmed: false };
     }
-    const systemPrompt = chatSystemPrompt(normalizedModel);
+    const systemPrompt = sessionSystemPrompt(normalizedModel, args.ownerKind);
     const codexEnv = getAIModelProvider(normalizedModel) === "codex"
       ? await codexLaunchEnv(ctx, {
           repoId: args.repoId,
@@ -2013,6 +2015,8 @@ export async function prewarmSessionChatDaemon(
     credentialOwnerUserId: args.credentialOwnerUserId,
     sessionPersistenceId: args.sessionPersistenceId,
     skipPrewarm,
+    ownerKind:
+      context === null ? "standalone" : sessionOwner(context.session).kind,
     entityTable: "sessionChats",
   });
 }
