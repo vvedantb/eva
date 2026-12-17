@@ -14,10 +14,11 @@ const taskArb = fc.record(
     halted: fc.constantFrom("failed", "cancelled"),
     usageLimited: fc.boolean(),
     runPending: fc.boolean(),
+    turnOpen: fc.boolean(),
     coordinatorRetries: fc.nat({ max: 3 }),
     openAsk: fc.constantFrom("coordinator", "person"),
   },
-  { requiredKeys: ["id", "status", "approved", "usageLimited", "runPending"] },
+  { requiredKeys: ["id", "status", "approved", "usageLimited", "runPending", "turnOpen"] },
 );
 
 test("94b1abf83: a project task needs review only when its own PR is open", () => {

@@ -280,7 +280,7 @@ export function useProjectTaskTabs({
   };
 }
 
-/** One task tab: its row and whether the task works now. */
+/** One task tab: its row and whether its agent has a turn in flight. */
 export interface ProjectTaskTabRow {
   numId: number;
   row: ProjectTaskListRow;
@@ -307,11 +307,7 @@ export function useProjectTaskTabRows(
     (tasks === undefined || archivedTasks === undefined);
   const working = new Set(
     (tasks ?? [])
-      .filter(
-        (row) =>
-          projectTaskView(row, failedTaskIds.has(row._id)).displayStatus ===
-          "working",
-      )
+      .filter((row) => projectTaskView(row, failedTaskIds.has(row._id)).running)
       .map((row) => row._id),
   );
   const byNumId = new Map<number, ProjectTaskListRow>();
