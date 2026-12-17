@@ -10,7 +10,14 @@ import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath, updateFoldLabel, type DiffSize } from "@eva/shared";
+import {
+  coordinatorWakeMessage,
+  toSandboxFilePath,
+  updateFoldLabel,
+  type DiffSize,
+} from "@eva/shared";
+
+const demoRow = (_id: string, content: string) => ({ _id, content });
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -785,8 +792,16 @@ function ViewMessagePreview() {
             conversation={<DemoConversation task={DEMO_TASK} />}
           />
           <ProjectUpdateLine
-            update="[project-update] #83 Fix main's failing lint finished its turn. PR #1993 is open and its checks pass."
-            reply="Noted. #83 is ready to merge."
+            updates={[
+              {
+                update: demoRow("u1", coordinatorWakeMessage(["- #83 Fix main's failing lint finished a turn."])),
+                reply: demoRow("r1", "Noted. #83 is ready to merge."),
+              },
+              {
+                update: demoRow("u2", coordinatorWakeMessage(["- PR #1993 checks pass."])),
+                reply: demoRow("r2", "Noted. Nothing needs you."),
+              },
+            ]}
           />
         </FoldedLines>
       </div>

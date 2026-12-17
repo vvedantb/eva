@@ -7,6 +7,7 @@ import {
   conversationLinePrefix,
   forwardedAttachments,
   PROJECT_UPDATE_LABEL,
+  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
@@ -20,6 +21,7 @@ import {
   VIEW_CONVERSATION_LABEL,
   VIEW_UPDATE_LABEL,
   type ConversationOpener,
+  type ProjectUpdate,
   type SystemLine,
   type TaskThread,
 } from "@eva/shared";
@@ -96,20 +98,14 @@ function SystemLineView({ line }: { line: SystemLine<ChatBodyMessage> }) {
   if (line.kind === "conversation") {
     return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
   }
-  if (line.kind === "projectUpdate" && line.reply) {
-    return (
-      <ProjectUpdateLine
-        update={line.update.content}
-        reply={line.reply.content}
-      />
-    );
+  if (line.kind === "projectUpdate") {
+    return <ProjectUpdateLine updates={line.updates} />;
   }
-  const row = line.kind === "single" ? line.row : line.update;
   return (
     <SentMessageLine
-      label={systemMessageLabel(row)}
-      content={row.content}
-      sender={systemMessageSender(row)}
+      label={systemMessageLabel(line.row)}
+      content={line.row.content}
+      sender={systemMessageSender(line.row)}
     />
   );
 }
@@ -175,28 +171,28 @@ export function ConversationLine({
 }
 
 /**
- * "Project update · View": an automatic wake and Eva's quiet reply to it.
- * "View" opens both, the update first.
+ * "Project update · View": back-to-back automatic wakes. "View" opens each
+ * update in time order: its event lines, then Eva's quiet reply. The wake's
+ * coordinator instructions never show.
  */
 export function ProjectUpdateLine({
-  update,
-  reply,
+  updates,
 }: {
-  update: string;
-  reply: string;
+  updates: ReadonlyArray<
+    ProjectUpdate<{ _id: string; content: string; timestamp?: number }>
+  >;
 }) {
   return (
     <SystemMessageLine
       title={PROJECT_UPDATE_LABEL}
       viewLabel={VIEW_UPDATE_LABEL}
       body={
-        <div className="flex flex-col gap-3">
-          <ViewedMessage sender={{ kind: "other" }}>
-            <Markdown>{update}</Markdown>
-          </ViewedMessage>
-          <ViewedMessage sender={{ kind: "eva" }}>
-            <Markdown>{reply}</Markdown>
-          </ViewedMessage>
+        <div className="flex w-full flex-col gap-3">
+          {projectUpdateEntries(updates).map((entry) => (
+            <ViewedMessage key={entry.id} sender={entry.sender} at={entry.at}>
+              <Markdown>{entry.content}</Markdown>
+            </ViewedMessage>
+          ))}
         </div>
       }
     >

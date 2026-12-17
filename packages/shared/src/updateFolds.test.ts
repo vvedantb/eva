@@ -39,10 +39,18 @@ describe("system lines", () => {
         line.kind === "conversation"
           ? `${line.opener}:${line.rows.map((row) => row._id).join(",")}`
           : line.kind === "projectUpdate"
-            ? `update:${line.update._id}+${line.reply?._id}`
+            ? `update:${line.updates.map((u) => `${u.update._id}+${u.reply?._id}`).join(",")}`
             : line.row._id,
       ),
     ).toEqual(["messaged:s1,f1,s2", "update:w+q", "fromTask:f2"]);
+  });
+
+  test("back-to-back wakes make one project update line", () => {
+    const wake2 = { ...wake, _id: "w2" };
+    const quiet2 = { ...quiet, _id: "q2" };
+    const lines = systemLines([wake, quiet, wake2, quiet2]);
+    expect(lines.length).toBe(1);
+    expect(lines[0]?.kind === "projectUpdate" && lines[0].updates.map((u) => u.reply?._id)).toEqual(["q", "q2"]);
   });
 
   test("another line between two messages with one task splits them", () => {
