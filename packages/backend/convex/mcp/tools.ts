@@ -594,6 +594,9 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         {
           userId,
           ...(repoId !== undefined ? { repoId } : {}),
+          ...(credentials.client !== undefined
+            ? { client: credentials.client }
+            : {}),
           sentiment: input.sentiment,
           comment: input.summary,
         },

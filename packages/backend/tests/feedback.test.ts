@@ -2,6 +2,8 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import { EXTERNAL_FEEDBACK_DAILY_LIMIT } from "../convex/feedback";
+import { mcpClientName } from "../convex/mcp/toolShared";
+import { feedbackSourceLabel } from "@eva/shared/chatFeedback";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 
@@ -19,6 +21,7 @@ async function fixture() {
   const send = () =>
     t.mutation(internal.feedback.createExternalFromAgent, {
       userId: senderId,
+      client: "claude-code",
       sentiment: "negative",
       comment: "The sandbox never started.",
     });
@@ -33,8 +36,8 @@ describe("feedback from outside Eva", () => {
 
     const seenBy = async (clerkId: string) =>
       (await t.withIdentity({ subject: clerkId }).query(api.feedback.list, {}))
-        .map((row) => `${row._id}:${row.source.kind}`);
-    const expected = [`${stored.feedbackId}:external`];
+        .map((row) => `${row._id}:${feedbackSourceLabel(row.source)}`);
+    const expected = [`${stored.feedbackId}:Outside Eva · claude-code`];
     expect(await seenBy(SENDER)).toEqual(expected);
     expect(await seenBy(ADMIN)).toEqual(expected);
     expect(await seenBy(OTHER)).toEqual([]);
@@ -48,6 +51,13 @@ describe("feedback from outside Eva", () => {
       .withIdentity({ subject: ADMIN })
       .mutation(api.feedback.remove, { feedbackId: stored.feedbackId });
     expect(await seenBy(SENDER)).toEqual([]);
+  });
+
+  test("the client name is the User-Agent product, without version", () => {
+    expect(mcpClientName("claude-code/2.1.0 (cli)")).toBe("claude-code");
+    expect(mcpClientName("Cursor/1.4 node")).toBe("cursor");
+    expect(mcpClientName(null)).toBeUndefined();
+    expect(mcpClientName("  ")).toBeUndefined();
   });
 
   test("stops at the daily limit", async () => {

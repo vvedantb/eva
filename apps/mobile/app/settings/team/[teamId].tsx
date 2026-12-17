@@ -57,20 +57,24 @@ function TeamDetail({ team }: { team: Team }) {
   const [tab, setTab] = useState<Tab>("members");
   const isOwner = team.userRole === "owner";
   const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleNavigation
-    ? [{ value: "members", label: "Members" }]
+    ? [
+        { value: "members", label: "Members" },
+        { value: "connections", label: "Connections" },
+      ]
     : [
         { value: "members", label: "Members" },
         { value: "codebases", label: "Codebases" },
         { value: "connections", label: "Connections" },
       ];
+  const shownTab = tabs.some((option) => option.value === tab) ? tab : "members";
   return (
     <ScreenContainer>
       <View className="gap-6">
         <TeamMedia team={team} />
-        {tabs.length > 1 ? <SegmentedTabs value={tab} options={tabs} onChange={setTab} /> : null}
-        {simpleNavigation || tab === "members" ? (
+        <SegmentedTabs value={shownTab} options={tabs} onChange={setTab} />
+        {shownTab === "members" ? (
           <TeamMembers team={team} isOwner={isOwner} />
-        ) : tab === "codebases" ? (
+        ) : shownTab === "codebases" ? (
           <TeamCodebases team={team} isOwner={isOwner} />
         ) : (
           <TeamConnections team={team} />

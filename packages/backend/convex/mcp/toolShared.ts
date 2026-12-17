@@ -59,6 +59,17 @@ export interface McpCredentials {
   chatId?: string;
   aveThreadId?: string;
   owner?: McpCallerOwner;
+  /** The MCP client's product name from its User-Agent, e.g. "claude-code". */
+  client?: string;
+}
+
+/**
+ * The product name at the start of a User-Agent ("claude-code/2.1.0 (cli)" →
+ * "claude-code"), lowercased. Keeps only the name, not versions or platform
+ * details. Undefined when the header is missing or does not start with one.
+ */
+export function mcpClientName(userAgent: string | null): string | undefined {
+  return userAgent?.trim().match(/^[A-Za-z][\w.-]{0,39}/)?.[0].toLowerCase();
 }
 
 /**
