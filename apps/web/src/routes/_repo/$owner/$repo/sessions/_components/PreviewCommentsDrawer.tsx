@@ -16,7 +16,6 @@ import {
   PreviewCommentCard,
   type PreviewComment,
 } from "./PreviewCommentCard";
-import type { Id } from "@eva/backend";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
