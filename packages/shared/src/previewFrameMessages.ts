@@ -84,22 +84,10 @@ export interface PreviewToolbarTheme {
   activeText: string;
   badgeBg: string;
   badgeText: string;
-  disc: string;
   destructive: string;
-  border: string;
   primary: string;
-  primaryText: string;
-  field: string;
   popover: string;
-  muted: string;
-  warning: string;
-  inputBorder: string;
-  focusBorder: string;
-  secondaryText: string;
   avatarBg: string;
   avatarText: string;
-  tabTrack: string;
-  tabPill: string;
-  inputBackground: string;
   colorScheme: "light" | "dark";
 }

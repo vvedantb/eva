@@ -175,7 +175,7 @@ export class TokenConvexClient extends ConvexReactClient {
       getFunctionName(mutation),
       argsAndOptions[0] ?? {},
     );
-    void this.reloadAll();
+    this.refresh();
     this.onChange();
     return serverResult<FunctionReturnType<Mutation>>(result);
   }
@@ -195,6 +195,10 @@ export class TokenConvexClient extends ConvexReactClient {
 
   override subscribeToConnectionState(): () => void {
     return () => {};
+  }
+
+  refresh(): void {
+    void this.reloadAll();
   }
 
   override async close(): Promise<void> {
