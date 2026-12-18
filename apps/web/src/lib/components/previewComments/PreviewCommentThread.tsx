@@ -82,6 +82,7 @@ export function PreviewCommentThread({
           {PREVIEW_COMMENTS_COPY.back}
         </Button>
         <div className="ml-auto flex items-center gap-1">
+          <ResolveButton comment={comment} />
           <Button
             size="icon-sm"
             variant="ghost"
@@ -132,10 +133,11 @@ export function PreviewCommentThread({
           />
           <CommentReply comment={comment} />
           <ResolvedNote comment={comment} />
-          <div className="mt-1.5 -ml-2 flex items-center">
-            <ResolveButton comment={comment} />
-            {onView ? <ViewButton comment={comment} onView={onView} /> : null}
-          </div>
+          {onView ? (
+            <div className="mt-1.5 flex">
+              <ViewButton comment={comment} onView={onView} />
+            </div>
+          ) : null}
         </div>
         {replies?.map((post) => (
           <div key={post.id}>
