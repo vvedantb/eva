@@ -589,6 +589,29 @@ describe("mobile api", () => {
   );
 
   test(
+    "the New dialog's Run now starts a session that keeps its chips and drops the loaded draft",
+    async () => {
+      const { t, ids, asUser } = await fixture();
+      const draftId = await asUser.mutation(api.agentTasks.saveDraft, { repoId: ids.repoId, description: "Half an idea" });
+      const ran = await asUser.mutation(api.agentTasks.submitNewWork, {
+        repoId: ids.repoId,
+        draftId,
+        prompt: "Fix the footer",
+        priority: "high",
+        tags: ["frontend"],
+        submit: { kind: "run" },
+      });
+      const session = await t.run((ctx) =>
+        ctx.db.query("sessions").withIndex("by_repo_and_numId", (q) => q.eq("repoId", ids.repoId).eq("numId", ran.sessionNumId ?? -1)).unique(),
+      );
+      expect(session?.owner).toEqual({ kind: "standalone", taskId: ran.taskId });
+      expect(await t.run((ctx) => ctx.db.get(ran.taskId))).toMatchObject({ priority: "high", tags: ["frontend"] });
+      expect(await t.run((ctx) => ctx.db.get(draftId))).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a failed schedule rolls back both creation and draft activation before retry",
     async () => {
       const { t, ids, asUser } = await fixture();

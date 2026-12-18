@@ -1,6 +1,6 @@
 import { taskCompletionContext } from "@eva/shared/inlineSuggestion";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -74,24 +74,28 @@ import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
-import { ProjectPicker } from "./_components/ProjectPicker";
-import { TaskFilesSection } from "./_components/TaskFilesSection";
-import { useTaskAttachments } from "./useTaskAttachments";
-import { QUICK_TASK_OPTION_BADGE_CLASS } from "./_utils/optionBadge";
-import { ScheduleChip } from "./_components/ScheduleChip";
-import { newTaskSubmitLabels } from "@eva/shared/newWork";
+import { ProjectPicker } from "@/lib/components/quick-tasks/_components/ProjectPicker";
+import { TaskFilesSection } from "@/lib/components/quick-tasks/_components/TaskFilesSection";
+import { useTaskAttachments } from "@/lib/components/quick-tasks/useTaskAttachments";
+import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
+import { ScheduleChip } from "@/lib/components/quick-tasks/_components/ScheduleChip";
+import { newWorkButtons, type NewWorkSubmit } from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,
+  TASK_TAGS,
   toRunTraitArgs,
 } from "@eva/shared";
+import { useNavigate } from "@tanstack/react-router";
+import { IconStack2 } from "@tabler/icons-react";
+import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import {
   catchMutationError,
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
 >[number];
@@ -100,13 +104,14 @@ function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
   return items.length > 0 ? items : undefined;
 }
 
-interface QuickTaskModalProps {
-  isOpen: boolean;
+export type { QuickTaskDraft };
+
+interface NewWorkFormProps {
   onClose: () => void;
-  projects?: Project[];
-  allTags?: string[];
+  onSwitchRepo: (repoId: Id<"githubRepos">) => void;
   initialDraft?: QuickTaskDraft;
-  appPicker?: ReactNode;
+  /** "Stack new session" on a pull request: the session's PR joins its stack. */
+  stack: { prNumber: number; headRef: string } | null;
 }
 
 type Repo = ReturnType<typeof useRepo>["repo"];
@@ -329,7 +334,7 @@ function TagsPicker({
   toggleTag,
   addCustomTag,
 }: {
-  allTags: string[] | undefined;
+  allTags: readonly string[];
   selectedTags: string[];
   tagSearch: string;
   setTagSearch: (value: string) => void;
@@ -382,7 +387,7 @@ function TagsPicker({
               <CommandGroup>
                 {(() => {
                   const selected = new Set(selectedTags);
-                  return (allTags ?? []).map((tag) => (
+                  return allTags.map((tag) => (
                     <CommandItem
                       key={tag}
                       value={tag}
@@ -541,21 +546,30 @@ function DraftsMenu({
   );
 }
 
-export function QuickTaskModal({
-  isOpen,
+/**
+ * The New dialog's form, web: one prompt and one chip row for every new piece
+ * of work. "Run now" starts a session and opens its chat; "Save to board"
+ * files a task; a schedule runs it later (`agentTasks.submitNewWork`).
+ * Closing with text keeps it as a draft.
+ */
+export function NewWorkForm({
   onClose,
-  projects,
-  allTags,
+  onSwitchRepo,
   initialDraft,
-  appPicker,
-}: QuickTaskModalProps) {
-  const { repo } = useRepo();
+  stack,
+}: NewWorkFormProps) {
+  const { repo, basePath } = useRepo();
+  const navigate = useNavigate();
   const simpleModelPicker = useSimpleViewPart("modelPicker");
   const {
     baseBranch,
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
-  } = useBaseBranchState(initialDraft?.baseBranch);
+  } = useBaseBranchState(initialDraft?.baseBranch ?? stack?.headRef);
+  const stackOnPrNumber =
+    stack !== null && baseBranch === stack.headRef ? stack.prNumber : null;
+  const codebases = useCodebasesSelection();
+  const projects = useQuery(api.projects.list, { repoId: repo._id });
   const [description, setDescription] = useState(() =>
     initialDraft ? tokenizedToEditable(draftPrompt(initialDraft)).displayText : "",
   );
@@ -573,7 +587,9 @@ export function QuickTaskModal({
     initialDraft?.tags ?? [],
   );
   const [tagSearch, setTagSearch] = useState("");
-  const [priority, setPriority] = useState<Priority | undefined>(undefined);
+  const [priority, setPriority] = useState<Priority | undefined>(
+    initialDraft?.priority,
+  );
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [formRepoId, setFormRepoId] = useState(repo._id);
@@ -582,7 +598,6 @@ export function QuickTaskModal({
     setSelectedProjectId(undefined);
     setActiveDraftId(null);
   }
-
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
@@ -600,11 +615,13 @@ export function QuickTaskModal({
 
   const initialDescMaps = initialDescriptionMaps(initialDraft);
 
-  const createQuickTask = useMutation(api.agentTasks.createQuickTask);
+  const submitNewWork = useMutation(api.agentTasks.submitNewWork);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
-  const activateDraft = useMutation(api.agentTasks.activateDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const submitLabels = newTaskSubmitLabels(scheduledAt);
+  const buttons = newWorkButtons({
+    scheduledAt,
+    stacksOnPr: stackOnPrNumber !== null,
+  });
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -676,59 +693,53 @@ export function QuickTaskModal({
     onClose();
   };
 
-  const handleSubmit = async (run: boolean) => {
+  const handleSubmit = async (submit: NewWorkSubmit) => {
     if (!canSubmit) return;
 
-    const taskDescription = getDescription();
-    const taskBaseBranch = branchLockedToProject ? undefined : baseBranch;
-    const taskAccountId = resolveAccountId(providerAccountId) ?? null;
-    const taskTags = undefinedIfEmpty(selectedTags);
-    const taskTraits = toRunTraitArgs(traits);
+    const linkedCodebases =
+      codebases.linkedRepoIds.length > 0
+        ? {
+            linkedRepoIds: codebases.linkedRepoIds,
+            repoGroupId: codebases.repoGroupId ?? undefined,
+            installDependencies: codebases.installDependencies,
+          }
+        : {};
     setIsLoading(true);
-    const submit = run ? { run: true } : { scheduledAt: scheduledAt ?? undefined };
-    const errorMessage = submit.scheduledAt !== undefined
-      ? "Couldn't schedule task. Check the time and try again."
-      : "Couldn't create task";
+    const errorMessage =
+      submit.kind === "schedule"
+        ? "Couldn't schedule task. Check the time and try again."
+        : submit.kind === "run"
+          ? "Couldn't start"
+          : "Couldn't create task";
     try {
       const attachmentStorageIds = await attachments.upload();
-      const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
-      if (activeDraftId) {
-        await catchMutationError(
-          activateDraft({
-            id: activeDraftId,
-            description: taskDescription,
-            baseBranch: taskBaseBranch,
-            model,
-            providerAccountId: taskAccountId,
-            ...taskTraits,
-            tags: taskTags,
-            attachmentStorageIds: taskAttachmentIds,
-            ...submit,
-          }),
-          errorMessage,
-          "task-create",
-        );
-      } else {
-        await catchMutationError(
-          createQuickTask({
-            repoId: repo._id,
-            description: taskDescription,
-            baseBranch: taskBaseBranch,
-            model,
-            providerAccountId: taskAccountId,
-            ...taskTraits,
-            projectId: selectedProjectId,
-            tags: taskTags,
-            priority,
-            attachmentStorageIds: taskAttachmentIds,
-            ...submit,
-          }),
-          errorMessage,
-          "task-create",
-        );
-      }
+      const { sessionNumId } = await catchMutationError(
+        submitNewWork({
+          repoId: repo._id,
+          draftId: activeDraftId ?? undefined,
+          prompt: getDescription(),
+          baseBranch: branchLockedToProject ? undefined : baseBranch,
+          model,
+          providerAccountId: resolveAccountId(providerAccountId) ?? null,
+          ...toRunTraitArgs(traits),
+          projectId: selectedProjectId,
+          tags: undefinedIfEmpty(selectedTags),
+          priority,
+          attachmentStorageIds: undefinedIfEmpty(attachmentStorageIds),
+          ...linkedCodebases,
+          ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+          submit,
+        }),
+        errorMessage,
+        "task-create",
+      );
       resetForm();
       onClose();
+      if (sessionNumId !== null) {
+        await navigate({
+          to: toInternalRepoHref(`${basePath}/sessions/${sessionNumId}`),
+        });
+      }
     } catch {
       setIsLoading(false);
       return;
@@ -742,6 +753,7 @@ export function QuickTaskModal({
     setActiveDraftId(draft._id);
     setSelectedProjectId(draft.projectId);
     setSelectedTags(draft.tags ?? []);
+    setPriority(draft.priority);
     readiness.reset();
   };
 
@@ -777,19 +789,15 @@ export function QuickTaskModal({
 
   const canSubmit = !isLoading && !!description.trim() && !!displayBaseBranch;
 
-  useShortcut(
-    "submitComposerForm",
-    (e) => {
-      e.preventDefault();
-      void handleSubmit(false);
-    },
-    { enabled: isOpen },
-  );
+  useShortcut("submitComposerForm", (e) => {
+    e.preventDefault();
+    void handleSubmit(buttons.primary.submit);
+  });
 
   return (
     <>
       <Dialog
-        open={isOpen}
+        open
         onOpenChange={(v) => {
           if (!v) handleClose();
         }}
@@ -876,7 +884,7 @@ export function QuickTaskModal({
                 onWarm={warmDictation}
               />
             ) : null}
-            {appPicker}
+            <CodebasesPicker onSwitchRepo={onSwitchRepo} />
             <PriorityPicker
               value={priority}
               onChange={setPriority}
@@ -915,7 +923,7 @@ export function QuickTaskModal({
               setBaseBranch={setBaseBranch}
             />
             <TagsPicker
-              allTags={allTags}
+              allTags={TASK_TAGS}
               selectedTags={selectedTags}
               tagSearch={tagSearch}
               setTagSearch={setTagSearch}
@@ -932,6 +940,14 @@ export function QuickTaskModal({
               onCreateProject={() => setIsCreatingProject(true)}
             />
             <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
+            {stackOnPrNumber === null ? null : (
+              <span className={QUICK_TASK_OPTION_BADGE_CLASS}>
+                <IconStack2 size={14} aria-hidden />
+                <span className="text-foreground">
+                  Stacks on #{stackOnPrNumber}
+                </span>
+              </span>
+            )}
           </div>
 
           <DialogFooter className="flex-col-reverse gap-2 px-5 py-3 sm:flex-row sm:justify-between">
@@ -946,21 +962,23 @@ export function QuickTaskModal({
               />
             </div>
             <div className="flex items-center gap-2">
-              {submitLabels.showRun ? (
+              {buttons.save === null ? null : (
                 <Button
                   variant="secondary"
-                  onClick={() => void handleSubmit(true)}
+                  onClick={() => {
+                    if (buttons.save) void handleSubmit(buttons.save.submit);
+                  }}
                   disabled={!canSubmit}
                 >
-                  Save and Run
+                  {buttons.save.label}
                 </Button>
-              ) : null}
+              )}
               <Button
-                onClick={() => void handleSubmit(false)}
+                onClick={() => void handleSubmit(buttons.primary.submit)}
                 disabled={!canSubmit}
               >
                 {isLoading && <Spinner size="sm" />}
-                {submitLabels.save}
+                {buttons.primary.label}
                 <ShortcutKbd
                   id="submitComposerForm"
                   className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"

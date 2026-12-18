@@ -74,8 +74,8 @@ export const SHORTCUT_DEFS = {
     slots: 9,
   },
   newQuickTask: {
-    name: "New quick task",
-    description: "Open the new quick task dialog.",
+    name: "New",
+    description: "Open the New dialog.",
     group: "Navigation",
     defaultHotkey: "Alt+N",
   },

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import {
   cn,
   Button,
@@ -18,12 +17,11 @@ import { IconCheck, IconDots, IconLink } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
-import { repoHref, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   codebaseNameCollides,
   type CodebaseGroup,
   type CodebaseRepoRow,
-} from "../_utils";
+} from "@eva/shared/codebases";
 
 function RowIdentity({
   logoUrl,
@@ -148,18 +146,21 @@ export function OwnGroupRow({
   );
 }
 
-/** A saved group whose primary is a DIFFERENT repo: deep-links to it instead. */
-export function ForeignGroupRow({ group }: { group: CodebaseGroup }) {
+/** A saved group whose primary is a DIFFERENT repo: picking it switches the app too. */
+export function ForeignGroupRow({
+  group,
+  onPick,
+}: {
+  group: CodebaseGroup;
+  onPick: () => void;
+}) {
   if (!group.primaryRepo) return null;
   const primary = group.primaryRepo;
-  const linked = group.linkedRepoIds.join(",");
   return (
-    <Link
-      to={toInternalRepoHref(
-        repoHref(primary.owner, primary.name, primary.rootDirectory),
-      )}
-      search={(prev) => ({ ...prev, linked, group: String(group._id) })}
-      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-secondary/60"
+    <button
+      type="button"
+      onClick={onPick}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-secondary/60"
     >
       <RowIdentity
         logoUrl={primary.logoUrl}
@@ -170,15 +171,13 @@ export function ForeignGroupRow({ group }: { group: CodebaseGroup }) {
       <span className="shrink-0 truncate text-xs text-muted-foreground">
         {repoDisplayLabel(primary)}
       </span>
-    </Link>
+    </button>
   );
 }
 
 /**
- * One repo row in the single composer dropdown. The row body switches the
- * session's primary app (a plain link, same destination as the rail tile); the
- * trailing checkbox links the repo as an extra codebase without leaving the
- * current app. Repos that cannot be linked (the primary itself, monorepo
+ * One repo row in the New dialog's app dropdown. The row body switches the
+ * primary app; the trailing checkbox links the repo as an extra codebase. Repos that cannot be linked (the primary itself, monorepo
  * siblings) render the row without a checkbox.
  */
 export function AppRow({
@@ -221,10 +220,10 @@ export function AppRow({
         active || isSelected ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
       )}
     >
-      <Link
-        to={repoHref(repo.owner, repo.name, repo.rootDirectory)}
+      <button
+        type="button"
         onClick={onSwitch}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 no-underline"
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
       >
         <RowIdentity
           logoUrl={repo.logoUrl}
@@ -234,7 +233,7 @@ export function AppRow({
         {active ? (
           <IconCheck size={14} className="shrink-0 text-primary" />
         ) : null}
-      </Link>
+      </button>
       {collides ? (
         <Tooltip>
           <TooltipTrigger asChild>

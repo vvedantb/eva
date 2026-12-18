@@ -33,11 +33,6 @@ export function repoBasePaths(repo: RepoPathParts): string[] {
   return slash === internal ? [slash] : [slash, internal];
 }
 
-/** Sessions index URL for an app (`.../sessions` composer landing). */
-export function repoSessionsIndexPath(repo: RepoPathParts): string {
-  return `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/sessions`;
-}
-
 /** Whether `pathname` is under this repo/app (any sub-page). */
 export function repoMatchesPath(repo: RepoPathParts, pathname: string): boolean {
   return repoSubPathMatches(repo, pathname, "");

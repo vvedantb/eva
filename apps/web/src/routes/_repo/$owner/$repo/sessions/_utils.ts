@@ -212,17 +212,6 @@ export function previewPortOptions(
   return options.length > 1 ? options : [];
 }
 
-export {
-  codebaseNameCollides,
-  isCodebaseLinked,
-  pickableCodebaseRepos,
-  resolveRepoGroupId,
-  resolveRepoIds,
-  toggleLinkedCodebase,
-  type CodebaseGroup,
-  type CodebaseRepoRow,
-} from "@eva/shared/codebases";
-
 export function createTerminalHistoryWriter(
   setHistory: TerminalHistorySetter,
 ): TerminalHistoryWriter {
