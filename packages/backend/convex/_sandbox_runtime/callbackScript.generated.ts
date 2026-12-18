@@ -1,12 +1,12 @@
 "use node";
 
-export const CALLBACK_SCRIPT = `// callback-src/index.ts
+export const CALLBACK_SCRIPT = `// packages/backend/callback-src/index.ts
 import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 import { existsSync } from "fs";
 
-// ../shared/src/agentTurnLimits.ts
+// packages/shared/src/agentTurnLimits.ts
 var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
@@ -20,7 +20,7 @@ function isUsageLimitError(text) {
   return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
 }
 
-// callback-src/jsonGuards.ts
+// packages/backend/callback-src/jsonGuards.ts
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -28,7 +28,7 @@ function trimmedString(value) {
   return typeof value === "string" ? value.trim() || void 0 : void 0;
 }
 
-// callback-src/linkedRepos.ts
+// packages/backend/callback-src/linkedRepos.ts
 function isLinkedRepo(value) {
   if (!isJsonObject(value)) {
     return false;
@@ -68,7 +68,7 @@ function resolveAgentCwd(workDir, workspaceRoot, useRoot) {
   return useRoot && workspaceRoot ? workspaceRoot : workDir;
 }
 
-// ../shared/src/modelPricing.ts
+// packages/shared/src/modelPricing.ts
 var ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
 var ANTHROPIC_PRICING_AS_OF = "2026-11-09";
 function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion, outputPerMillion) {
@@ -118,7 +118,7 @@ var CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
   (a, b) => b.length - a.length
 );
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 var CONVEX_URL = process.env.CONVEX_URL;
 var CONVEX_SITE_URL = process.env.CONVEX_SITE_URL || CONVEX_URL;
 var CONVEX_TOKEN = process.env.CONVEX_TOKEN;
@@ -373,11 +373,11 @@ var completedLabels = {
   "Asking a question...": "Asked a question"
 };
 
-// callback-src/evaMcp.ts
+// packages/backend/callback-src/evaMcp.ts
 import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
 import { join } from "path";
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 import { spawnSync as spawnSync2 } from "child_process";
 import {
   cpSync,
@@ -389,7 +389,7 @@ import {
   writeFileSync
 } from "fs";
 
-// ../shared/src/redactSecrets.ts
+// packages/shared/src/redactSecrets.ts
 var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
@@ -408,10 +408,10 @@ function redactSecrets(text) {
   return out;
 }
 
-// callback-src/runtime/gitExec.ts
+// packages/backend/callback-src/runtime/gitExec.ts
 import { spawnSync } from "child_process";
 
-// ../shared/src/gitDefaults.ts
+// packages/shared/src/gitDefaults.ts
 var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
 var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
 var READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
@@ -429,7 +429,7 @@ var COMMIT_EXCLUDE_PATHSPECS = [
   ":!plan.md"
 ];
 
-// callback-src/runtime/gitExec.ts
+// packages/backend/callback-src/runtime/gitExec.ts
 var GIT_STEP_TIMEOUT_MS = 2e4;
 function git(args, {
   cwd = WORK_DIR,
@@ -456,7 +456,7 @@ function isReadOnlyCheckout() {
   return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
 }
 
-// callback-src/parse/questionInput.ts
+// packages/backend/callback-src/parse/questionInput.ts
 function parseQuestionOptions(value) {
   if (!Array.isArray(value)) return [];
   const options = [];
@@ -486,7 +486,7 @@ function parseQuestionInput(input) {
   return questions.length > 0 ? questions : void 0;
 }
 
-// callback-src/runtime/state.ts
+// packages/backend/callback-src/runtime/state.ts
 function nonEmptyString(value) {
   return typeof value === "string" && value ? value : void 0;
 }
@@ -618,6 +618,9 @@ var callbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  pendingTiming: null,
+  deltaAt: 0,
+  sentToolDuration: false,
   firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
@@ -683,6 +686,9 @@ function assignRawLogStream(stream) {
 }
 function resetDaemonTurnStreamingState() {
   callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -698,6 +704,9 @@ function resetDaemonTurnStreamingState() {
 }
 function resetAttemptState() {
   callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -715,7 +724,7 @@ function resetAttemptState() {
   callbackState.questionAnswers.clear();
 }
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 function narrowJsonValue(value) {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
@@ -908,7 +917,7 @@ function elapsedAttemptMs() {
   return attemptElapsedMs();
 }
 
-// callback-src/evaMcp.ts
+// packages/backend/callback-src/evaMcp.ts
 var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
@@ -1085,11 +1094,11 @@ var evaMcpServers = loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
-// callback-src/providers/claudeSdkDaemon.ts
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 import { readdirSync as readdirSync4 } from "fs";
 import { homedir } from "os";
 
-// callback-src/providers/daemonPaths.ts
+// packages/backend/callback-src/providers/daemonPaths.ts
 function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
   const field = entityIdField ?? "sessionId";
   const id = entityId ?? "";
@@ -1101,7 +1110,7 @@ function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_I
   };
 }
 
-// callback-src/runtime/turnLease.ts
+// packages/backend/callback-src/runtime/turnLease.ts
 var turnOwnership = TURN_ID !== null && TURN_LEASE_GENERATION !== null ? {
   status: "owned",
   owner: "provider",
@@ -1187,7 +1196,7 @@ function noteHeartbeatResponse(response, sentUnder) {
   return true;
 }
 
-// callback-src/runtime/vmMemory.ts
+// packages/backend/callback-src/runtime/vmMemory.ts
 import { readFileSync as readFileSync3, readdirSync as readdirSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
 var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
 var lastSampleAt = 0;
@@ -1341,11 +1350,16 @@ function lastGuardKillAt() {
   }
 }
 
-// callback-src/http/convexClient.ts
+// packages/backend/callback-src/http/convexClient.ts
 function appendTurnLease(body, identity) {
   if (identity === null) return;
   body.set("turnId", identity.turnId);
   body.set("leaseGeneration", String(identity.leaseGeneration));
+  if (!body.has("timing") && callbackState.pendingTiming) {
+    body.set("timing", callbackState.pendingTiming.name);
+    body.set("elapsed", String(callbackState.pendingTiming.value));
+    callbackState.pendingTiming = null;
+  }
 }
 async function fetchWithTimeout(url, options, timeoutMs = CALLBACK_HTTP_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -1585,7 +1599,7 @@ async function callStreamingHeartbeatTouch(entityId) {
   );
 }
 
-// callback-src/parse/stepBudget.ts
+// packages/backend/callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
   commandDetail: 300,
@@ -1673,7 +1687,7 @@ function serializeFinalSteps(steps, finalText2) {
   return serializeSteps(kept);
 }
 
-// callback-src/parse/toolResultCapture.ts
+// packages/backend/callback-src/parse/toolResultCapture.ts
 function capCommand(command) {
   return headCap(command, STEP_FIELD_CAPS.command).text;
 }
@@ -1848,7 +1862,7 @@ function probeOpencodeStateResult(state) {
   };
 }
 
-// callback-src/parse/toolSteps.ts
+// packages/backend/callback-src/parse/toolSteps.ts
 function stringOrUndefined(value) {
   return typeof value === "string" ? value : void 0;
 }
@@ -2286,7 +2300,7 @@ function codexItemToStep(item) {
   return step;
 }
 
-// callback-src/runtime/sandboxMedia.ts
+// packages/backend/callback-src/runtime/sandboxMedia.ts
 function mediaCandidateRoots(workDir, rootDirectory) {
   const roots = [workDir];
   const trimmed = rootDirectory?.trim() ?? "";
@@ -2306,7 +2320,7 @@ function mediaSearchDirs(workDir, rootDirectory) {
   };
 }
 
-// callback-src/providers/claimPendingTurnParse.ts
+// packages/backend/callback-src/providers/claimPendingTurnParse.ts
 function readStopTaskToolUseIds(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) {
@@ -2339,7 +2353,7 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
-// ../shared/src/branchPublish.ts
+// packages/shared/src/branchPublish.ts
 var EVA_BRANCH_PREFIX = "eva/";
 function isEvaOwnedBranch(branchName) {
   return branchName.startsWith(EVA_BRANCH_PREFIX);
@@ -2383,7 +2397,7 @@ function planBranchPublish(facts) {
   };
 }
 
-// callback-src/runtime/turnCheckpoint.ts
+// packages/backend/callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
 function readAllRepoShas() {
@@ -2415,7 +2429,7 @@ function appendTurnCheckpoint(args) {
   args.afterShas = readAllRepoShas();
 }
 
-// callback-src/providers/claimedTurnLifecycle.ts
+// packages/backend/callback-src/providers/claimedTurnLifecycle.ts
 function readClaimedTurn(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload || typeof payload.prompt !== "string") return null;
@@ -2478,10 +2492,10 @@ function routeClaimedTurn(input) {
   return "duplicate";
 }
 
-// callback-src/runtime/daemonProcess.ts
+// packages/backend/callback-src/runtime/daemonProcess.ts
 import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
 
-// callback-src/providers/githubToken.ts
+// packages/backend/callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
   if (!isJsonObject(data)) {
     return null;
@@ -2541,7 +2555,7 @@ async function refreshDaemonGithubTokenFromEnv() {
   });
 }
 
-// callback-src/session/claudeSession.ts
+// packages/backend/callback-src/session/claudeSession.ts
 import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
@@ -2758,7 +2772,7 @@ function prepareClaudeSessionState() {
   return sessionMode;
 }
 
-// callback-src/runtime/backgroundShells.ts
+// packages/backend/callback-src/runtime/backgroundShells.ts
 var PENDING_CAP = 200;
 var QUEUE_CAP = 20;
 var FLUSH_FAILURE_COOLDOWN_MS = 1e4;
@@ -2865,7 +2879,7 @@ async function flushBackgroundShellQueue() {
   drain = { phase: "idle" };
 }
 
-// callback-src/runtime/usageLimits.ts
+// packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
 var REPORT_MAX_RETRIES = 1;
@@ -3163,7 +3177,7 @@ async function waitForPendingClaudeUsageReport() {
   if (timer !== void 0) clearTimeout(timer);
 }
 
-// callback-src/parse/sdkTaxonomy.ts
+// packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
 function readStringArray(value) {
@@ -3447,7 +3461,7 @@ function completeStatusOnNonStatusMessage(event) {
   completeActiveStatusStep();
 }
 
-// callback-src/providers/claude.ts
+// packages/backend/callback-src/providers/claude.ts
 function claudeToolCompleteResult(resultText, isError, toolUseId) {
   let answers;
   if (toolUseId !== void 0) {
@@ -3712,10 +3726,10 @@ var claudeAdapter = {
   }
 };
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
-// callback-src/session/createSessionStore.ts
+// packages/backend/callback-src/session/createSessionStore.ts
 import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
@@ -3780,7 +3794,7 @@ function createSessionStore(config) {
   };
 }
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 var store = createSessionStore({
   runtimeHomeDir: CODEX_RUNTIME_HOME_DIR,
   persistDir: CODEX_PERSIST_DIR,
@@ -3886,7 +3900,7 @@ function prepareCodexSessionState() {
   return persistedState && persistedState.resumeThreadId ? { mode: "resume", sessionId: persistedState.resumeThreadId } : { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/codex.ts
+// packages/backend/callback-src/providers/codex.ts
 var isCodexAgentMessageType = (type) => type === "agent_message" || type === "agentMessage";
 function nonEmptyDelta(event) {
   return typeof event.delta === "string" && event.delta ? event.delta : void 0;
@@ -3988,7 +4002,7 @@ var codexAdapter = {
   }
 };
 
-// callback-src/session/cursorSession.ts
+// packages/backend/callback-src/session/cursorSession.ts
 var store2 = createSessionStore({
   runtimeHomeDir: CURSOR_RUNTIME_HOME_DIR,
   persistDir: CURSOR_PERSIST_DIR,
@@ -4023,7 +4037,7 @@ function prepareCursorSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/cursor.ts
+// packages/backend/callback-src/providers/cursor.ts
 function probeCursorSdkToolResult(status, result) {
   const eventIsError = status === "error";
   if (result === void 0 || result === null) {
@@ -4225,7 +4239,7 @@ var cursorAdapter = {
   }
 };
 
-// callback-src/session/opencodeSession.ts
+// packages/backend/callback-src/session/opencodeSession.ts
 import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
@@ -4284,7 +4298,7 @@ function prepareOpencodeSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/opencode.ts
+// packages/backend/callback-src/providers/opencode.ts
 function opencodeParseLine(event) {
   const events = [];
   if (event.type === "reasoning" && event.part && typeof event.part === "object" && !Array.isArray(event.part) && typeof event.part.text === "string" && event.part.text) {
@@ -4363,7 +4377,7 @@ var opencodeAdapter = {
   }
 };
 
-// callback-src/parse/canonical.ts
+// packages/backend/callback-src/parse/canonical.ts
 var stepStartedAt = /* @__PURE__ */ new WeakMap();
 function mergeToolResult(step, result) {
   if (result.output) {
@@ -4383,6 +4397,13 @@ function mergeToolResult(step, result) {
   }
 }
 function markStepComplete(step) {
+  if (!callbackState.sentToolDuration && shouldRecordProgressStep(step)) {
+    const started2 = stepStartedAt.get(step);
+    if (started2 !== void 0) {
+      callbackState.sentToolDuration = true;
+      if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "toolDuration", value: Date.now() - started2 };
+    }
+  }
   step.status = "complete";
   if (completedLabels[step.label]) {
     step.label = completedLabels[step.label];
@@ -4543,6 +4564,14 @@ function applyCanonicalEvents(events) {
       if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {
       });
     }
+    if (ev.kind === "stream_text_delta" && ev.text && callbackState.deltaAt >= 0) {
+      if (callbackState.deltaAt === 0) callbackState.deltaAt = Date.now();
+      else {
+        const gap = Date.now() - callbackState.deltaAt;
+        callbackState.deltaAt = -1;
+        if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "agentDeltaGap", value: gap };
+      }
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -4647,18 +4676,18 @@ function writeStreamedContent(text, isBlockBoundary) {
   callbackState.currentStreamedContent += nextText;
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/heartbeats.ts
 import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
-// callback-src/runtime/eventLoopStall.ts
+// packages/backend/callback-src/runtime/eventLoopStall.ts
 var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
 
-// callback-src/runtime/branchWatcher.ts
+// packages/backend/callback-src/runtime/branchWatcher.ts
 import { statSync as statSync3, watch } from "fs";
 var GIT_TIMEOUT_MS = 5e3;
 var POLL_INTERVAL_MS = 15e3;
@@ -4814,7 +4843,7 @@ function startBranchWatcher() {
   void runCheckLoop();
 }
 
-// callback-src/runtime/turnPersist.ts
+// packages/backend/callback-src/runtime/turnPersist.ts
 var PUSH_TIMEOUT_MS = 6e4;
 var COMMIT_ADD_ARGS = ["add", "-A", "--", ...COMMIT_EXCLUDE_PATHSPECS];
 function localBranchRewroteOwnHistory(branch, remoteRef) {
@@ -5021,7 +5050,7 @@ function commitAndPushTurnWork() {
   }
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/heartbeats.ts
 var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
@@ -5326,7 +5355,7 @@ async function runPreflightHeartbeat() {
   }
 }
 
-// callback-src/runtime/daemonProcess.ts
+// packages/backend/callback-src/runtime/daemonProcess.ts
 var CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
 var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
@@ -5486,7 +5515,7 @@ async function bootWarmDaemon(params) {
   }
 }
 
-// callback-src/runtime/completion.ts
+// packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
   lstatSync,
@@ -5971,7 +6000,7 @@ function resultEventText(parsed) {
   return typeof answer === "string" ? answer : JSON.stringify(answer);
 }
 
-// callback-src/providers/index.ts
+// packages/backend/callback-src/providers/index.ts
 function getProviderAdapter(provider = PROVIDER) {
   if (provider === "codex") return codexAdapter;
   if (provider === "opencode") return opencodeAdapter;
@@ -5979,7 +6008,7 @@ function getProviderAdapter(provider = PROVIDER) {
   return claudeAdapter;
 }
 
-// callback-src/runtime/buffers.ts
+// packages/backend/callback-src/runtime/buffers.ts
 import { createWriteStream } from "fs";
 function trimBufferHead(buf) {
   if (buf.length <= OUTPUT_BUFFER_MAX_BYTES) return buf;
@@ -6025,7 +6054,7 @@ function appendToRawLogFile(text) {
   }
 }
 
-// callback-src/parse/streamRouter.ts
+// packages/backend/callback-src/parse/streamRouter.ts
 function emitParsedStreamLine(line) {
   appendToRawLogFile(line);
   appendToRawOutput(line);
@@ -6053,12 +6082,12 @@ function handleRealtimeStreamLine(line) {
   getProviderAdapter(PROVIDER).onStreamLine(line, parsed);
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 import { execSync } from "child_process";
 import { existsSync as existsSync7, readFileSync as readFileSync8 } from "fs";
 import { dirname } from "path";
 
-// callback-src/runtime/pendingQuestion.ts
+// packages/backend/callback-src/runtime/pendingQuestion.ts
 var POLL_INTERVAL_MS2 = 300;
 var QUESTION_WAIT_MS = 10 * 60 * 1e3;
 var QUESTION_RELEASED_MESSAGE = "The user has not answered yet. Eva keeps this question on screen after your turn and sends their answer as their next message. End your turn now with one short line: do not ask again and do no further work.";
@@ -6148,7 +6177,7 @@ function buildCanUseTool() {
   };
 }
 
-// callback-src/providers/attemptResult.ts
+// packages/backend/callback-src/providers/attemptResult.ts
 function beginSdkAttempt(name, sessionMode, startupStep) {
   resetAttemptState();
   callbackState.activeAttemptStartedAt = Date.now();
@@ -6185,13 +6214,13 @@ function buildStandardSdkAttemptResult(params) {
   };
 }
 
-// callback-src/providers/claudeResult.ts
+// packages/backend/callback-src/providers/claudeResult.ts
 function isZeroWorkTaskNotificationResult(message) {
   const origin = message.origin;
   return message.type === "result" && message.subtype === "success" && message.is_error !== true && message.num_turns === 0 && typeof message.result === "string" && message.result.trim() === "" && typeof origin === "object" && origin !== null && !Array.isArray(origin) && origin.kind === "task-notification";
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 var SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 var SDK_VERSION = "0.3.282";
 async function readSdkPlanUsage(handle) {
@@ -6536,10 +6565,10 @@ async function runClaudeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/runtime/turnAttachments.ts
+// packages/backend/callback-src/runtime/turnAttachments.ts
 import { writeFileSync as writeFileSync10 } from "fs";
 
-// ../shared/src/attachmentLabels.ts
+// packages/shared/src/attachmentLabels.ts
 function normalizeContentType(contentType) {
   return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
@@ -6587,7 +6616,7 @@ The user attached the following file(s). Read them before responding; convert do
 \${list}\`;
 }
 
-// callback-src/runtime/turnAttachments.ts
+// packages/backend/callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6618,7 +6647,7 @@ async function materializeTurnAttachments(turn) {
   turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// callback-src/runtime/steering.ts
+// packages/backend/callback-src/runtime/steering.ts
 var pendingAcks = [];
 function readSteers(result) {
   const payload = unwrapConvexMutationPayload(result);
@@ -6650,7 +6679,7 @@ async function deliverSteers(steers, inject) {
   }
 }
 
-// callback-src/runtime/daemonSupervisor.ts
+// packages/backend/callback-src/runtime/daemonSupervisor.ts
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
@@ -6765,7 +6794,7 @@ var DaemonSupervisor = class {
   }
 };
 
-// callback-src/parse/claudeGoal.ts
+// packages/backend/callback-src/parse/claudeGoal.ts
 var GOAL_SET_PREFIX = "Goal set: ";
 var GOAL_CLEARED_PREFIX = "Goal cleared: ";
 var NO_GOAL_SET = "No goal set";
@@ -6882,7 +6911,7 @@ function sameGoal(a, b) {
   return a.objective === b.objective && a.status === b.status && a.checks === b.checks && a.lastCheck === b.lastCheck;
 }
 
-// callback-src/providers/claudeGoalSync.ts
+// packages/backend/callback-src/providers/claudeGoalSync.ts
 var goal;
 var modelWorkedThisTurn = false;
 var backgroundTaskCount = 0;
@@ -6962,7 +6991,7 @@ function trackClaudeGoalFrame(message) {
   modelWorkedThisTurn = false;
 }
 
-// callback-src/providers/claudeSdkDaemon.ts
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 var daemonPaths = resolveDaemonPaths();
 var IDLE_EXIT_MS = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
@@ -7920,11 +7949,11 @@ async function runSdkDaemon() {
   process.exit(0);
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 import { spawn as spawn2 } from "child_process";
 import { createInterface } from "readline";
 
-// ../../node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
+// node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
@@ -8453,7 +8482,7 @@ var Codex = class {
   }
 };
 
-// callback-src/providers/codexSdk.ts
+// packages/backend/callback-src/providers/codexSdk.ts
 var CODEX_CLI_PACKAGE = "@openai/codex";
 function codexExecutablePath() {
   return resolvePinnedCliBinary({
@@ -8585,7 +8614,7 @@ async function runCodexSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 function responseErrorMessage(message) {
   const error = asJsonObject(message.error);
   return typeof error.message === "string" ? error.message : "Codex App Server request failed";
@@ -8701,7 +8730,7 @@ var CodexAppServerClient = class {
   }
 };
 
-// callback-src/providers/codexAppServerDaemon.ts
+// packages/backend/callback-src/providers/codexAppServerDaemon.ts
 var IDLE_EXIT_MS2 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var POLL_INTERVAL_MS3 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var paths = resolveDaemonPaths();
@@ -9009,11 +9038,11 @@ async function runCodexAppServerDaemon() {
   process.exit(exitWithError ? 1 : 0);
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
 import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
-// callback-src/providers/cursorSdk.ts
+// packages/backend/callback-src/providers/cursorSdk.ts
 import {
   mkdirSync as mkdirSync7,
   readFileSync as readFileSync9,
@@ -9796,7 +9825,7 @@ function cursorAgentStartupActivity(sessionMode) {
   };
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 var IDLE_EXIT_MS3 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var WATCHDOG_TICK_MS2 = 5e3;
@@ -10159,7 +10188,7 @@ async function runCursorDaemon() {
   process.exit(0);
 }
 
-// callback-src/runtime/systemSkills.ts
+// packages/backend/callback-src/runtime/systemSkills.ts
 import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
@@ -10309,7 +10338,7 @@ function materializeSystemSkills() {
   }
 }
 
-// callback-src/providers/opencodeServer.ts
+// packages/backend/callback-src/providers/opencodeServer.ts
 import { spawn as spawn4 } from "child_process";
 import {
   closeSync,
@@ -10477,7 +10506,7 @@ async function ensureOpencodeServer() {
   }
 }
 
-// callback-src/providers/opencodeSdk.ts
+// packages/backend/callback-src/providers/opencodeSdk.ts
 var SDK_PACKAGE3 = "@opencode-ai/sdk";
 var SDK_VERSION3 = "1.18.16";
 var SDK_ENTRY_RELPATH2 = "/dist/client.js";
@@ -10867,7 +10896,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/attempts.ts
+// packages/backend/callback-src/providers/attempts.ts
 function prepareProviderSessionState() {
   if (PROVIDER === "codex") return prepareCodexSessionState();
   if (PROVIDER === "opencode") return prepareOpencodeSessionState();
@@ -10913,7 +10942,7 @@ async function runProviderAttempt(sessionMode) {
   return await runClaudeAttempt(sessionMode);
 }
 
-// callback-src/index.ts
+// packages/backend/callback-src/index.ts
 if (IS_CURSOR_TURN_WORKER) {
   try {
     await runCursorTurnWorker();

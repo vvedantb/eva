@@ -41,6 +41,13 @@ function mergeToolResult(step: ProgressStep, result: ToolCompleteResult): void {
 }
 
 function markStepComplete(step: ProgressStep): void {
+  if (!S.sentToolDuration && shouldRecordProgressStep(step)) {
+    const started = stepStartedAt.get(step);
+    if (started !== undefined) {
+      S.sentToolDuration = true;
+      if (Math.random() < 0.1) S.pendingTiming ??= { name: "toolDuration", value: Date.now() - started };
+    }
+  }
   step.status = "complete";
   if (completedLabels[step.label]) {
     step.label = completedLabels[step.label];
@@ -240,6 +247,14 @@ export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
       const value = Date.now() - S.activeAttemptStartedAt;
       S.firstRuntimeText = { name, value };
       if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {});
+    }
+    if (ev.kind === "stream_text_delta" && ev.text && S.deltaAt >= 0) {
+      if (S.deltaAt === 0) S.deltaAt = Date.now();
+      else {
+        const gap = Date.now() - S.deltaAt;
+        S.deltaAt = -1;
+        if (Math.random() < 0.1) S.pendingTiming ??= { name: "agentDeltaGap", value: gap };
+      }
     }
     switch (ev.kind) {
       case "update_thinking":

@@ -837,7 +837,7 @@ function ChatBodyInner({
     transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
   const timing = useChatTiming(
     chatParentId, showTranscript || (!isLoadingMessages && !chatDataLoading && !messages.length),
-    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent,
+    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent, streamingActivity,
   );
   const rowsAnimateIn = useDeferredValue(
     !isLoadingMessages && !chatDataLoading,

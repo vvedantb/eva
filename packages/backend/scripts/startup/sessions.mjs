@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
 import { chromium } from "playwright-core";
+
+function fingerprintQuery(change) {
+  return createHash("sha256").update(JSON.stringify([change.udfPath, change.args])).digest("hex");
+}
 
 const origin = new URL(process.env.EVA_BENCH_ORIGIN ?? "https://eva.carepulse.co.uk").origin;
 const paths = (process.env.EVA_SESSION_PATHS ?? "").split(",").filter(Boolean);
@@ -16,6 +21,25 @@ try {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Network.enable");
   const subscriptions = new Set();
+  const commits = new Set();
+  let updates = 0;
+  let linkedUpdates = 0;
+  let acknowledgements = 0;
+  let resubscribes = 0;
+  const removed = new Set();
+  const names = new Map();
+  cdp.on("Network.webSocketFrameReceived", ({ requestId, response }) => {
+    if (!sockets.has(requestId) || response.opcode !== 1) return;
+    const data = JSON.parse(response.payloadData);
+    if (data.type === "MutationResponse" && data.success) {
+      acknowledgements++;
+      commits.add(requestId + "/" + data.ts);
+    }
+    if (data.type !== "Transition") return;
+    const changed = data.modifications.filter(change => change.type === "QueryUpdated").length;
+    updates += changed;
+    if (commits.delete(requestId + "/" + data.endVersion.ts)) linkedUpdates += changed;
+  });
   const sockets = new Set();
   cdp.on("Network.webSocketCreated", ({ requestId, url }) => {
     if (new URL(url).pathname.endsWith("/sync")) sockets.add(requestId);
@@ -30,8 +54,17 @@ try {
     if (data.type !== "ModifyQuerySet") return;
     for (const change of data.modifications) {
       const key = requestId + "/" + change.queryId;
-      if (change.type === "Add") subscriptions.add(key);
-      if (change.type === "Remove") subscriptions.delete(key);
+      if (change.type === "Add") {
+        const fingerprint = fingerprintQuery(change);
+        if (removed.delete(fingerprint)) resubscribes++;
+        names.set(key, fingerprint);
+        subscriptions.add(key);
+      }
+      if (change.type === "Remove") {
+        if (names.has(key)) removed.add(names.get(key));
+        names.delete(key);
+        subscriptions.delete(key);
+      }
     }
   });
   if (!storageState) console.log("Sign into the isolated browser and open a session chat.");
@@ -70,7 +103,7 @@ try {
     throw new Error("Disconnected or reloaded during session cycles");
   const heapGrowthMiB = (after.bytes - before.bytes) / 1048576;
   const subscriptionGrowth = after.subscriptions - before.subscriptions;
-  console.log(JSON.stringify({ cycles: 50, before, after, heapGrowthMiB, subscriptionGrowth }));
+  console.log(JSON.stringify({ cycles: 50, before, after, heapGrowthMiB, subscriptionGrowth, updates, linkedUpdates, acknowledgements, resubscribes }));
   if (heapGrowthMiB > 8 || subscriptionGrowth > 2) process.exitCode = 1;
 } finally {
   await browser.close();

@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { record, sampled } from "@/lib/rum";
 import { Button, CenteredSpinner, ConversationEmptyState } from "@vvedantb/ui";
 
 /**
@@ -6,6 +8,13 @@ import { Button, CenteredSpinner, ConversationEmptyState } from "@vvedantb/ui";
  * empty state flashes on every open of a chat that has plenty of messages.
  */
 export function ChatTranscriptLoading() {
+  useEffect(() => {
+    if (!sampled || document.hidden) return;
+    const start = performance.now();
+    return () => {
+      if (!document.hidden) record("skeletonVisible", performance.now() - start);
+    };
+  }, []);
   return <CenteredSpinner label="Loading conversation" />;
 }
 

@@ -62,6 +62,10 @@ jobs:
           fi
         continue-on-error: true
       - run: node --test packages/backend/scripts/startup/report.test.mjs
+      - name: Exercise 10k tasks and 100k messages
+        run: pnpm bench:scale
+      - name: Replay concurrent agent streams
+        run: pnpm bench:agents
       - name: Build web assets for size budgets
         env:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ

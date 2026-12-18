@@ -48,14 +48,37 @@ export function observeStartup() {
       if (name) record(name, entry.entryType === "measure" ? entry.duration : entry.startTime);
       if (entry.entryType === "longtask") record("longTask", entry.duration);
       if (entry.entryType === "event") record("interaction", entry.duration);
-      if (entry instanceof PerformanceResourceTiming && entry.initiatorType === "script")
+      if (entry instanceof PerformanceResourceTiming && entry.initiatorType === "script") {
         count("scriptBytes", entry.encodedBodySize);
+        if (entry.decodedBodySize > 0) record("resourceCacheHit", entry.transferSize === 0 ? 100 : 0);
+      }
     }
   });
   for (const type of ["mark", "measure", "paint", "resource", "longtask", "event"]) {
     if (PerformanceObserver.supportedEntryTypes.includes(type))
       observer.observe({ type, buffered: true });
   }
+  void import("web-vitals").then(({ onCLS, onINP, onLCP }) => {
+    onCLS(metric => record("cls", metric.value));
+    onINP(metric => record("inp", metric.value));
+    onLCP(metric => record("lcp", metric.value));
+  }).catch(() => {});
+  let inputs = 0;
+  let fast = 0;
+  const input = (event: Event) => {
+    if (document.hidden || !event.isTrusted) return;
+    const composer = event.type === "input" && event.target instanceof Element && event.target.closest("[data-chat-pane]");
+    requestAnimationFrame(() => {
+      if (document.hidden) return;
+      const elapsed = performance.now() - event.timeStamp;
+      if (composer) record("composerInput", elapsed);
+      if (event.type === "input") return;
+      inputs++;
+      if (elapsed < 100) fast++;
+      counts.set("interactionUnder100", Math.round(10000 * fast / inputs) / 100);
+    });
+  };
+  for (const type of ["click", "keydown", "input"]) document.addEventListener(type, input, true);
   let previous = 0;
   window.addEventListener("scroll", () => {
     const now = performance.now();
@@ -76,7 +99,7 @@ export function publishSamples(send: (samples: PerformanceSample[]) => Promise<v
       void send(samples).catch(() => {});
     }
   };
-  const hide = () => { if (document.hidden) flush(); };
+  const hide = () => { if (document.hidden) queueMicrotask(flush); };
   const initial = setTimeout(flush, 10_000);
   const timer = setInterval(flush, 60_000);
   document.addEventListener("visibilitychange", hide);

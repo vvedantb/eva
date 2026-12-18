@@ -1,4 +1,9 @@
 export const browserMetrics = [
+  "lcp", "inp", "cls", "interactionUnder100", "skeletonVisible",
+  "repoSwitch", "projectSwitch", "sessionSwitch", "inboxOpen", "needsYouOpen", "prOpen",
+  "taskCreate", "taskUpdate", "taskArchive", "composerInput", "paletteOpen",
+  "sendAck", "cancelAck", "agentActivity", "streamGap",
+  "subscriptionUpdates", "unchangedUpdates", "queryCacheHit", "resourceCacheHit", "reconnect",
   "nativeReady", "nativeSlowFrames", "nativeFrameP95",
   "clerkReady", "convexConnected", "convexReady", "shellFrame", "firstPaint",
   "pageNavigation", "chatOpen", "tabSwitch", "messageLocal", "streamFrame",

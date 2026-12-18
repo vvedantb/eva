@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { memo, useLayoutEffect } from "react";
 import { makeFunctionReference } from "convex/server";
 import { convex } from "@/lib/convex";
-import { visibleChatMessages } from "@eva/shared";
+import { buildDiffFileEntries, unifiedDiffLines, visibleChatMessages } from "@eva/shared";
 import { collectThreadFindDocuments, findThreadMatches } from "@eva/shared/threadFind";
 import { findTurnWindowStart, TRANSCRIPT_TURN_WINDOW } from "@/lib/components/chat/turnWindow";
 
@@ -12,6 +12,8 @@ const history = Array.from({ length: 1000 }, (_, i) => ({
   content: "Message " + i + " with a code snippet and additional text. ".repeat(12),
 }));
 const documents = collectThreadFindDocuments(history.map(m => ({ id: m.id, text: m.content })));
+const patch = Array.from({ length: 100 }, (_, i) =>
+  "diff --git a/file" + i + " b/file" + i + "\n@@ -1,50 +1,50 @@\n" + "-old\n+new\n".repeat(50)).join("");
 let renders = 0;
 const Row = memo(function Row({ message }) {
   renders++;
@@ -44,6 +46,15 @@ async function subscribe(index) {
   if (result !== 100) throw new Error("Missing sidebar result");
 }
 
+window.streamFor = async count => {
+  const started = performance.now();
+  let content = "";
+  for (let i = 0; i < count; i++) {
+    content += "word ";
+    await render("longStream", [...history, { id: "live", role: "assistant", content }]);
+  }
+  return performance.now() - started;
+};
 window.cycle = async count => {
   for (let i = 0; i < count; i++) {
     await render("chat" + i, history);
@@ -63,6 +74,19 @@ window.interact = async index => {
   lap("query");
   await render("sidebar", [], Array.from({ length: 100 }, (_, i) => <span key={i}>Repository {i}</span>));
   lap("sidebar");
+  await render("palette", [], <input aria-label="Find" autoFocus />);
+  lap("palette");
+  const input = document.querySelector("input");
+  input.value = "test";
+  input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "t" }));
+  await new Promise(requestAnimationFrame);
+  lap("typing");
+  const entries = buildDiffFileEntries(patch);
+  if (entries.length !== 100) throw new Error("Diff file count mismatch");
+  const lines = entries.flatMap(entry => unifiedDiffLines(entry.patch));
+  if (lines.length < 10000) throw new Error("Diff rows missing");
+  await render("review", [], lines.slice(0, 100).map((line, i) => <pre key={i}>{JSON.stringify(line)}</pre>));
+  lap("largeDiff");
   await render("session", history);
   lap("chatOpen");
   if (document.querySelectorAll("article").length !== 50) throw new Error("Broken transcript window");
@@ -75,6 +99,9 @@ window.interact = async index => {
   await render("tab", [...sent, { id: "reply", role: "assistant", content: "Hi" }]);
   lap("stream");
   results.streamRows = renders - before;
+  const restore = JSON.parse(JSON.stringify(history));
+  await render("resumed", restore);
+  lap("restore");
   const hits = findThreadMatches(documents, "Message " + (900 + index));
   if (hits.length !== 1) throw new Error("Search failed");
   await render("search", [history[900 + index]]);

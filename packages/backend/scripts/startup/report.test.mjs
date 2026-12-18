@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { profile, violations } from "./profile.mjs";
 import { checkMetric } from "./report.mjs";
 
 test("reports the median and nearest-rank p95 and catches a slow tail", () => {
@@ -16,4 +17,25 @@ test("catches relative regressions and tolerates small timing differences", () =
   assert.equal(check(240, 180), false);
   assert.equal(check(35, 2), false);
   assert.throws(() => check(NaN, 2));
+});
+
+test("profiles uncached and cached executions without persisting content or guessing causality", () => {
+  const base = {
+    kind: "Completion", identifier: "fixture:list", udfType: "Query",
+    executionTime: 0.02, executionTimestamp: 42, requestId: "private",
+    usageStats: { databaseReadDocuments: 5, databaseReadBytes: 80, databaseWriteBytes: 20 },
+    logLines: ["private"], success: "private",
+  };
+  const rows = Array.from({ length: 20 }, (_, i) => ({ ...base, executionTime: (i + 1) / 100, cachedResult: i < 2 }));
+  const summary = profile([...rows, { ...base, requestId: "other", identifier: "second" },
+    { ...base, identifier: "fixture:write", udfType: "Mutation" }], { activeUsers: 2, price: 1 });
+  const query = summary.functions.find(row => row.name === "fixture:list");
+  assert.deepEqual(query.ms, { p50: 100, p95: 190, p99: 200 });
+  assert.equal(summary.functions.find(row => row.type === "Mutation").relatedQueries, 20);
+  assert.equal(query.cacheHitPct, 10);
+  assert.equal(summary.estimatedUsdPerActiveUser.custom, 1100 / 1e9);
+  assert.equal(JSON.stringify(summary).includes("private"), false);
+  assert.ok(violations(summary, profile(Array(10).fill(base))).some(text => text.includes("latency regression")));
+  assert.ok(violations(profile(Array(5).fill({ ...base, usageStats: { ...base.usageStats, databaseReadDocuments: 1001 } }))).length);
+  assert.deepEqual(violations(profile([base])), []);
 });

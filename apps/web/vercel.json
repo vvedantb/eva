@@ -5,7 +5,7 @@
     }
   },
   "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
-  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && [ -n \"$CONVEX_DEPLOY_KEY\" ]; then (cd ../../packages/backend && pnpm exec convex deploy -y); fi && vite build",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && [ -n \"$CONVEX_DEPLOY_KEY\" ]; then (cd ../../packages/backend && pnpm exec convex deploy -y) && deployed=$(date +%s) || exit 1; fi && vite build && if [ -n \"$deployed\" ]; then node ../../packages/backend/scripts/startup/database.mjs --deployment \"$deployed\" || echo \"Performance sample unavailable\"; fi",
   "redirects": [
     {
       "source": "/slides",

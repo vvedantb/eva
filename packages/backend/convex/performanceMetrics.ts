@@ -25,7 +25,7 @@ export const collect = authMutation({
 
 export const backend = internalMutation({
   args: {
-    name: v.union(v.literal("agentFirstDelta"), v.literal("agentFirstBlock"), v.literal("agentLaunch"), v.literal("sandboxWake"), v.literal("workspacePrepare"), v.literal("gitSync"), v.literal("devLaunch")),
+    name: v.union(v.literal("toolDuration"), v.literal("agentDeltaGap"), v.literal("agentFirstDelta"), v.literal("agentFirstBlock"), v.literal("agentLaunch"), v.literal("sandboxWake"), v.literal("workspacePrepare"), v.literal("gitSync"), v.literal("devLaunch")),
     value: v.number(),
   },
   returns: v.null(),
@@ -52,7 +52,13 @@ export const summary = internalMutation({
     }
     return {
       truncated: rows.length > 1000,
-      metrics: [...values].map(([name, samples]) => ({ name, ...percentiles(samples) })),
+      metrics: [...values].map(([name, samples]) => ({
+        name,
+        ...percentiles(samples),
+        ...(/\.(interactionUnder100|queryCacheHit|resourceCacheHit)$/.test(name)
+          ? { meanPercent: samples.reduce((sum, value) => sum + value, 0) / samples.length }
+          : {}),
+      })),
     };
   },
 });

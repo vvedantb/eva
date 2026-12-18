@@ -1,3 +1,4 @@
+import { previewBench } from "./startup/previews.mjs";
 import { sandboxBench } from "./startup/sandbox.mjs";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
@@ -25,11 +26,16 @@ async function listen(server) {
 }
 
 const asset = Array.from({ length: 10000 }, (_, i) => "void " + i + ";").join("\n");
+const large = Buffer.alloc(4 * 1024 * 1024, 77);
 const bundles = new Map();
 let connectedScenario = false;
 const server = createServer((req, res) => {
   const path = req.url.split("?")[0];
   if (path.startsWith("/live/") && server.listenerCount("fixture")) return server.emit("fixture", req, res);
+  if (path === "/large.bin") {
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": large.length });
+    return res.end(large);
+  }
   if (path === "/asset.js" || bundles.has(path)) {
     const body = path === "/asset.js" ? asset : bundles.get(path);
     res.writeHead(200, { "content-type": "application/javascript", "content-length": body.length });
@@ -103,6 +109,8 @@ try {
     window.addEventListener("pagehide", () => {
       sessionStorage.setItem("handoff", JSON.stringify({
         origin: performance.timeOrigin,
+        auth: performance.getEntriesByName("eva-preview-authenticated")[0]?.startTime,
+        grant: performance.getEntriesByName("eva-preview-handoff")[0]?.duration,
         standalone: performance.getEntriesByName("eva-preview-handoff-standalone")[0]?.duration,
         connected: performance.getEntriesByName("eva-preview-handoff-connected")[0]?.duration,
       }));
@@ -154,6 +162,8 @@ try {
     await page.goto(origin + "/app");
     await timings("eva-shell-frame", ["eva-clerk-ready", "eva-convex-connected", "eva-convex-ready", "eva-shell-frame"]);
     sample("route.navigation", await page.evaluate(() => window.navigateNext()));
+    for (const name of ["repository", "project", "session", "inbox", "pull"])
+      sample("route." + name, await page.evaluate(key => window.navigateNext(key), name));
     await page.goto(origin + "/iframe?" + preview);
     await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
   }
@@ -180,6 +190,8 @@ try {
       sample(mode + ".handoff", handoff?.[mode]);
       sample(mode + ".linkToPaint", navigation.paint - handoff?.origin);
       if (mode === "connected") continue;
+      sample("preview.auth", handoff.auth);
+      sample("preview.grant", handoff.grant);
       sample("proxy.beforeUpstream", navigation["eva-proxy"]);
       sample("proxy.upstreamHeaders", navigation["eva-upstream"]);
     }
@@ -194,6 +206,7 @@ try {
       throw new Error("Proxy did not serve the Brotli fixture");
     sample("proxy.assetRoundTrip", performance.now() - started);
   }
+  await previewBench(browser, preview, origin, sample);
   await page.goto(origin + "/interactions");
   const cdp = await context.newCDPSession(page);
   const heap = async () => {
@@ -218,10 +231,26 @@ try {
     }
   }
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+  });
   await page.evaluate(() => window.cycle(3));
   const before = await heap();
   await page.evaluate(() => window.cycle(50));
   sample("heapGrowthKiB", Math.max(0, (await heap() - before) / 1024));
+  const seconds = Number(process.env.EVA_STREAM_SECONDS ?? 5);
+  if (!Number.isFinite(seconds) || seconds < 1) throw new Error("Invalid stream duration");
+  await page.evaluate(() => window.streamFor(10));
+  const streamingHeap = await heap();
+  const streaming = performance.now();
+  let frames = 0;
+  while (performance.now() - streaming < seconds * 1000) {
+    await page.evaluate(() => window.streamFor(60));
+    frames += 60;
+  }
+  const elapsed = performance.now() - streaming;
+  sample("stream.frame", elapsed / frames);
+  sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
   await sandboxBench(server, preview, browser, sample);
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
