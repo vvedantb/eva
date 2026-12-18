@@ -28,6 +28,7 @@ export {
   getPreview,
   tasksWorking,
   startPreview,
+  stopPreview,
   getPreviewUrl,
 } from "./_projects/preview";
 

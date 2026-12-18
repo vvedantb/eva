@@ -17,7 +17,10 @@ import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { resolveProjectBranchName } from "../_git/branchNames";
 import { findProjectPreviewSession, findWorkSession } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
-import { requestSessionSandboxStart } from "../_sessions/sandbox";
+import {
+  requestSessionSandboxStart,
+  requestSessionSandboxStop,
+} from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 import { requestCoordinatorWake } from "./coordinatorWake";
@@ -31,6 +34,7 @@ const SYNC_DEADLINE_PAST_ACTION_LIMIT_MS = 15 * 60_000;
 export const projectPreviewStateValidator = v.union(
   v.object({ kind: v.literal("off") }),
   v.object({ kind: v.literal("paused"), commit: v.union(v.string(), v.null()) }),
+  v.object({ kind: v.literal("stopped"), commit: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal("starting") }),
   v.object({
     kind: v.literal("syncing"),
@@ -73,6 +77,7 @@ async function previewView(
   const state: ProjectPreviewState = projectPreviewState(
     session,
     project.preview,
+    project.previewStopped === true,
   );
   return {
     branch: resolveProjectBranchName(project._id, project),
@@ -126,7 +131,8 @@ async function ensurePreviewSession(
  * This starts its sandbox (created on first use; a moved project branch is
  * written to it first), or leaves a running one alone. It pauses when idle
  * like any session. A deleted or Done project has no preview. Every start
- * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`).
+ * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`). Starting
+ * clears the person's Stop.
  */
 export async function startProjectPreview(
   ctx: MutationCtx,
@@ -134,6 +140,9 @@ export async function startProjectPreview(
 ): Promise<void> {
   if (projectRetiresSession(project)) {
     throw new Error("A deleted or Done project has no preview.");
+  }
+  if (project.previewStopped) {
+    await ctx.db.patch(project._id, { previewStopped: undefined });
   }
   const session = await ensurePreviewSession(ctx, project);
   if (session.status === "active" || session.status === "starting") return;
@@ -380,6 +389,26 @@ export const startPreview = authMutation({
       throw new Error("Project not found");
     }
     await startProjectPreview(ctx, project);
+    return null;
+  },
+});
+
+/**
+ * The Stop item: stops the preview's sandbox and marks it stopped by the
+ * person, so the tab's auto-start leaves it alone until `startPreview`.
+ */
+export const stopPreview = authMutation({
+  args: { projectId: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
+      throw new Error("Project not found");
+    }
+    const session = await findProjectPreviewSession(ctx.db, project._id);
+    if (!session) return null;
+    await ctx.db.patch(project._id, { previewStopped: true });
+    await requestSessionSandboxStop(ctx, session._id);
     return null;
   },
 });

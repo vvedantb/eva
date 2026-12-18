@@ -20,6 +20,7 @@ import { useScheme } from "@/ui/theme";
 
 const OPEN_PREVIEW_LABEL = "Open preview";
 const COPY_LINK_LABEL = "Copy link";
+const STOP_LABEL = "Stop";
 const READY_TITLE = "The preview is running";
 
 /**
@@ -28,7 +29,7 @@ const READY_TITLE = "The preview is running";
  * labels. Off or paused shows "Wake up Eva" and starts by itself
  * (`projectPreviewAutoStart`), starting disables the button, syncing shows
  * the waiting title, failed the last log lines with a retry button (wake and
- * retry call `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
+ * retry call `projects.startPreview`), and ready "Open preview", "Copy link" and "Stop" (`projects.stopPreview`: it stays stopped, no auto-start, until Wake up Eva). Both use
  * the stable `project-preview` wake link, as the web tab's Copy link: it wakes
  * or starts the preview before it opens the app. A Done or deleted project
  * has no wake button.
@@ -38,6 +39,8 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
 
+  const stopPreview = useMutation(api.projects.stopPreview);
+  const stop = () => void stopPreview({ projectId }).catch(() => toast.error("Couldn't stop the preview"));
   const start = () => void startPreview({ projectId }).catch(() => toast.error("Couldn't start the preview"));
   const link = previewWakeLink({ kind: "project-preview", id: projectId });
   const open = () => void WebBrowser.openBrowserAsync(link).catch(() => toast.error("Couldn't open the preview"));
@@ -109,6 +112,11 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
             <Button variant="secondary" onPress={copy}>
               {COPY_LINK_LABEL}
             </Button>
+            {canStart ? (
+              <Button variant="secondary" onPress={stop}>
+                {STOP_LABEL}
+              </Button>
+            ) : null}
           </EmptyState.Actions>
         </EmptyState.Root>
       );

@@ -14,6 +14,7 @@ export type ProjectPreviewSync = NonNullable<Doc<"projects">["preview"]>;
  *
  *   off       never started
  *   paused    the sandbox sleeps (idle pause or a stop); `commit` ran last
+ *   stopped   the person pressed Stop: it stays stopped until they press Start
  *   starting  the sandbox boots
  *   syncing   pulling the branch and restarting its background commands
  *   ready     runs `commit`
@@ -22,6 +23,7 @@ export type ProjectPreviewSync = NonNullable<Doc<"projects">["preview"]>;
 export type ProjectPreviewState =
   | { kind: "off" }
   | { kind: "paused"; commit: string | null }
+  | { kind: "stopped"; commit: string | null }
   | { kind: "starting" }
   | { kind: "syncing"; commit: string | null }
   | { kind: "ready"; commit: string }
@@ -31,23 +33,28 @@ export type ProjectPreviewState =
  * The preview's sandbox lifecycle (its session) joined with its last sync.
  * A failed start leaves the session closed with `sandboxError`: that reads as
  * failed, not paused. An active sandbox with no sync yet is syncing: every
- * start ends in a sync.
+ * start ends in a sync. `stoppedByPerson` (the Stop item) turns a stopped or
+ * stopping sandbox into `stopped`, not `paused`.
  */
 export function projectPreviewState(
   session: { status: SandboxStatus; sandboxError?: string } | null,
   sync: ProjectPreviewSync | undefined,
+  stoppedByPerson: boolean,
 ): ProjectPreviewState {
   if (session === null) return { kind: "off" };
   const commit = sync?.commit ?? null;
+  const asleep: ProjectPreviewState = stoppedByPerson
+    ? { kind: "stopped", commit }
+    : { kind: "paused", commit };
   switch (session.status) {
     case "starting":
       return { kind: "starting" };
     case "stopping":
-      return { kind: "paused", commit };
+      return asleep;
     case "closed":
       return session.sandboxError
         ? { kind: "failed", commit, logTail: session.sandboxError }
-        : { kind: "paused", commit };
+        : asleep;
     case "active":
       if (sync === undefined) return { kind: "syncing", commit: null };
       switch (sync.kind) {
@@ -71,7 +78,7 @@ export function projectPreviewCanStart(project: {
 
 /**
  * Whether the Preview tab starts the preview by itself: it shows, the preview
- * is off or paused (never failed: Retry stays manual, so a broken preview does
+ * is off or paused (never stopped by the person, never failed: Retry stays manual, so a broken preview does
  * not loop), the project can start, and the person's idle-pause setting is on
  * (the same switch that auto-wakes session sandboxes; `undefined` is loading).
  * The hosts call `projects.startPreview` when this turns true: starting and
@@ -127,6 +134,7 @@ export function projectPreviewPanel(
   switch (state.kind) {
     case "off":
     case "paused":
+    case "stopped":
       return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: false };
     case "starting":
       return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: true };

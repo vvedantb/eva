@@ -59,6 +59,7 @@ export function ProjectPreviewTab({
 }) {
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
+  const stopPreview = useMutation(api.projects.stopPreview);
   const start = canStart
     ? () =>
         void catchMutationError(
@@ -67,6 +68,12 @@ export function ProjectPreviewTab({
           "project-preview-start",
         ).catch(() => undefined)
     : undefined;
+  const stop = () =>
+    void catchMutationError(
+      stopPreview({ projectId }),
+      "Couldn't stop the preview",
+      "project-preview-stop",
+    ).catch(() => undefined);
   const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
 
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
@@ -121,6 +128,7 @@ export function ProjectPreviewTab({
           projectSession={projectSession}
           active={active}
           miniPlayer={miniPlayer}
+          onStop={start ? stop : undefined}
         />
       ) : (
         <SandboxAsleepState icon={IconWorld} label={PREVIEW_WAITING_LABEL} />
@@ -135,6 +143,7 @@ function ProjectPreviewFrame({
   projectSession,
   active,
   miniPlayer,
+  onStop,
 }: {
   projectId: Id<"projects">;
   sandbox: ReadySandbox;
@@ -142,6 +151,7 @@ function ProjectPreviewFrame({
   projectSession: OwnedSession;
   active: boolean;
   miniPlayer: ProjectPreviewMiniPlayer | undefined;
+  onStop: (() => void) | undefined;
 }) {
   const owner: SandboxOwner = { kind: "session", sessionId: sandbox.sessionId };
   const annotation = useSandboxAnnotationSend(
@@ -184,6 +194,7 @@ function ProjectPreviewFrame({
       onPathChange={(path) => void setPreviewPath({ owner, path })}
       annotation={annotation}
       evaWorking={tasksWorking === true}
+      onStop={onStop}
       miniPlayer={miniPlayer && { ...miniPlayer, owner }}
       externalHrefForPath={(path) =>
         previewWakeUrl(window.location.origin, {
