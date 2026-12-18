@@ -10,7 +10,7 @@ import {
 } from "@eva/backend";
 import { draftPrompt, TASK_TAGS, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCalendarClock, IconStack2 } from "@tabler/icons-react-native";
+import { IconCalendarClock, IconDots, IconStack2 } from "@tabler/icons-react-native";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
 import { Attachment, Attachments } from "@vvedantb/native-ui/ai";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -30,7 +30,7 @@ import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
-import { newWorkButtons, type NewWorkSubmit } from "@eva/shared/newWork";
+import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
 import dayjs from "@eva/shared/dates";
 import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { rememberRepo, RepoPickerTrigger, useLastRepoId } from "@/ui/RepoPicker";
@@ -132,6 +132,16 @@ function NewWorkForm({
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
   const stackOnPrNumber = stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
   const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null });
+  const [moreExpanded, setMoreExpanded] = useState(false);
+  const moreChips = newWorkMoreChips({
+    expanded: moreExpanded,
+    set: {
+      priority: priority !== undefined,
+      tags: tags.length > 0,
+      project: projectId !== undefined,
+      schedule: scheduledAt !== null,
+    },
+  });
 
   const draftToSave =
     saving === null && prompt.trim()
@@ -180,6 +190,7 @@ function NewWorkForm({
     setPickedBranch(null);
     setActiveDraftId(null);
     setScheduledAt(null);
+    setMoreExpanded(false);
     attachments.clear();
   };
 
@@ -242,7 +253,7 @@ function NewWorkForm({
             autoFocus
             multiline
             textAlignVertical="top"
-            className="font-instrument-sans min-h-40 py-2 text-base"
+            className="font-instrument-sans min-h-24 py-2 text-base"
             style={{ color: theme.foreground }}
           />
           <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
@@ -255,7 +266,6 @@ function NewWorkForm({
           ) : null}
           <View className="flex-row flex-wrap items-center gap-1.5 pt-2">
             <AttachButton attachments={attachments} />
-            <PriorityChip value={priority} onChange={setPriority} />
             {simpleModelPicker ? null : (
               <OptionPillFrame>
                 <ModelChip
@@ -279,15 +289,27 @@ function NewWorkForm({
                 disabled={branchLocked}
               />
             </OptionPillFrame>
-            <TagsChip allTags={allTags} value={tags} onChange={setTags} />
-            <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
-            <OptionPill
-              icon={<IconCalendarClock size={14} color={scheduledAt === null ? theme.mutedForeground : theme.foreground} />}
-              label={scheduledAt === null ? "Schedule" : dayjs(scheduledAt).format("MMM D, h:mm A")}
-              set={scheduledAt !== null}
-              accessibilityLabel={scheduledAt === null ? "Schedule the run" : "Change the scheduled run"}
-              onPress={() => setScheduleOpen(true)}
-            />
+            {moreChips.shown.priority ? <PriorityChip value={priority} onChange={setPriority} /> : null}
+            {moreChips.shown.tags ? <TagsChip allTags={allTags} value={tags} onChange={setTags} /> : null}
+            {moreChips.shown.project ? <ProjectChip projects={projects} value={projectId} onChange={setProjectId} /> : null}
+            {moreChips.shown.schedule ? (
+              <OptionPill
+                icon={<IconCalendarClock size={14} color={scheduledAt === null ? theme.mutedForeground : theme.foreground} />}
+                label={scheduledAt === null ? "Schedule" : dayjs(scheduledAt).format("MMM D, h:mm A")}
+                set={scheduledAt !== null}
+                accessibilityLabel={scheduledAt === null ? "Schedule the run" : "Change the scheduled run"}
+                onPress={() => setScheduleOpen(true)}
+              />
+            ) : null}
+            {moreChips.showMore ? (
+              <OptionPill
+                icon={<IconDots size={14} color={theme.mutedForeground} />}
+                label="More"
+                set={false}
+                accessibilityLabel="More options: priority, tags, project, schedule"
+                onPress={() => setMoreExpanded(true)}
+              />
+            ) : null}
             {stackOnPrNumber === null ? null : (
               <OptionPill
                 icon={<IconStack2 size={14} color={theme.foreground} />}
