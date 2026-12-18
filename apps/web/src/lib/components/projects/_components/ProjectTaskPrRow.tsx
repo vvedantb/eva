@@ -12,11 +12,6 @@ import {
   ProjectFlatRowBody,
 } from "./ProjectTaskRow";
 
-/**
- * A Pull requests row: the PR icon in its state colour, the PR title, and
- * "#9003 · Open · via #904" (with the repo for a PR outside the project's
- * repo). A click opens the PR in a new tab.
- */
 export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   const title = projectPullRequestTitle(pr);
   return (

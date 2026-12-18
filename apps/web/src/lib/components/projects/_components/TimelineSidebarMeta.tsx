@@ -56,8 +56,6 @@ function ProgressRing({ pct }: { pct: number }) {
   );
 }
 
-/** Trailing content for a timeline sidebar row: a completion ring + the
- *  lead/member avatars. Presentational; progress is supplied by the parent. */
 export function TimelineSidebarMeta({
   counts,
   lead,

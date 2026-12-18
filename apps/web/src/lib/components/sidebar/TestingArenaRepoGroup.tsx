@@ -48,7 +48,6 @@ interface TestingArenaRepoGroupProps {
   onNavigate?: () => void;
 }
 
-/** One app's testable documents in the cross-repo Testing Arena sidebar. */
 export function TestingArenaRepoGroup({
   repo,
   pathname,

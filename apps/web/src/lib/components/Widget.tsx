@@ -10,10 +10,6 @@ interface WidgetProps {
   contentClassName?: string;
 }
 
-/**
- * Dashboard section: title and description on the canvas, card underneath.
- * Same caption/card split as SettingsSection.
- */
 export function Widget({
   title,
   subtitle,

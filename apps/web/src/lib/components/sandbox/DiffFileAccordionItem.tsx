@@ -43,7 +43,6 @@ interface DiffFileAccordionItemProps {
   wrapLines: boolean;
   repoId: Id<"githubRepos">;
   refs: { baseSha: string; headSha: string } | null;
-  /** `https://github.com/<owner>/<name>`, for the "View file" link. */
   repoUrl: string;
   viewRef: string;
   scrollRoot: Element | null;
@@ -62,12 +61,6 @@ const UNAVAILABLE_LABEL: Record<"too-large" | "binary", string> = {
   binary: "File is binary, so it cannot be expanded.",
 };
 
-/**
- * One collapsible file in the Code tab. The header mirrors GitHub's file bar:
- * the whole path, change counts, pending-comment count, a per-file menu, and a
- * Viewed checkbox (the parent also collapses/expands on toggle, as GitHub does).
- * It sticks to the top of the scroll area while its diff is on screen.
- */
 export function DiffFileAccordionItem({
   entry,
   diffView,

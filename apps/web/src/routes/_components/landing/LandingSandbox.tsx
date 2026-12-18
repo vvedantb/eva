@@ -28,11 +28,6 @@ const BOOT_TONE: Record<LandingBootKind, string> = {
   ok: "text-success",
 };
 
-/**
- * What the agent is actually running on. Contents mirror the snapshot image in
- * `snapshotActions.ts`; the band background breaks up the page between the
- * feature showcases and the MCP section.
- */
 export function LandingSandbox() {
   return (
     <div id="sandbox" className="scroll-mt-20 bg-surface-secondary/40">

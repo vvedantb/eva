@@ -9,11 +9,6 @@ import { getInstallationOctokit } from "../githubAuth";
 const MAX_ATTEMPTS = 3;
 const RETRY_MS = 30_000;
 
-/**
- * Creates the project branch on GitHub from the project base, once. An
- * existing branch is left as it is. A failed attempt retries twice, then
- * throws, so the error shows in the logs.
- */
 export const ensureProjectBranch = internalAction({
   args: {
     installationId: v.number(),

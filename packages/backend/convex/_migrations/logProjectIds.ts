@@ -8,11 +8,6 @@ import {
 
 const TASK_SCOPED_ENTITY_TYPES = new Set(["quickTask", "task-chat"]);
 
-/**
- * Persists projectId on historical task logs that were written before project
- * tagging existed. Safe to re-run; only patches rows still missing projectId.
- * Delete this export once it has run in dev and prod.
- */
 export const backfillLogProjectIds = internalMutation({
   args: {},
   returns: v.object({ patched: v.number() }),

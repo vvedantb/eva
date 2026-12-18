@@ -17,8 +17,6 @@ function taskIdForLog(
   return ctx.db.normalizeId("agentTasks", entry.entityId) ?? undefined;
 }
 
-/** Loads projectId from the linked agent task when a log row was written before
- *  project tagging existed (or before the task was assigned to a project). */
 export async function buildTaskProjectIdLookup(
   ctx: QueryCtx,
   entries: LogRow[],

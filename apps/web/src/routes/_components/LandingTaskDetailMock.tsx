@@ -45,7 +45,6 @@ function LandingMockAvatar({
   );
 }
 
-/** Static task-detail frame using real Eva tab, badge, run, and activity-step UI. */
 export function LandingTaskDetailMock() {
   return (
     <div className="landing-mock-frame overflow-hidden rounded-2xl bg-surface-secondary/40 p-1.5">

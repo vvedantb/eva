@@ -14,12 +14,6 @@ async function recordSessionOf(
   return sessions.find((session) => session.owner.kind === "standalone") ?? null;
 }
 
-/**
- * Deleting a session's task record deletes its session: the session retires
- * (sandbox stopped, deleted after the grace) and leaves every list. The
- * record keeps its status, so Undo (`restoreRecordSession`) brings both back
- * as they were.
- */
 export async function deleteRecordSession(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -32,7 +26,6 @@ export async function deleteRecordSession(
   await reconcileTaskCloseTimes(ctx, task._id);
 }
 
-/** Undo of `deleteRecordSession`: the session is back, live unless its record is finished. */
 export async function restoreRecordSession(
   ctx: MutationCtx,
   task: Pick<Doc<"agentTasks">, "_id">,

@@ -145,7 +145,6 @@ async function finalizeOpenSyntheticTurn(
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
 }
 
-/** Starts a session sandbox (clone + branch setup) as a durable workflow step. */
 export const sessionSandboxStartupWorkflow = workflow.define({
   args: {
     sessionId: v.id("sessions"),
@@ -195,7 +194,6 @@ export const sessionSandboxStartupWorkflow = workflow.define({
   },
 });
 
-/** Runs one chat's message through the sandbox agent. */
 export const sessionExecuteWorkflow = workflow.define({
   args: {
     chatId: v.id("sessionChats"),
@@ -591,7 +589,6 @@ async function checkOutFreshTaskBranch(
   });
 }
 
-/** Queues deployment status polling for a session branch after a successful execute. */
 export const scheduleSessionDeploymentTracking = internalMutation({
   args: deploymentTarget,
   returns: v.null(),
@@ -609,11 +606,6 @@ export const scheduleSessionDeploymentTracking = internalMutation({
   },
 });
 
-/**
- * Posts a non-streaming system alert into a chat (e.g. draft PR failure).
- * Session-level callers (PR webhooks, linked-repo setup) pass `sessionId` and
- * the alert lands in Main; turn-level callers pass the chat the turn ran in.
- */
 export const postSystemAlert = internalMutation({
   args: {
     chatId: v.optional(v.id("sessionChats")),
@@ -651,7 +643,6 @@ export const postSystemAlert = internalMutation({
   },
 });
 
-/** Clears stuck empty Working bubbles + leftover streaming for a chat. */
 export const clearStuckWorkingState = internalMutation({
   args: { chatId: v.id("sessionChats") },
   returns: v.object({
@@ -703,12 +694,6 @@ export const clearStuckWorkingState = internalMutation({
   },
 });
 
-/**
- * Inserts an empty assistant message into the session for streaming updates.
- * Idempotent: the daemon-pull staging already inserts this placeholder
- * before starting the workflow, so if the last message is already an empty
- * assistant placeholder we skip, avoiding a duplicate.
- */
 export const addAssistantPlaceholder = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -727,7 +712,6 @@ export const addAssistantPlaceholder = internalMutation({
   },
 });
 
-/** Fetches session and repo data, builds the turn prompt, and resolves branch config. */
 export const getSessionData = internalQuery({
   args: {
     chatId: v.id("sessionChats"),
@@ -805,7 +789,6 @@ export const getSessionData = internalQuery({
   },
 });
 
-/** Updates the session's sandbox ID and optionally its branch name after sandbox preparation. */
 export const updateSandboxId = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -830,30 +813,6 @@ export const updateSandboxId = internalMutation({
   },
 });
 
-/**
- * Drops a session's stale `closed` status once this turn has a sandbox that
- * validated as running.
- *
- * `prepareSessionSandbox` flips the status back to "active" whenever it starts
- * or replaces a VM, but the reuse branch above never calls it — a healthy
- * sandbox needs no preparing — so the status stayed at whatever the last stop
- * left. `prewarmSessionDaemon` then refuses to start the agent daemon on a
- * closing session (`isSandboxClosingStatus`, `_sandbox_runtime/execution.ts`),
- * returning in ~60ms without launching anything: the turn opens, no daemon ever
- * calls `claimPendingTurn`, its lease is never acquired, and the watchdog
- * stalls it out 15 minutes later. That is how Manager Ave (session 111) went
- * silent — every agent-notification wake-up revalidated the same healthy
- * sandbox, skipped prewarm, and posted "Turn stalled".
- *
- * Only "closed" is cleared, never "stopping": a stop that is genuinely in
- * flight must win over a turn that raced it, and the stop path flips the status
- * itself when it settles.
- *
- * This does not weaken the `prewarmNeverResurrects` contract. It runs only
- * after the workflow validated the VM as running, and the page-open guard in
- * `prewarmDaemon` is untouched, so opening a stopped session's page still
- * cannot wake its sandbox.
- */
 export const clearSessionClosedStatus = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -907,7 +866,6 @@ function silentWakeReply(
   return wakeTurnReply(result.result);
 }
 
-/** Saves a chat turn's result, updating the last message and starting queued messages. */
 export const saveResult = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -1136,7 +1094,6 @@ export const claimPendingTurn = authMutation({
   },
 });
 
-/** Daemon patches background Agent/Task lifecycle entries (start/settle only). */
 export const updateBackgroundAgents = authMutation({
   args: {
     ...daemonChatTargetArgs,
@@ -1169,7 +1126,6 @@ export const updateBackgroundAgents = authMutation({
   },
 });
 
-/** Daemon mirrors Claude's native `/goal` onto the chat (writes only on change). */
 export const updateGoal = authMutation({
   args: { ...daemonChatTargetArgs, goal: agentGoalArg },
   returns: v.null(),
@@ -1186,7 +1142,6 @@ export const updateGoal = authMutation({
   },
 });
 
-/** User-facing stop request for a background agent; drained via claimPendingTurn. */
 export const requestStopBackgroundAgent = authMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -1210,11 +1165,6 @@ export const requestStopBackgroundAgent = authMutation({
   },
 });
 
-/**
- * Re-stages `pendingTurn` when a cancel raced with a send staging the turn and wiped the
- * prompt while the workflow is still waiting on sessionComplete. No-op when a
- * turn is already pending or the latest assistant message already finished.
- */
 export const ensurePendingTurn = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -1266,10 +1216,6 @@ export const ensurePendingTurn = internalMutation({
   },
 });
 
-/**
- * Ops/recovery: rebuild and stage pendingTurn for a chat stuck on an open
- * assistant placeholder (daemon polling empty after a cancel race).
- */
 export const restageOpenTurn = internalMutation({
   args: { chatId: v.id("sessionChats") },
   returns: v.union(
@@ -1353,10 +1299,6 @@ export const restageOpenTurn = internalMutation({
   },
 });
 
-/**
- * Daemon-minted continuation turn. Inserts an assistant placeholder and arms a
- * stale handler so a crashed daemon cannot leave an empty bubble forever.
- */
 export const openSyntheticTurn = authMutation({
   args: {
     ...daemonChatTargetArgs,
@@ -1409,7 +1351,6 @@ export const openSyntheticTurn = authMutation({
   },
 });
 
-/** Finalizes a synthetic continuation turn by messageId (never recency). */
 export const completeSyntheticTurn = authMutation({
   args: {
     ...daemonChatTargetArgs,
@@ -1490,7 +1431,6 @@ export const completeSyntheticTurn = authMutation({
   },
 });
 
-/** Crash hygiene for daemon-minted continuations left open after daemon death. */
 export const handleStaleSyntheticTurn = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -1544,7 +1484,6 @@ export const handleStaleSyntheticTurn = internalMutation({
   },
 });
 
-/** Receives sandbox completion callback and forwards the event to the chat's active workflow. */
 export const handleCompletion = authMutation({
   args: {
     ...daemonChatTargetArgs,

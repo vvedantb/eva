@@ -171,7 +171,6 @@ export const listChangelog = query({
   },
 });
 
-/** Marks the current user as having dismissed the latest changelog. */
 export const dismissChangelog = authMutation({
   args: {},
   returns: v.null(),

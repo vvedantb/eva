@@ -68,11 +68,6 @@ function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
   };
 }
 
-/**
- * Fleet tools every MCP caller gets: list/inspect/stop/create-session/watch.
- * send_agent_message stays behind the Ave gate — it is the one tool defined as
- * speaking *as Manager Ave*.
- */
 export function fleetTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -430,10 +425,6 @@ export function fleetTools(
   return tools;
 }
 
-/**
- * Tools only Manager Ave's own run gets. send_agent_message stays here because
- * it is defined as Ave speaking.
- */
 export function orchestratorTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

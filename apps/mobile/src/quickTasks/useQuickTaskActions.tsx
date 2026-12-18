@@ -35,16 +35,6 @@ function taskWebPath(repo: Repo, task: QuickTask): string {
   return task.numId === undefined ? list : `${list}/${task.numId}`;
 }
 
-/**
- * The web quick-task card menu (`TaskCardMenuItems`) on the phone: a long
- * press opens it as a bottom sheet (`openSheet`), with a page per web
- * submenu. Run Eva (outside projects; a first run from To Do, or In
- * Progress), Status, Project and Move to codebase, then Copy
- * title, Copy task link and Archive. Move and Archive ask first, with the web
- * dialogs; the rest act at once. An archived task offers only Select, the
- * copies and Unarchive. Writes are the web mutations. Render `dialogs` once. Not here from the web menu: Open in new tab, the PR
- * submenus and Model.
- */
 export function useQuickTaskActions({
   repos,
   projects,

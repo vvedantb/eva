@@ -19,14 +19,6 @@ interface PrPanelProps {
   isActive: boolean;
 }
 
-/**
- * Sandbox Review tab. Owns only what is specific to this surface — reading the
- * active tab from the path (`…/review/summary`, `…/review/timeline`,
- * `…/review/diffs/…`, `…/review/prs`, with `?prTab=` as a fallback),
- * defaulting to Summary when a ready recap exists, and which of the chat's
- * pull requests the tabs show (`?pr=`, else the primary). The tabs themselves
- * come from `ReviewTabsPanel`, shared with the standalone Reviews page.
- */
 export function PrPanel({ owner, prUrl, repoId, isActive }: PrPanelProps) {
   const { prTab, setPrTab } = usePrTabParam();
   const pullRequests = useQuery(api.pullRequests.listForOwner, { owner });

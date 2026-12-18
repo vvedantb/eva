@@ -12,13 +12,6 @@ import { RolePresetRows } from "@/settings/RolePresetRows";
 import { SaveFooter } from "@/settings/SaveFooter";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Settings → Personalisation, as the web page: the role preset (a tap picks
- * it, another tap clears it; "View preset prompt" shows its prompt), the work
- * profile Eva routes teammates' questions by (with the `askTeammates` flag),
- * and custom instructions with Save. Drafts follow the saved value until you
- * edit them, as the web.
- */
 export default function PersonalisationSettingsScreen() {
   const personalisation = useQuery(api.auth.getPersonalisation, {});
   const askTeammates = useQuery(api.auth.getExperimentalFlags, {})?.askTeammates === true;

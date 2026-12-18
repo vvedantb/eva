@@ -10,7 +10,6 @@ interface LogCompletionRowProps {
   entityType?: string;
 }
 
-/** One completion inside a logs list section: title, quiet meta, cost. */
 export function LogCompletionRow({
   title,
   createdAt,

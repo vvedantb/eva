@@ -8,11 +8,6 @@ import { resolveSandboxContext } from "./helpers";
 import { launchDevServerInBackground } from "./devServer";
 import { startServicesWithRestoreAlert } from "./sessions";
 
-/**
- * Re-runs the app dev server inside an active sandbox using the repo's App
- * settings (dev command / port overrides, else package.json detection), then
- * stores the resolved port and command on the session that owns it.
- */
 export const runDevServerInSandbox = internalAction({
   args: {
     owner: v.object({

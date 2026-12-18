@@ -58,11 +58,6 @@ type ThreadMessage = NonNullable<FunctionReturnType<typeof api.messages.listRepl
   annotationSnapshotUrl?: string;
 };
 
-/**
- * A reply thread in any chat, as the web `ReplyThreadView`:
- * the message on top, its replies below in the chat's bubbles, and a composer
- * (people, data and @Eva). Pushed from "N replies" or the hold menu's Reply.
- */
 export default function ReplyThreadScreen() {
   const { target, rootId } = useLocalSearchParams<{ target: string; rootId: string }>();
   const insets = useSafeAreaInsets();

@@ -23,12 +23,6 @@ export interface ChatDocCardDoc {
   contentPreview: string | null;
 }
 
-/**
- * A doc the agent wrote in this turn (`create_eva_doc`), shown under its
- * reply. Collapsed to its title and first line; "Read" opens the doc in the
- * side panel's Documents tab (or loads the body inline where the chat has no
- * such tab), and the link opens the full editor.
- */
 export function ChatDocCard({
   doc,
   basePath,

@@ -1,14 +1,12 @@
 import type { SandboxStatus } from "./sandboxStatus";
 import type { TaskStatus } from "./taskMeta";
 
-/** Task statuses whose review sandbox can be woken at any time (the preview of the work). */
 export const PREVIEW_SANDBOX_ALLOWED_STATUSES: TaskStatus[] = [
   "code_review",
   "business_review",
   "done",
 ];
 
-/** A task's sandbox can be woken once there is work to look at: a review status, or a To Do task that has run. */
 export function taskCanStartSandbox(
   status: TaskStatus | undefined,
   hasRuns: boolean,
@@ -20,7 +18,6 @@ export function taskCanStartSandbox(
   );
 }
 
-/** Resolve Conflicts: a task in review with no run going. */
 export function taskCanResolveConflicts(
   status: TaskStatus | undefined,
   hasActiveRun: boolean,
@@ -30,7 +27,6 @@ export function taskCanResolveConflicts(
   );
 }
 
-/** Create PR: a task that has run, with no run going and no PR yet (the task's, or its project's). */
 export function taskCanCreatePr({
   latestPrUrl,
   hasRuns,
@@ -43,14 +39,6 @@ export function taskCanCreatePr({
   return !latestPrUrl && hasRuns && !hasActiveRun;
 }
 
-/**
- * Whether a host may auto-wake its sandbox (web Preview; the setting and a
- * visible tab still gate it). Session, quick task, project and project task
- * share this rule: the sandbox is closed with one to resume, its last start
- * did not fail (a retry stays manual), the host would allow a Start (not
- * read-only), and nothing owns it. `isBusy` undefined is still loading, which
- * counts as busy: never wake under a live run or turn.
- */
 export function sandboxAutoWakeEligible({
   status,
   sandboxId,

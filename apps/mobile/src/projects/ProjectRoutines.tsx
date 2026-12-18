@@ -21,11 +21,6 @@ type RecurringRoutine = FunctionReturnType<typeof api.projects.listRoutines>[num
 
 const ROW_CLASS = "flex-row items-center gap-3 rounded-2xl p-3";
 
-/**
- * A project's Routines tab, as the web `ProjectRoutinesPanel`: its scheduled
- * tasks, soonest first (Cancel ends the schedule and the task), then its
- * recurring routines (an on/off switch and Delete in the ⋯ menu).
- */
 export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
   const theme = EVA_THEME[useScheme()];
   const scheduled = useQuery(api.projects.listScheduledTasks, { projectId });

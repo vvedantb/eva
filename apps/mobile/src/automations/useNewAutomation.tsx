@@ -6,11 +6,6 @@ import { useRouter } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import type { TextInput } from "react-native";
 
-/**
- * The web hub's "New" (`NewAutomationButton`): a dialog that names a custom
- * automation (`automations.create`), then opens it. `open` shows the dialog;
- * render `dialog` once.
- */
 export function useNewAutomation(repoId: Id<"githubRepos"> | undefined) {
   const router = useRouter();
   const create = useMutation(api.automations.create);

@@ -47,7 +47,6 @@ interface SidebarPanelBodyProps {
   onNavigate: () => void;
 }
 
-/** Animated, lazily loaded nav list for the active sidebar panel. */
 export function SidebarPanelBody({
   panelKey,
   flags,

@@ -122,7 +122,6 @@ function opencodeStepFor(
   }
 }
 
-/** Converts an opencode tool call event part into a UI progress step object. */
 export function opencodeToolToStep(part: JsonObject): ProgressStep {
   const tool = typeof part.tool === "string" ? part.tool : "tool";
   const input = asJsonObject(asJsonObject(part.state).input);
@@ -328,7 +327,6 @@ export function cursorSdkToolToStep(
   return toolStep("Using " + (name || "tool") + "...");
 }
 
-/** Converts a Claude tool call into a UI progress step object. */
 export function toolCallToStep(name: string, input: JsonObject): ProgressStep {
   const rawPath = stringOrUndefined(input.file_path) ?? "";
   switch (name) {

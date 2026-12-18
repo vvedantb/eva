@@ -6,10 +6,6 @@ import { Input, SettingsField, SettingsSection } from "@vvedantb/ui";
 import { CONNECTOR_LOGOS } from "@/lib/components/connections/connectorLogos";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-/**
- * The project each connected connector uses in this app. The team's
- * Connections tab decides whether connectors may write.
- */
 export function RepoConnectionsSection({
   repoId,
   teamId,

@@ -14,13 +14,6 @@ import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/**
- * A project's Replies tab, as the web `ReplyThreadList` in the project
- * panel: the coordinator chat's messages that have replies, latest first
- * (`messages.listThreadSummaries`). Each card shows who wrote it (Eva or a
- * teammate) and when, the message's first lines and the reply count; a tap
- * opens the thread.
- */
 export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">; users: User[] | undefined }) {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];

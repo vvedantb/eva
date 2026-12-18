@@ -13,16 +13,11 @@ import {
 } from "@vvedantb/ui";
 import { usePrEdit } from "@/lib/components/reviews/usePrEdit";
 
-/** The pull request being renamed, or null when the dialog is closed. */
 export interface PrToRename {
   readonly number: number;
   readonly title: string;
 }
 
-/**
- * Renames a pull request from the reviews sidebar. One dialog serves the whole
- * list, so the row itself stays presentational.
- */
 export function PrRenameDialog({
   repoId,
   pr,

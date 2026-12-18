@@ -7,18 +7,12 @@ import { hasRepoAccess } from "../functions";
 import { getAIModelProvider } from "../validators";
 import { sessionChatFields } from "../_validators/tableFields";
 
-/** Convex validator for a full session chat document including system fields. */
 export const sessionChatValidator = v.object({
   _id: v.id("sessionChats"),
   _creationTime: v.number(),
   ...sessionChatFields,
 });
 
-/**
- * A chat and the session it belongs to, loaded together. Every chat-pipeline
- * function needs both: the chat for the transcript, daemon and model; the
- * session for the sandbox, branch and repo.
- */
 export type SessionChatContext = {
   chat: Doc<"sessionChats">;
   session: Doc<"sessions">;
@@ -44,7 +38,6 @@ export async function getSessionChatOrThrow(
   return context;
 }
 
-/** Loads a chat and its session for a write (send, stop, rename, model pick); verifies repo access. */
 export async function getSessionChatWithAccess(
   db: DatabaseReader,
   chatId: Id<"sessionChats">,
@@ -57,7 +50,6 @@ export async function getSessionChatWithAccess(
   return context;
 }
 
-/** Every chat row of a session (one, Main); for deletes. */
 export async function listSessionChats(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
@@ -80,22 +72,11 @@ export async function findMainChat(
     .first();
 }
 
-/**
- * Target args of the daemon-facing session mutations. Daemons launched before
- * session chats still send `sessionId`; new daemons send `chatId`.
- */
 export const daemonChatTargetArgs = {
   chatId: v.optional(v.id("sessionChats")),
   sessionId: v.optional(v.id("sessions")),
 };
 
-/**
- * The chat a daemon call targets. A legacy `sessionId` call resolves to the
- * session's Main chat, the chat `backfillSessionChats` (`ensureMainChat`)
- * moves the session's transcript onto. Null when that chat does not exist
- * yet; callers no-op until the backfill creates it. Read-only, because the
- * claim poll runs every 50ms.
- */
 export async function resolveDaemonChatId(
   db: DatabaseReader,
   args: { chatId?: Id<"sessionChats">; sessionId?: Id<"sessions"> },
@@ -106,7 +87,6 @@ export async function resolveDaemonChatId(
   return mainChat?._id ?? null;
 }
 
-/** What `sessionChatPersistenceId` returns, for return validators. */
 export const sessionChatPersistenceIdValidator = v.union(
   v.id("sessions"),
   v.id("sessionChats"),
@@ -114,19 +94,12 @@ export const sessionChatPersistenceIdValidator = v.union(
   v.id("projects"),
 );
 
-/**
- * The id Claude's transcript is derived from (`sessionClaudeUuid`). A
- * backfilled Main chat keeps the session's seed, and a migrated quick task's
- * or project's chat its old owner's, so it resumes the conversation Claude
- * already holds; a newer chat is its own transcript.
- */
 export function sessionChatPersistenceId(
   chat: Doc<"sessionChats">,
 ): Id<"sessions"> | Id<"sessionChats"> | Id<"agentTasks"> | Id<"projects"> {
   return chat.claudePersistenceSeed ?? chat._id;
 }
 
-/** `streamingActivity` / `pendingQuestions` entity id for a chat's turn. */
 export function sessionChatStreamingEntityId(
   chatId: Id<"sessionChats">,
 ): string {
@@ -193,15 +166,6 @@ type LegacyChatRowTable =
   | "envVarRequests"
   | "sessionProposals";
 
-/**
- * Repoints one bounded page of a session's pre-chat rows onto a chat: the
- * transcript, the queue and the inline cards (UI panels, HTML renders, env
- * var requests, session proposals). Once those are empty it links the chat owner's pre-chat
- * composer draft. Returns true once no legacy row is left. Moved rows leave
- * the `parentId = from` range, so every call starts from the front and a
- * rerun after a failure resumes where the last commit stopped. A session's
- * `chatReads` stay on the session id: the sidebar unread dot reads them there.
- */
 export async function moveLegacyTranscriptPage(
   ctx: MutationCtx,
   from: Id<"sessions">,
@@ -286,11 +250,6 @@ export async function moveLegacyTranscriptPage(
   return true;
 }
 
-/**
- * Inserts the Main chat row for a session, starting on `settings` (the
- * composer picks the session was made with). Does not touch the transcript;
- * see `ensureMainChat`.
- */
 export async function insertMainChat(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -314,16 +273,6 @@ export async function insertMainChat(
   return chat;
 }
 
-/**
- * Returns the session's Main chat, creating it for a session that predates
- * chats. On creation, legacy message and queue rows keyed by the session id
- * become the chat's transcript: the first bounded page moves now, and
- * `moveLegacyTranscript` moves the rest in later mutations. Idempotent.
- * Called by every server path that needs "the chat of this session"
- * (session create, MCP sends, system alerts) and by the page-open mutation,
- * so a session predating chats gets its Main chat the first time anything
- * touches it.
- */
 export async function ensureMainChat(
   ctx: MutationCtx,
   session: Doc<"sessions">,

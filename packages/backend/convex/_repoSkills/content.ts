@@ -1,7 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-/** Stores a SKILL.md body outside the metadata row used by list subscriptions. */
 export async function upsertRepoSkillContent(
   ctx: MutationCtx,
   skillId: Id<"repoSkills">,

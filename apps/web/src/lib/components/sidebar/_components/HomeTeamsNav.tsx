@@ -15,10 +15,6 @@ import {
   sidebarNavLinkClassCompact,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 
-/**
- * Home sidebar Teams row: the index link, plus an indented collapsible list of
- * the user's teams so they can jump to one without opening the Teams page.
- */
 export function HomeTeamsNav({
   pathname,
   onNavigate,

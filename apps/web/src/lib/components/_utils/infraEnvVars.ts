@@ -1,10 +1,6 @@
 import { VercelLogo } from "@/lib/components/ui/providerLogos";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
-/**
- * Sandbox infrastructure secrets surfaced as first-class paste-in slots.
- * Token and team id are typically team-level; project id must be per app repo.
- */
 export const INFRA_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
   {
     id: "vercel-token",

@@ -31,12 +31,6 @@ import { useScheme } from "@/ui/theme";
 type Repo = Doc<"githubRepos">;
 type ConfigFields = Omit<FunctionArgs<typeof api.githubRepos.updateConfig>, "repoId">;
 
-/**
- * An app's Settings → Repository, as the web page: its name (Rename), the
- * defaults (base branch, model and traits), the sandbox switches (usable by
- * other sandboxes, agent memory), and this app's deployment project, sandbox
- * size and domains. Each change saves at once.
- */
 export default function RepositorySettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (

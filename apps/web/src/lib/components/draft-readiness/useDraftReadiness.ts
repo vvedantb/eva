@@ -13,15 +13,6 @@ interface DraftReadinessState {
   result: DraftReadiness;
 }
 
-/**
- * Judges a draft prompt once typing goes idle, and remembers which exact text
- * the verdict belongs to. Editing past a judged draft hides the banner until
- * the next verdict arrives, so the nudge never describes text that is no
- * longer on screen.
- *
- * Shared by the quick-task modal (title plus description) and the chat
- * composer (the message on its own, hence the optional title).
- */
 export function useDraftReadiness(): {
   resultFor: (description: string) => DraftReadiness | null;
   noteChange: (description: string, title?: string) => void;

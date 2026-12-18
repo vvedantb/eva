@@ -258,12 +258,6 @@ async function runAsUser(
   return result.value;
 }
 
-/**
- * Runs one public Eva function as the MCP caller, so the tool inherits the
- * exact access checks (authQuery/authMutation, hasRepoAccess) the web UI hits.
- * The one generic bridge MCP tools use to reach UI-backed functions; `path` is
- * the Convex function path, e.g. "automations:runNow".
- */
 export const callAsUser = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1406,12 +1400,6 @@ const supabaseCredentialsCache = new Map<
   { token: string; projects: SupabaseProject[]; expiresAt: number }
 >();
 
-/**
- * The repo's own Supabase access token and allowed projects. A Supabase token
- * reaches every project in its account, so tools only run against the
- * projects the repo names, never a token borrowed from another of the user's
- * repos.
- */
 export const resolveSupabaseCredentials = internalAction({
   args: { repoId: v.string() },
   returns: v.union(

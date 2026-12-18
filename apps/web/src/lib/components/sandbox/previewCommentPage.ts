@@ -1,9 +1,3 @@
-/**
- * Opens a preview comment's page from its chip in chat. The preview panel that
- * is shown registers a handler while it can navigate; it takes the comments of
- * its chat (`owns`). A request no shown panel takes waits, for at most
- * `WAIT_MS`, for the panel the surface switches to next.
- */
 export interface PreviewCommentPage {
   messageId: string;
   pagePath: string;
@@ -22,7 +16,6 @@ const WAIT_MS = 60_000;
 const handlers = new Set<PreviewPageHandler>();
 let waiting: Waiting = { kind: "none" };
 
-/** True when a shown preview opened the page now; false when it waits. */
 export function openPreviewCommentPage(page: PreviewCommentPage): boolean {
   for (const handler of handlers) {
     if (!handler.owns(page.messageId)) continue;
@@ -34,7 +27,6 @@ export function openPreviewCommentPage(page: PreviewCommentPage): boolean {
   return false;
 }
 
-/** Registers a shown preview; it takes a waiting request it owns at once. */
 export function registerPreviewPageHandler(
   handler: PreviewPageHandler,
 ): () => void {

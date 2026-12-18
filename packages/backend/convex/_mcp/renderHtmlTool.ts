@@ -46,7 +46,6 @@ ${HTML_RENDER_PAGE_GUIDE}
 
 The page runs in a sandbox with no access to Eva, the user's session or the repo. Requires a session, quick task or project sandbox.`;
 
-/** Builds the tool over an injected store call. `tools.ts` passes the Convex path; tests pass a fake. */
 export function renderHtmlTool(
   run: (input: RenderHtmlInput) => Promise<string | null>,
 ): EvaTool {

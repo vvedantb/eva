@@ -20,11 +20,6 @@ export type NewApp = FunctionReturnType<
 
 const appKey = (app: NewApp) => `${app.owner}/${app.name}:${app.path}`;
 
-/**
- * Shown after "Sync Repos" finds monorepo apps Eva has never seen. Ticked apps
- * are added; unticked ones are added hidden, so sync does not offer them
- * again. Closing without saving changes nothing.
- */
 export function NewAppsDialog({
   apps,
   onClose,

@@ -6,14 +6,6 @@ import {
   IconPhotoOff,
 } from "@tabler/icons-react";
 
-/**
- * The repo card's actions, hosted in either menu surface.
- *
- * Right-click is the only affordance a pointer device needs, but on touch there
- * is nothing to right-click, so the same items are re-hosted behind a kebab
- * below `sm`. Both surfaces render this one component so the two can never
- * drift apart — see `TaskCardMenuItems` for the original of this pattern.
- */
 export interface RepoCardMenuItemsProps {
   variant: "context" | "dropdown";
   hasLogo: boolean;

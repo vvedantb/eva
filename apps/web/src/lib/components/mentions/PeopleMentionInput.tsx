@@ -6,7 +6,6 @@ import { cn, fieldFocusClass } from "@vvedantb/ui";
 import { MentionEditor, type MentionEditorHandle } from "./MentionEditor";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 
-/** Props every reply mention input takes (see `ReplyComposer`). */
 export interface MentionInputProps {
   ref?: Ref<MentionEditorHandle>;
   repoId: Id<"githubRepos"> | undefined;
@@ -20,7 +19,6 @@ export interface MentionInputProps {
   extraPeopleItems?: MentionItem[];
 }
 
-/** `#` data mentions on top of the people, where the app can open them. */
 export interface DataMentions {
   items: MentionItem[];
   otherReposFrom: Id<"githubRepos"> | undefined;
@@ -28,11 +26,6 @@ export interface DataMentions {
   renderHoverCard: (id: string) => ReactNode;
 }
 
-/**
- * A comment field with `@` people mentions for the repo, plus any
- * `extraPeopleItems` (such as `@Eva`). It needs no router, so it also runs in
- * the preview comments embed; `CommentMentionInput` adds `#` data mentions.
- */
 export function PeopleMentionInput({
   ref,
   repoId,

@@ -2,7 +2,6 @@ import { buildRootDirectoryInstruction } from "../prompts/shared";
 import { READ_ONLY_DELIVERABLE_MARKER } from "./deliverable";
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
-/** Builds a write-mode prompt for automations that edit code and commit locally. */
 export function buildAutomationPrompt(
   title: string,
   description: string,
@@ -36,7 +35,6 @@ After committing, output 3–5 short bullet lines (plain text, each starting wit
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
-/** Builds a read-only prompt for automations that analyze the codebase without modifying files. */
 export function buildReadOnlyPrompt(
   title: string,
   description: string,
@@ -71,7 +69,6 @@ Deliverable rules:
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
-/** Builds a read-only prompt that produces structured JSON findings for actionable follow-up. */
 export function buildActionableReportPrompt(
   title: string,
   description: string,

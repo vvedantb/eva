@@ -1,6 +1,5 @@
 let target: HTMLElement | null = null;
 
-/** Where Radix popups (tooltips, menus, dialogs) mount: the embed's shadow root. */
 export function setEmbedPortalTarget(element: HTMLElement): void {
   target = element;
 }

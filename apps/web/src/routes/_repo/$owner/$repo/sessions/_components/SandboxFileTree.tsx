@@ -50,12 +50,6 @@ function collectDirectoryPaths(paths: string[]): string[] {
   return [...directories];
 }
 
-/**
- * Full-repo file tree for the session Files tab. Unlike DiffFileTree (diff-
- * specialised: gitStatus, always expanded), this is search-first with shallow
- * initial expansion. The model is created once by `useFileTree`; the parent
- * remounts via `key` when the file list content changes.
- */
 export function SandboxFileTree({
   paths,
   truncated,
@@ -87,9 +81,7 @@ export function SandboxFileTree({
     },
   });
 
-  /* eslint-disable no-effect/no-event-handler --
-     Drives the tree library imperatively (select + scroll) when `?file=`
-     changes, including from a chat chip in another subtree. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!selectedPath) return;
     const item = model.getItem(selectedPath);

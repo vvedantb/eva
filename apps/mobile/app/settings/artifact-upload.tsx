@@ -15,13 +15,6 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web "Upload artifact" dialog as a screen: choose the artifact's HTML
- * file (its `cowork-artifact-meta` manifest pre-fills Name, Description and
- * the declared tools), pick the team it is bound to, then Upload
- * (`artifacts.generateUploadUrl`, then `artifacts.create`), with the web's
- * errors. Back is Cancel.
- */
 export default function ArtifactUploadScreen() {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();

@@ -86,7 +86,6 @@ async function toProjectListItems(
   );
 }
 
-/** Lists the live projects of a repo. */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
@@ -96,12 +95,6 @@ export const list = authQuery({
   },
 });
 
-/**
- * Owners of the live projects in the repo whose coordinator sandbox is awake
- * (active or starting): the rail badge. The client applies the list's "Show all
- * projects" filter (`filterProjectsOwnedBy`), so the badge counts what the
- * list shows.
- */
 export const listAwakeProjectOwners = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
@@ -131,7 +124,6 @@ export const listAwakeProjectOwners = authQuery({
   },
 });
 
-/** Lists the archived projects of a repo, most recently archived first. */
 export const listArchived = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
@@ -148,14 +140,6 @@ const displayStatusCountsValidator = v.object({
   archived: v.number(),
 });
 
-/**
- * Every live (or, with `archived`, archived) project of a repo with its
- * status, in one call for the projects list (`projectStatus` over each
- * project's task facts and its Done mark): its stage,
- * task counts by display status, how many tasks need a person, and whether its
- * coordinator runs a turn now (`projectRunning`). Tasks in repos the caller cannot open
- * still count.
- */
 export const listStatusesForRepo = authQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
@@ -190,7 +174,6 @@ export const listStatusesForRepo = authQuery({
   },
 });
 
-/** Retrieves a project by ID, archived ones too (its page opens read-only). */
 export const get = authQuery({
   args: { id: v.id("projects") },
   returns: v.union(projectValidator, v.null()),
@@ -235,7 +218,6 @@ export const getModelBudget = authQuery({
   },
 });
 
-/** Resolves a project by per-repo numeric id (URL segment), archived ones too. */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -254,7 +236,6 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Returns the number of tasks in a project. */
 export const getTaskCount = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.number(),
@@ -267,9 +248,6 @@ export const getTaskCount = authQuery({
   },
 });
 
-/** Fetches everything the manual Create PR action needs for a project: repo
- * metadata for the GitHub call, branch derivation, and the list of completed
- * tasks to include in the PR body. */
 export const getProjectPrCreationData = internalQuery({
   args: {
     projectId: v.id("projects"),
@@ -342,7 +320,6 @@ function computeTaskProgress(tasks: Doc<"agentTasks">[]) {
   };
 }
 
-/** Returns a breakdown of task counts by status for a project. */
 export const getTaskProgress = authQuery({
   args: { projectId: v.id("projects") },
   returns: taskProgressValidator,
@@ -359,9 +336,6 @@ export const getTaskProgress = authQuery({
   },
 });
 
-/** Returns task-progress breakdowns for every project in a repo in a single
- *  query, so the timeline can render per-project progress without issuing one
- *  request per row. */
 export const listTaskProgress = authQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(

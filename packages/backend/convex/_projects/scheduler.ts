@@ -35,7 +35,6 @@ import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 import { findWorkSession } from "../_sessions/owner";
 import { askFiledDuring, findOpenAsk } from "./reports";
 
-/** A project's child tasks that are not deleted. */
 export async function listProjectTasks(
   db: DatabaseReader,
   projectId: Id<"projects">,
@@ -50,12 +49,6 @@ export async function listProjectTasks(
   );
 }
 
-/**
- * What every task's facts read of its project, loaded once.
- * `coordinatorBusy`: the coordinator chat has a turn open, or its sandbox
- * starts or stops. `coordinatorTurnOpen`: only the turn (`projectRunning`).
- * `evaChat`: Eva's chat settings, null before her chat exists.
- */
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
@@ -65,7 +58,6 @@ export interface ProjectFactsContext {
   evaChat: ChatSettingsSource | null;
 }
 
-/** Loads the project half of the facts (`ProjectFactsContext`). */
 export async function loadProjectFactsContext(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -104,11 +96,6 @@ function nextRunModel(
   return eva ?? own?.lastModel ?? projectTaskModel(context.project);
 }
 
-/**
- * One task's facts. A launched or cancelled task reads only whether a turn
- * is open: it shows as archived, never needs you and never starts, so its
- * runs and asks change nothing.
- */
 export async function projectTaskFacts(
   db: DatabaseReader,
   context: ProjectFactsContext,
@@ -229,11 +216,6 @@ function taskOwnFacts(task: Doc<"agentTasks">) {
   };
 }
 
-/**
- * Starts one child task's run: a task-mode turn in its own chat
- * (`startTaskRunTurn`), which waits behind a turn already running there.
- * False when it did not start: a failure here never stops the other tasks.
- */
 export async function startProjectTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -250,7 +232,6 @@ export async function startProjectTask(
   }
 }
 
-/** Starts the project's ready tasks (see the module comment); returns their ids. */
 export async function scheduleReadyProjectTasks(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -333,19 +314,12 @@ async function opusSlotFree(
   return running < projectMaxOpusTasks(context.project);
 }
 
-/** `#12 "Title"`: how wake-ups and the task table name a task. */
 export function taskLabel(
   task: Pick<Doc<"agentTasks">, "taskNumber" | "title">,
 ): string {
   return `${task.taskNumber !== undefined ? `#${task.taskNumber} ` : ""}"${task.title}"`;
 }
 
-/**
- * A batch ended when some of it was approved (the coordinator's tasks are,
- * at creation) and every one of its tasks is launched, cancelled, or failed
- * after the coordinator's retry. A batch with no approved task never ends by
- * itself.
- */
 export function isBatchFinished(tasks: readonly ProjectTaskFacts[]): boolean {
   if (tasks.length === 0 || !tasks.some((task) => task.approved)) return false;
   return tasks.every((task) => {
@@ -358,17 +332,6 @@ export function isBatchFinished(tasks: readonly ProjectTaskFacts[]): boolean {
   });
 }
 
-/**
- * Hands people's asks to the coordinator (Eva): every `todo` task of
- * `taskIds` nobody approved yet is approved and marked
- * `handedToCoordinatorAt`, so the scheduler never starts it, and one
- * coordinator wake lists them. The coordinator starts each (`start_task`) or
- * adds it to an open task (`merge_task_into`). Every project task a person,
- * an agent outside the coordinator or feedback adds comes here at once:
- * nothing waits for an approval. Tasks already approved keep their state.
- * Refuses a task of another project. `key` makes the wake idempotent
- * (default: the handed task ids). Returns the tasks it handed over.
- */
 export async function handTasksToCoordinator(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -426,11 +389,6 @@ async function coordinatorTodoTask(
   return task;
 }
 
-/**
- * The coordinator starts a task handed to it, or a scheduled task now
- * (`start_task`): it stops being held and loses its schedule, so the
- * scheduler starts it like any approved task.
- */
 export async function startHandedTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -449,13 +407,6 @@ export async function startHandedTask(
   await scheduleReadyProjectTasks(ctx, projectId);
 }
 
-/**
- * The coordinator adds a handed task to an open task of the same
- * project (`merge_task_into`): the item is cancelled and remembers the task
- * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`; a launched target reopens on it first).
- * Refuses a finished or cancelled target, the item itself, and a task of another project.
- */
 export async function mergeHandedTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -490,12 +441,6 @@ export async function mergeHandedTask(
   return into;
 }
 
-/**
- * The coordinator's one restart of a failed child task (decision 17): only
- * while `coordinatorRetries` is 0, and it sets it to 1. A second failure then
- * waits for a person ("needs you"); a person's restart never uses the count.
- * The retry is a new run in the same task session, on the same branch.
- */
 export async function retryFailedTask(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,

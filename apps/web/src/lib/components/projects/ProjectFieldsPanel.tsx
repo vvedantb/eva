@@ -47,11 +47,6 @@ import { ProjectTagsPopover } from "./_components/ProjectTagsPopover";
 import { useUpdateProject } from "./useUpdateProject";
 import { ProjectModelBudgetFields } from "./ProjectModelBudgetFields";
 
-/**
- * Project fields as a single column, one row per field — the Overview tab's
- * right-hand column, with the model budget (`ProjectModelBudgetFields`). Mirrors the task Properties column (StatusFieldsSection).
- * An archived project's fields are disabled.
- */
 export function ProjectFieldsPanel({
   projectId,
 }: {

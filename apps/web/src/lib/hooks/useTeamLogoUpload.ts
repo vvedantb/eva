@@ -4,10 +4,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { parseStorageId } from "@/lib/components/artifacts/_meta";
 
-/**
- * Shared team logo upload/remove logic for team cards and the team detail page.
- * Mirrors useRepoLogoUpload: single-request Convex storage upload + setLogo.
- */
 export function useTeamLogoUpload() {
   const generateUploadUrl = useMutation(api.teams.generateLogoUploadUrl);
   const setLogo = useMutation(api.teams.setLogo);

@@ -12,12 +12,6 @@ const storedTokenValidator = v.object({
   refreshTokenExpiresAt: v.union(v.number(), v.null()),
 });
 
-/**
- * The caller's stored GitHub token row, ciphertext included.
- *
- * Internal-only: the values decrypt to a credential that can act as the user on
- * GitHub, so this must never be reachable from a client query.
- */
 export const getStoredToken = internalQuery({
   args: { userId: v.id("users") },
   returns: v.union(storedTokenValidator, v.null()),
@@ -36,7 +30,6 @@ export const getStoredToken = internalQuery({
   },
 });
 
-/** Writes (or replaces) the caller's token row. Values must arrive encrypted. */
 export const putStoredToken = internalMutation({
   args: {
     userId: v.id("users"),
@@ -72,13 +65,6 @@ export const putStoredToken = internalMutation({
   },
 });
 
-/**
- * Starts the GitHub authorize hop and returns the URL to send the browser to.
- *
- * The nonce is minted here rather than accepted from the client: the callback
- * trusts it alone to establish who came back, so a caller-chosen value would let
- * an attacker attach their own GitHub authorization to another Eva account.
- */
 export const startUserAuthorization = authMutation({
   args: { installationId: v.union(v.number(), v.null()) },
   returns: v.string(),
@@ -102,12 +88,6 @@ export const startUserAuthorization = authMutation({
   },
 });
 
-/**
- * Redeems a nonce, returning the user it was issued to.
- *
- * Deletes the row first so a replayed callback cannot mint a second token, and
- * returns null for anything expired or unknown.
- */
 export const consumeOauthState = internalMutation({
   args: { nonce: v.string() },
   returns: v.union(
@@ -132,7 +112,6 @@ export const consumeOauthState = internalMutation({
   },
 });
 
-/** Drops expired authorize-hop nonces. Scheduled from crons. */
 export const purgeExpiredOauthStates = internalMutation({
   args: {},
   returns: v.null(),

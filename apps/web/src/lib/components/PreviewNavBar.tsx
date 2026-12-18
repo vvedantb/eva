@@ -48,7 +48,6 @@ function getPathFromUrl(fullUrl: string): string {
   }
 }
 
-/** Loads a path in the preview iframe, the way the address bar does. */
 export function navigatePreviewIframe(
   iframe: HTMLIFrameElement,
   previewUrl: string,
@@ -86,11 +85,6 @@ function stepIframeHistory(
   }
 }
 
-/**
- * A named dev-server port the preview can switch to. Multi-repo sessions offer
- * one per checked-out repo; a single-repo session passes none and the port
- * stays a plain text input.
- */
 export interface PreviewPortOption {
   port: number;
   label: string;

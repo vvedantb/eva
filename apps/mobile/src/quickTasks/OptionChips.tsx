@@ -14,12 +14,6 @@ import { textColor, useScheme } from "@/ui/theme";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
-/**
- * The web quick-task option chip (`QUICK_TASK_OPTION_BADGE_CLASS` below `sm`):
- * 40 high, fully round, `bg-secondary`, `px-2.5 gap-1.5`, medium (`text-sm`,
- * up from the web `text-xs`), muted until it holds a value, then the value in
- * the foreground colour.
- */
 export function OptionPill({
   icon,
   label,
@@ -61,7 +55,6 @@ export function OptionPill({
   );
 }
 
-/** The ModelChip or BaseBranchChip from the composer footer, on the option pill fill. */
 export function OptionPillFrame({ children }: { children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -78,7 +71,6 @@ type SheetProps<T> = {
   onChange: (value: T) => void;
 };
 
-/** The web `PriorityPicker`: "No priority", then urgent to low, each with its icon. A pick closes the sheet. */
 export function PrioritySheet({ open, onOpenChange, value, onChange }: SheetProps<Priority | undefined>) {
   const pick = (next: Priority | undefined) => {
     onChange(next);
@@ -117,10 +109,6 @@ export function PriorityChip({ value, onChange }: { value: Priority | undefined;
   );
 }
 
-/**
- * The web `TagsPicker`: a searchable list where a row toggles a tag (the
- * sheet stays open), and "Create "x"" adds a new one.
- */
 export function TagsSheet({ open, onOpenChange, allTags, value, onChange }: SheetProps<string[]> & { allTags: string[] }) {
   const scheme = useScheme();
   const [search, setSearch] = useState("");
@@ -166,7 +154,6 @@ export function TagsSheet({ open, onOpenChange, allTags, value, onChange }: Shee
   );
 }
 
-/** The tags pill: "Tags" or "N tags". */
 export function TagsChip({
   allTags,
   value,
@@ -193,7 +180,6 @@ export function TagsChip({
   );
 }
 
-/** The web `ProjectPicker`: searchable, "No project", then the repo's projects. A pick closes the sheet. */
 export function ProjectSheet({
   open,
   onOpenChange,
@@ -264,7 +250,6 @@ export function ProjectChip({
   );
 }
 
-/** The web status picker's rows: each status with its icon, the current one ticked. */
 export function TaskStatusRows({ value, onPick }: { value: TaskStatus; onPick: (status: DisplayTaskStatus) => void }) {
   const scheme = useScheme();
   return TASK_STATUSES.map((status) => {

@@ -44,10 +44,8 @@ const READ_ONLY_DESCRIPTION_OVERRIDES = new Map([
   ],
 ]);
 
-/** One allowed Supabase project: its ref and an optional label ("staging"). */
 export type SupabaseProject = { ref: string; label: string | null };
 
-/** "staging (abc), prod (def)" — how projects are named to the agent. */
 export function describeSupabaseProjects(
   projects: readonly SupabaseProject[],
 ): string {
@@ -56,12 +54,6 @@ export function describeSupabaseProjects(
     .join(", ");
 }
 
-/**
- * The repo's allowed Supabase projects: `SUPABASE_PROJECT_ID` (one entry or a
- * comma-separated list; each entry `ref` or `label:ref`, e.g.
- * `staging:abc,prod:def`), else the subdomain of `SUPABASE_URL` /
- * `NEXT_PUBLIC_SUPABASE_URL` (`<ref>.supabase.co`).
- */
 export function supabaseProjects(
   vars: Array<{ key: string; value: string }>,
 ): SupabaseProject[] {
@@ -91,12 +83,6 @@ export function supabaseProjects(
   return [];
 }
 
-/**
- * Keeps a tool call on one of the repo's projects. `project_id` may be a ref
- * or a label (any case). With one project it may be omitted; with several,
- * the caller must pick one. Any other value is rejected, never rewritten to a
- * different project.
- */
 export function bindSupabaseProject(
   args: Record<string, unknown>,
   projects: readonly SupabaseProject[],

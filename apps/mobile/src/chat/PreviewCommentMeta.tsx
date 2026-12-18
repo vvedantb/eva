@@ -6,11 +6,6 @@ import { UserAttachments } from "@/chat/media/UserAttachments";
 import { QuoteCard } from "@/chat/Quotes";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A preview comment's page inside its chat bubble, above the note, in the
- * quote card's look, as the web `PreviewCommentPage`. A tap opens that page in
- * the preview (`onOpenPage`).
- */
 export function PreviewCommentPage({ pagePath, onOpenPage }: { pagePath: string; onOpenPage?: (pagePath: string) => void }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -26,11 +21,6 @@ export function PreviewCommentPage({ pagePath, onOpenPage }: { pagePath: string;
   );
 }
 
-/**
- * A preview comment's page chip, then its screenshot and attachments as chat
- * thumbs, under the comment in the comments sheet. The page chip opens that
- * page in the preview (`onOpenPage`).
- */
 export function PreviewCommentMeta({
   comment,
   images,

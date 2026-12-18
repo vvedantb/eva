@@ -5,10 +5,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { View } from "react-native";
 
-/**
- * As the web MCP Config page: the project each connected connector uses in
- * this app. The team's Connections tab decides whether connectors may write.
- */
 export function RepoConnectionsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
   const connectors = useQuery(api.connectedAccounts.listRepoConnectors, { repoId });
   const setScope = useMutation(api.connectedAccounts.setRepoConnectorScope);

@@ -11,7 +11,6 @@ import {
   type IndexedChangelogItem,
 } from "./_changelog/entry";
 
-/** A single unread notification rendered in the daily digest. */
 export interface DigestNotification {
   title: string;
   message?: string;
@@ -80,7 +79,6 @@ function renderButton(href: string, label: string): string {
 const DEFAULT_FOOTER_TEXT =
   "You are receiving this email because you have unread notifications. Open the app to manage them.";
 
-/** Wraps body content in a centred, responsive email shell with a logo header and footer. */
 export function wrapEmailLayout(opts: {
   title: string;
   bodyHtml: string;
@@ -159,7 +157,6 @@ function renderNotification(n: DigestNotification, appUrl: string): string {
   </table>`;
 }
 
-/** Builds the full daily unread-notification digest email as an HTML string. */
 export function buildNotificationDigestHtml(opts: DigestEmailOptions): string {
   const count = opts.notifications.length;
   const greeting = renderGreeting(opts.recipientName);
@@ -365,12 +362,6 @@ function renderEmailRating(opts: ChangelogEmailOptions): string {
   <p style="margin:12px 0 0;font-size:12px;line-height:18px;color:${MUTED};">One click. Or reply to this email and tell us anything.</p>`;
 }
 
-/**
- * Builds the weekly changelog email in three tiers so weight follows
- * importance: the top pick as a large card, other new features as a grid, and
- * everything else as a compact tagged list. Feedback is one 👍 / 👎 on the top
- * pick and one rating for the whole email, not a vote on every item.
- */
 export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
   const topPick = changelogTopPick(opts.changelog);
   const rest = changelogSections(opts.changelog).flatMap(({ category, items }) =>

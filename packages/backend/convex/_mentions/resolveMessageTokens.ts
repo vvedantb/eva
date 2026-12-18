@@ -7,7 +7,6 @@ export interface ResolvedMessageTokensResult {
   prefixBlock: string;
 }
 
-/** Resolves data `#` mentions and strips visual skill `/` tokens for chat execution prompts. */
 export async function resolveMessageTokens(
   ctx: QueryCtx,
   message: string,

@@ -1,10 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-capture`. The single
- * source of Eva's shared-browser and capture rules: the session prompt only
- * points agents here, so these files land where the runtime looks for them.
- */
 export function buildEvaCaptureContent(
   hydration: SystemSkillHydration,
 ): string {

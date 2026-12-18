@@ -227,13 +227,6 @@ async function drainRequestedFlushes(): Promise<void> {
   }
 }
 
-/**
- * Coalesces concurrent parser flushes into one drain that every caller can
- * await. A result event can arrive while an earlier heartbeat is still in
- * flight; returning early in that case let finalization serialize the turn
- * before its last tool events were parsed, and live updates could disappear.
- * `force` skips the text throttle: the final flush of a turn must send.
- */
 export function flushStreaming(
   options: { force?: boolean } = {},
 ): Promise<void> {

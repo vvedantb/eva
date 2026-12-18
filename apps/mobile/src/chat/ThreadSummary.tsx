@@ -5,12 +5,6 @@ import { useQuery } from "convex/react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The row under a coordinator message that has replies, as the web
- * `ThreadSummary`: "N replies" in the brand colour, then "N new" in the
- * mention blue when you follow the thread and have replies you have not
- * seen; a tap opens the thread.
- */
 export function ThreadSummary({
   rootId,
   replyCount,

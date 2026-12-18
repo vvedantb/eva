@@ -14,11 +14,6 @@ interface SandboxBranchChipProps {
   intendedBranch?: string;
 }
 
-/**
- * Read-only chip on the composer's under-input bar naming the branch the
- * sandbox worktree is actually checked out on right now. The daemon reports it
- * live, so this is the ground truth — not the branch Eva meant to boot on.
- */
 export function SandboxBranchChip({
   branch,
   isSandboxActive,

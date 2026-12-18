@@ -1,7 +1,3 @@
-/**
- * Authenticated Lighthouse pass for local Eva.
- * Logs in via /?agent, then audits key routes.
- */
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import fs from "node:fs";
@@ -40,9 +36,7 @@ async function waitFor(url, pred, timeoutMs = 60000) {
     try {
       const res = await fetch(url);
       if (pred(res)) return;
-    } catch {
-      // retry
-    }
+    } catch {}
     await sleep(500);
   }
   throw new Error(`timeout waiting for ${url}`);
@@ -86,7 +80,6 @@ async function main() {
   try {
     await waitFor(`http://127.0.0.1:${port}/json/version`, (r) => r.ok);
 
-    // Wait until an authenticated tab lands on /home (or any app shell).
     const loginDeadline = Date.now() + 90000;
     let loggedIn = false;
     while (Date.now() < loginDeadline) {

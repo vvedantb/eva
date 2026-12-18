@@ -64,7 +64,6 @@ export const listByParent = authQuery({
   },
 });
 
-/** Updates the content of a queued message. */
 export const update = authMutation({
   args: {
     id: v.id("queuedMessages"),

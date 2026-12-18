@@ -46,25 +46,6 @@ async function recoverSessionPreview(
   return null;
 }
 
-/**
- * Relaunches the managed dev server when the preview readiness poll finds the
- * sandbox running but nothing serving the app port.
- *
- * Nothing watches the dev server after launch: an OOM kill, or a lazily
- * resumed VM (any exec on a stopped Vercel sandbox restores the filesystem but
- * none of the services), leaves the app port dead while the owner stays
- * active — the preview shows not-ready forever, Console shows no dev server,
- * and the navigation proxy is never ensured because that only happens on a
- * passing probe. This action closes the loop through the single Console
- * launcher (`launchPreviewDevServer` → tmux), so the relaunched server is
- * visible in Console and the proxy self-heals on the next ready poll.
- *
- * Idempotence lives in the launcher: it skips when something already listens
- * on the port, so races with a slow-compiling but live server are harmless.
- *
- * The readiness poll that schedules this action only knows sandboxId/port, so
- * the owning session is resolved here by sandbox id.
- */
 export const ensureSessionPreviewServices = internalAction({
   args: {
     sandboxId: v.string(),

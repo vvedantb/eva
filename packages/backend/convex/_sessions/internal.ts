@@ -27,7 +27,6 @@ import {
 } from "./owner";
 import { newestChatRows } from "../_messages/taskEvents";
 
-/** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
   args: { id: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -38,7 +37,6 @@ export const getInternal = internalQuery({
   },
 });
 
-/** The session holding an MCP entity's sandbox (`findEntitySession`). */
 export const getForEntityInternal = internalQuery({
   args: {
     entityKind: v.union(
@@ -53,7 +51,6 @@ export const getForEntityInternal = internalQuery({
     await findEntitySession(ctx.db, args.entityKind, args.entityId),
 });
 
-/** Session owning a sandbox — preview recovery relaunches services through it. */
 export const getBySandboxInternal = internalQuery({
   args: { sandboxId: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -65,7 +62,6 @@ export const getBySandboxInternal = internalQuery({
   },
 });
 
-/** Commit only the expected attempt and schedule its successor in the same transaction. */
 export const updateDeploymentStatus = internalMutation({
   args: { ...deploymentAttempt, observation: pollObservation },
   returns: v.null(),
@@ -86,10 +82,6 @@ export const updateDeploymentStatus = internalMutation({
   },
 });
 
-/**
- * Records a PR Eva opened for this session (the primary repo's draft, or one
- * linked repo's), then re-checks the archive rule against every PR it holds.
- */
 export const recordSessionPr = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -130,7 +122,6 @@ export const recordSessionPr = internalMutation({
   },
 });
 
-/** Sets one of the session's PRs to a new state; tells the owner when its last live PR settles. */
 export const setSessionPrState = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -148,10 +139,6 @@ export const setSessionPrState = internalMutation({
   },
 });
 
-/**
- * Detaches a foreign-auto-merged PR from its session so the session stays
- * writable. No-op when the row has since moved on from merged.
- */
 export const detachForeignMergedPr = internalMutation({
   args: { pullRequestId: v.id("pullRequests") },
   returns: v.null(),
@@ -166,10 +153,6 @@ export const detachForeignMergedPr = internalMutation({
   },
 });
 
-/**
- * Applies an LLM-generated session title only while the placeholder remains.
- * Manual renames (anything other than DEFAULT_SESSION_TITLE) are never overwritten.
- */
 export const applyGeneratedTitle = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -191,11 +174,6 @@ export const applyGeneratedTitle = internalMutation({
 
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
-/**
- * Everything `textGen.regenerateSessionTitle` needs to re-title a session:
- * the current title, PR link (for title sync) and the recent conversation in
- * chronological order. Role/content only — the digest does the trimming.
- */
 export const getTitleContext = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(
@@ -235,7 +213,6 @@ export const getTitleContext = internalQuery({
   },
 });
 
-/** Flags a session as mid-regeneration so the UI can disable the action and show a hint. */
 export const markTitleRegenerating = internalMutation({
   args: { sessionId: v.id("sessions"), startedAt: v.number() },
   returns: v.null(),
@@ -247,11 +224,6 @@ export const markTitleRegenerating = internalMutation({
   },
 });
 
-/**
- * Finishes a title regeneration. Always clears the in-progress flag; applies
- * the new title only when the model produced something usable that differs
- * from the current one, and mirrors `sessions.update` by syncing a linked PR.
- */
 export const applyRegeneratedTitle = internalMutation({
   args: { sessionId: v.id("sessions"), title: v.optional(v.string()) },
   returns: v.null(),

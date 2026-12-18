@@ -1,19 +1,10 @@
 import { cn, buttonTrackClass } from "@vvedantb/ui";
 
-/**
- * Chat header actions on one shared trough: the package `buttonTrackClass`.
- * Session, task and project chats all use it.
- */
 export const CHAT_HEADER_ACTIONS_CLASS = cn(
   buttonTrackClass,
   "flex-wrap justify-end",
 );
 
-/**
- * The compact header row of every chat page (session, quick task, project):
- * left title, an optional centre (below the row on phones), right actions.
- * One row so the pages keep the same height and inset.
- */
 export function ChatHeaderRow({
   left,
   center,

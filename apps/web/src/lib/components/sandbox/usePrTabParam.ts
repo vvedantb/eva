@@ -15,12 +15,6 @@ function reviewSubPath(tab: ReviewTab, diffView: string): string {
   return tab === "diffs" ? `diffs/${diffView}` : tab;
 }
 
-/**
- * Review panel sub-tab. Prefers path segments (`…/review/summary`,
- * `…/review/timeline`, `…/review/diffs/…`)
- * on sessions/projects/quick-tasks and falls back to `?prTab=` only when those
- * paths are absent.
- */
 export function usePrTabParam() {
   const navigate = useNavigate();
   const router = useRouter();

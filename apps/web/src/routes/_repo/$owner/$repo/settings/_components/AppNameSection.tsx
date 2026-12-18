@@ -12,7 +12,6 @@ type NamedApp = {
   label?: string;
 };
 
-/** The app's display name, renamed here now that the rail has no app icons. */
 export function AppNameSection({ app }: { app: NamedApp }) {
   const [renameOpen, setRenameOpen] = useState(false);
   return (

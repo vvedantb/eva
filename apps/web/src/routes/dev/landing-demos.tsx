@@ -25,11 +25,6 @@ const searchSchema = z.object({
   width: z.coerce.number().int().min(280).max(1200).catch(666),
 });
 
-/**
- * One landing demo on its own, at the width it is shown, for filming with the
- * Stageshow scripts (`film.mjs --select '.landing-demo'`) and for capturing
- * launch-post footage.
- */
 export const Route = createFileRoute("/dev/landing-demos")({
   validateSearch: searchSchema,
   beforeLoad: () => {

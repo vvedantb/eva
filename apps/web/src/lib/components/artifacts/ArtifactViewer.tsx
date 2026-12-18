@@ -38,7 +38,6 @@ function ArtifactHtmlBody({
   );
 }
 
-/** Loads an artifact's stored HTML and renders it in the bridged sandbox iframe. */
 export function ArtifactViewer({ artifactId }: { artifactId: string }) {
   const artifact = useQuery(api.artifacts.get, { id: artifactId });
 
@@ -92,7 +91,6 @@ export function ArtifactViewer({ artifactId }: { artifactId: string }) {
   );
 }
 
-/** Artifact HTML in its bridged iframe, with loading / error / empty states. */
 export function ArtifactContent({
   artifactId,
   url,

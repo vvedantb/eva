@@ -36,22 +36,12 @@ import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/** The web menus' name for a teammate: the full name, else the first name. */
 export function userLabel(user: User | undefined): string | undefined {
   return user?.fullName ?? user?.firstName;
 }
 
 type Page = "root" | "view" | "app" | "sort" | "user" | "statuses" | "tags" | "timeRange";
 
-/**
- * The Board's options and filters as the Sessions header button and a
- * bottom sheet (the web Quick Tasks Options menu plus its app filter), with
- * a page per web submenu: View (List or Board), App ("All apps" or one
- * app), Import from Linear (one app), Sort, Created by,
- * Statuses, Tags (when there are any) and the time range, then "Clear all
- * filters" when a filter is on. A radio pick closes the sheet, as the web
- * menu closes; a status or tag toggle keeps it open.
- */
 export function QuickTaskOptionsButton({
   filters,
   onChange,
@@ -243,7 +233,6 @@ export function QuickTaskOptionsButton({
   );
 }
 
-/** The web `ActiveFiltersBar` for the quick-task filters (`FilterChipsBar`). */
 export function ActiveFiltersBar({
   filters,
   onChange,

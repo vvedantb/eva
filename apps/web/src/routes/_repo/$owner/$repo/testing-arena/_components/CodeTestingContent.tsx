@@ -254,7 +254,6 @@ function RunListItem({
   );
 }
 
-/** Code tab: spec-vs-code review runs (list) and the selected run's issues. */
 export function CodeTestingContent({
   reports,
   streamingActivity,

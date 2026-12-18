@@ -27,32 +27,6 @@ import {
   syncOwnerPrSummary,
 } from "./_pullRequests/store";
 
-/**
- * Convex Migrations component — batched online migrations with progress,
- * resume, dry-run, and cancel. Prefer this over hand-rolled paginated
- * internalMutations for table-wide backfills.
- *
- * Hand-rolled one-offs still live under `_migrations/` and are re-exported
- * from `migrations.ts`. New table sweeps should `define` here instead.
- *
- * Docs: https://www.convex.dev/components/migrations
- *
- * Examples:
- *   export const setDefault = dataMigrations.define({
- *     table: "users",
- *     migrateOne: async (ctx, doc) => {
- *       if (doc.someField === undefined) {
- *         return { someField: "default" };
- *       }
- *     },
- *   });
- *
- *   npx convex run dataMigrations:setDefault '{dryRun: true}'
- *   npx convex run dataMigrations:setDefault
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:setDefault"}'
- *   npx convex run --component migrations lib:getStatus --watch
- *   npx convex run --component migrations lib:cancel '{name: "dataMigrations:setDefault"}'
- */
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
   {
@@ -107,7 +81,6 @@ export const splitRepoSkillContent = dataMigrations.define({
   },
 });
 
-/** Backfills denormalised usage columns on logs rows written before they existed. */
 export const backfillLogUsageFields = dataMigrations.define({
   table: "logs",
   migrateOne: async (_ctx, entry) => {
@@ -141,7 +114,6 @@ export const pruneSessionBackgroundAgents = dataMigrations.define({
   migrateOne: (_ctx, doc) => pruneBackgroundAgentsPatch(doc),
 });
 
-/** `npx convex run --prod dataMigrations:pruneBackgroundAgents` */
 export const pruneBackgroundAgents = dataMigrations.runner([
   internal.dataMigrations.pruneSessionChatBackgroundAgents,
   internal.dataMigrations.pruneSessionBackgroundAgents,

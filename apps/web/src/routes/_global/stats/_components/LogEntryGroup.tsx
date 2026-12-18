@@ -12,7 +12,6 @@ interface LogEntryGroupProps {
   total: number;
 }
 
-/** One entity-type group: caption on the canvas, completions in a list card. */
 export function LogEntryGroup({ type, logs, total }: LogEntryGroupProps) {
   const countLabel =
     logs.length === 1 ? "1 completion" : `${logs.length} completions`;

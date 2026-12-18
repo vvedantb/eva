@@ -41,7 +41,6 @@ function parseMessages(text: string): RpcMessage[] {
   });
 }
 
-/** JSON-RPC messages in a request body: one message or a batch. */
 export function parseRpcBody(body: string): {
   messages: RpcMessage[];
   batch: boolean;
@@ -49,7 +48,6 @@ export function parseRpcBody(body: string): {
   return { messages: parseMessages(body), batch: body.trimStart().startsWith("[") };
 }
 
-/** Messages in a Streamable HTTP reply: one JSON body or an SSE stream. */
 export function parseUpstreamBody(
   contentType: string,
   body: string,
@@ -66,17 +64,12 @@ export function parseUpstreamBody(
   });
 }
 
-/**
- * A tool passes when the server marks it `readOnlyHint`, or when Eva lists it
- * as a read the server does not mark (`readTools`).
- */
 export function isReadTool(tool: Tool, readTools: readonly string[]): boolean {
   return (
     readTools.includes(tool.name) || tool.annotations?.readOnlyHint === true
   );
 }
 
-/** A `tools/list` reply with every write tool removed. */
 export function filterToolsList(
   message: RpcMessage,
   readTools: readonly string[],
@@ -92,7 +85,6 @@ export function filterToolsList(
   };
 }
 
-/** The tool result an agent sees when it calls a blocked write tool. */
 export function blockedToolResult(
   id: RpcId,
   name: string,

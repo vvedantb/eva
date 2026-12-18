@@ -37,7 +37,6 @@ const claimedRunValidator = v.object({
   ),
 });
 
-/** Opens the reply bubble and hands the action everything it needs to run. */
 export const claimRun = internalMutation({
   args: { threadId: v.id("aveThreads"), runId: v.string() },
   returns: v.union(claimedRunValidator, v.null()),
@@ -90,10 +89,6 @@ export const claimRun = internalMutation({
   },
 });
 
-/**
- * Streams the partial reply and tool steps to the chat. Doubles as the cancel
- * poll, so the action learns about a Stop without a separate query.
- */
 export const publishProgress = internalMutation({
   args: {
     threadId: v.id("aveThreads"),
@@ -193,11 +188,6 @@ export const finishRun = internalMutation({
   },
 });
 
-/**
- * Reclaims a run whose action crashed or hit the platform limit without
- * reaching `finishRun`. A run that did finish has already moved `runId` on, so
- * this is a no-op for it.
- */
 export const watchdog = internalMutation({
   args: { threadId: v.id("aveThreads"), runId: v.string() },
   returns: v.null(),

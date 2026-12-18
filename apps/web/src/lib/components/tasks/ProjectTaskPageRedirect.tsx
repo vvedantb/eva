@@ -7,10 +7,6 @@ import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
-/**
- * A project task opened from an old `/quick-tasks/N` link: it
- * goes to its project page with its chat tab selected (`projectTaskPath`).
- */
 export function ProjectTaskPageRedirect({ task }: { task: Doc<"agentTasks"> }) {
   const { basePath } = useRepo();
   const project = useQuery(

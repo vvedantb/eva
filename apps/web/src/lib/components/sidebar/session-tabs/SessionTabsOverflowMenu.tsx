@@ -42,12 +42,6 @@ interface SessionTabsOverflowMenuProps {
   pathname: string;
 }
 
-/**
- * Full active-session list by app (Chrome-style overflow) + new-session links.
- *
- * This is also how a closed tab comes back: every active session is listed here
- * whether or not its tab is in the strip, and opening one from here reopens it.
- */
 export function SessionTabsOverflowMenu({
   groups,
   allRepos,

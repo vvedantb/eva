@@ -20,7 +20,6 @@ function getSnapshot(): boolean {
   return open;
 }
 
-/** Opens the cheatsheet from anywhere — spotlight's "Keyboard shortcuts". */
 export function openShortcutsCheatsheet(): void {
   emit(true);
 }
@@ -33,7 +32,6 @@ export function setShortcutsCheatsheetOpen(next: boolean): void {
   emit(next);
 }
 
-/** The `showShortcuts` shortcut: same combo opens and dismisses. */
 export function toggleShortcutsCheatsheet(): void {
   emit(!open);
 }

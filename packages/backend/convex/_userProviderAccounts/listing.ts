@@ -7,13 +7,6 @@ import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 const MASKED_CREDENTIAL_VALUE = "••••••";
 
-/**
- * One user's accounts with credential values masked, labelled with that user's
- * first name. Shared by every picker query so owner-scoped lists and the
- * viewer's own list cannot drift apart. `isOwn` says whether `userId` is the
- * owner of the pool being built, so callers can keep teammates' shared accounts
- * out of defaults.
- */
 export async function listAccountsFor(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -66,11 +59,6 @@ export async function listAccountsFor(
   return items;
 }
 
-/**
- * The accounts `ownerUserId` may run on: their own, then every teammate's
- * shared accounts. Own accounts come first so nothing downstream prefers a
- * teammate's credential by accident.
- */
 export async function listSelectableAccountsFor(
   ctx: QueryCtx,
   ownerUserId: Id<"users">,
@@ -89,12 +77,6 @@ export async function listSelectableAccountsFor(
 
 type AccountListItem = Awaited<ReturnType<typeof listAccountsFor>>[number];
 
-/**
- * A project's account is the one Eva's chat runs on, held by the project's
- * owner (`_projects/projectAccount.ts`), so a picker in its chats lists it
- * first, even when the pool owner (a child task's creator) could not pick
- * it. Unchanged without a project account.
- */
 export async function withProjectAccountFirst(
   ctx: QueryCtx,
   rows: AccountListItem[],

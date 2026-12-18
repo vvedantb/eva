@@ -6,10 +6,8 @@ import { lastResultStore, pageArgs, stableRequest, usePagedColumns } from "./pag
 import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
 
-/** A row of a quick-task column page: a task with its last run, busy state and sandbox status. */
 export type QuickTaskPageRow = FunctionReturnType<typeof api.agentTasks.listQuickTaskPage>["page"][number];
 
-/** A column's count; `capped` means the server stopped counting, so `count` is a lower bound. */
 export type QuickTaskColumnCount = FunctionReturnType<typeof api.agentTasks.countQuickTasks>;
 
 const QUICK_TASK_PAGE_SIZE = 30;
@@ -23,11 +21,6 @@ function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, 
     repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], status };
 }
 
-/**
- * The first page and the count of every shown column: what a board shows
- * before any scrolling. A route warms these while the pointer rests on its
- * link, so the board can draw at once.
- */
 export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], filters: QuickTaskListFilters) {
   const argsFor = quickTaskColumnArgs(repoIds, filters);
   return TASK_STATUSES.flatMap((status) => {
@@ -36,16 +29,6 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
   });
 }
 
-/**
- * The quick-task status columns (web board and list, phone list), paged on
- * the server with the list's search, filters and sort
- * (`agentTasks.listQuickTaskPage`), and each column's count under the same
- * filters (`agentTasks.countQuickTasks`). Hidden statuses load nothing.
- * `tasks` is every loaded row in column order, or undefined until each shown
- * column has its first page; `total` sums the shown columns' counts.
- * Pages and counts fall back to their last results, so a revisit draws the
- * board and its header counts at once.
- */
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const shown = new Set<DisplayTaskStatus>(filters.statuses);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
@@ -79,23 +62,16 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
 
 export type QuickTaskColumns = ReturnType<typeof useQuickTaskColumns>;
 
-/**
- * A column's size for its header: the server count (or the loaded rows
- * until it arrives) plus `extra` rows the column leads with (the To Do
- * drafts). A capped count stays at `QUICK_TASK_COUNT_CAP` and reads "99+".
- */
 export function quickTaskColumnSize(count: QuickTaskColumnCount | undefined, loaded: number, extra: number) {
   const capped = count?.capped === true;
   const total = (count?.count ?? loaded) + extra;
   return { count: capped ? Math.min(total, QUICK_TASK_COUNT_CAP) : total, capped };
 }
 
-/** The header text for `quickTaskColumnSize`: "12", or "99+" when capped. */
 export function quickTaskCountLabel(size: { count: number; capped: boolean }): string {
   return size.capped ? `${size.count}+` : String(size.count);
 }
 
-/** The fields an optimistic update may change on a loaded quick-task row. */
 export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "tags" | "updatedAt">>;
 
 type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
@@ -106,15 +82,6 @@ function viewKey({ status: _status, paginationOpts: _page, ...filters }: ColumnQ
   return JSON.stringify(filters);
 }
 
-/**
- * Applies an optimistic change to one task in every loaded board page
- * (`listQuickTaskPage`) and column count (`countQuickTasks`), so a drag or a
- * menu action shows at once. `"remove"` drops the task (archive, move to
- * another app). A new status moves the row to the top of its new column's
- * first page, where the default sort (last updated) puts it; the server
- * result then replaces the guess. Pages and counts are matched by their
- * filters, so a filtered view only moves rows it already showed.
- */
 export function patchQuickTaskPages(store: OptimisticLocalStore, taskId: string, patch: QuickTaskPatch | "remove") {
   const pageQuery = api.agentTasks.listQuickTaskPage;
   const countQuery = api.agentTasks.countQuickTasks;

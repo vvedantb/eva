@@ -51,13 +51,6 @@ function DateEnd({
   );
 }
 
-/**
- * Project start and end as one "start → end" row. Each end keeps its own
- * calendar popover, so either date can still be set or cleared on its own.
- * The year is written once when both ends share it, and a project with no end
- * date yet reads as "ongoing". `disabled` (an archived project) shows the
- * dates with no popovers.
- */
 export function ProjectDateRangeField({
   start,
   end,

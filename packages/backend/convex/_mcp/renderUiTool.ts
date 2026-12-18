@@ -8,12 +8,10 @@ import {
   type RenderUiInput,
 } from "../_generativeUi/schema";
 
-/** What a successful call reports back once the panel is stored. */
 export type RenderUiResult =
   | { ok: true; panelId: string; elementCount: number; elapsedMs: number }
   | { ok: false; outcome: Extract<ComposeOutcome, { ok: false }> };
 
-/** Agent-facing message for a failed composition; never echoes the request. */
 export function renderUiErrorMessage(
   outcome: Extract<ComposeOutcome, { ok: false }>,
 ): string {
@@ -39,11 +37,6 @@ Example: { "prompt": "a row of three metrics above a short summary, then two but
 
 Limits: up to ${MAX_BLOCKS} blocks per panel, one panel per call. Needs a session, quick task or project sandbox. Keep copy short: the panel is about as wide as a chat message. Put long prose in your reply.`;
 
-/**
- * Builds the tool over an injected composition-and-store call. `tools.ts`
- * passes the Convex path; tests pass a fake. The handler re-parses with the
- * full schema so the caps apply before anything leaves the process.
- */
 export function renderUiTool(
   run: (input: RenderUiInput) => Promise<RenderUiResult>,
 ): EvaTool {

@@ -135,14 +135,6 @@ function ProgressCanvas({
   );
 }
 
-/**
- * The Project page's 30-day progress chart (`projects.progressChart`), like
- * Amp Spaces: per day, tasks shipped (PR merged or Done) and archived
- * without shipping as stacked bars, and the tasks open at the day's end as a
- * line, on one count axis. Hover shows a day's numbers; click picks it and
- * lists its tasks below, each opening its chat tab. Always shown, also with
- * no work yet (an empty chart says so).
- */
 export function ProjectProgressChart({
   projectId,
   onOpenTask,

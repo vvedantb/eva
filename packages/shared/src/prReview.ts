@@ -1,12 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
 
-/**
- * The pull request review surface as data: what both the web Reviews page and
- * the phone review screen say about a pull request, derived in one place so
- * the two cannot disagree on whether it can merge or how a verdict is named.
- * Convex is the single source of truth for the overview shape.
- */
 export type PrOverview = FunctionReturnType<
   typeof api.github.getPullRequestOverview
 >;
@@ -16,11 +10,9 @@ export type PrStackEntry = PrStack["entries"][number];
 
 export type StatusTone = "success" | "failure" | "pending" | "neutral";
 
-/** The Reviews list filter, in the web segmented order. */
 export const PR_LIST_STATES = ["open", "closed", "all"] as const;
 export type PullRequestListState = (typeof PR_LIST_STATES)[number];
 
-/** Maps a check run or commit status onto one of four visual tones. */
 export function checkTone(check: PrCheck): StatusTone {
   if (check.status !== "completed") return "pending";
   if (check.conclusion === "success") return "success";
@@ -35,10 +27,6 @@ export function checkTone(check: PrCheck): StatusTone {
   return "neutral";
 }
 
-/**
- * Review states as GitHub words them, plus the tone that drives the icon.
- * "Commented" is deliberately neutral — it neither blocks nor unblocks.
- */
 export function reviewStateMeta(state: string): {
   label: string;
   tone: StatusTone;
@@ -68,10 +56,6 @@ export function countChecks(checks: readonly PrCheck[]): CheckCounts {
   return counts;
 }
 
-/**
- * The worst outcome wins: one failing check matters more than twenty passing
- * ones, and anything still running outranks a clean result that is not final.
- */
 export function checksOverallTone(counts: CheckCounts): StatusTone {
   if (counts.failure > 0) return "failure";
   if (counts.pending > 0) return "pending";
@@ -79,7 +63,6 @@ export function checksOverallTone(counts: CheckCounts): StatusTone {
   return "neutral";
 }
 
-/** The Checks section's verdict line, which has room to break every outcome out. */
 export function checksHeadline(counts: CheckCounts): string {
   if (counts.failure === 0 && counts.pending === 0 && counts.success > 0) {
     return "All checks have passed";
@@ -93,11 +76,6 @@ export function checksHeadline(counts: CheckCounts): string {
   return parts.join(" · ");
 }
 
-/**
- * Work eva can do about a blocker itself. Conflicts and a stale branch are both
- * ordinary agent tasks on the head branch, so the header offers a session rather
- * than leaving the reader at a dead end with GitHub's verdict.
- */
 export interface PrRemedy {
   action: string;
   sessionTitle: string;
@@ -122,7 +100,6 @@ export interface PrBlocker {
   remedy: PrRemedy | null;
 }
 
-/** Null when an open pull request has nothing standing in the way of merging. */
 export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   if (overview.status !== "open") return null;
 
@@ -217,15 +194,6 @@ export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   return null;
 }
 
-/**
- * The blocker worth a badge of its own in the header, which is not every blocker
- * `mergeBlocker` reports.
- *
- * `draft` is already the lifecycle pill's job — saying "Draft" twice in one header
- * is noise, not emphasis. `checking` is GitHub's own bookkeeping, true for a second
- * or two after a push and nothing the reader can act on. What is left is exactly
- * the set that needs work doing, which is why the remedy button lives beside it.
- */
 export function headerBlocker(overview: PrOverview): PrBlocker | null {
   const blocker = mergeBlocker(overview);
   if (blocker === null) return null;
@@ -233,10 +201,6 @@ export function headerBlocker(overview: PrOverview): PrBlocker | null {
   return blocker;
 }
 
-/**
- * Whether the merge control is live: an open, non-draft pull request GitHub
- * has called mergeable, with nothing lower in its stack holding it back.
- */
 export function canMergePr(overview: PrOverview): boolean {
   return (
     overview.status === "open" &&
@@ -248,25 +212,18 @@ export function canMergePr(overview: PrOverview): boolean {
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 
-/** The merge methods, default first, as the web merge dropdown lists them. */
 export const MERGE_METHODS: ReadonlyArray<{ value: MergeMethod; label: string }> = [
   { value: "squash", label: "Squash and merge" },
   { value: "merge", label: "Create a merge commit" },
   { value: "rebase", label: "Rebase and merge" },
 ];
 
-/** The open entries a merge of the current pull request lands, base first. */
 export function stackMergeTargets(stack: PrStack): PrStackEntry[] {
   return stack.entries.filter(
     (entry) => entry.position <= stack.position && entry.status === "open",
   );
 }
 
-/**
- * Why a lower entry stops the merge, or null. The current pull request is left
- * to `mergeBlocker`'s own checks; this covers only what the reader cannot see
- * from this page.
- */
 export function stackBlockingReason(stack: PrStack): string | null {
   for (const entry of stack.entries) {
     if (entry.position >= stack.position) break;
@@ -287,7 +244,6 @@ export interface StackVerdict {
   label: string;
 }
 
-/** The stack popover's headline: one sentence about the stack as a whole. */
 export function stackVerdict(stack: PrStack): StackVerdict {
   const targets = stackMergeTargets(stack);
   if (targets.length === 0) {
@@ -315,18 +271,11 @@ export function stackVerdict(stack: PrStack): StackVerdict {
   return { tone: "success", label: "Ready to merge" };
 }
 
-/** "Merge" for one pull request, "Merge 3 PRs" when the stack lands more. */
 export function mergeButtonLabel(overview: PrOverview): string {
   const count = overview.stack ? stackMergeTargets(overview.stack).length : 1;
   return count > 1 ? `Merge ${count} PRs` : "Merge";
 }
 
-/**
- * The session a Revert starts on a merged pull request. GitHub has no "undo
- * this merge" call (a revert is a commit on the base branch), so the web and
- * the phone start a session on the base with the revert asked for, naming the
- * merge commit when GitHub reported one.
- */
 export function revertSessionRequest(overview: PrOverview): {
   title: string;
   message: string;
@@ -343,12 +292,10 @@ export function revertSessionRequest(overview: PrOverview): {
   };
 }
 
-/** Canonical GitHub PR URL for an owner/repo + PR number (the key a recap is stored under). */
 export function githubPrUrl(owner: string, repoName: string, prNumber: number): string {
   return `https://github.com/${owner}/${repoName}/pull/${prNumber}`;
 }
 
-/** Parse a positive PR number from a GitHub pull URL, or undefined if absent/invalid. */
 export function prNumberFromGithubUrl(prUrl: string): number | undefined {
   const match = /\/pull\/(\d+)(?:\/|$|\?|#)/.exec(prUrl);
   if (match === null) return undefined;
@@ -356,7 +303,6 @@ export function prNumberFromGithubUrl(prUrl: string): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-/** A link to a GitHub pull request or issue, split into what its URL names. */
 export interface GithubItemLink {
   kind: "pull" | "issue";
   owner: string;
@@ -364,11 +310,6 @@ export interface GithubItemLink {
   number: number;
 }
 
-/**
- * Reads `https://github.com/owner/name/pull/123` or `.../issues/123` (with any
- * sub-page, query or hash, e.g. `/files` or `#issuecomment-1`). Null for every
- * other URL.
- */
 export function parseGithubItemLink(href: string): GithubItemLink | null {
   if (!URL.canParse(href)) return null;
   const url = new URL(href);
@@ -385,7 +326,6 @@ export function parseGithubItemLink(href: string): GithubItemLink | null {
 
 export type ReviewEvent = "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
 
-/** The verdicts a review can carry, in the web composer order. */
 export const REVIEW_EVENT_OPTIONS: ReadonlyArray<{
   event: ReviewEvent;
   label: string;
@@ -423,18 +363,12 @@ export function canSubmitReview(
   return event === "APPROVE" || lineCommentCount > 0 || hasBody;
 }
 
-/**
- * How a submitted review is reported back, in one place. Keyed off the state
- * GitHub returns rather than the event that was sent, so a verdict GitHub
- * declined to record cannot be announced as though it had been.
- */
 export function verdictSuccessTitle(state: string): string {
   if (state === "APPROVED") return "Pull request approved";
   if (state === "CHANGES_REQUESTED") return "Changes requested";
   return "Review posted";
 }
 
-/** One remark in Summary's comment list, whatever GitHub API it came from. */
 export interface SummaryComment {
   readonly key: string;
   readonly authorLogin: string | null;
@@ -459,12 +393,6 @@ function timestamp(value: string | null): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-/**
- * Every remark on the pull request — conversation comments, inline review
- * comments, and review summaries that say something — oldest first. An empty
- * review shell (inline comments with no summary) says nothing on its own, so it
- * is left out; its inline comments are already here.
- */
 export function buildSummaryComments(overview: PrOverview): SummaryComment[] {
   const comments = overview.comments.map(
     (comment): SummaryComment => ({
@@ -506,10 +434,6 @@ export function buildSummaryComments(overview: PrOverview): SummaryComment[] {
   );
 }
 
-/**
- * Summary's comment order on both apps: people first, then bots folded into
- * their own group, each in the reader's chosen order.
- */
 export function splitSummaryComments(
   all: readonly SummaryComment[],
   order: "newest" | "oldest",
@@ -521,7 +445,6 @@ export function splitSummaryComments(
   };
 }
 
-/** The reviewers row: each submitted review's author, then everyone still asked. */
 export function prReviewers(overview: PrOverview): Array<{
   login: string;
   avatarUrl: string | null;

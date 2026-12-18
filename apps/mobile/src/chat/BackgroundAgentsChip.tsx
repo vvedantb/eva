@@ -19,14 +19,6 @@ import { Text, View } from "react-native";
 import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `BackgroundAgentsChip` on the composer's bar: while the chat has
- * agents running in the background, a robot, "Agents" and their count. A tap opens a
- * sheet with one row per agent (its description and status) and Stop, behind
- * the web confirm (`sessionWorkflow.requestStopBackgroundAgent`); a closed
- * chat lists them without Stop. Hidden in simple view, as the web. Not here
- * from the web: View (the subagent's own thread).
- */
 export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"sessionChats"> | undefined; readOnly: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const color = useFooterChipColor();

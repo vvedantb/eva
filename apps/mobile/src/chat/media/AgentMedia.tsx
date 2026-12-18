@@ -8,12 +8,6 @@ import { textColor, useScheme } from "@/ui/theme";
 
 const TILE_GAP = 8;
 
-/**
- * Screenshots and recordings the agent left on its reply, as the web
- * `AgentMedia`, under the reply: each video as an inline player (still until
- * pressed), then every image in one sideways carousel. Each capture shows its
- * file name as a caption.
- */
 export function AgentMedia({ entries }: { entries: ResolvedMediaEntry[] }) {
   const { videos, images } = splitAgentMedia(entries);
   if (videos.length === 0 && images.length === 0) return null;

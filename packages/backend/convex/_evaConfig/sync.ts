@@ -16,7 +16,6 @@ type GithubTarget = {
   installationId: number;
 };
 
-/** Reads one `.eva/` file at a ref. Missing (or oversize, logged) → null. */
 export async function readEvaFileAtRef(
   target: GithubTarget,
   path: string,
@@ -38,11 +37,6 @@ export async function readEvaFileAtRef(
   return result.contents;
 }
 
-/**
- * Syncs the repo's default-branch `.eva/` folder into the Convex cache.
- * Scheduled on connect, on pushes that touch `.eva/`, by the daily repo sync,
- * and at the start of every snapshot build.
- */
 export const syncEvaConfig = internalAction({
   args: { repoId: v.id("githubRepos") },
   returns: v.null(),

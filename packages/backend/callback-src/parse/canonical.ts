@@ -62,7 +62,6 @@ function markStepComplete(step: ProgressStep): void {
   }
 }
 
-/** Marks the last accumulated step as complete and updates its label. */
 export function markLastComplete(): void {
   if (S.accumulatedSteps.length === 0) return;
   markStepComplete(S.accumulatedSteps[S.accumulatedSteps.length - 1]);
@@ -164,18 +163,10 @@ function appendResponseText(added: string): void {
   stepStartedAt.set(step, Date.now());
 }
 
-/**
- * Appends ONE already-finished activity row. Unlike `updateThinkingStep` this
- * survives into the message's activityLog, so a one-off event the user must be
- * able to see after the turn (a session rotation, say) leaves a trace instead of
- * a vanished thinking line. Pushed directly rather than through
- * `applyCanonicalEvents` so it never touches the in-flight tool counter.
- */
 export function pushNoticeStep(label: string, detail?: string): void {
   pushProgressStep({ type: "notice", label, detail, status: "complete" });
 }
 
-/** Marks where a steered user message reached the live turn (`runtime/steering.ts`). */
 export function pushSteerStep(text: string): void {
   pushProgressStep({
     type: "steer",
@@ -185,7 +176,6 @@ export function pushSteerStep(text: string): void {
   });
 }
 
-/** Thinking is streamed as liveness but never persisted in the final log. */
 export function updateThinkingStep(label: string, detail?: string): void {
   S.transientThinkingStep = {
     type: "thinking",
@@ -226,7 +216,6 @@ function pushProgressStep(step: ProgressStep): void {
   S.lastStepType = "tool";
 }
 
-/** Provider-specific canonical events via adapter parseLine. */
 export function parseToCanonical(
   event: JsonObject,
   provider: string = PROVIDER,
@@ -237,7 +226,6 @@ export function parseToCanonical(
   return claudeParseLine(event);
 }
 
-/** Applies canonical events to module state. */
 export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
   if (events.length === 0) return false;
   for (const ev of events) {
@@ -327,7 +315,6 @@ export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
   return true;
 }
 
-/** Parses a single JSON stream event line and updates accumulated steps. */
 export function parseStreamEvent(line: string): boolean {
   const event = tryParseJsonObject(line);
   if (!event) return false;

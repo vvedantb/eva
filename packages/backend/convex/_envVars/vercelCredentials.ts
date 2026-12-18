@@ -1,4 +1,3 @@
-/** Non-empty env value; whitespace-only is treated as unset. */
 export function presentEnv(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
@@ -15,11 +14,6 @@ export function missingVercelCredentialsMessage(missing: string[]): string {
   );
 }
 
-/**
- * Token and team id may come from monorepo siblings (often team-level).
- * `VERCEL_PROJECT_ID` is target-only so eprocurement never boots under
- * apps/web's Vercel project.
- */
 export function selectVercelCredentials(
   targetVars: Record<string, string>,
   siblingVarsList: ReadonlyArray<Record<string, string>> = [],

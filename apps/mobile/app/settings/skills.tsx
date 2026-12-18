@@ -31,12 +31,6 @@ type SyncResult = { summary: string | null; warnings: string[]; error: string | 
 
 const NO_SYNC: SyncResult = { summary: null, warnings: [], error: null };
 
-/**
- * An app's Settings → Skills, as the web page: Sync from GitHub (its
- * summary, warnings or error), Eva skills with Install / Uninstall (not for
- * an always-installed one), and the repo's synced skills, stale ones last
- * and faded. View contents shows a skill's SKILL.md in a sheet.
- */
 export default function SkillsSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (

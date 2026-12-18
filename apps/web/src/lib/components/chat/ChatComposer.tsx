@@ -61,17 +61,12 @@ import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
-/** localStorage-backed draft seed (no Convex row — new session, Manager Ave). */
 export type LocalChatDraft = {
   initialDisplay: string;
   tokenMap: Map<string, string>;
   onSave: (tokenized: string) => void;
 };
 
-/**
- * Everything the model picker needs. Absent (Manager Ave runs on a fixed
- * model): the picker is not rendered at all.
- */
 export interface ChatModelPicker {
   model: AIModel;
   pending?: boolean;

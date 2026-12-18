@@ -16,9 +16,9 @@ Defer to Comment Sicko's fresh perspective.
 
 `vvedantb/no-comments` (from `@vvedantb/config`) is an error for the whole repo. Its keep-list is the mechanical form of Comment Sicko's: lint and tool directives (`oxlint-disable`, `@ts-expect-error`, `*-ignore` pragmas), license headers, `/** */` doc comments on exports, and comments with an issue or RFC link.
 
-Ratchet: the last override in `.oxlintrc.json` turns the rule off for files that still hold untriaged comments. After you clean a file, remove it from that list. Never add a file.
+No file is exempt. `scripts/check-no-comments-exemptions.mjs` fails CI if an override in `.oxlintrc.json` turns the rule off or down to `warn`.
 
-Mechanical pass for a path, before the judgment pass: `pnpm no-comments <path>`. Run it twice; the second pass catches fixes that overlapped. Then remove the cleaned files from the ratchet list.
+Mechanical pass for a path, before the judgment pass: `pnpm no-comments <path>`. Run it twice; the second pass catches fixes that overlapped.
 
 Decision records go to `docs/adr/`. Excuses go to `docs/comment-excuses.md` with the fix.
 

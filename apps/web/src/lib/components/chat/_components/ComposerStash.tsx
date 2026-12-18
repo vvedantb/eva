@@ -26,27 +26,6 @@ import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextare
 import { ComposerStashItem } from "@/lib/components/chat/_components/ComposerStashItem";
 import { useComposerStash } from "@/lib/components/chat/_components/useComposerStash";
 
-/**
- * Prompt-stash drawer plus the dock the tasks/queued panels sit in. The
- * trigger lives in the muted under-card bar (left of the model picker, after
- * any leading control) so it sits with the other composer utilities instead
- * of as a shoulder tab on the input card. The drawer still opens flush above
- * the card by anchoring a popover to the input chrome this component wraps.
- *
- * The hotkey registration stays enabled whenever a composer is mounted and the
- * focus gate lives inside the callback: `enabled: false` makes the hotkey
- * manager skip preventDefault entirely, so gating via `enabled` let ⌘S fall
- * through to the browser's save-file dialog. Browser save is never useful
- * inside the app; acting on the stash still requires this composer to own
- * focus (or its drawer to be open), so multiple mounted composers don't all
- * stash at once.
- *
- * The composer's send-disabled state deliberately does NOT gate it. A draft
- * written while Eva sleeps is exactly the one worth stashing, the stash is
- * repo-scoped Convex state with no sandbox involvement, and the trigger and
- * drawer stay clickable then — so gating the hotkey only made ⌘S a dead key
- * on the surface that needs it most.
- */
 export function ComposerStash({
   repoId,
   mentionRef,
@@ -211,11 +190,6 @@ export function ComposerStash({
   );
 }
 
-/**
- * Dock layout shared with {@link ComposerStash}: tasks/queued panels flush on
- * the input card's top edge, the input, then the muted under-card bar. Used
- * bare by composers with no repo to stash against (Manager Ave).
- */
 export function ComposerDock({
   ref,
   panels,

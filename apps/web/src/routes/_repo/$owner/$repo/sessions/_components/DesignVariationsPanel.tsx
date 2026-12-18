@@ -64,9 +64,7 @@ export function DesignVariationsPanel({
     activeIframeRef.current = iframeRefs.current.get(activeTabIndex) ?? null;
   }, [activeTabIndex]);
 
-  /* eslint-disable no-effect/no-event-handler --
-     Repairs a `?variation=` value that the URL can carry before the variations
-     arrive from the server, so the trigger is the query landing. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (
       latestVariations.length > 0 &&

@@ -19,11 +19,6 @@ export type NewApp = FunctionReturnType<typeof api.github.syncRepos>["newApps"][
 
 const appKey = (app: NewApp) => `${app.owner}/${app.name}:${app.path}`;
 
-/**
- * The web "New apps found": shown after Sync Repos finds monorepo apps Eva
- * has never seen. Ticked apps are added; unticked ones are added hidden, so
- * sync does not offer them again. Later closes it and changes nothing.
- */
 export function NewAppsSheet({ apps, onClose }: { apps: ReadonlyArray<NewApp>; onClose: () => void }) {
   const importDetectedApps = useAction(api.github.importDetectedApps);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());

@@ -64,12 +64,6 @@ export function SessionSourcePane({
   );
 }
 
-/**
- * The row open inside a sandbox pane (`?panelItem=<id>`), matched against
- * that pane's own rows: an id carried in the URL to another chat or tab finds
- * nothing and the pane falls back to its list. A row deleted elsewhere does
- * the same.
- */
 export function useSourcePanelItem<T extends { _id: string }>(
   rows: T[] | undefined,
 ) {
@@ -84,7 +78,6 @@ export function useSourcePanelItem<T extends { _id: string }>(
   };
 }
 
-/** A row opened inside the pane: back to the list, its title, then the body. */
 export function SessionSourceDetail({
   backLabel,
   onBack,
@@ -119,7 +112,6 @@ export function SessionSourceDetail({
   );
 }
 
-/** Read-only title text for `SessionSourceDetail`. */
 export const sessionSourceDetailTitleClass =
   "min-w-0 flex-1 truncate px-1.5 py-1 text-2sm font-medium text-foreground";
 

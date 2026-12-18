@@ -5,7 +5,6 @@ interface ProviderLogoProps {
   className?: string;
 }
 
-/** Shared shape for coding-agent and infrastructure env paste-in slots. */
 export interface EnvVarSlotEntry {
   id: string;
   label: string;

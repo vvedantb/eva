@@ -24,7 +24,6 @@ function typingLabel(users: TypingUser[]): ReactNode {
   );
 }
 
-/** Three bouncing dots: someone (a teammate, or Eva in a thread) is writing. */
 export function TypingDots() {
   return (
     <span className="inline-flex items-center gap-0.5" aria-hidden>
@@ -90,12 +89,6 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   );
 }
 
-/**
- * The typing bubble at the bottom of a chat, as iMessage: a grey bubble with
- * three dots that fade in turn and a two-dot tail, with the typers' avatars
- * beside it when a teammate types (`typingBubbleAvatars`). Screen readers
- * hear "Ada and Eva are typing". Renders nothing when nobody types.
- */
 export function TypingBubble({
   typers,
   className,

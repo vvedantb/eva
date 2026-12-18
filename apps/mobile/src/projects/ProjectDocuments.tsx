@@ -24,14 +24,6 @@ function taskBadge(source: ChatSource): ChatSourceLabelFields | null {
   return source?.kind === "task" ? source : null;
 }
 
-/**
- * The web project Documents and Artifacts tabs in one column: the Log
- * (current entries, newest first), the documents, then the artifacts. The
- * project's lists roll up its child tasks' rows (`listForSource` with a
- * project source), and a row a child task made names that task, as the web.
- * A document opens on tap (`/doc/<id>`) and has the Documents row menu on a
- * long press; an artifact is the chat's artifact card.
- */
 export function ProjectDocuments({
   projectId,
   repoId,

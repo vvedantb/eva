@@ -89,7 +89,6 @@ export function PreviewHandoff() {
   const [progress, setProgress] = useState<WakeProgress>({ phase: "opening" });
   const ran = useRef(false);
 
-  /* eslint-disable-next-line no-effect/no-event-handler -- Start the handoff once Clerk restores the signed-in session. */
   useEffect(() => {
     if (isLoaded && !isSignedIn) stopRace?.();
     if (!isLoaded || !isSignedIn || ran.current || navigating) return;

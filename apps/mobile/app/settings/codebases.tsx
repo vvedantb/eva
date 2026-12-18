@@ -15,13 +15,6 @@ import { useScheme } from "@/ui/theme";
 
 const ALL_REPOS = { includeHidden: true };
 
-/**
- * Settings → Codebases, the web Codebases page's ⋯ menu: Sync Repos (after
- * the web's confirm; new monorepo apps open "New apps found") and Visible
- * Codebases, every codebase and app with a checkbox, ticked shown and
- * unticked hidden (`githubRepos.toggleHidden`). Hidden apps leave every app
- * list, as on the web: `githubRepos.list` drops them.
- */
 export default function CodebasesSettingsScreen() {
   const theme = EVA_THEME[useScheme()];
   const repos = useQuery(api.githubRepos.list, ALL_REPOS);

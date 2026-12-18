@@ -18,11 +18,6 @@ import { errorMessage } from "@vvedantb/server";
  */
 export const MAX_INLINE_EXEC_CONTENT_BYTES = 8 * 1024;
 
-/**
- * Swapfile location. On `/`, which is a real fs (fallocate-capable). Lives here,
- * not in `swap.ts`, because the disk reclaim below must know it and `swap.ts`
- * already imports this module.
- */
 export const SWAP_FILE_PATH = "/swapfile";
 
 const TARBALL_EXTRACT_FAILED = "tarball could not be extracted";
@@ -32,12 +27,6 @@ const DISK_FULL_FREE_INODES = 1000;
 
 const DISK_MARKER = "eva-disk:";
 
-/**
- * Below this much free disk (MiB), boot and reclaim delete Eva-owned data that
- * can be rebuilt. Above it the caches stay, because they keep installs warm.
- * Session 96's sandbox ran a week near 1.4 GB free (2026-11-04 to 11), then
- * a merge and reinstall filled it and the agent daemon failed with ENOSPC.
- */
 export const LOW_DISK_CLEANUP_MIB = 2048;
 
 const EVA_TMP_LOGS = [
@@ -49,15 +38,6 @@ const EVA_TMP_LOGS = [
   "seed-install.log",
 ];
 
-/**
- * Shell that frees Eva-owned, rebuildable disk when free space is below
- * {@link LOW_DISK_CLEANUP_MIB}: package caches ({@link localCachePruneLines})
- * and oversized Eva logs. `freeMibFn` names a shell function, defined by the
- * caller, that prints free MiB on `/`. Sets `CLEANED=yes` when it ran.
- *
- * Never touches the repo, build output, node_modules or local database data:
- * a dev server may be running on them, and they are the user's work.
- */
 export function lowDiskCleanupLines(freeMibFn: string): string[] {
   const names = EVA_TMP_LOGS.map((name) => `-name '${name}'`).join(" -o ");
   return [
@@ -70,16 +50,13 @@ export function lowDiskCleanupLines(freeMibFn: string): string[] {
   ];
 }
 
-/** What a user can do about a full disk. One text for every place that reports it. */
 export const SANDBOX_DISK_FULL_ADVICE =
   "Free space in the sandbox (for example build output, logs or local database data) and start it again.";
 
-/** True for an error text that comes from a full disk (Node's ENOSPC or the kernel's wording). */
 export function isDiskFullErrorText(text: string): boolean {
   return /\bENOSPC\b|no space left on device/i.test(text);
 }
 
-/** A file write failed because the sandbox disk is full; reclaim did not help. */
 export class SandboxDiskFullError extends Error {
   readonly freeMib: number;
   readonly freeInodes: number;
@@ -99,24 +76,12 @@ export class SandboxDiskFullError extends Error {
   }
 }
 
-/** True for the provider's opaque "extract failed" answer to a file write. */
 export function isTarballExtractError(error: unknown): boolean {
   return (
     error instanceof Error && error.message.includes(TARBALL_EXTRACT_FAILED)
   );
 }
 
-/**
- * Shell script that frees the disk space eva itself owns, then reports what is
- * free. Runs as one small inline exec, because a full disk cannot take the
- * file write a script would normally need.
- *
- * An INACTIVE swapfile is deleted first. It is eva's own artifact: a stop that
- * could not release swap bakes it into the snapshot, where it restores as a
- * plain ~6 GB file. `ensureSwapFile` recreates it within its disk reserve.
- * If space is still low, {@link lowDiskCleanupLines} drops Eva's package
- * caches and oversized logs. User data is never touched.
- */
 export function buildReclaimDiskScript(): string {
   return [
     "set -u",
@@ -145,7 +110,6 @@ export type DiskReclaimReport = {
   status: string;
 };
 
-/** Parses the reclaim script's status line. Unknown numbers become -1. */
 export function parseReclaimDiskOutput(output: string): DiskReclaimReport {
   const status =
     output
@@ -163,7 +127,6 @@ export function parseReclaimDiskOutput(output: string): DiskReclaimReport {
   };
 }
 
-/** True when the report proves the disk (or its inode table) is full. */
 export function isDiskFull(report: DiskReclaimReport): boolean {
   return (
     (report.freeMib >= 0 && report.freeMib < DISK_FULL_FREE_MIB) ||
@@ -192,23 +155,6 @@ async function reclaimSandboxDisk(
   }
 }
 
-/**
- * Delivers content into the sandbox filesystem.
- *
- * Built on `writeFile` (Vercel `writeFiles`), which has no argument-length
- * limit — the ~330 KB callback runner ships this way. Use this instead of
- * `cat > file <<'EOF'`, `echo <base64> | base64 -d > file`, or `printf` into a
- * file: those put the whole payload into one exec argument and fail hard once
- * it grows, usually long after whoever grew it has moved on.
- *
- * Self-heals a full disk: on the provider's opaque extract failure it frees
- * eva-owned space ({@link buildReclaimDiskScript}) and retries once. If the
- * disk is still full, it throws {@link SandboxDiskFullError}, which names the
- * cause instead of "tarball could not be extracted".
- *
- * `executable` chmods in a separate, tiny exec — only the path is interpolated,
- * never the content.
- */
 export async function writeSandboxFile(
   sandbox: SandboxHandle,
   path: string,

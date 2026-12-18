@@ -131,10 +131,6 @@ function SenderModelLabel({ model }: { model: SenderModel }) {
   );
 }
 
-/**
- * A teammate's bubble with their avatar at the bottom left, as the chat draws
- * every message from someone else. Eva's plain-text replies use it too.
- */
 export function TeammateBubbleRow({
   avatar,
   joinsNext,
@@ -159,11 +155,6 @@ export function TeammateBubbleRow({
   );
 }
 
-/**
- * Eva's plain-text reply as a teammate's message (`isPlainTextReply`): the
- * name above (when `showName`), the Eva mark at the bottom left, the same
- * side bubble. The fixed Eva profile; no user record.
- */
 export function EvaTeammateTurn({
   showName = true,
   joinsNext = false,
@@ -197,10 +188,6 @@ export function EvaTeammateTurn({
   );
 }
 
-/**
- * One read-only message under "View message", on the left: its sender row
- * (Eva or the task) over its bubble (`ViewedMessageSender`). No actions.
- */
 export function ViewedMessage({
   sender,
   at,

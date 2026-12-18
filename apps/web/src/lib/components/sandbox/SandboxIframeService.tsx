@@ -23,11 +23,6 @@ export type SandboxIframeServiceState =
   | "running"
   | "error";
 
-/**
- * Result shape the start callback must return. Mirrors `toggleCodeServer`.
- * `transformUrl` overrides the prop for this start, for services whose viewer
- * depends on what the start found (desktop: noVNC vs voxl).
- */
 export interface StartResult {
   success: boolean;
   message?: string;
@@ -78,12 +73,6 @@ interface SandboxIframeServiceProps {
   wake?: SandboxWake;
 }
 
-/**
- * Generic sandbox-service iframe panel. Shared by `EditorPanel` (code-server,
- * port 8080) and `DesktopPanel` (NoVNC, port 6080) — their state machines,
- * polling, sessionStorage cache, fullscreen toggle, and header buttons are
- * identical; only the port, action, URL transform, and copy differ.
- */
 export function SandboxIframeService({
   cacheNamespace,
   cacheKey,
@@ -245,9 +234,7 @@ export function SandboxIframeService({
     }
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent --
-     Reads sessionStorage and kicks off a readiness poll against the sandbox;
-     the sandbox can also go down without any local event. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
   useEffect(() => {
     if (isActive && sandboxId && state === "idle") {
       if (

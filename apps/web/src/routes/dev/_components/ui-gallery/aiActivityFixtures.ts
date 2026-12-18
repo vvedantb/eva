@@ -5,8 +5,6 @@ import type {
   ModelOption,
 } from "@vvedantb/ui";
 
-/** Fixed sample data for the `ai-activity` gallery section. */
-
 export const GALLERY_STEPS: ActivityStep[] = [
   {
     type: "reasoning",
@@ -141,7 +139,6 @@ export const GALLERY_STEPS: ActivityStep[] = [
   },
 ];
 
-/** Short timeline for the folded "Worked for …" specimen. */
 export const SHORT_STEPS: ActivityStep[] = GALLERY_STEPS.slice(0, 5);
 
 export const GALLERY_QUESTIONS: ActivityQuestion[] = [

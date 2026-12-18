@@ -20,10 +20,6 @@ import { getAIModelProvider } from "../_validators/aiModels";
 import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 import { PEOPLE_MESSAGES_INSTRUCTION } from "./quietMessages";
 
-/**
- * Facts about the chat's own runtime that Eva already knows, stated up front
- * so the agent does not have to rediscover (or guess) them each turn.
- */
 export interface ChatRuntimeFacts {
   ownerKey: string;
   inProject?: boolean;
@@ -93,13 +89,6 @@ const TITLE_DIGEST_DEFAULTS: DigestOptions = {
   entryCap: 1_200,
 };
 
-/**
- * Builds a chronological conversation digest for re-titling a session. The
- * first user message is always kept (it states the original ask); the rest is
- * filled newest-first until the character budget is spent, so a long session
- * reads as "what was asked" plus "where it ended up". System alerts and empty
- * rows are skipped; every entry is capped.
- */
 export function buildTitleDigest(
   messages: DigestMessage[],
   opts: DigestOptions = TITLE_DIGEST_DEFAULTS,
@@ -142,18 +131,12 @@ const CHAT_STATIC_INSTRUCTIONS = `
 ## Browser, recordings and screenshots:
 Before you use the browser, or when the user asks for a recording, walkthrough video or screenshot, load the \`eva-capture\` skill and follow it. Files left in \`${PRIMARY_REPO_DIR}/recordings/\` or \`${PRIMARY_REPO_DIR}/screenshots/\` when the turn ends are posted to the chat.${CHAT_LOG_INSTRUCTION}${CHAT_UI_INSTRUCTION}${CHAT_LINKS_INSTRUCTION}${MANAGER_AVE_INSTRUCTION}${REPLY_STYLE_INSTRUCTION}${VISUAL_CHANGE_INSTRUCTION}${PEOPLE_MESSAGES_INSTRUCTION}`;
 
-/**
- * The launch-time system prompt for a session chat's agent. Only Claude takes
- * one natively: the others prepend `SYSTEM_PROMPT` to every turn's message,
- * which would undo the first-turn-only saving.
- */
 export function chatSystemPrompt(model: string): string | undefined {
   return getAIModelProvider(model) === "claude"
     ? CHAT_STATIC_INSTRUCTIONS.trim()
     : undefined;
 }
 
-/** Eva-specific session constraints; exploration is left to the claude_code factory preset. */
 export function buildEditPrompt({
   repo,
   branchName,

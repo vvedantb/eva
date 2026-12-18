@@ -5,7 +5,6 @@ import { appendToRawLogFile, appendToRawOutput } from "../runtime/buffers.js";
 import { callbackState as S } from "../runtime/state.js";
 import { tryParseJsonObject } from "../utils.js";
 
-/** Durable log + bounded buffer + live stream for one parsed JSON line. */
 export function emitParsedStreamLine(line: string): void {
   appendToRawLogFile(line);
   appendToRawOutput(line);

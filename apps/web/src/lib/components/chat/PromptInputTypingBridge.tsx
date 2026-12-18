@@ -1,12 +1,6 @@
 import { useEffect, useRef } from "react";
 import { usePromptInputController } from "@vvedantb/ui";
 
-/**
- * Headless bridge for PromptInput-based composers (e.g. ChatBody). Watches the
- * controller's text value and reports typing activity: onActivity while there
- * is text, onIdle once it is cleared (e.g. after submit). Renders nothing and
- * must be mounted inside a <PromptInputProvider>.
- */
 export function PromptInputTypingBridge({
   onActivity,
   onIdle,

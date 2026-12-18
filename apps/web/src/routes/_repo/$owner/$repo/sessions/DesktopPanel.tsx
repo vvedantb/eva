@@ -72,14 +72,6 @@ const VIEWER_URL: Record<DesktopStreamer, (url: string) => string> = {
   voxl: voxlViewerUrl,
 };
 
-/**
- * Remote-desktop panel. Thin wrapper around `SandboxIframeService` — port
- * 6080, turns the preview URL into the viewer URL of whichever streamer the
- * start reports (noVNC or voxl, picked by the `DESKTOP_STREAMER` Convex env
- * var), and fires `launchChromeInDesktop` once the viewer is ready.
- *
- * Shared by Browser (first-class) and Computer (`+` menu) tabs — same Chrome.
- */
 export function DesktopPanel({
   cacheKey,
   sandboxId,

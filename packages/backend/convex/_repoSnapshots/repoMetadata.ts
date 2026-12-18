@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 
-/** Returns the startup commands for a repo/app, if any. */
 export const getStartupCommands = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(v.array(v.string()), v.null()),
@@ -12,7 +11,6 @@ export const getStartupCommands = internalQuery({
   },
 });
 
-/** Returns the background commands for a repo/app, if any. */
 export const getBackgroundCommands = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(v.array(v.string()), v.null()),
@@ -23,10 +21,6 @@ export const getBackgroundCommands = internalQuery({
   },
 });
 
-/**
- * Cached run commands plus the app folder, so a sandbox can prefer the
- * checked-out branch's own `.eva/config.json` entry and fall back to these.
- */
 export const getAppRunCommands = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(
@@ -48,7 +42,6 @@ export const getAppRunCommands = internalQuery({
   },
 });
 
-/** Returns the clean-stop commands for a repo/app, if any. */
 export const getStopCommands = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(v.array(v.string()), v.null()),
@@ -59,7 +52,6 @@ export const getStopCommands = internalQuery({
   },
 });
 
-/** Internal query to get GitHub repo metadata (owner, name, installationId). */
 export const getRepo = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(

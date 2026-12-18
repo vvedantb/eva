@@ -9,11 +9,6 @@ import type { AgentJobOwnerId } from "./owner";
 
 type LaunchArgs = FunctionArgs<typeof internal.sandbox.launchAgentTurn>;
 
-/**
- * Where the agent runs. An ephemeral sandbox is created for the job and
- * deleted when it ends. `reuse` resumes the owner's own sandbox (or creates
- * one when it has none) and leaves it running.
- */
 export type AgentJobSandbox =
   | {
       kind: "ephemeral";
@@ -56,15 +51,6 @@ type RunOneShotAgentSpec = {
   onError: (message: string) => Promise<void>;
 };
 
-/**
- * Runs one one-shot agent inside a workflow: prepares the sandbox, launches
- * the agent under its own durable turn, waits for `agentJobComplete`, then
- * hands the result to the job. Any failure goes to `onError`. The ephemeral
- * sandbox and the streaming row are cleaned up in `finally`.
- *
- * The callback posts to `agentJobs:handleCompletion`, which settles the turn
- * and sends the event to the turn's workflow.
- */
 export async function runOneShotAgent(
   step: WorkflowCtx,
   spec: RunOneShotAgentSpec,

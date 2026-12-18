@@ -13,12 +13,6 @@ import { ChatArtifactCard } from "@/chat/cards/TurnOutputs";
 import { ChatSourceBadge } from "@/docs/DocsSection";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Settings → Artifacts, the web global Artifacts page: every artifact across
- * your teams (`artifacts.listAll`), each the chat's artifact card (preview,
- * fullscreen, open in browser) under its source chat's badge, with Delete
- * behind the web's confirm. The header's upload opens "Upload artifact".
- */
 export default function ArtifactsScreen() {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();

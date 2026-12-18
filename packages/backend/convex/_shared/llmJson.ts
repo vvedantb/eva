@@ -1,13 +1,8 @@
 import { LlmJson } from "@solvers-hub/llm-json";
 import type { z } from "zod";
 
-/** Pulls JSON out of LLM text and repairs small syntax slips. */
 export const llmJson = new LlmJson({ attemptCorrection: true });
 
-/**
- * The first JSON value in LLM output, parsed by `schema`. Undefined when the
- * text holds no JSON or the first value does not match.
- */
 export function parseFirstJsonValue<T>(
   text: string,
   schema: z.ZodType<T>,

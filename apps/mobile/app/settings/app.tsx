@@ -15,12 +15,6 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
-/**
- * An app's Settings → App, as the web page: Identity (display name, logo),
- * Instructions (the app's system prompt, saved when editing ends) and
- * Commands (where the run commands live: the repo's `.eva/config.json`, or
- * "Set up with Eva", which starts a session running the `eva-setup` skill).
- */
 export default function AppSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   const full = useQuery(api.githubRepos.get, repo ? { id: repo._id } : "skip");

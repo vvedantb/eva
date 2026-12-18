@@ -10,11 +10,6 @@ interface RecapStaleBannerProps {
   action?: ReactNode;
 }
 
-/**
- * Warns that the PR moved on after its recap was written. The current head
- * comes from the PR diff query the walkthrough already loads (same cache key),
- * so the check costs no extra request on a surface that shows the diff.
- */
 export function RecapStaleBanner({
   prUrl,
   repoId,

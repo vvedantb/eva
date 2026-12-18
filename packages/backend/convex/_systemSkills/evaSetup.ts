@@ -1,10 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-setup`: write the repo's
- * `.eva/` folder so Eva can run it. The draft is today's Convex commands, so a
- * migrating repo keeps exactly what it runs now.
- */
 export function buildEvaSetupContent({
   owner,
   name,

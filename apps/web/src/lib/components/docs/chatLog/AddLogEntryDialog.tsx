@@ -22,7 +22,6 @@ const ENTRY_KINDS = [
 ] as const;
 type UserEntryKind = (typeof ENTRY_KINDS)[number]["kind"];
 
-/** Add a note or decision to the chat Log by hand. */
 export function AddLogEntryDialog({
   source,
   open,

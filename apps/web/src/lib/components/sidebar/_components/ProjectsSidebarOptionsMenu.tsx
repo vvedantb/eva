@@ -34,10 +34,6 @@ import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGroupin
 import { useProjectsSidebarLayout } from "@/lib/components/sidebar/useProjectsSidebarLayout";
 import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 
-/**
- * Projects panel options: View, Group by, Sort apps (grouped by app), Sort projects,
- * Show all projects.
- */
 export function ProjectsSidebarOptionsMenu() {
   const [layout, setLayout] = useProjectsSidebarLayout();
   const [grouping, setGrouping] = useProjectsGrouping();

@@ -25,18 +25,6 @@ export type ComposerMode = "comment" | "review";
 
 const TEXT_XS = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
-/**
- * The web floating `PrComposer` as a bottom sheet: Comment (a conversation
- * comment, `github.addPrComment`) and, while the pull request is open, Review
- * (a summary and a verdict, `github.submitPrReview`), both posted as the eva
- * GitHub App. The drafts live here, so closing the sheet keeps them. A review
- * also carries the line comments drafted on Code (`usePendingLineComments`),
- * cleared once it is posted. The mode is the caller's, so the button that
- * opens the sheet can start it on Review while comments are pending, as the
- * web does. The field, verdicts and error scroll
- * when the keyboard leaves too little room, so the tabs and the post button
- * stay on screen.
- */
 export function ReviewComposer({
   open,
   onOpenChange,

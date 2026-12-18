@@ -15,14 +15,6 @@ const TONES: { warning: Tone; error: Tone } = {
   error: { Icon: IconAlertCircle, color: "destructive", action: "View error", title: "Sandbox Error" },
 };
 
-/**
- * A system row in the transcript, as the web `SystemAlertMessage`: the text
- * centred between two hairlines with its time, for a handoff ("Handed off
- * from X to Y") or a refusal. A warning (`alertTone`) or an error (an
- * `errorDetail`) adds its icon and a "View details" / "View error" link that
- * opens the full text. Start, stop and reconnect rows never reach it
- * (`visibleChatMessages`).
- */
 export function SystemAlertRow({
   content,
   errorDetail,

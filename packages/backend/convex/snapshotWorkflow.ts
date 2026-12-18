@@ -21,30 +21,6 @@ function formatPollElapsed(pollAttempt: number): string {
   return `${Math.round(totalSeconds / 60)}m`;
 }
 
-/**
- * Snapshot build workflow — app-specific seeded snapshot model.
- *
- * Each app's snapshot is built independently: clone → install toolchain +
- * deps → run the app's own seed commands (daemons, seed:sql, etc.) → capture
- * ONE `snap_*` and store it on that app's repoSnapshots.seededSnapshotName.
- * Each app boots from its own snapshot (code/deps are present; own Convex
- * cold-starts on first use).
- *
- *   1. resolve this app's snapshot config (repoSnapshotId → config.repoId)
- *   2. check if the app has Stop Commands; if not, build base Image only
- *   3. if seeding: boot ONE fresh seed-prep sandbox from the app's config
- *   4. fetch latest refs (fetchBaseBranch owns git auth)
- *   5. run ONE detached script (launchSeedRun): toolchain + config files
- *      (Vercel only) → git reset → install → daemons → app seed commands →
- *      marker → clean stop; the workflow polls its markers
- *   6. capture ONE snapshot (per this app), poll to active, store on this
- *      app's seededSnapshotName
- *   7. stop/delete the prep sandbox (best-effort safety net)
- *
- * No warmup step: the first user sandbox created from the new snapshot pays
- * the cold-boot cost directly. The declarative Image build remains ONLY as
- * the bootstrap / toolchain-change path, behind forceImageRebuild.
- */
 export const snapshotBuildWorkflow = workflow.define({
   args: {
     buildId: v.id("snapshotBuilds"),

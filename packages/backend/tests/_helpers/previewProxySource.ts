@@ -2,12 +2,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * The preview proxy ships as a String.raw template that runs standalone inside
- * the sandbox, so nothing in it can be imported. Tests lift the exact shipped
- * source of individual functions out of the template and instantiate them, so
- * they exercise the real code rather than a copy that could drift.
- */
 export const previewProxySource = readFileSync(
   join(
     dirname(fileURLToPath(import.meta.url)),
@@ -16,7 +10,6 @@ export const previewProxySource = readFileSync(
   "utf8",
 );
 
-/** Slices one function out of the template by its exact signature line. */
 export function extractFunctionSource(signature: string): string {
   const start = previewProxySource.indexOf(signature);
   if (start === -1) {

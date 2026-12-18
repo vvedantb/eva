@@ -6,12 +6,6 @@ import { Kbd } from "@/lib/components/ui/KeyCap";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 
-/**
- * The bar under the Inbox pane: the row's one action (Answer, Review PR,
- * Retry), Reply for a chat, Done, and Open as a full page. The keys
- * (Q, R, E, Enter) do the same from the list. All on the left: the floating
- * Eva launcher sits in the bottom-right corner and would cover a right edge.
- */
 export function InboxActionBar({
   row,
   onAnswer,

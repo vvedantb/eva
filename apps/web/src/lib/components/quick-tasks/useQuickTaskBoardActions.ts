@@ -7,11 +7,6 @@ import { runAllPlan, startAll } from "@eva/shared";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-/**
- * The actions the quick-task board and list share: a status change (a drag),
- * Run All on the To Do group with its confirm, and which tasks' latest run
- * failed (`hasFailedRun` on each page row). One copy, so the two views cannot drift.
- */
 export function useQuickTaskBoardActions(
   tasks: readonly Task[],
   archived: boolean,

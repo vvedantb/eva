@@ -13,10 +13,6 @@ interface AttachmentCardProps {
   onOpen?: () => void;
 }
 
-/**
- * One attached file: an image thumbnail or a type icon, plus its name. Shared
- * by the quick task composer and the task detail view so both read alike.
- */
 export function AttachmentCard({
   name,
   contentType,

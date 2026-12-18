@@ -378,14 +378,6 @@ export const retryStalledSessionTurn = internalMutation({
   },
 });
 
-/**
- * Re-run the last user prompt on a different provider account after a
- * usage-limit failure. No new user bubble: the original message stays, its
- * credential label moves to the new account, and a fresh placeholder opens
- * below the failed reply — which dismisses the recovery banner because the
- * failed reply is no longer the newest message. Same model and reasoning as
- * the failed turn; other traits come from the chat's sticky fields.
- */
 export const retryLastTurnWithAccount = authMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -499,11 +491,6 @@ export const prewarmDaemon = authMutation({
   },
 });
 
-/**
- * Waits for account-switch prewarming to finish before the composer is
- * re-enabled, preventing the previous credential daemon from claiming the next
- * turn during its replacement window.
- */
 export const prewarmDaemonNow = authAction({
   args: { chatId: v.id("sessionChats") },
   returns: v.null(),
@@ -584,14 +571,6 @@ export const getDaemonPrewarmData = internalQuery({
   },
 });
 
-/**
- * MCP's send (`send_chat_message`, `send_agent_message`) to the chat it
- * resolved: the same path as `chats.send`, so the server alone decides
- * whether it runs now or queues. An agent sends it, so a mention of
- * teammates only still runs (`personTyped: false`). Internal because MCP
- * names its caller by Clerk id; the access check is the one `chats.send`
- * makes.
- */
 export const sendFromMcp = internalMutation({
   args: {
     clerkUserId: v.string(),
@@ -633,12 +612,6 @@ export const sendFromMcp = internalMutation({
   },
 });
 
-/**
- * Replies in a thread on a chat message (projects v2, PR D). The reply is a
- * row of the same chat with `replyTo` set, so it shows in the thread panel
- * only. It notifies the thread's people and anyone @-mentioned, and wakes Eva
- * only when it @mentions her: her answer then lands in this thread.
- */
 export const addReply = authMutation({
   args: {
     rootId: v.string(),
@@ -657,13 +630,6 @@ export const addReply = authMutation({
   },
 });
 
-/**
- * Stores a person's reply in a thread (`addReply`, and a preview comment
- * thread on a direct link). `settings`: the turn Eva runs when the reply
- * mentions her; its `attachmentStorageIds` are the reply's files, stored on
- * the reply as on a chat message and handed to Eva's turn. `inChat` limits the root to one chat (a direct link's token
- * names one chat).
- */
 export async function addThreadReply(
   ctx: MutationCtx,
   params: {
@@ -837,7 +803,6 @@ export async function sendSessionChatMessage(
   return "queued";
 }
 
-/** A turn on the chat's sticky model, traits and account. */
 export function stickyTurnSettings(
   chat: Doc<"sessionChats">,
   model: Doc<"turns">["model"],
@@ -856,12 +821,6 @@ export function stickyTurnSettings(
   };
 }
 
-/**
- * Queues a task's run as a chat message on the chat's sticky picks and
- * drains the queue: it runs at once on an idle chat, after the running turn
- * otherwise, and a sleeping sandbox wakes for it. `content` is what the agent
- * gets; `displayContent` is what the chat shows. The caller checks access.
- */
 export async function queueTaskRunMessage(
   ctx: MutationCtx,
   params: {
@@ -893,12 +852,6 @@ export async function queueTaskRunMessage(
   await drainChatQueueQuietly(ctx, chat._id);
 }
 
-/**
- * A person's message to a task's or project's chat (a new project's first
- * message): its first send creates the owner's session chat
- * (`ensureOwnerChat`), then it runs on that chat's sticky picks, even when
- * it mentions only teammates. The caller checks access.
- */
 export async function sendOwnerChatMessage(
   ctx: MutationCtx,
   params: {
@@ -920,13 +873,6 @@ export async function sendOwnerChatMessage(
   });
 }
 
-/**
- * Queues a message Eva sends by itself (a project coordinator's wake-up, a
- * routed reply) on a session chat and drains the queue: it runs at once on an
- * idle chat, after the running turn otherwise, and a sleeping sandbox wakes
- * for it. No user activity and no mentions: no person typed it into this
- * chat. The caller checks the target.
- */
 export async function queueSystemChatMessage(
   ctx: MutationCtx,
   params: {
@@ -946,16 +892,6 @@ export async function queueSystemChatMessage(
   await drainChatQueueQuietly(ctx, params.context.chat._id);
 }
 
-/**
- * Cancels one chat's active turn, then drains the queue. For a daemon-backed
- * turn, sets `cancelRequestedAt` so the warm provider process interrupts its
- * own in-flight turn on its next `claimPendingTurn` poll. One-shot providers
- * retain the process-kill path.
- *
- * `holdQueue`: a Stop holds what is already queued (`queueHeldAt`), so Stop
- * never starts the next message by itself. A steer that interrupts passes
- * false: its message must start the next turn.
- */
 export async function cancelChatExecution(
   ctx: MutationCtx,
   context: SessionChatContext,
@@ -997,7 +933,6 @@ export async function cancelChatExecution(
   await drainSessionChatQueues(ctx, session._id, chat._id);
 }
 
-/** Stops a session's chat (the fleet `stop_agent` tool). */
 export const cancelSessionExecution = authMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),

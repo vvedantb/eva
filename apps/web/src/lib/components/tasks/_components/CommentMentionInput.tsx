@@ -6,7 +6,6 @@ import {
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 
-/** A comment field with `@` people and `#` data mentions for the repo. */
 export function CommentMentionInput(props: MentionInputProps) {
   const dataItems = useDataMentionItems(props.repoId);
   const navigateToData = useDataMentionNavigate();
@@ -23,7 +22,6 @@ export function CommentMentionInput(props: MentionInputProps) {
   );
 }
 
-/** `ReplyComposer`'s field in the Eva app (`ReplyMentionInputProvider`). */
 export function renderCommentMentionInput(props: MentionInputProps) {
   return <CommentMentionInput {...props} />;
 }

@@ -22,10 +22,6 @@ export function OpenPreviewPageProvider({
   );
 }
 
-/**
- * Opens a preview comment's page in this surface's preview. Undefined outside
- * a sandbox surface (Manager Ave, docs), where the chip is plain text.
- */
 export function useOpenPreviewPage():
   | ((page: PreviewCommentPage) => void)
   | undefined {

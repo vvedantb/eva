@@ -43,11 +43,6 @@ function decodeCommands(skillsJson: string): ParsedCommands | null {
   }
 }
 
-/**
- * Parses the form fields of a catalog report at the HTTP boundary. Returns null
- * for anything malformed so the route answers 400 instead of throwing into the
- * mutation. The mutation's own filter still runs as defense in depth.
- */
 export function parseHarnessCatalogReport(fields: {
   provider: string | null;
   cliVersion: string | null;

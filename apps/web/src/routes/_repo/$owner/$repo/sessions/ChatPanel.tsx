@@ -28,12 +28,6 @@ interface ChatPanelProps {
   isRouteActive: boolean;
 }
 
-/**
- * A session's chat: the shared sandbox chat (`SandboxChatPanel`) on a
- * session binding, plus what only a session has — its header,
- * read-only banner, fork, checkpoints, publish recovery and
- * background processes.
- */
 export function ChatPanel({
   session,
   chat,

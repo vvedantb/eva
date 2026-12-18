@@ -72,7 +72,6 @@ interface DocsRepoGroupProps {
   onNavigate?: () => void;
 }
 
-/** One app's documents in the cross-repo Documents sidebar, with `+` to add one. */
 export function DocsRepoGroup({
   repo,
   pathname,

@@ -23,10 +23,6 @@ export interface ResolvedMentionsResult {
   prefixBlock: string;
 }
 
-/**
- * The repo a message is resolved for, and the person whose access decides
- * which mentions resolve: the sandbox owner, because the agent acts as them.
- */
 export interface MentionScope {
   repoId: Id<"githubRepos">;
   userId: Id<"users">;
@@ -47,17 +43,6 @@ const CHAT_REF: Record<
   project: { label: "Project", agentKind: "project" },
 };
 
-/**
- * Walks `#[Title](id)` (and older `@[Title](id)`) tokens in `message`, looks
- * up each id against docs / sessions / projects / agentTasks in any repo
- * `scope.userId` can read, and returns:
- *   - `resolvedMessage`: tokens replaced inline with plain `#Title` / `@Title`
- *   - `prefixBlock`: doc bodies inlined + MCP fetch hints for other entities,
- *     each naming its repo when it is not `scope.repoId`
- *
- * Unresolved tokens (no access / missing / user ids) still become plain text
- * so prose stays readable, but they are omitted from the prefix block.
- */
 export async function resolveDocMentions(
   ctx: QueryCtx,
   message: string,
@@ -140,12 +125,6 @@ async function resolveMention(
   return { kind: entity.kind, title: entity.row.title, id: entity.row._id, repo };
 }
 
-/**
- * Replaces every `@[Title](id)` / `#[Title](id)` token with plain `@Title` /
- * `#Title`. Used when embedding historical messages into a follow-up prompt —
- * we want the conversation to read naturally without re-injecting old doc
- * content.
- */
 export function stripMentionTokens(message: string): string {
   return message.replace(CHIP_TOKEN_REGEX, (full, char: string, title: string) =>
     char === "/" ? full : `${char}${title}`,

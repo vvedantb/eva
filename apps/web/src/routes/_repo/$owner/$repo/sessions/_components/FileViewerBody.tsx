@@ -39,7 +39,6 @@ function Loading() {
   );
 }
 
-/** Everything below the viewer header: the state machine's non-header output. */
 export function FileViewerBody({
   state,
   filePath,

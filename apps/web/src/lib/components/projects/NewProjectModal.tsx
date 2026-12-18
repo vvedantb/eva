@@ -42,13 +42,6 @@ interface NewProjectModalProps {
   onPromptChange?: (prompt: string) => void;
 }
 
-/**
- * A new project from one prompt, as a new session starts: the prompt is the
- * project's brief, and the server titles the project from it. A project has
- * no interview or plan step: it opens on its coordinator chat. "Save"
- * (Ctrl/⌘+Enter; Enter is a newline) sends nothing; "Save and Run" also sends the prompt as the coordinator
- * chat's first message (`projects.create` `run`).
- */
 export function NewProjectModal({
   isOpen,
   onClose,

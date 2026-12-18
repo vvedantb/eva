@@ -26,7 +26,6 @@ export const getSettings = authQuery({
   },
 });
 
-/** Drops the saved webhook URL and key for the signed-in user. */
 export const clearSettings = authMutation({
   args: {},
   returns: v.null(),

@@ -5,10 +5,6 @@ import { ProjectProgressChart } from "./ProjectProgressChart";
 import { ProjectSummarySection } from "./ProjectSummarySection";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
-/**
- * Details tab: title, project context, the 30-day progress chart and the
- * summary on the left, every project field in a single column on the right. Same two-column shape as the task detail page.
- */
 export function ProjectOverviewTab({
   projectId,
   repoId,

@@ -20,10 +20,6 @@ interface AppFilterProps {
   className?: string;
 }
 
-/**
- * App picker for cross-app pages: every app or one (Stats, Today), or exactly
- * one when `allowAll` is false (Settings, where each setting has one owner).
- */
 export function AppFilter({
   value,
   onChange,

@@ -20,11 +20,6 @@ const SKILL_ROOTS = [".agents/skills", ".claude/skills"];
 
 export type SystemSkillStub = { name: string; stub: string };
 
-/**
- * Parses the launch state file. Returns null when the payload is unreadable so
- * the caller leaves the checkout alone rather than pruning on bad input; an
- * empty array is a real instruction to remove every Eva stub.
- */
 export function parseSystemSkillsFile(raw: string): SystemSkillStub[] | null {
   const parsed = tryParseJsonObject(raw);
   if (!parsed) return null;
@@ -45,7 +40,6 @@ export function parseSystemSkillsFile(raw: string): SystemSkillStub[] | null {
   return result;
 }
 
-/** Replaces (or removes) the Eva sentinel block in a `.git/info/exclude` body. */
 export function renderExcludeContent(
   existing: string,
   names: string[],
@@ -140,7 +134,6 @@ function updateGitExclude(names: string[]): void {
   writeFileSync(excludeFile, next);
 }
 
-/** Writes, prunes and git-excludes stubs so the checkout matches `skills`. */
 export function reconcileSystemSkills(skills: SystemSkillStub[]): void {
   const written: string[] = [];
   for (const skill of skills) {
@@ -159,10 +152,6 @@ export function reconcileSystemSkills(skills: SystemSkillStub[]): void {
   );
 }
 
-/**
- * Reconciles the checkout against this launch's installed skills. Best-effort:
- * a failure here must never take down the turn.
- */
 export function materializeSystemSkills(): void {
   try {
     if (!existsSync(SYSTEM_SKILLS_STATE_FILE)) return;

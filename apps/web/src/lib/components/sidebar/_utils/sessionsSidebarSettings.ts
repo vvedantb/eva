@@ -9,10 +9,8 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 
-/** localStorage key for Sessions sidebar sort / preview prefs. */
 export const SESSIONS_SIDEBAR_SETTINGS_KEY = "eva:sessions-sidebar-settings:v1";
 
-/** Per-app expand/collapse in global Sessions sidebar + chrome tabs. */
 export const SESSIONS_APP_GROUPS_OPEN_KEY = "eva:sessions-app-groups-open:v1";
 
 export {
@@ -36,7 +34,6 @@ export {
 const SESSION_LIST_MODES = ["active", "archived"] as const;
 export type SessionListMode = (typeof SESSION_LIST_MODES)[number];
 
-/** Row density: single-line list vs two-line folder. */
 export const SESSION_LAYOUTS = ["list", "folder"] as const;
 export type SessionLayout = (typeof SESSION_LAYOUTS)[number];
 

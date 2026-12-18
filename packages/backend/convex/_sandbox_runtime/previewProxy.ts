@@ -28,17 +28,9 @@ export { VERCEL_PREVIEW_PROXY_PORT };
 const PROXY_PORT_MIN = 9000;
 const PROXY_PORT_MAX = 9999;
 const PROXY_PORT_COUNT = PROXY_PORT_MAX - PROXY_PORT_MIN + 1;
-/** noVNC/websockify listens here; auth proxy owns exposed 6080. */
 export const VERCEL_DESKTOP_INTERNAL_PORT = 16080;
-/** code-server listens here; auth proxy owns exposed 8080. */
 export const VERCEL_EDITOR_INTERNAL_PORT = 18080;
 const HEALTH_PATH = "/__eva_preview_proxy/health";
-/**
- * Path prefix that forwards to an arbitrary in-sandbox port:
- * `/__tab/<port>/…` → `127.0.0.1:<port>/…`. Custom tabs (e.g. Supabase Studio
- * on 54323) use it so they share the single exposed proxy port with Preview
- * instead of restarting the proxy onto their own upstream.
- */
 export const PREVIEW_TAB_PREFIX = "/__tab";
 /**
  * Changes with the proxy code and every script it serves, so the next preview
@@ -1820,7 +1812,6 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 `.trim();
 }
 
-/** Verify a cached app origin without sending a user grant to it. */
 export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
   if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)) return false;
   const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
@@ -1915,11 +1906,6 @@ async function launchProxy(
   );
 }
 
-/**
- * Starts a small in-sandbox reverse proxy for the dev server. The proxy injects
- * a route-sync script into HTML so the cross-origin iframe can report SPA and
- * full-page navigations to Eva via postMessage.
- */
 export async function ensurePreviewNavigationProxy(
   sandbox: SandboxHandle,
   targetPort: number,

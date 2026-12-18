@@ -29,12 +29,10 @@ import {
   turnRoutineOff,
 } from "./routines";
 
-/** Why a routine runs: its cron fired, or a project PR event (`found` says which). */
 export type RoutineCause =
   | { kind: "schedule" }
   | { kind: "event"; found: string };
 
-/** "off" means the routine was off or gone, so nothing was recorded. */
 export type RoutineRunResult = "off" | "woke" | "skipped" | "failed";
 
 function routineWakePrefix(routineId: Id<"projectRoutines">): string {
@@ -78,10 +76,6 @@ async function openTaskPullRequests(
   return rows;
 }
 
-/**
- * The routine's gate: a fixed read of the project's tasks and PRs. One line
- * per thing it found; none means the run is skipped.
- */
 export async function routineGateFindings(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -148,13 +142,6 @@ function routineWakeText(
   return lines.join("\n");
 }
 
-/**
- * One run of a routine. Skipped (recorded) when the project is Done or
- * deleted, a wake of this routine is still undelivered, or its gate finds
- * nothing. Otherwise it wakes the coordinator. A failed run keeps the
- * schedule; `MAX_ROUTINE_FAILURES` in a row turn the routine off, and so does
- * a creator without repo access, at once.
- */
 export async function runRoutine(
   ctx: MutationCtx,
   routineId: Id<"projectRoutines">,
@@ -231,7 +218,6 @@ export async function runRoutine(
   }
 }
 
-/** The routine's cron (`cronManager`) calls this on each tick. */
 export const tickRoutine = internalMutation({
   args: { routineId: v.id("projectRoutines") },
   returns: v.union(
@@ -263,11 +249,6 @@ function routineEventOf(
   }
 }
 
-/**
- * Runs the event routines of the project whose task owns the event's PR. PRs
- * of sessions, quick tasks outside a project, and the project's own PR do
- * not fire routines. Called from the repo event dispatch.
- */
 export async function fireProjectRoutineEvents(
   ctx: MutationCtx,
   repoEvent: RepoEvent,

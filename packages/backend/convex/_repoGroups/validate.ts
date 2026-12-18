@@ -1,22 +1,9 @@
-/** Identity of one repo row, as much of it as the rules need. */
 export type RepoGroupMember = {
   id: string;
   owner: string;
   name: string;
 };
 
-/**
- * Returns an error message when the selection cannot be cloned side by side, or
- * null when it is valid. The rules:
- *
- * - at least one linked repo (a group of one is just a normal session);
- * - no repeated linked repo, and none of them is the primary;
- * - no two members share a GitHub `name` — they would collide on the same
- *   `/tmp/workspace/<name>` directory;
- * - no two members share `owner/name` — a linked repo is always the whole
- *   checkout, so monorepo sibling app rows would clone the same repository
- *   twice.
- */
 export function validateRepoGroupMembers(
   primary: RepoGroupMember,
   linked: ReadonlyArray<RepoGroupMember>,

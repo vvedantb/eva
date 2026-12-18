@@ -1,7 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 
-/** Whether the task has ever run: its summary records every run's start. */
 export async function taskHasRun(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -13,7 +12,6 @@ export async function taskHasRun(
   return summary?.lastRunStartedAt !== undefined;
 }
 
-/** Inserts the no-runs sentinel row for a newly created task. */
 export async function createTaskRunSummary(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -22,7 +20,6 @@ export async function createTaskRunSummary(
   await ctx.db.insert("agentTaskRunSummaries", { taskId, repoId });
 }
 
-/** Upserts the small latest-run row used by task list queries. */
 export async function setTaskLastRunStartedAt(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -44,7 +41,6 @@ export async function setTaskLastRunStartedAt(
   });
 }
 
-/** Keeps the summary's repo key correct when a task moves between repos. */
 export async function moveTaskRunSummary(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,

@@ -55,11 +55,6 @@ function groupByDay(items: LogItem[]) {
   return days.reverse();
 }
 
-/**
- * The chat Log, opened from the pinned row of the Documents tab: current
- * decisions on top, then the current version of each entry by day, titles
- * first. Read-only except Add.
- */
 export function ChatLogView({
   source,
   entries,

@@ -56,7 +56,6 @@ export async function requestCoordinatorWake(
   );
 }
 
-/** Wake-up rows not delivered yet. */
 export async function undeliveredWakes(
   db: DatabaseReader,
   projectId: Id<"projects">,

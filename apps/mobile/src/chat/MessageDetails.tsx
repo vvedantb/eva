@@ -6,14 +6,6 @@ import { View } from "react-native";
 
 export type Sentiment = "positive" | "negative";
 
-/**
- * A message's details, as the web footer: the provider mark of the turn's
- * model on an agent reply, then the clock ("10:21 PM · 1m" for a finished
- * reply). On the phone it sits off the right edge of the row and shows when
- * the person swipes the transcript left (`SwipeDetailsRow`). The web footer's
- * actions (copy, copy link, fork, thumbs) are in the message's hold menu
- * (`MessageHoldMenu`, user choice).
- */
 export function MessageDetails({
   at,
   finishedAt,
@@ -31,12 +23,6 @@ export function MessageDetails({
   );
 }
 
-/**
- * The provider mark (12, or the queue row's 14) in a 16 box, as the web
- * `MessageModelIcon`. Its accessible name is the web tooltip's model, effort
- * and account, without the provider prefix the web adds to the model
- * (`formatModelDisplayLabel`).
- */
 export function ModelIcon({
   model,
   reasoningLevel,

@@ -11,7 +11,6 @@ interface SessionListShowMoreProps {
   onToggle: () => void;
 }
 
-/** Inline expand/collapse control for overflow non-archived sessions (t3code-style). */
 export function SessionListShowMore({
   expanded,
   hiddenCount,

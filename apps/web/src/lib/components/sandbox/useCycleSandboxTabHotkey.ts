@@ -34,10 +34,6 @@ function getCyclableSandboxTabs(
   return [...leadingTabSlugs, ...withDocuments, ...(customTabSlugs ?? [])];
 }
 
-/**
- * The tab one `step` away from `activeTab`, wrapping at both ends. An unknown
- * active tab counts as the first one.
- */
 export function stepSandboxTab(
   tabs: ReadonlyArray<string>,
   activeTab: string,
@@ -48,10 +44,6 @@ export function stepSandboxTab(
   return tabs[(currentIndex + step + tabs.length) % tabs.length];
 }
 
-/**
- * Cycles the visible right-panel tabs: forward with `cycleSandboxTab`,
- * backward with `cycleSandboxTabBack`.
- */
 export function useCycleSandboxTabHotkey({
   activeTab,
   onTabChange,

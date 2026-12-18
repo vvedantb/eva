@@ -94,9 +94,7 @@ export function DocContentTab({
     }
   }, [editor, effectiveMode]);
 
-  /* eslint-disable no-effect/no-event-handler --
-     Reconfigures the TipTap instance, which lives outside React state and is
-     only available after it mounts. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!editor) return;
     if (isPrRecap) {
@@ -114,18 +112,13 @@ export function DocContentTab({
       selector: ({ editor: e }) =>
         e ? collectSuggestions(e.state.doc).length : 0,
     }) ?? 0;
-  /* eslint-disable no-effect/no-pass-data-to-parent --
-     The count is read off the TipTap document, which this component owns; the
-     header that displays it is a sibling, so it has to be pushed up. */
+  /* eslint-disable no-effect/no-pass-data-to-parent */
   useEffect(() => {
     onSuggestionCount(suggestionCount);
   }, [suggestionCount, onSuggestionCount]);
   /* eslint-enable no-effect/no-pass-data-to-parent */
 
-  /* eslint-disable no-effect/no-external-store-subscription --
-     TipTap emits "update" on its own bus and has no immutable snapshot to hand
-     useSyncExternalStore; re-serialising markdown per render would be far
-     costlier than mirroring it on change. */
+  /* eslint-disable no-effect/no-external-store-subscription */
   useEffect(() => {
     if (!editor) return;
 

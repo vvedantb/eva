@@ -26,11 +26,6 @@ type ProjectMenuArgs = Omit<
   repoId: Id<"githubRepos">;
 };
 
-/**
- * Props for `ProjectCardMenuItems` plus the Edit details dialog, which renders
- * beside the menu, not in it: Radix unmounts menu content on close. Shared by
- * the project card and the project header.
- */
 export function useProjectMenu({
   description,
   repoId,

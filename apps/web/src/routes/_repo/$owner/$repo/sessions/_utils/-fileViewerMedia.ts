@@ -21,7 +21,6 @@ const EXTENSION_TO_MEDIA: Record<string, MediaFile> = {
   ogv: { kind: "video", mimeType: "video/ogg" },
 };
 
-/** Returns the media descriptor for a file path, or null for non-media files. */
 export function mediaFileForPath(path: string): MediaFile | null {
   const name = path.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
   const dot = name.lastIndexOf(".");
@@ -29,7 +28,6 @@ export function mediaFileForPath(path: string): MediaFile | null {
   return EXTENSION_TO_MEDIA[name.slice(dot + 1)] ?? null;
 }
 
-/** True for files the viewer renders as markdown rather than as source. */
 export function isMarkdownPath(path: string): boolean {
   return /\.mdx?$/i.test(path);
 }

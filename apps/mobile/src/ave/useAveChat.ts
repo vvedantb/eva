@@ -10,7 +10,6 @@ import { z } from "zod";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { browserTimeZone } from "@eva/shared/timeZone";
 
-/** One row of Manager Ave's transcript: a server row (`ave.listMessages`) or a just-sent local one. */
 export type AveMessage = Pick<
   FunctionReturnType<typeof api.ave.listMessages>[number],
   "role" | "content" | "timestamp" | "clientId" | "activityLog" | "finishedAt" | "userId" | "isSystemAlert" | "orchestratorNotification" | "errorDetail"
@@ -18,14 +17,6 @@ export type AveMessage = Pick<
 
 const aveDraft = persistedStore<string>("aveDraft", "", jsonParser(z.string()));
 
-/**
- * Manager Ave's live thread, as the web `useAveChat`: the transcript, the
- * live turn, send and Stop. A sent message shows at once as a local row
- * keyed by its `clientId`; the server row carries the same id, so the local
- * copy drops out the moment the real one lands, and on a failure, so the
- * composer keeps the text. Messages typed while Ave works wait in the queue
- * panel (`splitAveFollowUps`). The draft is kept on the device.
- */
 export function useAveChat() {
   const thread = useQuery(api.ave.getThread, {});
   const serverMessages = useQuery(api.ave.listMessages, {});

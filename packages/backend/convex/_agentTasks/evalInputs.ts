@@ -2,15 +2,6 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { resolveTextForPrompt } from "./workflowQueries";
 
-/**
- * Read-only inputs for the task-implementation eval
- * (`callback-src/bench/taskImplementation`). The eval commits task ids only, so
- * brief text and personal data never land in git; this query fetches the text
- * at run time:
- * `npx convex run --prod _agentTasks/evalInputs:getTaskEvalInputs '{"ids":[...]}'`.
- * It returns raw inputs, not the built prompt, so the eval always tests the
- * prompt code in the local checkout.
- */
 export const getTaskEvalInputs = internalQuery({
   args: { ids: v.array(v.id("agentTasks")) },
   returns: v.array(

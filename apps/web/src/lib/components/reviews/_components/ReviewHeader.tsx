@@ -13,12 +13,6 @@ import {
   type PrOverview,
 } from "./prOverviewMeta";
 
-/**
- * The chrome above every review tab, as simple as Cursor's: one line with the
- * state pill, `head → base` and the actions; then the title with its number
- * linking out to GitHub; then the tab row. A blocker (conflicts, failing
- * checks) adds one more line only when there is one.
- */
 export function ReviewHeader({
   repoId,
   overview,

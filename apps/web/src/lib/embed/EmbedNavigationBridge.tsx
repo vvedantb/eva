@@ -12,13 +12,6 @@ import {
 } from "@/lib/components/chat/composerFocusRequest";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
-/**
- * Embedded-side half of the inbox preview bridge (mounted only when
- * IS_EMBEDDED). Announces readiness to the parent, then serves its
- * `eva:embed-navigate` messages via client-side navigation — so switching
- * rows in the host pane never reloads this document — and its
- * `eva:embed-focus` messages (the Inbox's R and Q keys).
- */
 export function EmbedNavigationBridge() {
   const navigate = useNavigate();
 

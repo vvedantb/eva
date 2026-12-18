@@ -6,13 +6,6 @@ import {
   listProjectTasks,
 } from "../_projects/scheduler";
 
-/**
- * `dataMigrations:handTriageToEva`, one project: its tasks still waiting in
- * the old Triage (`todo`, never approved) go to its coordinator, as a new
- * ask does (`handTasksToCoordinator`). One wake per project, keyed by the
- * project, so a re-run hands nothing twice and never wakes it twice. An
- * archived project is left as it is.
- */
 export async function handProjectTriageToEva(
   ctx: MutationCtx,
   project: Doc<"projects">,

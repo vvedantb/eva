@@ -15,18 +15,6 @@ import { UsageLimitsDetails } from "./UsageLimitsDetails";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { useRefreshUsage } from "./useRefreshUsage";
 
-/**
- * The one plan-usage control, in the app rail.
- *
- * - Tile: the tightest window across every Claude credential the viewer can
- *   run on (personal accounts and each team's shared token).
- * - Popover: every credential, one section each. Opening it refreshes every
- *   reading; there is no manual refresh button.
- *
- * Hidden in simple view, and when the viewer has no Claude credential. While
- * the reading loads, an invisible tile keeps its place so the rail does not
- * grow under the viewer.
- */
 export function UsageLimitsIndicator() {
   const hideUsageDetails = useSimpleViewPart("usageDetails");
   const now = useQuantizedNow(60_000);

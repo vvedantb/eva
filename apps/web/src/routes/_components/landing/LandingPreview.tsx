@@ -2,12 +2,6 @@ import { LandingTaskDetailMock } from "../LandingTaskDetailMock";
 import { LANDING_AGENTS } from "./landingContent";
 import { LandingReveal } from "./LandingPrimitives";
 
-/**
- * The product mock, directly below the hero. It is the real task-detail UI
- * rendered from fixtures, not a screenshot, so it stays in step with the design
- * system and both themes. It sits on a raised stage with a static glow behind
- * it, and the agents row below names what runs inside.
- */
 export function LandingPreview() {
   return (
     <section className="mx-auto w-full max-w-6xl overflow-x-clip px-5 pb-20 sm:px-8 sm:pb-28 lg:px-10">

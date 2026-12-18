@@ -4,10 +4,8 @@ import type { ThemeAppearance } from "@eva/shared";
 
 export type { ThemeAppearance };
 
-/** User preference. Every mode, System included, is persisted to Convex. */
 export type ThemeMode = NonNullable<Doc<"users">["theme"]>;
 
-/** Third-party APIs (Sonner, diffs) only know light/dark — Neutral maps to dark. */
 export type ResolvedTheme = "light" | "dark";
 
 export interface ThemeModeContextValue {

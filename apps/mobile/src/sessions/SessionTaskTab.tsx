@@ -46,17 +46,11 @@ type SessionRow = FunctionReturnType<typeof api.sessions.get>;
 type SessionTask = NonNullable<FunctionReturnType<typeof api.agentTasks.get>>;
 type Field = "status" | "priority" | "tags" | "project";
 
-/** Whether a chat has a Task tab: still loading, none, or the session's task record. */
 export type SessionTaskState =
   | { kind: "loading" }
   | { kind: "none" }
   | { kind: "task"; task: SessionTask };
 
-/**
- * The task record behind a chat's Task tab (`sessionTaskId`): a standalone
- * session's own, or a task with no project and no session yet (a draft). A
- * project, a project task or a missing record has none.
- */
 export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | undefined): SessionTaskState {
   const ownerTaskId = sessionRow ? sessionTaskId(sessionRow.owner) : undefined;
   const taskId = chat?.session ? ownerTaskId : chat?.task?.id;
@@ -68,16 +62,6 @@ export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | 
   return { kind: "task", task };
 }
 
-/**
- * A session's Task tab, as the web `TaskDetailInline` on a phone, in one
- * column: the title, the schedule, the description, the attachments, the
- * Properties (Status, Priority, Model, Labels, Project, each a
- * sheet that writes at once). Field changes show in the chat.
- * The title and the description edit in place while the web allows it
- * (`canEditTaskText`). The bottom bar holds Run Eva and Schedule while the
- * task can run; `onRan` follows a started run. A done (archived) record is
- * read-only under its `ArchivedBar`.
- */
 export function SessionTaskTab({
   task,
   repoId,

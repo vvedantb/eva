@@ -23,13 +23,6 @@ export function ProjectSandboxChatPanel({
   );
 }
 
-/**
- * The project side of the sandbox chat: the Main chat of the project's
- * session (`useOwnedSession`), whose own sticky model, traits and account
- * drive the composer. The chat model is apart from the project's build model.
- * The chat runs on the owner's credentials, so every viewer picks from the
- * owner's accounts (as in a session chat).
- */
 export function useProjectChatBinding(
   projectId: Id<"projects">,
   projectSession: OwnedSession,

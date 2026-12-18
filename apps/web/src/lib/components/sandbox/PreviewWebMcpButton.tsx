@@ -13,10 +13,6 @@ interface PreviewWebMcpOptions {
   seedDiscovery?: WebMcpDiscovery;
 }
 
-/**
- * Lists the preview page's WebMCP tools. Render `dialog` outside any menu
- * that triggers `discover`, so it outlives the menu closing.
- */
 export function usePreviewWebMcp({
   iframeElement,
   seedDiscovery,

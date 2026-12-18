@@ -49,10 +49,6 @@ function toModelAccounts(
   return { options, resolveId, ready: accounts !== undefined };
 }
 
-/**
- * The accounts the current user can run on — their own plus teammates' shared
- * ones — for pickers with no session or task yet.
- */
 export function useProviderAccounts(): {
   options: ReadonlyArray<ModelAccount>;
   resolveId: (id: string | null) => Id<"userProviderAccounts"> | undefined;
@@ -62,10 +58,6 @@ export function useProviderAccounts(): {
   return toModelAccounts(accounts);
 }
 
-/**
- * Accounts the task owner can run on, for the model picker (same shape as
- * `useProviderAccounts`). Used so teammates see the sticky owner's groups.
- */
 export function useTaskOwnerProviderAccounts(
   taskId: Id<"agentTasks"> | null | undefined,
 ): {
@@ -80,11 +72,6 @@ export function useTaskOwnerProviderAccounts(
   return toModelAccounts(accounts);
 }
 
-/**
- * Accounts an automation's creator can run on, teammates' shared ones
- * included (same shape as `useProviderAccounts`). Runs bill to the creator's
- * pick whoever edits, so everyone sees the creator's accounts.
- */
 export function useAutomationOwnerProviderAccounts(
   automationId: Id<"automations">,
 ): {
@@ -98,7 +85,6 @@ export function useAutomationOwnerProviderAccounts(
   return toModelAccounts(accounts);
 }
 
-/** Accounts the project owner can run on (same shape as `useProviderAccounts`). */
 export function useProjectOwnerProviderAccounts(
   projectId: Id<"projects">,
 ): {
@@ -112,12 +98,6 @@ export function useProjectOwnerProviderAccounts(
   return toModelAccounts(accounts);
 }
 
-/**
- * Accounts the session owner can run on, for the model picker (same shape as
- * `useProviderAccounts`). A session runs on its owner's credentials whoever
- * sends the turn, so collaborators pick from the owner's accounts — showing
- * their own would list accounts the session can never use.
- */
 export function useSessionOwnerProviderAccounts(
   sessionId: Id<"sessions"> | null | undefined,
   active = true,

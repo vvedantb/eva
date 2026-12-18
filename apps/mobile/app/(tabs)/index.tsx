@@ -40,14 +40,6 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "today", label: "Today" },
 ];
 
-/**
- * The Inbox tab: the Inbox and Today (always there, as the web rail's Today;
- * its off state turns the Daily standup on), switched by pills under the
- * title (`?section=`) or a sideways swipe (`Pager`), as the other tabs. The
- * header has global search and the gear, the one way to Settings.
- * The Inbox page is the web Inbox at phone width: one list grouped by urgency
- * (`@eva/shared/inbox`), a tap opens the chat, a swipe left is Done with Undo.
- */
 export default function InboxScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();

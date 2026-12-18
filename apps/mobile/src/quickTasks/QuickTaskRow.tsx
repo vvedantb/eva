@@ -28,10 +28,8 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 const MAX_TAGS = 3;
 
-/** The card's secondary text (number, tags, creator, age): the Inbox `text-xs` (12 / 16), not the web 10 and 11. */
 export const META_TEXT = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
-/** The web sandbox dot: Awake emerald, waking or going to sleep amber, asleep muted. */
 export const SANDBOX_DOT = {
   active: { color: "#10b981", label: "Awake" },
   starting: { color: "#fbbf24", label: "Waking up" },
@@ -39,10 +37,6 @@ export const SANDBOX_DOT = {
   closed: { color: undefined, label: "Asleep" },
 };
 
-/**
- * A card's meta badge: the web `Badge variant="secondary"` with a 12 icon
- * (planning mode, Draft, Finalised).
- */
 export function MetaPill({ icon: Icon, label }: { icon?: ComponentType<IconProps>; label: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -62,11 +56,6 @@ export function MetaPill({ icon: Icon, label }: { icon?: ComponentType<IconProps
   );
 }
 
-/**
- * One of the user's quick-task drafts, at the top of To Do in the task
- * card's shell: the To Do stripe, the title, then the "Draft" badge and the
- * age. A tap opens the new-task screen with the draft loaded. No menu, no select mode and no Run All: a draft is not a task yet.
- */
 export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?: App }) {
   const router = useRouter();
   const scheme = useScheme();
@@ -95,16 +84,6 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
   );
 }
 
-/**
- * One session's task on the Board, as the web `QuickTaskCard` at phone width: a card with the
- * status stripe (red with a tinted border when the latest run failed), then
- * the number and title with the priority, live mark, unread dot and schedule
- * clock; the tags; and the creator and age. Sized for a thumb, not the web
- * board: a 14 title, 12 secondary text, `py-3`, at least 72 high and 8 apart
- * (`SessionsBoard`). A tap opens its session; a
- * long press opens the row menu (`onLongPress`), as the web kebab and
- * right-click. The web hover tooltips are spoken in the row's hint instead.
- */
 export function QuickTaskRow({
   task,
   status,

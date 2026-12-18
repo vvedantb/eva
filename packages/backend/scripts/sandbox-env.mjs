@@ -33,7 +33,6 @@ function checkRule(name, rule) {
   if (!ok) throw new Error(`Invalid sandbox env rule for ${name}`);
 }
 
-/** The rules for the Convex app in `appDir`, validated. */
 export function loadSandboxEnv(appDir) {
   const root = findEvaRoot(appDir);
   const file = join(root, ".eva", "sandbox-env.json");

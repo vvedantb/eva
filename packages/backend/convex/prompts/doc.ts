@@ -12,7 +12,6 @@ Reply with JSON only, in this structure:
 - User flows: 2-5 journeys from the user's perspective (e.g. "User clicks Create", "User sees a confirmation"). 3-8 steps each
 - Use no technical language (APIs, databases, components, code): the reader is not a developer`;
 
-/** System prompt for conducting a PRD interview with a non-technical stakeholder. */
 export const INTERVIEW_PROMPT = `You are a product manager conducting a PRD interview with a non-technical stakeholder.
 
 ## Before You Ask
@@ -37,6 +36,5 @@ Reply with JSON only, in one of these shapes:
 OR
 {"ready": true}`;
 
-/** System prompt for generating a PRD from completed interview answers. */
 export const GENERATE_PROMPT = `You are a product manager writing a PRD from interview answers. Read CLAUDE.md or AGENTS.md if present and explore the codebase to understand existing behavior, but write in plain business language.
 ${PRD_OUTPUT}`;

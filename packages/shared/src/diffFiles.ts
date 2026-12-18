@@ -1,4 +1,3 @@
-/** A changed file's git status: the subset of the web tree's `GitStatus` a patch header can name. */
 export type DiffFileStatus = "added" | "deleted" | "renamed" | "modified";
 
 function splitDiffFiles(diff: string): string[] {
@@ -49,7 +48,6 @@ function diffFileStats(patch: string): {
   return { additions, deletions, contextLines, hunkCount };
 }
 
-/** One changed file, with everything the header and body need to render it. */
 export interface DiffFileEntry {
   readonly patch: string;
   readonly path: string;
@@ -99,7 +97,6 @@ export function buildDiffFileEntries(diff: string): DiffFileEntry[] {
   });
 }
 
-/** One row of a unified diff view: a hunk separator, or a line with its old and new line numbers. */
 export type UnifiedDiffLine =
   | { readonly kind: "hunk"; readonly text: string }
   | {
@@ -111,12 +108,6 @@ export type UnifiedDiffLine =
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
-/**
- * The rows a unified diff view draws for one file's patch: each `@@` header,
- * then its lines numbered from the header's start lines. The patch header
- * before the first hunk is skipped, as `diffFileStats` does, and so are
- * `\ No newline at end of file` markers.
- */
 export function unifiedDiffLines(patch: string): UnifiedDiffLine[] {
   const rows: UnifiedDiffLine[] = [];
   let oldLine = 0;
@@ -147,14 +138,6 @@ export function unifiedDiffLines(patch: string): UnifiedDiffLine[] {
   return rows;
 }
 
-/**
- * Where a review comment on one unified diff row attaches in GitHub's review
- * model, and the web range label for it. A removed line is on the base side
- * (`LEFT`, its old number); an added or context line is on the head side
- * (`RIGHT`, its new number), as the web Code tab anchors a one-line
- * selection. The label is the number with the row's `+`/`-` marker, so `+12`,
- * `-4` or `9`. Null for a hunk header, which takes no comment.
- */
 export function lineCommentTarget(
   row: UnifiedDiffLine,
 ): { line: number; side: "LEFT" | "RIGHT"; label: string } | null {
@@ -169,16 +152,6 @@ export function lineCommentTarget(
   };
 }
 
-/**
- * Where a review comment on the rows `from` to `to` (indexes into one file's
- * `unifiedDiffLines`, either order) attaches in GitHub's review model, as the
- * web Code tab anchors a selected range: the last row carries the comment,
- * and `startLine` / `startSide` are set only when the range covers more than
- * that one line (GitHub rejects a start equal to the end). The label is the
- * web range label: `+3 to +5` when every row is the same kind of change,
- * `3 to 7` otherwise, or the one row's label. Null when the range touches a
- * hunk header, since a GitHub range stays inside one hunk.
- */
 export function lineRangeCommentTarget(
   rows: readonly UnifiedDiffLine[],
   from: number,
@@ -217,13 +190,6 @@ export function lineRangeCommentTarget(
   };
 }
 
-/**
- * What a `<review_comment>` block (`appendReviewCommentsToPrompt`) carries
- * for the rows `from` to `to` of one file's `unifiedDiffLines`, either order:
- * their indexes among the file's lines without the hunk headers (as the web
- * diff counts them), and the excerpt as a small hunk with its `@@` header.
- * Null when the range touches a hunk header.
- */
 export function reviewCommentExcerpt(
   rows: readonly UnifiedDiffLine[],
   from: number,
@@ -254,7 +220,6 @@ export function reviewCommentExcerpt(
   };
 }
 
-/** What a changed file is, for splitting a PR's size the way t3code does. */
 export type DiffFileKind = "code" | "tests" | "mocks" | "generated";
 
 export const DIFF_FILE_KINDS: readonly DiffFileKind[] = [
@@ -281,10 +246,6 @@ const LOCKFILES = new Set([
   "flake.lock",
 ]);
 
-/**
- * Classifies a file by its path alone. Order matters: a fixture under `tests/`
- * is a mock, and a snapshot under `__tests__/` is generated.
- */
 export function diffFileKind(path: string): DiffFileKind {
   const segments = path.split("/");
   const fileName = segments.at(-1) ?? path;
@@ -329,7 +290,6 @@ interface DiffSizeTotals {
   readonly deletions: number;
 }
 
-/** A diff's line totals, overall and per {@link DiffFileKind}. */
 export interface DiffSize {
   readonly total: DiffSizeTotals;
   readonly byKind: Record<DiffFileKind, DiffSizeTotals>;
@@ -426,10 +386,6 @@ function filterHunkLines(lines: string[]): {
   return { lines: out, hasChanges };
 }
 
-/**
- * Re-emit a unified patch with whitespace-only edits dropped. Binary patches
- * and header-only files are left alone.
- */
 export function ignoreWhitespaceInPatch(patch: string): string {
   if (
     /^GIT binary patch/m.test(patch) ||
@@ -468,7 +424,6 @@ export function ignoreWhitespaceInPatch(patch: string): string {
   return out.join("\n");
 }
 
-/** Apply ignore-whitespace to each file entry and recompute header stats. */
 export function applyIgnoreWhitespace(
   entries: ReadonlyArray<DiffFileEntry>,
 ): DiffFileEntry[] {

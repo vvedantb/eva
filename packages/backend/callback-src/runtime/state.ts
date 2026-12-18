@@ -203,7 +203,6 @@ type CallbackState = {
   stderrOutput: string;
 };
 
-/** Single mutable runtime bag — ESM-safe cross-module mutations. */
 export const callbackState: CallbackState = {
   accumulatedSteps: [],
   transientThinkingStep: null,
@@ -304,12 +303,6 @@ export function assignRawLogStream(stream: WriteStream | null): void {
   callbackState.rawLogStream = stream;
 }
 
-/**
- * Clears the per-turn streaming accumulators shared by every warm daemon.
- * `rawOutput` and `lastProcessed` must reset together: a cleared buffer with a
- * live cursor makes flushStreaming's length guard permanently true, so later
- * turns persist an empty activity log.
- */
 export function resetDaemonTurnStreamingState(): void {
   callbackState.firstRuntimeText = null;
   callbackState.pendingTiming = null;
@@ -351,7 +344,6 @@ export function resetAttemptState(): void {
   callbackState.questionAnswers.clear();
 }
 
-/** @internal test-only state resets */
 export function resetStateForTests(): void {
   callbackState.firstRuntimeText = null;
   callbackState.pendingTiming = null;

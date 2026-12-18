@@ -13,11 +13,6 @@ interface SidebarPanelProps {
   onNavigate: () => void;
 }
 
-/**
- * Secondary sidebar column next to the rail: header, list, footer. The
- * package `Sidebar.Panel` owns the layout: on desktop it floats as a card with
- * a dock arrow at its rail tile, and it hides when unpinned until hovered.
- */
 export function SidebarPanel({
   panelKey,
   flags,

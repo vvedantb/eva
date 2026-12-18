@@ -3,12 +3,6 @@ import { cn, Surface } from "@vvedantb/ui";
 
 const LINE_CLAMP = { 2: "line-clamp-2", 4: "line-clamp-4" } as const;
 
-/**
- * A quote of another chat message: a muted quote mark and the quoted text in
- * a card. A click shows the quoted message in the conversation (`onShow`).
- * Used for a citation in a person's message, for the message a coordinator
- * reply part answers, and for a preview comment's page (`icon`, `showLabel`).
- */
 export function QuoteCard({
   text,
   onShow,

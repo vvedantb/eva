@@ -1,10 +1,6 @@
 import { ConvexLogo } from "@/lib/components/ui/providerLogos";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
-/**
- * Convex credentials for sandboxed apps (BYOK). Deploy keys and deployment URLs
- * are kept out of the sandbox by default.
- */
 export const CONVEX_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
   {
     id: "convex-deploy-key",

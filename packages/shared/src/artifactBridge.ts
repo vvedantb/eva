@@ -21,7 +21,6 @@ const bridgeMessage = z.discriminatedUnion("type", [
 type StateScope = z.infer<typeof stateScope>;
 type BridgeRequest = Exclude<z.infer<typeof bridgeMessage>, { type: "eva-bridge-hello" }>;
 
-/** Where the host's replies go: the web iframe's window, or the phone's `HtmlView` handle. Takes JSON text. */
 export type ArtifactBridgeTarget = { postMessage: (json: string) => void };
 
 function parseBridgeMessage(data: unknown) {
@@ -49,20 +48,6 @@ function patchStateSnapshot(
   });
 }
 
-/**
- * The host half of the artifact bridge, for the web iframe and the phone
- * WebView alike. Pass each message the page posts to the returned `onMessage`:
- *  - "eva-bridge-hello": the shim announcing it is ready; the host replies
- *    "eva-bridge-ready" (so it flushes queued calls) and the current state.
- *  - "eva-mcp-call": a tool call, run through eva's read-only MCP tools as the
- *    signed-in user (`artifacts.callTool`).
- *  - "eva-state-set" / "eva-state-remove": writes to the artifact's persistent
- *    state (`artifactState`).
- * Every request is answered with "eva-result" by id. The live state snapshot
- * is pushed as "eva-state-snapshot" whenever it changes, so writes from other
- * viewers reach the page too. The caller makes sure messages come from its
- * own page (the web matches the iframe's window; a WebView has only its own).
- */
 export function useArtifactBridge(artifactId: Id<"artifacts">, target: RefObject<ArtifactBridgeTarget | null>) {
   const callTool = useAction(api.artifacts.callTool);
   const setState = useMutation(api.artifactState.set).withOptimisticUpdate((localStore, args) =>
@@ -115,7 +100,6 @@ export function useArtifactBridge(artifactId: Id<"artifacts">, target: RefObject
 type ArtifactHtmlResult = { ok: true; html: string } | { ok: false; error: string };
 const artifactHtmlCache = new Map<string, Promise<ArtifactHtmlResult>>();
 
-/** An artifact's stored HTML from its signed URL, fetched once per URL (for React's `use`). */
 export function loadArtifactHtml(url: string): Promise<ArtifactHtmlResult> {
   const cached = artifactHtmlCache.get(url);
   if (cached) return cached;

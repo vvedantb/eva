@@ -43,14 +43,6 @@ const SECTION_ICONS: Record<PlatformSectionKey, ComponentType<IconProps>> = {
   documents: IconFileText,
 };
 
-/**
- * The web `WelcomeSetupDialog`, shown once to a new user after sign-in
- * (`auth.getOnboardingStatus`): How Eva works, Your role, Theme and Updates,
- * with Back / Continue and "Get started", which marks it done
- * (`auth.completeOnboarding`). It cannot be dismissed, as the web's. The web's
- * Typography step is left out: the phone has no font, spacing or radius
- * settings.
- */
 export function WelcomeSetup() {
   const router = useRouter();
   const onboarding = useQuery(api.auth.getOnboardingStatus, {});

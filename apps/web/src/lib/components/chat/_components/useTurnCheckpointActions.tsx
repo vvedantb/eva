@@ -21,7 +21,6 @@ const TurnDiffDialog = lazyWithPreload(() =>
   import("./TurnDiffDialog").then((m) => m.TurnDiffDialog),
 );
 
-/** Session-side context a message row needs to diff or restore a turn. */
 export interface TurnCheckpointContext {
   sessionId: Id<"sessions">;
   repoId: Id<"githubRepos">;
@@ -56,12 +55,6 @@ async function runRevert(
   }
 }
 
-/**
- * Hover/context-menu actions for an assistant turn that changed code: view the
- * diff between its checkpoints, or restore the workspace to before it (a new
- * commit on the session branch — nothing is rewritten). Returns no items when
- * the turn carries no checkpoints or changed nothing.
- */
 export function useTurnCheckpointActions({
   message,
   context,

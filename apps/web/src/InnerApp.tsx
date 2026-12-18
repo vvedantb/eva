@@ -28,9 +28,7 @@ export function InnerApp({
 }) {
   const { isLoaded, isSignedIn } = useAuth();
 
-  /* eslint-disable no-effect/no-event-handler --
-     Clerk resolving the session is the event, and it happens outside React:
-     the cookie write and the router invalidation both have to follow it. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!isLoaded) return;
     if (!performance.getEntriesByName("eva-clerk-ready").length) performance.mark("eva-clerk-ready");

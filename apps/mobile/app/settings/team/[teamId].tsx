@@ -25,16 +25,6 @@ type Tab = "members" | "codebases" | "connections";
 
 const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to Eva first.";
 
-/**
- * A team, as the web team page at phone width: its logo and sidebar
- * background, then Members (owners add by email, change roles and remove)
- * and Codebases (owners add or remove repositories; hidden in simple view),
- * and Connections (the team's sign-ins; owners connect and disconnect; hidden
- * in simple view), and Delete team for owners, each destructive step with
- * the web's confirm.
- * The web's Activity and Artifacts tabs are not here; its Env Variables are
- * the phone Env Variables page's Team scope.
- */
 export default function TeamScreen() {
   const { teamId } = useLocalSearchParams<{ teamId: string }>();
   const team = useQuery(api.teams.get, { id: teamId });

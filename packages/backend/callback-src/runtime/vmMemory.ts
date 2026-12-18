@@ -16,7 +16,6 @@ export type VmMemory = {
 const VM_MEMORY_SAMPLE_INTERVAL_MS = 30_000;
 let lastSampleAt = 0;
 
-/** Parses the kB fields of `/proc/meminfo` into whole MB. Null if a field is missing. */
 export function parseMeminfo(text: string): VmMemory | null {
   const kb = (key: string): number | null => {
     const match = new RegExp(`^${key}:\\s+(\\d+) kB$`, "m").exec(text);
@@ -42,12 +41,6 @@ export function parseMeminfo(text: string): VmMemory | null {
   };
 }
 
-/**
- * Kernel OOM kills since boot (`oom_kill` in `/proc/vmstat`). A rise between
- * two heartbeats proves the kernel killed something. The watchdog's own
- * post-mortem exec cannot prove it: under swap thrash that exec times out
- * too (session 1054, 2026-11-26).
- */
 export function parseOomKills(vmstat: string): number | null {
   const match = /^oom_kill (\d+)$/m.exec(vmstat);
   return match ? Number(match[1]) : null;
@@ -69,7 +62,6 @@ function readOomKills(): number | null {
   }
 }
 
-/** Adds a memory sample to a heartbeat body, at most once per sample window. */
 export function appendVmMemory(body: URLSearchParams, now = Date.now()): void {
   if (now - lastSampleAt < VM_MEMORY_SAMPLE_INTERVAL_MS) return;
   const sample = readVmMemory();
@@ -88,11 +80,6 @@ export function appendVmMemory(body: URLSearchParams, now = Date.now()): void {
 
 const LOW_MEMORY_AVAILABLE_MB = 1024;
 
-/**
- * True when the VM is close to an OOM kill or a swap freeze: little free RAM,
- * or more than half the swap already used. Swap use alone matters because the
- * dev server and Convex backend can hold free RAM steady while swap fills.
- */
 export function isLowMemory(sample: VmMemory): boolean {
   return (
     sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB ||
@@ -100,10 +87,6 @@ export function isLowMemory(sample: VmMemory): boolean {
   );
 }
 
-/**
- * Note for the agent before a shell command when the VM is low on memory, or
- * null when it is not. Advice only: the command still runs.
- */
 export function lowMemoryNotice(
   sample: VmMemory | null = readVmMemory(),
 ): string | null {

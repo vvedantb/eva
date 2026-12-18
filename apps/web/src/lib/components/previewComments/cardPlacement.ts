@@ -10,12 +10,6 @@ const CARD_ESTIMATED_HEIGHT = 220;
 const CARD_GAP = 8;
 const EDGE = 8;
 
-/**
- * Where the comment card sits for a selected element (`target`, in viewport
- * px): under the element, a little in from its left edge, kept inside
- * `layer`. `cardHeight` is the measured height, or null before the first
- * measure.
- */
 export function placeAnnotationCard(
   target: Rect,
   layer: { left: number; top: number; right: number; bottom: number },

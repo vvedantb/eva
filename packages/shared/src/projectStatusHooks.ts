@@ -14,10 +14,6 @@ export type ProjectTaskListRow = FunctionReturnType<
   typeof api.agentTasks.listByProject
 >[number];
 
-/**
- * The hooks, bound to the app's `useQuery`: the web passes its cached one
- * (`convex-helpers`), the phone the plain `convex/react` one.
- */
 export function projectStatusHooks(useQuery: typeof convexUseQuery) {
   function useFailedTaskIds(
     repoId: Id<"githubRepos">,

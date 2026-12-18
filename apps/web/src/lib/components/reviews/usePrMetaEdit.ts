@@ -9,18 +9,6 @@ type Candidates = {
   labels: { name: string; color: string; description: string | null }[];
 };
 
-/**
- * The three editable metadata fields, behind one hook.
- *
- * Candidates are one request for all three — collaborators and labels come from
- * the same round trip — read with `enabled: false` so opening the page does not
- * fetch a list nobody asked for. `loadCandidates` is what the first pencil click
- * runs, and it fills the shared cache entry, so the other two open instantly.
- *
- * Each save calls `onSaved` rather than patching the overview locally: GitHub is
- * the source of truth for these, and the action drops the server-side cache
- * before returning, so a refetch is both correct and cheap.
- */
 export function usePrMetaEdit(
   repoId: Id<"githubRepos">,
   prNumber: number,

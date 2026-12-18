@@ -2,10 +2,6 @@ import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 
 const ALL = "all";
 
-/**
- * One filter as a segmented control, "All" first. Same control as the
- * project timeline's range toggle (`TimelineToolbar`).
- */
 export function FeedbackFilter<Value extends string>({
   label,
   value,

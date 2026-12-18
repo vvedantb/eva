@@ -2,10 +2,6 @@ import { IconWorld } from "@tabler/icons-react";
 import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import { useOpenPreviewPage } from "@/lib/contexts/OpenPreviewPageContext";
 
-/**
- * A preview comment's page, inside its chat bubble above the note, in the
- * quote card's look. A click opens that page in the surface's preview.
- */
 export function PreviewCommentPage({
   messageId,
   pagePath,

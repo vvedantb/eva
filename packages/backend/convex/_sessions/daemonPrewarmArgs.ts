@@ -2,11 +2,6 @@ import { v } from "convex/values";
 import { modelTraitsExecutionFields } from "../_validators/aiModels";
 import { sessionChatPersistenceIdValidator } from "../_sessionChats/helpers";
 
-/**
- * Arguments of `prewarmSessionDaemon`. A leaf module: `_sessions/sandbox.ts`
- * and `_sandbox_runtime/execution.ts` read it at load time, and `daemonTurn.ts`
- * sits in an import cycle with them.
- */
 export const chatDaemonPrewarmArgsFields = {
   sandboxId: v.string(),
   chatId: v.id("sessionChats"),

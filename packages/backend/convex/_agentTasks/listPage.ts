@@ -178,15 +178,6 @@ async function columnInMemory(
   };
 }
 
-/**
- * One page of a quick-task status column across the given apps, with the
- * list's search, filters and sort applied on the server, enriched like
- * `getAllTasks` rows. "All apps" passes every app; the merge sorts across
- * them. A page holds at most `POINT_READ_LIMIT` tasks. A row carries
- * `descriptionPreview`, not the full description. `hasFailedRun` is the
- * failed badge (`taskRunFailure`), read per page so a turn written in one
- * task's chat re-runs only the page that holds it.
- */
 export const listQuickTaskPage = authQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(quickTaskPageRowValidator),

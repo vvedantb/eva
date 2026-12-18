@@ -2,10 +2,6 @@ import type { ReactNode } from "react";
 import { m, type Variants } from "motion/react";
 import { cn, motionEase } from "@vvedantb/ui";
 
-/**
- * Tone-only card used by every grid on the page. Hierarchy comes from the
- * surface step, not a hairline, per `docs/eva-ui.md`.
- */
 export const LANDING_CARD = "rounded-surface bg-card";
 
 const REVEAL_VARIANTS: Variants = {
@@ -17,11 +13,6 @@ const REVEAL_VARIANTS: Variants = {
   },
 };
 
-/**
- * Fades a whole section in once as it enters the viewport. Applied per section
- * rather than per card — staggering every tile on a page this long reads as
- * noise and costs a subscription per element.
- */
 export function LandingReveal({
   children,
   className,
@@ -42,7 +33,6 @@ export function LandingReveal({
   );
 }
 
-/** Page section wrapper: anchor target, consistent width and vertical rhythm. */
 export function LandingSection({
   id,
   children,
@@ -65,7 +55,6 @@ export function LandingSection({
   );
 }
 
-/** Small label above a section heading: a primary tick, then the text. */
 export function LandingEyebrow({ children }: { children: ReactNode }) {
   return (
     <p className="flex items-center gap-2.5 font-mono text-xs text-muted-foreground">
@@ -75,11 +64,6 @@ export function LandingEyebrow({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Eyebrow + heading + supporting line, shared by every section on the page.
- * `split` puts the intro in a second column on wide screens, bottom-aligned
- * with the heading, so long sections open with an editorial, asymmetric line.
- */
 export function LandingSectionHeading({
   eyebrow,
   heading,

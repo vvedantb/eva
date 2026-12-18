@@ -34,15 +34,6 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "stats", label: "Stats" },
 ];
 
-/**
- * The Projects tab holds the web's per-repo pages that are not a place to
- * chat: Projects (`ProjectsClient`), Documents (the drawer's Documents
- * panel), Automations (the web Automations sidebar) and Stats (the web Stats page, its own app filter), switched by pills under the title (`?section=`)
- * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
- * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
- * title follows the section; Projects, Documents and Automations have a "+"
- * (the web "New Project", "New document" and the Automations Hub's "New").
- */
 export default function ProjectsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();

@@ -4,10 +4,6 @@ import { api } from "@eva/backend";
 import { toast } from "@vvedantb/ui";
 import type { PrCloseTarget } from "./prCloseRequest";
 
-/**
- * Closes a pull request on GitHub without merging it. Shared by the review
- * header and every PR menu, so the wording and failure handling match.
- */
 export function useClosePullRequest() {
   const update = useAction(api.github.updatePullRequest);
   const [closing, setClosing] = useState(false);

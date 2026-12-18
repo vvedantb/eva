@@ -7,11 +7,6 @@ import { TONE_TEXT_CLASS } from "./prOverviewMeta";
 import { PrRow } from "@/lib/components/pr-menu/PrRow";
 import { stackVerdict, type PrStack } from "@eva/shared";
 
-/**
- * The header's stack control: a quiet "2/4" chip that opens the whole stack,
- * drawn top-down the way a reader pictures it — newest work on top, the base
- * branch at the foot. Each row opens that pull request's review.
- */
 export function PrStackPopover({ stack }: { stack: PrStack }) {
   const { basePath } = useRepo();
   const verdict = stackVerdict(stack);

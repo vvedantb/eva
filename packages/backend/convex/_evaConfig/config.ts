@@ -42,7 +42,6 @@ export type EvaConfig = z.infer<typeof evaConfigSchema>;
 export type EvaApp = z.infer<typeof evaAppSchema>;
 export type EvaSnapshotCommands = z.infer<typeof snapshotCommandsSchema>;
 
-/** The snapshot build/seed commands that apply to one app. */
 export function appSnapshotCommands(
   config: EvaConfig,
   app: EvaApp | null,
@@ -82,7 +81,6 @@ function jsonText<T extends z.ZodTypeAny>(schema: T) {
 
 const evaConfigTextSchema = jsonText(evaConfigSchema);
 
-/** Parses `.eva/config.json` text. Errors are readable, one line per issue. */
 export function parseEvaConfig(text: string): ParseResult<EvaConfig> {
   const parsed = evaConfigTextSchema.safeParse(text);
   if (!parsed.success) {
@@ -102,17 +100,12 @@ export function parseEvaConfig(text: string): ParseResult<EvaConfig> {
   return { ok: true, value: parsed.data };
 }
 
-/**
- * Same normalisation as `githubRepos.rootDirectory` (normalizePath), plus the
- * "./" spellings: "./apps/web/" → "apps/web"; ".", "/" and undefined → "".
- */
 export function normalizeAppPath(path: string | undefined): string {
   if (!path) return "";
   const withoutDot = path.trim().replace(/^\.(?:\/+|$)/, "");
   return normalizePath(withoutDot) ?? "";
 }
 
-/** The app entry for a `githubRepos.rootDirectory`, or null. */
 export function findEvaApp(
   config: EvaConfig,
   rootDirectory: string | undefined,
@@ -147,7 +140,6 @@ export type EvaMcpServerSummary = {
 
 const RESERVED_MCP_SERVER_NAMES = new Set(["eva"]);
 
-/** Parses `.eva/mcp.json` into display summaries (no secrets resolved). */
 export function parseEvaMcpSummary(
   text: string,
 ): ParseResult<EvaMcpServerSummary[]> {
@@ -181,11 +173,6 @@ function hashPayload(payload: string): string {
   return `fp-${(hash >>> 0).toString(36)}-${payload.length}`;
 }
 
-/**
- * Inputs that shape a seeded snapshot's data. A branch whose value differs
- * from the snapshot's cannot boot from it: the seeded DB was built by other
- * commands.
- */
 export function computeSeedFingerprint(input: {
   build: ReadonlyArray<string>;
   seed: ReadonlyArray<string>;
@@ -202,10 +189,6 @@ export function computeSeedFingerprint(input: {
   );
 }
 
-/**
- * Startup commands. Written into the startup marker so a sandbox reruns them
- * when the branch's startup commands differ from the ones that last ran.
- */
 export function computeStartupFingerprint(
   startup: ReadonlyArray<string>,
 ): string {
@@ -239,11 +222,6 @@ export type ConvexAppCommands = {
   seedCommands?: string[];
 };
 
-/**
- * Builds `.eva/config.json` text from the commands stored in Convex, so the
- * setup agent starts from the exact values a repo runs today. Snapshot
- * commands are per app in Convex, so each app keeps its own block.
- */
 export function buildEvaConfigDraft(
   apps: ReadonlyArray<ConvexAppCommands>,
 ): string {

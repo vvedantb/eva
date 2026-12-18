@@ -17,11 +17,6 @@ interface ProjectDetailMainContentProps {
   onOpenTask: (numId: number) => void;
 }
 
-/**
- * The project body: the coordinator (kept alive while hidden; the header and
- * tab row top its chat column, as on a session page), else the header and
- * tab row over the Details tab.
- */
 export function ProjectDetailMainContent({
   projectId,
   project,
