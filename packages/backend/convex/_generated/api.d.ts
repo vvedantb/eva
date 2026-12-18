@@ -529,6 +529,7 @@ import type * as mcp_nodeActions from "../mcp/nodeActions.js";
 import type * as mcp_orchestratorDelivery from "../mcp/orchestratorDelivery.js";
 import type * as mcp_orchestratorTools from "../mcp/orchestratorTools.js";
 import type * as mcp_postgres from "../mcp/postgres.js";
+import type * as mcp_projectPreviewTarget from "../mcp/projectPreviewTarget.js";
 import type * as mcp_projectPreviewTools from "../mcp/projectPreviewTools.js";
 import type * as mcp_projectQueries from "../mcp/projectQueries.js";
 import type * as mcp_projectScope from "../mcp/projectScope.js";
@@ -1164,6 +1165,7 @@ declare const fullApi: ApiFromModules<{
   "mcp/orchestratorDelivery": typeof mcp_orchestratorDelivery;
   "mcp/orchestratorTools": typeof mcp_orchestratorTools;
   "mcp/postgres": typeof mcp_postgres;
+  "mcp/projectPreviewTarget": typeof mcp_projectPreviewTarget;
   "mcp/projectPreviewTools": typeof mcp_projectPreviewTools;
   "mcp/projectQueries": typeof mcp_projectQueries;
   "mcp/projectScope": typeof mcp_projectScope;
