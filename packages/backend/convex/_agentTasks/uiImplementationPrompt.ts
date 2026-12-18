@@ -17,22 +17,20 @@ export function detectUiImplementationTask(task: {
 export function buildImplementationSteps(
   typecheckCommand: string,
   commitMessage: string,
-  branchName: string,
   uiTask: boolean,
 ): string {
   const readStep = uiTask ? "2" : "1";
   const implementStep = uiTask ? "3" : "2";
   const typecheckStep = uiTask ? "4" : "3";
   const commitStep = uiTask ? "5" : "4";
-  const pushStep = uiTask ? "6" : "5";
 
   const locateBlock = uiTask ? `${UI_LOCATE_STEP}\n` : "";
 
   return `${locateBlock}${readStep}. Read the files you plan to modify before editing them — understand existing code first
 ${implementStep}. Implement changes by editing source code files
-${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. Commit only when it passes, because type errors break the deploy. Skip a full build: it runs out of sandbox memory.
+${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. Commit only when it passes, because type errors break the deploy.
 ${commitStep}. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "${commitMessage}"
-${pushStep}. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.`;
+The task description wins over these steps (for example "no commits"): skip the matching step.`;
 }
 
 export function buildSummarySection(uiTask: boolean): string {
@@ -42,6 +40,6 @@ export function buildSummarySection(uiTask: boolean): string {
   const defaultRules = `- If user-facing routes changed, one bullet naming them (e.g. "/settings/billing — manage billing"). If none (backend-only, schema, cron, etc.), one bullet: "No user-facing routes changed."`;
 
   return `## Summary
-After committing, output 3–5 short bullet lines for a non-technical reader (plain text, each line starting with "- "). Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
+When you finish, output 3–5 short bullet lines for a non-technical reader (plain text, each line starting with "- "). Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
 ${uiTask ? uiRules : defaultRules}`;
 }
