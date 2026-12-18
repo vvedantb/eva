@@ -178,13 +178,11 @@ function SlotDialog({
 
   const save = async () => {
     if (!value.trim() || !onUpsert) return;
+    const key = matched?.key ?? entry.primaryKey;
+    const exclude = sandboxExclude ? true : (matched?.sandboxExclude ?? false);
     setSaving(true);
     try {
-      await onUpsert(
-        matched?.key ?? entry.primaryKey,
-        value,
-        sandboxExclude ? true : (matched?.sandboxExclude ?? false),
-      );
+      await onUpsert(key, value, exclude);
       if (matched) reveal.hide(matched.key);
       setValue("");
       setReplacing(false);
