@@ -4,7 +4,6 @@ export {
   deleteEvalucomRepos,
 } from "./_migrations/deleteRepos";
 export { migrateRepoSkillsToGithubMetadata } from "./_migrations/repoSkills";
-export { backfillLogProjectIds } from "./_migrations/logProjectIds";
 export { removeSnapshotWarmupFields } from "./_migrations/removeSnapshotWarmupFields";
 export { removeSessionStartupRequestedAt } from "./_migrations/removeSessionStartupRequestedAt";
 export { removeProjectIdField } from "./_migrations/removeProjectIdField";

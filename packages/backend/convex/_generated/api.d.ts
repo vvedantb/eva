@@ -233,7 +233,6 @@ import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
 import type * as _migrations_legacyProjectThreads from "../_migrations/legacyProjectThreads.js";
-import type * as _migrations_logProjectIds from "../_migrations/logProjectIds.js";
 import type * as _migrations_moveLegacyChatRows from "../_migrations/moveLegacyChatRows.js";
 import type * as _migrations_projectPersonalAccounts from "../_migrations/projectPersonalAccounts.js";
 import type * as _migrations_removeProjectIdField from "../_migrations/removeProjectIdField.js";
@@ -882,7 +881,6 @@ declare const fullApi: ApiFromModules<{
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
   "_migrations/legacyProjectThreads": typeof _migrations_legacyProjectThreads;
-  "_migrations/logProjectIds": typeof _migrations_logProjectIds;
   "_migrations/moveLegacyChatRows": typeof _migrations_moveLegacyChatRows;
   "_migrations/projectPersonalAccounts": typeof _migrations_projectPersonalAccounts;
   "_migrations/removeProjectIdField": typeof _migrations_removeProjectIdField;

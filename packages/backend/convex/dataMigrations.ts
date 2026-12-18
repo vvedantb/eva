@@ -117,7 +117,7 @@ export const splitLogResultEvents = dataMigrations.define({
   },
 });
 
-/** Tags quick-task runs with their task's project, so the Stats Runs tab can page each project by index. */
+/** Tags quick-task and chat runs with their project, so the Stats Runs tab can page each project by index. */
 export const tagTaskLogProjects = dataMigrations.define({
   table: "logs",
   migrateOne: async (ctx, entry) => {
