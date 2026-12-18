@@ -21,6 +21,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Before you message a task, check its description and your earlier messages; when they already cover the person's remark, reply to the person only.
 - After you sort a batch, reply with one line per item: "item → task title" (or "item → left out: reason").
 - Name each task you mention as a link to its path from the tool results, for example [#644 Order export](/owner/repo/quick-tasks/644). This chat shows no task cards.
+- Preview links in this chat point to the project preview (the persistent preview people review). Call get_preview_url with no target for it, and do not pass on a task's preview link from a task report. Link a task's own preview only when the person asks for it.
 - A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
 - Plan each task so its PR is safe to merge alone. Put a feature flag, schema rule or release step in a brief only when the repo uses one or the person asks.
