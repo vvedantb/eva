@@ -90,6 +90,7 @@ import {
   EvaReplyFrame,
   EvaTeammateTurn,
   OWN_BUBBLE_CLASS,
+  type SenderModel,
   TeammateBubbleRow,
   TeammateName,
   TINTED_BUBBLE_CLASS,
@@ -98,34 +99,43 @@ import {
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
+/**
+ * The model that wrote a turn, as "Opus 4.5 · Medium", and the account it ran
+ * on; undefined when the model is unknown.
+ */
+function turnSenderModel(
+  model: string | undefined,
+  reasoningLevel: string | undefined,
+  account: string | undefined,
+): (SenderModel & { provider: string }) | undefined {
+  const option = model ? findAIModelOption(model) : undefined;
+  if (!option) return undefined;
+  const label = [
+    formatModelDisplayLabel(option.provider, option.label),
+    reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return { label, account, provider: option.provider };
+}
+
 function MessageMetaLine({
   message,
   model,
-  reasoningLevel,
-  credentialSourceLabel,
 }: {
   message: ChatBodyMessage;
-  model?: string;
-  reasoningLevel?: string;
-  credentialSourceLabel?: string;
+  model: ReturnType<typeof turnSenderModel>;
 }) {
   const time = formatMessageMeta(
     message.timestamp,
     message.role === "assistant" ? message.finishedAt : undefined,
   );
-  const option = model ? findAIModelOption(model) : undefined;
-  const modelParts = option
-    ? [
-        formatModelDisplayLabel(option.provider, option.label),
-        reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
-        credentialSourceLabel,
-      ].filter((part) => part !== undefined)
-    : [];
+  const parts = model ? [model.label, model.account] : [];
   return (
     <>
-      {option ? <ProviderIcon provider={option.provider} size={12} /> : null}
+      {model ? <ProviderIcon provider={model.provider} size={12} /> : null}
       <span className="min-w-0 truncate">
-        {[...modelParts, time].join(" · ")}
+        {[...parts, time].filter((part) => part !== undefined).join(" · ")}
       </span>
     </>
   );
@@ -276,6 +286,14 @@ export function ChatMessage({
         (showScopeCheck && message.scopeCheck !== undefined),
     });
   const sideTurn = isOtherUser || evaTeammate;
+  const senderModel =
+    message.role === "assistant"
+      ? turnSenderModel(
+          turnModel,
+          turnReasoningLevel,
+          turnCredentialSourceLabel,
+        )
+      : undefined;
 
   return (
     <>
@@ -285,12 +303,7 @@ export function ChatMessage({
         rating={rating}
         meta={
           streaming ? undefined : (
-            <MessageMetaLine
-              message={message}
-              model={message.role === "assistant" ? turnModel : undefined}
-              reasoningLevel={turnReasoningLevel}
-              credentialSourceLabel={turnCredentialSourceLabel}
-            />
+            <MessageMetaLine message={message} model={senderModel} />
           )
         }
       >
@@ -338,6 +351,7 @@ export function ChatMessage({
                   joinsNext={joinsNext}
                   capWidth={bubbleChat !== undefined}
                   at={message.timestamp}
+                  model={senderModel}
                 >
                   <PlainReplyBody message={message} />
                 </EvaTeammateTurn>
@@ -350,6 +364,7 @@ export function ChatMessage({
                   joinsPrevious={joinsPrevious}
                   joinsNext={joinsNext}
                   turnModel={turnModel}
+                  senderModel={senderModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
@@ -576,6 +591,7 @@ interface AssistantTurnProps {
   joinsPrevious: boolean;
   joinsNext: boolean;
   turnModel?: string;
+  senderModel?: SenderModel;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
@@ -594,6 +610,7 @@ function AssistantTurn({
   joinsPrevious,
   joinsNext,
   turnModel,
+  senderModel,
   streamingActivity,
   streamingContent,
   onOpenFile,
@@ -618,6 +635,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
+        senderModel={senderModel}
         joinsPrevious={joinsPrevious}
         joinsNext={joinsNext}
         message={message}
@@ -663,6 +681,7 @@ function AssistantTurnContent({
   bubble,
   joinsPrevious,
   joinsNext,
+  senderModel,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -746,6 +765,7 @@ function AssistantTurnContent({
       showName={!joinsPrevious}
       showAvatar={!joinsNext}
       at={message.timestamp}
+      model={senderModel}
     >
       {content}
     </EvaReplyFrame>
