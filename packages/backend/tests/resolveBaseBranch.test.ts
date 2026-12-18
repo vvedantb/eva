@@ -72,30 +72,38 @@ test("a project child task targets the project branch, not main", async () => {
   });
 });
 
-test("a task in another repo than the project's home repo ignores the project branch", () => {
-  const project = {
-    _id: "p1" as Id<"projects">,
-    repoId: "homeRepo" as Id<"githubRepos">,
-    usesProjectBranch: true,
-  };
-  const task = (repoId: string) => ({
-    repoId: repoId as Id<"githubRepos">,
-    baseBranch: undefined,
+test("a task in another repo than the project's home repo ignores the project branch", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "user_cross" });
+    const repo = (name: string) =>
+      ctx.db.insert("githubRepos", {
+        owner: "vvedantb",
+        name,
+        installationId: 1,
+        connectedBy: userId,
+        defaultBaseBranch: "develop",
+      });
+    const homeRepoId = await repo("home");
+    const otherRepoId = await repo("other");
+    const projectId = await ctx.db.insert("projects", {
+      repoId: homeRepoId,
+      userId,
+      title: "Project",
+      rawInput: "Project",
+      numId: 1,
+      usesProjectBranch: true,
+    });
+    const home = { repoId: homeRepoId, projectId, baseBranch: undefined };
+    const other = { repoId: otherRepoId, projectId, baseBranch: undefined };
+    expect(await loadTaskBaseBranch(ctx.db, home)).toBe(
+      `eva/project-${projectId}`,
+    );
+    expect(await loadTaskBaseBranch(ctx.db, other)).toBe("develop");
+    expect(
+      await loadTaskBaseBranch(ctx.db, { ...other, baseBranch: "release" }),
+    ).toBe("release");
   });
-  const repo = { defaultBaseBranch: "develop" };
-  expect(resolveTaskWorkflowBaseBranch(task("homeRepo"), project, repo)).toBe(
-    "eva/project-p1",
-  );
-  expect(resolveTaskWorkflowBaseBranch(task("otherRepo"), project, repo)).toBe(
-    "develop",
-  );
-  expect(
-    resolveTaskWorkflowBaseBranch(
-      { repoId: "otherRepo" as Id<"githubRepos">, baseBranch: "release" },
-      project,
-      repo,
-    ),
-  ).toBe("release");
 });
 
 test("resolveNewTaskBaseBranch prefers the explicit pick, then the repo", () => {
