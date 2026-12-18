@@ -4,7 +4,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconUsers, IconVariable } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { ScreenContainer, SettingsEmptyState, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
+import { ScreenContainer, SettingsEmptyState, SettingsField } from "@vvedantb/native-ui/layout";
 import {
   CenteredSpinner,
   ConfirmDialog,
@@ -21,6 +21,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { ConfigureRow, ConfigureSection } from "@/ui/ConfigureList";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
@@ -145,20 +146,7 @@ function EnvVarList({ description, api: env }: { description: string; api: EnvVa
       </Text>
     ) : (
       list.map((row) => (
-        <Pressable
-          key={row.key}
-          accessibilityRole="button"
-          accessibilityLabel={`${row.key}, ${ENV_VAR_MODE_LABELS[envVarMode(row)]}`}
-          onPress={() => setEditing(row)}
-          className="min-h-14 justify-center px-4 py-2 active:opacity-70"
-        >
-          <Text numberOfLines={1} className="font-mono text-sm" style={{ color: theme.foreground }}>
-            {row.key}
-          </Text>
-          <Text className="font-mono text-xs" style={{ color: muted }}>
-            ••••••••
-          </Text>
-        </Pressable>
+        <ConfigureRow key={row.key} title={row.key} mono status="••••••••" tone="muted" configurable onPress={() => setEditing(row)} />
       ))
     );
   return (
@@ -166,38 +154,27 @@ function EnvVarList({ description, api: env }: { description: string; api: EnvVa
       <Text className="font-instrument-sans text-sm" style={{ color: muted }}>
         {description}
       </Text>
-      <SettingsSection
+      <ConfigureSection
         title="Sandbox variables"
         action={
           <Button size="sm" fullWidth={false} onPress={() => setAdding("sandbox")}>
             Add variable
           </Button>
         }
-        bodyVariant="list"
       >
         {rows(groups.sandbox, "No sandbox variables")}
-      </SettingsSection>
-      <SettingsSection
+      </ConfigureSection>
+      <ConfigureSection
         title="Snapshot builds only"
-        description="Given to snapshot seed runs only — never injected into a session sandbox. Reference them in seed commands as $NAME."
         action={
           <Button size="sm" variant="outline" fullWidth={false} onPress={() => setAdding("seed")}>
             Add Seed Variable
           </Button>
         }
-        bodyVariant="list"
       >
         {rows(groups.seed, "No seed variables")}
-      </SettingsSection>
-      {groups.excluded.length > 0 ? (
-        <SettingsSection
-          title="Excluded from Sandbox"
-          description="Held for the platform only — these are never injected into a sandbox."
-          bodyVariant="list"
-        >
-          {rows(groups.excluded, "")}
-        </SettingsSection>
-      ) : null}
+      </ConfigureSection>
+      {groups.excluded.length > 0 ? <ConfigureSection title="Excluded from Sandbox">{rows(groups.excluded, "")}</ConfigureSection> : null}
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent>{editing ? <EditEnvVar key={editing.key} row={editing} env={env} onDone={() => setEditing(null)} /> : null}</SheetContent>
       </Sheet>

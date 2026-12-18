@@ -1,15 +1,8 @@
 import { useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  Switch,
-  toast,
-} from "@vvedantb/ui";
+import { Button, Switch, toast } from "@vvedantb/ui";
+import { ConfigureDialog } from "@/lib/components/ui/ConfigureList";
 import {
   isConnectorConnected,
   isConnectorUnavailable,
@@ -71,29 +64,22 @@ export function ConnectionDialog({
   const Logo = status ? CONNECTOR_LOGOS[status.provider] : null;
   const showChoice = status && isConnectorConnected(status) ? choice : undefined;
   return (
-    <Dialog open={status !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
-        {status && Logo ? (
-          <>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Logo size={20} className="shrink-0" />
-                {status.label}
-              </DialogTitle>
-            </DialogHeader>
-            <p
-              className={
-                isConnectorConnected(status)
-                  ? "text-sm text-success"
-                  : "text-sm text-muted-foreground"
-              }
-            >
-              {isConnectorUnavailable(status)
-                ? "Unavailable"
-                : isConnectorConnected(status)
-                  ? "Connected"
-                  : "Not connected"}
-            </p>
+    <ConfigureDialog
+      open={status !== undefined}
+      onClose={onClose}
+      logo={Logo ? <Logo size={20} className="shrink-0" /> : undefined}
+      title={status?.label ?? ""}
+      status={
+        status && isConnectorUnavailable(status)
+          ? "Unavailable"
+          : status && isConnectorConnected(status)
+            ? "Connected"
+            : "Not connected"
+      }
+      tone={status && isConnectorConnected(status) ? "success" : "muted"}
+    >
+      {status ? (
+        <>
             {showChoice ? (
               <div className="flex items-center gap-3">
                 <p className="flex-1 text-sm">Allow writes</p>
@@ -137,9 +123,8 @@ export function ConnectionDialog({
                 ) : null}
               </div>
             ) : null}
-          </>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+        </>
+      ) : null}
+    </ConfigureDialog>
   );
 }
