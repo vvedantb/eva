@@ -11,7 +11,7 @@ function UsageRedirect() {
   return (
     <RedirectToCrossAppPage
       path="/stats"
-      search={{ view: view === "type" || view === "project" ? view : "usage" }}
+      search={{ view: view === "type" || view === "project" ? "runs" : "usage" }}
     />
   );
 }

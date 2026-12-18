@@ -971,6 +971,11 @@ export const logUsageFields = {
   contextWindow: v.optional(v.number()),
 };
 
+/**
+ * One completion's usage row. `rawResultEvent` is legacy: new rows keep the
+ * raw JSON in `logResultEvents` so list and summary reads stay small, and
+ * `dataMigrations:splitLogResultEvents` moves old rows' JSON across.
+ */
 export const logFields = {
   entityType: v.string(),
   entityId: v.string(),
@@ -980,6 +985,11 @@ export const logFields = {
   projectId: v.optional(v.id("projects")),
   createdAt: v.number(),
   ...logUsageFields,
+};
+
+export const logResultEventFields = {
+  logId: v.id("logs"),
+  rawResultEvent: v.string(),
 };
 
 export const previewPagePointValidator = v.object({ x: v.number(), y: v.number() });

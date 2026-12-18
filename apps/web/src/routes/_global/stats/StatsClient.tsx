@@ -25,10 +25,7 @@ import {
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { ImpactView } from "./_components/ImpactView";
 import { UsageOverviewView } from "./_components/UsageOverviewView";
-import {
-  ProjectLedgerView,
-  TypeLedgerView,
-} from "./_components/LedgerView";
+import { RunsView } from "./_components/RunsView";
 import {
   STATS_VIEW_ORDER,
   StatsViewTabs,
@@ -36,8 +33,8 @@ import {
 
 /**
  * Stats for one app or every app, opened from the rail: Impact (what Eva
- * delivered), Usage (what it cost) and the completion ledger By type and By
- * project. The queries take a list of app ids, so "All apps" and a single app
+ * delivered), Usage (what it cost) and Runs (every completion, by project and
+ * by type). The queries take a list of app ids, so "All apps" and a single app
  * share one code path.
  */
 export function StatsClient() {
@@ -50,12 +47,6 @@ export function StatsClient() {
 
   const now = useQuantizedNow(timeRange === "24h" ? HOUR_MS : DAY_MS);
   const title = TIME_RANGE_LABELS[timeRange];
-  const isLedger = view === "type" || view === "project";
-  const ledgerProps = {
-    startTime: getStartTime(timeRange, now),
-    title,
-    query: (searchQuery ?? "").toLowerCase().trim(),
-  };
 
   return (
     <PageWrapper
@@ -74,7 +65,7 @@ export function StatsClient() {
       toolbar={
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
           <StatsViewTabs value={view} onChange={setView} />
-          {isLedger ? (
+          {view === "runs" ? (
             <div className="ml-auto">
               <ToggleSearch
                 value={searchQuery ?? ""}
@@ -101,10 +92,13 @@ export function StatsClient() {
                   now={now}
                   title={title}
                 />
-              ) : view === "type" ? (
-                <TypeLedgerView repoIds={repoIds} {...ledgerProps} />
               ) : (
-                <ProjectLedgerView repoIds={repoIds} {...ledgerProps} />
+                <RunsView
+                  repoIds={repoIds}
+                  startTime={getStartTime(timeRange, now)}
+                  title={title}
+                  query={(searchQuery ?? "").toLowerCase().trim()}
+                />
               )}
             </SettingsStack>
           )}

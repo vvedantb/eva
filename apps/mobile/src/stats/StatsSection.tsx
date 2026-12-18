@@ -34,7 +34,7 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
-import { UsageLedger } from "./UsageLedger";
+import { RunsList } from "./RunsList";
 import { UsageOverview } from "./UsageOverview";
 
 const RANGES: ReadonlyArray<{ value: TimeRange; label: string }> = [
@@ -45,13 +45,12 @@ const RANGES: ReadonlyArray<{ value: TimeRange; label: string }> = [
   { value: "all", label: "All" },
 ];
 
-type StatsView = "impact" | "usage" | "type" | "project";
+type StatsView = "impact" | "usage" | "runs";
 
 const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
   { value: "impact", label: "Impact" },
   { value: "usage", label: "Usage" },
-  { value: "type", label: "By type" },
-  { value: "project", label: "By project" },
+  { value: "runs", label: "Runs" },
 ];
 
 /**
@@ -59,8 +58,8 @@ const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
  * All; 30 days first, as the web) and the web's tabs. Impact: the KPIs with
  * their change against the window before, Estimated Hours Saved, Session to
  * PR and Top contributors; the web's charts are not drawn on the phone.
- * Usage: spend and tokens (`UsageOverview`). By type and By project: the
- * completion ledger (`UsageLedger`), searchable by title.
+ * Usage: spend and tokens (`UsageOverview`). Runs: every completion by
+ * project, then by type (`RunsList`), searchable by title.
  */
 export function StatsSection() {
   const repos = useQuery(api.githubRepos.list, {});
@@ -95,7 +94,7 @@ export function StatsSection() {
         </Pressable>
         <SegmentedTabs value={range} options={RANGES} onChange={setRange} />
         <SegmentedTabs value={view} options={VIEWS} onChange={setView} />
-        {view === "type" || view === "project" ? (
+        {view === "runs" ? (
           <Input accessibilityLabel="Search" placeholder="Search" value={query} onChangeText={setQuery} />
         ) : null}
       </View>
@@ -108,7 +107,7 @@ export function StatsSection() {
           {view === "usage" ? (
             <UsageOverview repoIds={repoIds} range={range} now={today} />
           ) : (
-            <UsageLedger repoIds={repoIds} range={range} now={today} byProject={view === "project"} query={query} />
+            <RunsList repoIds={repoIds} range={range} now={today} query={query} />
           )}
         </ScrollView>
       )}

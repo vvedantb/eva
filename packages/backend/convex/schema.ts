@@ -63,6 +63,7 @@ import {
   previewToolCallFields,
   agentUsageLimitFields,
   logFields,
+  logResultEventFields,
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
@@ -500,6 +501,7 @@ const schema = defineSchema({
     .index("by_entity_type", ["entityType"])
     .index("by_repo_and_entity", ["repoId", "entityId"])
     .index("by_project", ["projectId"]),
+  logResultEvents: defineTable(logResultEventFields).index("by_log", ["logId"]),
 
   repoEntityCounters: defineTable(repoEntityCounterFields).index(
     "by_repo_and_type",

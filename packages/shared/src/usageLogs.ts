@@ -17,15 +17,6 @@ export function labelFor(entityType: string): string {
   return ENTITY_TYPE_LABELS[entityType] ?? entityType;
 }
 
-const PROJECT_GROUP_KEY = "project";
-
-export function groupKeyFor(log: {
-  entityType: string;
-  projectId?: string;
-}): string {
-  return log.projectId !== undefined ? PROJECT_GROUP_KEY : log.entityType;
-}
-
 export interface LogCostFields {
   entityType: string;
   projectId?: string;
@@ -87,22 +78,52 @@ export function logTotals(logs: ReadonlyArray<LogCostFields>): LogTotals {
   return { totalCost, totalInput, totalOutput, totalDuration };
 }
 
-export function groupLogsByType<T extends LogCostFields>(
+export interface RunGroup<T> {
+  key: string;
+  title: string;
+  logs: T[];
+  total: number;
+}
+
+function rollUp<T extends LogCostFields>(
   logs: T[],
-): Array<{ type: string; logs: T[]; total: number }> {
-  const groups = new Map<string, { logs: T[]; total: number }>();
+  keyOf: (log: T) => string,
+  titleOf: (key: string) => string,
+): RunGroup<T>[] {
+  const groups = new Map<string, RunGroup<T>>();
   for (const log of logs) {
-    const key = groupKeyFor(log);
+    const key = keyOf(log);
     const cost = usageOf(log).costUsd;
     const existing = groups.get(key);
     if (existing) {
       existing.logs.push(log);
       existing.total += cost;
     } else {
-      groups.set(key, { logs: [log], total: cost });
+      groups.set(key, { key, title: titleOf(key), logs: [log], total: cost });
     }
   }
-  return Array.from(groups.entries())
-    .sort((a, b) => b[1].total - a[1].total)
-    .map(([type, data]) => ({ type, ...data }));
+  return Array.from(groups.values()).sort((a, b) => b.total - a.total);
+}
+
+/**
+ * The Stats Runs tab's two sections: one group per project, then one group
+ * per entity type for runs outside a project. Groups are spend-desc within
+ * each section, and together they hold every log exactly once.
+ */
+export function groupRuns<T extends LogCostFields>(
+  logs: T[],
+  projectTitle: (projectId: string) => string,
+): { projects: RunGroup<T>[]; other: RunGroup<T>[] } {
+  return {
+    projects: rollUp(
+      logs.filter((log) => log.projectId !== undefined),
+      (log) => log.projectId ?? "",
+      projectTitle,
+    ),
+    other: rollUp(
+      logs.filter((log) => log.projectId === undefined),
+      (log) => log.entityType,
+      labelFor,
+    ),
+  };
 }

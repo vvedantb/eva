@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { deleteChatLogEntries } from "../chatLog";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
+import { deleteLog } from "../_logs/resultEvents";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -336,7 +337,7 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of logs) {
-          await ctx.db.delete(row._id);
+          await deleteLog(ctx.db, row._id);
           deleted++;
         }
         break;

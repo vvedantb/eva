@@ -356,7 +356,7 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
   return teamDetailTabs.some((tab) => tab === s);
 }
 
-export const statsViews = ["impact", "usage", "type", "project"] as const;
+export const statsViews = ["impact", "usage", "runs"] as const;
 export type StatsView = (typeof statsViews)[number];
 export const statsViewParser = parseAsStringLiteral(statsViews)
   .withDefault("impact")

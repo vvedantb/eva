@@ -1,37 +1,28 @@
 import dayjs from "@eva/shared/dates";
 import { formatDurationMsShort } from "@eva/shared/duration";
-import { formatCost, labelFor, parseResultEvent } from "../_utils";
+import { formatCost, labelFor, usageOf, type LogCostFields } from "../_utils";
 import { SettingsToggleRow } from "@vvedantb/ui";
 
 interface LogCompletionRowProps {
-  title: string;
-  createdAt: number;
-  rawResultEvent: string | undefined;
-  entityType?: string;
+  log: LogCostFields & { entityTitle: string; createdAt: number };
+  showType: boolean;
 }
 
-export function LogCompletionRow({
-  title,
-  createdAt,
-  rawResultEvent,
-  entityType,
-}: LogCompletionRowProps) {
-  const event = parseResultEvent(rawResultEvent);
+export function LogCompletionRow({ log, showType }: LogCompletionRowProps) {
+  const usage = usageOf(log);
   const meta: string[] = [];
-  if (entityType) meta.push(labelFor(entityType));
-  if (event.model !== "-") meta.push(event.model);
-  if (event.durationMs > 0) {
-    meta.push(formatDurationMsShort(event.durationMs));
-  }
-  meta.push(dayjs(createdAt).format("D MMM, HH:mm"));
+  if (showType) meta.push(labelFor(log.entityType));
+  if (usage.model !== "-") meta.push(usage.model);
+  if (usage.durationMs > 0) meta.push(formatDurationMsShort(usage.durationMs));
+  meta.push(dayjs(log.createdAt).format("D MMM, HH:mm"));
 
   return (
     <SettingsToggleRow
-      title={title}
+      title={log.entityTitle}
       description={meta.join(" · ")}
       action={
         <span className="text-sm tabular-nums text-muted-foreground">
-          {formatCost(event.costUsd)}
+          {formatCost(usage.costUsd)}
         </span>
       }
     />

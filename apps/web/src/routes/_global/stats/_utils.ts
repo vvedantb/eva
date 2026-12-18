@@ -1,14 +1,14 @@
 import dayjs from "@eva/shared/dates";
-import { parseResultEvent, formatCost, formatTokens } from "@/lib/utils/logs";
+import { formatCost, formatTokens } from "@/lib/utils/logs";
 
-export { parseResultEvent, formatCost, formatTokens };
+export { formatCost, formatTokens };
 
 export {
   labelFor,
-  groupKeyFor,
   usageOf,
   logTotals,
-  groupLogsByType,
+  groupRuns,
+  type RunGroup,
   type LogCostFields,
   type LogUsage,
   type LogTotals,

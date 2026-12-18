@@ -93,7 +93,6 @@ export function UsageOverviewView({
         title={title}
         totals={summary.totals}
         prsMerged={impactStats.prsMerged}
-        truncated={summary.truncated}
       />
       {starts.length > 0 ? (
         <UsageByModelChart
