@@ -19,7 +19,7 @@ export const REPLIES_TAB: SandboxTabDescriptor = {
 
 /**
  * A sandbox chat's Replies tab: the open thread (`?thread=`), else the chat's
- * threads. Closing a thread returns to the list.
+ * threads. Back from a thread returns to the list.
  */
 export function RepliesPane({
   binding,
@@ -52,7 +52,7 @@ export function RepliesPane({
               void setThreadId(rootId);
               void setLinkedMessage(rootId);
             }}
-            onClose={() => void setThreadId(null, { history: "replace" })}
+            onBack={() => void setThreadId(null, { history: "replace" })}
           />
         ) : (
           <ReplyThreadList
