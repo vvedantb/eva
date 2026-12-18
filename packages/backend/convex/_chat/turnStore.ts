@@ -421,19 +421,21 @@ export async function closeTurn(
   const current = await ctx.db.get(turn._id);
   if (!current?.open || !canTransitionTurn(current.state, state)) return;
   const finishedAt = Date.now();
-  await ctx.db.patch(turn._id, {
+  const closed = {
     state,
     open: false,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
-  });
-  if (current.taskRun !== undefined) {
-    await onTaskRunTurnClosed(ctx, current, state, finishedAt);
+  };
+  await ctx.db.patch(turn._id, closed);
+  const ended = { ...current, ...closed };
+  if (ended.taskRun !== undefined) {
+    await onTaskRunTurnClosed(ctx, ended, state, finishedAt);
   }
-  if (current.sessionId !== undefined) {
-    await settleTaskOnTurnClose(ctx, current.sessionId);
-    await releaseFinishedTaskSession(ctx, current.sessionId);
-    await requestTurnEndWake(ctx, current, state);
+  if (ended.sessionId !== undefined) {
+    await settleTaskOnTurnClose(ctx, ended.sessionId);
+    await releaseFinishedTaskSession(ctx, ended.sessionId);
+    await requestTurnEndWake(ctx, ended, state);
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);

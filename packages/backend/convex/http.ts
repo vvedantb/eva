@@ -120,7 +120,7 @@ http.route({
     const memAvailableMb = params.get("memAvailableMb");
     if (memAvailableMb !== null) {
       console.log(
-        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"}`,
+        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"} memGuardKills=${params.get("memGuardKills") ?? "0"} memGuardVictim=${params.get("memGuardVictim") ?? "none"}`,
       );
     }
     const lease = await ctx.runMutation(internal.turns.heartbeat, {
