@@ -11,6 +11,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   summarize: "Summaries",
   testGen: "Test Generation",
   automation: "Automations",
+  designSession: "Design Sessions",
 };
 
 export function labelFor(entityType: string): string {

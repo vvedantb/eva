@@ -1,4 +1,5 @@
 import { reopenProject } from "../_projects/completion";
+import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Id } from "../_generated/dataModel";
@@ -133,6 +134,9 @@ export const update = authMutation({
     }
     await ctx.db.patch(args.id, updates);
     const updated = { ...current, ...updates };
+    if (updated.projectId !== task.projectId) {
+      await retagTaskLogs(ctx.db, task, updated.projectId);
+    }
     await mirrorOwnerIntoSession(ctx, { kind: "task", task: updated });
     if (targetRepoId) {
       await moveTaskRunSummary(ctx, args.id, targetRepoId);
@@ -632,6 +636,7 @@ export const assignToProject = authMutation({
         taskNumber: maxTaskNumber + moved.length,
         updatedAt: Date.now(),
       });
+      await retagTaskLogs(ctx.db, task, args.projectId);
     }
     if (moved.length > 0) await reopenProject(ctx, args.projectId);
     await handTasksToCoordinator(ctx, args.projectId, moved);
