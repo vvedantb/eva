@@ -87,7 +87,12 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     openCard(card) {
       cardKey += 1;
       const key = cardKey;
-      store.set({ card: { key, card, rect: card.rect } });
+      const onSubmit: typeof card.onSubmit = async (feedback, attachments) => {
+        const error = await card.onSubmit(feedback, attachments);
+        if (error === null) client.refresh();
+        return error;
+      };
+      store.set({ card: { key, card: { ...card, onSubmit }, rect: card.rect } });
       return {
         reposition(rect) {
           const current = store.get().card;
