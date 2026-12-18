@@ -44,12 +44,6 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
   return url.toString();
 }
 
-/**
- * A project's Preview tab shows its hidden `projectPreview` session, not the
- * coordinator's own chat session that `resolveChatTargetForUser` reads.
- * Swap in the preview session's sandbox, status and port so the tool and the
- * tab name the same host.
- */
 async function withProjectPreviewSandbox(
   ctx: ActionCtx,
   target: EntityTarget,
