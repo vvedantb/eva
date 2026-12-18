@@ -59,6 +59,7 @@ import {
   IconMicrophone,
   IconPlayerStop,
   IconStack2,
+  IconDots,
 } from "@tabler/icons-react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
@@ -80,7 +81,11 @@ import { TaskFilesSection } from "@/lib/components/quick-tasks/_components/TaskF
 import { useTaskAttachments } from "@/lib/components/quick-tasks/useTaskAttachments";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
 import { ScheduleChip } from "@/lib/components/quick-tasks/_components/ScheduleChip";
-import { newWorkButtons, type NewWorkSubmit } from "@eva/shared/newWork";
+import {
+  newWorkButtons,
+  newWorkMoreChips,
+  type NewWorkSubmit,
+} from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
@@ -622,6 +627,16 @@ export function NewWorkForm({
     scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,
   });
+  const [moreExpanded, setMoreExpanded] = useState(false);
+  const moreChips = newWorkMoreChips({
+    expanded: moreExpanded,
+    set: {
+      priority: priority !== undefined,
+      tags: selectedTags.length > 0,
+      project: selectedProjectId !== undefined,
+      schedule: scheduledAt !== null,
+    },
+  });
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -670,6 +685,7 @@ export function NewWorkForm({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
+    setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();
     readiness.reset();
@@ -795,6 +811,10 @@ export function NewWorkForm({
     e.preventDefault();
     void handleSubmit(buttons.primary.submit);
   });
+  useShortcut("saveNewWorkToBoard", (e) => {
+    e.preventDefault();
+    if (buttons.save) void handleSubmit(buttons.save.submit);
+  });
 
   return (
     <>
@@ -836,7 +856,7 @@ export function NewWorkForm({
               attachments.add(dropped);
             }}
           >
-            <div className="scrollbar px-5 min-h-[160px] max-h-[50dvh] overflow-y-auto">
+            <div className="scrollbar px-5 max-h-[50dvh] overflow-y-auto">
               <DescriptionMentionEditor
                 ref={editorRef}
                 value={description}
@@ -846,7 +866,7 @@ export function NewWorkForm({
                 }}
                 placeholder="Describe the work… # for data, / for skills."
                 ariaLabel="Describe the work"
-                minHeight="min-h-[160px]"
+                minHeight="min-h-[72px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
                 initialTokenMap={initialDescMaps.tokenMap}
                 completionContext={taskCompletionContext(repo)}
@@ -888,11 +908,6 @@ export function NewWorkForm({
               />
             ) : null}
             <CodebasesPicker onSwitchRepo={onSwitchRepo} />
-            <PriorityPicker
-              value={priority}
-              onChange={setPriority}
-              className={QUICK_TASK_OPTION_BADGE_CLASS}
-            />
 
             {simpleModelPicker ? null : (
               <ModelSelectWithTraits
@@ -925,24 +940,47 @@ export function NewWorkForm({
               baseBranch={baseBranch}
               setBaseBranch={setBaseBranch}
             />
-            <TagsPicker
-              allTags={TASK_TAGS}
-              selectedTags={selectedTags}
-              tagSearch={tagSearch}
-              setTagSearch={setTagSearch}
-              toggleTag={toggleTag}
-              addCustomTag={addCustomTag}
-            />
-
-            <ProjectPicker
-              projects={projects}
-              selectedProjectId={selectedProjectId}
-              setSelectedProjectId={setSelectedProjectId}
-              open={projectPickerOpen}
-              setOpen={setProjectPickerOpen}
-              onCreateProject={() => setIsCreatingProject(true)}
-            />
-            <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
+            {moreChips.shown.priority ? (
+              <PriorityPicker
+                value={priority}
+                onChange={setPriority}
+                className={QUICK_TASK_OPTION_BADGE_CLASS}
+              />
+            ) : null}
+            {moreChips.shown.tags ? (
+              <TagsPicker
+                allTags={TASK_TAGS}
+                selectedTags={selectedTags}
+                tagSearch={tagSearch}
+                setTagSearch={setTagSearch}
+                toggleTag={toggleTag}
+                addCustomTag={addCustomTag}
+              />
+            ) : null}
+            {moreChips.shown.project ? (
+              <ProjectPicker
+                projects={projects}
+                selectedProjectId={selectedProjectId}
+                setSelectedProjectId={setSelectedProjectId}
+                open={projectPickerOpen}
+                setOpen={setProjectPickerOpen}
+                onCreateProject={() => setIsCreatingProject(true)}
+              />
+            ) : null}
+            {moreChips.shown.schedule ? (
+              <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
+            ) : null}
+            {moreChips.showMore ? (
+              <button
+                type="button"
+                className={QUICK_TASK_OPTION_BADGE_CLASS}
+                aria-label="More options: priority, tags, project, schedule"
+                onClick={() => setMoreExpanded(true)}
+              >
+                <IconDots size={14} />
+                More
+              </button>
+            ) : null}
             {stackOnPrNumber === null ? null : (
               <span className={QUICK_TASK_OPTION_BADGE_CLASS}>
                 <IconStack2 size={14} aria-hidden />
@@ -974,6 +1012,10 @@ export function NewWorkForm({
                   disabled={!canSubmit}
                 >
                   {buttons.save.label}
+                  <ShortcutKbd
+                    id="saveNewWorkToBoard"
+                    className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"
+                  />
                 </Button>
               )}
               <Button

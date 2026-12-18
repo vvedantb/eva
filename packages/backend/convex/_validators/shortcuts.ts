@@ -84,9 +84,15 @@ export const SHORTCUT_DEFS = {
   },
   submitComposerForm: {
     name: "Submit form",
-    description: "Submit the quick task and new project dialogs.",
+    description: "Run now in the New dialog, or create in the new project dialog.",
     group: "Chat",
     defaultHotkey: "Mod+Enter",
+  },
+  saveNewWorkToBoard: {
+    name: "Save to board",
+    description: "Save the New dialog's work to the board without running it.",
+    group: "Chat",
+    defaultHotkey: "Mod+Shift+Enter",
   },
   toggleBrowserTab: {
     name: "Toggle Browser tab",

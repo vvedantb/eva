@@ -23,3 +23,23 @@ export function newWorkButtons(p: {
     primary: { label: "Run now", submit: { kind: "run" } },
   };
 }
+
+export type NewWorkMoreChip = "priority" | "tags" | "project" | "schedule";
+
+export interface NewWorkMoreChips {
+  shown: Record<NewWorkMoreChip, boolean>;
+  showMore: boolean;
+}
+
+export function newWorkMoreChips(p: {
+  expanded: boolean;
+  set: Record<NewWorkMoreChip, boolean>;
+}): NewWorkMoreChips {
+  const shown = {
+    priority: p.expanded || p.set.priority,
+    tags: p.expanded || p.set.tags,
+    project: p.expanded || p.set.project,
+    schedule: p.expanded || p.set.schedule,
+  };
+  return { shown, showMore: !Object.values(shown).every(Boolean) };
+}
