@@ -5,9 +5,13 @@ import {
   IconArrowDownToArc,
   IconArrowUpFromArc,
   IconStack2,
+  IconGitMerge,
 } from "@tabler/icons-react";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
-import { usageOverviewNotes } from "@eva/shared/usageFormat";
+import {
+  formatCostPerMergedPr,
+  usageOverviewNotes,
+} from "@eva/shared/usageFormat";
 import { formatCost, formatTokens } from "../_utils";
 
 interface UsageOverviewTotals {
@@ -23,6 +27,7 @@ interface UsageOverviewTotals {
 interface UsageOverviewProps {
   title: string;
   totals: UsageOverviewTotals;
+  prsMerged: number;
   truncated: boolean;
 }
 
@@ -31,10 +36,12 @@ interface UsageOverviewProps {
  * cache figures that explain it. Cache savings is what the cache-read tokens
  * would have cost at the model's input rate minus what they did cost — it is
  * only summed for models with a published rate, hence the unpriced footnote.
+ * Cost per merged PR divides all spend by the Impact tab's PRs merged.
  */
 export function UsageOverview({
   title,
   totals,
+  prsMerged,
   truncated,
 }: UsageOverviewProps) {
   const notes = usageOverviewNotes(totals, truncated);
@@ -53,11 +60,19 @@ export function UsageOverview({
           size="lg"
         />
         <Kpi
+          icon={IconGitMerge}
+          label="Cost per merged PR"
+          value={formatCostPerMergedPr(totals.costUsd, prsMerged)}
+          subtitle={`${prsMerged} PRs merged`}
+        />
+        <Kpi
           icon={IconPigMoney}
           label="Cache savings"
           value={formatCost(totals.cacheSavingsUsd)}
           subtitle="Versus paying the input rate on cache reads"
         />
+      </KpiGroup>
+      <KpiGroup>
         <Kpi
           icon={IconStack2}
           label="Completions"

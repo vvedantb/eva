@@ -4,7 +4,7 @@ import { formatCost, labelFor } from "../_utils";
 import { LogCompletionRow } from "./LogCompletionRow";
 import { SettingsSection, ListEnter } from "@vvedantb/ui";
 
-type LogEntry = FunctionReturnType<typeof api.logs.listByRepo>[number];
+type LogEntry = FunctionReturnType<typeof api.logs.list>[number];
 
 interface LogEntryGroupProps {
   type: string;

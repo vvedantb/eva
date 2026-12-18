@@ -10,6 +10,7 @@ import {
   DAY_MS,
   HOUR_MS,
   getStartTime,
+  getPreviousStartTime,
   type TimeRange,
 } from "@/lib/components/analytics/timeRange";
 import { bucketStartsBetween } from "../_utils";
@@ -18,19 +19,20 @@ import { UsageByModelChart } from "./UsageByModelChart";
 import { UsageModelTable } from "./UsageModelTable";
 
 interface UsageOverviewViewProps {
-  repoId: Id<"githubRepos">;
+  repoIds: Id<"githubRepos">[];
   range: TimeRange;
   now: number;
   title: string;
 }
 
 /**
- * The Overview tab: totals, spend-over-time chart and per-model table from one
- * `usage.summary` subscription. "All time" has no fixed bucket count, so it
- * shows totals and the table but no chart.
+ * The Usage tab: totals, spend-over-time chart and per-model table from one
+ * `usage.summary` subscription, plus PRs merged from the Impact tab's query
+ * (same args, so the cache shares it). "All time" has no fixed bucket count,
+ * so it shows totals and the table but no chart.
  */
 export function UsageOverviewView({
-  repoId,
+  repoIds,
   range,
   now,
   title,
@@ -42,14 +44,19 @@ export function UsageOverviewView({
   const tzOffsetMinutes = new Date().getTimezoneOffset();
 
   const summary = useQuery(api.usage.summary, {
-    repoId,
+    repoIds,
     startTime,
     endTime,
     bucket,
     tzOffsetMinutes,
   });
+  const impactStats = useQuery(api.analytics.getImpactStats, {
+    repoIds,
+    startTime: getStartTime(range, now),
+    previousStartTime: getPreviousStartTime(range, now),
+  });
 
-  if (summary === undefined) {
+  if (summary === undefined || impactStats === undefined) {
     return (
       <section className="flex flex-col gap-3 px-4">
         <h3 className="text-sm font-medium text-foreground">{title}</h3>
@@ -85,6 +92,7 @@ export function UsageOverviewView({
       <UsageOverview
         title={title}
         totals={summary.totals}
+        prsMerged={impactStats.prsMerged}
         truncated={summary.truncated}
       />
       {starts.length > 0 ? (

@@ -53,6 +53,19 @@ export async function hasRepoAccess(
   return repo ? await userCanAccessRepo(db, repo, userId) : false;
 }
 
+/** The distinct ids in `repoIds` the user may access, in order. */
+export async function accessibleRepoIds(
+  db: GenericDatabaseReader<DataModel>,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+  userId: Id<"users">,
+): Promise<Id<"githubRepos">[]> {
+  const unique = [...new Set(repoIds)];
+  const allowed = await Promise.all(
+    unique.map((repoId) => hasRepoAccess(db, repoId, userId)),
+  );
+  return unique.filter((_, i) => allowed[i]);
+}
+
 /** Loads a repo and throws unless the user may access it. */
 export async function getRepoWithAccess(
   db: GenericDatabaseReader<DataModel>,

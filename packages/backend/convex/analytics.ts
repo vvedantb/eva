@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "./_generated/server";
-import { authQuery, hasRepoAccess } from "./functions";
+import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
 import { filterUnarchived } from "./numId";
 import { loadLastSeenAt } from "./_users/lastSeen";
 import { isStandaloneSession } from "./_sessions/owner";
@@ -12,17 +12,6 @@ type RepoId = Id<"githubRepos">;
 
 const repoIdsArg = v.array(v.id("githubRepos"));
 
-async function accessibleRepoIds(
-  db: DatabaseReader,
-  repoIds: RepoId[],
-  userId: Id<"users">,
-): Promise<RepoId[]> {
-  const unique = [...new Set(repoIds)];
-  const allowed = await Promise.all(
-    unique.map((repoId) => hasRepoAccess(db, repoId, userId)),
-  );
-  return unique.filter((_, i) => allowed[i]);
-}
 
 async function readEachApp<T>(
   repoIds: RepoId[],
