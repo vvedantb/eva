@@ -3,7 +3,9 @@ import type { FilterBuilder, NamedTableInfo } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
-import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared";
+// Leaf import: the @eva/shared barrel reaches back into the schema validators,
+// which import this module.
+import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 
 /**
  * Who a session belongs to. One field, `sessions.owner`, holds it:
