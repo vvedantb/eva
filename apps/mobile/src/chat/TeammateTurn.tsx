@@ -1,6 +1,6 @@
 import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
-import { compactRelativeTime } from "@eva/shared/dates";
+import { formatClockTime } from "@eva/shared/dayLabel";
 import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
@@ -21,9 +21,9 @@ export const TEAMMATE_FOOTER_INSET = "pl-6";
 
 /**
  * The teammate's first name above their bubble: `text-2xs font-medium`, muted,
- * 36 in (`pl-9`), as the web.
+ * 36 in (`pl-9`), then " · " and the clock time when `at` is set, as the web.
  */
-export function TeammateName({ name }: { name: string }) {
+export function TeammateName({ name, at }: { name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Text
@@ -32,6 +32,16 @@ export function TeammateName({ name }: { name: string }) {
       style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
+      {at !== undefined ? <SenderTime at={at} /> : null}
+    </Text>
+  );
+}
+
+/** " · " and the clock time after a sender's name, a step lighter, as the web `SenderTime`. Nest it in the name's `Text`. */
+function SenderTime({ at }: { at: number }) {
+  return (
+    <Text className="font-instrument-sans" style={{ fontWeight: "400", opacity: 0.7 }}>
+      {` · ${formatClockTime(at)}`}
     </Text>
   );
 }
@@ -71,7 +81,7 @@ export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: bo
   );
 }
 
-/** An icon and a sender name above a bubble, with an optional time, as the web `SenderRow`. */
+/** An icon and a sender name above a bubble, then " · " and the time when `at` is set, as the web `SenderRow`. */
 export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
   const textStyle = { fontSize: 11, lineHeight: 16, color: theme.mutedForeground };
@@ -80,12 +90,8 @@ export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; a
       {icon}
       <Text numberOfLines={1} className="font-instrument-sans-medium shrink" style={{ ...textStyle, fontWeight: "500" }}>
         {name}
+        {at !== undefined ? <SenderTime at={at} /> : null}
       </Text>
-      {at !== undefined ? (
-        <Text className="font-instrument-sans" style={textStyle}>
-          {compactRelativeTime(at)}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -157,7 +163,7 @@ export function ViewedMessage({ sender, at, content }: { sender: ViewedMessageSe
   if (sender.kind === "eva" && isPlainTextReply({ content })) {
     return (
       <View className="gap-0.5 self-start" style={{ width: "95%" }}>
-        <TeammateName name={EVA_TEAMMATE_NAME} />
+        <TeammateName name={EVA_TEAMMATE_NAME} at={at} />
         <EvaTeammateBubble joinsNext={false} fill>
           {prose}
         </EvaTeammateBubble>

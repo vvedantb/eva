@@ -1,9 +1,18 @@
 import type { ReactNode } from "react";
 import { BUBBLE_CHAT_NAME } from "@eva/shared";
-import { compactRelativeTime } from "@eva/shared/dates";
+import { formatClockTime } from "@eva/shared/dayLabel";
 import { IconEva } from "@vvedantb/ui/brand";
 
-/** An icon and a sender name above a bubble, with an optional time. */
+/** " · " and the clock time after a sender's name, a step lighter than the name. */
+export function SenderTime({ at }: { at: number }) {
+  return (
+    <span className="shrink-0 text-muted-foreground/70">
+      {` · ${formatClockTime(at)}`}
+    </span>
+  );
+}
+
+/** An icon and a sender name above a bubble, then " · " and the time when `at` is set. */
 export function SenderRow({
   icon,
   name,
@@ -16,10 +25,10 @@ export function SenderRow({
   return (
     <div className="flex min-w-0 items-center gap-2 px-1 text-2xs text-muted-foreground">
       {icon}
-      <span className="min-w-0 truncate font-medium">{name}</span>
-      {at !== undefined ? (
-        <span className="shrink-0">{compactRelativeTime(at)}</span>
-      ) : null}
+      <span className="flex min-w-0 whitespace-pre">
+        <span className="truncate font-medium">{name}</span>
+        {at !== undefined ? <SenderTime at={at} /> : null}
+      </span>
     </div>
   );
 }

@@ -3,10 +3,9 @@ import { IconChecklist } from "@tabler/icons-react";
 import { cn, Markdown, Message as AIMessage, MessageContent } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
-import { formatClockTime } from "@eva/shared/dayLabel";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
-import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
+import { EvaSenderRow, SenderRow, SenderTime } from "./EvaSenderRow";
 
 /** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 export const TINTED_BUBBLE_CLASS =
@@ -33,21 +32,24 @@ export function sideBubbleRadius(joinsNext: boolean): string {
 /**
  * The frame of a coordinator reply bubble in the chat (a reply that is not
  * plain text): `children` in a fit-width column, with the Eva name above (when
- * `showName`) and the Eva mark at the bottom left (when `showAvatar`), as
+ * `showName`, with the time `at`) and the Eva mark at the bottom left (when
+ * `showAvatar`), as
  * `EvaTeammateTurn` draws a plain-text reply.
  */
 export function EvaReplyFrame({
   showName,
   showAvatar,
+  at,
   children,
 }: {
   showName: boolean;
   showAvatar: boolean;
+  at?: number;
   children: ReactNode;
 }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-0.5">
-      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} at={at} /> : null}
       <div className="flex min-w-0 max-w-full items-end gap-2">
         <div className="size-4 shrink-0">
           {showAvatar ? <IconEva title="Eva" size={16} /> : null}
@@ -76,11 +78,7 @@ export function TeammateName({
       <span {...(pii ? { "data-pii": true } : {})} className="font-medium">
         {name}
       </span>
-      {at !== undefined ? (
-        <span className="text-muted-foreground/70">
-          {` · ${formatClockTime(at)}`}
-        </span>
-      ) : null}
+      {at !== undefined ? <SenderTime at={at} /> : null}
     </span>
   );
 }

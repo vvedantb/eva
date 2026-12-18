@@ -1103,9 +1103,9 @@ function ChatMessageRow({
         style={fromTeammate || evaTeammate ? TEAMMATE_SIDE : undefined}
         menu={() => menuFor(message._id)}
       >
-        {senderName ? <TeammateName name={senderName} /> : null}
-        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
-        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+        {senderName ? <TeammateName name={senderName} at={message.timestamp} /> : null}
+        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
