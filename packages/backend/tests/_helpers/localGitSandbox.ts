@@ -4,7 +4,10 @@ import type {
   SandboxExecResult,
   SandboxHandle,
 } from "../../convex/_sandbox/provider";
-import { workspaceDirShell } from "../../convex/_sandbox_runtime/helpers";
+import {
+  WORKSPACE_DIR,
+  workspaceDirShell,
+} from "../../convex/_sandbox_runtime/helpers";
 
 const gitEnv = {
   ...process.env,
@@ -29,12 +32,14 @@ export function git(cwd: string, ...args: string[]): string {
 
 /**
  * A sandbox handle that runs each shell command locally, with the sandbox
- * workspace pointed at `workspace` and (when given) the GitHub remote URL
- * pointed at a local bare repository.
+ * workspace (and an exec `cwd` of WORKSPACE_DIR) pointed at `workspace`, the
+ * GitHub remote URL (when given) pointed at a local bare repository, and
+ * (when given) the sandbox's other `/tmp/` paths pointed into `tmpDir`.
  */
 export function localGitSandboxHandle(opts: {
   workspace: string;
   remote?: { url: string; path: string };
+  tmpDir?: string;
 }): SandboxHandle {
   const outOfScope = (member: string): never => {
     throw new Error(`fake sandbox: ${member} is out of scope for this test`);
@@ -45,16 +50,26 @@ export function localGitSandboxHandle(opts: {
     state: "running",
     errorReason: null,
     classifyForReconcile: () => Promise.resolve("alive"),
-    exec: (cmd: string): Promise<SandboxExecResult> => {
-      const withWorkspace = cmd.replaceAll(
-        workspaceDirShell(),
+    exec: (cmd: string, execOpts): Promise<SandboxExecResult> => {
+      const placeholder = "__EVA_TEST_WORKSPACE__";
+      const withoutWorkspace = cmd.replaceAll(workspaceDirShell(), placeholder);
+      const withTmp = opts.tmpDir
+        ? withoutWorkspace.replaceAll("/tmp/", `${opts.tmpDir}/`)
+        : withoutWorkspace;
+      const withWorkspace = withTmp.replaceAll(
+        placeholder,
         quote([opts.workspace]),
       );
       const local = remote
         ? withWorkspace.replaceAll(quote([remote.url]), quote([remote.path]))
         : withWorkspace;
+      const cwd =
+        execOpts?.cwd === undefined || execOpts.cwd === WORKSPACE_DIR
+          ? opts.workspace
+          : execOpts.cwd;
       try {
         const output = execFileSync("bash", ["-c", local], {
+          cwd,
           env: gitEnv,
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
