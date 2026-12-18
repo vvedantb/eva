@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { visibleChatMessages } from "./chatRows";
-import { findUpdateFolds, systemLines } from "./teammateMessages";
+import { findUpdateFolds, isAutomaticSend, isSystemSentMessage, systemLines } from "./teammateMessages";
 
 const sent = { _id: "s", role: "user", sentViaOrchestrator: true };
 const reply = { _id: "r", role: "assistant" };
@@ -70,5 +70,20 @@ describe("task threads", () => {
     expect(threads.get("s2")?.rows.map((row) => row._id)).toEqual(["f1", "s2"]);
     expect(byLastId.size).toBe(0);
     expect(hidden).toEqual(new Set(["f1"]));
+  });
+});
+
+describe("automatic sends", () => {
+  test("any stored sender marks a send as automatic; a typed message is not", () => {
+    expect(isAutomaticSend({})).toBe(false);
+    expect(isAutomaticSend({ sentViaOrchestrator: true })).toBe(true);
+    expect(isAutomaticSend({ systemSender: { kind: "prCheck" } })).toBe(true);
+    expect(isAutomaticSend({ systemSender: { kind: "automation", name: "Nightly" } })).toBe(true);
+    expect(isAutomaticSend({ coordinatorLink: { direction: "to_coordinator" } })).toBe(true);
+  });
+
+  test("a user row with only a system sender shows as a system line, not the person's message", () => {
+    expect(isSystemSentMessage({ role: "user", systemSender: { kind: "prCheck" } })).toBe(true);
+    expect(isSystemSentMessage({ role: "user" })).toBe(false);
   });
 });

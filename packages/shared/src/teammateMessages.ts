@@ -18,17 +18,33 @@ export type ChatUserAttribution<TUserId extends string = string> = {
 };
 
 /**
+ * A message no person typed (MCP sends, automations, PR-watch and project
+ * wake-ups, coordinator ↔ task messages), from the sender stored on the row.
+ * The one rule for the chat (`isSystemSentMessage`) and the Queued panel.
+ */
+export function isAutomaticSend(
+  message: Pick<
+    ChatUserAttribution,
+    | "sentViaOrchestrator"
+    | "orchestratorNotification"
+    | "systemSender"
+    | "coordinatorLink"
+  >,
+): boolean {
+  return (
+    message.sentViaOrchestrator === true ||
+    message.orchestratorNotification === true ||
+    message.systemSender !== undefined ||
+    message.coordinatorLink !== undefined
+  );
+}
+
+/**
  * A row that shows as a centered system line, not a bubble: a user-role row
- * no person typed (MCP sends, automations, PR-watch wake-ups, coordinator ↔
- * task messages).
+ * no person typed (`isAutomaticSend`).
  */
 export function isSystemSentMessage(message: ChatUserAttribution): boolean {
-  return (
-    message.role === "user" &&
-    (message.sentViaOrchestrator === true ||
-      message.orchestratorNotification === true ||
-      message.coordinatorLink !== undefined)
-  );
+  return message.role === "user" && isAutomaticSend(message);
 }
 
 /** The fields of a chat row that decide whether it folds, and into which line. */

@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { isProjectUpdate } from "@eva/shared";
+import { isAutomaticSend } from "@eva/shared";
 import { reclaimQueuedAttachments } from "./_queues/attachments";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { aiModelValidator, queuedMessageFields } from "./validators";
@@ -36,8 +36,8 @@ const queuedMessageValidator = v.object({
  * Lists queued messages for a parent entity, ordered by run order. Queued
  * thread replies are left out: they answer in their thread, not the chat.
  * Instant sends are left out too: they already show as sent bubbles.
- * Automatic coordinator wake prompts are left out (`isProjectUpdate`): the
- * chat never shows them, and no person wrote them.
+ * Automatic sends of any kind (wake prompts, PR-watch updates, routines, task
+ * and agent messages) are left out (`isAutomaticSend`): no person wrote them.
  */
 export const listByParent = authQuery({
   args: { parentId: parentIdValidator },
@@ -59,9 +59,7 @@ export const listByParent = authQuery({
       .order("asc")
       .take(LIST_LIMIT);
     return rows.filter(
-      (row) =>
-        row.shownAsSent !== true &&
-        !isProjectUpdate({ role: "user", systemSender: row.systemSender }),
+      (row) => row.shownAsSent !== true && !isAutomaticSend(row),
     );
   },
 });
