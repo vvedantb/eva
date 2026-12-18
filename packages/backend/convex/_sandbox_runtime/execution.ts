@@ -137,6 +137,7 @@ import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
+import { PREVIEW_COMMENTS_UI_ROUTE } from "@eva/shared/previewCommentsUi";
 import { sleep } from "../_shared/async";
 
 function previewActivityParams(sandboxId: string): {
@@ -152,6 +153,11 @@ function previewActivityParams(sandboxId: string): {
       .update(previewActivityHmacMessage(sandboxId))
       .digest("hex"),
   };
+}
+
+function previewCommentsUiUrl(): string | undefined {
+  const siteUrl = resolvePublicConvexSiteUrl(process.env);
+  return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
 }
 
 const sessionPersistenceIdValidator = v.union(
@@ -845,6 +851,7 @@ async function buildPreviewUrl(
             fixedVercelProxyPort,
           ),
           ...previewActivityParams(args.sandboxId),
+          commentsUiUrl: previewCommentsUiUrl(),
         },
         fixedVercelProxyPort,
         waitAfterWake,

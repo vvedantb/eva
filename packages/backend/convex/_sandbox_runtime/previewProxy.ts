@@ -20,7 +20,6 @@ import {
 } from "../previewGrantConfig";
 import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
 import { PREVIEW_HTML2CANVAS_SCRIPT } from "./html2canvasScript.generated";
-import { PREVIEW_COMMENTS_UI_SCRIPT } from "./previewCommentsUi.generated";
 import { PREVIEW_COMMENTS_UI_PATH } from "@eva/shared/previewCommentsUi";
 import { VERCEL_PREVIEW_PROXY_PORT } from "./vercelAppPorts";
 
@@ -55,6 +54,7 @@ interface PreviewProxyAuthParams {
   sessionSecret: string;
   activityUrl?: string;
   activityHmac?: string;
+  commentsUiUrl?: string;
 }
 
 function isPort(value: number): boolean {
@@ -180,10 +180,31 @@ const activityScriptPath = "/__eva_preview_proxy/activity.js";
 const activityPingPath = "/__eva_preview_proxy/active";
 const HTML2CANVAS_SCRIPT = ${JSON.stringify(PREVIEW_HTML2CANVAS_SCRIPT).replace(/`/g, "\\`")};
 // Eva's comment card, drawer and thread popover for a direct link, loaded by
-// the toolbar on first use. Its URL has no version, so it revalidates by ETag.
+// the toolbar on first use. The proxy does not carry it (it is large and most
+// previews never open comments): it fetches it from Eva once, keeps it in
+// memory and serves it from the page's own origin, so a page CSP allows it.
+// Its URL has no version, so the page revalidates it by ETag.
 const commentsUiPath = ${JSON.stringify(PREVIEW_COMMENTS_UI_PATH)};
-const COMMENTS_UI_SCRIPT = ${JSON.stringify(PREVIEW_COMMENTS_UI_SCRIPT)};
-const COMMENTS_UI_ETAG = '"' + crypto.createHash("sha256").update(COMMENTS_UI_SCRIPT).digest("hex").slice(0, 16) + '"';
+const COMMENTS_UI_URL = ${JSON.stringify(params.commentsUiUrl ?? "")};
+let COMMENTS_UI_SCRIPT = "";
+let COMMENTS_UI_ETAG = "";
+let commentsUiLoad = null;
+function loadCommentsUi() {
+  if (COMMENTS_UI_SCRIPT) return Promise.resolve(COMMENTS_UI_SCRIPT);
+  if (!COMMENTS_UI_URL) return Promise.reject(new Error("No comments UI URL"));
+  commentsUiLoad ??= fetch(COMMENTS_UI_URL, { signal: AbortSignal.timeout(15000) })
+    .then((response) => {
+      if (!response.ok) throw new Error("Comments UI fetch failed: " + response.status);
+      return response.text();
+    })
+    .then((text) => {
+      COMMENTS_UI_SCRIPT = text;
+      COMMENTS_UI_ETAG = '"' + crypto.createHash("sha256").update(text).digest("hex").slice(0, 16) + '"';
+      return text;
+    })
+    .finally(() => { commentsUiLoad = null; });
+  return commentsUiLoad;
+}
 
 if (!Number.isInteger(targetPort) || targetPort <= 0 || targetPort > 65535) {
   throw new Error("Invalid EVA_PREVIEW_TARGET_PORT");
@@ -1475,7 +1496,14 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
     return;
   }
   if (path.split("?")[0] === commentsUiPath) {
-    servePreviewScript(clientReq, clientRes, COMMENTS_UI_SCRIPT);
+    loadCommentsUi().then(
+      (script) => servePreviewScript(clientReq, clientRes, script),
+      (err) => {
+        console.error("Eva preview proxy:", err);
+        clientRes.writeHead(502, { "cache-control": "no-store" });
+        clientRes.end();
+      },
+    );
     return;
   }
   if (path.split("?")[0] === commentsPath) {

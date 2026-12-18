@@ -11,6 +11,9 @@ import type { PreviewPinRect } from "./previewOverlay";
  */
 export const PREVIEW_COMMENTS_UI_PATH = "/__eva_preview_proxy/comments-ui.js";
 
+/** The Convex HTTP route the preview proxy fetches the bundle from, once per proxy. */
+export const PREVIEW_COMMENTS_UI_ROUTE = "/preview-comments/ui.js";
+
 /** The global the bundle sets when it runs. */
 export const PREVIEW_COMMENTS_UI_GLOBAL = "__evaPreviewCommentsUi";
 

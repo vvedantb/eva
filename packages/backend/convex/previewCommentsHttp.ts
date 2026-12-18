@@ -1,7 +1,9 @@
 import type { HttpRouter } from "convex/server";
 import { extractBearerToken } from "@vvedantb/server";
+import { PREVIEW_COMMENTS_UI_ROUTE } from "@eva/shared/previewCommentsUi";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { PREVIEW_COMMENTS_UI_SCRIPT } from "./_sandbox_runtime/previewCommentsUi.generated";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -13,6 +15,18 @@ const CORS = {
 const OPS = ["list", "send", "upload", "resolve", "thread", "reply", "people"] as const;
 
 export function registerPreviewCommentRoutes(http: HttpRouter): void {
+  http.route({
+    path: PREVIEW_COMMENTS_UI_ROUTE,
+    method: "GET",
+    handler: httpAction(async () =>
+      new Response(PREVIEW_COMMENTS_UI_SCRIPT, {
+        headers: {
+          "content-type": "application/javascript; charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      }),
+    ),
+  });
   for (const op of OPS) {
     const path = `/preview-comments/${op}`;
     http.route({
