@@ -562,4 +562,10 @@ export {
   visibleChatMessages,
 } from "./chatRows";
 export type { QuestionSplitChunk } from "./chatRows";
-export { coordinatorWakeMessage, wakeMessageLines } from "./projectUpdates";
+export {
+  SILENT_REPLY,
+  coordinatorWakeMessage,
+  isSilentReply,
+  wakeMessageLines,
+  wakeTurnReply,
+} from "./projectUpdates";

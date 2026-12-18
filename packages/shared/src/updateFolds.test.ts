@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { visibleChatMessages } from "./chatRows";
+import { SILENT_REPLY, coordinatorWakeMessage, wakeMessageLines, wakeTurnReply } from "./projectUpdates";
 import { findUpdateFolds, isAutomaticSend, isSystemSentMessage, systemLines } from "./teammateMessages";
 
 const sent = { _id: "s", role: "user", sentViaOrchestrator: true };
@@ -31,6 +32,31 @@ describe("project updates", () => {
     const { byLastId, hidden } = findUpdateFolds(visible);
     expect(byLastId.size).toBe(0);
     expect(hidden.size).toBe(0);
+  });
+
+  test("a wake turn that ends silent draws nothing; a wake turn with a reply shows it", () => {
+    const wake = {
+      _id: "w",
+      role: "user",
+      content: coordinatorWakeMessage(["- Task #3 finished a turn."]),
+      systemSender: { kind: "projectUpdate" as const },
+    };
+    const saved = (result: string | null) => ({ ...reply, content: wakeTurnReply(result) ?? result ?? "" });
+    for (const result of [SILENT_REPLY, ` ${SILENT_REPLY}\n`, "", null]) {
+      expect(visibleChatMessages([{ ...person, content: "hi" }, wake, saved(result)], false).map((row) => row._id)).toEqual(["p"]);
+    }
+    expect(visibleChatMessages([wake, saved("Merged #12.")], false).map((row) => row.content)).toEqual(["Merged #12."]);
+  });
+
+  test("wake rows stored with the old footer still parse", () => {
+    const old = [
+      "[project-update] Automatic turn. Since your last turn:",
+      "- Task #3 finished a turn.",
+      "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, reply in one line.",
+    ].join("\n");
+    expect(wakeMessageLines(old)).toEqual(["- Task #3 finished a turn."]);
+    expect(wakeMessageLines(coordinatorWakeMessage(["- a"]))).toEqual(["- a"]);
+    expect(wakeMessageLines("hello")).toBeNull();
   });
 });
 
