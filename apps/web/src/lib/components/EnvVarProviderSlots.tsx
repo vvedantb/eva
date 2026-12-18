@@ -188,9 +188,11 @@ function SlotDialog({
       if (matched) reveal.hide(matched.key);
       setValue("");
       setReplacing(false);
-    } finally {
+    } catch {
       setSaving(false);
+      return;
     }
+    setSaving(false);
   };
 
   return (

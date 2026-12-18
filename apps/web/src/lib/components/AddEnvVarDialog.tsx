@@ -53,10 +53,10 @@ export function AddEnvVarDialog({
       );
       close();
     } catch {
-      return;
-    } finally {
       setSaving(false);
+      return;
     }
+    setSaving(false);
   };
 
   return (

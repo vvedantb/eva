@@ -198,10 +198,10 @@ function VarDialog({
       setEditValue("");
       reveal.hide(envVar.key);
     } catch {
-      return;
-    } finally {
       setSaving(false);
+      return;
     }
+    setSaving(false);
   };
 
   const scopeLabel = envVar.seedOnly
