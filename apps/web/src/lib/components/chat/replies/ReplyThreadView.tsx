@@ -33,7 +33,11 @@ import { ChatMessage } from "@/lib/components/chat/ChatMessage";
 import { ChatQuestionDock } from "@/lib/components/chat/ChatQuestionDock";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { ThreadFollowButton } from "@/lib/components/chat/replies/ThreadFollowButton";
-import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
+import {
+  ReplyComposer,
+  ReplyMentionInputProvider,
+} from "@/lib/components/chat/replies/ReplyComposer";
+import { renderCommentMentionInput } from "@/lib/components/tasks/_components/CommentMentionInput";
 import type {
   ChatParentId,
   ChatRepo,
@@ -277,12 +281,14 @@ function ThreadDock({
   }
   return (
     <div className="shrink-0 p-3 pt-0">
-      <ReplyComposer
-        repoId={repoId}
-        onSend={(content, attachmentStorageIds) =>
-          addReply({ rootId, content, model, attachmentStorageIds })
-        }
-      />
+      <ReplyMentionInputProvider input={renderCommentMentionInput}>
+        <ReplyComposer
+          repoId={repoId}
+          onSend={(content, attachmentStorageIds) =>
+            addReply({ rootId, content, model, attachmentStorageIds })
+          }
+        />
+      </ReplyMentionInputProvider>
     </div>
   );
 }

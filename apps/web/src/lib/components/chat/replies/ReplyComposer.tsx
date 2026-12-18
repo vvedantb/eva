@@ -33,7 +33,7 @@ const ReplyMentionInputContext = createContext<RenderMentionInput>(
 );
 
 /**
- * Sets the field every `ReplyComposer` below uses. The Eva app passes
+ * Sets the field every `ReplyComposer` below uses. Eva's routed surfaces pass
  * `CommentMentionInput` (people and `#` data); without it the field offers
  * people only, which needs no router (the preview comments embed).
  */

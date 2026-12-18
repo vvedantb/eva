@@ -3,6 +3,8 @@ import { useEffect, type ComponentProps } from "react";
 import { previewCommentsDrawerReserve } from "@eva/shared/previewOverlay";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
+import { ReplyMentionInputProvider } from "@/lib/components/chat/replies/ReplyComposer";
+import { renderCommentMentionInput } from "@/lib/components/tasks/_components/CommentMentionInput";
 import {
   PreviewCommentsDrawer,
   usePreviewCommentsDrawerSize,
@@ -15,7 +17,8 @@ type DrawerProps = ComponentProps<typeof PreviewCommentsDrawer>;
 type PopoverProps = ComponentProps<typeof PreviewCommentPopover>;
 
 /**
- * The comments drawer over the Preview tab's iframe. A body portal on the
+ * The comments drawer over the Preview tab's iframe, with `#` data mentions
+ * in its reply box. A body portal on the
  * iframe box: the iframe paints in the fixed z-40 host overlay, above the
  * pane. It tells the page how much of its right edge the drawer covers, so
  * the toolbar inside the iframe keeps left of it.
@@ -35,12 +38,14 @@ export function HostedPreviewCommentsDrawer({
   useToolbarDrawerInset(iframeElement, inset);
   if (!box || box.width === 0 || box.height === 0) return null;
   return (
-    <PreviewCommentsDrawer
-      {...props}
-      box={box}
-      size={size}
-      selectShortcut={<ShortcutKbd id="previewSelectElement" />}
-    />
+    <ReplyMentionInputProvider input={renderCommentMentionInput}>
+      <PreviewCommentsDrawer
+        {...props}
+        box={box}
+        size={size}
+        selectShortcut={<ShortcutKbd id="previewSelectElement" />}
+      />
+    </ReplyMentionInputProvider>
   );
 }
 
@@ -53,7 +58,11 @@ export function HostedPreviewCommentPopover({
 }) {
   const box = useIframeBox(iframeElement);
   if (!box || box.width === 0) return null;
-  return <PreviewCommentPopover {...props} box={box} frameElement={iframeElement} />;
+  return (
+    <ReplyMentionInputProvider input={renderCommentMentionInput}>
+      <PreviewCommentPopover {...props} box={box} frameElement={iframeElement} />
+    </ReplyMentionInputProvider>
+  );
 }
 
 function useToolbarDrawerInset(
