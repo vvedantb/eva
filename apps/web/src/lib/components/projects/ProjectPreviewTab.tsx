@@ -1,8 +1,11 @@
+import { useEffect } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id, type SandboxOwner } from "@eva/backend";
 import {
+  PROJECT_PREVIEW_AUTO_START_LABEL,
   PROJECT_PREVIEW_FAILED_LABEL,
+  projectPreviewAutoStart,
   PROJECT_PREVIEW_RETRY_LABEL,
   PROJECT_PREVIEW_START_LABEL,
   projectPreviewPanel,
@@ -34,7 +37,9 @@ type ProjectPreviewMiniPlayer = Omit<
  * The coordinator panel's Preview tab: the project branch running in its own
  * sandbox (`projects.getPreview`), apart from the coordinator and task
  * previews. `active` while the tab shows; the running app floats in the mini
- * player (`miniPlayer`, back to this tab) as a session preview does. Off or paused shows Start, starting or syncing a spinner, failed
+ * player (`miniPlayer`, back to this tab) as a session preview does. Off or
+ * paused starts by itself while the tab shows (`projectPreviewAutoStart`) and
+ * shows Start only when that is off, starting or syncing a spinner, failed
  * the last log lines with Retry (both call `projects.startPreview`), ready the
  * sessions' own preview panel (`WebPreviewPanel`), whose Copy link and open
  * in new tab use the stable `project-preview` wake link. Preview comments go
@@ -63,6 +68,20 @@ export function ProjectPreviewTab({
           "project-preview-start",
         ).catch(() => undefined)
     : undefined;
+  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
+  const autoStart = view
+    ? projectPreviewAutoStart({
+        state: view.state,
+        canStart,
+        shown: active,
+        idlePauseMode: idlePause?.mode,
+      })
+    : false;
+  useEffect(() => {
+    if (autoStart) start?.();
+    // Fires when autoStart turns true; `start` changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
   if (view === null) return null;
@@ -70,6 +89,9 @@ export function ProjectPreviewTab({
   const panel = projectPreviewPanel(view.state);
   switch (panel.kind) {
     case "start":
+      if (autoStart) {
+        return <CenteredSpinner label={PROJECT_PREVIEW_AUTO_START_LABEL} />;
+      }
       return (
         <SandboxAsleepState
           icon={IconWorld}

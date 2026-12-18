@@ -1,7 +1,9 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  PROJECT_PREVIEW_AUTO_START_LABEL,
   PROJECT_PREVIEW_FAILED_LABEL,
+  projectPreviewAutoStart,
   PROJECT_PREVIEW_RETRY_LABEL,
   PROJECT_PREVIEW_START_LABEL,
   projectPreviewPanel,
@@ -12,6 +14,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
+import { useEffect } from "react";
 import { ScrollView, Text } from "react-native";
 import { previewWakeLink } from "@/chat/chatPreview";
 import { useScheme } from "@/ui/theme";
@@ -22,7 +25,8 @@ const READY_TITLE = "The preview is running";
 
 /**
  * A project's Preview tab, as the web `ProjectPreviewTab`: the project branch
- * running in its own sandbox. Off or paused shows Start, starting or syncing
+ * running in its own sandbox. Off or paused starts by itself
+ * (`projectPreviewAutoStart`) and shows Start only when that is off, starting or syncing
  * a spinner, failed the last log lines with Retry (both call
  * `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
  * the stable `project-preview` wake link, as the web tab's Copy link: it wakes
@@ -39,6 +43,17 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
   const open = () => void WebBrowser.openBrowserAsync(link).catch(() => toast.error("Couldn't open the preview"));
   const copy = () => void Clipboard.setStringAsync(link).then(() => toast.success("Link copied"));
 
+  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
+  // The tab is mounted only while it shows.
+  const autoStart = view
+    ? projectPreviewAutoStart({ state: view.state, canStart, shown: true, idlePauseMode: idlePause?.mode })
+    : false;
+  useEffect(() => {
+    if (autoStart) start();
+    // Fires when autoStart turns true; `start` changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
+
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
   if (view === null) return null;
 
@@ -47,6 +62,7 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
     case "loading":
       return <CenteredSpinner label={panel.label} />;
     case "start":
+      if (autoStart) return <CenteredSpinner label={PROJECT_PREVIEW_AUTO_START_LABEL} />;
       return (
         <EmptyState.Root>
           <EmptyState.Icon icon={IconWorld} />

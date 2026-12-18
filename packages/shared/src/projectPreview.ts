@@ -66,6 +66,33 @@ export function projectPreviewCanStart(project: {
 }
 
 /**
+ * Whether the Preview tab starts the preview by itself: it shows, the preview
+ * is off or paused (never failed: Retry stays manual, so a broken preview does
+ * not loop), the project can start, and the person's idle-pause setting is on
+ * (the same switch that auto-wakes session sandboxes; `undefined` is loading).
+ * The hosts call `projects.startPreview` when this turns true: starting and
+ * syncing turn it false, so one tab open starts once.
+ */
+export function projectPreviewAutoStart({
+  state,
+  canStart,
+  shown,
+  idlePauseMode,
+}: {
+  state: ProjectPreviewState;
+  canStart: boolean;
+  shown: boolean;
+  idlePauseMode: "on" | "off" | undefined;
+}): boolean {
+  return (
+    shown &&
+    canStart &&
+    idlePauseMode === "on" &&
+    (state.kind === "off" || state.kind === "paused")
+  );
+}
+
+/**
  * The project panel's Preview tab (the project branch in its own sandbox):
  * its web panel path segment (`/projects/P/eva/preview`) and the phone
  * `?tab=` value.
@@ -75,11 +102,13 @@ export const PROJECT_PREVIEW_TAB_LABEL = "Preview";
 
 export const PROJECT_PREVIEW_START_LABEL = "Start";
 export const PROJECT_PREVIEW_RETRY_LABEL = "Retry";
+export const PROJECT_PREVIEW_AUTO_START_LABEL = "Starting preview";
 export const PROJECT_PREVIEW_FAILED_LABEL = "The preview failed";
 
 /**
  * What the Preview tab shows for a state, on the web and the phone: a Start
- * button (off or paused), a loading line (starting or syncing), the last log
+ * button (off or paused; a spinner while the tab starts it by itself, see
+ * `projectPreviewAutoStart`), a loading line (starting or syncing), the last log
  * lines with Retry (failed), or the running app (ready). Start and Retry both
  * call `projects.startPreview`.
  */
