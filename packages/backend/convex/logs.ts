@@ -6,7 +6,7 @@ import {
   buildTaskProjectIdLookup,
   resolveLogProjectId,
 } from "./_logs/resolveProjectId";
-import { deriveLogUsage } from "./_logs/usage";
+import { insertLog, readResultEvent } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -64,7 +64,6 @@ function toLogDto(entry: Doc<"logs">, projectId: Id<"projects"> | undefined) {
     entityType: entry.entityType,
     entityId: entry.entityId,
     entityTitle: entry.entityTitle,
-    rawResultEvent: entry.rawResultEvent,
     projectId,
     createdAt: entry.createdAt,
     ...usageOf(entry),
@@ -76,11 +75,27 @@ const logDtoValidator = v.object({
   entityType: v.string(),
   entityId: v.string(),
   entityTitle: v.string(),
-  rawResultEvent: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
   createdAt: v.number(),
   ...logUsageFields,
 });
+
+const logWithEventValidator = v.object({
+  ...logDtoValidator.fields,
+  rawResultEvent: v.optional(v.string()),
+});
+
+function withResultEvents(
+  db: DatabaseReader,
+  entries: Array<{ entry: Doc<"logs">; projectId: Id<"projects"> | undefined }>,
+) {
+  return Promise.all(
+    entries.map(async ({ entry, projectId }) => ({
+      ...toLogDto(entry, projectId),
+      rawResultEvent: await readResultEvent(db, entry),
+    })),
+  );
+}
 
 /** Inserts a new log entry for a repo entity (internal use only). */
 export const log = internalMutation({
@@ -94,16 +109,7 @@ export const log = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.insert("logs", {
-      entityType: args.entityType,
-      entityId: args.entityId,
-      entityTitle: args.entityTitle,
-      rawResultEvent: args.rawResultEvent,
-      repoId: args.repoId,
-      projectId: args.projectId,
-      createdAt: Date.now(),
-      ...deriveLogUsage(args.rawResultEvent),
-    });
+    await insertLog(ctx.db, args);
     return null;
   },
 });
@@ -114,7 +120,7 @@ export const getByEntityId = authQuery({
     repoId: v.id("githubRepos"),
     entityId: v.string(),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.array(logWithEventValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return [];
@@ -127,7 +133,10 @@ export const getByEntityId = authQuery({
       "desc",
     );
 
-    return logs.map((entry) => toLogDto(entry, entry.projectId));
+    return withResultEvents(
+      ctx.db,
+      logs.map((entry) => ({ entry, projectId: entry.projectId })),
+    );
   },
 });
 
@@ -139,7 +148,7 @@ export const getByProjectId = authQuery({
     repoId: v.id("githubRepos"),
     projectId: v.id("projects"),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.array(logWithEventValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return [];
@@ -186,13 +195,17 @@ export const getByProjectId = authQuery({
     const combined = [...tagged, ...untagged];
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, combined);
 
-    const resolved = combined.flatMap((entry) => {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId !== args.projectId) return [];
-      return [toLogDto(entry, projectId)];
-    });
+    const resolved = combined
+      .filter(
+        (entry) =>
+          resolveLogProjectId(ctx, entry, projectByTaskId) === args.projectId,
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
 
-    return resolved.sort((a, b) => b.createdAt - a.createdAt);
+    return withResultEvents(
+      ctx.db,
+      resolved.map((entry) => ({ entry, projectId: args.projectId })),
+    );
   },
 });
 

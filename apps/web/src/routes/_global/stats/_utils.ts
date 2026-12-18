@@ -1,7 +1,7 @@
 import dayjs from "@eva/shared/dates";
-import { parseResultEvent, formatCost, formatTokens } from "@/lib/utils/logs";
+import { formatCost, formatTokens } from "@/lib/utils/logs";
 
-export { parseResultEvent, formatCost, formatTokens };
+export { formatCost, formatTokens };
 
 export {
   labelFor,

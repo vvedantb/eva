@@ -75,7 +75,6 @@ type Run = LogCostFields & {
   _id: string;
   entityTitle: string;
   createdAt: number;
-  rawResultEvent?: string;
 };
 
 function RunsSection({
@@ -115,12 +114,7 @@ function RunsSection({
           >
             {group.logs.map((log, rowIndex) => (
               <ListEnter key={log._id} index={rowIndex} fast>
-                <LogCompletionRow
-                  title={log.entityTitle}
-                  createdAt={log.createdAt}
-                  rawResultEvent={log.rawResultEvent}
-                  entityType={showType ? log.entityType : undefined}
-                />
+                <LogCompletionRow log={log} showType={showType} />
               </ListEnter>
             ))}
           </SettingsSection>

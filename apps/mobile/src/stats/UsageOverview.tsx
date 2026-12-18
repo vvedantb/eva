@@ -49,7 +49,7 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
     { label: "Output tokens", value: formatTokens(totals.outputTokens) },
     { label: "Cache reads", value: formatTokens(totals.cacheReadTokens) },
   ];
-  const notes = usageOverviewNotes(totals, summary.truncated);
+  const notes = usageOverviewNotes(totals);
   return (
     <View className="gap-6">
       <SettingsSection title={title}>

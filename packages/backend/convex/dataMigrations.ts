@@ -118,6 +118,31 @@ export const backfillLogUsageFields = dataMigrations.define({
   },
 });
 
+/**
+ * Moves each log's raw result JSON into `logResultEvents` so `logs.list` and
+ * `usage.summary` stay under the 16 MB read limit. Fills missing usage
+ * columns first, since the Runs and Usage tabs read only the columns.
+ */
+export const splitLogResultEvents = dataMigrations.define({
+  table: "logs",
+  batchSize: 50,
+  migrateOne: async (ctx, entry) => {
+    const raw = entry.rawResultEvent;
+    if (raw === undefined) return;
+    const existing = await ctx.db
+      .query("logResultEvents")
+      .withIndex("by_log", (q) => q.eq("logId", entry._id))
+      .unique();
+    if (!existing) {
+      await ctx.db.insert("logResultEvents", { logId: entry._id, rawResultEvent: raw });
+    }
+    return {
+      ...(entry.costUsd === undefined ? deriveLogUsage(raw) : {}),
+      rawResultEvent: undefined,
+    };
+  },
+});
+
 function pruneBackgroundAgentsPatch(doc: {
   backgroundAgents?: BackgroundAgentEntry[];
 }): { backgroundAgents: BackgroundAgentEntry[] } | undefined {

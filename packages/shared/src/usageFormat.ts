@@ -44,13 +44,12 @@ export function sharePercent(part: number, total: number): number {
 }
 
 /** The Usage overview's footnotes: unpriced completions and the 5,000-completion cap. */
-export function usageOverviewNotes(totals: { completions: number; unpricedCompletions: number }, truncated: boolean): string[] {
+export function usageOverviewNotes(totals: { completions: number; unpricedCompletions: number }): string[] {
   const notes: string[] = [];
   if (totals.unpricedCompletions > 0) {
     notes.push(
       `${totals.unpricedCompletions} of ${totals.completions} completions have no published rate and add nothing to cache savings.`,
     );
   }
-  if (truncated) notes.push("Only the most recent 5,000 completions are counted.");
   return notes;
 }

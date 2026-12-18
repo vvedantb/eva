@@ -2,7 +2,7 @@ import { defineEvent } from "@convex-dev/workflow";
 import { v, type Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { deriveLogUsage } from "../_logs/usage";
+import { insertLog } from "../_logs/resultEvents";
 
 /** What a one-shot agent reports when it ends. */
 export const agentJobResultValidator = v.object({
@@ -32,14 +32,5 @@ export async function recordCompletionLog(
     projectId?: Id<"projects">;
   },
 ): Promise<void> {
-  await ctx.db.insert("logs", {
-    entityType: params.entityType,
-    entityId: params.entityId,
-    entityTitle: params.entityTitle,
-    rawResultEvent: params.rawResultEvent,
-    repoId: params.repoId,
-    projectId: params.projectId,
-    createdAt: Date.now(),
-    ...deriveLogUsage(params.rawResultEvent),
-  });
+  await insertLog(ctx.db, params);
 }
