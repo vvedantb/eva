@@ -842,8 +842,8 @@ export function NewWorkForm({
                   setDescription(next);
                   readiness.noteChange(next);
                 }}
-                placeholder="Describe the task… # for data, / for skills."
-                ariaLabel="Describe the task"
+                placeholder="Describe the work… # for data, / for skills."
+                ariaLabel="Describe the work"
                 minHeight="min-h-[160px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
                 initialTokenMap={initialDescMaps.tokenMap}
