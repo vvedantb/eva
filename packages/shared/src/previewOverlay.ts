@@ -213,11 +213,6 @@ export const PREVIEW_PIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 const PREVIEW_FONT_NAME = "Eva Inter";
 const INTER_WOFF2 = "https://fonts.gstatic.com/s/inter/v21/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa";
 
-/**
- * Eva's Inter under its own family name, declared on the previewed page: a
- * shadow root cannot declare fonts, and the page may load or name a different
- * Inter. Same files and ranges as the Google Fonts stylesheet Eva loads.
- */
 const PREVIEW_FONT_FACE_CSS = [
   ["25L7SUc", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"],
   ["1ZL7", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
@@ -233,7 +228,11 @@ export function withPreviewFont(fontFamily: string): string {
   return fontFamily.replace(/^\s*["']?Inter["']?(?=\s*,|\s*$)/, `"${PREVIEW_FONT_NAME}", Inter`);
 }
 
-/** Declares `PREVIEW_FONT_FACE_CSS` on the page once. */
+/**
+ * Declares Eva's Inter on the previewed page once, under its own family name: a
+ * shadow root cannot declare fonts, and the page may load or name a different
+ * Inter. Same files and ranges as the Google Fonts stylesheet Eva loads.
+ */
 export function ensurePreviewFontFace(): void {
   if (document.querySelector("style[data-eva-font]")) return;
   const style = document.createElement("style");
