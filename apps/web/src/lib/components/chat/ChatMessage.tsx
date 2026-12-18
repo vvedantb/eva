@@ -107,7 +107,7 @@ function turnSenderModel(
   model: string | undefined,
   reasoningLevel: string | undefined,
   account: string | undefined,
-): (SenderModel & { provider: string }) | undefined {
+): SenderModel | undefined {
   const option = model ? findAIModelOption(model) : undefined;
   if (!option) return undefined;
   const label = [
