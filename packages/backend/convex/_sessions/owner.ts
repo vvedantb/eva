@@ -3,6 +3,9 @@ import type { FilterBuilder, NamedTableInfo } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
+// Leaf import: the @eva/shared barrel reaches back into the schema validators,
+// which import this module.
+import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 
 /**
  * Who a session belongs to. One field, `sessions.owner`, holds it:
@@ -166,12 +169,16 @@ export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
 export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
+  /** Published ports; undefined is the provider default. */
+  ports: readonly number[] | undefined;
 }
 
 /**
  * A project coordinator only reads code (plan decision 22): a small sandbox
  * (`COORDINATOR_VCPUS`), no dependency install, and no dev server,
- * background or startup commands, so it has no Preview. Every other owner,
+ * background or startup commands, so it has no Preview. It publishes only the
+ * editor and desktop ports: a server started by hand stays unreachable, so
+ * nobody can enter data in it by mistake. Every other owner,
  * a project preview included, gets the app's size and its services.
  * Unknown owner: the default.
  */
@@ -179,8 +186,12 @@ export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
   return owner?.kind === "project"
-    ? { vcpus: COORDINATOR_VCPUS, runsServices: false }
-    : { vcpus: undefined, runsServices: true };
+    ? {
+        vcpus: COORDINATOR_VCPUS,
+        runsServices: false,
+        ports: [EDITOR_PORT, DESKTOP_PORT],
+      }
+    : { vcpus: undefined, runsServices: true, ports: undefined };
 }
 
 /** The task a session belongs to, or undefined for any other owner. */

@@ -727,11 +727,16 @@ test(
     const f = await fixture(1);
     expect(
       sessionSandboxProfile({ kind: "project", projectId: f.projectId }),
-    ).toEqual({ vcpus: COORDINATOR_VCPUS, runsServices: false });
+    ).toEqual({
+      vcpus: COORDINATOR_VCPUS,
+      runsServices: false,
+      ports: [8080, 6080],
+    });
     expect(COORDINATOR_VCPUS).toBe(2);
     expect(sessionSandboxProfile({ kind: "task", taskId: f.tasks[0] })).toEqual({
       vcpus: undefined,
       runsServices: true,
+      ports: undefined,
     });
   },
   TIMEOUT_MS,

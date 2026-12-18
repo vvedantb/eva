@@ -255,7 +255,7 @@ function buildPrompt(brief: Brief, branch: string): string {
     systemPrompt: brief.systemPrompt,
     devPort: DEV_PORT,
     staticInSystemPrompt: chatSystemPrompt(AGENT_MODEL) !== undefined,
-    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, devCommand: "pnpm dev" },
+    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, runsServices: true, devCommand: "pnpm dev" },
   });
 }
 

@@ -60,13 +60,28 @@ async function mintGrantUrl(convex: ConvexHttpClient): Promise<string> {
   });
 }
 
-const stepMarks = { complete: "✓", active: "›", pending: "·" } as const;
-
 function progressTitle(progress: WakeProgress): string {
-  if (progress.phase === "starting") return "Starting the sandbox...";
-  if (progress.phase === "devServer") return "Waiting for the dev server...";
-  return "Opening preview...";
+  if (progress.phase === "starting") return "Starting the sandbox";
+  if (progress.phase === "devServer") return "Waiting for the dev server";
+  return "Opening preview";
 }
+
+// Plain CSS: this entry loads no design system, so the page stays small.
+const handoffCss = `
+.ph{font:14px system-ui;position:fixed;inset:0;display:grid;place-items:center;padding:0 24px}
+.ph-card{width:260px;max-width:100%}
+.ph-head{display:flex;align-items:center;gap:10px;font-weight:500;margin:0}
+.ph-spin{width:14px;height:14px;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:currentColor;border-radius:50%;animation:ph-spin .8s linear infinite;flex:none}
+.ph-steps{list-style:none;margin:14px 0 0;padding:0 0 0 2px;display:grid;gap:9px}
+.ph-step{display:flex;align-items:center;gap:10px;font-size:13px}
+.ph-mark{width:14px;display:grid;place-items:center;flex:none;font-size:12px}
+.ph-complete{opacity:.55}.ph-complete .ph-mark{color:#4ade80}
+.ph-pending{opacity:.3}.ph-pending .ph-mark:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.ph-active .ph-mark:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:ph-pulse 1s ease-in-out infinite}
+.ph-error{text-align:center}
+@keyframes ph-spin{to{transform:rotate(360deg)}}
+@keyframes ph-pulse{50%{opacity:.25}}
+`;
 
 export function PreviewHandoff() {
   const isShared = window.location.pathname.startsWith("/p/");
@@ -122,39 +137,33 @@ export function PreviewHandoff() {
   }
   if (!isShared && error === null) return null;
   return (
-    <main
-      style={{
-        font: "14px system-ui",
-        textAlign: "center",
-        marginTop: "45vh",
-        padding: "0 24px",
-      }}
-    >
-      <p role="status">{error ?? progressTitle(progress)}</p>
-      {!error && progress.phase === "starting" && progress.steps.length > 0 && (
-        <ol
-          style={{
-            listStyle: "none",
-            padding: 0,
-            margin: "16px auto 0",
-            display: "inline-grid",
-            gap: 6,
-            textAlign: "left",
-          }}
-        >
-          {progress.steps.map((step, index) => (
-            <li
-              key={index}
-              style={{ opacity: step.status === "pending" ? 0.45 : 1 }}
-            >
-              {stepMarks[step.status]} {step.label}
-            </li>
-          ))}
-        </ol>
-      )}
-      {error && (
-        // design-check-ignore-next-line — bare handoff page that loads no design system; Button would pull it into this entry
-        <button onClick={() => window.location.reload()}>Retry</button>
+    <main className="ph">
+      <style>{handoffCss}</style>
+      {error ? (
+        <div className="ph-error">
+          <p role="status">{error}</p>
+          {/* design-check-ignore-next-line — bare handoff page that loads no design system; Button would pull it into this entry */}
+          <button onClick={() => window.location.reload()}>Retry</button>
+        </div>
+      ) : (
+        <div className="ph-card">
+          <p role="status" className="ph-head">
+            <span className="ph-spin" aria-hidden />
+            {progressTitle(progress)}
+          </p>
+          {progress.phase === "starting" && progress.steps.length > 0 && (
+            <ol className="ph-steps">
+              {progress.steps.map((step, index) => (
+                <li key={index} className={`ph-step ph-${step.status}`}>
+                  <span className="ph-mark" aria-hidden>
+                    {step.status === "complete" ? "✓" : null}
+                  </span>
+                  {step.label.replace(/\.{3}$/, "")}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       )}
     </main>
   );

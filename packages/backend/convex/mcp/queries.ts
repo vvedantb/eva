@@ -294,6 +294,7 @@ export const resolveChatTargetForUser = internalQuery({
       devPort: v.optional(v.number()),
       sandboxSessionId: v.optional(v.id("sessions")),
       projectId: v.optional(v.id("projects")),
+      ownedByTask: v.optional(v.boolean()),
     }),
   ),
   handler: async (ctx, args) => {
@@ -348,6 +349,10 @@ export const resolveChatTargetForUser = internalQuery({
           : hit.kind === "task"
             ? hit.doc.projectId
             : undefined,
+      ownedByTask:
+        hit.kind === "session" && hit.doc.owner.kind === "task"
+          ? true
+          : undefined,
     };
   },
 });

@@ -8,7 +8,7 @@ function editPrompt(askTeammatesEnabled: boolean | undefined): string {
     message: "pick the empty-state copy",
     rootDirectory: "",
     customInstructionsBlock: "",
-    runtime: { ownerKey: "session-abc", askTeammatesEnabled },
+    runtime: { ownerKey: "session-abc", runsServices: true, askTeammatesEnabled },
   });
 }
 
