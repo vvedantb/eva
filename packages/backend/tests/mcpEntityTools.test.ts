@@ -9,6 +9,8 @@ import { decideSandboxStartPlan } from "../convex/mcp/orchestratorDelivery";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
+import { withSelfDefault } from "../convex/mcp/entityRef";
+import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
@@ -499,6 +501,44 @@ describe("get_preview_url can find the running app behind a chat", () => {
     const project = await resolve(f, "project", f.projectId);
     expect(project?.sandboxStatus).toBe("closed");
     expect(project?.sandboxId).toBeUndefined();
+  });
+});
+
+describe("get_preview_url defaults to the project preview for a coordinator", () => {
+  const coordinator = {
+    clerkUserId: "clerk|coordinator",
+    owner: { kind: "project" as const, projectId: "project_1" },
+  };
+
+  test("no target resolves to the project", () => {
+    expect(withSelfDefault({}, coordinator)).toEqual({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a path or repo name alone still resolves to the project", () => {
+    expect(withSelfDefault({ repoName: "eva" }, coordinator)).toMatchObject({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a named task keeps its own link", () => {
+    const ref = { kind: "task" as const, numId: 142, repoName: "eva" };
+    expect(withSelfDefault(ref, coordinator)).toEqual(ref);
+    expect(withSelfDefault({ id: "task_1" }, coordinator)).toEqual({
+      id: "task_1",
+    });
+  });
+
+  test("the coordinator rules state the project-preview rule", () => {
+    expect(COORDINATOR_RULES).toContain(
+      "Preview links in this chat point to the project preview",
+    );
+    expect(COORDINATOR_RULES).toContain(
+      "Link a task's own preview only when the person asks for it.",
+    );
   });
 });
 
