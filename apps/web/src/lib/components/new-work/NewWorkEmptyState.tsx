@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button, EmptyState } from "@vvedantb/ui";
 import { IconPlus, IconTerminal2 } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
+import { EvaAurora } from "@/lib/components/EvaAurora";
 import { useNewWork } from "./useNewWork";
 
 /**
@@ -17,7 +18,8 @@ export function NewWorkEmptyState({
 }) {
   const newWork = useNewWork();
   return (
-    <div className="flex h-full min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
+    <div className="relative isolate flex h-full min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
+      <EvaAurora />
       <div className="flex w-full max-w-md flex-col items-center gap-6">
         <EmptyState.Root enter>
           <EmptyState.Icon icon={IconTerminal2} size={24} />

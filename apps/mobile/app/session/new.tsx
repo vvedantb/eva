@@ -36,6 +36,7 @@ import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSu
 import { rememberRepo, RepoPickerTrigger, useLastRepoId } from "@/ui/RepoPicker";
 import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/CodebasesSheet";
 import { useScheme } from "@/ui/theme";
+import { EvaAurora } from "@/ui/EvaAurora";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
@@ -371,6 +372,7 @@ function NewWorkForm({
 function Screen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   return (
     <View className="flex-1">
+      <EvaAurora />
       <StackPageHeader title="New" onBack={onBack} />
       {children}
     </View>

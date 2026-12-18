@@ -91,6 +91,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
+import { EvaAurora } from "@/lib/components/EvaAurora";
 import {
   catchMutationError,
   withMutationToast,
@@ -804,12 +805,13 @@ export function NewWorkForm({
         }}
       >
         <DialogContent
-          className="max-w-3xl gap-0 p-0"
+          className="isolate max-w-3xl gap-0 overflow-hidden p-0"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             editorRef.current?.focus();
           }}
         >
+          <EvaAurora className="opacity-60" />
           <div
             className={`pt-5 transition-colors duration-[var(--motion-fast)] ${
               isDragOver ? "bg-primary/5" : ""
