@@ -107,7 +107,6 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
-  /** A session that is the hidden session behind a project task. */
   ownedByTask?: boolean;
 }
 
