@@ -102,7 +102,6 @@ const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "create_and_run_task",
   "schedule_task",
-  // The coordinator's sandbox never runs the app; the project preview tools do.
   "start_dev_server",
   "restart_background_commands",
   "rerun_startup_commands",
