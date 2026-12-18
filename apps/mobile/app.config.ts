@@ -82,6 +82,7 @@ export default (_context: ConfigContext): ExpoConfig => ({
       },
     ],
     "./plugins/withReleaseSigning.js",
+    "./plugins/withDisableViewPreallocation.js",
   ],
   experiments: {
     typedRoutes: false,
