@@ -168,10 +168,7 @@ export function TaskFilesSection({
   return (
     <>
       {attachments.length > 0 ? (
-        <div className="flex flex-col gap-2 px-5 pb-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            Files
-          </span>
+        <div className="px-5 pb-2">
           <div className="flex flex-wrap gap-2">
             {attachments.map((attachment) => (
               <AttachmentCard
