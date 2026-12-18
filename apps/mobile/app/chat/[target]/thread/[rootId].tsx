@@ -40,7 +40,6 @@ import {
   EvaSenderRow,
   EvaTeammateBubble,
   markdownFillsRow,
-  TEAMMATE_FOOTER_INSET,
   TEAMMATE_SIDE,
   TeammateBubble,
   TeammateName,
@@ -181,18 +180,10 @@ export default function ReplyThreadScreen() {
     }
     const mine = message.userId !== undefined && message.userId === me;
     const comment = previewCommentDisplay(message);
-    const meta = comment && previewCommentAttachments(message).length > 0 ? (
-      <View className={`mt-1 max-w-full ${mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}`}>
-        <UserAttachments attachments={previewCommentAttachments(message)} />
-      </View>
-    ) : null;
     const text = (
       <>
-        {comment ? (
-          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} />
-        ) : (
-          <UserAttachments attachments={messageAttachments(message)} />
-        )}
+        <UserAttachments attachments={comment ? previewCommentAttachments(message) : messageAttachments(message)} />
+        {comment ? <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} /> : null}
         <UserMessageText content={comment?.text ?? message.content} />
       </>
     );
@@ -200,7 +191,6 @@ export default function ReplyThreadScreen() {
       return (
         <View className="self-end" style={{ maxWidth: "95%" }}>
           <MessageContent bubble="tint">{text}</MessageContent>
-          {meta}
         </View>
       );
     }
@@ -211,7 +201,6 @@ export default function ReplyThreadScreen() {
         <TeammateBubble sender={sender} joinsNext={false}>
           {text}
         </TeammateBubble>
-        {meta}
       </View>
     );
   };
