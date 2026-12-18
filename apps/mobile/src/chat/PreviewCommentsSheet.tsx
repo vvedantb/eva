@@ -25,6 +25,7 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
+import { WorkingBubble } from "@/chat/TypingIndicator";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -283,9 +284,13 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
       <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
         Eva
       </Text>
-      <Text numberOfLines={3} className="text-xs" style={{ color: theme.mutedForeground }}>
-        {reply.status === "working" ? PREVIEW_COMMENTS_COPY.working : reply.excerpt}
-      </Text>
+      {reply.status === "working" ? (
+        <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} background={theme.background} />
+      ) : (
+        <Text numberOfLines={3} className="text-xs" style={{ color: theme.mutedForeground }}>
+          {reply.excerpt}
+        </Text>
+      )}
     </View>
   );
 }
@@ -436,9 +441,7 @@ function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
       />
       <View className="pl-8">
         {reply.working ? (
-          <Text className="text-sm" style={{ color: theme.mutedForeground }}>
-            {PREVIEW_COMMENTS_COPY.working}
-          </Text>
+          <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} />
         ) : (
           <>
             <MessageMarkdown content={reply.text} />
