@@ -70,10 +70,7 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     );
   };
   window.addEventListener("resize", reportDrawerWidth);
-  const client = new TokenConvexClient(
-    session ?? { token: "", site: "" },
-    host.onCommentsChanged,
-  );
+  const client = new TokenConvexClient(session, host.onCommentsChanged);
   let cardKey = 0;
   createRoot(root).render(
     <ConvexProvider client={client}>
@@ -94,12 +91,7 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     openCard(card) {
       cardKey += 1;
       const key = cardKey;
-      const onSubmit: typeof card.onSubmit = async (feedback, attachments) => {
-        const error = await card.onSubmit(feedback, attachments);
-        if (error === null) client.refresh();
-        return error;
-      };
-      store.set({ card: { key, card: { ...card, onSubmit }, rect: card.rect } });
+      store.set({ card: { key, card, rect: card.rect } });
       return {
         reposition(rect) {
           const current = store.get().card;

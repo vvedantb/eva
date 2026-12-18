@@ -520,13 +520,18 @@ function authorize(clientReq, clientRes) {
           String(SESSION_TTL_SECONDS);
         const setCookies = [SESSION_COOKIE + "=" + token + cookieAttrs];
         // Only a verified grant reaches here, so these claims came from Eva.
-        if (typeof claims.ct === "string" && typeof claims.site === "string") {
+        if (
+          typeof claims.ct === "string" &&
+          typeof claims.site === "string" &&
+          typeof claims.cloud === "string"
+        ) {
           setCookies.push(
             COMMENTS_COOKIE + "=" +
               bufToB64url(
                 Buffer.from(JSON.stringify({
                   token: claims.ct,
                   site: claims.site,
+                  cloud: claims.cloud,
                 })),
               ) +
               cookieAttrs,
