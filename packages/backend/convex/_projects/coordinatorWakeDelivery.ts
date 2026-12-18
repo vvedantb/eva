@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { normalizeAIModel } from "../validators";
@@ -103,12 +104,44 @@ async function takeQueuedWakeLines(
   return carried;
 }
 
-export type WakeDelivery = "none" | "sent";
+export type WakeDelivery = "none" | "held" | "sent";
+
+/**
+ * Holds delivery while a turn end still waits for its captures, so the
+ * coordinator never answers before the task's media shows. Marks the held
+ * rows so the harvest delivers them, and retries when the last hold ends.
+ */
+async function holdForCaptures(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  rows: ReadonlyArray<Doc<"projectCoordinatorWakes">>,
+  now: number,
+): Promise<boolean> {
+  const held = rows.flatMap((row) =>
+    row.captureHold && row.captureHold.until > now
+      ? [{ row, until: row.captureHold.until }]
+      : [],
+  );
+  if (held.length === 0) return false;
+  for (const { row, until } of held) {
+    await ctx.db.patch(row._id, {
+      captureHold: { until, deliveryWaiting: true },
+    });
+  }
+  await ctx.scheduler.runAfter(
+    Math.max(...held.map(({ until }) => until)) - now,
+    internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes,
+    { projectId },
+  );
+  return true;
+}
 
 /**
  * Delivers every undelivered wake-up of the project in one turn. Nothing to
- * send means no turn. Each turn logs one `coordinator_wake` line (project and
- * reasons), so the turn rate is measured before any cap is set.
+ * send means no turn; a turn end still waiting for its captures holds the
+ * whole delivery (`holdForCaptures`). Each turn logs one `coordinator_wake`
+ * line (project and reasons), so the turn rate is measured before any cap is
+ * set.
  */
 export async function deliverPendingCoordinatorWakes(
   ctx: MutationCtx,
@@ -122,6 +155,7 @@ export async function deliverPendingCoordinatorWakes(
     for (const row of all) await ctx.db.patch(row._id, { sentAt: now });
     return "none";
   }
+  if (await holdForCaptures(ctx, projectId, all, now)) return "held";
   const covered = coveredTurnEnds(
     all,
     await pendingBatchTaskIds(ctx, projectId, all),

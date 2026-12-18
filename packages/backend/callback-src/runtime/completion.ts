@@ -623,11 +623,15 @@ async function uploadMediaFile(
 
 type MediaTarget = { messageId?: string; turnId?: string };
 
-async function attachChatMediaIfAny(
+/**
+ * Attaches the harvest to the turn's reply. Sent even when nothing was
+ * captured: a project task's turn-end wake waits for this report.
+ */
+async function reportChatMedia(
   uploaded: { storageId: string; fileName: string }[],
   target: MediaTarget,
 ): Promise<void> {
-  if (uploaded.length === 0) return;
+  if (uploaded.length === 0 && !target.messageId && !target.turnId) return;
   const mediaArgs: JsonObject = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
@@ -760,7 +764,7 @@ export async function uploadAndAttachSandboxMedia(
   }
 
   try {
-    await attachChatMediaIfAny(uploaded, target);
+    await reportChatMedia(uploaded, target);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
