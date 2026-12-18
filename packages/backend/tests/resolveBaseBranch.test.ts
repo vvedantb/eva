@@ -72,6 +72,40 @@ test("a project child task targets the project branch, not main", async () => {
   });
 });
 
+test("a task in another repo than the project's home repo ignores the project branch", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "user_cross" });
+    const repo = (name: string) =>
+      ctx.db.insert("githubRepos", {
+        owner: "vvedantb",
+        name,
+        installationId: 1,
+        connectedBy: userId,
+        defaultBaseBranch: "develop",
+      });
+    const homeRepoId = await repo("home");
+    const otherRepoId = await repo("other");
+    const projectId = await ctx.db.insert("projects", {
+      repoId: homeRepoId,
+      userId,
+      title: "Project",
+      rawInput: "Project",
+      numId: 1,
+      usesProjectBranch: true,
+    });
+    const home = { repoId: homeRepoId, projectId, baseBranch: undefined };
+    const other = { repoId: otherRepoId, projectId, baseBranch: undefined };
+    expect(await loadTaskBaseBranch(ctx.db, home)).toBe(
+      `eva/project-${projectId}`,
+    );
+    expect(await loadTaskBaseBranch(ctx.db, other)).toBe("develop");
+    expect(
+      await loadTaskBaseBranch(ctx.db, { ...other, baseBranch: "release" }),
+    ).toBe("release");
+  });
+});
+
 test("resolveNewTaskBaseBranch prefers the explicit pick, then the repo", () => {
   expect(
     resolveNewTaskBaseBranch("explicit", { defaultBaseBranch: "main" }),
