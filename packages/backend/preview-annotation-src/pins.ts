@@ -49,6 +49,7 @@ const REVEAL_POINT_AFTER_MS = 1_500;
 const RING_MS = 1_600;
 const PEEK_WIDTH_PX = 240;
 const GAP_PX = 8;
+const STACK_GAP_PX = 4;
 const PEEK_HIDE_MS = 150;
 const MORE =
   '<svg viewBox="0 0 24 24"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg>';
@@ -127,7 +128,7 @@ function contentRight(element: Element, rect: DOMRect): number {
  * Comment pins on the live page, for the comments on the current path. Each pin is a teardrop whose
  * point marks the top-right corner of its element's content, not its box: a full-width block's box
  * edge sits under the comments drawer. It shows the thread's message count, with the author's
- * initials avatar behind its right side. It follows the element through window and inner scrolling, and hides while a
+ * initials avatar behind its right side. Pins that would cover each other sit side by side. It follows the element through window and inner scrolling, and hides while a
  * scroll area clips the element. `resolvePreviewAnchor` finds the element; when it
  * finds none, the pin stands faded at the saved click point (or is not drawn
  * without one), and `onDetached` reports it so the drawer marks the comment
@@ -303,6 +304,7 @@ export function mountPins({
     tryReveal();
     const detached: string[] = [];
     const here = previewPagePathname(window.location.pathname);
+    const placed: { x: number; y: number; width: number }[] = [];
     for (const pin of inputs) {
       const button = buttons.get(pin.id);
       if (!button) continue;
@@ -319,7 +321,16 @@ export function mountPins({
         button.style.display = "none";
         continue;
       }
-      const transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      const width = button.offsetWidth;
+      let x = at.x;
+      for (const other of placed) {
+        const sameRow = Math.abs(other.y - at.y) < SIZE_PX;
+        if (sameRow && x < other.x + other.width + STACK_GAP_PX && x + width > other.x) {
+          x = other.x + other.width + STACK_GAP_PX;
+        }
+      }
+      placed.push({ x, y: at.y, width });
+      const transform = `translate(${Math.round(x)}px, ${Math.round(at.y)}px)`;
       button.style.setProperty("--at", transform);
       button.style.transform = transform;
     }
