@@ -34,7 +34,6 @@ export interface ConnectorWritesChoice {
 
 type ConnectorGroupId = "planning" | "design" | "monitoring" | "hosting";
 
-/** Section order and titles on the team Connections page (web and phone). */
 const CONNECTOR_GROUP_TITLES: Record<ConnectorGroupId, string> = {
   planning: "Planning",
   design: "Design",
@@ -42,7 +41,13 @@ const CONNECTOR_GROUP_TITLES: Record<ConnectorGroupId, string> = {
   hosting: "Hosting and data",
 };
 
-/** Which section each connector sits in; the record type makes a new connector pick one. */
+const CONNECTOR_GROUP_ORDER: ConnectorGroupId[] = [
+  "planning",
+  "design",
+  "monitoring",
+  "hosting",
+];
+
 const CONNECTOR_GROUP: Record<ConnectorProviderId, ConnectorGroupId> = {
   linear: "planning",
   figma: "design",
@@ -63,12 +68,10 @@ export interface ConnectorSection {
 export function groupConnectors(
   statuses: ReadonlyArray<ConnectorStatus>,
 ): ConnectorSection[] {
-  return (Object.keys(CONNECTOR_GROUP_TITLES) as ConnectorGroupId[])
-    .map((group) => ({
-      title: CONNECTOR_GROUP_TITLES[group],
-      statuses: statuses.filter((s) => CONNECTOR_GROUP[s.provider] === group),
-    }))
-    .filter((section) => section.statuses.length > 0);
+  return CONNECTOR_GROUP_ORDER.map((group) => ({
+    title: CONNECTOR_GROUP_TITLES[group],
+    statuses: statuses.filter((s) => CONNECTOR_GROUP[s.provider] === group),
+  })).filter((section) => section.statuses.length > 0);
 }
 
 /** A connector counts as connected when a sign-in or env credential covers it. */
