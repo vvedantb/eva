@@ -5,7 +5,6 @@ export const Route = createFileRoute("/_repo/$owner/$repo/settings/logs")({
   component: UsageRedirect,
 });
 
-/** Settings → Usage moved to Stats: Overview is now Usage, Type and Project are now Runs. */
 function UsageRedirect() {
   const { searchStr } = useLocation();
   const view = new URLSearchParams(searchStr).get("view");
