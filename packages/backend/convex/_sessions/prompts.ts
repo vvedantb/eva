@@ -75,7 +75,7 @@ function buildChatRuntimeSection(
   return `
 
 ## This chat (from Eva):
-${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
+${prLine} When the user asks you to open or merge a PR, push and run \`gh pr create\` yourself; Eva reuses a PR that is already open. A chat can hold several PRs: open an extra one from a side branch named \`${branchName}-<short-slug>\`. Eva links PRs from this branch or that prefix to this chat; a PR from any other branch name is not linked.
 ${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
 }
@@ -187,7 +187,7 @@ The dev server is reachable from outside the sandbox, and opening the link start
     return `${message}
 
 ${guardRails}
-- Never commit images/video or \`plan.md\`. Never run \`gh pr create\` for this branch. The full Eva session instructions from earlier in this conversation still apply.${ownedInstructions("")}`;
+- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. The full Eva session instructions from earlier in this conversation still apply.${ownedInstructions("")}`;
   }
   const runtimeSection = runtime
     ? buildChatRuntimeSection(runtime, branchName, devPortText)
