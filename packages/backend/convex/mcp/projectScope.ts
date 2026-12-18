@@ -1,5 +1,4 @@
-import { toolErrorResult } from "@vvedantb/server";
-import { registerFlatTool, type EvaTool } from "./registry";
+import type { EvaTool } from "./registry";
 
 /** The task or project a sandbox chat speaks for (`chatOwner`). */
 export type McpCallerOwner =
@@ -108,10 +107,7 @@ const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 
 const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set(["update_plan"]);
 
-export type ToolAccess =
-  | { kind: "allow" }
-  | { kind: "hide" }
-  | { kind: "refuse"; message: string };
+export type ToolAccess = { kind: "allow" } | { kind: "hide" };
 
 /** What one caller may do with one tool, by name. */
 export function projectToolAccess(
@@ -135,31 +131,9 @@ export function projectToolAccess(
     return { kind: "hide" };
   }
   if (role !== undefined && SESSION_ONLY_TOOLS.has(toolName)) {
-    return {
-      kind: "refuse",
-      message:
-        "This is a project chat. Plans live in the project summary (update_project_summary) and in tasks, not in a session Plan tab.",
-    };
+    return { kind: "hide" };
   }
   return { kind: "allow" };
-}
-
-function refusingTool(tool: EvaTool, message: string): EvaTool {
-  const refuse = async () => toolErrorResult(message);
-  return {
-    ...tool,
-    registerFlat: (server) => {
-      registerFlatTool(
-        server,
-        tool.name,
-        tool.description,
-        tool.inputShape,
-        tool.alwaysLoad,
-        refuse,
-      );
-    },
-    invoke: refuse,
-  };
 }
 
 /** Applies `projectToolAccess` to a whole tool list. */
@@ -167,12 +141,9 @@ export function applyProjectToolPolicy(
   tools: readonly EvaTool[],
   caller: ProjectCaller | undefined,
 ): EvaTool[] {
-  return tools.flatMap((tool) => {
-    const access = projectToolAccess(caller, tool.name);
-    if (access.kind === "hide") return [];
-    if (access.kind === "refuse") return [refusingTool(tool, access.message)];
-    return [tool];
-  });
+  return tools.filter(
+    (tool) => projectToolAccess(caller, tool.name).kind === "allow",
+  );
 }
 
 /** What a target check reads of a resolved chat. */

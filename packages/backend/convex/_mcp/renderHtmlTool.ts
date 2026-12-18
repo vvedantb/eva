@@ -38,9 +38,9 @@ export type RenderHtmlInput = z.infer<z.ZodObject<typeof renderHtmlInputShape>>;
 
 export const RENDER_HTML_DESCRIPTION = `Show a finished HTML page (chart, diagram, table, mockup, small interactive tool) inline in this chat, under your current reply. Use \`render_ui\` instead for plain numbers, checklists and closed questions; use this tool when a layout of blocks cannot express the result.
 
-The reader sees the page first; your text reply moves behind a "Text" tab. So do not announce or restate the page in your reply — add only what the page does not say.
+The reader sees the page first; your text reply moves behind a "Text" tab. Add only what the page does not say.
 
-Check the page before you call this tool: write it to a file in the sandbox and screenshot it with agent-browser at about 720px wide, in light and dark.
+Check the page first: write it to a file in the sandbox and screenshot it with agent-browser at about 720px wide, in light and dark.
 
 ${HTML_RENDER_PAGE_GUIDE}
 

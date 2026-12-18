@@ -237,7 +237,7 @@ If an agent is working in the sandbox (a turn in flight or a task run) this is R
 
 Name no chat and it answers for the one you are running in. "path" points the link at a route you built, e.g. "/demo/referral-portal".
 
-The returned "previewUrl" opens the app and requires an Eva login — it is for the user and their team, not a public address. When idle pause is on it is a stable Eva link that wakes a paused sandbox on open; otherwise it is served straight from the sandbox and only works while that sandbox is running. "rawPreviewUrl" is always the sandbox's own address (null while the sandbox is not running). "evaUrl" is the permanent Eva page holding the same preview. When the sandbox is not running and idle pause is off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. A "ready" of false means the dev server is not answering yet (a cold compile takes 1-2 minutes) — wait and call again.`,
+"previewUrl" opens the app and needs an Eva login: it is for the user and their team, not public. With idle pause on it is a stable Eva link that wakes a paused sandbox on open; otherwise it works only while the sandbox runs. "rawPreviewUrl" is the sandbox's own address (null while not running). "evaUrl" is the permanent Eva page for the same preview. With the sandbox stopped and idle pause off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. "ready": false means the dev server is not answering yet (a cold compile takes 1-2 minutes): call again.`,
       mutating: false,
       input: {
         ...entityRefArgs,

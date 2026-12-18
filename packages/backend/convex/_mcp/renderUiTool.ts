@@ -27,17 +27,17 @@ export function renderUiErrorMessage(
   }
 }
 
-export const RENDER_UI_DESCRIPTION = `Render a small interactive panel inline in this chat, under your current reply. Use it when a result is easier to read as a layout than as prose — a set of numbers, a checklist, a before/after table, a screenshot with a caption — or when you want to offer the user one-tap replies instead of asking them to type.
+export const RENDER_UI_DESCRIPTION = `Render a small interactive panel inline in this chat, under your current reply. Use it when a result reads better as a layout than as prose (numbers, a checklist, a before/after table, a screenshot with a caption) or to offer one-tap replies instead of asking the user to type.
 
-You supply the content, Eva lays it out. Every word the panel shows comes from \`blocks\`; \`prompt\` only describes the arrangement you want, and a fast decision model (TypeSafe Jev) picks the layout from Eva's component catalog. Nothing you do not write can appear on screen, and the whole call usually settles in a second or two.
+You supply the content; Eva lays it out. Every word shown comes from \`blocks\`. \`prompt\` only describes the arrangement, and a fast decision model (TypeSafe Jev) picks the layout from Eva's component catalog.
 
 Block kinds: heading, text, metric, badge, callout, progress, checklist, table, keyValue, code, image, button.
 
-Buttons are the interactive part. A button with \`reply\` posts that text back to you as a chat message when the user presses it, so it is the cheap way to ask a closed question ("Ship it" / "Show me the diff" / "Not now"). A button with \`url\` opens a link instead. Do not put a button on a panel that is purely informational.
+A button with \`reply\` posts that text back to you as a chat message when pressed, so use it for closed questions ("Ship it" / "Show me the diff" / "Not now"). A button with \`url\` opens a link. Add no button to a purely informational panel.
 
-Example: { "prompt": "a row of three metrics above a short summary, then two buttons", "title": "Test run", "blocks": [ { "kind": "metric", "label": "Passed", "value": "128", "tone": "positive" }, { "kind": "metric", "label": "Failed", "value": "2", "tone": "danger" }, { "kind": "metric", "label": "Duration", "value": "41s" }, { "kind": "text", "text": "Both failures are in the billing suite and look like the same timeout." }, { "kind": "button", "label": "Fix them", "reply": "fix the two billing timeouts", "variant": "primary" }, { "kind": "button", "label": "Show the logs", "reply": "show me the failing test logs" } ] }
+Example: { "prompt": "a row of three metrics above a short summary, then two buttons", "title": "Test run", "blocks": [ { "kind": "metric", "label": "Passed", "value": "128", "tone": "positive" }, { "kind": "metric", "label": "Failed", "value": "2", "tone": "danger" }, { "kind": "text", "text": "Both failures are in the billing suite." }, { "kind": "button", "label": "Fix them", "reply": "fix the two billing timeouts", "variant": "primary" } ] }
 
-Limits: up to ${MAX_BLOCKS} blocks per panel, one panel per call. Requires a session, quick task or project sandbox. Keep copy short — the panel is about as wide as a chat message. Do not use it for long prose (write that in your reply) or to replace a file you should be editing.`;
+Limits: up to ${MAX_BLOCKS} blocks per panel, one panel per call. Needs a session, quick task or project sandbox. Keep copy short: the panel is about as wide as a chat message. Put long prose in your reply.`;
 
 /**
  * Builds the tool over an injected composition-and-store call. `tools.ts`

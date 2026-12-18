@@ -464,7 +464,7 @@ describe("project tool rules", () => {
       start_task: "allow",
       merge_task_into: "allow",
       report_to_coordinator: "hide",
-      update_plan: "refuse",
+      update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });
@@ -478,7 +478,7 @@ describe("project tool rules", () => {
       start_task: "hide",
       merge_task_into: "hide",
       report_to_coordinator: "allow",
-      update_plan: "refuse",
+      update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });
@@ -537,22 +537,15 @@ describe("project tool rules", () => {
     );
   });
 
-  test("a refused tool answers with an error instead of running", async () => {
-    let ran = false;
+  test("update_plan is left out of project chats and kept elsewhere", () => {
     const tool: EvaTool = defineTool({
       name: "update_plan",
       description: "",
       mutating: true,
       input: {},
-      handler: async () => {
-        ran = true;
-        return toolJsonResult({ ok: true });
-      },
+      handler: async () => toolJsonResult({ ok: true }),
     });
-    const [wrapped] = applyProjectToolPolicy([tool], coordinator);
-    const result = await wrapped?.invoke("{}");
-    expect(ran).toBe(false);
-    expect(result?.isError).toBe(true);
+    expect(applyProjectToolPolicy([tool], coordinator)).toEqual([]);
     expect(applyProjectToolPolicy([tool], undefined)[0]).toBe(tool);
   });
 
