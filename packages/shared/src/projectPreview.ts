@@ -1,5 +1,9 @@
 import type { Doc } from "@eva/backend";
-import type { SandboxStatus } from "./sandboxStatus";
+import {
+  PREVIEW_ASLEEP_LABEL,
+  PREVIEW_WAITING_LABEL,
+  type SandboxStatus,
+} from "./sandboxStatus";
 
 /** A project preview's last sync, as the backend stores it (`projects.preview`). */
 export type ProjectPreviewSync = NonNullable<Doc<"projects">["preview"]>;
@@ -100,21 +104,20 @@ export function projectPreviewAutoStart({
 export const PROJECT_PREVIEW_TAB = "preview";
 export const PROJECT_PREVIEW_TAB_LABEL = "Preview";
 
-export const PROJECT_PREVIEW_START_LABEL = "Start";
-export const PROJECT_PREVIEW_RETRY_LABEL = "Retry";
-export const PROJECT_PREVIEW_AUTO_START_LABEL = "Starting preview";
 export const PROJECT_PREVIEW_FAILED_LABEL = "The preview failed";
 
 /**
- * What the Preview tab shows for a state, on the web and the phone: a Start
- * button (off or paused; a spinner while the tab starts it by itself, see
- * `projectPreviewAutoStart`), a loading line (starting or syncing), the last log
- * lines with Retry (failed), or the running app (ready). Start and Retry both
- * call `projects.startPreview`.
+ * What the Preview tab shows for a state, on the web and the phone, as the
+ * session Preview tab does: the asleep screen with "Wake up Eva" (off or
+ * paused; `starting` once the sandbox boots, the button then reads
+ * "Starting..."), the waiting screen (syncing), the last log lines with a
+ * retry button (failed), or the running app (ready). The wake and retry
+ * buttons call `projects.startPreview`. Off or paused also starts by itself,
+ * see `projectPreviewAutoStart`.
  */
 export type ProjectPreviewPanel =
-  | { kind: "start"; label: string }
-  | { kind: "loading"; label: string }
+  | { kind: "asleep"; label: string; starting: boolean }
+  | { kind: "waiting"; label: string }
   | { kind: "failed"; logTail: string }
   | { kind: "ready" };
 
@@ -123,13 +126,12 @@ export function projectPreviewPanel(
 ): ProjectPreviewPanel {
   switch (state.kind) {
     case "off":
-      return { kind: "start", label: "Preview the project branch" };
     case "paused":
-      return { kind: "start", label: "The preview is asleep" };
+      return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: false };
     case "starting":
-      return { kind: "loading", label: "Starting preview..." };
+      return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: true };
     case "syncing":
-      return { kind: "loading", label: "Preparing preview..." };
+      return { kind: "waiting", label: PREVIEW_WAITING_LABEL };
     case "failed":
       return { kind: "failed", logTail: state.logTail };
     case "ready":

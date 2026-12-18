@@ -535,6 +535,8 @@ export {
   projectSandboxDisplayStatus,
   sandboxDisplayStatus,
   showsSandboxStatusDot,
+  PREVIEW_ASLEEP_LABEL,
+  PREVIEW_WAITING_LABEL,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,

@@ -1,13 +1,11 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  PROJECT_PREVIEW_AUTO_START_LABEL,
   PROJECT_PREVIEW_FAILED_LABEL,
   projectPreviewAutoStart,
-  PROJECT_PREVIEW_RETRY_LABEL,
-  PROJECT_PREVIEW_START_LABEL,
   projectPreviewPanel,
 } from "@eva/shared/projectPreview";
+import { WAKE_EVA_LABEL, WAKE_EVA_RETRY_LABEL } from "@eva/shared";
 import { IconAlertTriangle, IconWorld } from "@tabler/icons-react-native";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -25,13 +23,14 @@ const READY_TITLE = "The preview is running";
 
 /**
  * A project's Preview tab, as the web `ProjectPreviewTab`: the project branch
- * running in its own sandbox. Off or paused starts by itself
- * (`projectPreviewAutoStart`) and shows Start only when that is off, starting or syncing
- * a spinner, failed the last log lines with Retry (both call
- * `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
+ * running in its own sandbox, with the session Preview tab's screens and
+ * labels. Off or paused shows "Wake up Eva" and starts by itself
+ * (`projectPreviewAutoStart`), starting disables the button, syncing shows
+ * the waiting title, failed the last log lines with a retry button (wake and
+ * retry call `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
  * the stable `project-preview` wake link, as the web tab's Copy link: it wakes
- * or starts the preview before it opens the app. A Done or deleted project has
- * no Start.
+ * or starts the preview before it opens the app. A Done or deleted project
+ * has no wake button.
  */
 export function ProjectPreview({ projectId, canStart }: { projectId: Id<"projects">; canStart: boolean }) {
   const theme = EVA_THEME[useScheme()];
@@ -59,17 +58,23 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
 
   const panel = projectPreviewPanel(view.state);
   switch (panel.kind) {
-    case "loading":
-      return <CenteredSpinner label={panel.label} />;
-    case "start":
-      if (autoStart) return <CenteredSpinner label={PROJECT_PREVIEW_AUTO_START_LABEL} />;
+    case "waiting":
+      return (
+        <EmptyState.Root>
+          <EmptyState.Icon icon={IconWorld} />
+          <EmptyState.Title>{panel.label}</EmptyState.Title>
+        </EmptyState.Root>
+      );
+    case "asleep":
       return (
         <EmptyState.Root>
           <EmptyState.Icon icon={IconWorld} />
           <EmptyState.Title>{panel.label}</EmptyState.Title>
           {canStart ? (
             <EmptyState.Actions>
-              <Button onPress={start}>{PROJECT_PREVIEW_START_LABEL}</Button>
+              <Button onPress={start} disabled={panel.starting}>
+                {panel.starting ? "Starting..." : WAKE_EVA_LABEL}
+              </Button>
             </EmptyState.Actions>
           ) : null}
         </EmptyState.Root>
@@ -82,7 +87,7 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
             <EmptyState.Title>{PROJECT_PREVIEW_FAILED_LABEL}</EmptyState.Title>
             {canStart ? (
               <EmptyState.Actions>
-                <Button onPress={start}>{PROJECT_PREVIEW_RETRY_LABEL}</Button>
+                <Button onPress={start}>{WAKE_EVA_RETRY_LABEL}</Button>
               </EmptyState.Actions>
             ) : null}
           </EmptyState.Root>
