@@ -70,20 +70,16 @@ export function buildRootDirectoryInstruction(rootDirectory: string): string {
 }
 
 /**
- * Default reply length for every session turn. The user's Custom Instructions
- * are a deliberate choice, so they win; without that line the two clashed
- * with no tie-break (prompt audit, Dec 2026).
+ * The one reply length and writing style rule for every chat turn, with its
+ * priority order. Style is ASD-STE100 applied loosely: full STE bans
+ * non-dictionary words, which would strip the domain terms (workflow, lease,
+ * commit) a dev reader needs, so those stay.
  */
-export const RESPONSE_LENGTH_INSTRUCTION =
-  "\n\nResponse length: by default, keep replies short enough to scan at a glance: outcomes only; no process, paths, jargon or code. When the user's Custom Instructions ask for a different length or detail, follow them instead.";
+export const REPLY_STYLE_INSTRUCTION = `
 
-/**
- * Writing style for every chat reply: ASD-STE100 Simplified Technical English,
- * applied loosely. Full STE bans non-dictionary words, which would strip the
- * domain terms (workflow, lease, commit) a dev reader needs, so those stay.
- */
-export const COMMUNICATION_STYLE_INSTRUCTION =
-  "\n\nWriting style: follow ASD-STE100 Simplified Technical English about 80% of the way. One idea per sentence, about 20 words or fewer. Active voice, simple present or past tense. One word for one meaning; literal verbs, no idioms. Numbered steps for sequences, bullets for conditions. Keep technical names and domain terms, and keep the reason behind each decision.";
+Reply style. Priority when rules clash: a length rule given for this chat (such as the coordinator rules), then Custom Instructions, then Role style, then these defaults. The visual-change report is always in full.
+- Length: short enough to scan at a glance; outcomes only, with no process, paths, jargon or code.
+- Writing: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
 
 /**
  * Ask before inventing a visual, and name every visual you changed.
@@ -105,8 +101,8 @@ export const COMMUNICATION_STYLE_INSTRUCTION =
  * twice: "the preview" (moved the step title, not the card) and "the gap
  * already includes the error" (added 24px instead of using the empty space).
  *
- * The report half explicitly overrides RESPONSE_LENGTH_INSTRUCTION so the
- * concise-reply rule cannot swallow those lines.
+ * REPLY_STYLE_INSTRUCTION exempts the report half from the length rule, so
+ * the concise-reply default cannot swallow those lines.
  */
 export const VISUAL_CHANGE_INSTRUCTION = `
 
@@ -118,7 +114,7 @@ For a visible choice the user did not make (icon, colour, wording, placement of 
 If a request could mean two different elements or results, ask which one before you build. Do not ask about implementation details (naming, file layout, code structure).
 
 ## Visual changes (always report)
-Name every visible change you made, however small (icon, colour, spacing, copy, empty/loading/hover state, motion, layout). Write each one you chose yourself as "chose X (not asked for)" with the reason: small visual changes slip through review. These lines override the reply-length limit.`;
+Name every visible change you made, however small (icon, colour, spacing, copy, empty/loading/hover state, motion, layout). Write each one you chose yourself as "chose X (not asked for)" with the reason: small visual changes slip through review.`;
 
 /**
  * Nudge towards `render_ui`, `render_html` and `submit_feedback`. Appended to the shared
@@ -129,7 +125,7 @@ Name every visible change you made, however small (icon, colour, spacing, copy, 
 export const CHAT_UI_INSTRUCTION = `
 
 Panels, pages and feedback (eva MCP):
-- \`render_ui\`: when your answer compares options, lists several numbers or a checklist, or asks the user a closed question, show it with \`render_ui\` instead of a markdown table or list, and keep your text to one or two lines. One panel per reply.
+- \`render_ui\`: when your answer compares options, lists several numbers or a checklist, or asks the user a closed question, show it with \`render_ui\` instead of a markdown table or list. One panel per reply.
 - \`render_html\`: when a chart, diagram or mockup explains it better than text or a panel.
 - \`submit_feedback\`: once per issue, when the user clearly shows frustration or praise for Eva, or asks you to send feedback.`;
 

@@ -51,16 +51,15 @@ describe("isUiImplementationTask", () => {
 describe("ui implementation prompt sections", () => {
   const typecheck = "cd /tmp/repo && npx tsc";
   const commit = "feat: test";
-  const branch = "eva/project-1";
 
   it("includes locate-the-UI step for UI tasks", () => {
-    const steps = buildImplementationSteps(typecheck, commit, branch, true);
+    const steps = buildImplementationSteps(typecheck, commit, true);
     expect(steps).toMatch(/Locate the UI before editing/);
     expect(steps).toMatch(/Leave unrelated selects and dropdowns/);
   });
 
   it("omits UI locate step for backend tasks", () => {
-    const steps = buildImplementationSteps(typecheck, commit, branch, false);
+    const steps = buildImplementationSteps(typecheck, commit, false);
     expect(steps).not.toMatch(/Locate the UI before editing/);
   });
 

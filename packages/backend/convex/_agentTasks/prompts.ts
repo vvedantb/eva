@@ -15,7 +15,7 @@ import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 /** Builds the full implementation prompt sent to the AI agent in the sandbox. */
 export function buildImplementationPrompt(
   task: { title: string; description?: string; taskNumber?: number },
-  branchName: string,
+  _branchName: string,
   isQuickTask: boolean,
   rootDirectory: string,
   _repoOwner: string,
@@ -47,16 +47,15 @@ ${projectSection}## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
 
 ## Steps:
-${buildImplementationSteps(typecheckCommand, commitMessage, branchName, uiTask)}
+${buildImplementationSteps(typecheckCommand, commitMessage, uiTask)}
 
 ${buildSummarySection(uiTask)}
 
 ## Rules:
-- Create no .md plan files. Run no lint, test or dev commands other than the typecheck (when the repo has one), because they are slow and the dev server is not yours to start.
+- Create no .md plan files. Run no build, lint, test or dev commands other than the typecheck (when the repo has one): they are slow, a full build runs out of sandbox memory, and the dev server is not yours to start.
 - Run no git push or gh pr commands: Eva publishes the branch and opens the PR after a successful run.
 - Install with the package manager that matches the lockfile.
-- Prefix shell commands with timeouts: \`timeout 180 <install command>\`, \`timeout 30 gh ...\`
-- For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
+- Prefix shell commands with timeouts: \`timeout 180 <install command>\`, \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
 - Do not pipe long-running validation commands through \`tail\`, because the pipe hides the exit code. Redirect output to a log file, wait for the command to exit, then tail the log.
 - Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 - If this task asks for screenshots or a recording, write them to \`${PRIMARY_REPO_DIR}/screenshots/\` (stills) or \`${PRIMARY_REPO_DIR}/recordings/\` (video) using absolute paths, and leave them there when you finish — Eva uploads whatever is in those two folders and posts it into the task chat. Never paste a URL instead, and never commit them.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}${buildReadableReposBlock(readableRepos)}${buildAgentMemoryBlock(agentMemoryEnabled)}`;
