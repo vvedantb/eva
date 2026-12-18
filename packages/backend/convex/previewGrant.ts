@@ -69,7 +69,6 @@ export async function signPreviewCommentsToken(params: {
 interface PreviewGrantComments {
   token: string;
   site: string;
-  cloud: string;
 }
 
 async function previewGrantComments(
@@ -77,13 +76,11 @@ async function previewGrantComments(
   args: { clerkUserId: string; repoId: Id<"githubRepos">; sandboxId: string },
 ): Promise<PreviewGrantComments | undefined> {
   const site = process.env.CONVEX_SITE_URL;
-  const cloud = process.env.CONVEX_CLOUD_URL;
-  if (!site || !cloud) return undefined;
+  if (!site) return undefined;
   const target = await ctx.runQuery(internal.previewComments.linkTarget, args);
   if (!target) return undefined;
   return {
     site,
-    cloud,
     token: await signPreviewCommentsToken({
       userId: target.userId,
       chatId: target.chatId,
@@ -138,7 +135,6 @@ export async function signPreviewGrant(params: {
       ? {
           ct: params.comments.token,
           site: params.comments.site,
-          cloud: params.comments.cloud,
         }
       : {}),
   })

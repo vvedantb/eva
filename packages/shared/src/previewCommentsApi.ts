@@ -7,8 +7,8 @@ import {
 /**
  * Eva's preview-comments API, for a direct sandbox link.
  *
- * The proxy keeps a token (and the Convex site and cloud URLs it works
- * against) in an HttpOnly cookie and hands them over at
+ * The proxy keeps a token (and the Convex site URL it works against) in an
+ * HttpOnly cookie and hands them over at
  * `/__eva_preview_proxy/eva-comments`. The comment UI subscribes to Convex
  * with the token; the page script uses this HTTP API.
  * With them the page can list, send and resolve comments for the one chat the
@@ -19,7 +19,6 @@ import {
 export interface EvaSession {
   token: string;
   site: string;
-  cloud: string;
 }
 
 export interface EvaComment {
@@ -72,8 +71,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
     const data: unknown = await response.json();
     const token = str(data, "token");
     const site = str(data, "site");
-    const cloud = str(data, "cloud");
-    return token && site && cloud ? { token, site, cloud } : null;
+    return token && site ? { token, site } : null;
   } catch {
     return null;
   }
