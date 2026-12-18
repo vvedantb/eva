@@ -1,8 +1,8 @@
 /**
- * The views of a rail section with a board (Sessions, Projects), web and
- * phone: List, Board and (Projects only) Timeline; `RAIL_SECTION_VIEWS`
- * lists each section's. Each section saves its choice per device under
- * `railViewStorageKey`.
+ * The views of a rail section with a board (Sessions, Projects): List, Board
+ * and (Projects only) Timeline; `RAIL_SECTION_VIEWS` lists each section's.
+ * Web drops List (its sidebar is the list, see `SIDEBAR_RAIL_VIEWS`). Each
+ * section saves its choice per device under `railViewStorageKey`.
  */
 export const RAIL_VIEWS = ["list", "board", "timeline"] as const;
 export type RailView = (typeof RAIL_VIEWS)[number];

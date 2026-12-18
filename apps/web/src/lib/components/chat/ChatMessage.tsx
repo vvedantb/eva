@@ -337,6 +337,7 @@ export function ChatMessage({
                   showName={!joinsPrevious}
                   joinsNext={joinsNext}
                   capWidth={bubbleChat !== undefined}
+                  at={message.timestamp}
                 >
                   <PlainReplyBody message={message} />
                 </EvaTeammateTurn>
@@ -489,7 +490,7 @@ function UserTurn({
       )}
     >
       {isOtherUser && senderFirstName ? (
-        <TeammateName name={senderFirstName} pii />
+        <TeammateName name={senderFirstName} pii at={message.timestamp} />
       ) : null}
       <UserTurnBubble
         message={message}

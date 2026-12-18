@@ -48,7 +48,7 @@ import {
   SidebarListHoverCard,
 } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
-import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
+import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   RepoSectionGroup,
   RepoSectionGroupAction,
@@ -81,7 +81,7 @@ interface SidebarNavProps {
 }
 
 /**
- * Cross-app Projects list for the rail: List | Board, then the projects as
+ * Cross-app Projects list for the rail: Board and Timeline rows, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
  * menu's Group by, sorted by its Sort apps and Sort projects). Only the
  * person's own projects unless "Show all projects" is on. Only To Do
@@ -103,7 +103,7 @@ export function GlobalProjectsSidebar({
   return (
     <div className="flex-1 px-0 pb-1">
       <div className="pb-2 pt-1">
-        <RailViewTabs
+        <RailViewNav
           section="projects"
           pathname={pathname}
           onNavigate={onNavigate}

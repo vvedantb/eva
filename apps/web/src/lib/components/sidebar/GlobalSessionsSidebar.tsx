@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
-import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
+import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   filterSessionsStartedBy,
   SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -113,7 +113,7 @@ export function GlobalSessionsSidebar({
     <>
       <div className="flex-1 px-0 pb-1">
         <div className="pb-2 pt-1">
-          <RailViewTabs
+          <RailViewNav
             section="sessions"
             pathname={pathname}
             onNavigate={onNavigate}

@@ -3,6 +3,7 @@ import { IconChecklist } from "@tabler/icons-react";
 import { cn, Markdown, Message as AIMessage, MessageContent } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
+import { formatClockTime } from "@eva/shared/dayLabel";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
@@ -57,20 +58,29 @@ export function EvaReplyFrame({
   );
 }
 
-/** A teammate's first name above their bubble, 36px in so it lines up with the bubble. */
+/**
+ * A teammate's first name above their bubble, 36px in so it lines up with the
+ * bubble, then " · " and the clock time when `at` is set.
+ */
 export function TeammateName({
   name,
   pii = false,
+  at,
 }: {
   name: string;
   pii?: boolean;
+  at?: number;
 }) {
   return (
-    <span
-      {...(pii ? { "data-pii": true } : {})}
-      className="pl-9 text-2xs font-medium text-muted-foreground"
-    >
-      {name}
+    <span className="pl-9 text-2xs text-muted-foreground">
+      <span {...(pii ? { "data-pii": true } : {})} className="font-medium">
+        {name}
+      </span>
+      {at !== undefined ? (
+        <span className="text-muted-foreground/70">
+          {` · ${formatClockTime(at)}`}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -110,11 +120,13 @@ export function EvaTeammateTurn({
   showName = true,
   joinsNext = false,
   capWidth = false,
+  at,
   children,
 }: {
   showName?: boolean;
   joinsNext?: boolean;
   capWidth?: boolean;
+  at?: number;
   children: ReactNode;
 }) {
   const row = (
@@ -127,7 +139,7 @@ export function EvaTeammateTurn({
   );
   return (
     <div className="flex flex-col items-start gap-0.5">
-      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} at={at} /> : null}
       {capWidth ? <div className="min-w-0 max-w-[70%]">{row}</div> : row}
     </div>
   );
@@ -154,7 +166,7 @@ export function ViewedMessage({
   if (sender.kind === "eva" && isPlainTextReply({ content })) {
     return (
       <AIMessage from="user" className="ml-0 mr-auto justify-start gap-1.5">
-        <EvaTeammateTurn>{prose}</EvaTeammateTurn>
+        <EvaTeammateTurn at={at}>{prose}</EvaTeammateTurn>
       </AIMessage>
     );
   }
