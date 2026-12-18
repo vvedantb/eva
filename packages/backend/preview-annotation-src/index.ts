@@ -39,7 +39,7 @@ import type {
   PreviewCommentsUiTarget,
 } from "@eva/shared/previewCommentsUi";
 import { loadCommentsUi, openPageWithDrawer, takeReopen } from "./commentsUi";
-import type { ToolbarTheme } from "./theme";
+import { setTheme as setOverlayTheme, type ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
 import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
@@ -1828,7 +1828,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
     if (type === ("eva-preview-toolbar-state" satisfies InboundType)) {
       const theme = parseToolbarTheme(Reflect.get(data, "theme"));
-      if (theme) toolbar?.setTheme(theme);
+      if (theme) {
+        setOverlayTheme(theme);
+        toolbar?.setTheme(theme);
+      }
       const count = Reflect.get(data, "commentCount");
       const selectEnabled = Reflect.get(data, "selectEnabled") === true;
       selectShortcut =

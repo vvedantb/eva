@@ -32,7 +32,7 @@ import {
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { findMainChat } from "../_sessionChats/helpers";
 import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
-import { findWorkChat } from "../_sessions/ownerState";
+import { findWorkSession } from "../_sessions/owner";
 import { askFiledDuring, findOpenAsk } from "./reports";
 
 /** A project's child tasks that are not deleted. */
@@ -114,30 +114,29 @@ export async function projectTaskFacts(
   context: ProjectFactsContext,
   task: Doc<"agentTasks">,
   knownAsk?: Doc<"projectTaskReports"> | null,
+  knownSession?: Doc<"sessions"> | null,
+  displayOnly = false,
 ): Promise<ProjectTaskFacts> {
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") {
-    return {
-      ...taskOwnFacts(task),
-      usageLimited: false,
-      runPending: false,
-      turnOpen: await taskTurnOpen(db, task),
-      scheduled: taskScheduledAt(task) !== undefined,
-      opus: false,
-    };
+    return settledTaskFacts(task, await taskTurnOpen(db, task, knownSession));
   }
   const { now } = context;
+  const session = knownSession === undefined ? await findWorkSession(db, task) : knownSession;
+  const run = taskRunState(db, task, task.status === "todo", session);
   const [{ latest, active, turnOpen }, ask, own] = await Promise.all([
-    taskRunState(db, task, task.status === "todo"),
+    run,
     knownAsk === undefined ? findOpenAsk(db, task._id) : knownAsk,
-    findWorkChat(db, { kind: "task", task }),
+    !session ? null : displayOnly
+      ? run.then(({ latest }) => latest?.usageLimited ? findMainChat(db, session._id) : null)
+      : findMainChat(db, session._id),
   ]);
   const scheduled = taskScheduledAt(task) !== undefined;
   const runPending = active;
   const usageLimited =
     latest?.usageLimited === true &&
     (latest.limitResetAt === undefined || latest.limitResetAt > now) &&
-    own?.chat.providerAccountId === context.evaChat?.providerAccountId;
+    own?.providerAccountId === context.evaChat?.providerAccountId;
   const halted =
     runPending ||
     scheduled ||
@@ -160,7 +159,7 @@ export async function projectTaskFacts(
     scheduled,
     openAsk: openAskHolder(ask, context),
     opus: isOpusModel(
-      nextRunModel(context, own?.chat, latest?.usageLimited === true),
+      nextRunModel(context, own ?? undefined, latest?.usageLimited === true),
     ),
   };
 }
@@ -190,12 +189,13 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
   };
   const facts = await Promise.all(tasks.map(async (task): Promise<ProjectTaskFacts> => {
     const ask = byTask.get(task._id) ?? null;
-    if (task.status === "todo") return await projectTaskFacts(db, context, task, ask);
+    if (task.status === "todo") return await projectTaskFacts(db, context, task, ask, undefined, true);
     const stage = projectTaskStage(task);
     return {
       ...taskOwnFacts(task),
       openAsk: openAskHolder(ask, context),
-      runPending: stage === "in_review" && await hasActiveTaskRun(db, task),
+      runPending: stage === "in_review" && task.prState !== "closed" &&
+        openAskHolder(ask, context) !== "person" && await hasActiveTaskRun(db, task),
       turnOpen: false,
       scheduled: false,
       usageLimited: false,
@@ -203,6 +203,17 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
     };
   }));
   return { facts, coordinatorTurnOpen: activity.turnOpen };
+}
+
+export function settledTaskFacts(task: Doc<"agentTasks">, turnOpen: boolean): ProjectTaskFacts {
+  return {
+    ...taskOwnFacts(task),
+    usageLimited: false,
+    runPending: false,
+    turnOpen,
+    scheduled: taskScheduledAt(task) !== undefined,
+    opus: false,
+  };
 }
 
 function taskOwnFacts(task: Doc<"agentTasks">) {

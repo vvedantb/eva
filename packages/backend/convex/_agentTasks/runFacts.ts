@@ -58,17 +58,18 @@ export const getTaskIdsWithFailedRun = authQuery({
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     const failed = await Promise.all(
-      args.taskIds.map(async (taskId): Promise<Id<"agentTasks"> | null> => {
+      [...new Set(args.taskIds)].map(async (taskId): Promise<Id<"agentTasks"> | null> => {
+        if (!(await taskRunFailure(ctx.db, { _id: taskId }))) return null;
         const task = await ctx.db.get(taskId);
         if (!task) return null;
         const visible =
           task.repoId === args.repoId
             ? isTaskVisibleTo(task, ctx.userId)
             : await hasTaskAccess(ctx.db, task, ctx.userId);
-        if (!visible) return null;
-        return (await taskRunFailure(ctx.db, task)) !== null ? taskId : null;
+        return visible ? taskId : null;
       }),
     );
-    return failed.filter((id): id is Id<"agentTasks"> => id !== null);
+    const ids = new Set(failed);
+    return args.taskIds.filter(id => ids.has(id));
   },
 });
