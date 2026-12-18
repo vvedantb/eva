@@ -20,20 +20,24 @@ function firstBranchOrFallback(
 
 type TaskProjectSource = Pick<
   Doc<"projects">,
-  "_id" | "branchName" | "branchVersion" | "usesProjectBranch"
+  "_id" | "repoId" | "branchName" | "branchVersion" | "usesProjectBranch"
 > | null;
 
 /**
  * The branch a task works from and opens its PR to. A child task of a project
- * with a project branch (`usesProjectBranch`) targets that branch; any other
- * task its own base, else the repo default.
+ * with a project branch (`usesProjectBranch`) targets that branch, but only in
+ * the project's home repo: the branch exists nowhere else. Any other task
+ * (a linked or other repo too) uses its own base, else the repo default.
  */
 export function resolveTaskWorkflowBaseBranch(
-  task: Pick<Doc<"agentTasks">, "baseBranch">,
+  task: Pick<Doc<"agentTasks">, "baseBranch" | "repoId">,
   project: TaskProjectSource,
   repo: RepoBaseBranchSource,
 ): string {
-  if (project?.usesProjectBranch === true) {
+  if (
+    project?.usesProjectBranch === true &&
+    task.repoId === project.repoId
+  ) {
     return resolveProjectBranchName(project._id, project);
   }
   return firstBranchOrFallback(task.baseBranch, repo?.defaultBaseBranch);

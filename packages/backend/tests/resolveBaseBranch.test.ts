@@ -72,6 +72,32 @@ test("a project child task targets the project branch, not main", async () => {
   });
 });
 
+test("a task in another repo than the project's home repo ignores the project branch", () => {
+  const project = {
+    _id: "p1" as Id<"projects">,
+    repoId: "homeRepo" as Id<"githubRepos">,
+    usesProjectBranch: true,
+  };
+  const task = (repoId: string) => ({
+    repoId: repoId as Id<"githubRepos">,
+    baseBranch: undefined,
+  });
+  const repo = { defaultBaseBranch: "develop" };
+  expect(resolveTaskWorkflowBaseBranch(task("homeRepo"), project, repo)).toBe(
+    "eva/project-p1",
+  );
+  expect(resolveTaskWorkflowBaseBranch(task("otherRepo"), project, repo)).toBe(
+    "develop",
+  );
+  expect(
+    resolveTaskWorkflowBaseBranch(
+      { repoId: "otherRepo" as Id<"githubRepos">, baseBranch: "release" },
+      project,
+      repo,
+    ),
+  ).toBe("release");
+});
+
 test("resolveNewTaskBaseBranch prefers the explicit pick, then the repo", () => {
   expect(
     resolveNewTaskBaseBranch("explicit", { defaultBaseBranch: "main" }),
