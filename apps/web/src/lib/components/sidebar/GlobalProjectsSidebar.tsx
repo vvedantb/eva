@@ -81,7 +81,7 @@ interface SidebarNavProps {
 }
 
 /**
- * Cross-app Projects list for the rail: List | Board, then the projects as
+ * Cross-app Projects list for the rail: Board | Timeline, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
  * menu's Group by, sorted by its Sort apps and Sort projects). Only the
  * person's own projects unless "Show all projects" is on. Only To Do
