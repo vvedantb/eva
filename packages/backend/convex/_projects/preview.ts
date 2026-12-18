@@ -26,8 +26,7 @@ import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
 
-/** Longer than a Convex action can run, so a sync still open by then died. */
-const SYNC_DEADLINE_MS = 15 * 60_000;
+const SYNC_DEADLINE_PAST_ACTION_LIMIT_MS = 15 * 60_000;
 
 export const projectPreviewStateValidator = v.union(
   v.object({ kind: v.literal("off") }),
@@ -181,7 +180,7 @@ export async function requestProjectPreviewSync(
     },
   );
   await ctx.scheduler.runAfter(
-    SYNC_DEADLINE_MS,
+    SYNC_DEADLINE_PAST_ACTION_LIMIT_MS,
     internal._projects.preview.expirePreviewSync,
     { projectId, attempt },
   );
@@ -276,12 +275,12 @@ export const expirePreviewSync = internalMutation({
       return null;
     }
     console.error(
-      `[projectPreview] sync project=${args.projectId} attempt=${args.attempt} did not finish in ${SYNC_DEADLINE_MS / 60_000} minutes`,
+      `[projectPreview] sync project=${args.projectId} attempt=${args.attempt} did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes`,
     );
     await failPreview(ctx, project, {
       attempt: args.attempt,
       commit: preview.commit,
-      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_MS / 60_000} minutes. A startup command (seed or migration) may hang; read get_project_preview_logs.`,
+      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes. A startup command (seed or migration) may hang; read get_project_preview_logs.`,
     });
     return null;
   },

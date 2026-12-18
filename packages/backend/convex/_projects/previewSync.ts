@@ -45,11 +45,6 @@ async function headCommit(handle: SandboxHandle): Promise<string> {
   ).trim();
 }
 
-/**
- * The commit the preview last synced to with healthy services and an up to
- * date seed. It survives a pause, so a preview that wakes on a newer commit
- * (or after a superseded or failed sync) still relaunches and re-seeds.
- */
 const SYNCED_COMMIT_PATH = "/tmp/.eva-preview-synced-commit";
 
 async function readSyncedCommit(handle: SandboxHandle): Promise<string | null> {
@@ -63,18 +58,10 @@ async function writeSyncedCommit(handle: SandboxHandle, commit: string): Promise
   await execHandle(handle, `printf %s ${quote([commit])} > ${SYNCED_COMMIT_PATH}`, 5, "/");
 }
 
-/**
- * Seed data, schemas and migrations, by the names repos commonly give them
- * (`seed.ts`, `data.sql`, `prisma/`, `app/migrations/`, `convex/schema.ts`).
- */
-const DATA_PATH_PATTERN =
+const SEED_SCHEMA_OR_MIGRATION_PATH =
   /(^|\/)(seeds?|seeders?|migrations?|fixtures|prisma|supabase|drizzle)\/|(^|\/)[^/]*(seed|schema|migrat)[^/]*$|\.sql$/i;
 
-/**
- * True when the commits since `from` touch seed, schema or migration files,
- * or when `from` is not in the history (it cannot tell, so it re-seeds).
- */
-async function dataFilesChanged(handle: SandboxHandle, from: string): Promise<boolean> {
+async function dataFilesChangedOrUnknown(handle: SandboxHandle, from: string): Promise<boolean> {
   const diff = await handle.exec(
     `git diff --name-only ${quote([from])} HEAD 2>&1`,
     { cwd: WORKSPACE_DIR, timeoutSeconds: 30 },
@@ -85,7 +72,7 @@ async function dataFilesChanged(handle: SandboxHandle, from: string): Promise<bo
     );
     return true;
   }
-  return diff.output.split("\n").some((path) => DATA_PATH_PATTERN.test(path.trim()));
+  return diff.output.split("\n").some((path) => SEED_SCHEMA_OR_MIGRATION_PATH.test(path.trim()));
 }
 
 async function failedBackgroundCommands(handle: SandboxHandle): Promise<string> {
@@ -200,7 +187,7 @@ async function syncPreview(
       };
     }
     if (moved) {
-      const reseed = await dataFilesChanged(handle, synced);
+      const reseed = await dataFilesChangedOrUnknown(handle, synced);
       const seeded = await runStartupCommandsDirect(ctx, {
         sandboxId: args.sandboxId,
         repoId: args.repoId,
@@ -230,10 +217,13 @@ async function syncPreview(
  * One preview sync (`requestProjectPreviewSync`): on `pull`, fetch and check
  * out `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox
  * runs). When the commit differs from the last healthy sync
- * (`SYNCED_COMMIT_PATH`), install changed dependencies, relaunch the
- * background commands, then run the startup commands (the repo's seed and
- * migration step): forced when the new commits touch seed, schema or
- * migration files (`DATA_PATH_PATTERN`), else only when the commands
+ * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
+ * newer commit or follows a superseded or failed sync still catches up),
+ * install changed dependencies, relaunch the background commands, then run
+ * the startup commands (the repo's seed and migration step): forced when the
+ * new commits touch seed, schema or migration files by their common names
+ * (`seed.ts`, `data.sql`, `prisma/`, `app/migrations/`, `convex/schema.ts`)
+ * or the old commit is not in the history, else only when the commands
  * themselves changed. `restart` relaunches as is. After a launch it waits
  * `DAEMON_FAIL_FAST_WAIT_MS` and checks none stopped with a failure (a
  * one-shot command that exited 0 is fine). It never wakes a stopped VM.
