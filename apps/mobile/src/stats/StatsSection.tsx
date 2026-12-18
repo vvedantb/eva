@@ -24,7 +24,7 @@ import {
   IconTargetArrow,
   type IconProps,
 } from "@tabler/icons-react-native";
-import { CenteredSpinner, Input, SheetRow } from "@vvedantb/native-ui/primitives";
+import { CenteredSpinner, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -58,15 +58,14 @@ const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
  * All; 30 days first, as the web) and the web's tabs. Impact: the KPIs with
  * their change against the window before, Estimated Hours Saved, Session to
  * PR and Top contributors; the web's charts are not drawn on the phone.
- * Usage: spend and tokens (`UsageOverview`). Runs: every completion by
- * project, then by type (`RunsList`), searchable by title.
+ * Usage: spend and tokens (`UsageOverview`). Runs: groups by project and
+ * by type, each opening its runs a page at a time (`RunsList`).
  */
 export function StatsSection() {
   const repos = useQuery(api.githubRepos.list, {});
   const [appId, setAppId] = useState<Id<"githubRepos"> | "all">("all");
   const [range, setRange] = useState<TimeRange>("30d");
   const [view, setView] = useState<StatsView>("impact");
-  const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
   const today = useNow(range === "24h" ? HOUR_MS : DAY_MS);
   const theme = EVA_THEME[useScheme()];
@@ -94,9 +93,6 @@ export function StatsSection() {
         </Pressable>
         <SegmentedTabs value={range} options={RANGES} onChange={setRange} />
         <SegmentedTabs value={view} options={VIEWS} onChange={setView} />
-        {view === "runs" ? (
-          <Input accessibilityLabel="Search" placeholder="Search" value={query} onChangeText={setQuery} />
-        ) : null}
       </View>
       {repoIds === undefined ? (
         <CenteredSpinner label="Loading stats" />
@@ -107,7 +103,7 @@ export function StatsSection() {
           {view === "usage" ? (
             <UsageOverview repoIds={repoIds} range={range} now={today} />
           ) : (
-            <RunsList repoIds={repoIds} range={range} now={today} query={query} />
+            <RunsList repoIds={repoIds} range={range} now={today} />
           )}
         </ScrollView>
       )}

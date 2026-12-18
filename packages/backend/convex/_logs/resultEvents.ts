@@ -1,10 +1,12 @@
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { deriveLogUsage } from "./usage";
+import { projectIdForLog } from "./resolveProjectId";
 
 /**
  * Writes one completion: the small `logs` row (usage columns derived from
- * the raw result) and, when there is one, the raw JSON in `logResultEvents`.
+ * the raw result, a quick task's project tagged) and, when there is one, the
+ * raw JSON in `logResultEvents`.
  */
 export async function insertLog(
   db: DatabaseWriter,
@@ -18,8 +20,10 @@ export async function insertLog(
   },
 ): Promise<Id<"logs">> {
   const { rawResultEvent, ...fields } = params;
+  const projectId = fields.projectId ?? (await projectIdForLog(db, fields));
   const logId = await db.insert("logs", {
     ...fields,
+    projectId,
     createdAt: Date.now(),
     ...deriveLogUsage(rawResultEvent),
   });

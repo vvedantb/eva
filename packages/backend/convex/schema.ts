@@ -500,7 +500,13 @@ const schema = defineSchema({
     .index("by_repo_and_created", ["repoId", "createdAt"])
     .index("by_entity_type", ["entityType"])
     .index("by_repo_and_entity", ["repoId", "entityId"])
-    .index("by_project", ["projectId"]),
+    .index("by_project", ["projectId", "createdAt"])
+    .index("by_repo_project_type_and_created", [
+      "repoId",
+      "projectId",
+      "entityType",
+      "createdAt",
+    ]),
   logResultEvents: defineTable(logResultEventFields).index("by_log", ["logId"]),
 
   repoEntityCounters: defineTable(repoEntityCounterFields).index(
