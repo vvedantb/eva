@@ -363,7 +363,7 @@ function ChatBodyInner({
       ? { parentId: chatParentId }
       : "skip",
   );
-  const firstLoadedAt = displayMessages[0]?._creationTime;
+  const firstLoadedAt = messages[0]?._creationTime;
   const unloadedUserMessages =
     hasOlderHistory && userMessages && firstLoadedAt !== undefined
       ? userMessages

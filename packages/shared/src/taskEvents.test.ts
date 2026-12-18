@@ -18,3 +18,10 @@ describe("task event placement", () => {
     expect(placeTaskEvents(rows, [event("old", 5)], false).leading.map((e) => e._id)).toEqual(["old"]);
   });
 });
+
+test("a line during Eva's turn goes above her reply, which shows when it finishes", () => {
+  const reply = { _id: "reply", _creationTime: 10, role: "assistant", content: "done", finishedAt: 40 };
+  const placed = placeTaskEvents([row("a", 10), row("b", 20), reply], [event("mid", 30)], false);
+  expect(placed.afterRow.get("b")?.map((e) => e._id)).toEqual(["mid"]);
+  expect(placed.breaksBefore).toEqual(new Set(["reply"]));
+});

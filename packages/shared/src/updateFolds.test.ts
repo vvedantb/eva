@@ -4,8 +4,8 @@ import { SILENT_REPLY, coordinatorWakeMessage, wakeMessageLines, wakeTurnReply }
 import { findUpdateFolds, isAutomaticSend, isSystemSentMessage, systemLines } from "./teammateMessages";
 
 const sent = { _id: "s", role: "user", sentViaOrchestrator: true };
-const reply = { _id: "r", role: "assistant" };
-const person = { _id: "p", role: "user" };
+const reply = { _id: "r", _creationTime: 2, role: "assistant" };
+const person = { _id: "p", _creationTime: 0, role: "user" };
 const failure = { _id: "f", role: "assistant", errorType: "unknown" };
 const alert = { _id: "a", role: "assistant", isSystemAlert: true };
 
@@ -21,6 +21,7 @@ describe("project updates", () => {
   test("the wake prompt never draws; Eva's reply to it stays a normal message", () => {
     const wake = {
       _id: "w",
+      _creationTime: 1,
       role: "user",
       content: "[project-update] …",
       sentViaOrchestrator: true,
@@ -37,6 +38,7 @@ describe("project updates", () => {
   test("a wake turn that ends silent draws nothing; a wake turn with a reply shows it", () => {
     const wake = {
       _id: "w",
+      _creationTime: 1,
       role: "user",
       content: coordinatorWakeMessage(["- Task #3 finished a turn."]),
       systemSender: { kind: "projectUpdate" as const },

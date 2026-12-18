@@ -26,6 +26,7 @@ type OpenChatTurn = NonNullable<
 >;
 
 type TestMessage = {
+  _creationTime: number;
   role: "user" | "assistant";
   content: string;
   isSystemAlert?: boolean;
@@ -34,22 +35,26 @@ type TestMessage = {
 };
 
 const user = (label: string, content = "hello"): TestMessage => ({
+  _creationTime: 0,
   role: "user",
   content,
   label,
 });
 const placeholder = (label: string): TestMessage => ({
+  _creationTime: 0,
   role: "assistant",
   content: "",
   label,
 });
 const finished = (label: string, content = "done"): TestMessage => ({
+  _creationTime: 0,
   role: "assistant",
   content,
   finishedAt: 1,
   label,
 });
 const alert = (label: string, content = "Handed off"): TestMessage => ({
+  _creationTime: 0,
   role: "assistant",
   content,
   isSystemAlert: true,
