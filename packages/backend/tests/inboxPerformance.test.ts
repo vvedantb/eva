@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "bun:test";
 import { stampChatActivity } from "../convex/chatReads";
+import { mergeInboxRows, needsYouInboxRow } from "@eva/shared/inbox";
 import { projectStatus } from "@eva/shared/projectStatus";
 import { api, internal } from "../convex/_generated/api";
 import { loadProjectTaskFacts } from "../convex/_projects/taskTable";
@@ -145,4 +146,24 @@ test("inbox ranks recent activity across old reads and counts only top-level con
   expect((await user.query(api.inbox.list, {}))[0]?.title).toBe("Task 320");
   await user.mutation(api.inbox.undoDone, { chatId: projectId, ...undo });
   expect((await user.query(api.inbox.list, {}))[0]?.title).toBe("Project");
+}, 30000);
+
+test("independent Inbox sections reproduce the combined result for mixed conversations", async () => {
+  const { t, user, userId, repoId, projectId } = await fixture();
+  await t.run(async ({ db }) => {
+    await db.patch(projectId, { lastTurnFinishedAt: 50 });
+    await db.insert("chatReads", { userId, repoId, parentId: projectId, lastReadAt: 1, inboxRank: -50 });
+    await db.insert("agentTasks", { repoId, status: "code_review", prState: "open",
+      title: "Review", createdBy: userId, createdAt: 10, updatedAt: 20 });
+    await db.insert("notifications", { repoId, userId, type: "task_complete",
+      title: "Complete", chatTarget: String(projectId), read: false, createdAt: 70 });
+  });
+  for (const args of [{}, { repoId }]) {
+    const needs = await user.query(api.needsYou.list, args);
+    const chats = await user.query(api.inbox.list, { ...args, section: "chats" });
+    const alerts = await user.query(api.inbox.list, { ...args, section: "alerts" });
+    expect([needs.length, chats.length, alerts.length]).toEqual([1, 1, 1]);
+    expect(mergeInboxRows([...needs.map(needsYouInboxRow), ...chats, ...alerts]))
+      .toEqual(await user.query(api.inbox.list, args));
+  }
 }, 30000);

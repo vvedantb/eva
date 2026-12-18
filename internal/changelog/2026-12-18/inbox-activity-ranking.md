@@ -4,3 +4,4 @@
 - Skip thread replies and task events in the message index, and share repeated notification lookups within a request.
 - Backfill existing read records with dataMigrations:rankInboxReads after deployment. Records without a rank are checked first during rollout.
 - Exercise 500 read records in five repositories in the CI scale benchmark.
+- Web and mobile reuse the existing Needs You subscription and combine it with separate live conversation and alert queries. Older clients can still request the combined list.

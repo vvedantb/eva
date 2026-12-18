@@ -85,6 +85,7 @@
     "./messageMenu": "./src/messageMenu.ts",
     "./modelPricing": "./src/modelPricing.ts",
     "./inbox": "./src/inbox.ts",
+    "./inboxHooks": "./src/inboxHooks.ts",
     "./needsYou": "./src/needsYou.ts",
     "./pointInTimeQuery": "./src/pointInTimeQuery.ts",
     "./notificationRouting": "./src/notificationRouting.ts",

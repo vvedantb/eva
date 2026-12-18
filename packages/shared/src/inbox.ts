@@ -1,13 +1,38 @@
 import type { NeedsYouGroup } from "./needsYou";
 import { ownerLabel } from "./chatSourceLabel";
 import { parseEvaEntityLink, parseProjectTaskHref } from "./repoPath";
-import type { Doc, Id } from "@eva/backend";
+import type { api, Doc, Id } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import { getNotificationAppearance } from "./notificationAppearance";
 import { splitNotificationTitle } from "./notificationTitle";
 
 /** The Inbox groups, in their on-screen order (most urgent first). */
 export const INBOX_GROUPS = ["holding", "waiting", "new"] as const;
 export type InboxGroup = (typeof INBOX_GROUPS)[number];
+
+type NeedsYouRow = FunctionReturnType<typeof api.needsYou.list>[number];
+
+export function needsYouInboxRow(row: NeedsYouRow) {
+  const fromNotification = row.notificationId !== undefined;
+  return {
+    key: row.chatKey,
+    group: inboxGroupForNeedsYou(row.group, fromNotification),
+    kind: "chat" as const,
+    contextLabel: inboxContextLabel(row),
+    title: row.title,
+    preview: row.detail ? inboxPreview(row.detail) : undefined,
+    at: row.at,
+    unread: fromNotification,
+    action: inboxActionForNeedsYou(row),
+    notificationId: row.notificationId,
+    taskId: row.taskId,
+    prUrl: row.prUrl,
+    href: row.href,
+    chatTarget: row.chatTarget,
+    threadRootId: row.threadRootId,
+    repoId: row.repoId,
+  };
+}
 
 export const INBOX_GROUP_LABELS: Record<InboxGroup, string> = {
   holding: "Holding up work",

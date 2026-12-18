@@ -3,11 +3,10 @@ import { entityHref } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
 import {
   INBOX_NEW_COUNT_CAP,
-  inboxActionForNeedsYou,
+  needsYouInboxRow,
   inboxChatRefFromHref,
   inboxContextLabel,
   inboxHistoryRow,
-  inboxGroupForNeedsYou,
   inboxPreview,
   joinInboxLine,
   mergeInboxRows,
@@ -18,7 +17,7 @@ import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { notificationTypeValidator } from "./_validators/enums";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { collectNeedsYou, inboxRepos, unreadNotifications, type NeedsYouRow } from "./needsYou";
+import { collectNeedsYou, inboxRepos, unreadNotifications } from "./needsYou";
 import { getReadRow, inboxRank, lastChatActivityAt } from "./chatReads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
@@ -66,11 +65,13 @@ type InboxRow = typeof inboxRowValidator.type;
 const NEW_ROW_LIMIT = 50;
 
 export const list = authQuery({
-  args: { repoId: v.optional(v.id("githubRepos")) },
+  args: {
+    repoId: v.optional(v.id("githubRepos")),
+    section: v.optional(v.union(v.literal("chats"), v.literal("alerts"))),
+  },
   returns: v.array(inboxRowValidator),
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<InboxRow[]> => {
     const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
-    const notifications = unreadNotifications(ctx.db, ctx.userId);
     const projects = new Map<Id<"projects">, Promise<Doc<"projects"> | null>>();
     const projectFor = (id: Id<"projects">) => {
       const existing = projects.get(id);
@@ -79,40 +80,24 @@ export const list = authQuery({
       projects.set(id, project);
       return project;
     };
+    if (args.section === "chats") return await newChatRows(ctx.db, ctx.userId, repos, projectFor);
+    const notifications = unreadNotifications(ctx.db, ctx.userId);
+    if (args.section === "alerts") {
+      return await alertRows(ctx.db, ctx.userId, repos, args.repoId === undefined, notifications, projectFor);
+    }
     const [needs, chats, alerts] = await Promise.all([
       collectNeedsYou(ctx.db, ctx.userId, repos, notifications),
       newChatRows(ctx.db, ctx.userId, repos, projectFor),
       alertRows(ctx.db, ctx.userId, repos, args.repoId === undefined, notifications, projectFor),
     ]);
     return mergeInboxRows([
-      ...needs.live.map((row) => needsYouInboxRow(row, false)),
-      ...needs.asks.map((row) => needsYouInboxRow(row, true)),
+      ...needs.live.map(needsYouInboxRow),
+      ...needs.asks.map(needsYouInboxRow),
       ...chats,
       ...alerts,
     ]);
   },
 });
-
-function needsYouInboxRow(row: NeedsYouRow, fromNotification: boolean): InboxRow {
-  return {
-    key: row.chatKey,
-    group: inboxGroupForNeedsYou(row.group, fromNotification),
-    kind: "chat",
-    contextLabel: inboxContextLabel(row),
-    title: row.title,
-    preview: row.detail ? inboxPreview(row.detail) : undefined,
-    at: row.at,
-    unread: fromNotification,
-    action: inboxActionForNeedsYou(row),
-    notificationId: row.notificationId,
-    taskId: row.taskId,
-    prUrl: row.prUrl,
-    href: row.href,
-    chatTarget: row.chatTarget,
-    threadRootId: row.threadRootId,
-    repoId: row.repoId,
-  };
-}
 
 type ProjectLookup = (id: Id<"projects">) => Promise<Doc<"projects"> | null>;
 
