@@ -16,6 +16,7 @@ import {
   IconMessageReply,
 } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
@@ -211,10 +212,10 @@ export function CommentReply({ comment }: { comment: PreviewComment }) {
     <div className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-muted-foreground">
       <p className="mb-0.5 font-medium text-foreground">Eva</p>
       {reply.status === "working" ? (
-        <p className="flex items-center gap-1.5">
-          <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-          {PREVIEW_COMMENTS_COPY.working}
-        </p>
+        <WorkingBubble
+          label={PREVIEW_COMMENTS_COPY.working}
+          className="bg-background"
+        />
       ) : (
         <p className="line-clamp-3 break-words">{reply.excerpt}</p>
       )}

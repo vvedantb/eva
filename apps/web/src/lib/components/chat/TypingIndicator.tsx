@@ -38,6 +38,35 @@ export function TypingDots() {
   );
 }
 
+/** Eva's three-dot bubble in a preview comment thread or card; screen readers hear `label`. */
+export function WorkingBubble({
+  label,
+  className,
+}: {
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span
+      role="status"
+      className={cn(
+        "flex w-fit items-center gap-1 rounded-full bg-surface-secondary px-3 py-2.5",
+        className,
+      )}
+    >
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="size-1.5 animate-pulse rounded-full bg-muted-foreground motion-reduce:animate-none"
+          style={{ animationDelay: `${i * 200}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   return typer.userId === BOT_TYPER_ID ? (
     <span

@@ -28,6 +28,7 @@ export interface PinInput {
   text: string;
   at: number;
   canResolve: boolean;
+  working: boolean;
 }
 
 export interface RevealTarget {
@@ -62,6 +63,8 @@ const STYLES = `
 .drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: ${PREVIEW_PIN.borderPx}px solid ${PREVIEW_PIN.border}; border-radius: 0 999px 999px 999px; background: ${PREVIEW_PIN.fill}; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
 .avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
 .pin.loose .drop { opacity: 0.7; }
+.pin.working .drop::after { content: ''; position: absolute; inset: -5px; box-sizing: border-box; border: 2px solid transparent; border-top-color: var(--primary); border-radius: 50%; animation: eva-pin-spin 900ms linear infinite; }
+@keyframes eva-pin-spin { to { transform: rotate(360deg); } }
 .pin.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
 .ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
 @keyframes eva-pin-pulse { 50% { scale: 1.35; } }
@@ -75,10 +78,11 @@ const STYLES = `
 .peek button:hover { background: var(--hover-bg); color: var(--hover-text); }
 .peek svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .peek p { margin: 2px 0 0 26px; max-height: 36px; overflow: hidden; font-size: 13px; line-height: 18px; }
-@media (prefers-reduced-motion: reduce) { .pin.pulse { animation: none; } .ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pin.working .drop::after { animation: none; } .pin.pulse { animation: none; } .ring { animation: none; } }
 `;
 
 function drawPin(button: HTMLButtonElement, pin: PinInput): void {
+  button.classList.toggle("working", pin.working);
   const drawn = `${pin.messages}|${pin.label}`;
   if (button.dataset.drawn === drawn) return;
   button.dataset.drawn = drawn;

@@ -398,6 +398,7 @@ import type * as _sessions_finishedTaskSession from "../_sessions/finishedTaskSe
 import type * as _sessions_fork from "../_sessions/fork.js";
 import type * as _sessions_groupIntoProject from "../_sessions/groupIntoProject.js";
 import type * as _sessions_helpers from "../_sessions/helpers.js";
+import type * as _sessions_inboxReads from "../_sessions/inboxReads.js";
 import type * as _sessions_internal from "../_sessions/internal.js";
 import type * as _sessions_leaveProject from "../_sessions/leaveProject.js";
 import type * as _sessions_linkedRepoSteps from "../_sessions/linkedRepoSteps.js";
@@ -1044,6 +1045,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/fork": typeof _sessions_fork;
   "_sessions/groupIntoProject": typeof _sessions_groupIntoProject;
   "_sessions/helpers": typeof _sessions_helpers;
+  "_sessions/inboxReads": typeof _sessions_inboxReads;
   "_sessions/internal": typeof _sessions_internal;
   "_sessions/leaveProject": typeof _sessions_leaveProject;
   "_sessions/linkedRepoSteps": typeof _sessions_linkedRepoSteps;

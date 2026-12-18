@@ -19,6 +19,7 @@ import {
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
+import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import {
@@ -153,10 +154,10 @@ export function PreviewCommentThread({
               at={post.timestamp}
             />
             {post.working ? (
-              <p className="mt-1 flex items-center gap-1.5 pl-7 text-xs text-muted-foreground">
-                <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-                {PREVIEW_COMMENTS_COPY.working}
-              </p>
+              <WorkingBubble
+                label={PREVIEW_COMMENTS_COPY.working}
+                className="mt-1 ml-7"
+              />
             ) : (
               <>
                 <MentionText
