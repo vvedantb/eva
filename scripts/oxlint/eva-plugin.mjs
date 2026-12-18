@@ -26,10 +26,74 @@ function enclosingFunction(node) {
   return current;
 }
 
-/** Repo-local oxlint rules. `no-async-route-loader` flags `async` and `await` directly inside a route `loader` or `beforeLoad` function. */
+const viewInTextMessage =
+  "Do not put a native view (View, Pressable, Image, Svg, an icon) inside <Text>. When that <Text> is nested in another <Text> (a markdown paragraph), Android Fabric has no native parent for the view and crashes with `Unable to find parentView for tag` when it unmounts. Render the view beside the <Text>, or use text only.";
+
+const TEXT_SOURCES = new Set(["react-native", "@vvedantb/native-ui/primitives"]);
+const VIEW_SOURCES = new Set(["react-native-svg", "@tabler/icons-react-native", "lucide-react-native", "expo-image"]);
+const ANIMATED_SOURCES = new Set(["react-native", "react-native-reanimated"]);
+
+function jsxName(name) {
+  if (name.type === "JSXIdentifier") return { object: null, property: name.name };
+  if (name.type === "JSXMemberExpression" && name.object.type === "JSXIdentifier") {
+    return { object: name.object.name, property: name.property.name };
+  }
+  return null;
+}
+
+function isChildBoundary(node) {
+  return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
+}
+
+/** Repo-local oxlint rules. `no-async-route-loader` flags `async` and `await` directly inside a route `loader` or `beforeLoad` function. `no-view-in-text` flags a native view rendered as a child of a React Native `<Text>`. */
 export default {
   meta: { name: "eva" },
   rules: {
+    "no-view-in-text": {
+      meta: { type: "problem", docs: { description: viewInTextMessage } },
+      create(context) {
+        const textNames = new Set();
+        const viewNames = new Set();
+        const animatedNames = new Set();
+        const kindOf = (name) => {
+          const parts = jsxName(name);
+          if (parts === null) return null;
+          if (parts.object === null) {
+            if (textNames.has(parts.property)) return "text";
+            return viewNames.has(parts.property) ? "view" : null;
+          }
+          if (!animatedNames.has(parts.object)) return null;
+          return parts.property === "Text" ? "text" : "view";
+        };
+        return {
+          ImportDeclaration(node) {
+            const source = node.source.value;
+            for (const specifier of node.specifiers) {
+              const local = specifier.local.name;
+              if (specifier.type === "ImportDefaultSpecifier" || specifier.type === "ImportNamespaceSpecifier") {
+                if (ANIMATED_SOURCES.has(source) && local === "Animated") animatedNames.add(local);
+                if (VIEW_SOURCES.has(source) && specifier.type === "ImportDefaultSpecifier") viewNames.add(local);
+                continue;
+              }
+              const imported = specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value;
+              if (imported === "Text" && TEXT_SOURCES.has(source)) textNames.add(local);
+              else if (imported === "Animated" && ANIMATED_SOURCES.has(source)) animatedNames.add(local);
+              else if (VIEW_SOURCES.has(source)) viewNames.add(local);
+              else if (source === "react-native" && /^[A-Z]/.test(imported)) viewNames.add(local);
+            }
+          },
+          JSXElement(node) {
+            if (kindOf(node.openingElement.name) !== "view") return;
+            for (let current = node.parent; current && !isChildBoundary(current); current = current.parent) {
+              if (current.type === "JSXElement" && kindOf(current.openingElement.name) === "text") {
+                context.report({ node: node.openingElement, message: viewInTextMessage });
+                return;
+              }
+            }
+          },
+        };
+      },
+    },
     "no-async-route-loader": {
       meta: { type: "problem", docs: { description: loaderMessage } },
       create(context) {
