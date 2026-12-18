@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { usePortalTarget } from "@/lib/portalTarget";
 import { AnimatePresence } from "motion/react";
 import {
   MENTION_TRIGGERS,
@@ -437,6 +438,7 @@ function useChipHoverCardLayer(
     cancelChipHoverClose,
     scheduleChipHoverClose,
   } = hover;
+  const portalTarget = usePortalTarget();
 
   useEffect(() => {
     if ((!mentionHover && !contentChipHover) || !mentionHoverRect) return;
@@ -497,9 +499,7 @@ function useChipHoverCardLayer(
       renderSkillChipHoverCard(contentChipHover.id)
     ) : null;
 
-  return chipHoverCardContent &&
-    mentionHoverRect &&
-    typeof document !== "undefined"
+  return chipHoverCardContent && mentionHoverRect
     ? createPortal(
         <div
           data-mention-hover-card="true"
@@ -514,7 +514,7 @@ function useChipHoverCardLayer(
           <div className="h-3 shrink-0" aria-hidden />
           {chipHoverCardContent}
         </div>,
-        document.body,
+        portalTarget,
       )
     : null;
 }
@@ -545,6 +545,7 @@ export function MentionEditor(props: MentionEditorProps) {
     onBlur,
     initialTokenMap,
   } = props;
+  const portalTarget = usePortalTarget();
   const {
     slashItems,
     chipClassName,
@@ -1006,12 +1007,10 @@ export function MentionEditor(props: MentionEditorProps) {
         onBlur={disabled ? undefined : handleBlur}
         onPaste={disabled ? undefined : handlePaste}
       />
-      {typeof document !== "undefined"
-        ? createPortal(
-            <AnimatePresence>{pickerPopup}</AnimatePresence>,
-            document.body,
-          )
-        : null}
+      {createPortal(
+        <AnimatePresence>{pickerPopup}</AnimatePresence>,
+        portalTarget,
+      )}
       {chipHoverCard}
     </>
   );

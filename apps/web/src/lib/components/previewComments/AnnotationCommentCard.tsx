@@ -31,6 +31,7 @@ import {
   type MentionPopupPlacement,
 } from "@/lib/components/mentions/mentionPopupPosition";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
+import { usePortalTarget } from "@/lib/portalTarget";
 import { useCommentFiles } from "@/lib/components/attachments/useCommentFiles";
 import { ChatAttachmentPreview } from "@/lib/components/chat/imageAttachments";
 import { ComposerPlusMenu } from "@/lib/components/chat/_components/ComposerPlusMenu";
@@ -138,6 +139,7 @@ function CommentCard({
   isSubmitting,
 }: AnnotationCommentCardProps) {
   const mentions = useCommentMentions(repoId);
+  const portalTarget = usePortalTarget();
   const [field, setField] = useState<HTMLTextAreaElement | null>(null);
   const files = useCommentFiles(isSubmitting);
   const listboxId = useId();
@@ -232,7 +234,7 @@ function CommentCard({
             />
           ) : null}
         </AnimatePresence>,
-        document.body,
+        portalTarget,
       )}
     </m.div>
   );

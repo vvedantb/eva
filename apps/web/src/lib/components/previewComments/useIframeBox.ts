@@ -1,10 +1,15 @@
 import { useLayoutEffect, useState } from "react";
 
-export interface IframeBox {
+/**
+ * Where the preview shows, in host viewport px. `scale` is host px per page
+ * CSS px: below 1 while a framed viewport shrinks the iframe to fit.
+ */
+export interface PreviewBox {
   left: number;
   top: number;
   width: number;
   height: number;
+  scale: number;
 }
 
 /**
@@ -14,8 +19,8 @@ export interface IframeBox {
  */
 export function useIframeBox(
   iframe: HTMLIFrameElement | null,
-): IframeBox | null {
-  const [box, setBox] = useState<IframeBox | null>(null);
+): PreviewBox | null {
+  const [box, setBox] = useState<PreviewBox | null>(null);
   useLayoutEffect(() => {
     if (!iframe) return;
     function measure() {
@@ -26,6 +31,7 @@ export function useIframeBox(
         top: rect.top,
         width: rect.width,
         height: rect.height,
+        scale: iframe.clientWidth > 0 ? rect.width / iframe.clientWidth : 1,
       });
     }
     measure();
