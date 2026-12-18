@@ -1,5 +1,9 @@
 import type { Doc } from "@eva/backend";
-import type { SandboxStatus } from "./sandboxStatus";
+import {
+  PREVIEW_ASLEEP_LABEL,
+  PREVIEW_WAITING_LABEL,
+  type SandboxStatus,
+} from "./sandboxStatus";
 
 /** A project preview's last sync, as the backend stores it (`projects.preview`). */
 export type ProjectPreviewSync = NonNullable<Doc<"projects">["preview"]>;
@@ -66,6 +70,33 @@ export function projectPreviewCanStart(project: {
 }
 
 /**
+ * Whether the Preview tab starts the preview by itself: it shows, the preview
+ * is off or paused (never failed: Retry stays manual, so a broken preview does
+ * not loop), the project can start, and the person's idle-pause setting is on
+ * (the same switch that auto-wakes session sandboxes; `undefined` is loading).
+ * The hosts call `projects.startPreview` when this turns true: starting and
+ * syncing turn it false, so one tab open starts once.
+ */
+export function projectPreviewAutoStart({
+  state,
+  canStart,
+  shown,
+  idlePauseMode,
+}: {
+  state: ProjectPreviewState;
+  canStart: boolean;
+  shown: boolean;
+  idlePauseMode: "on" | "off" | undefined;
+}): boolean {
+  return (
+    shown &&
+    canStart &&
+    idlePauseMode === "on" &&
+    (state.kind === "off" || state.kind === "paused")
+  );
+}
+
+/**
  * The project panel's Preview tab (the project branch in its own sandbox):
  * its web panel path segment (`/projects/P/eva/preview`) and the phone
  * `?tab=` value.
@@ -73,19 +104,20 @@ export function projectPreviewCanStart(project: {
 export const PROJECT_PREVIEW_TAB = "preview";
 export const PROJECT_PREVIEW_TAB_LABEL = "Preview";
 
-export const PROJECT_PREVIEW_START_LABEL = "Start";
-export const PROJECT_PREVIEW_RETRY_LABEL = "Retry";
 export const PROJECT_PREVIEW_FAILED_LABEL = "The preview failed";
 
 /**
- * What the Preview tab shows for a state, on the web and the phone: a Start
- * button (off or paused), a loading line (starting or syncing), the last log
- * lines with Retry (failed), or the running app (ready). Start and Retry both
- * call `projects.startPreview`.
+ * What the Preview tab shows for a state, on the web and the phone, as the
+ * session Preview tab does: the asleep screen with "Wake up Eva" (off or
+ * paused; `starting` once the sandbox boots, the button then reads
+ * "Starting..."), the waiting screen (syncing), the last log lines with a
+ * retry button (failed), or the running app (ready). The wake and retry
+ * buttons call `projects.startPreview`. Off or paused also starts by itself,
+ * see `projectPreviewAutoStart`.
  */
 export type ProjectPreviewPanel =
-  | { kind: "start"; label: string }
-  | { kind: "loading"; label: string }
+  | { kind: "asleep"; label: string; starting: boolean }
+  | { kind: "waiting"; label: string }
   | { kind: "failed"; logTail: string }
   | { kind: "ready" };
 
@@ -94,13 +126,12 @@ export function projectPreviewPanel(
 ): ProjectPreviewPanel {
   switch (state.kind) {
     case "off":
-      return { kind: "start", label: "Preview the project branch" };
     case "paused":
-      return { kind: "start", label: "The preview is asleep" };
+      return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: false };
     case "starting":
-      return { kind: "loading", label: "Starting preview..." };
+      return { kind: "asleep", label: PREVIEW_ASLEEP_LABEL, starting: true };
     case "syncing":
-      return { kind: "loading", label: "Preparing preview..." };
+      return { kind: "waiting", label: PREVIEW_WAITING_LABEL };
     case "failed":
       return { kind: "failed", logTail: state.logTail };
     case "ready":
