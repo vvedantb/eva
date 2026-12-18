@@ -2,22 +2,19 @@ import { CHAT_LOG_AGENT_TITLE_MAX } from "@eva/shared/chatLog";
 import { PERSONALISATION_PRESETS, type RoleUser } from "../validators";
 import { primaryLinkPath } from "../_sandbox_runtime/workspaceLayout";
 
-/** Builds the custom instructions block from a user's role preset and custom instructions. */
+/** Builds the role style block (from the role preset) and the custom instructions block (only the user's own text). */
 export function buildCustomInstructionsBlock(
   role: RoleUser | undefined,
   customInstructions: string | undefined,
 ): string {
-  const parts: string[] = [];
-
+  let block = "";
   if (role && role in PERSONALISATION_PRESETS) {
-    parts.push(PERSONALISATION_PRESETS[role].prompt);
+    block += `\n\n## Role style\n${PERSONALISATION_PRESETS[role].prompt}`;
   }
   if (customInstructions) {
-    parts.push(customInstructions);
+    block += `\n\n## Custom Instructions\n${customInstructions}`;
   }
-
-  if (parts.length === 0) return "";
-  return `\n\n## Custom Instructions\n${parts.join("\n\n")}`;
+  return block;
 }
 
 /** Builds the per-app system prompt block, appended to every quick task and session run for that app. */
