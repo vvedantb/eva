@@ -79,18 +79,31 @@ export function PreviewCommentCard({
               : PREVIEW_COMMENTS_COPY.reply}
           </Button>
           <ResolveButton comment={comment} />
-          <Button
-            size="sm"
-            variant="secondary"
-            className="ml-auto h-7 px-2 text-xs"
-            onClick={() => onView(comment)}
-          >
-            {PREVIEW_COMMENTS_COPY.view}
-            <IconArrowUpRight className="size-3.5" aria-hidden />
-          </Button>
+          <ViewButton comment={comment} onView={onView} />
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Reveals the comment's element in the preview; in the list and the thread. */
+export function ViewButton({
+  comment,
+  onView,
+}: {
+  comment: PreviewComment;
+  onView: (comment: PreviewComment) => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="ml-auto h-7 px-2 text-xs"
+      onClick={() => onView(comment)}
+    >
+      {PREVIEW_COMMENTS_COPY.view}
+      <IconArrowUpRight className="size-3.5" aria-hidden />
+    </Button>
   );
 }
 

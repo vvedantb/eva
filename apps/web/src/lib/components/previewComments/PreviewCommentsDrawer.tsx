@@ -343,6 +343,7 @@ export function PreviewCommentsDrawer({
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => setView({ kind: "list" })}
+          onView={viewComment}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
