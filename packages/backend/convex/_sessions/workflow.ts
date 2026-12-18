@@ -45,6 +45,8 @@ import {
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
+import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
+import { wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -891,6 +893,25 @@ async function notifyAnswerInThread(
   });
 }
 
+/**
+ * `SILENT_REPLY` for a successful automatic wake turn that wrote nothing for
+ * the person (`wakeTurnReply`); the chat hides it (`isSilentReply`). A turn
+ * that asked a question always shows.
+ */
+function silentWakeReply(
+  turn: Doc<"turns"> | null,
+  result: { success: boolean; result: string | null; pendingQuestion?: string },
+): string | undefined {
+  if (
+    !result.success ||
+    result.pendingQuestion !== undefined ||
+    !isCoordinatorWakePrompt(turn?.prompt)
+  ) {
+    return undefined;
+  }
+  return wakeTurnReply(result.result);
+}
+
 /** Saves a chat turn's result, updating the last message and starting queued messages. */
 export const saveResult = internalMutation({
   args: {
@@ -946,7 +967,7 @@ export const saveResult = internalMutation({
       content:
         designParsed !== null
           ? designParsed.summary || "Here are the design variations:"
-          : undefined,
+          : silentWakeReply(turn, args),
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
