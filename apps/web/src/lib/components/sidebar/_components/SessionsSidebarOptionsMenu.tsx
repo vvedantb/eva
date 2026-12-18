@@ -52,7 +52,7 @@ export function SessionsSidebarOptionsMenu() {
     setSessionPreviewCount,
     setLayout,
     setShowAll,
-    setGrouping,
+    setGroupBy,
   } = useSessionsSidebarSettings();
 
   return (
@@ -87,9 +87,9 @@ export function SessionsSidebarOptionsMenu() {
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup
-              value={settings.grouping}
+              value={settings.groupBy}
               onValueChange={(value) => {
-                if (isSessionListGrouping(value)) setGrouping(value);
+                if (isSessionListGrouping(value)) setGroupBy(value);
               }}
             >
               {SESSION_LIST_GROUPINGS.map((grouping) => (
@@ -101,26 +101,28 @@ export function SessionsSidebarOptionsMenu() {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconSortDescending size={16} />
-            Sort projects
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={settings.appSortOrder}
-              onValueChange={(value) => {
-                if (isAppSortOrder(value)) setAppSortOrder(value);
-              }}
-            >
-              {APP_SORT_ORDERS.map((order) => (
-                <DropdownMenuRadioItem key={order} value={order}>
-                  {APP_SORT_LABELS[order]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        {settings.groupBy === "app" ? (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <IconSortDescending size={16} />
+              Sort projects
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={settings.appSortOrder}
+                onValueChange={(value) => {
+                  if (isAppSortOrder(value)) setAppSortOrder(value);
+                }}
+              >
+                {APP_SORT_ORDERS.map((order) => (
+                  <DropdownMenuRadioItem key={order} value={order}>
+                    {APP_SORT_LABELS[order]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ) : null}
 
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -151,46 +153,50 @@ export function SessionsSidebarOptionsMenu() {
           Show all sessions
         </DropdownMenuCheckboxItem>
 
-        <DropdownMenuSeparator />
+        {settings.groupBy === "app" ? (
+          <>
+            <DropdownMenuSeparator />
 
-        <DropdownMenuLabel>Visible threads</DropdownMenuLabel>
-        <div className="flex items-center gap-1 px-2.5 pb-2">
-          <Button
-            shape="rounded"
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Decrease visible thread count"
-            disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              setSessionPreviewCount(settings.sessionPreviewCount - 1);
-            }}
-          >
-            <IconMinus size={16} />
-          </Button>
-          <span className="min-w-8 flex-1 text-center text-sm tabular-nums text-muted-foreground">
-            {settings.sessionPreviewCount}
-          </span>
-          <Button
-            shape="rounded"
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Increase visible thread count"
-            disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              setSessionPreviewCount(settings.sessionPreviewCount + 1);
-            }}
-          >
-            <IconPlus size={16} />
-          </Button>
-        </div>
+            <DropdownMenuLabel>Visible threads</DropdownMenuLabel>
+            <div className="flex items-center gap-1 px-2.5 pb-2">
+              <Button
+                shape="rounded"
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Decrease visible thread count"
+                disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSessionPreviewCount(settings.sessionPreviewCount - 1);
+                }}
+              >
+                <IconMinus size={16} />
+              </Button>
+              <span className="min-w-8 flex-1 text-center text-sm tabular-nums text-muted-foreground">
+                {settings.sessionPreviewCount}
+              </span>
+              <Button
+                shape="rounded"
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Increase visible thread count"
+                disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSessionPreviewCount(settings.sessionPreviewCount + 1);
+                }}
+              >
+                <IconPlus size={16} />
+              </Button>
+            </div>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -479,11 +479,9 @@ export {
   isSessionListGrouping,
   SESSION_LIST_GROUPING_LABELS,
   SESSION_LIST_GROUPINGS,
-  SESSION_LIST_STATUS_LABELS,
-  SESSION_LIST_STATUSES,
-  sessionListStatus,
+  flatSessionRows,
+  NEEDS_YOU_LABEL,
   type SessionListGrouping,
-  type SessionListStatus,
 } from "./sessionList";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
