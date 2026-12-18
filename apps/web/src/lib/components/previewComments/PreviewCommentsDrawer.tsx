@@ -1,5 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- The drawer syncs its width to the preview iframe over postMessage, an external system.
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import { useLocalStorage } from "usehooks-ts";
@@ -15,7 +14,8 @@ import {
   TooltipTrigger,
 } from "@vvedantb/ui";
 import { IconClick, IconX } from "@tabler/icons-react";
-import { ShortcutKbd } from "@/lib/components/ui/Kbd";
+import type { Id } from "@eva/backend";
+import { usePortalTarget } from "@/lib/portalTarget";
 import {
   PreviewCommentCard,
   type PreviewComment,
@@ -36,20 +36,17 @@ import {
   previewCommentsDrawerMaxWidth,
   previewCommentsDrawerMinHeight,
   previewCommentsDrawerMinWidth,
-  previewCommentsDrawerReserve,
   storedPreviewCommentsDrawerHeight,
 } from "@eva/shared/previewOverlay";
-import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import {
   BOTTOM_PANEL_ID,
   LEFT_PANEL_ID,
   RIGHT_PANEL_ID,
   TOP_PANEL_ID,
 } from "@/lib/hooks/usePersistentPanelSize";
-import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { PreviewCommentThread } from "./PreviewCommentThread";
-import { useIframeBox, type IframeBox } from "./useIframeBox";
-import type { PinFocus } from "./usePreviewCommentPins";
+import type { PreviewBox } from "./useIframeBox";
+import type { PinFocus } from "./pinTargets";
 
 const DRAWER_INSET = PREVIEW_COMMENTS_DRAWER.insetPx;
 
@@ -59,39 +56,21 @@ const groupByPage = groupPreviewCommentsByPage<PreviewComment>;
 /** Done: someone marked it resolved. Queued comments are always open. */
 export const isResolved = isPreviewCommentResolved;
 
+/** The drawer's stored width and height, clamped to the preview box. */
+export interface PreviewCommentsDrawerSize {
+  width: number;
+  height: number;
+  setWidth: (widthPx: number) => void;
+  setHeight: (heightPx: number) => void;
+}
+
 /**
- * Lists the chat's top-level preview comments over the right of the preview,
- * and swaps to one comment's thread in place. A body portal on the iframe box:
- * the iframe paints in the fixed z-40 host overlay, above the pane. The person
- * drags its left edge to change the width and its bottom edge to change the
- * height; both are kept per browser.
- *
- * The toolbar lives inside the iframe, so no z-index here can lift it above
- * this portal. The drawer instead tells the page how much of its right edge it
- * covers, and the toolbar keeps left of that.
+ * The drawer size the person last dragged to, kept per browser and clamped to
+ * `box`. The host owns it, so it can keep the toolbar left of the drawer.
  */
-export function PreviewCommentsDrawer({
-  iframeElement,
-  comments,
-  detached,
-  focus,
-  previewPath,
-  onView,
-  onOpenPage,
-  onSelectElement,
-  onClose,
-}: {
-  iframeElement: HTMLIFrameElement | null;
-  comments: readonly PreviewComment[];
-  detached: ReadonlySet<string>;
-  focus: PinFocus | null;
-  previewPath: string;
-  onView: (comment: PreviewComment) => void;
-  onOpenPage: (pagePath: string) => void;
-  onSelectElement: () => void;
-  onClose: () => void;
-}) {
-  const box = useIframeBox(iframeElement);
+export function usePreviewCommentsDrawerSize(
+  box: PreviewBox | null,
+): PreviewCommentsDrawerSize {
   const [storedWidth, setStoredWidth] = useLocalStorage<number>(
     PREVIEW_COMMENTS_DRAWER.storageKey,
     PREVIEW_COMMENTS_DRAWER.defaultPx,
@@ -100,96 +79,55 @@ export function PreviewCommentsDrawer({
     PREVIEW_COMMENTS_DRAWER.heightStorageKey,
     0,
   );
-  const width = box
-    ? clampPreviewCommentsDrawerWidth(storedWidth, box.width)
-    : 0;
-  useToolbarDrawerInset(iframeElement, box, width);
-  if (!box || box.width === 0 || box.height === 0) return null;
-  return (
-    <DrawerPanel
-      box={box}
-      width={width}
-      onWidthChange={setStoredWidth}
-      height={clampPreviewCommentsDrawerHeight(storedHeight, box.height)}
-      onHeightChange={(heightPx) =>
-        setStoredHeight(storedPreviewCommentsDrawerHeight(heightPx, box.height))
-      }
-      comments={comments}
-      detached={detached}
-      focus={focus}
-      previewPath={previewPath}
-      onView={onView}
-      onOpenPage={onOpenPage}
-      onSelectElement={onSelectElement}
-      onClose={onClose}
-    />
-  );
+  const boxWidth = box?.width ?? 0;
+  const boxHeight = box?.height ?? 0;
+  return {
+    width: box ? clampPreviewCommentsDrawerWidth(storedWidth, boxWidth) : 0,
+    height: box ? clampPreviewCommentsDrawerHeight(storedHeight, boxHeight) : 0,
+    setWidth: setStoredWidth,
+    setHeight: (heightPx) =>
+      setStoredHeight(storedPreviewCommentsDrawerHeight(heightPx, boxHeight)),
+  };
 }
 
-function useToolbarDrawerInset(
-  iframeElement: HTMLIFrameElement | null,
-  box: IframeBox | null,
-  width: number,
-) {
-  const scale =
-    box && iframeElement && box.width > 0
-      ? iframeElement.clientWidth / box.width
-      : 1;
-  const inset =
-    width > 0 ? Math.round(previewCommentsDrawerReserve(width) * scale) : 0;
-  useEffect(() => {
-    if (!iframeElement) return;
-    const frame = iframeElement;
-    const send = (value: number) =>
-      postToFrame(frame, {
-        type: PREVIEW_FRAME_MESSAGE.toolbarDrawerInset,
-        inset: value,
-      });
-    send(inset);
-    function onMessage(event: MessageEvent) {
-      if (!isFromFrame(event, frame)) return;
-      if (typeof event.data !== "object" || event.data === null) return;
-      if (Reflect.get(event.data, "type") === PREVIEW_FRAME_MESSAGE.annotateReady) {
-        send(inset);
-      }
-    }
-    window.addEventListener("message", onMessage);
-    return () => {
-      window.removeEventListener("message", onMessage);
-      send(0);
-    };
-  }, [iframeElement, inset]);
-}
-
-function DrawerPanel({
+/**
+ * Lists the chat's top-level preview comments over the right of the preview
+ * box, and swaps to one comment's thread in place. A portal into the portal
+ * target, fixed over `box`. The person drags its left edge to change the width
+ * and its bottom edge to change the height (`size`).
+ *
+ * The toolbar lives in the page, so no z-index here can lift it above the
+ * drawer; the host tells the page how much of its right edge the drawer
+ * covers (`previewCommentsDrawerReserve`), and the toolbar keeps left of that.
+ */
+export function PreviewCommentsDrawer({
   box,
-  width,
-  onWidthChange,
-  height,
-  onHeightChange,
+  size,
+  repoId,
   comments,
   detached,
   focus,
   previewPath,
+  selectShortcut,
   onView,
   onOpenPage,
   onSelectElement,
   onClose,
 }: {
-  box: IframeBox;
-  width: number;
-  onWidthChange: (widthPx: number) => void;
-  height: number;
-  onHeightChange: (heightPx: number) => void;
+  box: PreviewBox;
+  size: PreviewCommentsDrawerSize;
+  repoId: Id<"githubRepos"> | undefined;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
   previewPath: string;
+  selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
   onOpenPage: (pagePath: string) => void;
   onSelectElement: () => void;
   onClose: () => void;
 }) {
+  const portalTarget = usePortalTarget();
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [view, setView] = useState<PreviewCommentsView>({ kind: "list" });
@@ -248,7 +186,7 @@ function DrawerPanel({
     resizedRef.current = false;
     const share = layout[RIGHT_PANEL_ID];
     if (share === undefined || !Number.isFinite(share)) return;
-    onWidthChange(
+    size.setWidth(
       clampPreviewCommentsDrawerWidth((share / 100) * groupWidth, box.width),
     );
   };
@@ -262,7 +200,7 @@ function DrawerPanel({
     heightResizedRef.current = false;
     const share = layout[TOP_PANEL_ID];
     if (share === undefined || !Number.isFinite(share)) return;
-    onHeightChange(
+    size.setHeight(
       clampPreviewCommentsDrawerHeight((share / 100) * groupHeight, box.height),
     );
   };
@@ -294,7 +232,7 @@ function DrawerPanel({
       </Separator>
       <Panel
         id={RIGHT_PANEL_ID}
-        defaultSize={`${width}px`}
+        defaultSize={`${size.width}px`}
         minSize={`${previewCommentsDrawerMinWidth(box.width)}px`}
         maxSize={`${previewCommentsDrawerMaxWidth(box.width)}px`}
         groupResizeBehavior="preserve-pixel-size"
@@ -309,7 +247,7 @@ function DrawerPanel({
       >
       <Panel
         id={TOP_PANEL_ID}
-        defaultSize={`${height}px`}
+        defaultSize={`${size.height}px`}
         minSize={`${previewCommentsDrawerMinHeight(box.height)}px`}
         maxSize={`${previewCommentsDrawerMaxHeight(box.height)}px`}
         groupResizeBehavior="preserve-pixel-size"
@@ -328,6 +266,7 @@ function DrawerPanel({
       {threadComment ? (
         <PreviewCommentThread
           key={threadComment.id}
+          repoId={repoId}
           comment={threadComment}
           detached={detached.has(threadComment.id)}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
@@ -363,7 +302,7 @@ function DrawerPanel({
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
                 {PREVIEW_COMMENTS_COPY.selectElement}
-                <ShortcutKbd id="previewSelectElement" />
+                {selectShortcut}
               </TooltipContent>
             </Tooltip>
             <Button
@@ -480,6 +419,6 @@ function DrawerPanel({
       </Group>
       </Panel>
     </Group>,
-    document.body,
+    portalTarget,
   );
 }

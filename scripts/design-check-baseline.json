@@ -192,7 +192,7 @@
   "apps/web/src/routes/_repo/$owner/$repo/sessions/FilesPanel.tsx :: arbitrary-font-size",
   "apps/web/src/routes/_repo/$owner/$repo/sessions/FilesPanel.tsx :: raw-button",
   "apps/web/src/routes/_repo/$owner/$repo/sessions/FilesPanel.tsx :: raw-radius",
-  "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/AnnotationCommentCard.tsx :: raw-radius",
+  "apps/web/src/lib/components/previewComments/AnnotationCommentCard.tsx :: raw-radius",
   "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/CodebasesPicker.tsx :: arbitrary-font-size",
   "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/CodebasesPicker.tsx :: raw-button",
   "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/CodebasesPicker.tsx :: raw-radius",
