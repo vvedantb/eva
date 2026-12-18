@@ -2,7 +2,7 @@ import * as esbuild from "esbuild";
 import { mkdirSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { spawnSync } from "child_process";
+import { checkBuildTypes } from "./check-build-types.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const backendRoot = join(__dirname, "..");
@@ -10,17 +10,7 @@ const benchSrc = join(backendRoot, "callback-src/bench");
 const outDir = join(backendRoot, "../../benchmarks/terminal-bench/dist");
 const benchTsconfig = join(benchSrc, "tsconfig.json");
 
-const typecheck = spawnSync(
-  process.platform === "win32" ? "npx.cmd" : "npx",
-  ["tsc", "--noEmit", "-p", benchTsconfig],
-  { cwd: backendRoot, encoding: "utf8", shell: process.platform === "win32" },
-);
-if (typecheck.status !== 0) {
-  if (typecheck.stdout) process.stderr.write(typecheck.stdout);
-  if (typecheck.stderr) process.stderr.write(typecheck.stderr);
-  console.error("bench typecheck failed; refusing to bundle");
-  process.exit(typecheck.status ?? 1);
-}
+checkBuildTypes(benchTsconfig);
 
 mkdirSync(outDir, { recursive: true });
 
