@@ -7,9 +7,10 @@ import { checkBuildTypes } from "./check-build-types.mjs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const backendRoot = join(__dirname, "..");
 const entry = join(backendRoot, "callback-src/index.ts");
-const outJs = join(backendRoot, "callback-src/.build/bundle.js");
+const outputRoot = process.env.EVA_BENCH_BUILD_DIR || backendRoot;
+const outJs = join(outputRoot, "callback-src/.build/bundle.js");
 const outTs = join(
-  backendRoot,
+  outputRoot,
   "convex/_sandbox_runtime/callbackScript.generated.ts",
 );
 const callbackTsconfig = join(backendRoot, "callback-src/tsconfig.json");

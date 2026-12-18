@@ -1,43 +1,8 @@
-import { convexTest } from "convex-test";
 import { expect, test } from "bun:test";
-import { v } from "convex/values";
-import { internal } from "../convex/_generated/api";
-import { internalAction } from "../convex/_generated/server";
-import schema from "../convex/schema";
-import { modules } from "./_helpers/convexModules";
-
-async function fixture() {
-  let discoveries = 0;
-  const t = convexTest(schema, {
-    ...modules,
-    "../convex/mcp/routes.ts": async () => ({
-      getDecryptedRepoEnvVars: internalAction({
-        args: { repoId: v.string() },
-        handler: async () => {
-          discoveries++;
-          return [];
-        },
-      }),
-    }),
-  });
-  const clerkUserId = "mcp-request-test";
-  const scopedRepoId = await t.run(async ({ db }) => {
-    const connectedBy = await db.insert("users", { clerkId: clerkUserId });
-    return db.insert("githubRepos", {
-      owner: "eva", name: "bench", installationId: 1, connectedBy,
-    });
-  });
-  const request = (method: string, params: object = {}) =>
-    t.action(internal.mcp.nodeActions.handleMcpRequest, {
-      clerkUserId,
-      scopedRepoId,
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-  return { request, discoveries: () => discoveries };
-}
+import { mcpFixture } from "./_helpers/mcpFixture";
 
 test("ping and direct Eva calls skip discovery while enforcing visibility and argument checks", async () => {
-  const { request, discoveries } = await fixture();
+  const { request, discoveries } = await mcpFixture();
   expect((await request("ping")).body).toContain('"result":{}');
   const call = (name: string) => request("tools/call", { name, arguments: {} });
   expect((await call("get_document")).body).toContain("Invalid arguments");
@@ -48,7 +13,7 @@ test("ping and direct Eva calls skip discovery while enforcing visibility and ar
 });
 
 test("initialization advertises tools and catalog requests retain full discovery", async () => {
-  const { request, discoveries } = await fixture();
+  const { request, discoveries } = await mcpFixture();
   const init = await request("initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},

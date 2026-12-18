@@ -35,7 +35,7 @@ jobs:
   startup:
     name: Startup and preview benchmarks
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -79,6 +79,12 @@ jobs:
           previous="$RUNNER_TEMP/previous/startup.json"
           if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
           pnpm bench:startup --output "$RUNNER_TEMP/startup.json" "${args[@]}"
+      - name: Measure MCP requests and backend builds
+        run: |
+          args=()
+          previous="$RUNNER_TEMP/previous/backend.json"
+          if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
+          pnpm bench:backend --output "$RUNNER_TEMP/backend.json" "${args[@]}"
       - name: Check live sandbox budgets
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
         env:
@@ -90,7 +96,9 @@ jobs:
         if: always()
         with:
           name: eva-startup-${{ github.sha }}
-          path: ${{ runner.temp }}/startup.json
+          path: |
+            ${{ runner.temp }}/startup.json
+            ${{ runner.temp }}/backend.json
           retention-days: 30
           overwrite: true
 

@@ -44,3 +44,12 @@ test("profiles uncached and cached executions without persisting content or gues
   assert.match(violations(profile([timed(500.001), ...Array(100).fill(base)]))[0], /regression.*over 500/);
   assert.match(violations(profile(Array(5).fill(timed(100))))[0], /target/);
 });
+
+test("MCP checks catch latency and catalog growth below fixed budgets", () => {
+  const direct = (ms) => checkMetric([ms, ms], [8, 25], 2, "mcp.direct").fail;
+  assert.equal(direct(5), false);
+  assert.equal(direct(5.1), true);
+  assert.equal(checkMetric([144], [150, 150], 136, "mcp.catalogKiB").fail, true);
+  assert.equal(checkMetric([144], [150, 150], undefined, "mcp.catalogKiB").fail, false);
+  assert.equal(checkMetric([400, 500, 1801], [900, 1800], 480, "build.callback").fail, true);
+});

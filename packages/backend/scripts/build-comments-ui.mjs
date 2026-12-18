@@ -10,8 +10,9 @@ const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const webRoot = join(backendRoot, "../../apps/web");
 const entry = join(webRoot, "src/previewCommentsEmbed/main.tsx");
 const portalTarget = join(webRoot, "src/previewCommentsEmbed/radixPortal.ts");
-const outJs = join(backendRoot, "preview-annotation-src/.build/comments-ui.js");
-const outTs = join(backendRoot, "convex/_sandbox_runtime/previewCommentsUi.generated.ts");
+const outputRoot = process.env.EVA_BENCH_BUILD_DIR || backendRoot;
+const outJs = join(outputRoot, "preview-annotation-src/.build/comments-ui.js");
+const outTs = join(outputRoot, "convex/_sandbox_runtime/previewCommentsUi.generated.ts");
 
 const cacheFile = join(dirname(outJs), "comments-ui.inputs");
 const root = resolve(backendRoot, "../..");
@@ -217,6 +218,9 @@ const needsFullGraph = Object.values(fast.metafile.outputs).some(output =>
   output.imports.some(item => item.external && item.path !== "fs"),
 );
 const result = needsFullGraph ? await bundle([]) : fast;
+if (process.env.EVA_BENCH_BUILD_DIR) {
+  console.log("comments-ui: inputs", Object.keys(result.metafile.inputs).length);
+}
 const output = Object.values(result.metafile.outputs)[0];
 const inputs = Object.entries(output.inputs)
   .filter(([, input]) => input.bytesInOutput > 0)

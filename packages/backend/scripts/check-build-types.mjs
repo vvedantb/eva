@@ -9,7 +9,7 @@ const tsc = join(dirname(require.resolve("typescript/package.json")), "bin", "ts
 
 export function checkBuildTypes(config) {
   const name = basename(dirname(config));
-  const info = join(backend, "node_modules/.cache/eva-build", name + ".tsbuildinfo");
+  const info = join(process.env.EVA_BENCH_BUILD_DIR || backend, "node_modules/.cache/eva-build", name + ".tsbuildinfo");
   const result = spawnSync(process.execPath, [
     tsc, "--noEmit", "--incremental", "--tsBuildInfoFile", info, "-p", config,
   ], { cwd: backend, stdio: "inherit" });

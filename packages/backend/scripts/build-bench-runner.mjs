@@ -7,7 +7,7 @@ import { checkBuildTypes } from "./check-build-types.mjs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const backendRoot = join(__dirname, "..");
 const benchSrc = join(backendRoot, "callback-src/bench");
-const outDir = join(backendRoot, "../../benchmarks/terminal-bench/dist");
+const outDir = process.env.EVA_BENCH_BUILD_DIR || join(backendRoot, "../../benchmarks/terminal-bench/dist");
 const benchTsconfig = join(benchSrc, "tsconfig.json");
 
 checkBuildTypes(benchTsconfig);

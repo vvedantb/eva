@@ -10,9 +10,10 @@ const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const backendRoot = join(__dirname, "..");
 const entry = join(backendRoot, "preview-annotation-src/index.ts");
-const outJs = join(backendRoot, "preview-annotation-src/.build/bundle.js");
+const outputRoot = process.env.EVA_BENCH_BUILD_DIR || backendRoot;
+const outJs = join(outputRoot, "preview-annotation-src/.build/bundle.js");
 const outTs = join(
-  backendRoot,
+  outputRoot,
   "convex/_sandbox_runtime/previewAnnotationScript.generated.ts",
 );
 const annotationTsconfig = join(
@@ -125,7 +126,7 @@ const html2canvasEscaped = html2canvasSrc
   .replace(/`/g, "\\`")
   .replace(/\$/g, "\\$");
 const outHtml2Canvas = join(
-  backendRoot,
+  outputRoot,
   "convex/_sandbox_runtime/html2canvasScript.generated.ts",
 );
 writeFileSync(
