@@ -152,3 +152,41 @@ describe("needsYou.list", () => {
     expect(scoped).toHaveLength(rows.length);
   });
 });
+
+test("large projects keep open reviews, escalated asks and retry failures without private drafts or archived rows", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: CLERK_ID });
+    const other = await db.insert("users", { clerkId: OTHER_CLERK_ID });
+    const repoId = await db.insert("githubRepos", { owner: "sample", name: "test", installationId: 1, connectedBy: userId });
+    const projectId = await db.insert("projects", { repoId, userId, title: "Project", rawInput: "Test" });
+    const base = { projectId, repoId, createdBy: other, updatedAt: 3, createdAt: 1 };
+    for (let i = 0; i < 500; i++) {
+      await db.insert("agentTasks", { ...base, title: "History", status: i % 2 ? "done" : "cancelled" });
+    }
+    await db.insert("sessions", {
+      owner: { kind: "project", projectId }, repoId, userId, title: "Coordinator",
+      status: "closed", lastTurnFinishedAt: 10,
+    });
+    for (const status of ["in_progress", "draft", "cancelled", "business_review"] as const) {
+      const taskId = await db.insert("agentTasks", {
+        ...base, title: status, status, prState: status === "business_review" ? "open" : undefined,
+      });
+      await db.insert("projectTaskReports", { projectId, taskId, kind: "ask", state: "open", text: "Waiting", createdAt: 2 });
+    }
+    await db.insert("agentTasks", { ...base, title: "Review", status: "done", prState: "open" });
+    await db.insert("agentTasks", { ...base, title: "Archived", status: "code_review", prState: "open", archivedAt: 4 });
+    const taskId = await db.insert("agentTasks", { ...base, title: "Failed", status: "todo", coordinatorRetries: 1 });
+    const sessionId = await db.insert("sessions", { owner: { kind: "task", taskId }, repoId, userId, title: "Failed", status: "closed" });
+    await db.insert("turns", {
+      repoId, sessionId, entityId: sessionId, streamingEntityId: String(sessionId),
+      state: "error", open: false, turnStartedAt: 2, finishedAt: 3, leaseExpiresAt: 3,
+      leaseGeneration: 1, model: "claude:opus", taskRun: { mode: "implementation" },
+    });
+  });
+  const user = t.withIdentity({ subject: CLERK_ID });
+  const rows = await user.query(api.needsYou.list, {});
+  expect(rows.map(row => [row.title, row.group])).toEqual([
+    ["in_progress", "question"], ["business_review", "question"], ["Review", "review"], ["Failed", "failed"],
+  ]);
+});

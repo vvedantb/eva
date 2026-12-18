@@ -99,12 +99,11 @@ export async function taskRunFailure(
   task: Doc<"agentTasks">,
 ): Promise<TaskRunFailure | null> {
   const session = await findWorkSession(db, { kind: "task", task });
-  if (!session || (await hasOpenReplyTurn(db, session._id))) return null;
-  for await (const turn of closedReplyTurns(db, session._id)) {
-    if (turn.taskRun === undefined || turn.state !== "error") return null;
-    return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
-  }
-  return null;
+  if (!session) return null;
+  const turn = await closedReplyTurns(db, session._id).first();
+  if (turn?.taskRun === undefined || turn.state !== "error") return null;
+  if (await hasOpenReplyTurn(db, session._id)) return null;
+  return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
 }
 
 async function openReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {

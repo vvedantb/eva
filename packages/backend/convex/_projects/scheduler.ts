@@ -114,6 +114,7 @@ export async function projectTaskFacts(
   db: DatabaseReader,
   context: ProjectFactsContext,
   task: Doc<"agentTasks">,
+  knownAsk?: Doc<"projectTaskReports"> | null,
 ): Promise<ProjectTaskFacts> {
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") {
@@ -129,7 +130,7 @@ export async function projectTaskFacts(
   const { now } = context;
   const [{ latest, active, turnOpen }, ask, own] = await Promise.all([
     taskRunState(db, task, task.status === "todo"),
-    findOpenAsk(db, task._id),
+    knownAsk === undefined ? findOpenAsk(db, task._id) : knownAsk,
     findWorkChat(db, { kind: "task", task }),
   ]);
   const scheduled = taskScheduledAt(task) !== undefined;

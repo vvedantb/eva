@@ -114,6 +114,7 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
+    .index("by_repo_creator_project_archive_pr", ["repoId", "createdBy", "projectId", "archivedAt", "prState"])
     .index("by_repo_status_archived_and_creator", [
       "repoId",
       "status",
@@ -137,6 +138,8 @@ const schema = defineSchema({
     ])
     .index("by_project", ["projectId"])
     .index("by_project_and_status", ["projectId", "status"])
+    .index("by_project_archive_pr", ["projectId", "archivedAt", "prState"])
+    .index("by_project_status_archive_retries", ["projectId", "status", "archivedAt", "coordinatorRetries"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
 
   pullRequests: defineTable(pullRequestFields)
@@ -206,6 +209,7 @@ const schema = defineSchema({
   ]),
 
   projectTaskReports: defineTable(projectTaskReportFields)
+    .index("by_project_state_kind", ["projectId", "state", "kind"])
     .index("by_project", ["projectId"])
     .index("by_task_and_state", ["taskId", "state"]),
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
