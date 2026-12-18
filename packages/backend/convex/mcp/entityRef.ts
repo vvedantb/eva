@@ -107,6 +107,7 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
+  ownedByTask?: boolean;
 }
 
 /** Everything needed to name one entity's place in Eva's url structure. */
