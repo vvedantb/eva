@@ -10,7 +10,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
+import {
+  CHAT_AVATAR_SIZE,
+  CHAT_BUBBLE_PADDING_X,
+  CHAT_NAME_INSET,
+} from "@eva/shared/chatAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
@@ -19,13 +23,15 @@ import { EvaSenderRow, SenderRow, SenderTime } from "./EvaSenderRow";
 
 const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
 
+export const BUBBLE_PADDING_STYLE = { paddingInline: CHAT_BUBBLE_PADDING_X };
+
 /** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 export const TINTED_BUBBLE_CLASS =
-  "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3";
+  "rounded-surface bg-surface-secondary py-2";
 
 /** Every user-side bubble: padding and text colour. */
 export const USER_BUBBLE_CLASS =
-  "group px-3 py-2 text-foreground group-[.is-user]:text-foreground";
+  "group py-2 text-foreground group-[.is-user]:text-foreground";
 
 /** Your own message's bubble, on the right. */
 export const OWN_BUBBLE_CLASS =
@@ -101,7 +107,10 @@ export function TeammateName({
   model?: SenderModel;
 }) {
   return (
-    <span className="pl-9 text-2xs text-muted-foreground">
+    <span
+      className="text-2xs text-muted-foreground"
+      style={{ paddingLeft: CHAT_NAME_INSET }}
+    >
       <span {...(pii ? { "data-pii": true } : {})} className="font-medium">
         {name}
       </span>
@@ -147,7 +156,10 @@ export function TeammateBubbleRow({
       </div>
       <MessageContent
         className={cn(USER_BUBBLE_CLASS, SIDE_BUBBLE_CLASS)}
-        style={{ borderRadius: sideBubbleRadius(joinsNext) }}
+        style={{
+          ...BUBBLE_PADDING_STYLE,
+          borderRadius: sideBubbleRadius(joinsNext),
+        }}
       >
         {children}
       </MessageContent>
@@ -222,11 +234,19 @@ export function ViewedMessage({
       ) : null}
       <div className="w-fit min-w-0 max-w-full">
         {tinted ? (
-          <MessageContent className={TINTED_BUBBLE_CLASS}>{prose}</MessageContent>
+          <MessageContent
+            className={TINTED_BUBBLE_CLASS}
+            style={BUBBLE_PADDING_STYLE}
+          >
+            {prose}
+          </MessageContent>
         ) : (
           <MessageContent
-            className={cn(SIDE_BUBBLE_CLASS, "py-2 group-[.is-assistant]:px-3")}
-            style={{ borderRadius: sideBubbleRadius(true) }}
+            className={cn(SIDE_BUBBLE_CLASS, "py-2")}
+            style={{
+              ...BUBBLE_PADDING_STYLE,
+              borderRadius: sideBubbleRadius(true),
+            }}
           >
             {prose}
           </MessageContent>

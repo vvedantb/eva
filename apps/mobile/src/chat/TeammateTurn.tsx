@@ -1,6 +1,6 @@
 import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
-import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
+import { CHAT_AVATAR_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_NAME_INSET } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -14,6 +14,7 @@ import { renderChatLink } from "@/chat/DocLinkText";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
+const BUBBLE_PADDING_STYLE = { paddingHorizontal: CHAT_BUBBLE_PADDING_X };
 const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
 
 /** A teammate's turn sits on the left, its parts at the start, as the web `ml-0 mr-auto` and `items-start`. */
@@ -24,15 +25,15 @@ export const TEAMMATE_FOOTER_INSET = "pl-8";
 
 /**
  * The teammate's first name above their bubble: `text-2xs font-medium`, muted,
- * 36 in (`pl-9`), then " · " and the clock time when `at` is set, as the web.
+ * left inset `CHAT_NAME_INSET` (it starts at the bubble text), then " · " and the clock time when `at` is set, as the web.
  */
 export function TeammateName({ name, at }: { name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Text
       numberOfLines={1}
-      className="font-instrument-sans-medium pl-9"
-      style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
+      className="font-instrument-sans-medium"
+      style={{ paddingLeft: CHAT_NAME_INSET, fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
       {at !== undefined ? <SenderTime at={at} /> : null}
@@ -101,8 +102,8 @@ export function AveReply({ children }: { children: ReactNode }) {
   return (
     <MessageContent
       bubble="tint"
-      className="px-3 py-2"
-      style={{ backgroundColor: theme.surfaceSecondary, borderRadius: tokens.radius.lg }}
+      className="py-2"
+      style={{ ...BUBBLE_PADDING_STYLE, backgroundColor: theme.surfaceSecondary, borderRadius: tokens.radius.lg }}
     >
       {children}
     </MessageContent>
@@ -160,8 +161,8 @@ export function ViewedMessage({ sender, at, content }: { sender: ViewedMessageSe
       ) : (
         <MessageContent
           bubble="tint"
-          className="px-3 py-2"
-          style={{ backgroundColor: theme.secondary, borderRadius: tokens.radius.lg }}
+          className="py-2"
+          style={{ ...BUBBLE_PADDING_STYLE, backgroundColor: theme.secondary, borderRadius: tokens.radius.lg }}
         >
           {prose}
         </MessageContent>
@@ -187,8 +188,8 @@ function SideBubble({
       <View style={AVATAR_SLOT_STYLE}>{joinsNext ? null : avatar}</View>
       <MessageContent
         bubble="tint"
-        className="shrink px-4 py-3"
-        style={joinsNext ? { backgroundColor: theme.secondary } : { backgroundColor: theme.secondary, borderBottomLeftRadius: 0 }}
+        className="shrink py-3"
+        style={{ ...BUBBLE_PADDING_STYLE, backgroundColor: theme.secondary, ...(joinsNext ? {} : { borderBottomLeftRadius: 0 }) }}
       >
         {children}
       </MessageContent>

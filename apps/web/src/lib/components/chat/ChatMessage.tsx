@@ -93,6 +93,7 @@ import {
   type SenderModel,
   TeammateBubbleRow,
   TeammateName,
+  BUBBLE_PADDING_STYLE,
   TINTED_BUBBLE_CLASS,
   USER_BUBBLE_CLASS,
 } from "@/lib/components/chat/MessageBubble";
@@ -573,7 +574,10 @@ function UserTurnBubble({
     </TeammateBubbleRow>
   ) : (
     <div className="flex min-w-0 max-w-full items-end gap-2">
-      <MessageContent className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}>
+      <MessageContent
+        className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}
+        style={BUBBLE_PADDING_STYLE}
+      >
         {body}
       </MessageContent>
     </div>
@@ -705,6 +709,7 @@ function AssistantTurnContent({
   const content = (
     <MessageContent
       className={bubble ? TINTED_BUBBLE_CLASS : "px-1 py-2"}
+      style={bubble ? BUBBLE_PADDING_STYLE : undefined}
     >
       {isStreamingPlaceholder && bubble ? (
         <AssistantQuestionCards steps={streamingQuestionSteps} />
