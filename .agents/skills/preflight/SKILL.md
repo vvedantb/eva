@@ -37,13 +37,13 @@ pnpm design:check
 pnpm lint
 ```
 
-5. **Preview parity** (only when the preview toolbar, comment card or comments drawer changed; needs the web dev server and `agent-browser`, so CI skips it):
+5. **Preview toolbar palette** (only after a UI kit or token change; needs the web dev server and `agent-browser`, so CI skips it):
 
 ```bash
-pnpm preview:parity
+pnpm preview:theme
 ```
 
-   It compares Eva's `AnnotationCommentCard` and `PreviewCommentsDrawer` with the copies the proxy injects into a direct sandbox link. If only the colours moved, `pnpm preview:parity --write-theme` re-measures Eva's tokens and rewrites `themeFallback.generated.ts`.
+   It re-measures Eva's tokens and rewrites the direct-link toolbar palette, `themeFallback.generated.ts`. Commit the file if it changed.
 
 6. **Tests** (web + backend `bun test`, script tests; CI runs the same command):
 

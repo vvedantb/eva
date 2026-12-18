@@ -32,7 +32,6 @@ import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
-import { Route as DevPreviewParityRouteImport } from './routes/dev/preview-parity'
 import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
@@ -254,11 +253,6 @@ const DevFeaturePreviewsRoute = DevFeaturePreviewsRouteImport.update({
 const DevLandingDemosRoute = DevLandingDemosRouteImport.update({
   id: '/dev/landing-demos',
   path: '/dev/landing-demos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DevPreviewParityRoute = DevPreviewParityRouteImport.update({
-  id: '/dev/preview-parity',
-  path: '/dev/preview-parity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevUiGalleryRoute = DevUiGalleryRouteImport.update({
@@ -916,7 +910,6 @@ export interface FileRoutesByFullPath {
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
@@ -1048,7 +1041,6 @@ export interface FileRoutesByTo {
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/projects/board': typeof GlobalProjectsBoardRoute
@@ -1164,7 +1156,6 @@ export interface FileRoutesById {
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
-  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
@@ -1299,7 +1290,6 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
@@ -1431,7 +1421,6 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/artifacts/$artifactId'
     | '/projects/board'
@@ -1546,7 +1535,6 @@ export interface FileRouteTypes {
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
-    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
@@ -1665,7 +1653,6 @@ export interface RootRouteChildren {
   AgentCallbackRoute: typeof AgentCallbackRoute
   DevFeaturePreviewsRoute: typeof DevFeaturePreviewsRoute
   DevLandingDemosRoute: typeof DevLandingDemosRoute
-  DevPreviewParityRoute: typeof DevPreviewParityRoute
   DevUiGalleryRoute: typeof DevUiGalleryRoute
   PKindIdRoute: typeof PKindIdRoute
 }
@@ -1831,13 +1818,6 @@ declare module '@tanstack/react-router' {
       path: '/dev/landing-demos'
       fullPath: '/dev/landing-demos'
       preLoaderRoute: typeof DevLandingDemosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dev/preview-parity': {
-      id: '/dev/preview-parity'
-      path: '/dev/preview-parity'
-      fullPath: '/dev/preview-parity'
-      preLoaderRoute: typeof DevPreviewParityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/ui-gallery': {
@@ -3196,7 +3176,6 @@ const rootRouteChildren: RootRouteChildren = {
   AgentCallbackRoute: AgentCallbackRoute,
   DevFeaturePreviewsRoute: DevFeaturePreviewsRoute,
   DevLandingDemosRoute: DevLandingDemosRoute,
-  DevPreviewParityRoute: DevPreviewParityRoute,
   DevUiGalleryRoute: DevUiGalleryRoute,
   PKindIdRoute: PKindIdRoute,
 }

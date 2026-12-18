@@ -30,7 +30,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Before a PR that touches async code, run `/parallel-awaits` with `--diff origin/main`.
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
-- Changing the preview comment card, comments drawer or toolbar? Update the injected copy in `packages/backend/preview-annotation-src` and run `pnpm preview:parity`.
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam; it has a measured GPU cost.
 - For debugging, use Eva MCP and Convex CLI for prod logs.
 - Encode repeated mistakes as a lint or test rather than adding prose.

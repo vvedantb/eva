@@ -21,7 +21,7 @@
     "bench:remote": "node packages/backend/scripts/startup/remote.mjs",
     "bench:native": "node packages/backend/scripts/startup/native.mjs",
     "bench:startup": "node packages/backend/scripts/bench-startup.mjs",
-    "preview:parity": "node scripts/preview-parity.mjs",
+    "preview:theme": "node scripts/preview-toolbar-theme.mjs",
     "design:check": "node scripts/design-check.mjs",
     "check:changed": "node scripts/check-changed.mjs",
     "test": "pnpm --parallel --filter @eva/web --filter @eva/backend test && pnpm test:schema-narrowing && pnpm test:no-comments-exemptions",
