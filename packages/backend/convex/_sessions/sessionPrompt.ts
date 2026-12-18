@@ -51,10 +51,6 @@ type TaskContextFields = Pick<
   "title" | "description" | "tags" | "taskNumber"
 > & { status: string };
 
-/**
- * The owner-context line a quick task's chat turn leads with: which task this
- * sandbox serves, its status, tags and description.
- */
 function withTaskContext(
   task: TaskContextFields,
   message: string,
