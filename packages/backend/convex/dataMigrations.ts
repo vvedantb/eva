@@ -221,7 +221,7 @@ export const closeSpentBranchPrs = dataMigrations.define({
     if (!live && !(pr.primary && pr.state === "closed")) return;
     const taskId = pr.owner.taskId;
     if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
-    if (await taskRunPending(ctx.db, taskId)) return;
+    if (await taskRunPending(ctx, taskId)) return;
     const now = Date.now();
     if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
     await ctx.db.patch(pr._id, {

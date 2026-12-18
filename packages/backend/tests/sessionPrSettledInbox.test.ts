@@ -145,6 +145,7 @@ describe("inbox notification when a session's PRs settle", () => {
       if (!recordId) throw new Error("expected a standalone session");
       await t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
         taskId: recordId,
+        workflowId: "no-workflow",
       });
       const afterTurn = await t.run(async (ctx) => ctx.db.get(recordId));
       expect(afterTurn?.status, "a turn's end does not settle it either").toBe(

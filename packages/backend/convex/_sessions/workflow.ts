@@ -225,6 +225,13 @@ export const sessionExecuteWorkflow = workflow.define({
       userId: args.userId,
     });
     const sessionId = data.sessionId;
+    const settleOwnerTask = async () => {
+      if (data.ownerTaskId === undefined) return;
+      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: data.ownerTaskId,
+        workflowId: step.workflowId,
+      });
+    };
 
     let sandboxId: string | null = null;
     let validatedSandboxId: string | null = null;
@@ -250,6 +257,7 @@ export const sessionExecuteWorkflow = workflow.define({
               : "Sandbox could not be restored from cold storage. Please retry.",
           activityLog: null,
         });
+        await settleOwnerTask();
         return;
       }
 
@@ -377,6 +385,7 @@ export const sessionExecuteWorkflow = workflow.define({
             error: "The turn no longer owns this chat. Please retry.",
             activityLog: null,
           });
+          await settleOwnerTask();
           return;
         }
         await step.runAction(internal.sandbox.launchOnExistingSandbox, {
@@ -413,6 +422,7 @@ export const sessionExecuteWorkflow = workflow.define({
               : "Failed to launch the agent on the sandbox. Please retry.",
           activityLog: null,
         });
+        await settleOwnerTask();
         return;
       }
     }
@@ -541,11 +551,7 @@ export const sessionExecuteWorkflow = workflow.define({
         alert: { chatId: args.chatId },
       });
     }
-    if (data.ownerTaskId !== undefined) {
-      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: data.ownerTaskId,
-      });
-    }
+    await settleOwnerTask();
   },
 });
 

@@ -76,7 +76,7 @@ export async function reopenMergedTask(
 ): Promise<boolean> {
   if (task.projectId === undefined) return false;
   if (!(await needsFreshBranch(ctx.db, task))) return false;
-  if (await taskRunPending(ctx.db, task._id)) return false;
+  if (await taskRunPending(ctx, task._id)) return false;
   const { branchName, session } = await moveToFreshBranch(ctx, task);
   if (session && session.status !== "closed") {
     await requestSessionSandboxStop(ctx, session._id, {
