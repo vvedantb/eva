@@ -387,7 +387,7 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("prCheck") }),
   v.object({
     kind: v.literal("projectUpdate"),
-    /** The one task every line of the update is about; unset for batch or mixed updates. */
+    /** Set on old rows only; nothing reads it. Drop after a migration clears it. */
     taskId: v.optional(v.id("agentTasks")),
   }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
@@ -1199,7 +1199,7 @@ export const messageFields = {
   coordinatorLink: v.optional(coordinatorLinkValidator),
   sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
-  /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
+  /** Set on old coordinator wake replies by the deleted `quiet_reply` tool; nothing reads it. Drop after a migration clears it. */
   quietReply: v.optional(v.literal(true)),
   /** A person's message that `@`-mentions only teammates: it started no Eva turn (`_sessions/quietMessages.ts`). */
   quiet: v.optional(v.literal(true)),

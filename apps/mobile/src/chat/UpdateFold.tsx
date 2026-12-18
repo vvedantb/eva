@@ -2,8 +2,6 @@ import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
   forwardedAttachments,
-  PROJECT_UPDATE_LABEL,
-  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
@@ -15,10 +13,8 @@ import {
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   VIEW_CONVERSATION_LABEL,
-  VIEW_UPDATE_LABEL,
   type ConversationOpener,
   type ResolvedMediaEntry,
-  type ProjectUpdate,
   type SystemLine,
   type TaskThread,
 } from "@eva/shared";
@@ -44,7 +40,7 @@ import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
   Doc<"messages">,
-  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
+  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender"
 > & { _id: string; timestamp?: number };
 
 /**
@@ -96,7 +92,6 @@ export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
 
 function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
   if (line.kind === "conversation") return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
-  if (line.kind === "projectUpdate") return <ProjectUpdateLine updates={line.updates} />;
   return <SentMessageLine label={systemMessageLabel(line.row)} content={line.row.content} sender={systemMessageSender(line.row)} />;
 }
 
@@ -118,31 +113,6 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
       <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
       {opener === "fromCoordinator" ? <IconEva title="Eva" size={14} /> : null}
       <SystemMessageLabel strong>{name}</SystemMessageLabel>
-    </SystemMessageLine>
-  );
-}
-
-function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<LineMessage>> }) {
-  const theme = EVA_THEME[useScheme()];
-  return (
-    <SystemMessageLine
-      title={PROJECT_UPDATE_LABEL}
-      viewLabel={VIEW_UPDATE_LABEL}
-      body={
-        <View className="gap-3">
-          {projectUpdateEntries(updates).map((entry) =>
-            entry.kind === "event" ? (
-              <Text key={entry.id} className="font-instrument-sans px-2 text-center text-xs" style={{ color: theme.mutedForeground }}>
-                {entry.text}
-              </Text>
-            ) : (
-              <ViewedMessage key={entry.id} sender={{ kind: "eva" }} content={entry.content} />
-            ),
-          )}
-        </View>
-      }
-    >
-      <SystemMessageLabel fixed>{PROJECT_UPDATE_LABEL}</SystemMessageLabel>
     </SystemMessageLine>
   );
 }

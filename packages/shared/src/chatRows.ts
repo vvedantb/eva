@@ -1,4 +1,5 @@
 import { isSandboxPausedAlert } from "./sandboxStopReason";
+import { isProjectUpdate, type ChatUserAttribution } from "./teammateMessages";
 
 const SANDBOX_LIFECYCLE_ALERTS = new Set(["Sandbox started", "Sandbox stopped", "Sandbox reconnected"]);
 
@@ -27,15 +28,17 @@ export function agentTranscriptTail<M extends { isSystemAlert?: boolean }>(messa
 
 /**
  * The rows a transcript draws. Simple view omits every system alert; sandbox
- * start, stop and reconnect rows are always hidden. The rows stay in Convex:
- * this only affects rendering, the empty state and last-message targeting.
- * The same array comes back when nothing is hidden.
+ * start, stop and reconnect rows and "[project-update]" prompts
+ * (`isProjectUpdate`: Eva's reply shows as a normal message) are always
+ * hidden. The rows stay in Convex: this only affects rendering, the empty
+ * state and last-message targeting. The same array comes back when nothing is
+ * hidden.
  */
-export function visibleChatMessages<M extends { isSystemAlert?: boolean; content: string }>(
-  messages: M[],
-  hideSystemAlerts: boolean,
-): M[] {
-  const hidden = (message: M) => isSandboxLifecycleAlert(message) || (hideSystemAlerts && message.isSystemAlert === true);
+export function visibleChatMessages<
+  M extends { isSystemAlert?: boolean; content: string } & Pick<ChatUserAttribution, "role" | "systemSender">,
+>(messages: M[], hideSystemAlerts: boolean): M[] {
+  const hidden = (message: M) =>
+    isSandboxLifecycleAlert(message) || isProjectUpdate(message) || (hideSystemAlerts && message.isSystemAlert === true);
   if (!messages.some(hidden)) return messages;
   return messages.filter((message) => !hidden(message));
 }
