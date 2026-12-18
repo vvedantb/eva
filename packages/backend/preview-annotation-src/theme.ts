@@ -14,8 +14,17 @@ export function getTheme(): ToolbarTheme {
     : LIGHT_THEME;
 }
 
+const listeners = new Set<() => void>();
+
+/** Runs `listener` whenever Eva sends a new theme, so open surfaces repaint. */
+export function onThemeChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function setTheme(theme: ToolbarTheme): void {
   current = theme;
+  for (const listener of listeners) listener();
 }
 
 /** Writes the theme onto `host` as the CSS variables both stylesheets read. */

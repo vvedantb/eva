@@ -8,7 +8,7 @@ import {
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
@@ -16,8 +16,8 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
-import { type ReactNode, useEffect, useState } from "react";
-import { BackHandler, Text, useWindowDimensions, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BackHandler, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { AttachButton } from "@/chat/AttachButton";
 import { AttachmentChips } from "@/chat/ComposerFooter";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -45,7 +45,10 @@ function useSheetBodyFillingTallSheet() {
   return { maxHeight: height, style: { flexGrow: 1 } };
 }
 
+const JUMP_TO_END_AFTER_POINTS = 80;
+
 const THREAD_COPY = {
+  jumpToEnd: "Scroll to latest reply",
   title: "Replies",
   back: "Back to comments",
   previous: "Previous thread",
@@ -320,6 +323,13 @@ function CommentThread({
   const sending = phase === "sending";
   const attachments = useAttachments();
   const fillBody = useSheetBodyFillingTallSheet();
+  const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void }>(null);
+  const sheetBodyRefProp = { ref: scroller };
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    setScrolledUp(contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_TO_END_AFTER_POINTS);
+  };
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
@@ -365,7 +375,7 @@ function CommentThread({
           </View>
         ) : null}
       </SheetHeader>
-      <SheetBody {...fillBody}>
+      <SheetBody {...fillBody} {...sheetBodyRefProp} onScroll={onScroll}>
         <View className="gap-4 pb-2">
           <View className="gap-2">
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
@@ -389,6 +399,19 @@ function CommentThread({
           ))}
         </View>
       </SheetBody>
+      {scrolledUp ? (
+        <View className="items-center py-1">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={THREAD_COPY.jumpToEnd}
+            onPress={() => scroller.current?.scrollToEnd({ animated: true })}
+            className="size-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: theme.secondary }}
+          >
+            <IconArrowDown size={16} color={theme.foreground} />
+          </Pressable>
+        </View>
+      ) : null}
       <PromptInput
         layout="inline"
         shape="pill"

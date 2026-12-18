@@ -10,7 +10,12 @@ import {
   PREVIEW_COMMENTS_COPY,
   previewAuthorInitials,
 } from "@eva/shared/previewComments";
-import { Button } from "@vvedantb/ui";
+import {
+  Button,
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconArrowLeft,
@@ -115,7 +120,11 @@ export function PreviewCommentThread({
           </Button>
         </div>
       </div>
-      <div className="scrollbar scroll-fade flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <Conversation className="min-h-0 flex-1" initial={false} resize="instant">
+        <ConversationContent
+          className="gap-3 p-3"
+          scrollClassName="scrollbar scroll-fade"
+        >
         <div>
           <PostHeader
             avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
@@ -172,7 +181,9 @@ export function PreviewCommentThread({
             )}
           </div>
         ))}
-      </div>
+        </ConversationContent>
+        <ConversationScrollButton resetKey={comment.id} />
+      </Conversation>
       <div className="p-3 pt-0">
         <ReplyComposer
           key={comment.id}
