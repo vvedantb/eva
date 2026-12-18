@@ -319,8 +319,10 @@ export const normalizedClaudeModel =
  * Claude Code compacts once context reaches this many tokens (env CLAUDE_CODE_AUTO_COMPACT_WINDOW).
  * Long chats re-read the whole context each turn, so late compaction costs more.
  * The window overrides the 1M default that resumed sessions and self-hosted runs keep.
+ * AUTO_COMPACT_WINDOW_TOKENS overrides it for evals (bench/coordinatorReplay).
  */
-export const CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = "400000";
+export const CLAUDE_AUTO_COMPACT_WINDOW_TOKENS =
+  process.env.AUTO_COMPACT_WINDOW_TOKENS || "400000";
 export const normalizedCodexModel =MODEL.startsWith("codex:")
   ? MODEL.slice("codex:".length)
   : MODEL;

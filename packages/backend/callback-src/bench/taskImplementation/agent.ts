@@ -7,6 +7,8 @@ const env = z
     EVAL_OUTPUT_FILE: z.string().min(1),
     EVAL_MCP_STUB: z.string().min(1),
     EVAL_MAX_BUDGET_USD: z.coerce.number().positive(),
+    EVAL_RESUME_SESSION_ID: z.string().min(1).optional(),
+    EVAL_MCP_PROJECT_ID: z.string().min(1).optional(),
   })
   .parse(process.env);
 
@@ -14,7 +16,11 @@ const { WORK_DIR } = await import("../../config.js");
 const { buildSdkOptions, loadSdk } = await import("../../providers/claudeSdk.js");
 
 const options = {
-  ...buildSdkOptions({ mode: "none", sessionId: null }),
+  ...buildSdkOptions(
+    env.EVAL_RESUME_SESSION_ID
+      ? { mode: "resume", sessionId: env.EVAL_RESUME_SESSION_ID }
+      : { mode: "none", sessionId: null },
+  ),
   cwd: WORK_DIR,
   maxBudgetUsd: env.EVAL_MAX_BUDGET_USD,
   mcpServers: {
@@ -22,7 +28,9 @@ const options = {
       type: "stdio" as const,
       command: process.execPath,
       args: [env.EVAL_MCP_STUB],
-      env: {},
+      env: Object.fromEntries(
+        env.EVAL_MCP_PROJECT_ID ? [["EVAL_MCP_PROJECT_ID", env.EVAL_MCP_PROJECT_ID]] : [],
+      ),
     },
   },
 };
