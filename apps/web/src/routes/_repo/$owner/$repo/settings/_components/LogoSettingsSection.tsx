@@ -9,7 +9,6 @@ import { useRepoLogoUpload } from "@/lib/hooks/useRepoLogoUpload";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 
-/** Display name + logo for this app (App settings). */
 export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
   const { repo, owner, name } = useRepo();
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId });

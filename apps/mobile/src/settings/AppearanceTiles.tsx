@@ -97,11 +97,6 @@ export function AppearanceTiles() {
   );
 }
 
-/**
- * The web Theme page's accent swatches (Customize): each accent's dot and
- * name in a wrapping row, the picked one ringed and checked. A pick paints at
- * once and saves to the account, as the web.
- */
 export function AccentSwatches() {
   const theme = EVA_THEME[useScheme()];
   const { accentColor, setAccent } = useCustomAccent();

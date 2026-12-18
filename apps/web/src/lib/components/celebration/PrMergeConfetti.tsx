@@ -4,11 +4,6 @@ import { ConfettiBurst } from "@vvedantb/ui";
 import { api, type PrOwnerRef } from "@eva/backend";
 import { hasNewlyMergedPr } from "./prMergeCelebration";
 
-/**
- * Plays one confetti burst from where it is placed when a PR of this chat
- * merges while the page is open. Merging is rare, so it gets the big moment;
- * a chat opened after the merge stays quiet.
- */
 export function PrMergeConfetti({ owner }: { owner: PrOwnerRef }) {
   const prs = useQuery(api.pullRequests.listForOwner, { owner });
   const [seen, setSeen] = useState(prs);

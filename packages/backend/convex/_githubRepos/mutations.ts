@@ -22,7 +22,6 @@ import {
   isSameTeamSibling,
 } from "./helpers";
 
-/** Assigns a repository to a team (team owner only). */
 export const assignToTeam = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -48,7 +47,6 @@ export const assignToTeam = authMutation({
   },
 });
 
-/** Removes a repository from a team (team owner only). */
 export const removeFromTeam = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -171,10 +169,6 @@ async function insertRepo(
   return repoId;
 }
 
-/**
- * Adds a repo for `userId`. Internal-only: `github:connectRepo` authorizes the
- * installation first and passes GitHub's canonical repo identity.
- */
 export const createForInstallation = internalMutation({
   args: {
     owner: v.string(),
@@ -194,7 +188,6 @@ export const createForInstallation = internalMutation({
   },
 });
 
-/** Updates repository configuration settings, propagating shared settings to same-team sibling repos. */
 export const updateConfig = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -287,7 +280,6 @@ export const updateConfig = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a repo logo image (auth-checked). */
 export const generateLogoUploadUrl = authMutation({
   args: { repoId: v.id("githubRepos") },
   returns: v.string(),
@@ -297,11 +289,6 @@ export const generateLogoUploadUrl = authMutation({
   },
 });
 
-/**
- * Sets (or clears with null) a repo's logo. Per-app: patches only this repo,
- * never siblings. Deletes the previously stored image so replacing or removing
- * a logo does not leave orphaned storage objects.
- */
 export const setLogo = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -322,7 +309,6 @@ export const setLogo = authMutation({
   },
 });
 
-/** Toggles the hidden visibility flag on a repository. */
 export const toggleHidden = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -339,7 +325,6 @@ export const toggleHidden = authMutation({
   },
 });
 
-/** Updates the MCP root prompt for a repo and its same-team siblings. */
 export const updateMcpRootPrompt = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -360,7 +345,6 @@ export const updateMcpRootPrompt = authMutation({
 });
 
 
-/** Deletes a GitHub repo entry by ID (internal use only). */
 export const deleteInternal = internalMutation({
   args: { id: v.id("githubRepos") },
   returns: v.null(),

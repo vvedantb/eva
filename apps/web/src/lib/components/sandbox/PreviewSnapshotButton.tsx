@@ -15,10 +15,6 @@ interface PreviewSnapshotOptions {
   seedSnapshot?: PreviewSnapshot;
 }
 
-/**
- * Captures a semantic snapshot of the preview. Render `dialog` outside any
- * menu that triggers `capture`, so it outlives the menu closing.
- */
 export function usePreviewSnapshot({
   iframeElement,
   seedSnapshot,

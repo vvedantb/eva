@@ -17,7 +17,6 @@ import {
 } from "../_sessions/ownedSession";
 import { setSessionChatModel } from "../_sessionChats/mutations";
 
-/** What a new task's form or caller picked; each absent field is the repo's default. */
 export type NewTaskPicks = {
   projectId?: Id<"projects">;
   model?: Infer<typeof aiModelValidator>;
@@ -28,12 +27,6 @@ export type NewTaskPicks = {
   fastMode?: boolean;
 };
 
-/**
- * A new task's model, traits and account go on its chat, the one place they
- * live. A quick task's chat is made now, on the picks or the repo's defaults
- * and the creator's default account. A project task's chat is made on first
- * need from Eva's (`chatSeedSettings`), unless the caller picked a model.
- */
 export async function seedNewTaskChat(
   ctx: MutationCtx & { userId: Id<"users"> },
   taskId: Id<"agentTasks">,
@@ -69,16 +62,6 @@ export async function seedNewTaskChat(
   );
 }
 
-/**
- * Puts a task's or a project coordinator's chat on a model: the model the
- * coordinator picked for a task, or the coordinator model a person set in
- * the project's fields. Every later run and message reads the chat's model,
- * so the pick holds until a message names another one. Like the composer
- * picker (`setSessionChatModel`), the sticky account moves to the new
- * model's provider now, so a chat switched to Grok does not sit on a Claude
- * account. The next turn inserts the cross-provider handoff
- * (`_shared/modelHandoff.ts`).
- */
 export async function setWorkChatModel(
   ctx: MutationCtx,
   target: OwnerEntity,

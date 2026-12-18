@@ -8,7 +8,6 @@ import { IconThumbDown, IconThumbUp } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { chatSourceRoute } from "@/lib/components/sandbox/chatSource";
 
-/** One feedback item: the thumb, the comment, who sent it and from which chat. */
 export function FeedbackRow({ row }: { row: FeedbackListRow }) {
   const Icon = row.sentiment === "positive" ? IconThumbUp : IconThumbDown;
   const { source } = row;

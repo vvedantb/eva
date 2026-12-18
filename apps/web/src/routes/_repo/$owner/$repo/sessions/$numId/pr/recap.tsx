@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** Legacy `/pr/recap` → `/review/summary`. */
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/sessions/$numId/pr/recap",
 )({

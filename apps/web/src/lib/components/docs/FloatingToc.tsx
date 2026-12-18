@@ -32,14 +32,6 @@ function headingTopInContainer(
   );
 }
 
-/**
- * Scroll-spy "On this page" navigation for doc content.
- *
- * Builds the section list from the markdown, so it paints with the doc text,
- * and stamps matching ids on the rendered headings after paint. Highlights the
- * section at the viewport top while scrolling; clicking a section scrolls it
- * into view.
- */
 export function FloatingToc({
   containerRef,
   content,
@@ -60,9 +52,7 @@ export function FloatingToc({
     return () => cancelAnimationFrame(raf);
   }, [containerRef, content]);
 
-  /* eslint-disable no-effect/no-external-store-subscription --
-     Reads live scroll position and element geometry on every scroll/resize;
-     useSyncExternalStore would re-measure the whole heading list per render. */
+  /* eslint-disable no-effect/no-external-store-subscription */
   useEffect(() => {
     const container = containerRef.current;
     if (!container || items.length === 0) return;

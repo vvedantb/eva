@@ -86,10 +86,7 @@ export function DocInterviewDialog({
 
   const answers: AnswerRecord[] = docInterviewAnswers(messages);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     `messages` is a Convex live query: the interview workflow appending a row
-     on the server is what closes the dialog or chains generation, and no local
-     handler sees it. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     const lastMessage = messages[messages.length - 1];
     if (lastMessage?.role === "assistant" && lastMessage.content) {
@@ -137,10 +134,7 @@ export function DocInterviewDialog({
     ).catch(() => setIsLoading(false));
   };
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change --
-     The dialog can be opened from several call sites (and from a route), so the
-     "ask the first question" kick-off belongs to the open transition, not to any
-     one trigger's click handler. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!open) {
       hasTriggeredRef.current = false;
@@ -152,7 +146,7 @@ export function DocInterviewDialog({
       askQuestion([]);
     }
   }, [open]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change */
+  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
   const handleAnswer = async (answer: string) => {
     const currentQuestion =

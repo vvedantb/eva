@@ -6,11 +6,6 @@ interface LogoMarkProps {
   className?: string;
 }
 
-/**
- * Animated Eva logo: the star draws itself on mount and replays on hover.
- * Re-keying the <svg> on mouse-enter remounts it, which restarts the CSS
- * draw animation (see `.logo-draw-poly` in globals.css).
- */
 export function LogoMark({ size = 22, className }: LogoMarkProps) {
   const [runId, setRunId] = useState(0);
 

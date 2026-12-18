@@ -1,15 +1,9 @@
 import { PRIMARY_REPO_DIR } from "./workspaceLayout";
 
-/** POSIX-safe single quotes for a sandbox `cd` path. */
 export function shellSingleQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-/**
- * Bounded `tsc --noEmit` for implementation prompts. A directory without
- * `tsconfig.json` skips the check and exits 0. Tail-only output keeps
- * the agent context small; the 120s timeout is below the sandbox action cap.
- */
 export function buildTypecheckCommand(rootDirectory: string): string {
   const typecheckDirectory = rootDirectory
     ? `${PRIMARY_REPO_DIR}/${rootDirectory}`

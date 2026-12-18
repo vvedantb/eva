@@ -7,10 +7,6 @@ const CronField = lazy(() =>
   })),
 );
 
-/**
- * `AutomationCronField` in its own chunk: its live preview pulls in cronstrue,
- * cron-parser and luxon, and it sits in Settings, not on first paint.
- */
 export function LazyAutomationCronField(
   props: ComponentProps<typeof AutomationCronField>,
 ) {

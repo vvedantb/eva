@@ -34,7 +34,6 @@ const prMetadataValidator = v.object({
   authorLogin: v.optional(v.string()),
 });
 
-/** Fetches PR metadata for MCP-triggered recaps. */
 export const fetchPrMetadata = internalAction({
   args: {
     installationId: v.number(),
@@ -73,7 +72,6 @@ export type PrDiffResult = {
 type Octokit = Awaited<ReturnType<typeof getInstallationOctokit>>;
 type PrRef = { owner: string; repo: string; prNumber: number };
 
-/** Every changed file of a PR, with GitHub's per-file patch. */
 export async function listPullRequestFiles(
   octokit: Octokit,
   params: PrRef,
@@ -86,8 +84,6 @@ export async function listPullRequestFiles(
   });
 }
 
-/** Fetches a bounded per-file PR diff. Shared by the recap workflow and the
- * generated PR description so both see the same view of the change. */
 export async function fetchPullRequestDiff(
   octokit: Octokit,
   params: PrRef,
@@ -95,7 +91,6 @@ export async function fetchPullRequestDiff(
   return summarizePullRequestDiff(await listPullRequestFiles(octokit, params));
 }
 
-/** Bounds a PR's files into one diff text that fits a model prompt. */
 export function summarizePullRequestDiff(
   files: ReadonlyArray<ChangedFile>,
 ): PrDiffResult {
@@ -136,7 +131,6 @@ export function summarizePullRequestDiff(
   };
 }
 
-/** Fetches a bounded PR diff for recap generation. */
 export const fetchPrDiff = internalAction({
   args: {
     installationId: v.number(),
@@ -151,7 +145,6 @@ export const fetchPrDiff = internalAction({
   },
 });
 
-/** Creates or updates the sticky Eva PR recap comment on a GitHub pull request. */
 export const upsertPrRecapComment = internalAction({
   args: {
     installationId: v.number(),
@@ -223,7 +216,6 @@ export const upsertPrRecapComment = internalAction({
   },
 });
 
-/** Verifies the selected model's provider has auth configured in team/repo env vars. */
 export const checkProviderAuth = internalAction({
   args: {
     repoId: v.id("githubRepos"),

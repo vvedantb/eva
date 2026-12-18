@@ -21,11 +21,6 @@ import { closeTaskReports } from "./reports";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
 
-/**
- * Cancels a project task's schedule and the task with it: a project task
- * without a schedule is started by the scheduler, so "cancel" cannot leave
- * it in To do.
- */
 export async function cancelScheduledProjectTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -39,7 +34,6 @@ export async function cancelScheduledProjectTask(
   return result;
 }
 
-/** Mark as Done and Delete: every pending schedule of the project ends. */
 export async function cancelProjectSchedules(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -51,18 +45,6 @@ export async function cancelProjectSchedules(
   }
 }
 
-/**
- * A scheduled project task is a coordinator task created with `startAt`: it
- * is approved, and its schedule (`agentTasks.run`) keeps the project
- * scheduler off it (`ProjectTaskFacts.scheduled`) until it fires here, in a
- * batch of its own.
- *
- * Its schedule fired (its `run` is already consumed): starts it
- * as the project scheduler does (`startProjectTask`, same model and account)
- * and wakes the coordinator once. Skipped for a Done or deleted project. A
- * task that does not start stays approved in To do, so the scheduler starts
- * it on its next pass.
- */
 export async function startScheduledProjectTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -96,7 +78,6 @@ const scheduledProjectTaskValidator = v.object({
   scheduledAt: v.number(),
 });
 
-/** The project's tasks that wait for a schedule, soonest first. */
 export const listScheduledTasks = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.array(scheduledProjectTaskValidator),
@@ -119,7 +100,6 @@ export const listScheduledTasks = authQuery({
   },
 });
 
-/** Cancels a scheduled project task (`cancelScheduledProjectTask`). */
 export const cancelScheduledTask = authMutation({
   args: { taskId: v.id("agentTasks") },
   returns: v.null(),

@@ -11,18 +11,6 @@ interface ShowcaseState {
   visible: boolean;
 }
 
-/**
- * A pillar's features as a tab strip over an animated Stageshow demo.
- *
- * The demo drives the pace: it calls `onEnd` once its payoff has held, and the
- * showcase moves to the next tab. The underline only shows progress, over the
- * demo's declared `seconds`. Auto-advance stops when the strip scrolls out of
- * view, and permanently once the visitor picks a tab (that demo then loops).
- *
- * Each tab carries `group` so the animated sidebar icons play the same hover
- * animation here as they do in the app: the keyframes in
- * `@vvedantb/ui/tokens/css/nav-icons.css` are all scoped to `.group:hover .vv-icon`.
- */
 export function LandingShowcase({
   idPrefix,
   features,

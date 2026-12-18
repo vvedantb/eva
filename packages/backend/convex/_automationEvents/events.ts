@@ -88,10 +88,6 @@ export const repoEventValidator = v.union(
 export type RepoEvent = Infer<typeof repoEventValidator>;
 export type AlertEvent = Infer<typeof alertValidator>;
 
-/**
- * A check suite passed on a PR. Not an automation trigger: it only resets the
- * CI auto-fix cap, once every check on the commit is green.
- */
 export const ciPassedValidator = v.object({
   ...repoRef,
   prUrl: v.string(),
@@ -101,7 +97,6 @@ export const ciPassedValidator = v.object({
 
 export type CiPassed = Infer<typeof ciPassedValidator>;
 
-/** Delay before a queued event runs, so a burst of webhooks lands as one run. */
 export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   ci_failed: 90_000,
   pr_feedback: 60_000,
@@ -113,25 +108,13 @@ export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   production_alert: 30_000,
 };
 
-/**
- * Repeat alerts from one monitor inside this window fold into the task the
- * first one made, so a noisy error opens one task, not fifty.
- */
 export const ALERT_DEDUPE_WINDOW_MS = 60 * 60_000;
 
-/** A preset run that has not finished by now is marked timed out. */
 export const STALE_EVENT_RUN_MS = 15 * 60_000;
-/** How often a `run` automation's event retries while the automation is busy. */
 export const EVENT_RUN_RETRY_MS = 2 * 60_000;
-/** A waiting `run` event gives up after this long, rather than queue forever. */
 export const EVENT_RUN_MAX_WAIT_MS = 24 * 60 * 60_000;
-/** Backstop for a waiting `run` event, just past its own give-up time. */
 export const STALE_WAITING_RUN_MS = EVENT_RUN_MAX_WAIT_MS + 60 * 60_000;
 
-/**
- * Dedupe key for a run. Webhooks sharing a key while a run is still queued
- * fold into that run instead of starting another.
- */
 export function repoEventKey(event: RepoEvent): string {
   switch (event.kind) {
     case "ci_failed":
@@ -150,7 +133,6 @@ export function repoEventKey(event: RepoEvent): string {
   }
 }
 
-/** The PR or issue an event is about; alerts have none. */
 export function repoEventTargetUrl(event: RepoEvent): string | undefined {
   switch (event.kind) {
     case "issue_labeled":
@@ -189,25 +171,16 @@ function isPrEvent(event: RepoEvent): event is HeadEvent {
   );
 }
 
-/**
- * The commit an Eva check run goes on. Only PR open, push and merge events
- * have one; CI and review events belong to the presets, which post no check.
- */
 export function prEventHeadSha(event: RepoEvent): string | undefined {
   return isPrEvent(event) ? event.headSha : undefined;
 }
 
-/** The open PR branch a run works on and pushes to, or none (see `headBranch`). */
 export function prEventHeadBranch(event: RepoEvent): string | undefined {
   return isPrEvent(event) && event.kind !== "pr_merged"
     ? event.headBranch
     : undefined;
 }
 
-/**
- * The event with the newest head a queued run absorbed, so a burst of pushes
- * describes the last commit, not the first.
- */
 export function withLatestHead(
   event: RepoEvent,
   headSha: string | undefined,
@@ -217,7 +190,6 @@ export function withLatestHead(
     : event;
 }
 
-/** Plain-text event block appended to a `run` automation's prompt. */
 export function describeRepoEvent(event: RepoEvent): string {
   const repo = `${event.owner}/${event.name}`;
   switch (event.kind) {
@@ -260,11 +232,6 @@ function describeMention(
     .join("\n");
 }
 
-/**
- * The alert as the agent reads it. Every field comes from outside Eva, so it
- * sits in a fenced block the prompt tells the agent to treat as data. Fences
- * inside the payload are broken up so it cannot close the block early.
- */
 export function describeAlert(
   event: Extract<RepoEvent, { kind: "production_alert" }>,
 ): string {
@@ -302,10 +269,6 @@ const senderSchema = z
   .nullable()
   .catch(null);
 
-/**
- * Only people with write access may put text in front of the agent. Anyone
- * can comment on a public repo's PR, so this is the prompt-injection gate.
- */
 export const TRUSTED_ASSOCIATIONS = new Set([
   "OWNER",
   "MEMBER",
@@ -444,7 +407,6 @@ const pullRequestSchema = z.object({
   sender: senderSchema,
 });
 
-/** Passing check suites on PRs, for `parseRepoEvents`' CI-reset sibling. */
 export function parseCiPassed(githubEvent: string, body: string): CiPassed[] {
   if (githubEvent !== "check_suite") return [];
   try {
@@ -475,11 +437,6 @@ const commitStatusSchema = z.object({
   repository: repositorySchema,
 });
 
-/**
- * CI finished on a commit, whatever the outcome. Not an automation trigger:
- * only the agent's PR watch reads it, since the last check to finish may end
- * cancelled, skipped or as a commit status (Vercel and the like).
- */
 export type CiCompleted =
   | { kind: "check_suite"; prUrls: string[] }
   | { kind: "status"; owner: string; name: string; branches: string[] };
@@ -527,12 +484,6 @@ function pullUrl(owner: string, name: string, prNumber: number): string {
   return `https://github.com/${owner}/${name}/pull/${prNumber}`;
 }
 
-/**
- * The PR a new comment or review landed on, for the agent's PR watch. Unlike
- * `parseRepoEvents`, bots count here: the watch reads the PR and decides which
- * remarks to report (`collectFeedback` with `bots`). Untrusted people and
- * deploy-preview bots (`isDeployPreviewBot`) do not.
- */
 export function parsePrCommentActivity(
   githubEvent: string,
   body: string,
@@ -572,10 +523,6 @@ export function parsePrCommentActivity(
   }
 }
 
-/**
- * Maps one GitHub webhook to zero or more repo events. Unknown events, bad
- * payloads, bot senders and untrusted commenters all map to `[]`.
- */
 export function parseRepoEvents(
   githubEvent: string,
   body: string,

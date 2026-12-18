@@ -1,10 +1,5 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
 
-/**
- * Amber banner shown alongside snapshot inputs that only take effect after a
- * rebuild (config files, build commands). Standalone presentational component
- * — no hooks, no client directive needed by parents that already opt in.
- */
 export function RebuildRequiredWarning() {
   return (
     <div className="flex items-start gap-3 rounded-surface bg-warning/10 p-3">

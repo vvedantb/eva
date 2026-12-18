@@ -59,13 +59,6 @@ async function cloneLinkedRepo(
   );
 }
 
-/**
- * Builds (or refreshes) a codebase group's seeded snapshot. No-ops when the
- * group's inputs have not changed since the last successful build, or when
- * the primary repo has no seeded snapshot of its own yet to boot from.
- * Best-effort end to end: any failure is logged and leaves the group's
- * existing `seededSnapshotName` / `seededFingerprint` untouched (keep-last-good).
- */
 export const buildGroupSnapshot = internalAction({
   args: { groupId: v.id("repoGroups") },
   returns: v.null(),

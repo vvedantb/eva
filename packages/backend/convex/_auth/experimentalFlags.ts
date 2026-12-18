@@ -11,7 +11,6 @@ export type ResolvedExperimentalFlags = Infer<
   typeof resolvedExperimentalFlagsValidator
 >;
 
-/** Resolves experimental flags for a user. Missing / unset keys are false. */
 export function resolveExperimentalFlags(
   user: Doc<"users"> | null | undefined,
 ): ResolvedExperimentalFlags {

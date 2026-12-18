@@ -22,12 +22,6 @@ import { repoName } from "@/ui/RepoPicker";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web new-session codebases selection (`useCodebasesSelection`): extra
- * repos cloned beside the primary, the saved group they came from, and
- * whether the sandbox installs their dependencies. Sent to `chats.start` as
- * `linkedRepoIds`, `repoGroupId` and `installDependencies`.
- */
 export function useCodebases(repos: readonly CodebaseRepoRow[] | undefined) {
   const groups = useQuery(api.repoGroups.listMine, {}) ?? [];
   const [linkedRepoIds, setLinkedRepoIds] = useState<Id<"githubRepos">[]>([]);
@@ -69,13 +63,6 @@ export function useCodebases(repos: readonly CodebaseRepoRow[] | undefined) {
 
 export type Codebases = ReturnType<typeof useCodebases>;
 
-/**
- * The web new-session dropdown (`CodebasesPicker`) as a bottom sheet: Saved
- * groups (yours apply here, and the picked one has Delete; another app's switch to it), Apps
- * (a tap makes it the session's app), Also clone (ticks a codebase to clone
- * beside it; a name that collides with a picked one is disabled, as the
- * backend rejects it), then Install dependencies and "Save as group…".
- */
 export function CodebasesSheet({
   open,
   onOpenChange,
@@ -267,7 +254,6 @@ export function CodebasesSheet({
   );
 }
 
-/** The linked codebases under the heading, as the web chips: logo, name, and a remove button. */
 export function LinkedCodebaseChips({ codebases }: { codebases: Codebases }) {
   const theme = EVA_THEME[useScheme()];
   if (codebases.linkedRepos.length === 0) return null;

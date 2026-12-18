@@ -23,10 +23,6 @@ import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
 import { isTrackedWorkflowRunning } from "../workflowManager";
 
-/**
- * Whether a PR of the task merged from `branch`. A merged branch is spent:
- * Eva opens no second PR on it, and new work moves to a new branch.
- */
 export async function branchMerged(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -137,13 +133,6 @@ export async function settleTaskPrs(
   return true;
 }
 
-/**
- * `settleTaskPrs` when any turn in a project task's chat closes
- * (`closeTurn`): a reply, a synthetic continuation, Stop, an error or a
- * stall. Only while the task's branch is the merged one. A task that
- * reopened on a new branch has no PR there yet, so it settles at the end of
- * its turn's workflow, once the new PR opens.
- */
 export async function settleTaskOnTurnClose(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,

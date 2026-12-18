@@ -1,11 +1,5 @@
 import { Button, RelativeDateTime } from "@vvedantb/ui";
 
-/**
- * Where the doc's *version snapshot* has got to. Deliberately not "saving the
- * document": the text itself is CRDT-synced keystroke by keystroke and was
- * never at risk. What this reports is the periodic snapshot that history and
- * restore read from, which until now failed in complete silence.
- */
 export type DocSaveState =
   | { status: "idle" }
   | { status: "pending" }

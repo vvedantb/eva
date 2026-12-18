@@ -14,7 +14,6 @@ import { useScheme } from "@/ui/theme";
 
 const EVA_SETUP_SKILL = "eva-setup";
 
-/** The web `EvaConfigSection`: the repo's `.eva/config.json` on GitHub, or Set up with Eva. */
 export function CommandsSection({ app }: { app: Doc<"githubRepos"> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();

@@ -53,7 +53,6 @@ export function sandboxFileDirectory(path: string): string {
   return separator < 0 ? "" : path.slice(0, separator);
 }
 
-/** Ranks a bounded set so quick-open stays responsive in 20k-file repos. */
 export function rankSandboxFiles(
   paths: string[],
   query: string,

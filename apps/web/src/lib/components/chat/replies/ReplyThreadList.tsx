@@ -34,7 +34,6 @@ export function ReplyThreadList({
   );
 }
 
-/** The list itself, apart from its query so a demo page can feed it rows. */
 export function ReplyThreadRows({
   threads,
   onOpen,

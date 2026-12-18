@@ -26,7 +26,6 @@ interface HomeSidebarProps {
   onNavigate?: () => void;
 }
 
-/** Second sidebar column for the global home routes (see `HOME_ROOTS`). */
 export function HomeSidebar({ pathname, onNavigate }: HomeSidebarProps) {
   const codebasesActive = pathname === "/home" || pathname.startsWith("/home/");
 

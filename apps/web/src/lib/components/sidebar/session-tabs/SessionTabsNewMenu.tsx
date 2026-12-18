@@ -16,12 +16,6 @@ interface SessionTabsNewMenuProps {
   repos: RepoWithLogo[];
 }
 
-/**
- * Chrome's new-tab button: one + at the end of the strip rather than one per
- * group. A session belongs to an app, so the button asks which app first — the
- * same list the landing composer's app switcher offers, landing on that app's
- * new-session composer.
- */
 export function SessionTabsNewMenu({ repos }: SessionTabsNewMenuProps) {
   return (
     <DropdownMenu>

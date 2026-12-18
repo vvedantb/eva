@@ -54,7 +54,6 @@ const tailResultValidator = v.union(
   }),
 );
 
-/** Tails the Preview Console's tmux pane and probes the app port. */
 export const tailDevServerLogs = internalAction({
   args: { ...sandboxArgs, lines: v.number() },
   returns: tailResultValidator,
@@ -90,11 +89,6 @@ const startResultValidator = v.union(
   }),
 );
 
-/**
- * Starts the dev server through the single Console launcher, as preview
- * recovery does. The launcher skips a busy port, so a plain start is a no-op
- * on a live server; `restart` frees the port first to force a relaunch.
- */
 export const startDevServer = internalAction({
   args: {
     ...sandboxArgs,
@@ -142,11 +136,6 @@ const vmStateValidator = v.object({
   vmState: v.string(),
 });
 
-/**
- * The VM's live state, read without waking it. Tools that hand work to
- * another sandbox action check this first, since that action's first exec
- * would lazily resume a stopped VM.
- */
 export const sandboxVmState = internalAction({
   args: { repoId: v.id("githubRepos"), sandboxId: v.string() },
   returns: vmStateValidator,

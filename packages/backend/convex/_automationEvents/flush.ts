@@ -68,10 +68,6 @@ async function fetchFailedChecks(
   );
 }
 
-/**
- * Review feedback on a PR newer than `after`. Every page, so a long-running PR
- * past 100 reviews or comments still has its newest ones seen.
- */
 export async function fetchFeedback(
   { octokit, owner, repo }: RepoRef,
   prNumber: number,
@@ -160,10 +156,6 @@ async function acknowledgeMention(
   }
 }
 
-/**
- * Runs one queued event run once its debounce has passed: starts an agent
- * run, posts into the PR's own chat, or creates a task for the issue.
- */
 export const flush = internalAction({
   args: { runId: v.id("automationRuns"), event: repoEventValidator },
   returns: v.null(),
@@ -308,10 +300,6 @@ export const flush = internalAction({
   },
 });
 
-/**
- * A commit is green once every check run on it has completed and none
- * failed. Only then do past CI fix attempts stop counting toward the cap.
- */
 export const confirmCiGreen = internalAction({
   args: {
     passed: ciPassedValidator,

@@ -147,13 +147,6 @@ function groupByTask<T extends { taskId: Id<"agentTasks"> }>(
   return byTask;
 }
 
-/**
- * Sidebar cook-rate strip: done + cancelled task counts only.
- *
- * RepoStatsSummary used to subscribe to `getImpactStats` with no time window,
- * which collected every session, project, task, and fat agentRun (logs) for
- * the repo on every sidebar mount. This query only needs two status indexes.
- */
 export const getShipRateStats = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -643,7 +636,6 @@ export const getActivityHeatmap = authQuery({
   },
 });
 
-/** Returns the top 5 users ranked by PRs created and tasks completed across the given apps. */
 export const getLeaderboard = authQuery({
   args: {
     repoIds: repoIdsArg,

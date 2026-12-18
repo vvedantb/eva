@@ -34,18 +34,6 @@ import { useScheme } from "@/ui/theme";
 
 type AccountId = Id<"userProviderAccounts">;
 
-/**
- * The web `UsageLimitRecoveryBanner` above the composer: the newest reply
- * failed on the provider's usage limit, so each other account of that
- * provider is a row with its headroom, and a tap switches the chat to it and
- * retries the failed turn there (`sessionWorkflow.retryLastTurnWithAccount`).
- * The screen mounts it only while that failed reply is the newest message, so
- * the retry's new reply removes it. It shows only to whoever may change the
- * chat's account (the model chip's account rows), as the web.
- * The server queues `USAGE_LIMIT_RESUME_PROMPT` when the turn fails and holds
- * it for the reset (`resumeAt`); removing that queued message cancels, and
- * "Resume at reset" queues it again.
- */
 export function UsageLimitRecoveryCard({
   chat,
   failure,

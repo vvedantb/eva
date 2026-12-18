@@ -1,8 +1,3 @@
-/**
- * True for a transient sandbox/snapshot failure (network error or a 408/429/5xx
- * status) that is worth retrying. Base-branch fetch failures and failed
- * commands inside the sandbox are real errors, not transient ones.
- */
 export function isSandboxNetworkIssue(errorMsg: string): boolean {
   const message = errorMsg.toLowerCase();
   if (message.includes("failed to fetch latest base branch")) {

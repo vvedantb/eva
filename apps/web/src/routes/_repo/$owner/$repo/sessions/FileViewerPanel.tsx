@@ -38,16 +38,6 @@ interface EditSession {
   saving: boolean;
 }
 
-/**
- * Viewer and in-place editor for a single file read live from the session's
- * sandbox. The open file is driven by the `?file=` URL param, set when a file
- * chip in the chat or an entry in the tree is clicked.
- *
- * Text renders through `@pierre/diffs`, the same component the Review tab's
- * diffs use, so a file and its diff look like one product. Images and videos
- * are read separately as base64 and shown as data URLs; markdown renders by
- * default with a header toggle back to source.
- */
 export function FileViewerPanel({
   sandboxId,
   repoId,

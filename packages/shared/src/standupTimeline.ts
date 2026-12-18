@@ -8,11 +8,6 @@ const STANDUP_PAGE_SIZE = 10;
 const TIMELINE = ["timeline"] as const;
 const lastPages = lastResultStore<PaginationResult<FunctionReturnType<typeof api.today.listStandupPage>["page"][number]>>();
 
-/**
- * The Today timeline (web page, phone section): published standups across
- * the given apps, newest first, paged on the server
- * (`today.listStandupPage`). `loadMore` is "Load older".
- */
 export function useStandupTimeline(repoIds: readonly Id<"githubRepos">[] | undefined) {
   const column = usePagedColumns(
     api.today.listStandupPage,
@@ -28,7 +23,6 @@ type StandupStatus = FunctionReturnType<typeof api.today.standupStatus>;
 
 const statusQueries = perRepoQueryCache<typeof api.today.standupStatus, Id<"githubRepos">>();
 
-/** Daily standup on/off and unread state for each app (web Today and rail, phone Today). */
 export function useStandupStatuses(
   repoIds: readonly Id<"githubRepos">[],
 ): (repoId: Id<"githubRepos">) => StandupStatus | undefined {

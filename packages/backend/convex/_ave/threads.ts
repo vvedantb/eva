@@ -4,7 +4,6 @@ import { internal } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type MutationCtx } from "../_generated/server";
 
-/** A run that neither finished nor crashed cleanly is reclaimed after this. */
 export const AVE_RUN_WATCHDOG_MS = 11 * 60_000;
 
 export async function findLiveThread(
@@ -35,11 +34,6 @@ export async function getOrCreateLiveThread(
   return created;
 }
 
-/**
- * Starts a run, or asks the running one for a follow-up. Arrivals during a run
- * collapse into a single rerun that reads all of them, so N agents finishing
- * at once cost one model turn, not N.
- */
 export async function requestRun(
   ctx: MutationCtx,
   thread: Doc<"aveThreads">,
@@ -74,10 +68,6 @@ export async function startRun(
   );
 }
 
-/**
- * Only the caller's own live thread may be registered as a watcher, so a
- * stolen id cannot redirect another user's completion notifications.
- */
 export async function assertOwnAveThread(
   db: GenericDatabaseReader<DataModel>,
   threadId: Id<"aveThreads"> | undefined,
@@ -93,10 +83,6 @@ export async function assertOwnAveThread(
   return threadId;
 }
 
-/**
- * The user's live thread, for MCP callers that were not started by Ave. Takes
- * the string id MCP context resolves (`mcpGetContext`).
- */
 export const getLiveThreadIdForUser = internalQuery({
   args: { userId: v.string() },
   returns: v.union(v.id("aveThreads"), v.null()),

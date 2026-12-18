@@ -64,13 +64,6 @@ function FlatRow({
   );
 }
 
-/**
- * One flat row of a project's task list, as the web `ProjectTaskRow`: the
- * display status icon in its colour, the title, and `line`
- * (`projectTaskSummaryLine`), with the age at the end. A tap opens the
- * task's chat; a long press opens the task menu (`onLongPress`). A task in a
- * repo the reader cannot open is a locked row with no link.
- */
 export function ProjectTaskRow({
   task,
   view,
@@ -117,7 +110,6 @@ export function ProjectTaskRow({
   );
 }
 
-/** A Pull requests row, as the web `ProjectTaskPrRow`: a tap opens the PR. */
 export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   const scheme = useScheme();
   const title = displayTitle(projectPullRequestTitle(pr));

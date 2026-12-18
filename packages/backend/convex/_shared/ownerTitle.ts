@@ -7,12 +7,6 @@ import { mirrorOwnerIntoSession } from "../_sessions/ownedSession";
 
 type TitledOwner = Infer<typeof ownedSessionOwnerValidator>;
 
-/**
- * A new task's or project's title. An explicit one (an agent's) is kept. A
- * person's form sends only the prompt: the title is its first line
- * (`titleFromPrompt`) until `scheduleGeneratedTitle` replaces it. Throws when
- * there is neither.
- */
 export function initialTitle(
   explicit: string | undefined,
   prompt: string | undefined,
@@ -24,11 +18,6 @@ export function initialTitle(
   return { title, generate: true };
 }
 
-/**
- * Writes a generated title in the background (`textGen.generateOwnerTitle`),
- * as a session's first message does. It lands only while the title is still
- * `fallbackTitle`, so a rename made in the meantime stays.
- */
 export async function scheduleGeneratedTitle(
   ctx: MutationCtx,
   owner: TitledOwner,
@@ -42,7 +31,6 @@ export async function scheduleGeneratedTitle(
   });
 }
 
-/** Applies a generated title while the owner still has its first-line title. */
 export const applyGeneratedTitle = internalMutation({
   args: {
     owner: ownedSessionOwnerValidator,

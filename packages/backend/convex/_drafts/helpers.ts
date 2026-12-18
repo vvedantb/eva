@@ -11,12 +11,6 @@ type ResolvedTarget = {
   findExisting: () => Promise<Doc<"drafts"> | null>;
 };
 
-/**
- * Validates that the session exists and the user can open it, and returns
- * the repoId plus a query helper to locate the matching draft row.
- *
- * Throws if the session is missing or the user lacks access.
- */
 export async function resolveTarget(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,

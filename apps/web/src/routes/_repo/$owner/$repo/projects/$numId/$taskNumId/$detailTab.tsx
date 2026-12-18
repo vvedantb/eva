@@ -4,12 +4,6 @@ import {
   projectTaskPanelSegment,
 } from "@/lib/components/projects/projectSandboxTabs";
 
-/**
- * A task tab's side panel tab (`/projects/P/T/<panel>`,
- * `projectTaskPanelSegment`). An older `task-…` segment goes to its short
- * form; the open tab (`review`) and any other segment (an old `/activity`
- * link) go to the bare task URL.
- */
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/projects/$numId/$taskNumId/$detailTab",
 )({

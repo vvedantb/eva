@@ -11,13 +11,6 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
 const EVA_SETUP_SKILL = "eva-setup";
 
-/**
- * Starts a new session whose first message runs the `eva-setup` skill. The
- * message is the same skill chip the `/` picker inserts, so the chat shows it
- * as a skill and the backend strips it to `/eva-setup`. No base branch is
- * sent: the session starts from the repo's default branch, which is the
- * branch Eva syncs `.eva/` from.
- */
 export function SetUpWithEvaButton() {
   const navigate = useNavigate();
   const { repoId, basePath } = useRepo();

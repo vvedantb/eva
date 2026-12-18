@@ -1,6 +1,5 @@
 import dayjs from "dayjs";
 
-/** "Today" / "Yesterday" for the two freshest entries, dates beyond that. */
 export function standupEntryHeading(publishedAt: number): string {
   const published = dayjs(publishedAt);
   if (published.isSame(dayjs(), "day")) return "Today";
@@ -8,7 +7,6 @@ export function standupEntryHeading(publishedAt: number): string {
   return published.format("dddd, MMM D, YYYY");
 }
 
-/** The entry's publish time beside its heading: "Nov 8, 12:04". */
 export function standupEntryTime(publishedAt: number): string {
   return dayjs(publishedAt).format("MMM D, HH:mm");
 }

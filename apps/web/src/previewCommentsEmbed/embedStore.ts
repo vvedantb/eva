@@ -7,7 +7,6 @@ import type {
   PinPopover,
 } from "@/lib/components/previewComments/pinTargets";
 
-/** The drawer, a pin's popover, or neither: never both. */
 export type EmbedOverlay =
   | { kind: "closed" }
   | { kind: "drawer"; focus: PinFocus | null }
@@ -25,7 +24,6 @@ export interface EmbedState {
   detached: ReadonlySet<string>;
 }
 
-/** The page script's view of the embed: it sets state, React reads it. */
 export function createEmbedStore() {
   let state: EmbedState = {
     overlay: { kind: "closed" },

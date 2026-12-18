@@ -52,12 +52,6 @@ function firstAndNewestRequestsInBudget(
   );
 }
 
-/**
- * What the PR description reader judges the diff against: what the user asked
- * for in the chat and what the chat's Log says was decided. Empty when the chat
- * has neither, so the prompt's "no Intent, skip the unrequested check" rule
- * applies instead of the reader guessing from the PR title.
- */
 export async function buildPrIntent(
   ctx: QueryCtx,
   owner: ChatRef,

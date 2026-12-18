@@ -69,21 +69,11 @@ const projectsSort = persistedStore<ProjectListSettings>(
   ),
 );
 
-/** The new-project screen, which picks its own app, as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
   return { openNew: () => router.push("/project/new") };
 }
 
-/**
- * The phone Projects section, as the web Projects sidebar, over every app (no
- * app filter). The header holds the search button and the Options button
- * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, Show all
- * projects, stages; only the person's own projects by default); the
- * filters and the search state live in the screen. Below: the search field
- * when open, "Filtered by" chips, then the compact project list grouped by app or stage (`ProjectsAppList`). A long
- * press on a row opens the project menu (`useProjectActions`).
- */
 export function ProjectsSection({
   filters,
   onFiltersChange,

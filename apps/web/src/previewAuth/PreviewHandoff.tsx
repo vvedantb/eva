@@ -66,7 +66,6 @@ function progressTitle(progress: WakeProgress): string {
   return "Opening preview";
 }
 
-// Plain CSS: this entry loads no design system, so the page stays small.
 const handoffCss = `
 .ph{font:14px system-ui;position:fixed;inset:0;display:grid;place-items:center;padding:0 24px}
 .ph-card{width:260px;max-width:100%}
@@ -90,7 +89,6 @@ export function PreviewHandoff() {
   const [progress, setProgress] = useState<WakeProgress>({ phase: "opening" });
   const ran = useRef(false);
 
-  /* eslint-disable-next-line no-effect/no-event-handler -- Start the handoff once Clerk restores the signed-in session. */
   useEffect(() => {
     if (isLoaded && !isSignedIn) stopRace?.();
     if (!isLoaded || !isSignedIn || ran.current || navigating) return;

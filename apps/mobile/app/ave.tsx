@@ -36,15 +36,6 @@ import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
 
-/**
- * Manager Ave's chat, the web `/ave` page: Ave starts and checks on sessions
- * and quick tasks across your codebases and reports back here. It has no repo,
- * model picker or attachments, as on the web. Questions Eva routed to you dock
- * above the composer (`RoutedQuestionDock`); messages typed while Ave works
- * wait in the queue panel until its next run. Opened from the Inbox header.
- * As on the web, Ave shows no reasoning trace: "Ave is typing…" while it
- * works, then the reply in its own filled bubble (`AveReply`).
- */
 export default function AveScreen() {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];

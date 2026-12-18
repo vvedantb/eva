@@ -1,4 +1,3 @@
-/** Saves markdown as a `.md` download (Plan tab, chat Log). */
 export function downloadMarkdownFile(
   filename: string,
   contents: string,

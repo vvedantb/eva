@@ -14,13 +14,6 @@ interface ChatUiPanelTabsProps {
 
 const REPLY_FORMATS = ["ui", "text"];
 
-/**
- * A turn that composed a panel says the same thing twice — once as the card,
- * once as the prose that introduced it. Showing both stacked doubles the turn's
- * height and makes the reader diff two renderings of one answer, so the panel
- * takes the slot and the prose moves one click away. Exactly one of the two is
- * on screen; switching slides like the other tab sets.
- */
 export function ChatUiPanelTabs({ panel, text }: ChatUiPanelTabsProps) {
   const [format, setFormat] = useState("ui");
   return (

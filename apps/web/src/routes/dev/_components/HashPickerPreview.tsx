@@ -31,7 +31,6 @@ const DEMO_ITEMS: MentionItem[] = [
 const DEMO_SENT =
   "Ask @[Ada Lovelace](demo_person_ada_000000) about #[Fix login redirect](demo_task_64_0000000000). Old chip: @[Onboarding spec](demo_doc_64_00000000000)";
 
-/** The composer's `#` picker and sent `#` chips, with fake rows only. */
 export function HashPickerPreview() {
   const [value, setValue] = useState("Look at #64");
   return (

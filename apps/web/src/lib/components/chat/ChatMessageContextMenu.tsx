@@ -75,12 +75,6 @@ function openFromKeyboard(event: KeyboardEvent<HTMLElement>) {
   );
 }
 
-/**
- * Right-click menu for chat messages, and the only place for their actions:
- * one row of icon-only thumbs on a finished reply (a pick opens the comment
- * box where the menu was), then the actions in the shared `MESSAGE_MENU_ACTIONS` order, then the
- * time. The context-menu key and Shift+F10 open it on a focused message.
- */
 export function ChatMessageContextMenu({
   content,
   extraItems = [],

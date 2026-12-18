@@ -17,10 +17,6 @@ import {
 import { normalizeAIModel } from "../validators";
 import { storedComposerTraits } from "../_shared/composerTraits";
 
-/**
- * Inserts a `todo` quick task on the automation's repo, as the automation's
- * findings and event triggers both do. The caller decides whether to start it.
- */
 export async function insertAutomationTask(
   ctx: MutationCtx,
   params: {
@@ -69,7 +65,6 @@ export async function insertAutomationTask(
   return { taskId, numId };
 }
 
-/** Creates agent tasks from selected automation findings and optionally auto-starts them. */
 export const createTasksFromFindings = authMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -131,7 +126,6 @@ export const createTasksFromFindings = authMutation({
   },
 });
 
-/** Runs the task an auto-run automation finding created, unless it is running already. */
 export const autoStartTask = internalMutation({
   args: {
     taskId: v.id("agentTasks"),

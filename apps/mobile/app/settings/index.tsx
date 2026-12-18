@@ -16,15 +16,6 @@ import { PlanUsageRow } from "@/chat/UsageSheet";
 import { APP_SETTINGS_PAGES, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
 import { UnreadIcon } from "@/settings/UnreadIcon";
 
-/**
- * The web settings a phone needs, with the web section names and copy:
- * Appearance (Theme), the web rail's plan usage, the web's other pages as rows
- * (`SETTINGS_PAGES`), the web home pages (Codebases, Artifacts, What's New with its unread
- * dot, Feedback), Email
- * (Notifications), the Push switch in place of the web's desktop pop-ups, and
- * the account. A stack screen, opened by the gear
- * in the Inbox tab header (`SettingsButton`), so it has Back and no tab bar.
- */
 export default function SettingsScreen() {
   const router = useRouter();
   const { signOut } = useAuth();

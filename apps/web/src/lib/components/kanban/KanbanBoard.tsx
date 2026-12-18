@@ -57,7 +57,6 @@ interface KanbanBoardProps<T extends BaseTask> {
   columnFooter?: (status: TaskStatus) => ReactNode;
 }
 
-/** `capped`: the server stopped counting, so `count` is a lower bound. */
 export type ColumnCount = { count: number; capped: boolean };
 
 const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({

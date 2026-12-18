@@ -3,7 +3,6 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react-native";
 import { Pressable } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** A 44 pt chevron that steps to the previous or next item (a diff file, a comment thread). */
 export function StepButton({
   direction,
   label,

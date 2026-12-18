@@ -10,10 +10,6 @@ import {
 import { Spinner, SettingsToggleRow, SettingsSection } from "@vvedantb/ui";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 
-/**
- * Every awake sandbox the user can see, who last kept it awake, and when it
- * will turn off. Replaces the old per-sandbox "Kept awake by" line.
- */
 export function SandboxStatusClient() {
   const data = useQuery(api.sandboxIdlePause.listAwakeSandboxes);
   const autoStop = useQuery(api.sandboxAutoStop.getSandboxAutoStopSettings);

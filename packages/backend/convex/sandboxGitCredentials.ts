@@ -14,7 +14,6 @@ import { isReadOnlySandboxOwner } from "./_sessions/owner";
 import { hasRepoAccess } from "./functions";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
-/** Recheck access and the current session generation on each sandbox MCP call. */
 export const activeSessionAccess = internalQuery({
   args: {
     sessionId: v.string(),
@@ -38,7 +37,6 @@ export const activeSessionAccess = internalQuery({
   },
 });
 
-/** Upserts the credential row for a sandbox, replacing any prior secret. */
 export const upsertForSandbox = internalMutation({
   args: {
     sandboxId: v.string(),

@@ -14,12 +14,6 @@ import { useScheme } from "@/ui/theme";
 
 type Sheet = "coordinatorModel" | "taskModel" | "maxOpusTasks";
 
-/**
- * The web project fields' model budget (`ProjectModelBudgetFields`) as field
- * rows: Eva's model, the model a child task starts on when Eva names none,
- * and how many Opus tasks run at once. Each row opens a bottom sheet and
- * writes `projects.setModelBudget`. An archived project reads only.
- */
 export function ProjectModelBudget({
   projectId,
   repoId,

@@ -11,11 +11,6 @@ const device =
       }
     : { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync };
 
-/**
- * Values by key that every screen reads, so screens on different routes share
- * them. One listener set: a write re-renders the readers, and each re-reads
- * only its own key.
- */
 export function keyedStore<T>(fallback: T) {
   const values = new Map<string, T>();
   const listeners = new Set<() => void>();
@@ -34,11 +29,6 @@ export function keyedStore<T>(fallback: T) {
   return { get, set, has: (key: string) => values.has(key), subscribe, useValue };
 }
 
-/**
- * A `keyedStore` kept on the device: each key is restored the first time a
- * screen reads it, and every change is written back. Until the restore lands
- * the reader sees `fallback`; a change made while it is in flight wins.
- */
 export function persistedStore<T>(name: string, fallback: T, parse: (raw: string) => T | null) {
   const store = keyedStore(fallback);
   const restored = new Set<string>();
@@ -71,7 +61,6 @@ export function persistedStore<T>(name: string, fallback: T, parse: (raw: string
   };
 }
 
-/** Parses a stored value with `schema`; null when it is not JSON or not that shape (a value from an older build). */
 export function jsonParser<T>(schema: z.ZodType<T>) {
   return (raw: string): T | null => {
     try {
@@ -85,7 +74,6 @@ export function jsonParser<T>(schema: z.ZodType<T>) {
 
 const idList = z.array(z.string());
 
-/** A set of ids kept on the device per `key` (folded groups, say), as the web's open-group maps. */
 export function persistedIdSet(name: string) {
   const store = persistedStore<readonly string[]>(name, [], jsonParser(idList));
   return {

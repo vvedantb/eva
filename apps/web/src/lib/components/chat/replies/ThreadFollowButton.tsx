@@ -4,11 +4,6 @@ import { Button, toast } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import type { ThreadReadState } from "@eva/shared/chatReadState";
 
-/**
- * Follow or Unfollow a reply thread, in its header. Following: its replies
- * notify you. An @mention notifies you either way. Not a participant
- * (`state` null): Follow. Nothing while the state loads.
- */
 export function ThreadFollowButton({
   rootId,
   state,

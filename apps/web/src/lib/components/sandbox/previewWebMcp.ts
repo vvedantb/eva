@@ -217,7 +217,6 @@ export function parseWebMcpInbound(data: object): WebMcpInbound | null {
   return null;
 }
 
-/** What Eva asks the page for; the iframe bridge owns the wire names. */
 export type WebMcpRequest =
   | { readonly type: "list" }
   | {
@@ -235,19 +234,16 @@ type WebMcpRequestMessage =
       arguments: Readonly<Record<string, unknown>>;
     };
 
-/** The slice of a MessageEvent the reply listener reads. */
 export interface WebMcpMessageEvent {
   origin: string;
   readonly source: object | null;
   readonly data: unknown;
 }
 
-/** The preview iframe's window, as far as sending a request goes. */
 export interface WebMcpTarget {
   postMessage(message: WebMcpRequestMessage, targetOrigin: string): void;
 }
 
-/** Where replies arrive: the Eva window in the app, a fake in tests. */
 export interface WebMcpHost {
   addEventListener(
     type: "message",
@@ -284,11 +280,6 @@ function answersRequest(
     : inbound.type === "result";
 }
 
-/**
- * One request/response round trip with the preview bridge. Only replies from
- * `target` with this request's id count; the listener and timer are always
- * released. Rejects when the page does not answer within `timeoutMs`.
- */
 export function requestWebMcp(
   target: WebMcpTarget,
   origin: string,
@@ -326,18 +317,12 @@ export function requestWebMcp(
   });
 }
 
-/** A pending `previewToolCalls` row, as `listPending` returns it. */
 export interface PreviewToolCallRow {
   readonly kind: "list" | "invoke";
   readonly name?: string;
   readonly argumentsJson?: string;
 }
 
-/**
- * Turns an agent's queued call into a bridge request, or the error to write
- * back when the row itself is malformed (no tool name, arguments that are not
- * a JSON object).
- */
 export function toWebMcpRequest(
   row: PreviewToolCallRow,
 ): { ok: true; request: WebMcpRequest } | { ok: false; error: string } {
@@ -362,12 +347,10 @@ export type PreviewToolCallOutcome =
   | { readonly resultJson: string }
   | { readonly error: string };
 
-/** Length caps live in the backend's `complete`, which marks truncation. */
 export function previewToolCallError(message: string): PreviewToolCallOutcome {
   return { error: message.trim() || "Unknown error" };
 }
 
-/** What to write back for a bridge reply. Total: never throws. */
 export function toPreviewToolCallOutcome(
   inbound: WebMcpInbound,
 ): PreviewToolCallOutcome {

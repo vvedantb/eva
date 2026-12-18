@@ -85,7 +85,6 @@ const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
-/** Updates editable fields on an agent task and notifies on assignment changes. */
 export const update = authMutation({
   args: updateTaskArgs,
   returns: v.null(),
@@ -150,7 +149,6 @@ export const update = authMutation({
   },
 });
 
-/** Transitions a task to a new status and notifies on completion. */
 export const updateStatus = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -328,10 +326,6 @@ export const removeAttachment = authMutation({
   },
 });
 
-/**
- * Archives a task: hidden from lists, its page still opens read-only. Cancels
- * its scheduled run and retires its session (sandbox stopped).
- */
 export const archive = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
@@ -348,11 +342,6 @@ export const archive = authMutation({
   },
 });
 
-/**
- * Brings an archived task back to the lists it left. A cancelled scheduled
- * run stays cancelled. A live task gets its session back; a done or cancelled
- * task's session stays retired with its status.
- */
 export const unarchive = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
@@ -396,15 +385,6 @@ type NewTodoTask = ObjectType<typeof newTaskFields> & {
   linkedRepoIds?: Id<"githubRepos">[];
 };
 
-/**
- * Creates one `todo` task, in a project when `projectId` is set (next
- * `taskNumber`; the repo may be any the user can access).
- * The one insert for `createQuickTask`, agents' `create_task` and the
- * coordinator's tasks (`_projects/batches.ts`). A project task either starts
- * (`start`: approved, the scheduler runs it) or goes to the project's
- * coordinator at once (`handTasksToCoordinator`), which starts it or adds it
- * to an open task.
- */
 export async function createTodoTask(
   ctx: MutationCtx & { userId: Id<"users"> },
   args: NewTodoTask,
@@ -489,12 +469,6 @@ export async function createTodoTask(
   return taskId;
 }
 
-/**
- * Creates a task from a person's prompt; the title comes from it. "Save"
- * files it in To Do, or hands a project task to the project's coordinator.
- * "Save and Run" (`run`) starts it: a project task is approved, so the
- * project's scheduler runs it; any other task starts now.
- */
 export const createQuickTask = authMutation({
   args: {
     ...newTaskFields,
@@ -518,15 +492,6 @@ export const createQuickTask = authMutation({
   },
 });
 
-/**
- * An agent's `create_task` / `create_and_run_task` outside a project's
- * coordinator (`mcp/tools.ts`): as `createQuickTask`, with the agent's own
- * title when it gives one. A project task starts when `run` (its project's
- * scheduler runs it), else it goes to the project's coordinator.
- * `fromProjectTask` marks a project task's follow-up: it goes to the
- * coordinator and never starts itself, and it joins only a task in the
- * project's home repo, because the project branch exists only there.
- */
 export const createAgentTask = internalMutation({
   args: {
     userId: v.string(),
@@ -575,7 +540,6 @@ export const createAgentTask = internalMutation({
   },
 });
 
-/** Creates multiple tasks at once for a given repo. */
 export const createQuickTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -616,7 +580,6 @@ export const createQuickTasksBatch = authMutation({
   },
 });
 
-/** Assigns one or more existing tasks to a project with sequential task numbers. */
 export const assignToProject = authMutation({
   args: {
     taskIds: v.array(v.id("agentTasks")),
@@ -676,7 +639,6 @@ export const assignToProject = authMutation({
   },
 });
 
-/** Creates multiple tasks and optionally wraps them in a new project. */
 export const createTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),

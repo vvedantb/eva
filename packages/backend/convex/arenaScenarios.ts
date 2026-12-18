@@ -151,7 +151,6 @@ export const getDraftContext = internalQuery({
   },
 });
 
-/** Appends drafted scenarios; the user edits or deletes them afterwards. */
 export const insertDrafted = internalMutation({
   args: {
     docId: v.id("docs"),

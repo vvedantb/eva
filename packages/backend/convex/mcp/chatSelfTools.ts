@@ -75,12 +75,6 @@ function sandboxOwner(target: EntityTarget): Record<string, string> | null {
   return sessionId === undefined ? null : { kind: "session", sessionId };
 }
 
-/**
- * Tools an agent uses on the chat it is running in: what this chat is, what
- * its dev server is doing, how to recover its background and startup
- * commands, which env vars exist, and how to steer the user's Preview tab. Every tool defaults to the caller's own chat and also accepts
- * any other chat the user can reach.
- */
 export function chatSelfTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -142,11 +136,6 @@ export function chatSelfTools(
     return { target, details };
   }
 
-  /**
-   * `resolveChatDetails` for tools that run the app's own processes. A
-   * project resolves to its coordinator's sandbox, which is too small to run
-   * the app, so those tools refuse it; the project preview sandbox runs it.
-   */
   async function resolveServiceChat(ref: EntityRef) {
     const chat = await resolveChatDetails(ref);
     if ("content" in chat || chat.target.kind !== "project") return chat;
@@ -155,11 +144,6 @@ export function chatSelfTools(
     );
   }
 
-  /**
-   * `resolveChatDetails` for tools that read the running app. A project's app
-   * runs in its preview session's sandbox, never the coordinator's, so a
-   * project resolves to that session (or to "closed" when it has none).
-   */
   async function resolveAppChat(
     ref: EntityRef,
   ): ReturnType<typeof resolveChatDetails> {

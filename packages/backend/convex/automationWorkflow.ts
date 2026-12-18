@@ -14,7 +14,6 @@ import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { automationRunStreamingEntityId } from "./_chat/agentStreamIds";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 
-/** Runs an automation: prepares sandbox, executes the prompt, optionally creates a PR, and cleans up. */
 export const automationExecutionWorkflow = workflow.define({
   args: {
     runId: v.id("automationRuns"),

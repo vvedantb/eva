@@ -5,19 +5,12 @@ type RecapWalkthroughFields = {
   html?: string;
 };
 
-/** Stored on the recap doc when the model response is not a complete recap. */
 export const INCOMPLETE_PR_RECAP_ERROR =
   "We couldn't generate a complete recap. Generate again to retry.";
 
-/** Shown by the recap views for a doc that failed the ready invariant. */
 export const INCOMPLETE_PR_RECAP_MESSAGE =
   "The walkthrough wasn't saved. Generate again to retry.";
 
-/**
- * True when a run has stored a recap on this doc at some point. A later pending
- * or failed run keeps it, so this is the test for "is the content a real recap",
- * whatever the status says.
- */
 export function hasStoredRecap(doc: RecapWalkthroughFields): boolean {
   if (doc.recapWalkthrough !== undefined && doc.recapWalkthrough.length > 0) {
     return true;
@@ -25,28 +18,18 @@ export function hasStoredRecap(doc: RecapWalkthroughFields): boolean {
   return doc.html !== undefined && doc.html.trim() !== "";
 }
 
-/**
- * A doc stored "ready" without a walkthrough — the illegal state this module
- * exists to name. New writes cannot produce it; older rows still can.
- */
 export function isIncompleteReadyRecap(
   doc: RecapWalkthroughFields & { prRecapStatus?: PrRecapStatus },
 ): boolean {
   return doc.prRecapStatus === "ready" && !hasStoredRecap(doc);
 }
 
-/** A recap the reader can actually open: ready and carrying its walkthrough. */
 export function isViewableRecap(
   doc: RecapWalkthroughFields & { prRecapStatus?: PrRecapStatus },
 ): boolean {
   return doc.prRecapStatus === "ready" && hasStoredRecap(doc);
 }
 
-/**
- * Normalises the status/error pair a write is about to store. "ready" without a
- * walkthrough becomes an error so the doc never claims a recap it cannot show;
- * a genuine "ready" drops any stale error text.
- */
 export function resolvePrRecapWrite(
   input: RecapWalkthroughFields & {
     prRecapStatus: PrRecapStatus;

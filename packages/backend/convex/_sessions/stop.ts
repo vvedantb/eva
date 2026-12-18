@@ -24,7 +24,6 @@ async function stopOwnerTurn(
   if (chat) await cancelChatExecution(ctx, chat, { holdQueue: true });
 }
 
-/** Stops one chat and the task it speaks for (a quick or project task's). */
 export async function stopChat(
   ctx: MutationCtx,
   context: SessionChatContext,
@@ -33,7 +32,6 @@ export async function stopChat(
   await stopOwnerTurn(ctx, task, context);
 }
 
-/** Stops a task's run and its chat, when that chat exists. */
 export async function stopTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,

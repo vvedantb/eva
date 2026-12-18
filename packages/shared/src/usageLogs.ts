@@ -17,7 +17,6 @@ export function labelFor(entityType: string): string {
   return ENTITY_TYPE_LABELS[entityType] ?? entityType;
 }
 
-/** The subset of a log DTO the ledger needs to price a completion. */
 export interface LogCostFields {
   entityType: string;
   projectId?: string;
@@ -37,12 +36,6 @@ export interface LogUsage {
   durationMs: number;
 }
 
-/**
- * Usage for one completion from its denormalised columns, falling back to
- * the raw result event for rows written before the columns existed and not
- * yet backfilled. `costUsd` is the presence marker: the backend sets every
- * column together or none.
- */
 export function usageOf(log: LogCostFields): LogUsage {
   if (log.costUsd !== undefined) {
     return {
@@ -70,7 +63,6 @@ export interface LogTotals {
   totalDuration: number;
 }
 
-/** Cost, tokens, and duration for a set of completions. */
 export function logTotals(logs: ReadonlyArray<LogCostFields>): LogTotals {
   let totalCost = 0;
   let totalInput = 0;

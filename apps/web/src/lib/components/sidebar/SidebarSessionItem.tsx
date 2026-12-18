@@ -116,7 +116,6 @@ function SessionPrIcon({
   );
 }
 
-/** A sidebar row's leading slot: question mark, working grid, else the sandbox dot. */
 export function SessionStatusLeading({
   label,
   dotClassName,
@@ -149,7 +148,6 @@ export function SessionStatusLeading({
   );
 }
 
-/** Muted "Regenerating…" beside the title while a new one is being written. */
 export function TitleRegeneratingHint({
   show,
   className,

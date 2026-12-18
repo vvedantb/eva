@@ -58,7 +58,6 @@ function panesOrDefault(
     : [defaultPane(owner.ownerKey, createdAt)];
 }
 
-/** Ensures every active sandbox has a stable shared default terminal pane. */
 export const ensureDefaultTerminalPane = authMutation({
   args: { owner: sandboxOwnerValidator },
   returns: v.array(terminalPaneValidator),
@@ -77,7 +76,6 @@ export const ensureDefaultTerminalPane = authMutation({
   },
 });
 
-/** Adds one shared terminal pane. All users viewing the sandbox see it. */
 export const createTerminalPane = authMutation({
   args: { owner: sandboxOwnerValidator },
   returns: terminalPaneValidator,
@@ -119,7 +117,6 @@ export const closeTerminalPane = authMutation({
   },
 });
 
-/** Shared sticky view state for every sandbox owner. */
 export const getViewState = authQuery({
   args: { owner: sandboxOwnerValidator },
   returns: v.union(v.null(), viewStateValidator),

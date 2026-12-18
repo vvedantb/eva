@@ -22,10 +22,6 @@ const fileContentsSchema = z.object({
 
 const requestErrorSchema = z.object({ status: z.number() });
 
-/**
- * Reads one text file at one ref (branch or sha). A missing file is not an
- * error: 404 — and a ref GitHub does not have yet — maps to `null` contents.
- */
 export async function readFileAtRef(
   octokit: InstallationOctokit,
   args: {

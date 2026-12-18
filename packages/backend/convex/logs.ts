@@ -97,7 +97,6 @@ function withResultEvents(
   );
 }
 
-/** Inserts a new log entry for a repo entity (internal use only). */
 export const log = internalMutation({
   args: {
     entityType: v.string(),
@@ -114,7 +113,6 @@ export const log = internalMutation({
   },
 });
 
-/** Gets all log entries for a specific entity (task, session, etc.). */
 export const getByEntityId = authQuery({
   args: {
     repoId: v.id("githubRepos"),

@@ -36,11 +36,6 @@ function paintAccent(accentColor: AccentColor) {
   for (const listener of listeners) listener();
 }
 
-/**
- * Paints the account's custom accent (the web Theme page's Customize) on the
- * phone when it loads or changes, from any device: `EVA_THEME`'s brand and
- * soft colours and the kit's primary. Mount once, signed in.
- */
 export function CustomThemeSync() {
   const saved = useQuery(api.auth.getCustomTheme, {});
   const accentColor = saved === undefined ? undefined : resolveCustomTheme(saved ?? {}).accentColor;
@@ -50,17 +45,11 @@ export function CustomThemeSync() {
   return null;
 }
 
-/**
- * A stack screen's content, mounted again when the accent changes: the
- * screens read `EVA_THEME` through memoised values, so a new mount is what
- * repaints them. The navigation history stays.
- */
 export function AccentRepaint({ children }: { children: ReactNode }) {
   const accentVersion = useSyncExternalStore(subscribe, () => version, () => version);
   return <Fragment key={accentVersion}>{children}</Fragment>;
 }
 
-/** The account's accent and its picker: paints at once, then saves for the web and other phones. */
 export function useCustomAccent(): { accentColor: AccentColor; setAccent: (accentColor: AccentColor) => void } {
   const saved = useQuery(api.auth.getCustomTheme, {});
   const save = useMutation(api.auth.setCustomTheme).withOptimisticUpdate((store, args) => {

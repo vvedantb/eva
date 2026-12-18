@@ -11,18 +11,6 @@ interface DraftTokenizer {
 
 type DraftTarget = FunctionArgs<typeof api.drafts.set>["target"];
 
-/**
- * Centralizes the draft write mechanic shared by every composer surface
- * (session chat, design chat, task comments, comment replies):
- *
- * - `save(rawValue)` tokenizes the editor value via the mention ref, then
- *   persists it `DRAFT_SAVE_DELAY_MS` after the last call, through a
- *   single-flight-wrapped `drafts.set`, so typing sends one write.
- * - `clear()` drops a pending save and writes empty content at once, which
- *   the mutation treats as "delete the row" — call it after a successful send.
- *
- * The read/seed counterpart lives in `tokenizedToEditable` / `useChatDraftSeed`.
- */
 export function useDraftAutosave<T extends DraftTokenizer>(
   target: DraftTarget,
   mentionRef: RefObject<T | null>,

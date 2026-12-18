@@ -12,10 +12,6 @@ const BARS = [
   { x: 11, y: 5, h: 9 },
 ];
 
-/**
- * The web `PriorityIcon` on a 16 grid: three flat dashes for none, an orange
- * square with "!" for urgent, else three rising bars filled up to the level.
- */
 export function PriorityIcon({ level, size = 14 }: { level: Priority | undefined; size?: number }) {
   const theme = EVA_THEME[useScheme()];
   const label = level ? PRIORITY_LABELS[level] : "No priority";

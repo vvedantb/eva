@@ -1,11 +1,5 @@
 import { lazyWithPreload } from "@/lib/lazyWithPreload";
 
-/**
- * Sandbox tab bodies that pull heavy libraries: diffs and file trees
- * (`@pierre/*`), xterm, and the ProseMirror document editor. Each loads the
- * first time its tab mounts (`KeepAlivePane` provides the Suspense boundary),
- * and `preloadSandboxTab` fetches it when the pointer or focus reaches the tab.
- */
 export const LazyPrPanel = lazyWithPreload(() =>
   import("./PrPanel").then((m) => m.PrPanel),
 );

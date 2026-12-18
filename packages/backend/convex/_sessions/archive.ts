@@ -12,17 +12,10 @@ export function isSessionArchived(session: ArchiveFields): boolean {
   return session.archive !== undefined;
 }
 
-/** Earliest time the archived session's sandbox may be deleted. */
 export function sessionDeleteAfter(session: ArchiveFields): number | undefined {
   return session.archive?.sandboxDeleteAfter;
 }
 
-/**
- * Archives the session and, when it holds a sandbox, schedules that sandbox's
- * delete after the 48h grace. Re-archiving keeps the first `archivedAt` and
- * restarts the grace. Duplicate schedules are harmless: the delete re-checks
- * at fire time. Stopping the sandbox is the caller's job.
- */
 export async function archiveSession(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -45,12 +38,6 @@ export async function archiveSession(
   );
 }
 
-/**
- * Returns the session to the live list. Clearing the archive also cancels a
- * pending sandbox delete: `maybeDeleteSessionSandbox` skips live sessions.
- * `touch` moves it to the top of the list (PR reopened); a manual unarchive
- * keeps its place.
- */
 export async function unarchiveSession(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -64,12 +51,6 @@ export async function unarchiveSession(
   if (session) await syncSessionTaskArchive(ctx, session, undefined);
 }
 
-/**
- * A message to a done session reopens it: it is live again and moves to the
- * top of the list. A standalone session's task record goes back to In
- * progress or Code review; a Done project's coordinator session reopens its
- * project (`reopenProject`). Other sessions are returned as they are.
- */
 export async function reopenDoneSession(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -94,10 +75,6 @@ async function reopensOnMessage(
   return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
-/**
- * Records that the archived session's sandbox was deleted: the sandbox id and
- * the pending delete time go together. The session stays archived.
- */
 export async function clearDeletedSessionSandbox(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -109,12 +86,6 @@ export async function clearDeletedSessionSandbox(
   });
 }
 
-/**
- * A repo's non-deleted listed sessions, live or archived: the standalone
- * ones (a quick task is one). A project's sessions, including one moved in
- * by "Add to project", list under the project instead. `newest` reads only
- * that many, newest first (archived: most recently archived).
- */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -137,10 +108,6 @@ export async function listRepoSessionsByArchive(
     : await query.order("desc").take(newest);
 }
 
-/**
- * The listed sessions whose work has started: a task record in To do (a quick
- * task not run yet) shows on the Board only.
- */
 export async function filterStartedSessions(
   db: DatabaseReader,
   sessions: Doc<"sessions">[],

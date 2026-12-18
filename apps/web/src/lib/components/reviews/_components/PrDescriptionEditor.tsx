@@ -1,14 +1,6 @@
 import { Button, Spinner, Surface, Textarea } from "@vvedantb/ui";
 import { SECTION_LABEL_CLASS } from "./prOverviewMeta";
 
-/**
- * The description editor: the read view's card, replaced in place by a textarea
- * and the two buttons that close it. Lives in its own file so the section that
- * owns the draft stays a single screen of reading.
- *
- * Stateless on purpose — the draft belongs to the section, where "is this being
- * edited?" and "what has been typed?" are one piece of state.
- */
 export function PrDescriptionEditor({
   draft,
   onDraftChange,

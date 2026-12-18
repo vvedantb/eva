@@ -178,26 +178,6 @@ function resolveConvexSiteUrl(): string {
   );
 }
 
-/**
- * Installs the eva git credential helper inside the sandbox and binds it
- * to a fresh per-sandbox bearer secret stored in `sandboxGitCredentials`. After
- * this runs, the sandbox can run `git fetch`/`git push` against
- * `https://github.com/...` without any token in the URL — the helper mints a
- * fresh installation token on demand via the eva backend.
- *
- * `homeRepo` is the repository the sandbox was created for. It is pinned on the
- * credential row so the backend can grant the home token to sandboxes bound to
- * no eva entity (seed-prep, ephemeral automation runs) — see
- * `sandboxGitCredentials.resolveCredentialRequest`.
- *
- * Idempotent: re-running rotates the secret and re-writes the helper script.
- *
- * `extraInstallationIds` covers a multi-repo session's linked repos: each may
- * belong to a different GitHub App installation than the primary, and the
- * sandbox's credential row must allow-list all of them (see
- * `gitCredentialsPath.ts`) or `/api/git-credentials` refuses to mint a token
- * for the linked repo's path.
- */
 export async function ensureGitCredentialHelper(
   ctx: GenericActionCtx<DataModel>,
   sandbox: SandboxHandle,
@@ -226,7 +206,6 @@ export async function ensureGitCredentialHelper(
     writeSandboxFile(sandbox, GH_SHIM_PATH, GH_SHIM_SCRIPT),
   ]);
 
-  // `remote.origin.url` (e.g. `https://x-access-token:ghs_xxx@github.com/...`).
   const repoCleanupSteps = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR].flatMap((dir) => [
     `if [ -f ${dir}/.git/config ]; then sed -i -E 's|(https?://)[^@/[:space:]]+:[^@/[:space:]]+@github\\.com/|\\1github.com/|g' ${dir}/.git/config; fi`,
     `if [ -d ${dir}/.git ]; then git -C ${dir} config --unset-all http.https://github.com/.extraheader 2>/dev/null || true; fi`,
@@ -254,10 +233,6 @@ export async function ensureGitCredentialHelper(
   );
 }
 
-/**
- * Best-effort teardown of a sandbox eva created and no longer wants: delete
- * the VM, then the credential-helper row keyed by its id (no-op if absent).
- */
 export async function deleteSandboxAndCredentials(
   ctx: GenericActionCtx<DataModel>,
   sandbox: SandboxHandle,

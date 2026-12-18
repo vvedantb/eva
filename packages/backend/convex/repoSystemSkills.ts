@@ -88,7 +88,6 @@ async function isInstalled(
   return row !== null;
 }
 
-/** Every Eva system skill, with whether this repo has installed it. */
 export const listForRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
@@ -121,7 +120,6 @@ export const listForRepo = authQuery({
   },
 });
 
-/** Hydrated skill content for the settings viewer (lazy-loaded). */
 export const getContentByName = authQuery({
   args: { repoId: v.id("githubRepos"), name: v.string() },
   returns: v.union(v.null(), v.object({ name: v.string(), content: v.string() })),

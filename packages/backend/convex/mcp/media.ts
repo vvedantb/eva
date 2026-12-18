@@ -2,7 +2,6 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 
-/** Generates a temporary upload URL a sandbox agent can POST raw bytes to. */
 export const generateUploadUrl = internalMutation({
   args: {},
   returns: v.string(),
@@ -11,7 +10,6 @@ export const generateUploadUrl = internalMutation({
   },
 });
 
-/** Resolves a storageId (as a raw string) to its permanent public URL and metadata. */
 export const getUrl = internalQuery({
   args: { storageId: v.string() },
   returns: v.union(
@@ -40,11 +38,6 @@ export const getUrl = internalQuery({
   },
 });
 
-/**
- * Parses agent-supplied storage ids for the `evaluate` tool's images. Ids that
- * do not name a stored file are dropped by name, so the tool can say which
- * image it could not find instead of failing the whole call.
- */
 export const resolveImageRefs = internalQuery({
   args: {
     refs: v.array(v.object({ name: v.string(), storageId: v.string() })),

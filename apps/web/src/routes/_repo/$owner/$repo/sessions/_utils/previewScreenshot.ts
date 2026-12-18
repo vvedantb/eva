@@ -38,11 +38,6 @@ export function downloadPreviewScreenshot(blob: Blob): void {
 const CAPTURE_TIMEOUT_MS = 15_000;
 const SNAPSHOT_TIMEOUT_MS = 5_000;
 
-/**
- * Asks the preview page to render its viewport and resolves with a PNG data
- * URL, or with `crop: "selection"` a small JPEG around the selected element.
- * Rejects with the page's own message, or on timeout.
- */
 export function requestPreviewScreenshot(
   frame: HTMLIFrameElement,
   crop?: "selection",

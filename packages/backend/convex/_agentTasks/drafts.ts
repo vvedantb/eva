@@ -51,7 +51,6 @@ function myLiveDrafts(
   );
 }
 
-/** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
 export const listDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(agentTaskValidator),
@@ -62,7 +61,6 @@ export const listDrafts = authQuery({
   },
 });
 
-/** Counts draft tasks for the current user in a repo (badge path — no full docs). */
 export const countDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
@@ -72,11 +70,6 @@ export const countDrafts = authQuery({
   },
 });
 
-/**
- * Creates or updates a draft task from the form's prompt (`description`).
- * Returns the task ID. Its title is the prompt's first line, which the
- * Drafts lists show.
- */
 export const saveDraft = authMutation({
   args: {
     id: v.optional(v.id("agentTasks")),
@@ -137,12 +130,6 @@ export const saveDraft = authMutation({
   },
 });
 
-/**
- * Promotes a draft task to "todo" from the form's prompt, as
- * `createQuickTask`: the title comes from the prompt, and `run` ("Save and
- * Run") approves a project task or starts any other task now. A saved
- * project task goes to the project's coordinator.
- */
 export const activateDraft = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -250,7 +237,6 @@ async function deleteDraftRow(
   await ctx.db.delete(draftId);
 }
 
-/** Deletes one of the user's drafts. */
 export const deleteDraft = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),

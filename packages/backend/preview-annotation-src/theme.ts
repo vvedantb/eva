@@ -27,7 +27,6 @@ export function setTheme(theme: ToolbarTheme): void {
   for (const listener of listeners) listener();
 }
 
-/** Writes the theme onto `host` as the CSS variables both stylesheets read. */
 export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
   ensurePreviewFontFace();
   const vars: Record<string, string> = {

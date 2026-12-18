@@ -41,14 +41,6 @@ import {
 } from "@/lib/components/chat/ChatTaskLinkContext";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
 
-/**
- * The `a` renderer for chat markdown. A GitHub pull request or issue link gets a
- * card with its state, title and author; a link to an Eva session, quick
- * task, project or doc gets the same card its `@` mention chip shows. In a
- * project chat, a link to one of its tasks (a quick task link or the task's
- * project URL) opens that task's chat tab. Every
- * other link renders as the shared `MarkdownLink`.
- */
 export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   const href = typeof props.href === "string" ? props.href : null;
   const github = href === null ? null : parseGithubItemLink(href);
@@ -211,7 +203,6 @@ function EvaEntityCardBody({ link }: { link: EvaEntityLink }) {
   );
 }
 
-/** Shared by every chat surface that renders markdown. */
 export const CHAT_MARKDOWN_COMPONENTS = { a: ChatMarkdownLink };
 
 function PullRequestCardBody({ link }: { link: GithubItemLink }) {

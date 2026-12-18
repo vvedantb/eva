@@ -247,17 +247,6 @@
       "rules": {
         "no-restricted-properties": "off"
       }
-    },
-    {
-      "files": [
-        "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/CachedSessionShell.tsx",
-        "packages/backend/convex/_validators/enums.ts",
-        "packages/backend/convex/_validators/tableFields.ts",
-        "packages/backend/convex/schema.ts",
-        "packages/backend/convex/taskWorkflowActions.ts",
-        "scripts/check-schema-narrowing.mjs"
-      ],
-      "rules": { "vvedantb/no-comments": "off" }
     }
   ],
   "ignorePatterns": [

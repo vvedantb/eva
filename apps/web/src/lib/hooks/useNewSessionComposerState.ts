@@ -16,11 +16,6 @@ function storageKey(repoId: Id<"githubRepos">) {
   return `eva:new-session-composer:${repoId}`;
 }
 
-/**
- * Landing composer state (no session row yet). Only the prompt draft persists
- * in localStorage; model and traits start from the repo defaults on every
- * visit, like quick tasks.
- */
 export function useNewSessionComposerState(
   repoId: Id<"githubRepos">,
   defaultModel: AIModel,

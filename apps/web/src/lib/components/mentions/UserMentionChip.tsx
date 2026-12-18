@@ -9,7 +9,6 @@ interface UserMentionChipProps {
   label: string;
 }
 
-/** @mention pill with a Linear-style profile card on hover. */
 export function UserMentionChip({ userId, label }: UserMentionChipProps) {
   const isMe = useQuery(api.auth.me) === userId;
   return (

@@ -15,15 +15,6 @@ import { useScheme } from "@/ui/theme";
 
 const RECONCILE_MS = 15_000;
 
-/**
- * The web `BackgroundProcessesChip` on the composer's bar, after the agents
- * chip: while the session's sandbox runs shell processes the agent sent to the
- * background, a terminal, "Processes" and their count. A tap opens a sheet
- * with one row per process (its command and how long it has run) and Stop
- * (`sandbox.killBackgroundProcess`, no confirm, as the web). While it shows,
- * it reconciles the list with the sandbox every 15 s, as the web. Hidden in
- * simple view, as the web.
- */
 export function BackgroundProcessesChip({ sessionId }: { sessionId: Id<"sessions"> | undefined }) {
   const color = useFooterChipColor();
   const hideBackgroundChips = useSimpleViewPart("backgroundChips");

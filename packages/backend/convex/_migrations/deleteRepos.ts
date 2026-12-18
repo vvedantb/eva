@@ -46,7 +46,6 @@ const stepValidator = v.union(
   v.literal("repo"),
 );
 
-/** Executes one step of the repo deletion pipeline and schedules the next step. */
 export const deleteRepoStep = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -440,7 +439,6 @@ async function scheduleRepoDeletions(
   }
 }
 
-/** Schedules deletion of all repos not owned by "evalucom" (or vvedantb/eva). */
 export const deleteNonEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),
@@ -464,7 +462,6 @@ export const deleteNonEvalucomRepos = internalMutation({
   },
 });
 
-/** Schedules deletion of all repos owned by "evalucom" (or vvedantb/eva). */
 export const deleteEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),

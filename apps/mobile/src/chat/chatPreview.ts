@@ -2,15 +2,10 @@ import { previewWakeUrl, type PreviewWakeParams } from "@eva/shared";
 import * as WebBrowser from "expo-web-browser";
 import { WEB_URL } from "@/config";
 
-/** The stable Eva link for a preview: it wakes a sleeping sandbox, then opens the app. */
 export function previewWakeLink(params: PreviewWakeParams): string {
   return previewWakeUrl(WEB_URL, params);
 }
 
-/**
- * Opens a chat's preview in the browser at `path` (the wake page wakes a
- * sleeping sandbox first). Undefined for a chat with no sandbox owner.
- */
 export function chatPreviewOpener(chat: {
   session?: { id: string };
   task?: { id: string };

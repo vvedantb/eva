@@ -1,11 +1,9 @@
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared";
 
-/** Readiness outcome of one poll. */
 export type PreviewPollResult =
   | { kind: "sandbox-not-running" }
   | { kind: "probed"; ready: boolean };
 
-/** Everything the poll does to the sandbox, so a test can watch it happen. */
 export type PreviewPollIo = {
   claimHeal: () => Promise<boolean>;
   healBackgroundCommands: () => Promise<void>;

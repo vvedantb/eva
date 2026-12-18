@@ -16,7 +16,6 @@ interface SidebarPanelHeaderProps {
   onClose: () => void;
 }
 
-/** Title row of the secondary panel: the list's title and its actions. */
 export function SidebarPanelHeader({
   panelKey,
   flags,

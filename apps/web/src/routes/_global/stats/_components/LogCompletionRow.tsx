@@ -8,7 +8,6 @@ interface LogCompletionRowProps {
   showType: boolean;
 }
 
-/** One completion inside a runs list section: title, quiet meta, cost. */
 export function LogCompletionRow({ log, showType }: LogCompletionRowProps) {
   const usage = usageOf(log);
   const meta: string[] = [];

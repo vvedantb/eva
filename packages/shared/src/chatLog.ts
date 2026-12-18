@@ -14,7 +14,6 @@ export type ChatLogRow = {
   supersededById?: string;
 };
 
-/** Caps on agent entries: a headline title and at most a few bullets. */
 export const CHAT_LOG_AGENT_TITLE_MAX = 80;
 export const CHAT_LOG_AGENT_BODY_MAX = 600;
 
@@ -41,13 +40,11 @@ const MONTHS = [
   "December",
 ];
 
-/** "12 October 2026" (UTC, so the server and browser agree). */
 export function chatLogDay(timestamp: number): string {
   const date = new Date(timestamp);
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-/** Decisions nothing has replaced, oldest first. */
 export function currentDecisions<T extends ChatLogRow>(rows: T[]): T[] {
   return rows.filter(
     (row) => row.kind === "decision" && row.supersededById === undefined,
@@ -73,10 +70,6 @@ function entryLines(row: ChatLogRow): string[] {
   return lines;
 }
 
-/**
- * Full Log as markdown, rows oldest first. With `budget`, current decisions
- * always stay and the timeline keeps its newest entries that fit.
- */
 export function renderChatLogMarkdown(
   rows: ChatLogRow[],
   options: { title?: string; budget?: number } = {},

@@ -42,21 +42,6 @@ interface ReviewTabsPanelProps {
   };
 }
 
-/**
- * The pull request review surface, reimplemented on t3code's layout and shared
- * by the standalone Reviews page and the sandbox Review tab:
- *
- * - a two-line header (`ReviewHeader`) — state, branches, actions; then the
- *   title — ending in the tab row, as Cursor keeps it,
- * - three tabs — Summary, Timeline, Code — each its own scroll box, all kept
- *   mounted so drafts, scroll and expanded files survive a switch, plus Pull
- *   requests on a sandbox surface, which picks the PR the other three show,
- * - one floating composer (`PrComposer`) for comments and the review.
- *
- * Deliberately does not mount `PendingReviewCommentsProvider`: the sandbox
- * shares those pending comments with its chat composer, so the provider has to
- * live above this component, on the surface that owns both.
- */
 export function ReviewTabsPanel({
   repoId,
   prUrl,

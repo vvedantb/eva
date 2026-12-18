@@ -18,14 +18,9 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ProjectTaskListRow } from "../useProjectStatus";
 import { projectTaskDisplayStatusConfig } from "../ProjectPhaseBadge";
 
-/** A flat row: no fill at rest, the list row hover tint, no stripe. */
 export const FLAT_ROW_CLASS = "bg-transparent";
 export const FLAT_ROW_CONTENT_CLASS = "px-2 py-1.5";
 
-/**
- * The project task list's flat row body: a status icon, the title on one
- * line, one muted sentence under it, and `trailing` (the age) at the end.
- */
 export function ProjectFlatRowBody({
   icon,
   title,
@@ -53,7 +48,6 @@ export function ProjectFlatRowBody({
   );
 }
 
-/** The muted age at a row's end. */
 export function RowAge({
   at,
   className,
@@ -73,14 +67,6 @@ export function RowAge({
   );
 }
 
-/**
- * One flat row of a project's task list: the display status icon, the
- * title, and `line` (`projectTaskSummaryLine`). Right-click opens the task menu
- * (Unarchive on a task archived on its own). A read-only (archived) project's
- * row has neither. A task in a repo the reader cannot open is a locked row
- * with no link. A task open as a chat tab is marked: a tint and
- * an accent stripe.
- */
 export function ProjectTaskRow({
   task,
   view,

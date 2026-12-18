@@ -22,8 +22,8 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation } from "convex/react";
 import { openBrowserAsync } from "expo-web-browser";
 import { useState } from "react";
-import { IconChevronRight } from "@tabler/icons-react-native";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
+import { ConfigureRow, ConfigureSection, ConfigureStatus } from "@/ui/ConfigureList";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
@@ -78,16 +78,22 @@ export function ConnectionRows({
   return (
     <View className="gap-6 px-4 py-2">
       {groupConnectors(statuses).map((section) => (
-        <View key={section.title} className="gap-2">
-          <Text className="font-instrument-sans-medium px-1 text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-            {section.title}
-          </Text>
-          <View className="overflow-hidden rounded-2xl" style={{ backgroundColor: theme.card }}>
-            {section.statuses.map((status) => (
-              <ConnectionRow key={status.provider} status={status} onPress={() => setOpenProvider(status.provider)} />
-            ))}
-          </View>
-        </View>
+        <ConfigureSection key={section.title} title={section.title}>
+          {section.statuses.map((status) => {
+            const connected = isConnectorConnected(status);
+            return (
+              <ConfigureRow
+                key={status.provider}
+                title={status.label}
+                status={connected ? "Connected" : "Not connected"}
+                tone={connected ? "success" : "muted"}
+                configurable={connected}
+                statusExtra={isConnectorUnavailable(status) ? <Badge variant="outline">Unavailable</Badge> : null}
+                onPress={() => setOpenProvider(status.provider)}
+              />
+            );
+          })}
+        </ConfigureSection>
       ))}
       <Sheet open={openStatus !== undefined} onOpenChange={(open) => !open && setOpenProvider(null)}>
         <SheetContent className="gap-3 px-3">
@@ -134,41 +140,12 @@ export function ConnectionRows({
 }
 
 function StatusLine({ status }: { status: ConnectorStatus }) {
-  const theme = EVA_THEME[useScheme()];
   const connected = isConnectorConnected(status);
   return (
     <View className="flex-row items-center gap-2">
-      <Text className="font-instrument-sans text-sm" style={{ color: connected ? theme.success : theme.mutedForeground }}>
-        {connected ? "Connected" : "Not connected"}
-      </Text>
+      <ConfigureStatus status={connected ? "Connected" : "Not connected"} tone={connected ? "success" : "muted"} />
       {isConnectorUnavailable(status) ? <Badge variant="outline">Unavailable</Badge> : null}
     </View>
-  );
-}
-
-function ConnectionRow({ status, onPress }: { status: ConnectorStatus; onPress: () => void }) {
-  const theme = EVA_THEME[useScheme()];
-  const connected = isConnectorConnected(status);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${status.label}, ${connected ? "connected" : "not connected"}`}
-      onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
-    >
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-          {status.label}
-        </Text>
-        <StatusLine status={status} />
-      </View>
-      {connected ? (
-        <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
-          Configure
-        </Text>
-      ) : null}
-      <IconChevronRight size={16} color={theme.mutedForeground} />
-    </Pressable>
   );
 }
 

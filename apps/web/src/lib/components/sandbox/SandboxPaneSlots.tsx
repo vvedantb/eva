@@ -84,11 +84,6 @@ function withPreviewPanePath(
   return { ...viewState, previewPanePaths: [...others, { paneId, path }] };
 }
 
-/**
- * Renders the standard sandbox tab slots (preview, editor, desktop,
- * Review) as a fragment. Callers wrap this in their own flex container and may
- * add their own slots alongside (e.g. session PRD slot).
- */
 export function SandboxPaneSlots({
   activeTab,
   panes,

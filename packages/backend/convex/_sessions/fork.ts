@@ -14,7 +14,6 @@ import { requestSessionSandboxStart } from "./sandbox";
 import { isSessionArchived } from "./archive";
 import { assertStandaloneSession } from "./owner";
 
-/** What `forkSession` needs to know about the source before touching its sandbox. */
 export const getForkSource = internalAuthQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.object({
@@ -53,21 +52,6 @@ export const getForkSource = internalAuthQuery({
   },
 });
 
-/**
- * Creates the fork: same repo, linked repos, composer traits and Plan tab as
- * the source, and the source sandbox to fork for its first sandbox.
- *
- * The fork stacks on the source like a stacked PR: its base is the source's
- * branch, so its first boot cuts the fork branch from the source branch tip
- * (the source's commits come along) and its PR targets the source branch.
- * `stackOnSource` is false when the source branch is not on GitHub — nothing
- * was ever pushed, or the branch was deleted after its PR merged — and the
- * fork then uses the source's own base, the only valid PR base left.
- *
- * The transcript is not copied: the forked disk already holds the agent's
- * persisted conversation, which the fork's first turn resumes. The fork's
- * Main chat opens with one "Forked from" system alert instead.
- */
 export const createForkedSession = internalAuthMutation({
   args: {
     sourceSessionId: v.id("sessions"),
@@ -142,12 +126,6 @@ export const createForkedSession = internalAuthMutation({
   },
 });
 
-/**
- * Called by the fork's first boot once the Vercel fork has been taken or has
- * failed: starts the source again if `forkSession` had to stop it, and (when
- * the source sandbox turned out to be gone) drops the fork source so the next
- * Start boots the repo snapshot instead of retrying a fork that cannot work.
- */
 export const settleForkSource = internalMutation({
   args: { sessionId: v.id("sessions"), sourceGone: v.boolean() },
   returns: v.null(),

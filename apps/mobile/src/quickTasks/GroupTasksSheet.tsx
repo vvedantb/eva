@@ -18,13 +18,6 @@ const MODES: ReadonlyArray<{ value: Mode; label: string }> = [
   { value: "existing", label: "Existing Project" },
 ];
 
-/**
- * The web "Group into Project" (`GroupTasksModal`) as a sheet: New Project
- * (a title, then Create Project: `projects.createFromTasks`, which opens the
- * new project) or Existing Project (a tap adds the tasks:
- * `agentTasks.assignToProject`). The tasks keep their selection order; the
- * web's drag to reorder is not here.
- */
 export function GroupTasksSheet({
   open,
   onOpenChange,

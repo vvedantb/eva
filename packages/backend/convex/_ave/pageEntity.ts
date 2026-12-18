@@ -12,12 +12,6 @@ export type AvePageEntity = Infer<typeof avePageEntityValidator>;
 
 type EntityTarget = Exclude<AppLinkTarget, { kind: "review" }>;
 
-/**
- * Looks up what `path` shows, as `ave.send` sees it, with the same repo access
- * and visibility rules as the chat link hover cards (`_mentions/listData.ts`).
- * Null for pages that show no one entity (Home, a list, settings) or that
- * the user cannot read.
- */
 export async function resolvePageEntity(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,

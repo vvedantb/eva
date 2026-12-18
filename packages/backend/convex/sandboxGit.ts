@@ -100,7 +100,6 @@ export const reportBranch = authMutation({
   },
 });
 
-/** Written by `commitAndPushSandbox` so the chip clears without waiting for a watcher tick. */
 export const setSandboxGitStateInternal = internalMutation({
   args: {
     target: sandboxGitTargetValidator,

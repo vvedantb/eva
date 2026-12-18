@@ -20,11 +20,6 @@ function countBySignature(
   return counts;
 }
 
-/**
- * Appends any content block the composer left out to the end of the root.
- * Returns the number of blocks that had to be rescued, so the caller can log
- * a composition that keeps dropping content.
- */
 export function appendMissingBlocks(
   spec: Spec,
   candidates: readonly Experimental_CompositionCandidate[],

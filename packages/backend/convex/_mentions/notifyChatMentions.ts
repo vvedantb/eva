@@ -14,11 +14,6 @@ import {
   markThreadRead,
 } from "../_messages/threadParticipants";
 
-/**
- * Which chat a message was posted in. Carries the whole document because the
- * caller has already loaded and authorised it, and every field needed to route
- * the notification (repo, entity id) comes off it.
- */
 export type ChatMentionSurface =
   | {
       kind: "session";
@@ -112,18 +107,6 @@ async function answerOwnChatMentions(
 
 const ROUTING_MESSAGE_LIMIT = 4000;
 
-/**
- * Notifies every teammate `@`-mentioned in a chat message.
- *
- * Called from the three chat `submitTurn` mutations, which sit upstream of both
- * the "runs now" and the "queued behind the current turn" write paths — so a
- * mention notifies at submit time regardless of what the agent is doing.
- *
- * Mentions are only honoured for members of the repo's team. The mention picker
- * only offers teammates, so a non-member id means hand-authored or stale
- * tokenized text, and notifying on it would leak the message body outside the
- * team.
- */
 export async function notifyChatMentions(
   ctx: MutationCtx,
   args: {
@@ -196,12 +179,6 @@ export async function notifyChatMentions(
   return recipients;
 }
 
-/**
- * Tells the people following a reply thread that someone replied: every
- * following participant (`threadParticipants`) but the author. Those
- * @-mentioned in the reply are skipped: `notifyChatMentions` already told
- * them, and a mention reaches them even after they unfollow.
- */
 export async function notifyThreadReply(
   ctx: MutationCtx,
   args: {
@@ -235,11 +212,6 @@ export async function notifyThreadReply(
   }
 }
 
-/**
- * Eva answered in a thread: the person whose @Eva reply woke her hears about
- * it, whether or not they still follow the thread (they asked her). They
- * become a participant if they were not one.
- */
 export async function notifyThreadAnswer(
   ctx: MutationCtx,
   args: {

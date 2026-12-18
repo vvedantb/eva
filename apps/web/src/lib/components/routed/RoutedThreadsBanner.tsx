@@ -16,11 +16,6 @@ function sourceArgs(entity: ChatEntityRef): {
   return { sourceKind: "session", sourceId: entity.sessionId };
 }
 
-/**
- * Open routed threads for this chat, shown above every sandbox composer. Rows
- * are status only: teammates answer in Manager Ave, and their reply lands in
- * this chat as a message, so there is nowhere further to go from here.
- */
 export function RoutedThreadsBanner({ entity }: { entity: ChatEntityRef }) {
   const askTeammates = useAskTeammates();
   const threads = useQuery(

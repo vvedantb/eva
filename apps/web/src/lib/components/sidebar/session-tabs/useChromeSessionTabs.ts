@@ -12,10 +12,6 @@ function useExperimentalSessionTabsEnabled(): boolean {
   return flags?.sessionTabs === true;
 }
 
-/**
- * Whether the Chrome tab strip should replace the sessions sidebar for the
- * current path (flag on + on a sessions nav path).
- */
 export function useChromeSessionTabsActive(pathname: string): boolean {
   const enabled = useExperimentalSessionTabsEnabled();
   return enabled && isSessionsNavPath(pathname);

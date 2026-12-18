@@ -99,10 +99,6 @@ import {
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
-/**
- * The model that wrote a turn, as "Opus 4.5 · Medium", and the account it ran
- * on; undefined when the model is unknown.
- */
 function turnSenderModel(
   model: string | undefined,
   reasoningLevel: string | undefined,
@@ -387,7 +383,7 @@ export function ChatMessage({
                     ? "justify-end"
                     : cn(
                         "justify-start",
-                        (sideTurn || bubbleChat) && "pl-7",
+                        (sideTurn || bubbleChat) && "pl-8",
                       ),
               )}
             >
@@ -519,7 +515,7 @@ function UserTurn({
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
-          className={isOtherUser ? "ml-7" : undefined}
+          className={isOtherUser ? "ml-8" : undefined}
         />
       ) : null}
       {belowContent ? (
@@ -564,7 +560,13 @@ function UserTurnBubble({
     );
   const content = isOtherUser ? (
     <TeammateBubbleRow
-      avatar={<UserMessageAvatar userId={message.userId} user={sender} />}
+      avatar={
+        <UserMessageAvatar
+          userId={message.userId}
+          user={sender}
+          size="chat"
+        />
+      }
       joinsNext={joinsNext}
     >
       {body}

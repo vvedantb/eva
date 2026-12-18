@@ -6,10 +6,8 @@ type Repo = NonNullable<
   FunctionReturnType<typeof api.githubRepos.getByOwnerAndName>
 >;
 
-/** Present ⇒ the repo owns its commands via `.eva/config.json`. */
 export type EvaConfig = NonNullable<Repo["evaConfig"]>;
 
-/** Parse error of the repo's `.eva/` files. Multi-line, so kept verbatim. */
 export function EvaConfigError({ error }: { error: string }) {
   return (
     <pre className="whitespace-pre-wrap wrap-break-word rounded-control bg-destructive/10 px-3 py-2 font-mono text-xs leading-relaxed text-destructive">
@@ -18,10 +16,6 @@ export function EvaConfigError({ error }: { error: string }) {
   );
 }
 
-/**
- * "Managed by .eva/config.json on <ref>", linked to the file on GitHub, plus
- * the sync error when the current file does not parse.
- */
 export function EvaConfigManagedNote({ evaConfig }: { evaConfig: EvaConfig }) {
   const { owner, name } = useRepo();
   const fileUrl = `https://github.com/${owner}/${name}/blob/${evaConfig.ref}/.eva/config.json`;

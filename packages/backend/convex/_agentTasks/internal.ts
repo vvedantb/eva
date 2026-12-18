@@ -3,7 +3,6 @@ import { parseGeneratedTags } from "@eva/shared";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { agentTaskValidator, normalizeTaskTags } from "./helpers";
 
-/** Retrieves a task by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
   args: { id: v.id("agentTasks") },
   returns: v.union(agentTaskValidator, v.null()),
@@ -12,12 +11,6 @@ export const getInternal = internalQuery({
   },
 });
 
-/**
- * Merges model-suggested tags into a task. Re-reads current tags rather than
- * trusting the snapshot the action was scheduled with, so tags the user picked
- * while the model was running are preserved and never duplicated. Re-parses
- * against the vocabulary so a bad action payload cannot write junk.
- */
 export const applyGeneratedTags = internalMutation({
   args: { taskId: v.id("agentTasks"), tags: v.array(v.string()) },
   returns: v.null(),

@@ -933,8 +933,6 @@ class VercelSandboxHandle implements SandboxHandle {
       if (!VERCEL_DEFAULT_EXPOSED_PORTS.includes(port)) {
         throw error;
       }
-      // A sandbox created without the app port (a project coordinator's) must
-      // stay that way: re-publishing it would expose a server started by hand.
       if (!this.sandbox.routes.some((r) => r.port === DEFAULT_PREVIEW_PORT)) {
         throw error;
       }
@@ -1159,7 +1157,6 @@ class VercelSandboxClient implements SandboxClient {
   }
 }
 
-/** Recovers the underlying Vercel sandbox from a handle (PTY, etc.). */
 export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   if (handle instanceof VercelSandboxHandle) {
     return handle.unwrap();
@@ -1167,7 +1164,6 @@ export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   throw new Error("Expected a Vercel-backed sandbox handle.");
 }
 
-/** Constructs a Vercel-backed {@link SandboxClient} from access-token credentials. */
 export function createVercelClient(
   creds: VercelCredentials,
   vcpus: number,

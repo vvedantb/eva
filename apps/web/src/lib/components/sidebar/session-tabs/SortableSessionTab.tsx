@@ -6,13 +6,6 @@ import {
   type SessionChromeTabProps,
 } from "@/lib/components/sidebar/session-tabs/SessionChromeTab";
 
-/**
- * Drag-to-reorder wrapper around one Chrome tab.
- *
- * The listeners sit on the whole tab rather than a handle, as in Chrome. That
- * is only safe because the house sensors arm on **distance**: a click reaches
- * the link underneath, and only a pointer that travels 8px picks the tab up.
- */
 export function SortableSessionTab(props: SessionChromeTabProps) {
   const {
     attributes,

@@ -6,12 +6,6 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 
-/**
- * Seeds taskSubscribers for tasks that predate the subscribers feature: each
- * task's creator becomes an active subscriber so historical
- * tasks keep notifying the right people. Safe to re-run; skips any (task, user)
- * pair that already has a row. Delete this export once it has run in dev/prod.
- */
 export const backfillTaskSubscribers = internalMutation({
   args: {},
   returns: v.object({

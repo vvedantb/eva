@@ -1,4 +1,3 @@
-/** Max quote stored on a citation chip. Longer selections are rejected. */
 export const ASSISTANT_CITATION_MAX_CHARS = 2_000;
 
 export interface AssistantCitation {
@@ -30,7 +29,6 @@ function unescapeCitationText(value: string): string {
   return value.replaceAll("\\u003c", "<");
 }
 
-/** Splits a sent prompt back into text runs and `<cited_assistant>` blocks. */
 export function parseCitationSegments(
   value: string,
 ): ReadonlyArray<CitationMessageSegment> {

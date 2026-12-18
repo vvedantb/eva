@@ -7,11 +7,6 @@ interface TurnErrorNoticeProps {
   action?: { label: string; onClick: () => void };
 }
 
-/**
- * A turn that failed, rendered as a failure rather than as a reply. The same
- * text as markdown body copy reads like Eva answering with the word "Error" in
- * it; the tone step and the icon say the turn did not run at all.
- */
 export function TurnErrorNotice({
   title,
   detail,

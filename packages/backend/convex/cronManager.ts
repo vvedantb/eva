@@ -3,7 +3,6 @@ import type { FunctionArgs, SchedulableFunctionReference } from "convex/server";
 import { components } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 
-/** Shared crons component client. */
 export const crons = new Crons(components.crons);
 
 /**

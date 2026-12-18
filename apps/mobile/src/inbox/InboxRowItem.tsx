@@ -25,18 +25,8 @@ import { NOTIFICATION_ICONS, toneColors } from "./notificationAppearance";
 
 export type InboxRow = FunctionReturnType<typeof api.inbox.list>[number];
 
-/** The repo fields the leading mark reads. */
 export type InboxRepo = { label: string; logoUrl?: string | null };
 
-/**
- * One Inbox row, flat as the old notification feed and the web `InboxRowItem`
- * at phone width: the unread dot, the repo logo (the type glyph for a
- * notification with no repo), the title over one muted line (where it is from,
- * then the latest message), the age, and the type glyph. The list draws the
- * hairlines. A tap opens the chat (or its thread, or the page). Swipe left is
- * Done when Done can act on the row (`inboxDoneTarget`); the row's one action
- * (Reply, Open PR, Retry) sits at its end.
- */
 export function InboxRowItem({
   row,
   repo,

@@ -17,7 +17,6 @@ interface UsageModelTableProps {
   totalCostUsd: number;
 }
 
-/** Per-model breakdown, spend-desc, with each model's share of period spend. */
 export function UsageModelTable({ rows, totalCostUsd }: UsageModelTableProps) {
   return (
     <SettingsSection title="By model" bodyVariant="list">

@@ -215,12 +215,6 @@ export const completeAuthorization = internalAction({
   },
 });
 
-/**
- * The team's live access token, refreshed when it is near expiry. `rejected`
- * is a token the provider just refused before its stored expiry: it is
- * refreshed even when the clock says it is still valid. A sign-in the
- * provider will not refresh becomes `needsReconnect` and is not retried.
- */
 export async function resolveAccessToken(
   ctx: ActionCtx,
   teamId: Id<"teams">,

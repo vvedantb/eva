@@ -38,11 +38,6 @@ const SEVERITY_COLORS: Record<Issue["severity"], string> = {
   low: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
 };
 
-/**
- * Renders a run's flagged issues as a checkbox list. Selected issues (those not
- * already converted to a task) can be turned into agent tasks — optionally
- * auto-started — mirroring the automations "actions only" flow.
- */
 export function IssuesList({ report }: { report: EvaluationReport }) {
   const issues = report.issues ?? [];
   const [selected, setSelected] = useState<Set<string>>(new Set());

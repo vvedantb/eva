@@ -34,7 +34,6 @@ const LIMITS: Record<
   agent: { title: CHAT_LOG_AGENT_TITLE_MAX, body: CHAT_LOG_AGENT_BODY_MAX },
   system: { title: CHAT_LOG_AGENT_TITLE_MAX, body: 4_000 },
 };
-/** Cap on the catch-up block a fresh agent session gets. */
 export const CHAT_LOG_DIGEST_BUDGET = 8_000;
 
 const chatLogRowValidator = v.object({

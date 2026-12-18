@@ -3,7 +3,6 @@ import { Button } from "@vvedantb/native-ui/button";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** A settings section's footer: "Unsaved changes" while the draft differs, then its Save button. */
 export function SaveFooter({ dirty, saving, label, onSave }: { dirty: boolean; saving: boolean; label: string; onSave: () => void }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return (

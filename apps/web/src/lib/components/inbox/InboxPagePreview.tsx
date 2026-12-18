@@ -7,10 +7,6 @@ import {
   embedReadyMessage,
 } from "@/lib/embed/embedded";
 
-/**
- * Asks the embedded chat to focus its composer (R) or its open question (Q).
- * Focus moves into the frame first, so the embedded element can take it.
- */
 export function focusInboxFrame(
   frame: HTMLIFrameElement | null,
   target: "composer" | "question",
@@ -21,15 +17,6 @@ export function focusInboxFrame(
   window_.postMessage(embedFocus(target), window.location.origin);
 }
 
-/**
- * The selected row's page, embedded as a same-origin iframe running the app in
- * chromeless mode (see `lib/embed/embedded.ts`). A chat row shows the chat
- * only (`chatOnly`); an alert shows its whole page. One iframe persists
- * across selections: once the embedded app announces `eva:embed-ready`,
- * switching rows posts `eva:embed-navigate` and the embedded router navigates
- * in place. Until that handshake (or if it never arrives), switches fall back
- * to swapping the iframe src. The parent keeps `frameRef` for the R and Q keys.
- */
 export function InboxPagePreview({
   href,
   chatOnly,
@@ -43,9 +30,7 @@ export function InboxPagePreview({
   const [booted, setBooted] = useState(false);
   const [initial] = useState({ href, chatOnly });
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     Drives an iframe: either postMessage into the embedded document or swap its
-     `src`. Both are writes to another window, not state this component owns. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;

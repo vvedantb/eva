@@ -6,12 +6,6 @@ import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `RoutedThreadsBanner` above a session's composer: the questions Eva
- * routed to teammates from this chat, with each one's status and who was
- * asked. Status only: teammates answer in Manager Ave and their reply lands
- * here as a message. Behind the `askTeammates` experimental flag, as the web.
- */
 export function RoutedThreadsBanner({ sessionId }: { sessionId: Id<"sessions"> | undefined }) {
   const theme = EVA_THEME[useScheme()];
   const askTeammates = useQuery(api.auth.getExperimentalFlags, {})?.askTeammates === true;

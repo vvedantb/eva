@@ -29,15 +29,6 @@ type OpenTextAttachment = {
   mediaType: string;
 };
 
-/**
- * Quick task composer file picker: a paperclip button plus a "Files" list of
- * the attached cards. Pasting an image into the description and dropping files
- * onto the modal both feed the same `onAdd`.
- *
- * Removing a file the user just picked is instant — nothing has been stored yet.
- * A file already saved on a draft is confirmed first, because removing it
- * deletes the stored blob for good.
- */
 export function TaskFilesSection({
   attachments,
   onAdd,

@@ -9,10 +9,6 @@ import { AnimatePresence, m } from "motion/react";
 import type { SlashItem } from "@/lib/components/mentions";
 import { COMPOSER_CHIP_CLASS } from "../composerChip";
 
-/**
- * Skills Eva thinks fit the draft, offered as chips on the composer's top
- * edge. Picking one inserts the same `/skill` token the `/` picker would.
- */
 export function SkillSuggestionChips({
   chips,
   onPick,

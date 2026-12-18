@@ -37,7 +37,6 @@ function shouldRetryStall(input: {
   return true;
 }
 
-/** Walk newest-first messages until the last user row. */
 export function countStallAlertsAfterLastUser(
   messages: Array<{
     role: string;

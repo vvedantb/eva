@@ -14,11 +14,6 @@ export {
 
 const CHAT_FIND_SCOPE = "[data-thread-find-scope], [data-chat-pane]";
 
-/**
- * Cmd/Ctrl+F searches this transcript, not the whole page — unless focus is
- * elsewhere. The chat's own composer counts as the transcript: focus sits there
- * after every send, and Cmd/Ctrl+F means nothing to the editor.
- */
 export function shouldCaptureChatFindShortcut(input: {
   readonly inChatPane: boolean;
   readonly inFindBar: boolean;
@@ -33,11 +28,6 @@ export function shouldCaptureChatFindShortcut(input: {
   return input.isDocumentRoot;
 }
 
-/**
- * `ownScope` is the pane of the find bar asking. Several chats can be mounted
- * at once (kept-alive sessions, Manager Ave's popover), so a key pressed in
- * one pane must not open every other pane's bar too.
- */
 export function shouldCaptureChatFindShortcutFromTarget(
   target: EventTarget | null,
   ownScope: Element | null,
@@ -62,10 +52,6 @@ export function chatFindScopeOf(node: Element | null): Element | null {
   return node?.closest(CHAT_FIND_SCOPE) ?? null;
 }
 
-/**
- * Escape closes the bar from anywhere in the transcript, not just from its own
- * input — the user's focus is usually still on the message they were reading.
- */
 export function isWithinChatFindScope(target: EventTarget | null): boolean {
   if (typeof Element === "undefined") return false;
   if (!(target instanceof Element)) return false;

@@ -28,7 +28,6 @@ const EMPTY_STATE: Record<
   },
 };
 
-/** Index page for a rail section, at `/docs` and at each app's `/docs`. */
 export function RailSectionEmptyState({ section }: { section: RailSection }) {
   const { icon, title, browse } = EMPTY_STATE[section];
   return (

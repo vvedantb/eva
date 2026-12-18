@@ -23,17 +23,6 @@ async function setResumeActivity(
   });
 }
 
-/**
- * Resolves which sandbox a workflow should resume, and surfaces a "resuming"
- * activity while it happens.
- *
- * Vercel resumes from its own snapshot in roughly 0.3s, so there is nothing to
- * wait on: the actual resume is lazy, via `ensureSandboxRunning` in the start
- * action.
- *
- * Returns `thawId` — the id to reuse, or undefined when there is nothing to
- * resume and the caller should create a fresh sandbox.
- */
 export async function ensureSandboxStartedSteps(
   step: WorkflowCtx,
   args: EnsureSandboxStartedArgs,

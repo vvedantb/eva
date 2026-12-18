@@ -12,11 +12,6 @@ import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web Teams page at phone width: your teams (logo, name, your role), a tap
- * opens the team; New Team (or Create Team when there are none) opens the
- * web's Create Team form.
- */
 export default function TeamsSettingsScreen() {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();

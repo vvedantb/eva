@@ -6,12 +6,6 @@ import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 
-/**
- * An open task tab's own chat, in the project's chat column. An archived
- * task's chat is read-only. A file opens the panel's Files, a reply thread
- * its Replies, a diff its Review (else the task's default panel tab), and a
- * preview comment's page its Preview.
- */
 export function ProjectTaskChat({
   taskId,
   onShowReview,

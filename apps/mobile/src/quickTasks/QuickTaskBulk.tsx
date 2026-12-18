@@ -25,15 +25,6 @@ type Sheet = "status" | "labels" | "project" | "schedule" | "run" | "archive";
 
 const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
 
-/**
- * The web Quick Tasks bulk bar (`QuickTasksBulkBar` and its modals) on the
- * phone: once tasks are selected, the bar takes the tab bar's place with
- * Status and Run, then in More: Add Labels, Group into
- * Project (`GroupTasksSheet`) and Delete (the web keeps Delete on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
- * Delete ask first, as the web, and Delete offers Undo (`unarchive`), as the
- * web toast. Status and the project close the bar once applied; Add
- * Labels adds the picked tags to each task when its sheet closes.
- */
 export function QuickTaskBulkBar({
   isSelecting,
   repoId,

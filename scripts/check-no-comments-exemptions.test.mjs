@@ -1,49 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  classifyExemptions,
-  exemptionFiles,
-} from "./check-no-comments-exemptions.mjs";
+import { readFileSync } from "node:fs";
+import { exemptionFiles } from "./check-no-comments-exemptions.mjs";
 
-const FONTS = "apps/mobile/src/ui/fonts.js";
-const PREVIEW_NAV = "apps/web/src/lib/components/PreviewNavBar.tsx";
 const SCHEMA = "packages/backend/convex/schema.ts";
 
-test("flags the deleted fonts.js exemption", () => {
-  const { missing, clean } = classifyExemptions([FONTS, SCHEMA], {
-    exists: (file) => file !== FONTS,
-    violations: new Set([SCHEMA]),
-  });
-  assert.deepEqual(missing, [FONTS]);
-  assert.deepEqual(clean, []);
-});
-
-test("flags PreviewNavBar once its banned comments are gone", () => {
-  const { missing, clean } = classifyExemptions([PREVIEW_NAV], {
-    exists: () => true,
-    violations: new Set(),
-  });
-  assert.deepEqual(missing, []);
-  assert.deepEqual(clean, [PREVIEW_NAV]);
-});
-
-test("keeps a file that still has a banned comment", () => {
-  const { missing, clean } = classifyExemptions([SCHEMA], {
-    exists: () => true,
-    violations: new Set([SCHEMA]),
-  });
-  assert.deepEqual(missing, []);
-  assert.deepEqual(clean, []);
-});
-
-test("reads only the no-comments off override", () => {
+test("flags an override that turns the rule off or down to warn", () => {
   assert.deepEqual(
     exemptionFiles({
       overrides: [
         { files: ["kept.ts"], rules: { "vvedantb/no-comments": "error" } },
-        { files: [SCHEMA, FONTS], rules: { "vvedantb/no-comments": "off" } },
+        { files: ["other.ts"], rules: { "no-console": "off" } },
+        { files: [SCHEMA], rules: { "vvedantb/no-comments": "off" } },
+        { files: ["warned.ts"], rules: { "vvedantb/no-comments": "warn" } },
       ],
     }),
-    [SCHEMA, FONTS],
+    [SCHEMA, "warned.ts"],
   );
+});
+
+test("the repo config exempts no file", () => {
+  const config = JSON.parse(
+    readFileSync(new URL("../.oxlintrc.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(exemptionFiles(config), []);
 });

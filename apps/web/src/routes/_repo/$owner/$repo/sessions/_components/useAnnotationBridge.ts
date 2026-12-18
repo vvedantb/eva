@@ -23,10 +23,6 @@ function postAnnotateMessage(
   postToFrame(iframeRef.current, payload);
 }
 
-/**
- * Bridges parent ↔ preview iframe annotation postMessages for one pane.
- * Mode is controlled by the parent; `ready` re-arms after reload.
- */
 export function useAnnotationBridge({
   iframeRef,
   mode,

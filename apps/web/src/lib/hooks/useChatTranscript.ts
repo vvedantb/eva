@@ -15,29 +15,10 @@ export type TranscriptParentId = FunctionArgs<
   typeof api.messages.listByParent
 >["parentId"];
 
-/** One row of a chat transcript (session chat tab, quick task or project). */
 export type TranscriptMessage = FunctionReturnType<
   typeof api.messages.listByParent
 >[number];
 
-/**
- * The newest part of a chat's transcript, kept live.
- *
- * The chat paints from the tail: a small, constant-size result. It then
- * follows `since` the tail's oldest row, which grows as messages arrive but
- * never slides, so rows never drop off its top and older history
- * (`useOlderTranscript`) joins it without a gap. Row ids are the same in
- * both, so the swap moves nothing on screen.
- *
- * The tail only seeds the live args: the live query subscribes after the
- * tail resolved (two queries sent together would answer together), and the
- * tail unsubscribes at once.
- *
- * The result is the last rows painted for this parent, held while a query is
- * loading or `"skip"` (hidden shells). A chat shown again after its
- * subscription lapsed (a hidden pane, a cached shell) keeps its latest rows
- * until the live rows land; it never falls back to an older tail.
- */
 export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const skipped = parentId === "skip";
   const [liveArgs, setLiveArgs] = useState<
@@ -56,10 +37,6 @@ export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   return useHeldResult(live ?? tail, skipped ? null : parentId);
 }
 
-/**
- * What a chat needs loaded: one row (a rail tick, a link), or the oldest
- * older row matching a find query (`searchOlderByParent`).
- */
 export type TranscriptReach = { messageId: string } | { search: string };
 
 interface OlderState {
@@ -68,22 +45,6 @@ interface OlderState {
   reach: TranscriptReach | undefined;
 }
 
-/**
- * History above a chat's live rows, loaded only when the reader goes there:
- * scrolling up (`loadOlder`), a jump-rail tick or a find query (`reach`), or a
- * shared message link (`?message=`, read here so the open chat loads down to
- * it).
- *
- * One query, `before` the oldest live row, whose size doubles per step. Its
- * args are fixed per step, so it caches and holds like any other query, and a
- * new step keeps the previous rows painted until it lands.
- *
- * `hasOlder` is undefined until it is known whether history sits above the
- * live rows: while the transcript or the server's probe loads.
- * `isReaching` is true until a `reach` target is loaded or out of range.
- * `loadOlder` and `reach` only set state, so they keep their identity across
- * renders: ChatBody hands them to memoised rows.
- */
 export function useOlderTranscript({
   parentId,
   live,

@@ -16,12 +16,6 @@ export {
 
 export type UsageBucketSize = "hour" | "day";
 
-/**
- * Every bucket start covering `[startTime, endTime)`, aligned to the local
- * bucket boundary the backend used (same `tzOffsetMs` convention as
- * `Date.prototype.getTimezoneOffset`). Empty buckets are included so the
- * chart shows gaps rather than collapsing them.
- */
 export function bucketStartsBetween(
   startTime: number,
   endTime: number,
@@ -49,10 +43,6 @@ export interface UsageSeries {
   data: number[];
 }
 
-/**
- * One series per model over `starts`, spend-desc so the largest model sits at
- * the bottom of the stack. Buckets outside `starts` are ignored.
- */
 export function buildUsageSeries(
   buckets: ReadonlyArray<UsageChartBucket>,
   starts: ReadonlyArray<number>,
@@ -78,7 +68,6 @@ export function buildUsageSeries(
     .map(([model, series]) => ({ model, data: series.data }));
 }
 
-/** Axis label for a bucket: clock hour for hourly buckets, day-month otherwise. */
 export function formatBucketLabel(
   bucketStart: number,
   bucket: UsageBucketSize,
@@ -86,5 +75,4 @@ export function formatBucketLabel(
   return dayjs(bucketStart).format(bucket === "hour" ? "HH:mm" : "D MMM");
 }
 
-/** Share of `total` as a whole-number percentage, 0 when there is no total. */
 export { sharePercent } from "@eva/shared/usageFormat";

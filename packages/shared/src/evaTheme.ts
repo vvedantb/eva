@@ -120,15 +120,8 @@ const neutral = {
   input: "#4e4f52",
 } as const;
 
-/**
- * Eva's web theme colours (apps/web/src/globals.css: the light, dark and
- * `.dark.neutral` blocks), as hex, so the mobile app can paint with the same
- * values. Neutral is dark-family: the web sets `class="dark neutral"`. Keep in
- * step with globals.css; the names follow its CSS variables.
- */
 export type EvaThemeScheme = "light" | "dark" | "neutral";
 
-/** One scheme's colours, by the web's CSS variable names. */
 export type EvaThemeColors = { -readonly [Key in keyof typeof light]: string };
 
 const BASE_THEME: Record<EvaThemeScheme, EvaThemeColors> = { light, dark, neutral };
@@ -139,17 +132,8 @@ export const EVA_THEME: Record<EvaThemeScheme, EvaThemeColors> = {
   neutral: { ...neutral },
 };
 
-/** An accent for one family: the web `ACCENT_COLORS` entry's `light` or `dark` half. */
 export type EvaAccentColors = { primary: string; foreground: string; accent: string; accentFg: string };
 
-/**
- * The user's custom accent (the web `applyCustomThemeVars`): its brand fill
- * and text become `primary`, `primaryForeground` and `ring`, its soft fill and
- * text `accent` and `accentForeground`; the light half paints light, the dark
- * half dark and neutral. `undefined` (the zinc default) restores the base
- * colours. It changes `EVA_THEME` in place, so readers repaint on their next
- * render.
- */
 export function applyEvaAccent(accent: { light: EvaAccentColors; dark: EvaAccentColors } | undefined): void {
   for (const scheme of ["light", "dark", "neutral"] satisfies EvaThemeScheme[]) {
     const base = BASE_THEME[scheme];
@@ -163,12 +147,6 @@ export function applyEvaAccent(accent: { light: EvaAccentColors; dark: EvaAccent
   }
 }
 
-/**
- * The new session composer's aurora (web `eva-blob`, globals.css): Eva's brand
- * purple and blue (`--eva-brand-purple`, `--eva-brand-blue`) and the teal
- * `--chart-5`, the same in every scheme. Each blob is its tone at 22% fading
- * out, drifting on its own path and pace.
- */
 export const EVA_AURORA = {
   purple: "#8b3fb8",
   blue: "#3b7dd8",

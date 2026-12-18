@@ -22,7 +22,6 @@ function getDisplayName(user: {
   );
 }
 
-/** Online teammates as followable avatars (above the sidebar stats). */
 export function OnlineTeamAvatars({ collapsed }: { collapsed: boolean }) {
   const teamData = useQuery(api.users.listTeamWithMembers, {});
   const { following, startFollowing, stopFollowing } = useFollow();

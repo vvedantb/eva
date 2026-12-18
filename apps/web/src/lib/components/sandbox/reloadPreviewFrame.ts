@@ -5,7 +5,6 @@ import { buildUrlWithPath } from "../previewPathHistory";
 
 const pending = new WeakSet<HTMLIFrameElement>();
 
-/** Reload the live document. Older proxies and error pages use a clean URL instead. */
 export function reloadPreviewFrame(
   frame: HTMLIFrameElement,
   path: string | null,

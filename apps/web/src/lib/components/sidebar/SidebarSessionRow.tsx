@@ -67,10 +67,6 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   app?: RepoWithLogo;
 }
 
-/**
- * One session row plus context menu. Active list gets rename/archive; archived
- * list gets unarchive. Both can fork.
- */
 export function SidebarSessionRow<T extends SessionItem>({
   session,
   isSelected,

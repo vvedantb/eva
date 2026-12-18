@@ -1,4 +1,3 @@
-/** JSON-compatible value for Convex HTTP payloads and stream events. */
 export type JsonValue =
   | string
   | number
@@ -29,7 +28,6 @@ export type StepQuestion = {
   options: StepQuestionOption[];
 };
 
-/** Optional payload attached when a tool call finishes (merged onto the step). */
 export type ToolCompleteResult = {
   output?: StepOutput;
   isError?: boolean;
@@ -65,11 +63,6 @@ export type TodoItem = {
 
 export type UsageLimitStatus = "allowed" | "allowed_warning" | "rejected";
 
-/**
- * One plan usage window. `key` is the provider's window id (a Claude
- * `rateLimitType`, or `model_scoped:<display name>`), `utilization` is a 0-100
- * percentage and `resetsAt` is epoch ms.
- */
 export type UsageLimitWindow = {
   key: string;
   label: string;
@@ -79,12 +72,6 @@ export type UsageLimitWindow = {
 
 type UsageLimitCompleteness = "complete" | "partial" | "refused";
 
-/**
- * Plan usage-limit state observed during this run, upserted to Convex at the end
- * of every turn so the UI can show how much of the plan is left. Only providers
- * that expose real plan windows report here — Claude fills
- * `subscriptionType`/`status`/`windows`.
- */
 export type UsageLimitSnapshot = {
   completeness: UsageLimitCompleteness;
   subscriptionType?: string;

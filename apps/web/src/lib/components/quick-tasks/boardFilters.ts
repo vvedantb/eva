@@ -22,7 +22,6 @@ import {
   quickTaskTagsParser,
 } from "@/lib/search-params";
 
-/** The Board's filters, in the URL. */
 export function useQuickTaskFilters(): [
   QuickTaskListFilters,
   (patch: Partial<QuickTaskListFilters>) => void,
@@ -54,7 +53,6 @@ export function useQuickTaskFilters(): [
 export type QuickTask = QuickTaskPageRow;
 export type { QuickTaskColumns };
 
-/** The board's paged status columns under the page's filters (`useQuickTaskColumns` in `@eva/shared`). */
 export function useQuickTaskColumns(
   repoIds: readonly Id<"githubRepos">[] | undefined,
 ): QuickTaskColumns {
@@ -62,11 +60,6 @@ export function useQuickTaskColumns(
   return useSharedQuickTaskColumns(repoIds, filters);
 }
 
-/**
- * The current user's quick-task drafts the To Do group shows, under the
- * list's filters (`quickTaskTodoDrafts`). Shares the drafts query cache
- * with the page's `?draft=` modal.
- */
 export function useQuickTaskTodoDrafts(repoIds: readonly Id<"githubRepos">[]) {
   const [filters] = useQuickTaskFilters();
   const drafts = usePerAppRows<

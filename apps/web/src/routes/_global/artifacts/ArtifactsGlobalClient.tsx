@@ -5,7 +5,6 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 import { ArtifactList } from "@/lib/components/artifacts/ArtifactList";
 import { ArtifactUploadDialog } from "@/lib/components/artifacts/ArtifactUploadDialog";
 
-/** Global Artifacts page: every artifact across the teams the user belongs to. */
 export function ArtifactsGlobalClient() {
   const artifacts = useQuery(api.artifacts.listAll);
 

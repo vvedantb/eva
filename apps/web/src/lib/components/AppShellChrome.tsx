@@ -16,16 +16,6 @@ import { SearchProvider } from "@/lib/contexts/SearchContext";
 import { ShortcutsProvider } from "@/lib/hotkeys/ShortcutsContext";
 import { ShortcutsCheatsheet } from "@/lib/hotkeys/ShortcutsCheatsheet";
 
-/**
- * The signed-in app chrome. Split from `AppShell` so the sidebar, spotlight
- * search (cmdk), hotkeys, avatars and their dependencies live in a lazy chunk
- * instead of the entry — anonymous landing visitors never download them.
- * `main.tsx` warms this chunk at boot when the signed-in hint is set, so app
- * users fetch it in parallel with Clerk's session handshake.
- *
- * `embedded` is a prop (not an `embedded.ts` import) so this lazy chunk does
- * not pull the entry-resident embed module and form an async→entry cycle.
- */
 export function AppShellChrome({
   children,
   embedded,

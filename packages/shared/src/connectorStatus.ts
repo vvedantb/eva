@@ -18,7 +18,6 @@ export interface ConnectorStatus {
   needsReconnect: boolean;
 }
 
-/** True when Eva cannot sign in to this connector and nothing else covers it; the only state with a badge. */
 export function isConnectorUnavailable({
   source,
   oauthConfigured,
@@ -26,7 +25,6 @@ export function isConnectorUnavailable({
   return !oauthConfigured && source === "none";
 }
 
-/** A team's "Allow writes" choice for one connector that can opt in to writes. */
 export interface ConnectorWritesChoice {
   provider: ConnectorProviderId;
   allowWrites: boolean;

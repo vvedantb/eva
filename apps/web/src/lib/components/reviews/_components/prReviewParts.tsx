@@ -1,6 +1,5 @@
 import { cn } from "@vvedantb/ui";
 
-/** `+n −m` in mono, green and red — the diffstat t3code puts on every row. */
 export function PrDiffStat({
   additions,
   deletions,
@@ -32,7 +31,6 @@ export function PrDiffStat({
   );
 }
 
-/** A GitHub avatar, or the login's first letters where GitHub sent none. */
 export function PrAvatar({
   login,
   avatarUrl,

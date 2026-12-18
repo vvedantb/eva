@@ -16,14 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A new document, as the web Documents "New Document" dialog on a phone: a
- * full screen with the title ("e.g., User Authentication PRD") and Create
- * Document, or "Upload PRD instead": pick a .md or .txt file, or paste the PRD
- * and "Upload from paste". Every path calls the web's `docs.create` for the
- * repo (`?repo=`, else the remembered one), then the new document replaces
- * this screen, so Back does not return to the spent form.
- */
 export default function NewDocScreen() {
   const router = useRouter();
   const { repos, repo } = useRepoParam();

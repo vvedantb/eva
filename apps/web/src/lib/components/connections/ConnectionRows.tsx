@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { IconChevronRight } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
-import { Badge, Button, Spinner } from "@vvedantb/ui";
+import { Badge, Spinner } from "@vvedantb/ui";
+import {
+  ConfigureCard,
+  ConfigureRow,
+  ConfigureSection,
+} from "@/lib/components/ui/ConfigureList";
 import {
   groupConnectors,
   isConnectorConnected,
@@ -45,9 +49,8 @@ export function ConnectionRows({
   return (
     <div className="space-y-6">
       {groupConnectors(statuses).map((section) => (
-        <section key={section.title} className="space-y-2">
-          <h3 className="px-1 text-sm font-medium">{section.title}</h3>
-          <div className="rounded-surface bg-card p-1">
+        <ConfigureSection key={section.title} title={section.title}>
+          <ConfigureCard>
             {section.statuses.map((status) => (
               <ConnectionRow
                 key={status.provider}
@@ -55,8 +58,8 @@ export function ConnectionRows({
                 onOpen={() => setOpenProvider(status.provider)}
               />
             ))}
-          </div>
-        </section>
+          </ConfigureCard>
+        </ConfigureSection>
       ))}
       <ConnectionDialog
         status={openStatus}
@@ -80,31 +83,18 @@ function ConnectionRow({
   const Logo = CONNECTOR_LOGOS[status.provider];
   const connected = isConnectorConnected(status);
   return (
-    <Button
-      variant="ghost"
-      onClick={onOpen}
-      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left font-normal"
-    >
-      <Logo size={24} className="shrink-0" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-sm font-medium">{status.label}</p>
-          {isConnectorUnavailable(status) ? (
-            <Badge variant="outline">Unavailable</Badge>
-          ) : null}
-        </div>
-        <p
-          className={
-            connected ? "text-sm text-success" : "text-sm text-muted-foreground"
-          }
-        >
-          {connected ? "Connected" : "Not connected"}
-        </p>
-      </div>
-      {connected ? (
-        <span className="text-sm text-muted-foreground">Configure</span>
-      ) : null}
-      <IconChevronRight size={16} className="text-muted-foreground" />
-    </Button>
+    <ConfigureRow
+      logo={<Logo size={24} className="shrink-0" />}
+      title={status.label}
+      badge={
+        isConnectorUnavailable(status) ? (
+          <Badge variant="outline">Unavailable</Badge>
+        ) : null
+      }
+      status={connected ? "Connected" : "Not connected"}
+      tone={connected ? "success" : "muted"}
+      configurable={connected}
+      onOpen={onOpen}
+    />
   );
 }

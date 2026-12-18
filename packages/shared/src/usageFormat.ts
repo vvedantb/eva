@@ -16,7 +16,6 @@ const usdSubCent = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 4,
 });
 
-/** Formats a USD amount — costs are stored and shown in USD, the billing currency. */
 export function formatCost(costUsd: number): string {
   if (!Number.isFinite(costUsd)) return usdWhole.format(0);
   const abs = Math.abs(costUsd);
@@ -38,12 +37,10 @@ export function formatTokens(count: number): string {
   return String(count);
 }
 
-/** A part's whole-number share of a total, 0 when the total is 0 (Usage → By model). */
 export function sharePercent(part: number, total: number): number {
   return total > 0 ? Math.round((part / total) * 100) : 0;
 }
 
-/** The Usage overview's footnotes: unpriced completions and the 5,000-completion cap. */
 export function usageOverviewNotes(totals: { completions: number; unpricedCompletions: number }): string[] {
   const notes: string[] = [];
   if (totals.unpricedCompletions > 0) {

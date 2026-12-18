@@ -6,15 +6,6 @@ import { useState } from "react";
 const PILL_HALF =
   "h-7 px-0 text-xs font-medium tabular-nums active:scale-100 [&_svg]:size-3.5";
 
-/**
- * Discord-style "N new messages" pill at the top of the thread, shown while the
- * NEW divider is scrolled out of view above. Same shape and size as
- * `ConversationScrollButton` (h-7, rounded-full, text-xs, 3.5 icons), filled
- * with the theme `primary` token so it matches the divider and the row dots.
- *
- * Owns its dismissed state: the parent keys it by the boundary id, so a new
- * boundary remounts it with `dismissed = false`.
- */
 export function ChatNewMessagesPill({
   count,
   visible,

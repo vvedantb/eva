@@ -15,16 +15,6 @@ import {
   WAKE_EVA_RETRY_LABEL,
 } from "./SleepControlTooltip";
 
-/**
- * Compact play/stop control: the single sandbox wake/sleep affordance, used by
- * the session chat header and by the task and project page headers. One
- * component so the two directions cannot drift apart — a header that only knows
- * how to stop leaves a slept sandbox with no way back.
- *
- * Held open but inert while a turn is in flight, with a tooltip saying why —
- * see {@link SleepControlTooltip} for the reasoning and for the `aria-disabled`
- * treatment.
- */
 export function SandboxStartStopButton({
   isActive,
   isToggling,

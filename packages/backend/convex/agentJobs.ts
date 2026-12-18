@@ -88,7 +88,6 @@ export const handleCompletion = authMutation({
   },
 });
 
-/** The `TURN_BACKSTOP_MS` backstop `startAgentJob` schedules for every job. */
 export const handleStale = internalMutation({
   args: {
     ownerId: agentJobOwnerIdValidator,
@@ -108,7 +107,6 @@ export const handleStale = internalMutation({
   },
 });
 
-/** Clears a job's streaming row once its workflow is done with it. */
 export const clearStreaming = internalMutation({
   args: { streamingEntityId: v.string() },
   returns: v.null(),

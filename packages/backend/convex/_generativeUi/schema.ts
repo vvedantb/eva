@@ -13,7 +13,6 @@ export const MAX_CODE_CHARS = 4_000;
 export const MAX_TABLE_ROWS = 20;
 export const MAX_TABLE_COLUMNS = 6;
 export const MAX_LIST_ITEMS = 12;
-/** Element budget for one panel: the blocks plus the layout around them. */
 export const MAX_PANEL_ELEMENTS = 32;
 
 const tone = z.enum(GENERATIVE_UI_TONES);
@@ -124,7 +123,6 @@ export const chatUiBlock = z.discriminatedUnion("kind", [
 
 export type ChatUiBlock = z.output<typeof chatUiBlock>;
 
-/** The raw shape the MCP tool advertises, so `defineTool` can reuse it. */
 export const renderUiInputShape = {
   prompt: z
     .string()
@@ -148,10 +146,8 @@ export const renderUiInputShape = {
 export const renderUiInput = z.object(renderUiInputShape);
 export type RenderUiInput = z.output<typeof renderUiInput>;
 
-/** What callers hand `composeChatUiPanel` before defaults are applied. */
 export type RenderUiInputRaw = z.input<typeof renderUiInput>;
 
-/** Composition result, returned as data so callers can report and move on. */
 export type ComposeOutcome =
   | {
       ok: true;

@@ -16,13 +16,6 @@ import { labelForAttachment } from "@/lib/components/attachments/attachmentMeta"
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { useAddTaskFiles } from "./useAddTaskFiles";
 
-/**
- * "Files" section for a task's attachments. Each card opens the stored blob in a
- * new tab; hovering reveals a remove button. Removing deletes the stored blob,
- * so it is confirmed first and cannot be undone. "Attach files" uploads more
- * (pasting into the description does too). A read-only (archived) task shows
- * neither control.
- */
 export function TaskAttachments({
   taskId,
   readOnly,

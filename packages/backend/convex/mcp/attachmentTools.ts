@@ -11,11 +11,6 @@ import { mcpGetContext, type McpCredentials } from "./toolShared";
 const DEFAULT_SCAN = 50;
 const MAX_SCAN = 200;
 
-/**
- * `attachments` on `send_chat_message`, `create_task`, `create_and_run_task`
- * and each `create_tasks_batch` task: files already stored in Eva, named by
- * their message and place on it (`list_chat_attachments`).
- */
 export const forwardAttachmentsArg = z
   .array(
     z.object({
@@ -56,13 +51,6 @@ async function deleteFiles(
   await Promise.all(storageIds.map((id) => ctx.storage.delete(id)));
 }
 
-/**
- * Copies the files each group names and hands `run` the new storage ids, one
- * list per group. A copy, not the same id: the receiving message or task owns
- * its files and may delete them (a removed queued message, a removed task
- * file), which must not delete the person's upload. Access is checked on
- * every message (`resolveAttachmentRefs`). When `run` fails, the copies go.
- */
 export async function withForwardedAttachments(
   ctx: ActionCtx,
   userId: string,
@@ -106,7 +94,6 @@ export async function withForwardedAttachments(
   return result;
 }
 
-/** `list_chat_attachments`: the files people attached in the caller's chat. */
 export function attachmentTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

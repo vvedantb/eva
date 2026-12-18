@@ -2,12 +2,6 @@ import type { ActivityStep } from "@vvedantb/ui";
 import type { BackgroundAgentEntry } from "@eva/backend";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 
-/**
- * One sub-agent (an `Agent`/`Task` tool run), folded from the activity logs
- * the daemon already persists plus the entity's `backgroundAgents` lifecycle
- * entries. Keyed by the spawning tool_use id — the only identity both sources
- * share.
- */
 export interface SubagentView {
   toolUseId: string;
   title: string;
@@ -21,7 +15,6 @@ export interface SubagentView {
 
 export type SubagentTone = "active" | "success" | "danger" | "muted";
 
-/** Dot colour bucket for a lifecycle status; unknown statuses read as settled. */
 export function subagentTone(status: string): SubagentTone {
   if (status === "running" || status === "pending") return "active";
   if (status === "completed") return "success";
@@ -46,14 +39,6 @@ function subagentTitle(step: ActivityStep): string | undefined {
   return undefined;
 }
 
-/**
- * Folds persisted message activity logs, the live streaming payload, and
- * `backgroundAgents` lifecycle entries into one roster. Order is spawn order
- * (first observation wins). Later sources refine earlier ones: streaming may
- * repeat what the last message already persisted, and lifecycle entries are
- * the status/timestamps source of truth, so overlays never duplicate an agent
- * — they merge by tool_use id.
- */
 export function deriveSubagents({
   activityLogs,
   streamingActivity,

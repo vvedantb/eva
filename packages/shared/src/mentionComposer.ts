@@ -26,19 +26,11 @@ export interface MentionItem<TId extends string = string> extends PickerItem<TId
 
 export type SlashItem<TId extends string = string> = MentionItem<TId>;
 
-/**
- * The picker lists a composer holds: `mentions` (people, Eva and data rows
- * in one list, as `mergeMentionItems` builds it) and `skills`.
- */
 export type MentionPools<TItem extends MentionItem = MentionItem> = {
   mentions: readonly TItem[];
   skills: readonly SlashItem[];
 };
 
-/**
- * Teammates who can be `@`-mentioned (`teamMembers.listForRepo`). Nameless,
- * email-less accounts have nothing to show in the picker.
- */
 export function peopleMentionItems(
   members: ReadonlyArray<{ _id: Id<"users">; fullName?: string; email?: string }>,
 ): MentionItem<Id<"users">>[] {
@@ -49,7 +41,6 @@ export function peopleMentionItems(
   });
 }
 
-/** `#` candidates (`mentions.listData`): docs, sessions, projects, quick tasks. */
 export function dataMentionItems(
   data: ReadonlyArray<{
     id: string;
@@ -72,16 +63,6 @@ export function dataMentionItems(
   }));
 }
 
-/**
- * Merges teammate and data candidates into one alphabetical list (each
- * trigger takes its own rows with `triggerPool`), and returns the set of ids
- * that belong to people.
- *
- * Callers need that set because old messages hold data mentions as `@` tokens
- * byte-identical to a person's (`@[Label](convexId)`), so on the client the id
- * is the only way to tell them apart — a chip click should navigate for data
- * but do nothing for a person, and each kind gets a different hover card.
- */
 export function mergeMentionItems(
   peopleItems: ReadonlyArray<MentionItem>,
   dataItems: MentionItem[],
@@ -90,7 +71,6 @@ export function mergeMentionItems(
   return { items, peopleIds: new Set(peopleItems.map((person) => person.id)) };
 }
 
-/** One built-in skill a harness reports (`harnessSkills.getForProvider`). */
 export interface HarnessSkill {
   name: string;
   description: string;
@@ -105,31 +85,10 @@ function harnessProviderMetadata(provider: AIProvider | undefined): { badge: str
   return provider === undefined ? undefined : HARNESS_PROVIDER_METADATA[provider];
 }
 
-/** The provider whose harness catalog to load, if its catalog is known. */
 export function harnessCatalogProvider(provider: AIProvider | undefined): AIProvider | undefined {
   return harnessProviderMetadata(provider) ? provider : undefined;
 }
 
-/**
- * Built-in skills each CLI harness ships with, surfaced in the `/` picker so
- * users can invoke them like repo skills. The harness executes them natively —
- * the backend strips the chip token down to the literal `/name` (see
- * `convex/_mentions/skillToken.ts`), so nothing is materialized in
- * the sandbox and no content sync is needed.
- *
- * This static list is the FALLBACK. The live catalog is reported by every
- * Claude sandbox at session start (`harnessSkills.upsertForProvider`, filtered
- * by `convex/_harnessSkills/filter.ts`) and read back by the skill pickers;
- * these entries only show until the first report lands, and while that query
- * is still loading, so the picker never renders empty.
- *
- * Curated from the Agent SDK init handshake (`initializationResult().commands`)
- * of the Claude Code build the sandboxes ran at the time (2.1.239):
- * agent-invocable prompt skills only. Local/terminal-UI commands (`/clear`,
- * `/config`, `/usage`, …) and ones that fight Eva's own orchestration
- * (`/batch`) are left out — the same exclusions the ingest filter applies.
- * Descriptions are the harness's own, trimmed for the picker row.
- */
 export const CLAUDE_HARNESS_SKILLS: readonly HarnessSkill[] = [
   {
     name: "loop",
@@ -183,11 +142,6 @@ function harnessSkillsForProvider(
   return reported && reported.length > 0 ? reported : CLAUDE_HARNESS_SKILLS;
 }
 
-/**
- * The harness's own built-in skills, shown last. A repo or system skill of
- * the same name shadows the built-in — same precedence the harness applies
- * when a project skill collides with a bundled one.
- */
 export function harnessSlashItems(
   provider: AIProvider | undefined,
   existingItems: ReadonlyArray<Pick<SlashItem, "label">>,
@@ -221,7 +175,6 @@ interface RepoSkillCandidate {
   available: boolean;
 }
 
-/** The repo skills a provider sees: Claude prefers its `.claude/skills` copy, others skip it. */
 export function selectRepoSkillsForProvider<TSkill extends RepoSkillCandidate>(
   skills: ReadonlyArray<TSkill>,
   provider: AIProvider | undefined,
@@ -241,16 +194,6 @@ export function selectRepoSkillsForProvider<TSkill extends RepoSkillCandidate>(
   });
 }
 
-/**
- * The `/` skill list for a repo, from the three queries the pickers load:
- * skills synced from `.agents/skills` (`repoSkills.listByRepo`), the Eva system
- * skills installed on the repo (`repoSystemSkills.listForRepo`) and the
- * harness catalog (`harnessSkills.getForProvider`).
- *
- * The label is what the backend strips a chip down to, so a system skill must
- * be labelled with its raw registry name (`eva-capture`) — that is the name the
- * agent's skill directory carries in the sandbox.
- */
 export function skillSlashItems(
   repoSkills: ReadonlyArray<RepoSkillCandidate & { _id: Id<"repoSkills">; description: string }>,
   systemSkills: ReadonlyArray<{ name: string; description: string; installed: boolean }>,

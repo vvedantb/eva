@@ -48,7 +48,6 @@ export const getInstallationTokenAction = action({
   },
 });
 
-/** Lists all branches for a given repository via the GitHub API. */
 export const listBranches = action({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.object({ name: v.string(), protected: v.boolean() })),
@@ -67,7 +66,6 @@ export const listBranches = action({
   },
 });
 
-/** Lists all repositories accessible to a specific GitHub App installation. */
 export const listRepos = authAction({
   args: { installationId: v.number() },
   returns: v.array(
@@ -109,7 +107,6 @@ export const listRepos = authAction({
   },
 });
 
-/** Detects monorepo sub-applications in a repository's apps/ directory. */
 export const detectMonorepoApps = authAction({
   args: {
     installationId: v.number(),
@@ -204,11 +201,6 @@ export const connectRepo = authAction({
   },
 });
 
-/**
- * Saves the user's picks from the "New apps found" sync popup for one
- * codebase: ticked apps are added, unticked ones are added hidden, so sync
- * does not offer them again. Hidden Codebases can show them later.
- */
 export const importDetectedApps = authAction({
   args: {
     owner: v.string(),
@@ -240,7 +232,6 @@ export const importDetectedApps = authAction({
   },
 });
 
-/** Lists only repository rows the current Eva user can already access. */
 export const listAllAvailableRepos = action({
   args: {},
   returns: v.array(

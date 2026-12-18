@@ -9,7 +9,6 @@ function id<Table extends TableNames>() {
   return z.custom<Id<Table>>((value) => typeof value === "string");
 }
 
-/** Parses `_loadTest/seed:setup`'s return value at the HTTP boundary. */
 export const seedRefsSchema = z.object({
   now: z.number(),
   userId: id<"users">(),

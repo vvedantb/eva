@@ -17,14 +17,6 @@ import { browserTimeZone } from "@eva/shared/timeZone";
 
 const DRAFT_STORAGE_KEY = "eva:ave-draft";
 
-/**
- * Manager Ave's live thread: transcript, streaming turn, send and cancel.
- *
- * A sent message shows at once as a local row keyed by its `clientId`. The
- * server row carries the same `clientId`, so the local copy drops out the
- * moment the real one lands — and on failure, so the composer keeps the text
- * (a rejected `onSend` leaves PromptInput's draft in place).
- */
 export function useAveChat() {
   const thread = useQuery(api.ave.getThread, {});
   const serverMessages = useQuery(api.ave.listMessages, {});

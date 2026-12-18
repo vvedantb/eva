@@ -26,11 +26,6 @@ import {
 } from "./helpers";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 
-/**
- * Continuation of `ensureMainChat`: moves the next bounded page of a heavy
- * pre-chat session transcript onto its chat and reschedules itself until
- * none is left.
- */
 export const moveLegacyTranscript = internalMutation({
   args: {
     from: v.id("sessions"),
@@ -67,16 +62,6 @@ export const ensureMain = authMutation({
   },
 });
 
-/**
- * The model write behind the picker (`chats.setModel`). `lastModel` is the
- * single source of truth for the picker, so the pick is written on change
- * (with a client-side optimistic update), not only when a message is sent.
- * Does not touch `updatedAt`: changing the model is not conversation
- * activity. Any visible model is allowed, including one from another
- * provider: the sticky account is reconciled to the new model's provider
- * here, and that provider's CLI is caught up on the conversation so far (see
- * `_shared/modelHandoff.ts`). The caller checks access.
- */
 export async function setSessionChatModel(
   ctx: MutationCtx,
   { chat, session }: SessionChatContext,
@@ -142,12 +127,6 @@ export const setProviderAccountId = authMutation({
   },
 });
 
-/**
- * The traits write behind the picker (`chats.setModel`): effort / thinking /
- * 1M / Fast. Same contract as `setSessionChatModel`: written on change, no
- * `updatedAt` bump. Only the given traits are patched. The caller checks
- * access.
- */
 export async function setSessionChatTraits(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,

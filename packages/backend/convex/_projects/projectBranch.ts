@@ -6,14 +6,6 @@ import { assertProjectNotArchived } from "../functions";
 import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { resolveProjectBranchName } from "../_git/branchNames";
 
-/**
- * Moves a project to its own branch: child-task PRs target
- * `eva/project-<id>` (`resolveTaskWorkflowBaseBranch`), and the branch is
- * created on GitHub from the project base if it does not exist. Runs on
- * project creation, and when an older project switches (Details "Use project
- * branch", or the coordinator's `use_project_branch`). Idempotent. Task PRs
- * already open to the base stay as they are.
- */
 export async function startProjectBranch(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -26,7 +18,6 @@ export async function startProjectBranch(
   await ensureProjectBranchLater(ctx, { ...project, usesProjectBranch: true });
 }
 
-/** `use_project_branch`: switches the coordinator's own project to its branch. */
 export const startProjectBranchForCoordinator = internalMutation({
   args: { projectId: v.string() },
   returns: v.object({ branch: v.string() }),
@@ -40,10 +31,6 @@ export const startProjectBranchForCoordinator = internalMutation({
   },
 });
 
-/**
- * Schedules the GitHub write that creates a project's branch from its base.
- * Runs on project start and when a person renames the branch.
- */
 export async function ensureProjectBranchLater(
   ctx: MutationCtx,
   project: Doc<"projects">,

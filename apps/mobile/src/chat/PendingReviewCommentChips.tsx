@@ -4,14 +4,6 @@ import { Pressable, Text, View } from "react-native";
 import type { PendingLineComment } from "@/diff/prDiffStore";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `PendingReviewCommentChips`: one chip per diff comment waiting for
- * the next prompt, `path range` with a message icon, in the web chip's
- * `rounded-md border bg-card`. A tap opens the chat's diff at that file, as
- * the web opens the Diffs tab; × takes the comment out. The web tooltip with
- * the comment text has no tap equivalent here: the diff shows it under its
- * line. 32 high; the slop makes each part 44.
- */
 export function PendingReviewCommentChips({
   comments,
   onOpen,

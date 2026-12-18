@@ -6,15 +6,6 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 
-/**
- * Backfills `order` on queued messages that predate the field, setting it to
- * `createdAt` so existing rows keep their FIFO run order under the new
- * `by_parent_and_order` index. queuedMessages are transient (consumed within
- * minutes), so this mainly guards rows in flight at deploy time.
- *
- * Run once: `npx convex run migrations:backfillQueuedMessageOrder`
- * Delete this function after it has run everywhere it was needed.
- */
 export const backfillQueuedMessageOrder = internalMutation({
   args: {},
   returns: v.object({ patched: v.number() }),

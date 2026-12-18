@@ -4,10 +4,6 @@ import type { Id } from "@eva/backend";
 import { mutationError } from "@/lib/utils/mutationToast";
 import type { ChatSourceArg } from "@/lib/components/sandbox/chatSource";
 
-/**
- * Creates a doc and resolves it (`_id`, `numId`, …), or null after showing an
- * error toast. Shared by the Documents sidebar and the sandbox Documents tab.
- */
 export function useCreateDoc() {
   const convex = useConvex();
   const createDoc = useMutation(api.docs.create);
