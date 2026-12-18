@@ -13,6 +13,7 @@ import {
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ReactNode } from "react";
+import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
 import { userInitials, type UserInitialsFields } from "./userInitials";
 
@@ -20,13 +21,14 @@ const ONLINE_THRESHOLD_MS = 120_000;
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
-type AvatarSize = "sm" | "md" | "lg" | "xl";
+type AvatarSize = "sm" | "md" | "lg" | "xl" | "chat";
 
 const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
   sm: "size-5 text-[10px]",
   md: "size-7 text-[11px]",
   lg: "size-9 text-[13px]",
   xl: "size-14 text-lg",
+  chat: "text-[11px]",
 };
 
 /**
@@ -50,6 +52,11 @@ export function InitialsAvatar({
         AVATAR_SIZE_CLASS[size],
         className,
       )}
+      style={
+        size === "chat"
+          ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
+          : undefined
+      }
     >
       {initials}
     </span>
