@@ -17,9 +17,9 @@ import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow, SenderTime } from "./EvaSenderRow";
 
-/** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
 
+/** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 export const TINTED_BUBBLE_CLASS =
   "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3";
 
