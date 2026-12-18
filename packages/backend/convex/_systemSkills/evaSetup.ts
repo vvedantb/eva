@@ -64,7 +64,7 @@ ${draft.trimEnd()}
 Rules:
 
 - Every command runs from the repo root. \`cd\` into the app folder inside the command when needed.
-- Commands must be idempotent: Eva reruns startup commands when they change.
+- Commands must be idempotent: Eva reruns startup commands when they change, and in a project preview when new commits touch seed, schema, migration or \`.sql\` files. Put migrations and seeds in startup commands so the project preview picks them up.
 - Do not add wait loops for \`convex dev\`. Eva already waits for Convex to be ready.
 - One entry per app. The \`path\` must match the app folder Eva shows for the repo.
 

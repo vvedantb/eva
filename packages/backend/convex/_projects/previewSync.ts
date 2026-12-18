@@ -15,6 +15,7 @@ import {
   workspaceDirShell,
 } from "../_sandbox_runtime/helpers";
 import { fetchBranchRefs } from "../_sandbox_runtime/git";
+import { runStartupCommandsDirect } from "../_sandbox_runtime/execution";
 import { installPythonDependenciesBestEffort } from "../_sandbox_runtime/devServer";
 import {
   installSnapshotDependenciesWithRetry,
@@ -42,6 +43,36 @@ async function headCommit(handle: SandboxHandle): Promise<string> {
   return (
     await execHandle(handle, `cd ${workspaceDirShell()} && git rev-parse HEAD`, 15)
   ).trim();
+}
+
+const SYNCED_COMMIT_PATH = "/tmp/.eva-preview-synced-commit";
+
+async function readSyncedCommit(handle: SandboxHandle): Promise<string | null> {
+  const marker = (
+    await execHandle(handle, `cat ${SYNCED_COMMIT_PATH} 2>/dev/null || true`, 5, "/")
+  ).trim();
+  return marker === "" ? null : marker;
+}
+
+async function writeSyncedCommit(handle: SandboxHandle, commit: string): Promise<void> {
+  await execHandle(handle, `printf %s ${quote([commit])} > ${SYNCED_COMMIT_PATH}`, 5, "/");
+}
+
+const SEED_SCHEMA_OR_MIGRATION_PATH =
+  /(^|\/)(seeds?|seeders?|migrations?|fixtures|prisma|supabase|drizzle)\/|(^|\/)[^/]*(seed|schema|migrat)[^/]*$|\.sql$/i;
+
+async function dataFilesChangedOrUnknown(handle: SandboxHandle, from: string): Promise<boolean> {
+  const diff = await handle.exec(
+    `git diff --name-only ${quote([from])} HEAD 2>&1`,
+    { cwd: WORKSPACE_DIR, timeoutSeconds: 30 },
+  );
+  if (diff.exitCode !== 0) {
+    console.warn(
+      `[projectPreview] cannot diff from ${from.slice(0, 12)}; re-seeding: ${redactSecrets(diff.output).slice(0, 300)}`,
+    );
+    return true;
+  }
+  return diff.output.split("\n").some((path) => SEED_SCHEMA_OR_MIGRATION_PATH.test(path.trim()));
 }
 
 async function failedBackgroundCommands(handle: SandboxHandle): Promise<string> {
@@ -89,14 +120,16 @@ async function syncPreview(
     };
   }
   const { handle } = vm;
-  const before = await headCommit(handle);
-  let commit = before;
+  const [repo, head, syncedMarker] = await Promise.all([
+    ctx.runQuery(internal.githubRepos.getInternal, { id: args.repoId }),
+    headCommit(handle),
+    readSyncedCommit(handle),
+  ]);
+  if (!repo) return { kind: "failed", commit: head, logTail: "Repository not found." };
+  const synced = syncedMarker ?? head;
+  let commit = head;
 
   if (args.mode === "pull") {
-    const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
-      id: args.repoId,
-    });
-    if (!repo) return { kind: "failed", commit, logTail: "Repository not found." };
     const fetched = await fetchBranchRefs(handle, repo.owner, repo.name, [args.branch], {
       prune: false,
       timeoutSeconds: 120,
@@ -117,7 +150,7 @@ async function syncPreview(
       commit = await headCommit(handle);
     } else {
       console.log(
-        `[projectPreview] ${args.branch} is not on GitHub yet; the preview keeps ${before.slice(0, 12)}`,
+        `[projectPreview] ${args.branch} is not on GitHub yet; the preview keeps ${head.slice(0, 12)}`,
       );
     }
     await ctx.runMutation(internal._projects.preview.notePreviewSyncCommit, {
@@ -125,16 +158,17 @@ async function syncPreview(
       attempt: args.attempt,
       commit,
     });
-    if (commit !== before) {
-      const rootDir = repo.rootDirectory ?? "";
-      const drift = await lockfileDrifted(handle, rootDir, before);
-      if (drift.node) await installSnapshotDependenciesWithRetry(handle, rootDir);
-      if (drift.python) await installPythonDependenciesBestEffort(handle);
-    }
   }
 
-  const relaunch = args.mode === "restart" || commit !== before;
-  if (relaunch) {
+  const moved = commit !== synced;
+  if (moved) {
+    const rootDir = repo.rootDirectory ?? "";
+    const drift = await lockfileDrifted(handle, rootDir, synced);
+    if (drift.node) await installSnapshotDependenciesWithRetry(handle, rootDir);
+    if (drift.python) await installPythonDependenciesBestEffort(handle);
+  }
+
+  if (args.mode === "restart" || moved) {
     const current = await ctx.runQuery(
       internal._projects.preview.isCurrentPreviewSync,
       { projectId: args.projectId, attempt: args.attempt },
@@ -152,22 +186,47 @@ async function syncPreview(
         logTail: `Background commands failed to launch:\n${launched.errors.join("\n")}`,
       };
     }
-    await sleep(DAEMON_FAIL_FAST_WAIT_MS);
+    if (moved) {
+      const reseed = await dataFilesChangedOrUnknown(handle, synced);
+      const seeded = await runStartupCommandsDirect(ctx, {
+        sandboxId: args.sandboxId,
+        repoId: args.repoId,
+        force: reseed,
+      });
+      console.log(
+        `[projectPreview] ${synced.slice(0, 12)}..${commit.slice(0, 12)}: data files ${reseed ? "changed" : "unchanged"}; startup commands ${seeded.ran ? `ran ${seeded.commandCount}` : "skipped"}`,
+      );
+      if (seeded.errors.length > 0) {
+        return {
+          kind: "failed",
+          commit,
+          logTail: `Startup commands (seed and migrations) failed:\n${seeded.errors.join("\n")}`,
+        };
+      }
+    }
+    if (launched.ran) await sleep(DAEMON_FAIL_FAST_WAIT_MS);
   }
 
   const dead = await failedBackgroundCommands(handle);
-  return dead === ""
-    ? { kind: "ready", commit }
-    : { kind: "failed", commit, logTail: dead };
+  if (dead !== "") return { kind: "failed", commit, logTail: dead };
+  await writeSyncedCommit(handle, commit);
+  return { kind: "ready", commit };
 }
 
 /**
- * One preview sync (`requestProjectPreviewSync`): fetch, check out
- * `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox runs),
- * install changed dependencies, relaunch the background commands when the
- * commit moved or on `restart`, then wait `DAEMON_FAIL_FAST_WAIT_MS` and
- * check none stopped with a failure (a one-shot command that exited 0 is
- * fine). It never wakes a stopped VM and runs no migration.
+ * One preview sync (`requestProjectPreviewSync`): on `pull`, fetch and check
+ * out `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox
+ * runs). When the commit differs from the last healthy sync
+ * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
+ * newer commit or follows a superseded or failed sync still catches up),
+ * install changed dependencies, relaunch the background commands, then run
+ * the startup commands (the repo's seed and migration step): forced when the
+ * new commits touch seed, schema or migration files by their common names
+ * (`seed.ts`, `data.sql`, `prisma/`, `app/migrations/`, `convex/schema.ts`)
+ * or the old commit is not in the history, else only when the commands
+ * themselves changed. `restart` relaunches as is. After a launch it waits
+ * `DAEMON_FAIL_FAST_WAIT_MS` and checks none stopped with a failure (a
+ * one-shot command that exited 0 is fine). It never wakes a stopped VM.
  * The outcome lands on `projects.preview`.
  */
 export const syncProjectPreview = internalAction({

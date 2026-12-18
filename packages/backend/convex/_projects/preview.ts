@@ -26,6 +26,8 @@ import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
 
+const SYNC_DEADLINE_PAST_ACTION_LIMIT_MS = 15 * 60_000;
+
 export const projectPreviewStateValidator = v.union(
   v.object({ kind: v.literal("off") }),
   v.object({ kind: v.literal("paused"), commit: v.union(v.string(), v.null()) }),
@@ -177,6 +179,11 @@ export async function requestProjectPreviewSync(
       branch: resolveProjectBranchName(projectId, project),
     },
   );
+  await ctx.scheduler.runAfter(
+    SYNC_DEADLINE_PAST_ACTION_LIMIT_MS,
+    internal._projects.preview.expirePreviewSync,
+    { projectId, attempt },
+  );
   return "scheduled";
 }
 
@@ -252,6 +259,28 @@ export const notePreviewSyncCommit = internalMutation({
     }
     await ctx.db.patch(args.projectId, {
       preview: { ...preview, commit: args.commit },
+    });
+    return null;
+  },
+});
+
+/** Fails a sync whose action died without an outcome, so it never stays "syncing". */
+export const expirePreviewSync = internalMutation({
+  args: { projectId: v.id("projects"), attempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    const preview = project?.preview;
+    if (!project || preview?.kind !== "syncing" || preview.attempt !== args.attempt) {
+      return null;
+    }
+    console.error(
+      `[projectPreview] sync project=${args.projectId} attempt=${args.attempt} did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes`,
+    );
+    await failPreview(ctx, project, {
+      attempt: args.attempt,
+      commit: preview.commit,
+      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes. A startup command (seed or migration) may hang; read get_project_preview_logs.`,
     });
     return null;
   },
