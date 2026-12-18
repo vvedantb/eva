@@ -87,7 +87,7 @@ export function stalledAlert(
 ): ChatAlert {
   return {
     text: STALL_ALERT_TEXT,
-    detail: `No lease renewal for ${staleSeconds}s (phase: ${phase}, running lease: ${thresholdSeconds}s). The agent process stopped heartbeating. The sandbox was preserved — any committed work is intact. Eva retries an empty stalled prompt once.`,
+    detail: `No lease renewal for ${staleSeconds}s (phase: ${phase}, running lease: ${thresholdSeconds}s). The agent process stopped heartbeating. The sandbox was preserved — any committed work is intact. Eva retries the stalled turn once.`,
   };
 }
 
@@ -158,7 +158,7 @@ const sessionChatAdapter: ChatSurfaceAdapter<
   afterStallFinalize: async (ctx, id, turnId) => {
     await ctx.scheduler.runAfter(
       0,
-      internal._sessions.execution.retryEmptyStalledSessionTurn,
+      internal._sessions.execution.retryStalledSessionTurn,
       { chatId: id, turnId, sandboxStopped: false },
     );
   },

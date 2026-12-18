@@ -1086,7 +1086,7 @@ var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
 // callback-src/providers/claudeSdkDaemon.ts
-import { readdirSync as readdirSync3 } from "fs";
+import { readdirSync as readdirSync4 } from "fs";
 import { homedir } from "os";
 
 // callback-src/providers/daemonPaths.ts
@@ -1188,7 +1188,7 @@ function noteHeartbeatResponse(response, sentUnder) {
 }
 
 // callback-src/runtime/vmMemory.ts
-import { readFileSync as readFileSync3 } from "fs";
+import { readFileSync as readFileSync3, readdirSync as readdirSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
 var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
 var lastSampleAt = 0;
 function parseMeminfo(text) {
@@ -1238,6 +1238,10 @@ function appendVmMemory(body, now = Date.now()) {
   body.set("swapUsedMb", String(sample.swapUsedMb));
   const oomKills = readOomKills();
   if (oomKills !== null) body.set("oomKills", String(oomKills));
+  if (memoryGuardKills > 0) {
+    body.set("memGuardKills", String(memoryGuardKills));
+    body.set("memGuardVictim", lastMemoryGuardVictim);
+  }
 }
 var LOW_MEMORY_AVAILABLE_MB = 1024;
 function isLowMemory(sample) {
@@ -1251,6 +1255,90 @@ function lowMemoryNotice(sample = readVmMemory()) {
     "Avoid full-repo type checks, builds and test suites; check one package or file instead.",
     "Never start a second dev server."
   ].join(" ");
+}
+var MEMORY_GUARD_INTERVAL_MS = 2e3;
+var MEMORY_GUARD_COOLDOWN_MS = 1e4;
+var CRITICAL_MEMORY_AVAILABLE_MB = 256;
+var MIN_VICTIM_RSS_MB = 200;
+var SANDBOX_WIDE_GUARD_COOLDOWN_STAMP = "/tmp/eva-memory-guard-kill";
+var memoryGuardKills = 0;
+var lastMemoryGuardVictim = "";
+function isCriticalMemory(sample) {
+  return sample.memAvailableMb < CRITICAL_MEMORY_AVAILABLE_MB && sample.swapUsedMb * 10 >= sample.swapTotalMb * 9;
+}
+function rankOomVictims(candidates, protectedPids) {
+  return candidates.filter(
+    (candidate) => !protectedPids.has(candidate.pid) && candidate.oomScore > 0 && candidate.rssMb >= MIN_VICTIM_RSS_MB
+  ).sort((a, b) => b.oomScore - a.oomScore);
+}
+function readOomCandidate(pid) {
+  try {
+    const status = readFileSync3(\`/proc/\${pid}/status\`, "utf8");
+    const rss = /^VmRSS:\\s+(\\d+) kB\$/m.exec(status);
+    if (!rss) return null;
+    return {
+      pid,
+      name: readFileSync3(\`/proc/\${pid}/comm\`, "utf8").trim(),
+      oomScore: Number(readFileSync3(\`/proc/\${pid}/oom_score\`, "utf8").trim()),
+      rssMb: Math.round(Number(rss[1]) / 1024)
+    };
+  } catch {
+    return null;
+  }
+}
+function readOomCandidates() {
+  let entries;
+  try {
+    entries = readdirSync2("/proc");
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    if (!/^\\d+\$/.test(entry)) return [];
+    const candidate = readOomCandidate(Number(entry));
+    return candidate ? [candidate] : [];
+  });
+}
+function killWorstProcess(sample) {
+  const victims = rankOomVictims(
+    readOomCandidates(),
+    /* @__PURE__ */ new Set([1, process.pid])
+  );
+  for (const victim of victims) {
+    try {
+      process.kill(victim.pid, "SIGKILL");
+    } catch {
+      continue;
+    }
+    memoryGuardKills += 1;
+    lastMemoryGuardVictim = victim.name;
+    log(
+      \`memory guard killed pid=\${victim.pid} name=\${victim.name} rssMb=\${victim.rssMb} oomScore=\${victim.oomScore} memAvailableMb=\${sample.memAvailableMb} swapUsedMb=\${sample.swapUsedMb}/\${sample.swapTotalMb}\`
+    );
+    return true;
+  }
+  return false;
+}
+function startMemoryGuard() {
+  const timer = setInterval(() => {
+    const sample = readVmMemory();
+    if (sample === null || !isCriticalMemory(sample)) return;
+    if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
+    if (killWorstProcess(sample)) {
+      try {
+        writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "");
+      } catch {
+      }
+    }
+  }, MEMORY_GUARD_INTERVAL_MS);
+  timer.unref();
+}
+function lastGuardKillAt() {
+  try {
+    return statSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP).mtimeMs;
+  } catch {
+    return 0;
+  }
 }
 
 // callback-src/http/convexClient.ts
@@ -2391,7 +2479,7 @@ function routeClaimedTurn(input) {
 }
 
 // callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
 
 // callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
@@ -2454,7 +2542,7 @@ async function refreshDaemonGithubTokenFromEnv() {
 }
 
 // callback-src/session/claudeSession.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2512,7 +2600,7 @@ function writeClaudeSessionState() {
     return;
   }
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  writeFileSync2(
+  writeFileSync3(
     CLAUDE_LOCAL_STATE_FILE,
     JSON.stringify(
       {
@@ -2583,7 +2671,7 @@ function ensureClaudeWorkspaceTrust() {
   projectEntry.hasTrustDialogAccepted = true;
   projects[WORK_DIR] = projectEntry;
   config.projects = projects;
-  writeFileSync2(configPath, JSON.stringify(config, null, 2));
+  writeFileSync3(configPath, JSON.stringify(config, null, 2));
 }
 function resolveClaudeSessionMode() {
   const configuredSessionId = process.env.CLAUDE_SESSION_ID;
@@ -3625,10 +3713,10 @@ var claudeAdapter = {
 };
 
 // callback-src/session/codexSession.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
 // callback-src/session/createSessionStore.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
     const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
@@ -3665,7 +3753,7 @@ function createSessionStore(config) {
       [config.resumeField]: activeId,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    writeFileSync3(config.localStateFile, JSON.stringify(payload, null, 2));
+    writeFileSync4(config.localStateFile, JSON.stringify(payload, null, 2));
   };
   const hydratePersistedState = (label) => {
     mkdirSync3(config.runtimeHomeDir, { recursive: true });
@@ -3717,7 +3805,7 @@ function writeCodexFileIfConfigured(fileName, rawValue, encodedValue) {
     return;
   }
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
+  writeFileSync5(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
 }
 function tomlInlineTable(record) {
   const entries = Object.entries(record).map(([key, value]) => \`\${JSON.stringify(key)} = \${JSON.stringify(value)}\`).join(", ");
@@ -3779,7 +3867,7 @@ function hydratePersistedCodexState() {
     CODEX_AUTH_JSON_BASE64
   );
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(
+  writeFileSync5(
     CODEX_RUNTIME_HOME_DIR + "/config.toml",
     buildCodexRuntimeConfig(CODEX_CONFIG_TOML, CODEX_CONFIG_TOML_BASE64)
   );
@@ -4138,7 +4226,7 @@ var cursorAdapter = {
 };
 
 // callback-src/session/opencodeSession.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
   persistDir: OPENCODE_PERSIST_DIR,
@@ -4167,7 +4255,7 @@ function hydratePersistedOpencodeState() {
   mkdirSync5(OPENCODE_AUTH_DIR, { recursive: true });
   const authJson = OPENCODE_AUTH_JSON || (OPENCODE_AUTH_JSON_BASE64 ? decodeBase64(OPENCODE_AUTH_JSON_BASE64) : "");
   if (authJson) {
-    writeFileSync5(OPENCODE_AUTH_FILE, authJson);
+    writeFileSync6(OPENCODE_AUTH_FILE, authJson);
   } else {
     copyFileIfPresent(
       OPENCODE_PERSIST_AUTH_FILE,
@@ -4560,7 +4648,7 @@ function writeStreamedContent(text, isBlockBoundary) {
 }
 
 // callback-src/runtime/heartbeats.ts
-import { writeFileSync as writeFileSync6 } from "fs";
+import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
 // callback-src/runtime/eventLoopStall.ts
@@ -4571,7 +4659,7 @@ function measureTickStallMs(input) {
 }
 
 // callback-src/runtime/branchWatcher.ts
-import { statSync as statSync2, watch } from "fs";
+import { statSync as statSync3, watch } from "fs";
 var GIT_TIMEOUT_MS = 5e3;
 var POLL_INTERVAL_MS = 15e3;
 var DEBOUNCE_MS = 300;
@@ -4710,7 +4798,7 @@ function startBranchWatcher() {
   const gitDir = WORK_DIR + "/.git";
   let gitDirIsDirectory = false;
   try {
-    gitDirIsDirectory = statSync2(gitDir).isDirectory();
+    gitDirIsDirectory = statSync3(gitDir).isDirectory();
   } catch {
     gitDirIsDirectory = false;
   }
@@ -5225,7 +5313,7 @@ async function runPreflightHeartbeat() {
   try {
     await initialHeartbeat();
     try {
-      writeFileSync6(READY_FILE, String(Date.now()));
+      writeFileSync7(READY_FILE, String(Date.now()));
       log(
         "ready file written after " + String(Date.now() - SCRIPT_STARTED_AT) + "ms"
       );
@@ -5281,7 +5369,7 @@ function writeOomScoreAdj(target2, score) {
   if (target2 !== "self" && !target2) return;
   const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
   try {
-    writeFileSync7(path3, score);
+    writeFileSync8(path3, score);
   } catch {
   }
 }
@@ -5318,9 +5406,9 @@ function claimDaemonPidfileBoot(params) {
   if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
     return { status: "rival_alive", rivalPid };
   }
-  writeFileSync7(params.paths.pid, String(currentPid));
-  writeFileSync7(params.paths.entity, params.entityId);
-  writeFileSync7(params.paths.opts, params.optsSig);
+  writeFileSync8(params.paths.pid, String(currentPid));
+  writeFileSync8(params.paths.entity, params.entityId);
+  writeFileSync8(params.paths.opts, params.optsSig);
   return { status: "claimed" };
 }
 function cleanOwnedDaemonMarkers(params) {
@@ -5404,9 +5492,9 @@ import {
   lstatSync,
   mkdirSync as mkdirSync6,
   readFileSync as readFileSync7,
-  readdirSync as readdirSync2,
+  readdirSync as readdirSync3,
   renameSync,
-  writeFileSync as writeFileSync8
+  writeFileSync as writeFileSync9
 } from "fs";
 import { createHash } from "crypto";
 function writeDoneFile(status, extras) {
@@ -5427,7 +5515,7 @@ function writeDoneFile(status, extras) {
       rawLogBytesWritten: callbackState.rawLogBytesWritten,
       ...extras
     };
-    writeFileSync8(DONE_FILE, JSON.stringify(payload));
+    writeFileSync9(DONE_FILE, JSON.stringify(payload));
   } catch (err) {
     console.error(
       "Failed to write done file: " + String(err instanceof Error ? err.message : err)
@@ -5828,7 +5916,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   const { recordings, screenshots } = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
   for (const recDir of recordings) {
     if (!existsSync6(recDir)) continue;
-    for (const file of readdirSync2(recDir)) {
+    for (const file of readdirSync3(recDir)) {
       if (!/\\.(webm|mp4|mov|avi)\$/i.test(file)) continue;
       const fp = harvestableFile(recDir, file);
       if (!fp) continue;
@@ -5852,7 +5940,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   };
   for (const ssDir of screenshots) {
     if (!existsSync6(ssDir)) continue;
-    for (const file of readdirSync2(ssDir)) {
+    for (const file of readdirSync3(ssDir)) {
       if (!/\\.(png|jpg|jpeg|gif|webp)\$/i.test(file)) continue;
       const fp = harvestableFile(ssDir, file);
       if (!fp) continue;
@@ -6449,7 +6537,7 @@ async function runClaudeSdkAttempt(sessionMode) {
 }
 
 // callback-src/runtime/turnAttachments.ts
-import { writeFileSync as writeFileSync9 } from "fs";
+import { writeFileSync as writeFileSync10 } from "fs";
 
 // ../shared/src/attachmentLabels.ts
 function normalizeContentType(contentType) {
@@ -6518,7 +6606,7 @@ async function materializeTurnAttachments(turn) {
           response.headers.get("content-type") ?? ""
         )
       );
-      writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
+      writeFileSync10(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
       log(
@@ -7165,7 +7253,7 @@ function collectLocalCommandNames() {
   const names = /* @__PURE__ */ new Set();
   for (const root of [WORK_DIR, homedir()]) {
     try {
-      for (const entry of readdirSync3(root + "/.claude/skills", {
+      for (const entry of readdirSync4(root + "/.claude/skills", {
         withFileTypes: true
       })) {
         if (entry.isDirectory()) names.add(entry.name);
@@ -7173,7 +7261,7 @@ function collectLocalCommandNames() {
     } catch {
     }
     try {
-      for (const entry of readdirSync3(root + "/.claude/commands", {
+      for (const entry of readdirSync4(root + "/.claude/commands", {
         withFileTypes: true
       })) {
         if (entry.isFile() && entry.name.endsWith(".md")) {
@@ -7841,7 +7929,7 @@ import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
-import { statSync as statSync3 } from "fs";
+import { statSync as statSync4 } from "fs";
 import path2 from "path";
 import readline from "readline";
 import { createRequire } from "module";
@@ -8326,14 +8414,14 @@ function pathEnvKey(env, platform) {
 }
 function isFile(filePath) {
   try {
-    return statSync3(filePath).isFile();
+    return statSync4(filePath).isFile();
   } catch {
     return false;
   }
 }
 function isDirectory(filePath) {
   try {
-    return statSync3(filePath).isDirectory();
+    return statSync4(filePath).isDirectory();
   } catch {
     return false;
   }
@@ -8923,15 +9011,15 @@ async function runCodexAppServerDaemon() {
 
 // callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
 // callback-src/providers/cursorSdk.ts
 import {
   mkdirSync as mkdirSync7,
   readFileSync as readFileSync9,
   renameSync as renameSync2,
-  statSync as statSync4,
-  writeFileSync as writeFileSync10
+  statSync as statSync5,
+  writeFileSync as writeFileSync11
 } from "fs";
 import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
@@ -9097,7 +9185,7 @@ function cursorModelResolutionKey() {
 }
 function readCachedCursorModelResolution() {
   try {
-    const ageMs = Date.now() - statSync4(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
+    const ageMs = Date.now() - statSync5(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
     if (ageMs > CURSOR_MODEL_RESOLUTION_MAX_AGE_MS) return null;
     const cached = JSON.parse(
       readFileSync9(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8")
@@ -9129,7 +9217,7 @@ function writeCachedCursorModelResolution(resolution) {
   try {
     mkdirSync7(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
     const tmpFile = CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
-    writeFileSync10(
+    writeFileSync11(
       tmpFile,
       JSON.stringify({ key: cursorModelResolutionKey(), ...resolution })
     );
@@ -9997,7 +10085,7 @@ async function runClaimedTurn(turn) {
   callbackState.activeAttemptStartedAt = turnStartedAtMs2;
   log("cursor daemon: starting isolated turn worker");
   try {
-    writeFileSync11(promptFile, turn.prompt);
+    writeFileSync12(promptFile, turn.prompt);
     startClaimedTurn(turn);
     const child = spawnCursorTurnWorker(turn, promptFile);
     abortActiveTurn = () => {
@@ -10075,10 +10163,10 @@ async function runCursorDaemon() {
 import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
-  readdirSync as readdirSync4,
+  readdirSync as readdirSync5,
   readFileSync as readFileSync11,
   rmSync,
-  writeFileSync as writeFileSync12
+  writeFileSync as writeFileSync13
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
@@ -10154,14 +10242,14 @@ function writeStub(skill) {
   }
   for (const directory of directories) {
     mkdirSync8(directory, { recursive: true });
-    writeFileSync12(\`\${directory}/SKILL.md\`, skill.stub);
+    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
   }
   return true;
 }
 function pruneStaleStubs(keep) {
   for (const root of skillsRoots()) {
     if (!existsSync8(root)) continue;
-    for (const entry of readdirSync4(root, { withFileTypes: true })) {
+    for (const entry of readdirSync5(root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       if (keep.has(entry.name)) continue;
       const directory = \`\${root}/\${entry.name}\`;
@@ -10184,7 +10272,7 @@ function updateGitExclude(names) {
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync12(excludeFile, next);
+  writeFileSync13(excludeFile, next);
 }
 function reconcileSystemSkills(skills) {
   const written = [];
@@ -10230,8 +10318,8 @@ import {
   openSync,
   readFileSync as readFileSync12,
   rmSync as rmSync2,
-  statSync as statSync5,
-  writeFileSync as writeFileSync13
+  statSync as statSync6,
+  writeFileSync as writeFileSync14
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
@@ -10306,7 +10394,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync13(
+    writeFileSync14(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );
@@ -10336,7 +10424,7 @@ function acquireStartupLock() {
     return true;
   } catch {
     try {
-      const ageMs = Date.now() - statSync5(SERVER_LOCK_DIR).mtimeMs;
+      const ageMs = Date.now() - statSync6(SERVER_LOCK_DIR).mtimeMs;
       if (ageMs > LOCK_STALE_MS) {
         rmSync2(SERVER_LOCK_DIR, { recursive: true, force: true });
         mkdirSync9(SERVER_LOCK_DIR);
@@ -10851,6 +10939,7 @@ try {
 } catch {
 }
 writeOomScoreAdj("self", "-600");
+startMemoryGuard();
 callbackState.lastStepType = "thinking";
 materializeSystemSkills();
 startBranchWatcher();

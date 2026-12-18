@@ -15,6 +15,7 @@ import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { ensureWorkSession } from "../convex/_sessions/ownedSession";
 import { findWorkChat } from "../convex/_sessions/ownerState";
 import { handProjectTriageToEva } from "../convex/_migrations/handTriageToEva";
+import { STALL_ALERT_TEXT } from "../convex/_chat/stallRetry";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|project-scheduler";
@@ -425,6 +426,68 @@ describe("the coordinator's retry and wake-ups", () => {
           note: "Again.",
         }),
       ).rejects.toThrow("already retried");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a coordinator message that stalls is a failed run the coordinator may retry",
+    async () => {
+      const f = await fixture(1);
+      const [taskId] = f.tasks;
+      const chatId = await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(taskId);
+        if (!task) throw new Error("task missing");
+        const { mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+        await ctx.db.patch(taskId, { status: "in_progress" });
+        return mainChat._id;
+      });
+      await f.t.mutation(internal._sessions.execution.sendFromMcp, {
+        clerkUserId: CLERK_ID,
+        chatId,
+        message: "Also drop the muted preview text.",
+        model: "claude:opus",
+        sentViaOrchestrator: true,
+        coordinatorTask: { projectId: f.projectId, taskId },
+      });
+      const turnId = await f.t.run(async (ctx) => {
+        const queued = await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .unique();
+        if (!queued) throw new Error("message not queued");
+        await ctx.db.delete(queued._id);
+        const chat = await ctx.db.get(chatId);
+        if (!chat) throw new Error("chat missing");
+        const opened = await openSessionChatTurn(ctx, {
+          chatId,
+          sessionId: chat.sessionId,
+          streamingEntityId: String(chatId),
+          model: "claude:opus",
+          repoId: f.repoId,
+          taskRun: queued.taskRun,
+        });
+        const turn = await ctx.db.get(opened);
+        if (!turn) throw new Error("turn missing");
+        await closeTurn(ctx, turn, "error", { error: STALL_ALERT_TEXT });
+        return opened;
+      });
+      await schedule(f);
+
+      expect((await factsOf(f, taskId)).halted).toBe("failed");
+      const wakes = await f.t.run((ctx) =>
+        ctx.db.query("projectCoordinatorWakes").collect(),
+      );
+      const turnEnd = wakes.find((wake) => wake.key === `turn_end:${turnId}`);
+      expect(turnEnd?.text).toContain(`stalled. Error: ${STALL_ALERT_TEXT}`);
+      expect(turnEnd?.text).not.toContain("Last reply: (none)");
+
+      await f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
+        projectId: f.projectId,
+        taskId,
+        note: "Type-check one package at a time.",
+      });
+      expect((await taskDoc(f, taskId)).coordinatorRetries).toBe(1);
     },
     TIMEOUT_MS,
   );
