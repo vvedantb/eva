@@ -14,7 +14,7 @@ import {
   type McpCredentials,
 } from "./toolShared";
 
-const SUPABASE_PREFIX = "supabase_";
+export const SUPABASE_PREFIX = "supabase_";
 const TOOL_CACHE_TTL_MS = 10 * 60 * 1000;
 const CONNECT_TIMEOUT_MS = 15_000;
 const CALL_TIMEOUT_MS = 30_000;

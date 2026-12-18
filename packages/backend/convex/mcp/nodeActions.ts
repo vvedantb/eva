@@ -18,9 +18,10 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { buildVisibleTools } from "./tools";
+import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
+  SUPABASE_PREFIX,
   supabaseProjects,
   supabaseTools,
   type SupabaseProject,
@@ -1450,6 +1451,11 @@ export const resolveSupabaseCredentials = internalAction({
   },
 });
 
+const rpcMethod = z.object({
+  method: z.string(),
+  params: z.object({ name: z.string().optional() }).optional(),
+});
+
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1472,13 +1478,24 @@ export const handleMcpRequest = internalAction({
       body,
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
-        const owner =
-          entityId !== undefined || chatId !== undefined
-            ? await ctx.runQuery(
-                internal.mcp.projectQueries.resolveCallerOwner,
-                { entityId, chatId },
-              )
-            : null;
+        const request = rpcMethod.safeParse(JSON.parse(body)).data;
+        const method = request?.method;
+        const handshake =
+          method === "initialize" ||
+          method === "notifications/initialized" ||
+          method === "ping";
+        const name = method === "tools/call" ? request?.params?.name : undefined;
+        const catalog =
+          !handshake && (name === undefined || name === "execute" || name === "search_tools");
+        const discover = catalog || method === "initialize" || name?.startsWith(SUPABASE_PREFIX);
+        const [owner, user] = await Promise.all([
+          !handshake && (entityId !== undefined || chatId !== undefined)
+            ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
+            : null,
+          catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
+            ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
+            : null,
+        ]);
         const credentials: McpCredentials = {
           clerkUserId,
           scopedRepoId,
@@ -1488,21 +1505,15 @@ export const handleMcpRequest = internalAction({
           ...(client !== undefined ? { client } : {}),
           ...(owner !== null ? { owner } : {}),
         };
-        const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
-          clerkId: clerkUserId,
-        });
-        const flags = resolveExperimentalFlags(user);
-        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
-          supabase = await supabaseTools(credentials, ctx);
+          if (discover) supabase = await supabaseTools(credentials, ctx);
         } catch (err) {
           console.error(
             "[MCP][handleMcpRequest] supabase tools registration failed (continuing):",
             err instanceof Error ? err.message : err,
           );
         }
-        const allTools = [...tools, ...supabase];
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
@@ -1511,7 +1522,18 @@ export const handleMcpRequest = internalAction({
             }),
           },
         );
-        mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        if (handshake) {
+          server.server.registerCapabilities({ tools: { listChanged: true } });
+          return server;
+        }
+        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const allTools = [...tools, ...supabase];
+        if (catalog) {
+          mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        } else {
+          const selected = allTools.find((tool) => tool.name === name);
+          mountFlat(server, selected ? [selected] : allTools);
+        }
         return server;
       },
     });
