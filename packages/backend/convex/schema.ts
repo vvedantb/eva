@@ -114,6 +114,7 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
+    .index("by_creator_repo_project_archive_status", ["createdBy", "repoId", "projectId", "archivedAt", "status"])
     .index("by_repo_creator_project_archive_pr", ["repoId", "createdBy", "projectId", "archivedAt", "prState"])
     .index("by_repo_status_archived_and_creator", [
       "repoId",
@@ -251,7 +252,7 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
-    .index("by_user_and_pr_state", ["userId", "prState"])
+    .index("by_user_and_pr_state", ["userId", "prState", "owner.kind", "deletedAt", "archive.archivedAt"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_status", ["status"])
     .index("by_repo_owner_deleted_and_archived_at", [
@@ -263,6 +264,7 @@ const schema = defineSchema({
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
+    .index("by_task_deleted_linked", ["owner.taskId", "deletedAt", "linkedRepoCount"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
     .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)

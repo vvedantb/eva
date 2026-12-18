@@ -6,7 +6,7 @@ import {
   type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 import { userInitials } from "@eva/shared/userInitials";
-import { applyTheme, getTheme } from "./theme";
+import { applyTheme, getTheme, onThemeChange } from "./theme";
 
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 
@@ -161,6 +161,7 @@ export function mountPins({
   peek.className = "peek";
   peek.hidden = true;
   shadow.appendChild(peek);
+  onThemeChange(() => applyTheme(host, getTheme()));
   let peekId = "";
   let hideTimer = 0;
 

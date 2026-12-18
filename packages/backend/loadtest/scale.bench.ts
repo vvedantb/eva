@@ -2,7 +2,8 @@ import { test, expect } from "bun:test";
 import { convexTest } from "convex-test";
 import { transcriptTailArgs } from "@eva/shared/chatTranscript";
 import { percentiles } from "@eva/shared/performanceMetrics";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "../tests/_helpers/convexModules";
 
@@ -59,3 +60,58 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
     expect(stats?.median).toBeLessThan(["create", "archive", "update"].includes(name) ? 100 : 3000);
   }
 }, 180000);
+
+test("project and preview query latency with 60 task sessions and 12 comments", async () => {
+  const t = convexTest(schema, modules);
+  const subject = "project-benchmark";
+  const user = t.withIdentity({ subject });
+  const { projectId, repoId, userId, chatId, taskIds } = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: subject });
+    const repoId = await db.insert("githubRepos", { owner: "bench", name: "repo", installationId: 1, connectedBy: userId });
+    const projectId = await db.insert("projects", { userId, repoId, title: "Project", rawInput: "Project" });
+    const sessionId = await db.insert("sessions", {
+      userId, repoId, title: "Coordinator", status: "closed", owner: { kind: "project", projectId },
+    });
+    const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
+    const taskIds: Id<"agentTasks">[] = [];
+    for (let i = 0; i < 60; i++) {
+      const taskId = await db.insert("agentTasks", {
+        repoId, projectId, createdBy: userId, status: i < 30 ? "todo" : "done",
+        title: "Task " + i, createdAt: 1, updatedAt: 1,
+      });
+      taskIds.push(taskId);
+      const id = await db.insert("sessions", {
+        userId, repoId, title: "Task", status: "closed", owner: { kind: "task", taskId },
+      });
+      await db.insert("sessionChats", { sessionId: id, userId, repoId });
+      if (i < 12) {
+        await db.insert("messages", { parentId: chatId, role: "user", userId,
+          annotation: { element: "button", pagePath: "/" }, content: "Comment", timestamp: i });
+        await db.insert("messages", { parentId: chatId, role: "assistant", content: "Reply", timestamp: i, finishedAt: 1 });
+      }
+    }
+    return { projectId, repoId, userId, chatId, taskIds };
+  });
+  async function measure(name: string, expected: number, query: () => Promise<unknown[]>) {
+    const samples: number[] = [];
+    expect(await query()).toHaveLength(expected);
+    for (let i = 0; i < 7; i++) {
+      const start = performance.now();
+      const rows = await query();
+      samples.push(performance.now() - start);
+      expect(rows).toHaveLength(expected);
+    }
+    const max = Math.max(...samples);
+    console.log("In-memory benchmark", name, percentiles(samples), { max });
+    if (max > 250) console.warn(name, "exceeded 250 ms");
+    expect(max).toBeLessThanOrEqual(500);
+  }
+  await measure("agentTasks:listByProject", 60, () => user.query(api.agentTasks.listByProject, { projectId }));
+  await measure("needsYou:list", 0, () => user.query(api.needsYou.list, {}));
+  await measure("agentTasks:getTaskIdsWithFailedRun", 0, () =>
+    user.query(api.agentTasks.getTaskIdsWithFailedRun, { repoId, taskIds }));
+  await measure("pullRequests:listForProject", 0, () => user.query(api.pullRequests.listForProject, { projectId }));
+  await measure("projects:listStatusesForRepo", 1, () => user.query(api.projects.listStatusesForRepo, { repoId }));
+  await measure("previewComments:listForUser", 12, () =>
+    t.query(internal.previewComments.listForUser, { userId, chatId }));
+}, 120000);

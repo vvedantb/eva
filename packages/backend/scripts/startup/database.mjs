@@ -64,7 +64,7 @@ if (values.deployment) {
   console.log("Database totals", current.documents, "documents", current.bytes, "bytes", current.activeUsers ?? "unknown", "active users");
   const ranked = current.functions.filter(row => row.type === "Query");
   for (const row of ranked.toSorted((a, b) => b.ms.p95 - a.ms.p95).slice(0, 10))
-    console.log("Query p95", row.name, row.ms.p95, "ms", row.reads.p95, "documents", row.calls, "calls");
+    console.log("Query p95", row.name, row.ms.p95, "ms, max", row.maxMs, "ms", row.reads.p95, "documents", row.calls, "calls");
   for (const row of ranked.slice(0, 10)) console.log("Query I/O", row.name, row.readBytes, "bytes");
   for (const alert of alerts) console.warn("Performance warning", alert);
 } else console.log(JSON.stringify(summary, null, 2));
