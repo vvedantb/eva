@@ -44,19 +44,27 @@ export function forwardedTaskMedia<TMedia, TTaskId extends string>(
     media?: TMedia[];
   }>,
 ): ForwardedTaskMedia<TMedia, TTaskId>[] {
-  return rows.flatMap((row) =>
-    row.coordinatorLink?.direction === "to_coordinator" &&
-    row.media !== undefined &&
-    row.media.length > 0
-      ? [
-          {
-            messageId: row._id,
-            taskId: row.coordinatorLink.taskId,
-            media: row.media,
-          },
-        ]
-      : [],
-  );
+  const groups: ForwardedTaskMedia<TMedia, TTaskId>[] = [];
+  for (const row of rows) {
+    if (
+      row.coordinatorLink?.direction !== "to_coordinator" ||
+      row.media === undefined ||
+      row.media.length === 0
+    ) {
+      continue;
+    }
+    const last = groups.at(-1);
+    if (last?.taskId === row.coordinatorLink.taskId) {
+      last.media = [...last.media, ...row.media];
+    } else {
+      groups.push({
+        messageId: row._id,
+        taskId: row.coordinatorLink.taskId,
+        media: row.media,
+      });
+    }
+  }
+  return groups;
 }
 
 export function forwardedMediaNamesTask(
