@@ -181,7 +181,7 @@ export {
   foldDividerRow,
   taskThreadEntries,
   taskThreadTaskId,
-  taskThreadStatus,
+  taskThreadPrefix,
   type TaskThread,
   type TaskThreadEntry,
   foldsIntoUpdates,

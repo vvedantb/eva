@@ -7,7 +7,7 @@ import {
   systemMessageLabel,
   systemMessageSender,
   taskThreadEntries,
-  taskThreadStatus,
+  taskThreadPrefix,
   taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
@@ -118,7 +118,7 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
 }
 
 /**
- * "#83 Fix lint · <latest status> · View", as the web `TaskThreadLine`: every
+ * "Messaged #83 Fix lint · View", as the web `TaskThreadLine`: every
  * automatic row about one task. "View" opens the rows in a sheet as a short
  * conversation, oldest first; the sheet title opens the task.
  */
@@ -130,7 +130,7 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
-  const status = taskThreadStatus(thread);
+  const prefix = taskThreadPrefix(thread);
   const openTask = () => router.push({ pathname: "/chat/[target]", params: { target: task._id } });
   return (
     <SystemMessageLine
@@ -149,15 +149,8 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
         </View>
       }
     >
+      <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
       <SystemMessageLabel strong>{name}</SystemMessageLabel>
-      {status ? (
-        <>
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            ·
-          </Text>
-          <SystemMessageLabel>{status}</SystemMessageLabel>
-        </>
-      ) : null}
     </SystemMessageLine>
   );
 }
