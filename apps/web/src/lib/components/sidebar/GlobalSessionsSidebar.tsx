@@ -3,11 +3,10 @@ import { api } from "@eva/backend";
 import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
+import { Button, CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
-import { sidebarNavLinkClassCompact } from "@/lib/components/sidebar/SharedLayoutNav";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { IconPlus } from "@tabler/icons-react";
 import {
@@ -117,17 +116,19 @@ export function GlobalSessionsSidebar({
     <>
       <div className="flex-1 px-0 pb-1">
         <div className="space-y-1 pb-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              newWork.open();
-              onNavigate?.();
-            }}
-            className={sidebarNavLinkClassCompact(false)}
-          >
-            <IconPlus size={14} />
-            <span>New</span>
-          </button>
+          <div className="px-2 pb-1">
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                newWork.open();
+                onNavigate?.();
+              }}
+            >
+              <IconPlus size={16} />
+              New
+            </Button>
+          </div>
           <RailViewNav
             section="sessions"
             pathname={pathname}
