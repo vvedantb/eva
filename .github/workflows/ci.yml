@@ -80,6 +80,7 @@ jobs:
           if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
           pnpm bench:startup --output "$RUNNER_TEMP/startup.json" "${args[@]}"
       - name: Measure MCP requests and backend builds
+        if: ${{ !cancelled() }}
         run: |
           args=()
           previous="$RUNNER_TEMP/previous/backend.json"

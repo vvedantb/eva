@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import { writeReport } from "./report.mjs";
 
 const backend = fileURLToPath(new URL("../../", import.meta.url));
@@ -29,7 +30,8 @@ try {
   execSync("bun test ./loadtest/mcp.bench.ts", {
     cwd: backend, stdio: "pipe", env: { ...process.env, EVA_MCP_SAMPLES: samples },
   });
-  const data = new Map(Object.entries(JSON.parse(readFileSync(samples, "utf8"))));
+  const measurements = z.record(z.string(), z.array(z.number())).parse(JSON.parse(readFileSync(samples, "utf8")));
+  const data = new Map(Object.entries(measurements));
   for (const [key, values] of data) {
     assert.equal(values.length, key === "mcp.catalogKiB" ? 1 : 20, key);
   }
