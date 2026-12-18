@@ -1,3 +1,10 @@
+import {
+  sectionRows,
+  sessionListSection,
+  type ListSectionGroup,
+} from "./listSections";
+import type { SandboxStatus } from "./sandboxStatus";
+
 export const APP_SORT_ORDERS = ["updated_at", "created_at", "manual"] as const;
 export type AppSortOrder = (typeof APP_SORT_ORDERS)[number];
 
@@ -148,16 +155,16 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
 }
 
 /**
- * How the Sessions list (web sidebar, phone) groups its active rows: not at
- * all (one list, `flatSessionRows`) or by app (each app a group). Saved per
- * device.
+ * How the Sessions list (web sidebar, phone) groups its active rows: by
+ * status (`sessionListSections`, the default) or by app (each app a group).
+ * Saved per device.
  */
-export const SESSION_LIST_GROUPINGS = ["none", "app"] as const;
+export const SESSION_LIST_GROUPINGS = ["status", "app"] as const;
 export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
 
 export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
   {
-    none: "None",
+    status: "Status",
     app: "App",
   };
 
@@ -167,36 +174,26 @@ export function isSessionListGrouping(
   return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
 }
 
-/** The ungrouped lists' top section: rows where Eva waits for an answer. */
-export const NEEDS_YOU_LABEL = "Needs you";
-
 /**
- * An ungrouped list (Sessions, Projects) split into Needs you (rows awaiting
- * an answer) and the rest, each keeping the order it came in.
+ * The Sessions list grouped by status: every app's rows, each session once (a
+ * linked-in row shows under the first app that lists it), sorted by `order`,
+ * then split by `sectionRows`. A session leaves only when someone marks it
+ * done.
  */
-export function splitNeedsYou<T>(
-  rows: readonly T[],
-  isAwaitingAnswer: (row: T) => boolean,
-): { needsYou: T[]; rest: T[] } {
-  const needsYou: T[] = [];
-  const rest: T[] = [];
-  for (const row of rows) (isAwaitingAnswer(row) ? needsYou : rest).push(row);
-  return { needsYou, rest };
-}
-
-/**
- * The ungrouped Sessions list: every app's rows in one list, each session
- * once (a linked-in row shows under the first app that lists it), sorted by
- * `order`, split by `splitNeedsYou`. A session leaves only when someone marks
- * it done.
- */
-export function flatSessionRows<
-  S extends ListedSession & { _id: string; isAwaitingAnswer?: boolean },
+export function sessionListSections<
+  S extends ListedSession & {
+    _id: string;
+    isAwaitingAnswer?: boolean;
+    isExecuting?: boolean;
+    status: SandboxStatus;
+    sandboxError?: string;
+  },
   R,
 >(
   entries: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
   order: SessionSortOrder,
-): { needsYou: Array<{ session: S; repo: R }>; rest: Array<{ session: S; repo: R }> } {
+  sandboxHidden: boolean,
+): Array<ListSectionGroup<{ session: S; repo: R }>> {
   const repoOf = new Map<string, R>();
   const sessions: S[] = [];
   for (const entry of entries) {
@@ -210,5 +207,5 @@ export function flatSessionRows<
     const repo = repoOf.get(session._id);
     return repo === undefined ? [] : [{ session, repo }];
   });
-  return splitNeedsYou(rows, (row) => row.session.isAwaitingAnswer === true);
+  return sectionRows(rows, (row) => sessionListSection(row.session), sandboxHidden);
 }

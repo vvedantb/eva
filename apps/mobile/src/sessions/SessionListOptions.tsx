@@ -37,7 +37,7 @@ const DEFAULTS: SessionListSettings = {
   sessionSortOrder: "updated_at",
   showAll: false,
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
-  groupBy: "none",
+  groupBy: "status",
 };
 
 const settingsSchema = z.object({
@@ -89,7 +89,7 @@ export function SessionViewChoices({
 
 /**
  * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) for
- * the List view, as a header button and a sheet: View, Group by (None or
+ * the List view, as a header button and a sheet: View, Group by (Status or
  * App), Sort projects and Sort threads (each a page of choices), Only my
  * sessions, and Visible threads (2 to 10 rows per section before "Show
  * more"); Sort projects and Visible threads show only when grouped by App.

@@ -479,11 +479,18 @@ export {
   isSessionListGrouping,
   SESSION_LIST_GROUPING_LABELS,
   SESSION_LIST_GROUPINGS,
-  flatSessionRows,
-  NEEDS_YOU_LABEL,
-  splitNeedsYou,
+  sessionListSections,
   type SessionListGrouping,
 } from "./sessionList";
+export {
+  LIST_SECTION_LABELS,
+  LIST_SECTIONS,
+  listSection,
+  sectionRows,
+  sessionListSection,
+  type ListSection,
+  type ListSectionGroup,
+} from "./listSections";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,

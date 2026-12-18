@@ -35,6 +35,7 @@ import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/Ses
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
+import { SectionLabel } from "@/ui/SectionLabel";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
@@ -147,7 +148,6 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const muted = EVA_THEME[useScheme()].mutedForeground;
   const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
@@ -167,17 +167,8 @@ function SessionsSection() {
           stickySectionHeadersEnabled={false}
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
-            if (section.kind === "rest") return null;
-            if (section.kind === "needs_you") {
-              return (
-                <Text
-                  accessibilityRole="header"
-                  className="font-instrument-sans px-4 pb-1 pt-3 text-xs"
-                  style={{ color: muted }}
-                >
-                  {section.label}
-                </Text>
-              );
+            if (section.kind === "status") {
+              return section.label === undefined ? null : <SectionLabel label={section.label} />;
             }
             const { entry } = section;
             return (
@@ -197,7 +188,7 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={settings.groupBy === "none" || row.session.archived}
+              showApp={settings.groupBy === "status" || row.session.archived}
               onOpenMenu={openRowMenu}
               swipe={swipeOf(row)}
               onSwipe={runSwipe}

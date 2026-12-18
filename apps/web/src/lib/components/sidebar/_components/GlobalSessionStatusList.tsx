@@ -1,20 +1,20 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
-import { flatSessionRows, NEEDS_YOU_LABEL } from "@eva/shared";
+import { sessionListSections } from "@eva/shared";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { FunctionReturnType } from "convex/server";
 import { AnimatePresence } from "motion/react";
-import { cn } from "@vvedantb/ui";
 import { SidebarSessionListRow } from "@/lib/components/sidebar/_components/SidebarSessionListRow";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
 import type { SessionSortOrder } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 type Row = { session: SessionListItem; repo: RepoWithLogo };
 
-interface FlatListProps {
+interface StatusListProps {
   entries: ReadonlyArray<{
     repo: RepoWithLogo;
     sessions: SessionListItem[] | undefined;
@@ -27,52 +27,47 @@ interface FlatListProps {
 }
 
 /**
- * The global Sessions sidebar with no grouping (`flatSessionRows`): Needs you
- * on top while any session waits for an answer, then every other open
- * session across apps. Rows mix apps, so each starts with its app logo
- * unless it shows the question or working mark.
+ * The global Sessions sidebar grouped by status (`sessionListSections`):
+ * Needs you, Working, Awake and Asleep, each shown only when it has rows.
+ * Rows mix apps, so each starts with its app logo unless it shows the
+ * question or working mark.
  */
-export function GlobalSessionFlatList({
+export function GlobalSessionStatusList({
   entries,
   sessionSortOrder,
   ...rowProps
-}: FlatListProps) {
-  const { needsYou, rest } = flatSessionRows(entries, sessionSortOrder);
-  if (needsYou.length === 0 && rest.length === 0) {
+}: StatusListProps) {
+  const sandboxHidden = useSimpleViewPart("sandboxControls");
+  const sections = sessionListSections(entries, sessionSortOrder, sandboxHidden);
+  if (sections.length === 0) {
     return (
       <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">
         No sessions
       </p>
     );
   }
-  return (
-    <>
-      {needsYou.length > 0 ? (
-        <div>
-          <p
-            className={cn(
-              "py-1.5 text-xs font-medium text-muted-foreground",
-              SESSIONS_ROW_X,
-            )}
-          >
-            {NEEDS_YOU_LABEL}
-          </p>
-          <FlatRows {...rowProps} layoutId="global-sessions-needs-you" rows={needsYou} />
-        </div>
-      ) : null}
-      <FlatRows {...rowProps} layoutId="global-sessions-flat" rows={rest} />
-    </>
-  );
+  return sections.map((section) => (
+    <div key={section.key}>
+      {section.label === undefined ? null : (
+        <SidebarSectionLabel label={section.label} />
+      )}
+      <SectionRows
+        {...rowProps}
+        layoutId={`global-sessions-${section.key}`}
+        rows={section.rows}
+      />
+    </div>
+  ));
 }
 
-function FlatRows({
+function SectionRows({
   layoutId,
   rows,
   pathname,
   onNavigate,
   onRenameRequest,
   onMarkDoneRequest,
-}: Omit<FlatListProps, "entries" | "sessionSortOrder"> & {
+}: Omit<StatusListProps, "entries" | "sessionSortOrder"> & {
   layoutId: string;
   rows: Row[];
 }) {

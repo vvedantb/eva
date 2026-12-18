@@ -4,7 +4,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { NEEDS_YOU_LABEL, splitNeedsYou } from "@eva/shared";
+import { sectionRows } from "@eva/shared";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
   filterProjectsOwnedBy,
@@ -12,6 +12,7 @@ import {
   PROJECT_STAGE_LABELS,
   projectActivityAt,
   projectListLeadingMark,
+  projectListSection,
   projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
@@ -56,10 +57,8 @@ import {
   useRepoGroupPreview,
 } from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import {
-  SESSIONS_LEADING_SLOT,
-  SESSIONS_ROW_X,
-} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -86,8 +85,8 @@ interface SidebarNavProps {
 
 /**
  * Cross-app Projects list for the rail: Board and Timeline rows, then the
- * projects in one list with Needs you on top, or as collapsible groups, one
- * per app or one per stage (the options menu's Group by, sorted by its Sort
+ * projects in status sections (Needs you, Working, Awake, Asleep), or as
+ * collapsible groups, one per app or one per stage (the options menu's Group by, sorted by its Sort
  * apps and Sort projects). Only the
  * person's own projects unless "Show all projects" is on. Only To Do
  * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
@@ -125,8 +124,8 @@ export function GlobalProjectsSidebar({
         </div>
       ) : (
         <div className="space-y-2">
-          {grouping === "none" ? (
-            <ProjectsFlatList
+          {grouping === "status" ? (
+            <ProjectsStatusList
               repos={repos}
               pathname={pathname}
               onNavigate={onNavigate}
@@ -326,12 +325,13 @@ function RepoProjects({
   );
 }
 
-function ProjectsFlatList({
+function ProjectsStatusList({
   repos,
   pathname,
   onNavigate,
 }: SidebarNavProps & { repos: RepoWithLogo[] }) {
   const { withApps: rows, statusById } = useSidebarProjectRows(repos);
+  const sandboxHidden = useSimpleViewPart("sandboxControls");
   if (rows === undefined) {
     return (
       <div className="flex items-center justify-center py-3">
@@ -346,33 +346,25 @@ function ProjectsFlatList({
       </p>
     );
   }
-  const { needsYou, rest } = splitNeedsYou(
+  const sections = sectionRows(
     rows,
-    (row) => row.project.isAwaitingAnswer,
+    (row) => projectListSection(row.project, statusById.get(row.project._id)),
+    sandboxHidden,
   );
-  const rowProps = { statusById, pathname, onNavigate };
-  return (
-    <>
-      {needsYou.length > 0 ? (
-        <div>
-          <p
-            className={cn(
-              "py-1.5 text-xs font-medium text-muted-foreground",
-              SESSIONS_ROW_X,
-            )}
-          >
-            {NEEDS_YOU_LABEL}
-          </p>
-          <ProjectRowsWithApp
-            {...rowProps}
-            layoutId="projects-nav-needs-you"
-            rows={needsYou}
-          />
-        </div>
-      ) : null}
-      <ProjectRowsWithApp {...rowProps} layoutId="projects-nav-flat" rows={rest} />
-    </>
-  );
+  return sections.map((section) => (
+    <div key={section.key}>
+      {section.label === undefined ? null : (
+        <SidebarSectionLabel label={section.label} />
+      )}
+      <ProjectRowsWithApp
+        layoutId={`projects-nav-${section.key}`}
+        rows={section.rows}
+        statusById={statusById}
+        pathname={pathname}
+        onNavigate={onNavigate}
+      />
+    </div>
+  ));
 }
 
 function ProjectRowsWithApp({

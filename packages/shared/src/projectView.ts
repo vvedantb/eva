@@ -1,5 +1,10 @@
 import type { Doc } from "@eva/backend";
 import dayjs from "./utils/dayjs";
+import { listSection, type ListSection } from "./listSections";
+import {
+  projectSandboxDisplayStatus,
+  type SandboxStatus,
+} from "./sandboxStatus";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
@@ -727,20 +732,36 @@ export function projectTaskStatusSections<
 }
 
 /**
- * How the Projects list (web sidebar, phone) groups its rows: not at all (one
- * list, Needs you on top: `splitNeedsYou`), by app (each app a group) or by
- * derived stage. The choice is saved per device; None is the default.
+ * How the Projects list (web sidebar, phone) groups its rows: by status
+ * (`projectListSection`, the default), by app (each app a group) or by
+ * derived stage. The choice is saved per device.
  */
-export const PROJECT_LIST_GROUPINGS = ["none", "app", "stage"] as const;
+export const PROJECT_LIST_GROUPINGS = ["status", "app", "stage"] as const;
 export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
-export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "none";
+export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "status";
 
 export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
   {
-    none: "None",
+    status: "Status",
     app: "App",
     stage: "Stage",
   };
+
+/**
+ * A project row's section (`listSection`): its coordinator's question or
+ * turn (`projectListLeadingMark`), else its sandbox.
+ */
+export function projectListSection(
+  project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
+  status: Pick<ProjectListStatus, "running"> | undefined,
+): ListSection {
+  const mark = projectListLeadingMark(project, status);
+  return listSection({
+    awaitingAnswer: mark === "awaiting_answer",
+    working: mark === "running",
+    sandbox: projectSandboxDisplayStatus(project),
+  });
+}
 
 export function isProjectListGrouping(
   value: string,

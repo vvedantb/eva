@@ -1,6 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { api } from "@eva/backend";
-import { NEEDS_YOU_LABEL, projectSandboxDisplayStatus, repoDisplayLabel, showsSandboxStatusDot, splitNeedsYou } from "@eva/shared";
+import { projectSandboxDisplayStatus, repoDisplayLabel, sectionRows, showsSandboxStatusDot } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
@@ -8,6 +8,7 @@ import {
   PROJECT_STAGES,
   projectActivityAt,
   projectListLeadingMark,
+  projectListSection,
   projectListStage,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
@@ -30,6 +31,7 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
 import { RowTime } from "@/ui/RowTime";
+import { SectionLabel } from "@/ui/SectionLabel";
 import { useScheme } from "@/ui/theme";
 
 /** A `projects.list` row. */
@@ -40,13 +42,13 @@ type Row = { project: ProjectListRow; repo: App };
 type Section =
   | { key: string; kind: "app"; repo: App; label: string; open: boolean; data: Row[] }
   | { key: ProjectStage; kind: "stage"; stage: ProjectStage; count: number; open: boolean; data: Row[] }
-  | { key: "needs_you" | "rest"; kind: "needs_you" | "rest"; data: Row[] };
+  | { key: string; kind: "status"; label: string | undefined; data: Row[] };
 
 const closedProjectGroups = persistedIdSet("projectGroupsClosed");
 
 /**
- * The web Projects sidebar list at phone width (`grouping`): one list with
- * Needs you on top while it has rows, or folding groups of flat rows, one per
+ * The web Projects sidebar list at phone width (`grouping`): status
+ * sections (Needs you, Working, Awake, Asleep), or folding groups of flat rows, one per
  * app or one per stage. A row starts with its sandbox dot (its app logo when
  * rows mix apps), as a session row does. A tap opens
  * the project; a long press calls `onLongPress`.
@@ -79,12 +81,11 @@ export function ProjectsAppList({
   const stageOf = (row: Row): ProjectStage => projectListStage(row.project, statuses.get(row.project._id));
   const rows = rowsOf(projects);
 
-  const flat = grouping === "none" ? splitNeedsYou(rows, (row) => row.project.isAwaitingAnswer) : undefined;
-  const groups: Section[] = flat
-    ? [
-        ...(flat.needsYou.length > 0 ? [{ key: "needs_you" as const, kind: "needs_you" as const, data: flat.needsYou }] : []),
-        { key: "rest", kind: "rest", data: flat.rest },
-      ]
+  const groups: Section[] =
+    grouping === "status"
+      ? sectionRows(rows, (row) => projectListSection(row.project, statuses.get(row.project._id)), simpleSandboxControls).map(
+          (section): Section => ({ key: section.key, kind: "status", label: section.label, data: section.rows }),
+        )
     : grouping === "app"
       ? apps.flatMap((repo): Section[] => {
           const data = rows.filter((row) => row.repo._id === repo._id);
@@ -106,11 +107,9 @@ export function ProjectsAppList({
       keyExtractor={(row) => row.project._id}
       keyboardShouldPersistTaps="handled"
       stickySectionHeadersEnabled={false}
-      renderSectionHeader={({ section }) =>
-        section.kind === "rest" ? null : (
-          <ProjectSectionHeader section={section} onToggle={() => toggleClosed(section.key)} />
-        )
-      }
+      renderSectionHeader={({ section }) => (
+        <ProjectSectionHeader section={section} onToggle={() => toggleClosed(section.key)} />
+      )}
       ItemSeparatorComponent={ListDivider}
       renderItem={({ item, section }) => {
         const mark = projectListLeadingMark(item.project, statuses.get(item.project._id));
@@ -148,18 +147,8 @@ function ProjectSectionHeader({
 }) {
   const scheme = useScheme();
   switch (section.kind) {
-    case "needs_you":
-      return (
-        <Text
-          accessibilityRole="header"
-          className="font-instrument-sans px-4 pb-1 pt-3 text-xs"
-          style={{ color: EVA_THEME[scheme].mutedForeground }}
-        >
-          {NEEDS_YOU_LABEL}
-        </Text>
-      );
-    case "rest":
-      return null;
+    case "status":
+      return section.label === undefined ? null : <SectionLabel label={section.label} />;
     case "app":
       return <AppGroupHeader repo={section.repo} label={section.label} open={section.open} onToggle={onToggle} />;
     case "stage": {
