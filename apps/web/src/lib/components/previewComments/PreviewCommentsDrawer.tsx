@@ -199,6 +199,19 @@ export function PreviewCommentsDrawer({
         )
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
+  const listScrollTop = useRef(0);
+  const returnToThreadId = useRef<string | null>(null);
+  const restoreListScroll = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.scrollTop = listScrollTop.current;
+    const threadId = returnToThreadId.current;
+    returnToThreadId.current = null;
+    if (!threadId) return;
+    const card = [...node.querySelectorAll("[data-comment-id]")].find(
+      (element) => element.getAttribute("data-comment-id") === threadId,
+    );
+    card?.scrollIntoView({ block: "nearest" });
+  };
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const viewComment = (comment: PreviewComment) => {
     onView(comment);
@@ -342,7 +355,10 @@ export function PreviewCommentsDrawer({
           detached={detached.has(threadComment.id)}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
-          onBack={() => setView({ kind: "list" })}
+          onBack={() => {
+            returnToThreadId.current = threadComment.id;
+            setView({ kind: "list" });
+          }}
           onView={viewComment}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
@@ -427,7 +443,13 @@ export function PreviewCommentsDrawer({
             </TabsList>
           </Tabs>
         </div>
-        <div className="scrollbar scroll-fade flex-1 overflow-y-auto p-3">
+        <div
+          ref={restoreListScroll}
+          onScroll={(event) => {
+            listScrollTop.current = event.currentTarget.scrollTop;
+          }}
+          className="scrollbar scroll-fade flex-1 overflow-y-auto p-3"
+        >
           {shown.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
               {status === "resolved"
