@@ -8,8 +8,7 @@ export const SILENT_REPLY = "[no-reply]";
 
 const WAKE_FOOTER = `Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, reply with exactly ${SILENT_REPLY} and nothing else.`;
 
-/** Footers of wake rows stored before `SILENT_REPLY`; still parsed. */
-const OLD_WAKE_FOOTERS = [
+const WAKE_FOOTERS_BEFORE_SILENT_REPLY = [
   "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, reply in one line.",
 ];
 
@@ -25,7 +24,7 @@ export function wakeMessageLines(content: string): string[] | null {
   if (
     lines.length < 2 ||
     lines[0] !== WAKE_HEADER ||
-    (footer !== WAKE_FOOTER && !OLD_WAKE_FOOTERS.includes(footer))
+    (footer !== WAKE_FOOTER && !WAKE_FOOTERS_BEFORE_SILENT_REPLY.includes(footer))
   ) {
     return null;
   }

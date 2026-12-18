@@ -893,11 +893,6 @@ async function notifyAnswerInThread(
   });
 }
 
-/**
- * `SILENT_REPLY` for a successful automatic wake turn that wrote nothing for
- * the person (`wakeTurnReply`); the chat hides it (`isSilentReply`). A turn
- * that asked a question always shows.
- */
 function silentWakeReply(
   turn: Doc<"turns"> | null,
   result: { success: boolean; result: string | null; pendingQuestion?: string },
