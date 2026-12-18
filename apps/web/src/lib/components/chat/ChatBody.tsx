@@ -54,7 +54,6 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
-  hasMultiplePeople,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -559,7 +558,6 @@ function ChatBodyInner({
     assistantBubbles,
     breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
-  const multiplePeople = hasMultiplePeople(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -969,7 +967,6 @@ function ChatBodyInner({
           repo={repo}
           joinsNext={joinsNext}
           joinsPrevious={joinsPrevious}
-          showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}

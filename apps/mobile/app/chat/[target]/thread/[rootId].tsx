@@ -6,7 +6,6 @@ import {
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
-  hasMultiplePeople,
   messageAttachments,
   previewCommentAttachments,
   threadAnswerContent,
@@ -37,7 +36,6 @@ import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
 import {
   EvaReply,
-  EvaSenderRow,
   EvaTeammateBubble,
   markdownFillsRow,
   TEAMMATE_SIDE,
@@ -143,7 +141,6 @@ export default function ReplyThreadScreen() {
       .finally(() => setSending(false));
   };
 
-  const multiplePeople = hasMultiplePeople([thread.root, ...thread.replies]);
   const openPreviewPage = chatPreviewOpener(chat);
   const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
@@ -169,7 +166,7 @@ export default function ReplyThreadScreen() {
       }
       return (
         <View className="gap-1">
-          {multiplePeople && !typing ? <EvaSenderRow /> : null}
+          {!typing ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
           {typing ? (
             <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
           ) : (
