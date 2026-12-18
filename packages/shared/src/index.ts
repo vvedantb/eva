@@ -198,6 +198,7 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isAutomaticSend,
   isProjectUpdate,
   isSystemSentMessage,
   hasMultiplePeople,
