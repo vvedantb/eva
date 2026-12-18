@@ -173,7 +173,7 @@ function toShadowSelectors(text) {
       out += isAt
         ? prelude
         : prelude
-            .replace(/:root\b/g, ":host")
+            .replace(/:root\b/g, ".eva-root")
             .replace(/(^|[\s,>+~(])(html|body)(?![\w-])/g, "$1.eva-root");
       out += char;
       stack.push(isAt ? "at" : "style");
