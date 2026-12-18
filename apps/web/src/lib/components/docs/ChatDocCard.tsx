@@ -37,7 +37,7 @@ export function ChatDocCard({
   const href =
     basePath !== undefined && segment !== null
       ? toInternalRepoHref(
-          `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+          `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
         )
       : null;
 

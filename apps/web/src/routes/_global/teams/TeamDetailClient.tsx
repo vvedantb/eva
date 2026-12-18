@@ -170,7 +170,7 @@ export function TeamDetailClient({
             {simpleNavigation ? null : (
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
-                <TabsTrigger value="env">Env Variables</TabsTrigger>
+                <TabsTrigger value="secrets">Secrets</TabsTrigger>
               </>
             )}
             <TabsTrigger value="connections">Connections</TabsTrigger>
@@ -258,7 +258,7 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleNavigation ? null : tab === "env" ? (
+        {simpleNavigation ? null : tab === "secrets" ? (
           <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
         ) : null}
         {tab === "connections" ? (

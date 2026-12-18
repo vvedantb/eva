@@ -75,7 +75,7 @@ export async function notificationHref(
   const { doc, task, project, session, threadRootId } = target;
   const base = repoBasePath(repo);
   const thread = threadRootId === undefined ? "" : `?thread=${threadRootId}`;
-  if (doc?.numId !== undefined) return `${base}/docs/${doc.numId}/content`;
+  if (doc?.numId !== undefined) return `${base}/documents/${doc.numId}/content`;
   if (project?.numId !== undefined && task?.numId !== undefined) {
     return threadRootId === undefined
       ? projectTaskPath(base, project.numId, task.numId)

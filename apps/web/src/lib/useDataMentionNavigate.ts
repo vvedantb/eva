@@ -29,7 +29,7 @@ export function useDataMentionNavigate() {
     const basePath = entity.repoPath;
     if (entity.kind === "document") {
       navigate({
-        to: `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+        to: `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
       });
       return;
     }

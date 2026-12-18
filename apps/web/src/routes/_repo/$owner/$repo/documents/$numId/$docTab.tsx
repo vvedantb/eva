@@ -9,12 +9,12 @@ import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useDocByNumId } from "@/lib/useResolveByNumId";
 
-export const Route = createFileRoute("/_repo/$owner/$repo/docs/$numId/$docTab")(
+export const Route = createFileRoute("/_repo/$owner/$repo/documents/$numId/$docTab")(
   {
     beforeLoad: ({ params }) => {
       if (!isDocViewerTab(params.docTab)) {
         throw redirect({
-          to: "/$owner/$repo/docs/$numId/$docTab",
+          to: "/$owner/$repo/documents/$numId/$docTab",
           params: {
             owner: params.owner,
             repo: params.repo,
@@ -41,7 +41,7 @@ function DocDetailTabPage() {
     <EntityNumIdGate
       resolve={resolve}
       entityLabel="document"
-      backTo={`${basePath}/docs`}
+      backTo={`${basePath}/documents`}
     >
       {(doc) =>
         doc.kind === "pr-recap" && doc.prNumber !== undefined ? (

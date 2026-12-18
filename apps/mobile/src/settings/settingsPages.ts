@@ -36,7 +36,7 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Skills", href: "/settings/skills", icon: IconSparkles },
   { title: "App", href: "/settings/app", icon: IconTerminal2 },
   { title: "Tabs", href: "/settings/tabs", icon: IconLayoutGrid },
-  { title: "Env Variables", href: "/settings/env-variables", icon: IconVariable },
+  { title: "Secrets", href: "/settings/secrets", icon: IconVariable },
   { title: "Snapshots", href: "/settings/snapshots", icon: IconCamera },
   { title: "MCP Config", href: "/settings/mcp-config", icon: IconPlug },
 ];

@@ -83,7 +83,7 @@ export function DocRecapViewer({
     const segment = entityPathSegment(doc);
     if (!segment) return;
     void navigate({
-      to: toInternalRepoHref(`${basePath}/docs/${segment}/${viewTab}`),
+      to: toInternalRepoHref(`${basePath}/documents/${segment}/${viewTab}`),
       search: (prev) => prev,
       replace: true,
     });
@@ -94,7 +94,7 @@ export function DocRecapViewer({
     if (value !== "recap" && value !== "summary") return;
     navigate({
       to: toInternalRepoHref(
-        `${basePath}/docs/${entityPathSegment(doc) ?? ""}/${value}`,
+        `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
       search: (prev) => prev,
     });

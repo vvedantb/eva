@@ -198,7 +198,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
               </DynamicLink>
             ) : docPath ? (
               <DynamicLink
-                to={toInternalRepoHref(`${basePath}/docs/${docPath}/recap`)}
+                to={toInternalRepoHref(`${basePath}/documents/${docPath}/recap`)}
                 className="hover:text-foreground"
               >
                 Open in Documents

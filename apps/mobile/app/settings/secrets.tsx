@@ -41,7 +41,7 @@ export default function EnvVariablesSettingsScreen() {
   const [scope, setScope] = useState<Scope>("repo");
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Environment Variables" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Secrets" fallbackHref="/settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

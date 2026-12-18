@@ -82,7 +82,7 @@ const REPO_PAGES: Array<{ title: string; path: string; keywords: string }> = [
     keywords: "quick tasks fix",
   },
   { title: "Sessions", path: "/sessions", keywords: "sessions" },
-  { title: "Documents", path: "/docs", keywords: "documents docs prd" },
+  { title: "Documents", path: "/documents", keywords: "documents docs prd" },
   { title: "Reviews", path: "/reviews", keywords: "reviews pull requests" },
   {
     title: "Testing Arena",
@@ -424,7 +424,7 @@ export const search = authQuery({
                 type: "doc",
                 title: doc.title,
                 subtitle: label,
-                href: `${base}/docs/${doc.numId}/content`,
+                href: `${base}/documents/${doc.numId}/content`,
                 rank: rankMatch(doc.title, query) + 20,
               },
               limit,

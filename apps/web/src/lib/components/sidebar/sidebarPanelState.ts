@@ -9,9 +9,9 @@ import {
   isHomePath,
 } from "@/lib/components/sidebar/homePaths";
 
-export type RailSection = "docs" | "reviews" | "testing-arena";
+export type RailSection = "documents" | "reviews" | "testing-arena";
 
-const RAIL_SECTIONS: readonly RailSection[] = ["docs", "reviews", "testing-arena"];
+const RAIL_SECTIONS: readonly RailSection[] = ["documents", "reviews", "testing-arena"];
 
 function asRailSection(segment: string | undefined): RailSection | null {
   return RAIL_SECTIONS.find((section) => section === segment) ?? null;

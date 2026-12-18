@@ -346,7 +346,7 @@ export const teamDetailTabs = [
   "activity",
   "members",
   "codebases",
-  "env",
+  "secrets",
   "connections",
   "artifacts",
 ] as const;

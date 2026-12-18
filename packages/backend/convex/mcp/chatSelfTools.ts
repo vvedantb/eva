@@ -56,7 +56,7 @@ function envSettingsLink(
   repo: EnvVarRepo,
   scope: EnvVarScope,
 ): { path: string; url?: string } {
-  const path = `${repoBasePath(repo)}/settings/env-variables/${scope}`;
+  const path = `${repoBasePath(repo)}/settings/secrets/${scope}`;
   try {
     return { path, url: `${getEvaBaseUrl()}${path}` };
   } catch {

@@ -114,7 +114,7 @@ export function SessionDocumentsPanel({
     <SessionSourcePane
       title="Documents"
       count={documentCount}
-      viewAllHref={toInternalRepoHref(`${basePath}/docs`)}
+      viewAllHref={toInternalRepoHref(`${basePath}/documents`)}
       actions={
         <button
           type="button"
