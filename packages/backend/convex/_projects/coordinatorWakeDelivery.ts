@@ -82,19 +82,10 @@ export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
 }
 
-function singleTaskIdOrUndefined(
-  taskIds: ReadonlyArray<Id<"agentTasks"> | undefined>,
-): Id<"agentTasks"> | undefined {
-  const [first] = taskIds;
-  return first !== undefined && taskIds.every((id) => id === first)
-    ? first
-    : undefined;
-}
-
 async function takeQueuedWakeLines(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
-): Promise<{ lines: string[]; taskIds: (Id<"agentTasks"> | undefined)[] }> {
+): Promise<string[]> {
   const queued = await ctx.db
     .query("queuedMessages")
     .withIndex("by_parent_and_reply_to_and_order", (q) =>
@@ -102,16 +93,14 @@ async function takeQueuedWakeLines(
     )
     .take(LIST_LIMIT);
   const carried: string[] = [];
-  const taskIds: (Id<"agentTasks"> | undefined)[] = [];
   for (const row of queued) {
     if (row.systemSender?.kind !== "projectUpdate") continue;
     const lines = wakeMessageLines(row.content);
     if (lines === null) continue;
     carried.push(...lines);
-    taskIds.push(row.systemSender.taskId);
     await ctx.db.delete(row._id);
   }
-  return { lines: carried, taskIds };
+  return carried;
 }
 
 export type WakeDelivery = "none" | "sent";
@@ -145,16 +134,10 @@ export async function deliverPendingCoordinatorWakes(
     context,
     userId: project.userId,
     content: coordinatorWakeMessage([
-      ...carried.lines,
+      ...carried,
       ...pending.map((row) => `- ${row.text}`),
     ]),
-    systemSender: {
-      kind: "projectUpdate",
-      taskId: singleTaskIdOrUndefined([
-        ...carried.taskIds,
-        ...pending.map((row) => row.taskId),
-      ]),
-    },
+    systemSender: { kind: "projectUpdate" },
     settings: {
       model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
       providerAccountId: context.chat.providerAccountId,

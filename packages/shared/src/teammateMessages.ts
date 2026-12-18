@@ -1,11 +1,9 @@
-import { wakeMessageLines } from "./projectUpdates";
-
 /** Who sent a message no person typed (stored as `systemSender`). */
 export type SystemSender =
   | { kind: "ave" }
   | { kind: "agent"; name: string }
   | { kind: "prCheck" }
-  | { kind: "projectUpdate"; taskId?: string }
+  | { kind: "projectUpdate" }
   | { kind: "automation"; name: string };
 
 /** The fields of a chat message that say who sent it. */
@@ -17,27 +15,14 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   sentViaOrchestrator?: boolean;
   systemSender?: SystemSender;
   orchestratorNotification?: boolean;
-  quietReply?: boolean;
 };
-
-/**
- * A coordinator reply to an automatic wake-up turn that needs nothing from
- * the person (the coordinator called `quiet_reply`). It shows as a system
- * line and folds with its neighbours (`findUpdateFolds`).
- */
-export function isQuietReply(
-  message: Pick<ChatUserAttribution, "role" | "quietReply">,
-): boolean {
-  return message.role === "assistant" && message.quietReply === true;
-}
 
 /**
  * A row that shows as a centered system line, not a bubble: a user-role row
  * no person typed (MCP sends, automations, PR-watch wake-ups, coordinator ↔
- * task messages), or a quiet wake reply (`isQuietReply`).
+ * task messages).
  */
 export function isSystemSentMessage(message: ChatUserAttribution): boolean {
-  if (isQuietReply(message)) return true;
   return (
     message.role === "user" &&
     (message.sentViaOrchestrator === true ||
@@ -56,7 +41,7 @@ export type FoldableChatRow = ChatUserAttribution & {
 
 /**
  * An automatic line that folds into the "N updates" row: sends to and from
- * tasks, project updates, quiet replies and status lines. Failures, alerts,
+ * tasks and status lines. Failures, alerts,
  * questions, full Eva replies and people's messages never fold.
  */
 export function foldsIntoUpdates(row: FoldableChatRow): boolean {
@@ -70,8 +55,7 @@ export function foldsIntoUpdates(row: FoldableChatRow): boolean {
 
 /**
  * All automatic rows about one task in a project coordinator chat: the
- * coordinator's sends to it, its reports, project updates about it alone and
- * Eva's quiet replies to those updates. Oldest first.
+ * coordinator's sends to it and its reports. Oldest first.
  */
 export type TaskThread<TMessage> = {
   rows: [TMessage, ...TMessage[]];
@@ -81,23 +65,19 @@ export type TaskThread<TMessage> = {
 export type TaskThreadRow<TTaskId extends string> = {
   sentToTask?: { taskId: TTaskId };
   coordinatorLink?: { direction: string; taskId: TTaskId };
-  systemSender?: { kind: string; taskId?: TTaskId };
 };
 
 /**
- * The task a row in a coordinator chat is about: a send to a task, a task's
- * report, or a project update about one task. Rows in a task's own chat
- * (`to_task`) have none, so a task chat never groups into threads.
+ * The task a row in a coordinator chat is about: a send to a task or a
+ * task's report. Rows in a task's own chat (`to_task`) have none, so a task
+ * chat never groups into threads.
  */
 export function threadTaskId<TTaskId extends string>(
   row: TaskThreadRow<TTaskId>,
 ): TTaskId | undefined {
   if (row.sentToTask !== undefined) return row.sentToTask.taskId;
-  if (row.coordinatorLink?.direction === "to_coordinator") {
-    return row.coordinatorLink.taskId;
-  }
-  return row.systemSender?.kind === "projectUpdate"
-    ? row.systemSender.taskId
+  return row.coordinatorLink?.direction === "to_coordinator"
+    ? row.coordinatorLink.taskId
     : undefined;
 }
 
@@ -112,7 +92,13 @@ export function taskThreadTaskId<TTaskId extends string>(thread: {
   return undefined;
 }
 
-function isProjectUpdate(row: FoldableChatRow): boolean {
+/**
+ * The prompt of an automatic "[project-update]" coordinator turn. The chat
+ * never draws it (`visibleChatMessages`); only Eva's reply shows.
+ */
+export function isProjectUpdate(
+  row: Pick<ChatUserAttribution, "role" | "systemSender">,
+): boolean {
   return row.role === "user" && row.systemSender?.kind === "projectUpdate";
 }
 
@@ -120,13 +106,9 @@ function findTaskThreads<TMessage extends FoldableChatRow>(
   messages: ReadonlyArray<TMessage>,
 ): Map<string, TaskThread<TMessage>> {
   const threads = new Map<string, TaskThread<TMessage>>();
-  let updateTaskId: string | undefined;
   for (const message of messages) {
-    if (isProjectUpdate(message)) updateTaskId = threadTaskId(message);
     if (!foldsIntoUpdates(message)) continue;
-    const taskId = isQuietReply(message)
-      ? updateTaskId
-      : threadTaskId(message);
+    const taskId = threadTaskId(message);
     if (taskId === undefined) continue;
     const thread = threads.get(taskId);
     if (thread) thread.rows.push(message);
@@ -203,20 +185,12 @@ function firstLine(text: string): string {
   );
 }
 
-/**
- * The latest status of a task thread: the first line of its newest row. A
- * project update shows its first update line, not the wake-up header.
- */
+/** The latest status of a task thread: the first line of its newest row. */
 export function taskThreadStatus(
   thread: TaskThread<FoldableChatRow & { content: string }>,
 ): string {
   const latest = thread.rows[thread.rows.length - 1] ?? thread.rows[0];
-  return firstLine(taskThreadContent(latest));
-}
-
-function taskThreadContent(row: { content: string }): string {
-  const lines = wakeMessageLines(row.content);
-  return lines ? lines.join("\n") : row.content;
+  return firstLine(latest.content);
 }
 
 /** One message of an expanded task thread. */
@@ -229,8 +203,7 @@ export type TaskThreadEntry = {
 
 /**
  * An expanded task thread as a short conversation, oldest first: the task's
- * reports under its label, Eva's sends and quiet replies as Eva, and project
- * updates as system messages.
+ * reports under its label and Eva's sends as Eva.
  */
 export function taskThreadEntries(
   thread: TaskThread<
@@ -244,41 +217,9 @@ export function taskThreadEntries(
       row.coordinatorLink?.direction === "to_coordinator"
         ? { kind: "task", label: taskLabel }
         : systemMessageSender(row),
-    content: taskThreadContent(row),
+    content: row.content,
     at: row.timestamp,
   }));
-}
-
-/**
- * One item of an expanded project update line: an event as a plain system
- * line, or Eva's quiet reply as one of her normal chat messages.
- */
-export type ProjectUpdateEntry =
-  | { id: string; kind: "event"; text: string }
-  | { id: string; kind: "reply"; content: string };
-
-/**
- * The items of an expanded project update line, oldest first. Each update
- * shows its event lines (never the coordinator instructions), then Eva's
- * quiet reply.
- */
-export function projectUpdateEntries(
-  updates: ReadonlyArray<ProjectUpdate<{ _id: string; content: string }>>,
-): ProjectUpdateEntry[] {
-  return updates.flatMap(({ update, reply }) => {
-    const events = (wakeMessageLines(update.content) ?? [])
-      .map((line) => line.replace(/^[-*]\s+/, "").trim())
-      .filter((line) => line.length > 0);
-    const entries: ProjectUpdateEntry[] = events.map((text, index) => ({
-      id: `${update._id}:${index}`,
-      kind: "event",
-      text,
-    }));
-    if (reply) {
-      entries.push({ id: reply._id, kind: "reply", content: reply.content });
-    }
-    return entries;
-  });
 }
 
 /** The first row of a fold that a divider sits on; it shows above the fold. */
@@ -301,8 +242,6 @@ export type ConversationOpener = "messaged" | "fromTask" | "fromCoordinator";
  * One centered line in a chat for one or more automatic rows.
  * - `conversation`: consecutive messages to and from one task. Its view is
  *   the whole coordinator ↔ task conversation.
- * - `projectUpdate`: every back-to-back "[project-update]" wake, each with
- *   Eva's quiet reply to it if the reply is loaded and quiet.
  * - `single`: any other automatic row (PR checks, automations, MCP sends).
  */
 export type SystemLine<TMessage> =
@@ -311,11 +250,7 @@ export type SystemLine<TMessage> =
       opener: ConversationOpener;
       rows: [TMessage, ...TMessage[]];
     }
-  | { kind: "projectUpdate"; updates: [ProjectUpdate<TMessage>, ...ProjectUpdate<TMessage>[]] }
   | { kind: "single"; row: TMessage };
-
-/** One automatic wake and Eva's quiet reply to it, if loaded. */
-export type ProjectUpdate<TMessage> = { update: TMessage; reply?: TMessage };
 
 function conversationTaskId(row: FoldableChatRow): string | undefined {
   return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
@@ -328,74 +263,41 @@ function conversationOpener(row: FoldableChatRow): ConversationOpener {
     : "fromTask";
 }
 
-function quietReplyTo<TMessage extends FoldableChatRow>(
-  rows: ReadonlyArray<TMessage>,
-  index: number,
-): TMessage | undefined {
-  for (const row of rows.slice(index + 1)) {
-    if (isProjectUpdate(row)) return undefined;
-    if (isQuietReply(row)) return row;
-  }
-  return undefined;
-}
-
 function openConversation<TMessage extends FoldableChatRow>(
   lines: ReadonlyArray<SystemLine<TMessage>>,
   taskId: string,
 ): Extract<SystemLine<TMessage>, { kind: "conversation" }> | undefined {
-  for (let index = lines.length - 1; index >= 0; index--) {
-    const line = lines[index];
-    if (line?.kind === "projectUpdate") continue;
-    return line?.kind === "conversation" &&
-      conversationTaskId(line.rows[0]) === taskId
-      ? line
-      : undefined;
-  }
-  return undefined;
+  const last = lines[lines.length - 1];
+  return last?.kind === "conversation" &&
+    conversationTaskId(last.rows[0]) === taskId
+    ? last
+    : undefined;
 }
 
 /**
  * The lines a run of automatic rows shows, in order. Consecutive messages to
- * and from one task make one conversation line; a project update line between
- * them does not split it (a task's report wakes Eva, and Eva answers that task
- * in the same turn). Back-to-back wakes, each with its quiet reply, make one
- * project update line.
- * The "N updates" fold counts these lines.
+ * and from one task make one conversation line. The "N updates" fold counts
+ * these lines.
  */
 export function systemLines<TMessage extends FoldableChatRow>(
   rows: ReadonlyArray<TMessage>,
 ): SystemLine<TMessage>[] {
   const lines: SystemLine<TMessage>[] = [];
-  const pairedReplies = new Set<TMessage>();
-  rows.forEach((row, index) => {
-    if (pairedReplies.has(row)) return;
+  for (const row of rows) {
     const taskId = conversationTaskId(row);
-    if (taskId !== undefined) {
-      const open = openConversation(lines, taskId);
-      if (open) {
-        open.rows.push(row);
-      } else {
-        lines.push({
-          kind: "conversation",
-          opener: conversationOpener(row),
-          rows: [row],
-        });
-      }
-      return;
+    const open = taskId === undefined ? undefined : openConversation(lines, taskId);
+    if (open) {
+      open.rows.push(row);
+    } else if (taskId !== undefined) {
+      lines.push({
+        kind: "conversation",
+        opener: conversationOpener(row),
+        rows: [row],
+      });
+    } else {
+      lines.push({ kind: "single", row });
     }
-    if (isProjectUpdate(row)) {
-      const reply = quietReplyTo(rows, index);
-      if (reply) pairedReplies.add(reply);
-      const last = lines[lines.length - 1];
-      if (last?.kind === "projectUpdate") {
-        last.updates.push({ update: row, reply });
-      } else {
-        lines.push({ kind: "projectUpdate", updates: [{ update: row, reply }] });
-      }
-      return;
-    }
-    lines.push({ kind: "single", row });
-  });
+  }
   return lines;
 }
 
@@ -403,10 +305,7 @@ export function systemLines<TMessage extends FoldableChatRow>(
 export function systemLineKey<TMessage extends { _id: string }>(
   line: SystemLine<TMessage>,
 ): string {
-  if (line.kind === "conversation") return line.rows[0]._id;
-  return line.kind === "projectUpdate"
-    ? line.updates[0].update._id
-    : line.row._id;
+  return line.kind === "conversation" ? line.rows[0]._id : line.row._id;
 }
 
 /** "Messaged" or "Message from": the text before a conversation line's name. */
@@ -415,9 +314,6 @@ export function conversationLinePrefix(opener: ConversationOpener): string {
 }
 
 export const VIEW_CONVERSATION_LABEL = "View conversation";
-
-/** "View" on a project update line that holds the wake and Eva's reply. */
-export const VIEW_UPDATE_LABEL = "View";
 
 /** "5 updates": the text of a fold row. */
 export function updateFoldLabel(count: number): string {
@@ -431,15 +327,13 @@ export const UPDATE_FOLD_COLLAPSE_LABEL = "Hide";
 export function systemMessageLabel(
   message: Pick<
     ChatUserAttribution,
-    "role" | "orchestratorNotification" | "systemSender" | "quietReply"
+    "orchestratorNotification" | "systemSender"
   >,
 ): string {
-  if (isQuietReply(message)) return QUIET_REPLY_LABEL;
   const sender = message.systemSender;
   if (sender?.kind === "ave") return `Message from ${BUBBLE_CHAT_NAME.ave}`;
   if (sender?.kind === "agent") return `Message from ${sender.name}`;
   if (sender?.kind === "prCheck") return "PR check update";
-  if (sender?.kind === "projectUpdate") return PROJECT_UPDATE_LABEL;
   if (sender?.kind === "automation") return `Automation: ${sender.name}`;
   return message.orchestratorNotification === true
     ? "Agent update"
@@ -462,7 +356,7 @@ export type ViewedMessageSender =
   | { kind: "ave" }
   | { kind: "other" };
 
-/** The sender of a system line's message: Eva's sends and quiet replies, Ave, or another sender. */
+/** The sender of a system line's message: Eva's sends, Ave, or another sender. */
 export function systemMessageSender(
   message: Pick<ChatUserAttribution, "role" | "systemSender"> & {
     sentToTask?: { taskId: string };
@@ -475,12 +369,6 @@ export function systemMessageSender(
     ? { kind: "ave" }
     : { kind: "other" };
 }
-
-/** The coordinator's automatic wake-up turn ("[project-update] …"). */
-export const PROJECT_UPDATE_LABEL = "Project update";
-
-/** A quiet wake reply's own line inside an expanded "Project update" group. */
-export const QUIET_REPLY_LABEL = "Reply from Eva";
 
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
 export function isOtherUserChatMessage(

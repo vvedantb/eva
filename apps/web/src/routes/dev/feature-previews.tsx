@@ -11,13 +11,11 @@ import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
 import {
-  coordinatorWakeMessage,
   toSandboxFilePath,
   updateFoldLabel,
   type DiffSize,
 } from "@eva/shared";
 
-const demoRow = (_id: string, content: string) => ({ _id, content });
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -44,7 +42,6 @@ import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
 import {
   ConversationLine,
   FoldedLines,
-  ProjectUpdateLine,
 } from "@/lib/components/chat/UpdateFold";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
@@ -792,17 +789,10 @@ function ViewMessagePreview() {
             name={DEMO_TASK}
             conversation={<DemoConversation task={DEMO_TASK} />}
           />
-          <ProjectUpdateLine
-            updates={[
-              {
-                update: demoRow("u1", coordinatorWakeMessage(["- #83 Fix main's failing lint finished a turn."])),
-                reply: demoRow("r1", "Noted. #83 is ready to merge."),
-              },
-              {
-                update: demoRow("u2", coordinatorWakeMessage(["- PR #1993 checks pass."])),
-                reply: demoRow("r2", "Noted. Nothing needs you."),
-              },
-            ]}
+          <SentMessageLine
+            label="PR check update"
+            content="PR #1993 checks pass."
+            sender={{ kind: "other" }}
           />
         </FoldedLines>
       </div>

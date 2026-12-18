@@ -1,6 +1,6 @@
 const WAKE_HEADER = "[project-update] Automatic turn. Since your last turn:";
 const WAKE_FOOTER =
-  "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, call quiet_reply, then reply in one line.";
+  "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, reply in one line.";
 
 /** The message one wake-up delivery puts in a project coordinator chat. */
 export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
