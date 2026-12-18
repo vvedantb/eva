@@ -21,14 +21,8 @@ const MIGRATION_SOURCES = [
   "packages/backend/convex/migrations.ts",
 ];
 const MIGRATIONS_DIR = "packages/backend/convex/_migrations";
-/**
- * Where migrations live, now and in history. Every marker git history holds
- * (34 on 07 Dec 2026) names an export of one of these paths, so the history
- * search reads their 178 commits, not the 2283 of all of convex/.
- */
 const MIGRATION_PATHS = [...MIGRATION_SOURCES, MIGRATIONS_DIR];
 const TEST_FILE = "scripts/check-schema-narrowing.test.mjs";
-/** Everything the check and its test read: a PR that changes none skips both. */
 const INPUTS = [
   ...WATCHED_FILES,
   ...MIGRATION_PATHS,
@@ -258,10 +252,6 @@ export function historicMigrationExports(names) {
     .join("\n");
 }
 
-/**
- * Whether a pull request leaves every input untouched against `mergeBase`.
- * Pushes and local runs never skip.
- */
 function untouchedPullRequest(mergeBase) {
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") return false;
   try {
@@ -280,7 +270,6 @@ function resolveMergeBase(base) {
   }
 }
 
-/** `--test`: the node test suite, under the same pull request skip. */
 function runTests() {
   const base = resolveBase();
   const mergeBase = resolveMergeBase(base);

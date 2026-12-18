@@ -205,10 +205,6 @@ function CachedSessionShellInner({
   );
 }
 
-/**
- * A session that belongs to a project (a project task's or the coordinator's)
- * opens where its work lives now. Every other session opens `SessionTaskPage`.
- */
 function OwnedSessionRedirect({
   sessionId,
   active,
@@ -217,7 +213,6 @@ function OwnedSessionRedirect({
   active: boolean;
 }) {
   const href = useQuery(api.sessions.ownerPageHref, { sessionId });
-  // A hidden cached shell must not navigate: only the live route may.
   if (!active) return null;
   if (href === undefined) {
     return (

@@ -109,8 +109,6 @@ async function openTaskPr(
   draft: boolean,
 ): Promise<string> {
   if (data.existingPrUrl) return data.existingPrUrl;
-  // The agent may open and merge the PR itself in the same turn; a reopened
-  // task works on a fresh branch, so a merged PR here means the work landed.
   const mergedPrUrl = await findMergedPullRequestUrlForBranch(data);
   if (mergedPrUrl) return mergedPrUrl;
 

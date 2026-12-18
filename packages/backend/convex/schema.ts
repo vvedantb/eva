@@ -164,10 +164,6 @@ const schema = defineSchema({
     .index("by_task", ["taskId"])
     .index("by_repo", ["repoId"]),
 
-  /**
-   * One finished task run (a closed task-mode turn), slim for the Stats page:
-   * `_agentTasks/taskRuns.ts` writes it when the turn closes.
-   */
   taskRuns: defineTable({
     taskId: v.id("agentTasks"),
     repoId: v.id("githubRepos"),
@@ -403,7 +399,6 @@ const schema = defineSchema({
       "read",
     ])
     .index("by_repo", ["repoId"])
-    // The 3-day reminder sweep: unread mentions of one age window.
     .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
