@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { IconChecklist } from "@tabler/icons-react";
-import { cn, Markdown, Message as AIMessage, MessageContent } from "@vvedantb/ui";
+import {
+  cn,
+  Markdown,
+  Message as AIMessage,
+  MessageContent,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
@@ -40,16 +48,20 @@ export function EvaReplyFrame({
   showName,
   showAvatar,
   at,
+  model,
   children,
 }: {
   showName: boolean;
   showAvatar: boolean;
   at?: number;
+  model?: SenderModel;
   children: ReactNode;
 }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-0.5">
-      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} at={at} /> : null}
+      {showName ? (
+        <TeammateName name={EVA_TEAMMATE_NAME} at={at} model={model} />
+      ) : null}
       <div className="flex min-w-0 max-w-full items-end gap-2">
         <div className="size-4 shrink-0">
           {showAvatar ? <IconEva title="Eva" size={16} /> : null}
@@ -60,18 +72,27 @@ export function EvaReplyFrame({
   );
 }
 
+/** The model that wrote an Eva turn, and the account it ran on. */
+export interface SenderModel {
+  label: string;
+  account?: string;
+}
+
 /**
  * A teammate's first name above their bubble, 36px in so it lines up with the
- * bubble, then " · " and the clock time when `at` is set.
+ * bubble, then " · " and the clock time when `at` is set, then " · " and the
+ * turn's model when `model` is set, with its account in a tooltip.
  */
 export function TeammateName({
   name,
   pii = false,
   at,
+  model,
 }: {
   name: string;
   pii?: boolean;
   at?: number;
+  model?: SenderModel;
 }) {
   return (
     <span className="pl-9 text-2xs text-muted-foreground">
@@ -79,7 +100,21 @@ export function TeammateName({
         {name}
       </span>
       {at !== undefined ? <SenderTime at={at} /> : null}
+      {model ? <SenderModelLabel model={model} /> : null}
     </span>
+  );
+}
+
+function SenderModelLabel({ model }: { model: SenderModel }) {
+  const label = (
+    <span className="text-muted-foreground/70">{` · ${model.label}`}</span>
+  );
+  if (!model.account) return label;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{label}</TooltipTrigger>
+      <TooltipContent>{`Account: ${model.account}`}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -119,12 +154,14 @@ export function EvaTeammateTurn({
   joinsNext = false,
   capWidth = false,
   at,
+  model,
   children,
 }: {
   showName?: boolean;
   joinsNext?: boolean;
   capWidth?: boolean;
   at?: number;
+  model?: SenderModel;
   children: ReactNode;
 }) {
   const row = (
@@ -137,7 +174,9 @@ export function EvaTeammateTurn({
   );
   return (
     <div className="flex flex-col items-start gap-0.5">
-      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} at={at} /> : null}
+      {showName ? (
+        <TeammateName name={EVA_TEAMMATE_NAME} at={at} model={model} />
+      ) : null}
       {capWidth ? <div className="min-w-0 max-w-[70%]">{row}</div> : row}
     </div>
   );
