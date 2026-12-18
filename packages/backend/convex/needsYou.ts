@@ -130,11 +130,14 @@ async function notificationRows(
       row.repoId !== undefined &&
       repoIds.has(row.repoId),
   );
+  const sources = new Map<string, ReturnType<typeof chatSource>>();
   const rows = await Promise.all(
     unread.map(async (row): Promise<NeedsYouRow | null> => {
       const { chatTarget, repoId } = row;
       if (chatTarget === undefined || repoId === undefined) return null;
-      const source = await chatSource(db, chatTarget);
+      const pending = sources.get(chatTarget) ?? chatSource(db, chatTarget);
+      sources.set(chatTarget, pending);
+      const source = await pending;
       if (!source) return null;
       return {
         key: `notification:${row._id}`,
@@ -241,7 +244,7 @@ async function projectRows(
           let group: NeedsYouRow["group"] | undefined;
           if (ask || task.status === "todo") {
             context ??= loadProjectFactsContext(db, project, Date.now());
-            const facts = await projectTaskFacts(db, await context, task, ask ?? null);
+            const facts = await projectTaskFacts(db, await context, task, ask ?? null, undefined, true);
             group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
           } else if (stage === "in_review" && task.prState === "open" && !(await hasActiveTaskRun(db, task))) {
             group = "review";
@@ -290,12 +293,9 @@ async function quickTaskRows(
   const byStatus = (status: "code_review" | "business_review" | "todo") =>
     db
       .query("agentTasks")
-      .withIndex("by_repo_status_archived_and_creator", (q) =>
-        q
-          .eq("repoId", repo._id)
-          .eq("status", status)
-          .eq("archivedAt", undefined)
-          .eq("createdBy", userId),
+      .withIndex("by_creator_repo_project_archive_status", (q) =>
+        q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
+          .eq("archivedAt", undefined).eq("status", status),
       )
       .order("desc")
       .take(PER_KIND_LIMIT);
@@ -309,10 +309,9 @@ async function quickTaskRows(
       !isSessionRecord(task) && (task.status === "code_review" || task.status === "business_review")
     )) return [];
     const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
-    return buckets.flat().filter(task => task.projectId === undefined && !isSessionRecord(task));
+    return buckets.flat().filter(task => !isSessionRecord(task));
   };
-  const [reviewTasks, todo] = await Promise.all([reviews(), byStatus("todo")]);
-  const todoTasks = todo.filter((task) => task.projectId === undefined);
+  const [reviewTasks, todoTasks] = await Promise.all([reviews(), byStatus("todo")]);
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
   );

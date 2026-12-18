@@ -114,6 +114,7 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
+    .index("by_creator_repo_project_archive_status", ["createdBy", "repoId", "projectId", "archivedAt", "status"])
     .index("by_repo_creator_project_archive_pr", ["repoId", "createdBy", "projectId", "archivedAt", "prState"])
     .index("by_repo_status_archived_and_creator", [
       "repoId",

@@ -34,16 +34,18 @@ import {
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
+  listed?: Doc<"agentTasks">[],
+  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
   coordinatorTurnOpen: boolean;
 }> {
   const [tasks, context] = await Promise.all([
-    listProjectTasks(db, project._id),
+    listed ?? listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map((task) => projectTaskFacts(db, context, task)),
+    tasks.map(async task => projectTaskFacts(db, context, task, undefined, await sessionFor?.(task))),
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),

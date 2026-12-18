@@ -183,10 +183,11 @@ async function repoWideLookups(
 async function sessionLookupsByPointRead(
   db: QueryCtx["db"],
   tasks: ReadonlyArray<Doc<"agentTasks">>,
+  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
 ) {
   const sessions = (
     await Promise.all(
-      tasks.map((task) => findOwnedSession(db, { kind: "task", taskId: task._id })),
+      tasks.map(task => sessionFor ? sessionFor(task) : findOwnedSession(db, { kind: "task", taskId: task._id })),
     )
   ).filter((session) => session !== null);
   const flags = await chatTurnFlagsForSessions(
@@ -227,6 +228,7 @@ export async function enrichTasksWithLastRun(
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,
   pointReads = tasks.length <= POINT_READ_LIMIT,
+  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
 ) {
   const repoIds = repoIdsOf(tasks);
   const [
@@ -237,7 +239,7 @@ export async function enrichTasksWithLastRun(
     { summariesByTask, hasUnread: unreadOf },
   ] = await Promise.all([
     pointReads
-      ? sessionLookupsByPointRead(db, tasks)
+      ? sessionLookupsByPointRead(db, tasks, sessionFor)
       : sessionLookupsForRepos(db, repoIds),
     pointReads
       ? pointReadLookups(db, userId, tasks, repoIds)
@@ -282,30 +284,25 @@ export const listByProject = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
-    const [listed, { byId: factsById }] = await Promise.all([
-      listProjectTasksForUser(
-        ctx.db,
-        args.projectId,
-        ctx.userId,
-        args.archived === true,
-      ),
-      loadProjectTaskFacts(ctx.db, project),
+    const listed = await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, args.archived === true);
+    if (!listed.length) return [];
+    const sessions = new Map<Id<"agentTasks">, Promise<Doc<"sessions"> | null>>();
+    const sessionFor = (task: Doc<"agentTasks">) => {
+      const pending = sessions.get(task._id) ?? findOwnedSession(ctx.db, { kind: "task", taskId: task._id });
+      sessions.set(task._id, pending);
+      return pending;
+    };
+    const rows = listed.sort((a, b) => (a.task.taskNumber ?? 0) - (b.task.taskNumber ?? 0));
+    const [loaded, enriched] = await Promise.all([
+      args.archived ? null : loadProjectTaskFacts(ctx.db, project, listed.map(row => row.task), sessionFor),
+      enrichTasksWithLastRun(ctx.db, ctx.userId, rows.filter(row => row.canAccess).map(row => row.task), true, sessionFor),
     ]);
     const withFacts = (
       row: Infer<typeof agentTaskWithLastRunValidator>,
     ): Infer<typeof agentTaskWithLastRunValidator> => {
-      const facts = factsById.get(String(row._id));
+      const facts = loaded?.byId.get(String(row._id));
       return facts ? { ...row, facts } : row;
     };
-    const rows = listed.sort(
-      (a, b) => (a.task.taskNumber ?? 0) - (b.task.taskNumber ?? 0),
-    );
-    const enriched = await enrichTasksWithLastRun(
-      ctx.db,
-      ctx.userId,
-      rows.filter((row) => row.canAccess).map((row) => row.task),
-      true,
-    );
     const enrichedById = new Map(enriched.map((row) => [String(row._id), row]));
     return rows.flatMap<Infer<typeof agentTaskWithLastRunValidator>>(
       ({ task, canAccess }) => {

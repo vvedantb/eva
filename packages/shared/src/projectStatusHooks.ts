@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { ProjectStatus } from "./projectStatus";
 import {
   projectStatusFromRows,
+  projectTaskView,
   projectTaskNotesByTask,
   type ProjectListStatus,
   type ProjectTaskNotes,
@@ -23,12 +24,13 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     rows: ReadonlyArray<ProjectTaskListRow> | undefined,
   ): ReadonlySet<string> | undefined {
     const taskIds = (rows ?? [])
-      .filter((row) => row.locked !== true)
+      .filter(row => !row.locked && (!row.facts || projectTaskView(row, false).displayStatus === "working"))
       .map((row) => row._id);
     const failed = useQuery(
       api.agentTasks.getTaskIdsWithFailedRun,
-      rows === undefined ? "skip" : { repoId, taskIds },
+      taskIds.length === 0 ? "skip" : { repoId, taskIds },
     );
+    if (rows && !taskIds.length) return new Set<string>();
     return failed === undefined ? undefined : new Set<string>(failed);
   }
 

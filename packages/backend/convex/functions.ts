@@ -185,7 +185,7 @@ export async function listProjectTasksForUser(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
   userId: Id<"users">,
-  archived = false,
+  archived: boolean | "all" = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
     await readAllPages((cursor) =>
@@ -196,14 +196,17 @@ export async function listProjectTasksForUser(
     )
   ).filter(
     (task) =>
-      isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),
+      (archived === "all" || isEntityArchived(task) === archived) && isTaskVisibleTo(task, userId),
   );
-  return Promise.all(
-    tasks.map(async (task) => ({
-      task,
-      canAccess: await hasTaskAccess(db, task, userId),
-    })),
-  );
+  const access = new Map<Id<"githubRepos"> | undefined, Promise<boolean>>();
+  return Promise.all(tasks.map(async task => {
+    let allowed = access.get(task.repoId);
+    if (!allowed) {
+      allowed = hasTaskAccess(db, task, userId);
+      access.set(task.repoId, allowed);
+    }
+    return { task, canAccess: await allowed };
+  }));
 }
 
 /** Loads a task and verifies access through its repository or project. */

@@ -38,4 +38,9 @@ test("profiles uncached and cached executions without persisting content or gues
   assert.ok(violations(summary, profile(Array(10).fill(base))).some(text => text.includes("latency regression")));
   assert.ok(violations(profile(Array(5).fill({ ...base, usageStats: { ...base.usageStats, databaseReadDocuments: 1001 } }))).length);
   assert.deepEqual(violations(profile([base])), []);
+  const timed = ms => ({ ...base, executionTime: ms / 1000 });
+  assert.deepEqual(violations(profile([timed(250)])), []);
+  assert.match(violations(profile([timed(500)]))[0], /warning/);
+  assert.match(violations(profile([timed(500.001), ...Array(100).fill(base)]))[0], /regression.*over 500/);
+  assert.match(violations(profile(Array(5).fill(timed(100))))[0], /target/);
 });

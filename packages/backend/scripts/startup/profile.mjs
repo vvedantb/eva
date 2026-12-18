@@ -31,7 +31,7 @@ export function profile(events, options = {}) {
     row.documents += docs;
     row.readBytes += reads;
     row.writeBytes += writes;
-    row.duration.push(Math.round(executionTime * 100000) / 100);
+    row.duration.push(executionTime * 1000);
     row.rows.push(docs);
     if (udfType === "Mutation" && requestId && !event.parentExecutionId) mutations.set(requestId, row);
     if (udfType === "Query" && requestId) queries.push({ requestId, docs });
@@ -44,7 +44,10 @@ export function profile(events, options = {}) {
     }
   }
   const functions = Array.from(groups.values(), ({ duration, rows, ...row }) => ({
-    ...row, ms: distribution(duration), reads: distribution(rows),
+    ...row, ms: distribution(duration.map(ms => Math.round(ms * 100) / 100)), reads: distribution(rows),
+    maxMs: Math.ceil(duration.reduce((max, ms) => Math.max(max, ms), 0) * 100) / 100,
+    over250: duration.filter(ms => ms > 250).length,
+    over500: duration.filter(ms => ms > 500).length,
     cacheHitPct: row.type === "Query" ? Math.round(row.hits * 1000 / row.calls) / 10 : undefined,
   })).sort((a, b) => b.readBytes + b.writeBytes - a.readBytes - a.writeBytes);
   const bytes = functions.reduce((sum, row) => sum + row.readBytes + row.writeBytes, 0);
@@ -65,10 +68,13 @@ export function violations(report, previous) {
   const prior = new Map(previous?.functions?.map(row => [row.name, row]));
   const alerts = [];
   for (const row of report.functions) {
-    if (row.type !== "Query" || row.calls < 5) continue;
+    if (row.type !== "Query") continue;
+    if (row.over500) alerts.push(row.name + " regression: " + row.over500 + " calls over 500 ms, max " + row.maxMs + " ms");
+    else if (row.over250) alerts.push(row.name + " warning: " + row.over250 + " calls over 250 ms, max " + row.maxMs + " ms");
+    if (row.calls < 5) continue;
     const old = prior.get(row.name);
     const budget = limits.get(row.name) ?? 1000;
-    if (row.ms.p95 > 100) alerts.push(row.name + " p95 " + row.ms.p95 + " ms exceeds 100 ms");
+    if (row.ms.p95 >= 100) alerts.push(row.name + " p95 " + row.ms.p95 + " ms misses target under 100 ms");
     if (row.reads.p95 > budget) alerts.push(row.name + " p95 " + row.reads.p95 + " documents exceeds " + budget);
     if (old?.calls >= 5) {
       if (row.ms.p95 > old.ms.p95 * 1.25 + 10) alerts.push(row.name + " latency regression from " + old.ms.p95 + " to " + row.ms.p95 + " ms");

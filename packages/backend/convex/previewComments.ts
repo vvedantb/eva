@@ -110,7 +110,7 @@ function replyOf(row: Doc<"messages">) {
 }
 
 async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
-  const after = await ctx.db
+  const after = ctx.db
     .query("messages")
     .withIndex("by_parent_and_reply_to", (q) =>
       q
@@ -118,11 +118,15 @@ async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
         .eq("replyTo", undefined)
         .gt("_creationTime", comment._creationTime),
     )
-    .take(REPLY_SCAN_LIMIT);
-  for (const row of after) {
-    if (row.isSystemAlert === true || isTaskEvent(row)) continue;
-    if (row.role === "user") return undefined;
-    if (row.role === "assistant") return replyOf(row);
+    .order("asc");
+  let scanned = 0;
+  for await (const row of after) {
+    if (row.isSystemAlert !== true && !isTaskEvent(row)) {
+      if (row.role === "user") return undefined;
+      if (row.role === "assistant") return replyOf(row);
+    }
+    scanned++;
+    if (scanned === REPLY_SCAN_LIMIT) break;
   }
   return undefined;
 }
@@ -234,14 +238,17 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const reply = row.quiet === true ? undefined : await findReply(ctx, row);
+        const [reply, pin] = await Promise.all([
+          row.quiet === true ? undefined : findReply(ctx, row),
+          pinOf(ctx, annotation, row.attachmentStorageIds),
+        ]);
         const { resolvedAt, resolvedBy } = annotation;
         return {
           kind: "message" as const,
           id: row._id,
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
-          ...(await pinOf(ctx, annotation, row.attachmentStorageIds)),
+          ...pin,
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],

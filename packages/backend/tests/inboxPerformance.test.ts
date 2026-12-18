@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "bun:test";
 import { projectStatus } from "@eva/shared/projectStatus";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { loadProjectTaskFacts } from "../convex/_projects/taskTable";
 import { moveSessionIntoProject } from "../convex/_sessions/addToProject";
 import { taskLeavesProject } from "../convex/_sessions/leaveProject";
@@ -72,4 +72,40 @@ test("standalone session returns to the inbox after leaving a project", async ()
     await taskLeavesProject(ctx, id);
   });
   expect(await visible()).toBe(true);
+}, 30000);
+
+test("project PRs preserve archive order and skip inaccessible tasks and private drafts", async () => {
+  const { t, user, repoId, userId, projectId } = await fixture();
+  await t.run(async ({ db }) => {
+    const other = await db.insert("users", { clerkId: "other" });
+    const restricted = await db.insert("githubRepos", { owner: "other", name: "private", installationId: 2, connectedBy: other });
+    for (const prNumber of [1, 2, 3, 4]) {
+      const repo = prNumber === 3 ? restricted : repoId;
+      const taskId = await db.insert("agentTasks", { projectId, repoId: repo, title: "Task", createdAt: 1, updatedAt: 1,
+        createdBy: prNumber === 4 ? other : userId, status: prNumber === 4 ? "draft" : "done",
+        archivedAt: prNumber === 1 ? 200 : undefined });
+      await db.insert("pullRequests", { repoId: repo, prNumber, owner: { kind: "task", taskId },
+        origin: "eva", primary: true, state: "open", prUrl: "https://github.com/test/repo/pull/" + prNumber,
+        createdAt: 1, updatedAt: 1 });
+    }
+  });
+  const prs = await user.query(api.pullRequests.listForProject, { projectId });
+  expect(prs.map(row => row.prNumber)).toEqual([2, 1]);
+}, 30000);
+
+test("preview replies stop at the next user and ignore alerts", async () => {
+  const { t, userId, repoId, projectId } = await fixture();
+  const chatId = await t.run(async ({ db }) => {
+    const sessionId = await db.insert("sessions", { owner: { kind: "project", projectId }, userId, repoId,
+      title: "Coordinator", status: "closed" });
+    const parentId = await db.insert("sessionChats", { sessionId, userId, repoId });
+    const annotation = { element: "button", pagePath: "/" };
+    await db.insert("messages", { parentId, userId, role: "user", annotation, timestamp: 1, content: "First" });
+    await db.insert("messages", { parentId, userId, role: "user", annotation, timestamp: 2, content: "Second" });
+    await db.insert("messages", { parentId, role: "assistant", isSystemAlert: true, timestamp: 3, content: "Alert" });
+    await db.insert("messages", { parentId, role: "assistant", timestamp: 4, content: "Answer", finishedAt: 5 });
+    return parentId;
+  });
+  const rows = await t.query(internal.previewComments.listForUser, { chatId, userId });
+  expect(rows.map(row => row.kind === "message" ? row.reply?.status : undefined)).toEqual(["done", undefined]);
 }, 30000);
