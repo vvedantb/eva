@@ -120,6 +120,7 @@ export function PreviewCommentsSheet({
             repoId={repoId}
             onBack={backToList}
             onStep={openThread}
+            onView={view}
             onOpenPage={onOpenPage}
           />
         ) : (
@@ -241,19 +242,26 @@ function CommentCard({
           </Button>
           <View className="flex-1" />
           {onView ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              fullWidth={false}
-              leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
-              onPress={() => onView(comment)}
-            >
-              {PREVIEW_COMMENTS_COPY.view}
-            </Button>
+            <ViewCommentButton comment={comment} onView={onView} />
           ) : null}
         </View>
       ) : null}
     </View>
+  );
+}
+
+function ViewCommentButton({ comment, onView }: { comment: PreviewComment; onView: (comment: PreviewComment) => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      fullWidth={false}
+      leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
+      onPress={() => onView(comment)}
+    >
+      {PREVIEW_COMMENTS_COPY.view}
+    </Button>
   );
 }
 
@@ -288,6 +296,7 @@ function CommentThread({
   repoId,
   onBack,
   onStep,
+  onView,
   onOpenPage,
 }: {
   comment: PostedComment;
@@ -295,6 +304,7 @@ function CommentThread({
   repoId: Id<"githubRepos">;
   onBack: () => void;
   onStep: (id: Id<"messages">) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -363,6 +373,11 @@ function CommentThread({
               images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
               onOpenPage={onOpenPage}
             />
+            {onView ? (
+              <View className="flex-row justify-end">
+                <ViewCommentButton comment={comment} onView={onView} />
+              </View>
+            ) : null}
           </View>
           {(replies ?? []).map((entry) => (
             <ThreadReplyRow key={entry.id} reply={entry} />

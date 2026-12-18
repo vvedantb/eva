@@ -28,6 +28,7 @@ import {
   DetachedNote,
   ResolveButton,
   ResolvedNote,
+  ViewButton,
   type PreviewComment,
 } from "./PreviewCommentCard";
 
@@ -47,6 +48,7 @@ export function PreviewCommentThread({
   next,
   onBack,
   onStep,
+  onView,
   onOpenPage,
   onClose,
 }: {
@@ -57,6 +59,7 @@ export function PreviewCommentThread({
   next: string | null;
   onBack: () => void;
   onStep: (id: string) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenPage: ((comment: MessageComment) => void) | undefined;
   onClose: () => void;
 }) {
@@ -129,8 +132,9 @@ export function PreviewCommentThread({
           />
           <CommentReply comment={comment} />
           <ResolvedNote comment={comment} />
-          <div className="mt-1.5 -ml-2 flex">
+          <div className="mt-1.5 -ml-2 flex items-center">
             <ResolveButton comment={comment} />
+            {onView ? <ViewButton comment={comment} onView={onView} /> : null}
           </div>
         </div>
         {replies?.map((post) => (
