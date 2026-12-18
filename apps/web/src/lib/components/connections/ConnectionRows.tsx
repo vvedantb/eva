@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
-import { Badge, Spinner } from "@vvedantb/ui";
+import { Badge, Button, Spinner } from "@vvedantb/ui";
 import {
   groupConnectors,
   isConnectorConnected,
@@ -80,10 +80,10 @@ function ConnectionRow({
   const Logo = CONNECTOR_LOGOS[status.provider];
   const connected = isConnectorConnected(status);
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onOpen}
-      className="motion-press flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left hover:bg-accent-soft"
+      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left font-normal"
     >
       <Logo size={24} className="shrink-0" />
       <div className="min-w-0 flex-1">
@@ -105,6 +105,6 @@ function ConnectionRow({
         <span className="text-sm text-muted-foreground">Configure</span>
       ) : null}
       <IconChevronRight size={16} className="text-muted-foreground" />
-    </button>
+    </Button>
   );
 }
