@@ -21,18 +21,12 @@ export const GROUP_LABEL: Record<HitType, string> = {
   artifact: "Artifacts",
 };
 
-/** The search field's placeholder. */
 export const SPOTLIGHT_PLACEHOLDER = "Search across your teams and repos…";
 
-/**
- * Whether a stored string is still a type this build knows. Recents outlive
- * deploys, so a saved entry can name a type that has since been renamed.
- */
 export function isHitType(value: string): value is HitType {
   return GROUP_ORDER.some((type) => type === value);
 }
 
-/** The hits in their groups, in `GROUP_ORDER`, empty groups left out. */
 export function groupHits<T extends { type: HitType }>(hits: readonly T[]): Array<{ type: HitType; items: T[] }> {
   const buckets = new Map<HitType, T[]>();
   for (const hit of hits) {

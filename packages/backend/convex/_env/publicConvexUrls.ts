@@ -6,7 +6,6 @@
  */
 export type PublicConvexUrlEnv = Readonly<Record<string, string | undefined>>;
 
-/** Cloud URL sandboxes / external callers should use (tunnel override wins). */
 export function resolvePublicConvexCloudUrl(
   env: PublicConvexUrlEnv,
 ): string | undefined {
@@ -14,10 +13,6 @@ export function resolvePublicConvexCloudUrl(
   return url ? url : undefined;
 }
 
-/**
- * HTTP-actions site URL. Prefer an explicit site override, otherwise rewrite
- * the public cloud URL (`.convex.cloud` → `.convex.site`).
- */
 export function resolvePublicConvexSiteUrl(
   env: PublicConvexUrlEnv,
   fallbackCloudUrl?: string,
@@ -31,11 +26,6 @@ export function resolvePublicConvexSiteUrl(
 
 const CONVEX_CLOUD_HOST = /^([a-z0-9-]+\.)+convex\.cloud$/;
 
-/**
- * Origin of a repo-configured Convex URL, or a thrown error. Eva sends the
- * repo's deploy key to this URL, so it must be an https Convex Cloud host:
- * anything else would hand the key to whoever controls the host.
- */
 export function customerConvexOrigin(url: string): string {
   let parsed: URL;
   try {

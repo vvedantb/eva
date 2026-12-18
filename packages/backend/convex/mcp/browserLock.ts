@@ -1,11 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 
-/**
- * Soft UX lock for agent-driven browsing. MCP browser_lock / browser_unlock
- * call this with the sandbox token's session; the session's UI reacts to
- * `agentBrowsingAt` for auto-switch + takeover overlay.
- */
 export const setAgentBrowsingAt = internalMutation({
   args: {
     sessionId: v.string(),

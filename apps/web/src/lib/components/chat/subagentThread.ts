@@ -4,23 +4,12 @@ type SubagentThreadBlock =
   | { kind: "text"; text: string }
   | { kind: "steps"; steps: ActivityStep[] };
 
-/** A subagent's transcript, read back out of its parent's activity steps. */
 export interface SubagentThread {
   prompt?: string;
   blocks: SubagentThreadBlock[];
   result?: string;
 }
 
-/**
- * Folds the parent's activity steps (in turn order) into one subagent's thread.
- * The `Agent` row (`subtask`, keyed by `toolUseId`) gives the prompt and
- * result; steps tagged with its id as `parentToolUseId` are the body. Its own
- * text arrives as `response` steps (see claudeParseLine); every other step is
- * a tool call, grouped into runs so they render as one activity list.
- *
- * `includeResult` is false for backgrounded agents: their tool result is only
- * the launch notice, and the real report is their last message.
- */
 export function buildSubagentThread(
   steps: ReadonlyArray<ActivityStep>,
   toolUseId: string,
@@ -58,7 +47,6 @@ export function buildSubagentThread(
   };
 }
 
-/** True when nothing of the thread was recorded (older runs, or not started). */
 export function isEmptySubagentThread(thread: SubagentThread): boolean {
   return (
     thread.prompt === undefined &&

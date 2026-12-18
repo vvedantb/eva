@@ -65,7 +65,6 @@ const WHOLE_WORD_UI_KEYWORD_PATTERN = new RegExp(
   `\\b(?:${UI_TASK_KEYWORDS.join("|")})${OPTIONAL_INFLECTION}\\b`,
 );
 
-/** True when the task title/description looks like a user-facing UI change. */
 export function isUiImplementationTask(input: {
   title: string;
   description?: string;

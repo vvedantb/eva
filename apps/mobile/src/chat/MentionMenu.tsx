@@ -15,14 +15,6 @@ const KIND_ICON: Record<MentionKind, ComponentType<IconProps>> = {
   quickTask: IconChecklist,
 };
 
-/**
- * The web chat composer's `@` / `#` / `/` picker (titled from the shared
- * trigger table: "Mentions", "Data", "Skills"), docked above the composer: a row per match, a tap picks it. A teammate leads
- * with their initials, a data entry ends with its kind icon (in a pill with
- * the repo name when it is from another repo), a skill with its source badge (a provider's with its mark). Android back closes it
- * (`onDismiss`), as Escape on the web. Give it to `PromptInput` as `menu`
- * while `useMentionComposer().menu` is set.
- */
 export function MentionMenu({
   menu,
   onPick,

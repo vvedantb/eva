@@ -4,7 +4,6 @@ export interface PlaceablePanel {
   createdAt: number;
 }
 
-/** A rendered transcript row, oldest first. */
 export interface PlacementMessage {
   _id: string;
   _creationTime: number;
@@ -15,15 +14,6 @@ export interface PanelPlacement<Panel extends PlaceablePanel> {
   trailing: Panel[];
 }
 
-/**
- * Splits panels into "under this message" and "after everything". A panel
- * goes under its anchor message. When the anchor is not rendered (simple view
- * hides rows, or the anchor is missing), the panel goes under the newest
- * rendered row created at or before it. A panel older than the loaded window
- * waits for that history to load, so it never jumps to the end of the chat.
- * `hasOlderHistory` is undefined until the chat knows whether rows sit above
- * the window: such a panel waits then too, and goes last only on `false`.
- */
 export function placeChatUiPanels<Panel extends PlaceablePanel>(
   panels: readonly Panel[],
   messages: readonly PlacementMessage[],

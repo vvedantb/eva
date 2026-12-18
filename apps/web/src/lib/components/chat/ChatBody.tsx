@@ -131,13 +131,6 @@ import {
   useLinkedMessageId,
 } from "@/lib/components/chat/messageLink";
 
-/**
- * Extra context ChatBody hands its surface's send handler. The prompt the
- * handler receives has the pending citation / preview-snapshot / WebMCP blocks
- * appended to it, so a failure cannot offer it back to the user to re-edit —
- * `draftContent` is the text they actually typed, and is what the failure toast
- * restores.
- */
 export interface ChatSendOptions {
   draftContent?: string;
 }

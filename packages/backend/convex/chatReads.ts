@@ -123,18 +123,10 @@ export async function unreadLookupForRepo(
   };
 }
 
-/**
- * Up to this many tasks, task enrichment reads each task's run summary and
- * chat read row by point lookup; longer lists read the user's whole repo once
- * (`unreadLookupForRepo`). Both give the same answer. Point reads for every
- * task lost here: 216 ms against 146 ms at 150 tasks, and at 1,500 tasks they
- * hit Convex's 4,096 reads per function (load test, 10 November 2026).
- */
 export const POINT_READ_LIMIT = 50;
 
 const LIST_POINT_READ_LIMIT = 1_000;
 
-/** Unread check for a list of `count` entities in one repo (see `LIST_POINT_READ_LIMIT`). */
 export async function unreadLookupForList(
   db: DatabaseReader,
   userId: Id<"users">,

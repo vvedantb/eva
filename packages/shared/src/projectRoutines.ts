@@ -1,14 +1,10 @@
-/** A project may have at most this many routines switched on. */
 export const MAX_ENABLED_ROUTINES = 10;
 
-/** After this many failed runs in a row, a routine turns itself off. */
 export const MAX_ROUTINE_FAILURES = 3;
 
-/** Project PR events a routine can fire on (PRs of the project's tasks only). */
 export const ROUTINE_EVENTS = ["pr_merged", "ci_failed", "pr_feedback"] as const;
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 
-/** Checks a routine can run before it wakes the coordinator. */
 export const ROUTINE_GATES = [
   "task_failed_or_stuck",
   "pr_ci_failing",
@@ -70,11 +66,6 @@ function daysText(days: readonly number[]): string {
 
 const pad = (value: string) => value.padStart(2, "0");
 
-/**
- * A 5-field cron in plain words, in its own time zone: "Weekdays 09:00",
- * "Daily 18:30", "Mondays 09:00", "Every 15 minutes". A cron this cannot
- * read comes back as "Cron <expression>".
- */
 export function cronText(cron: string): string {
   const fields = cron.trim().split(/\s+/);
   const fallback = `Cron ${cron.trim()}`;
@@ -101,19 +92,16 @@ export function cronText(cron: string): string {
   return days === null ? fallback : `${daysText(days)} ${time}`;
 }
 
-/** "When a project PR merges" or "When a project PR merges or CI fails on a project PR". */
 export function routineEventsText(events: readonly RoutineEvent[]): string {
   return `When ${events.map((event) => EVENT_TEXT[event]).join(" or ")}`;
 }
 
-/** When a routine runs, in plain words. */
 export function routineTriggerText(trigger: RoutineTrigger): string {
   return trigger.kind === "cron"
     ? cronText(trigger.cron)
     : routineEventsText(trigger.events);
 }
 
-/** A routine's check, in plain words. */
 export function routineGateText(gate: RoutineGate): string {
   return GATE_TEXT[gate];
 }

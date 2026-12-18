@@ -1,10 +1,5 @@
 import { quote } from "shell-quote";
 
-/**
- * Prefix that makes an in-sandbox git network command use the credential
- * helper: drop the GitHub extraheader leftover, point origin at a bare URL,
- * and disable interactive prompts.
- */
 export function gitRemoteAuthPrefix(
   workspaceDir: string,
   repoUrl: string,

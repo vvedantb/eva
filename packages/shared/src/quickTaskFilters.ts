@@ -7,11 +7,6 @@ import {
   type TaskStatus,
 } from "./taskMeta";
 
-/**
- * The most a quick-task column counts before it shows "99+"
- * (`countQuickTasks`). Counting means reading rows, so a column stops at
- * the first rows past this cap instead of reading every task.
- */
 export const QUICK_TASK_COUNT_CAP = 99;
 
 export const QUICK_TASK_SORT_FIELDS = ["status", "updated", "lastRun", "created", "title", "priority"] as const;
@@ -45,10 +40,6 @@ const TIME_RANGE_MS: Record<Exclude<QuickTaskTimeRange, "all">, number> = {
   "90d": 90 * DAY_MS,
 };
 
-/**
- * What the list shows. `user` (the creator) is "all" or a user id. Project tasks never
- * reach the list (`agentTasks.listQuickTaskPage`), so there is no project filter.
- */
 export interface QuickTaskListFilters {
   q: string;
   user: string;
@@ -61,7 +52,6 @@ export interface QuickTaskListFilters {
 
 export type QuickTaskFilterKey = "user" | "statuses" | "tags" | "timeRange";
 
-/** The filters "no filters applied" means. Read-only: spread or copy before handing the arrays on. */
 export const QUICK_TASK_FILTER_DEFAULTS: Readonly<Pick<QuickTaskListFilters, QuickTaskFilterKey>> = {
   user: "all",
   tags: [],
@@ -69,20 +59,17 @@ export const QUICK_TASK_FILTER_DEFAULTS: Readonly<Pick<QuickTaskListFilters, Qui
   timeRange: "all",
 };
 
-/** Used when no sort is picked: both views show status already, so recency is the useful order. */
 export const QUICK_TASK_SORT_DEFAULTS: Readonly<Pick<QuickTaskListFilters, "sortField" | "sortDir">> = {
   sortField: "updated",
   sortDir: "desc",
 };
 
-/** The list as it opens: no search, no filters, the default sort. */
 export const QUICK_TASK_LIST_DEFAULTS: Readonly<QuickTaskListFilters> = {
   q: "",
   ...QUICK_TASK_FILTER_DEFAULTS,
   ...QUICK_TASK_SORT_DEFAULTS,
 };
 
-/** The task fields the filters and sorts read. */
 export type FilterableQuickTask = {
   title: string;
   description?: string;
@@ -96,10 +83,8 @@ export type FilterableQuickTask = {
   lastRunStartedAt?: number;
 };
 
-/** The filters the server applies to one status column: every list filter except the status set. */
 export type QuickTaskQueryFilters = Omit<QuickTaskListFilters, "statuses">;
 
-/** The list filters as the paged queries take them (`agentTasks.listQuickTaskPage`, `agentTasks.countQuickTasks`). */
 export function quickTaskQueryFilters(filters: QuickTaskListFilters): QuickTaskQueryFilters {
   return {
     q: filters.q,
@@ -123,16 +108,11 @@ export function quickTaskQueryNow(timeRange: QuickTaskTimeRange, now = Date.now(
   return timeRange === "all" ? 0 : Math.floor(now / HOUR_MS) * HOUR_MS;
 }
 
-/** Whether the search `q` finds this task: an empty search finds every task, else the title or description contains it, case-insensitive. */
 export function quickTaskMatchesSearch(task: Pick<FilterableQuickTask, "title" | "description">, q: string): boolean {
   const query = q.trim().toLowerCase();
   return !query || task.title.toLowerCase().includes(query) || task.description?.toLowerCase().includes(query) === true;
 }
 
-/**
- * Whether the list shows this task: the search (`quickTaskMatchesSearch`),
- * then every filter; drafts never show. `now` anchors the time range.
- */
 export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
   if (!quickTaskMatchesSearch(task, filters.q)) return false;
   if (filters.user !== "all" && task.createdBy !== filters.user) return false;
@@ -141,10 +121,6 @@ export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickT
   return filters.timeRange === "all" || task.createdAt >= now - TIME_RANGE_MS[filters.timeRange];
 }
 
-/**
- * The tasks the list shows (`quickTaskMatches`), in its order. `now` anchors
- * the time range.
- */
 export function applyQuickTaskFilters<T extends FilterableQuickTask>(
   tasks: readonly T[],
   filters: QuickTaskListFilters,
@@ -171,12 +147,6 @@ export function applyQuickTaskFilters<T extends FilterableQuickTask>(
   });
 }
 
-/**
- * The user's quick-task drafts the To Do group shows above its tasks: none
- * when To Do is filtered out, else the ones outside a project that every
- * filter keeps, in the list's sort order (a draft is filtered as if it were a
- * To Do task).
- */
 export function quickTaskTodoDrafts<T extends FilterableQuickTask>(
   drafts: readonly T[],
   filters: QuickTaskListFilters,
@@ -187,12 +157,10 @@ export function quickTaskTodoDrafts<T extends FilterableQuickTask>(
   return applyQuickTaskFilters(asTodo, filters, now).map((row) => row.draft);
 }
 
-/** A filter that differs from its default: the toolbar shows "Clear all filters". */
 export function hasActiveQuickTaskFilters(filters: QuickTaskListFilters): boolean {
   return activeQuickTaskFilterKeys(filters).length > 0;
 }
 
-/** The filters that differ from their defaults, in the web chip order. */
 export function activeQuickTaskFilterKeys(filters: QuickTaskListFilters): QuickTaskFilterKey[] {
   const keys: QuickTaskFilterKey[] = [];
   if (filters.user !== QUICK_TASK_FILTER_DEFAULTS.user) keys.push("user");
@@ -202,7 +170,6 @@ export function activeQuickTaskFilterKeys(filters: QuickTaskListFilters): QuickT
   return keys;
 }
 
-/** The patch that clears one filter back to its default. */
 export function clearedQuickTaskFilter(key: QuickTaskFilterKey): Partial<QuickTaskListFilters> {
   switch (key) {
     case "user":
@@ -216,18 +183,12 @@ export function clearedQuickTaskFilter(key: QuickTaskFilterKey): Partial<QuickTa
   }
 }
 
-/** Every filter back to its default (search and sort stay). */
 export function clearedQuickTaskFilters(): Pick<QuickTaskListFilters, QuickTaskFilterKey> {
   return { ...QUICK_TASK_FILTER_DEFAULTS, tags: [], statuses: [...TASK_STATUSES] };
 }
 
-/**
- * One "Filtered by" chip: `text`, then `person` (a teammate's name, which the
- * web marks as personal data) when the filter names one.
- */
 export type QuickTaskFilterChip = { key: QuickTaskFilterKey; text: string; person?: string };
 
-/** The active filters as the web chips name them. */
 export function quickTaskFilterChips(
   filters: QuickTaskListFilters,
   names: { user: (id: string) => string | undefined },
@@ -246,20 +207,11 @@ export function quickTaskFilterChips(
   });
 }
 
-/**
- * Toggles one status in the Statuses filter. The last one stays: an empty
- * filter would hide every task.
- */
 export function toggleQuickTaskStatus(statuses: readonly DisplayTaskStatus[], status: DisplayTaskStatus): DisplayTaskStatus[] {
   if (!statuses.includes(status)) return [...statuses, status];
   return statuses.length === 1 ? [...statuses] : statuses.filter((entry) => entry !== status);
 }
 
-/**
- * Run All on the To Do section: only a task's creator can run Eva on it, so
- * the user's own To Do tasks start and the rest are skipped. `start` is the
- * web `agentTasks.startExecution`; one failure does not stop the others.
- */
 export function runAllPlan<T extends { status: TaskStatus; createdBy?: string }>(
   tasks: readonly T[],
   userId: string | undefined,
@@ -269,7 +221,6 @@ export function runAllPlan<T extends { status: TaskStatus; createdBy?: string }>
   return { owned, skippedCount: todo.length - owned.length };
 }
 
-/** Starts each task at once; resolves to how many failed to start. */
 export async function startAll<T>(tasks: readonly T[], start: (task: T) => Promise<unknown>): Promise<number> {
   const started = await Promise.all(
     tasks.map((task) =>

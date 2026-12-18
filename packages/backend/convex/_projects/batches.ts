@@ -50,12 +50,6 @@ async function linkedReposError(
   return validateRepoGroupMembers(home, linked);
 }
 
-/**
- * Creates the coordinator's tasks and their batch rows: one batch for the
- * tasks that start at once, and one for each task with a `startAt`. A
- * scheduled task is approved like the others; its schedule keeps the project
- * scheduler off it until it fires (`_projects/scheduledTasks.ts`).
- */
 export async function createCoordinatorTasks(
   ctx: MutationCtx,
   params: {
@@ -165,7 +159,6 @@ export async function createCoordinatorTasks(
   return { taskIds, batchIds };
 }
 
-/** The coordinator's `create_task` / `create_tasks_batch` (`mcp/tools.ts`). */
 export const createTasksFromCoordinator = internalMutation({
   args: {
     projectId: v.string(),

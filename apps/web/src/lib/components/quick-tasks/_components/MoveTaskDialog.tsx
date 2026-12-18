@@ -5,7 +5,6 @@ import { useState } from "react";
 import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-/** Moves a quick task to another app. Shared by the confirm dialog and Alt-click bypass. */
 export function useMoveAgentTask() {
   return useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {

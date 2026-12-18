@@ -10,11 +10,6 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 
-/**
- * "New Document" title dialog, shared by the Documents sidebar and the sandbox
- * Documents tab. `onCreate` resolves true once the doc exists; the parent then
- * closes the dialog. `alternate` swaps the body (the sidebar's PRD upload).
- */
 export function NewDocumentDialog({
   open,
   onOpenChange,

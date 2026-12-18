@@ -20,12 +20,6 @@ import { useScheme } from "@/ui/theme";
 
 const ALL = "all";
 
-/**
- * Settings → Feedback, as the web page: every thumbs rating and agent
- * `submit_feedback` report you can see, newest first, filtered by Rating,
- * From and (with more than one) Repo, each a segmented control with All
- * first. A row with a chat opens it; a row from outside Eva opens nothing.
- */
 export default function FeedbackScreen() {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const rows = useQuery(api.feedback.list, {});

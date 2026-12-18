@@ -30,16 +30,6 @@ type ProjectPreviewMiniPlayer = Omit<
   "owner" | "sandboxId"
 >;
 
-/**
- * The coordinator panel's Preview tab: the project branch running in its own
- * sandbox (`projects.getPreview`), apart from the coordinator and task
- * previews. `active` while the tab shows; the running app floats in the mini
- * player (`miniPlayer`, back to this tab) as a session preview does. Off or paused shows Start, starting or syncing a spinner, failed
- * the last log lines with Retry (both call `projects.startPreview`), ready the
- * sessions' own preview panel (`WebPreviewPanel`), whose Copy link and open
- * in new tab use the stable `project-preview` wake link. Preview comments go
- * to Eva's chat. A Done or deleted project has no Start.
- */
 export function ProjectPreviewTab({
   projectId,
   projectSession,

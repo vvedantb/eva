@@ -10,14 +10,10 @@ import {
   TerminalIcon,
 } from "@vvedantb/ui";
 
-/** A new `MentionKind` fails the exhaustive switch below until it has an icon. */
 export type { MentionKind };
 
 const KIND_ICON_CLASS = "shrink-0 text-muted-foreground";
 
-/** Reuses the sidebar nav glyphs so a session in the picker reads like the
- *  Sessions nav item. Their hover animations are gated on `.group:hover`, so
- *  they stay still here. */
 export function MentionKindIcon({
   kind,
   size = 16,
@@ -66,10 +62,6 @@ export interface MentionRowProps {
 const BADGE_PILL_CLASS =
   "flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground";
 
-/**
- * One picker entry. Shared by the `@`/`#`/`/` popups and the composer "+" menu so
- * the same mention reads identically in both.
- */
 export function MentionRow({
   prefix,
   label,

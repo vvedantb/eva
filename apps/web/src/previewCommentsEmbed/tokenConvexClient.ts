@@ -19,14 +19,10 @@ import {
 const POLL_MS = 3_000;
 
 function serverResult<T>(value: object | string | null | undefined): T {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- The token API returns the Convex function's own JSON; like ConvexReactClient, the function reference types it.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
   return value as T;
 }
 
-/**
- * The token names its one chat and repo itself, so the typed Convex calls the
- * comment UI makes carry these stand-in ids, which the token client ignores.
- */
 export const TOKEN_CHAT_ID: Id<"sessionChats"> = serverResult("token");
 export const TOKEN_REPO_ID: Id<"githubRepos"> = serverResult("token");
 
@@ -108,17 +104,6 @@ async function runMutation(
   return null;
 }
 
-/**
- * A Convex client for the preview comments embed on a direct sandbox link. It
- * never opens a socket: the few functions the comment UI calls map to the
- * token API (`/preview-comments/<op>`), and live queries poll it every 3 s
- * while the page is visible. Other queries stay loading, and other mutations
- * (read state) do nothing. After a mutation every live query reloads and
- * `onChange` runs, so the page can refresh its pins.
- *
- * Results are the server's JSON, typed by the function reference, the same
- * trust the real Convex client gives its results.
- */
 export class TokenConvexClient extends ConvexReactClient {
   private readonly session: EvaSession;
   private readonly onChange: () => void;

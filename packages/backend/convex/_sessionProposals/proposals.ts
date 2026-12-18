@@ -35,10 +35,6 @@ async function isProjectChat(
   return task?.projectId !== undefined;
 }
 
-/**
- * Stores a pending proposal. Called by the `propose_session` MCP tool, which
- * has already resolved and access-checked the chat, so this stays internal.
- */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -68,7 +64,6 @@ export const create = internalMutation({
   },
 });
 
-/** Every proposal in one chat, for the transcript to place under its turn. */
 export const listByParent = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(proposalValidator),
@@ -105,11 +100,6 @@ async function owningSessionId(
   return db.normalizeId("sessions", rawId) ?? undefined;
 }
 
-/**
- * "New session": opens a session in the proposing chat's repo on the repo's
- * defaults and queues the agent's brief as its first message. A session's
- * proposal joins that session's project, or starts one with it.
- */
 export const start = authMutation({
   args: { proposalId: v.id("sessionProposals") },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
@@ -136,7 +126,6 @@ export const start = authMutation({
   },
 });
 
-/** "Do it here": returns the message to post to the agent in this chat. */
 export const keepHere = authMutation({
   args: { proposalId: v.id("sessionProposals") },
   returns: v.object({ reply: v.string() }),

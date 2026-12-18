@@ -32,11 +32,6 @@ import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { EvaSetupCard } from "./EvaSetupCard";
 import { ComposerActionCards } from "./ComposerActionCards";
 
-/**
- * Shared landing composer for repo home and `/sessions`: branding + prompt,
- * base-branch picker under the composer, create with the first message, then
- * navigate while the sandbox boots.
- */
 export function NewSessionComposer() {
   const navigate = useNavigate();
   const { user } = useUser();

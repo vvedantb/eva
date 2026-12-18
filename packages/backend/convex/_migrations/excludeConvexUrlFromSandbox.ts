@@ -11,15 +11,6 @@ const CONVEX_URL_KEYS = new Set([
 
 const BATCH_SIZE = 50;
 
-/**
- * Backfills `sandboxExclude: true` on existing repo/team env-var rows whose key
- * is a Convex URL. The `sandboxExclude` flag is stored per value at save time,
- * so flipping the slot default only affects newly saved values — rows saved
- * earlier keep being injected into the sandbox until this runs.
- *
- * Paginates one table at a time: processes `repoEnvVars`, then chains into
- * `teamEnvVars` via the `table` arg. Run with no args to start.
- */
 export const excludeConvexUrlFromSandbox = internalMutation({
   args: {
     table: v.optional(

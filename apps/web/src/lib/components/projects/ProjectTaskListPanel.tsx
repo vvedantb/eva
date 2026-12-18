@@ -117,12 +117,6 @@ interface ProjectTaskListPanelProps {
   homeRepoId: Id<"githubRepos">;
 }
 
-/**
- * The project's tasks grouped Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`): flat rows under muted group
- * headers, then every task's PRs (one row each, newest first); Archived
- * starts closed.
- */
 export function ProjectTaskListPanel({
   projectId,
   tasks,

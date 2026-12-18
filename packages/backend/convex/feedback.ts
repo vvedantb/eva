@@ -30,11 +30,9 @@ import {
   type RepoCache,
 } from "./_chatSource/helpers";
 
-/** Longest comment kept; feedback is a short note, not a report. */
 export const FEEDBACK_COMMENT_MAX = 2_000;
 const FEEDBACK_SCAN_LIMIT = 500;
 
-/** Most `submit_feedback` rows one user can send from outside Eva per rolling day. */
 export const EXTERNAL_FEEDBACK_DAILY_LIMIT = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -59,18 +59,6 @@ const CALLBACK_READY_POLL_INTERVAL_MS = 250;
 
 const RUNNER_LOG_TAIL_MAX_CHARS = 2_000;
 
-/**
- * Condenses a runner log tail before it is quoted into an error message. These
- * errors are written straight into the chat as the failed turn's assistant
- * bubble, and a retrying daemon repeats the same line dozens of times — one
- * observed failure produced a 17.8KB bubble of identical "streaming heartbeat
- * attempt N failed" lines, which is unreadable and slow to render.
- *
- * Collapses runs of identical lines into `line (xN)` and keeps the LAST
- * `RUNNER_LOG_TAIL_MAX_CHARS` characters, since the tail is where the actual
- * failure lands. Redacts before clipping so a cut cannot leave a token whose
- * prefix no longer matches.
- */
 export function condenseRunnerLogTail(log: string): string {
   const collapsed: string[] = [];
   let shown: string | undefined;
@@ -183,20 +171,6 @@ export function resolveCodexCliVersion(): Promise<string> {
   return resolveLatestCliVersion(CODEX_CLI_PACKAGE, CODEX_CLI_VERSION);
 }
 
-/**
- * Makes the resolved Claude CLI available on the sandbox.
- *
- * Version-checked, not existence-checked: models are gated on the CLI's own
- * version, and a sandbox seeded before the pin moved keeps its stale global
- * `claude` for life (only a reseed upgrades the global). Session 62 on a 14 Aug
- * snapshot failed every Fable 5.1 turn with "Claude Code 2.1.232 does not
- * support this model" because the old guard only installed when `claude` was
- * missing. When neither the `claude` on PATH nor the fallback prefix holds the
- * pin, the pin is installed under the fallback prefix (user-writable; the
- * global npm root is root-owned), and the callback prefers it over a drifted
- * global — see `claudeExecutablePath` in callback-src/providers/claudeSdk.ts
- * and `pinnedCliInstallCommand` for why only the PATH copy counts.
- */
 export async function ensureClaudeCliAvailable(
   sandbox: SandboxHandle,
   version: string,
@@ -214,17 +188,6 @@ export async function ensureClaudeCliAvailable(
   );
 }
 
-/**
- * Shell guard that installs `packageName@version` under the fallback prefix
- * unless the binary on PATH, or the fallback, is already that version.
- *
- * Checks the package behind `command -v <bin>` (`<prefix>/bin/<bin>` →
- * `<prefix>/lib/node_modules/<package>`), not every global root: the callback's
- * `resolvePinnedCliBinary` runs whatever PATH finds first, so a matching copy
- * anywhere else must not count. A `claude update` in the terminal installs into
- * the user's npm prefix, behind the image's copy on PATH; probing that root
- * skipped this install and left the agent on the image's stale CLI.
- */
 export function pinnedCliInstallCommand(cli: {
   binName: string;
   packageName: string;
@@ -323,7 +286,6 @@ function runnerFlockPath(entityIdField: string, entityId: string): string {
   return `/tmp/eva-runner.${entityIdField}-${entityId}.lock`;
 }
 
-/** Uploads the bundled callback runner + fingerprint without starting a process. */
 export async function uploadCallbackScriptBundle(
   sandbox: SandboxHandle,
 ): Promise<void> {
@@ -337,7 +299,6 @@ export async function uploadCallbackScriptBundle(
   ]);
 }
 
-/** Uploads prompt and callback script to the sandbox, then launches the AI runner process. */
 export async function launchScript(
   sandbox: SandboxHandle,
   prompt: string,

@@ -38,13 +38,6 @@ const RENAME_PATH = {
   project: "projects:update",
 };
 
-/**
- * Tools that edit what a chat holds rather than how it runs: its title, its
- * Plan tab, and the artifacts and docs it produced.
- *
- * Every write goes through the same public Convex function the web UI calls,
- * as the MCP caller (mcpCallAsUser), so the UI's own access checks apply.
- */
 export function chatContentTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

@@ -2,11 +2,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { getAIModelProvider } from "../_validators/aiModels";
 
-/**
- * Fingerprints of the prompt blocks a chat's model still holds. A coordinator
- * turn records the summary and task table; a child task turn records its rules,
- * project brief and repo System Prompt. Absent means not held.
- */
 export type HeldContext = {
   summaryHash?: string;
   tableHash?: string;
@@ -25,7 +20,6 @@ export const BOTH_UNCHANGED_LINE =
 const CONTEXT_LOSS_NOTICES = ["Context compacted", "Earlier context lost"];
 const ASSISTANT_ROWS_SCANNED = 30;
 
-/** A 64-bit-ish fingerprint of a prompt block: two 32-bit hashes and the length. */
 export function fingerprint(text: string): string {
   let fnv = 0x811c9dc5;
   let djb = 5381;
@@ -37,13 +31,6 @@ export function fingerprint(text: string): string {
   return `${(fnv >>> 0).toString(36)}-${(djb >>> 0).toString(36)}-${text.length}`;
 }
 
-/**
- * What a chat's model still holds of the blocks it was sent: the hashes its
- * last claimed turn carried. Undefined (send every block in full) when no
- * turn recorded them, the model is not Claude, or the conversation lost them:
- * a compaction or a lost session shows as a notice step on a reply since that
- * turn.
- */
 export async function heldContext(
   ctx: QueryCtx,
   chat: Pick<Doc<"sessionChats">, "_id" | "coordinatorContext">,
@@ -71,11 +58,6 @@ export async function heldContext(
   return hashes;
 }
 
-/**
- * The summary and task table for one coordinator turn, each in full or as a
- * one-line pointer when `held` shows the model already has that exact text.
- * `current` is what a claimed turn records as held.
- */
 export function coordinatorContextBlocks(
   blocks: { summary: string; table: string },
   held: HeldContext | undefined,
@@ -99,12 +81,6 @@ export function coordinatorContextBlocks(
   };
 }
 
-/**
- * A child task's project block parts for one turn. Each of the rules, project
- * brief and repo System Prompt goes in full, or is named in one pointer line
- * when `held` shows the model already has that exact text. `repoPromptHeld`
- * tells the caller to leave the repo System Prompt out of the prompt.
- */
 export function childContextBlocks(
   blocks: { rules: string; brief: string; repoPrompt: string },
   held: HeldContext | undefined,
@@ -140,11 +116,6 @@ export function childContextBlocks(
   };
 }
 
-/**
- * The `coordinatorContext` a chat holds once its staged turn is claimed: what
- * that turn carried, from the time its reply row was created, so a notice on
- * that reply counts. A turn that carried none clears the record.
- */
 export async function claimedHeldContext(
   ctx: QueryCtx,
   chat: Pick<Doc<"sessionChats">, "coordinatorContext" | "pendingTurn">,

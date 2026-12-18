@@ -5,27 +5,14 @@ import type { MutationCtx } from "../_generated/server";
 import type { taskRunValidator } from "../_validators/tableFields";
 import { cancelScheduledFunction } from "../_scheduling/helpers";
 
-/**
- * A task's run schedule (`agentTasks.run`):
- *
- *   idle ──schedule──▶ scheduled ──fire──▶ idle
- *   scheduled ──cancelSchedule──▶ idle
- *
- * `undefined` is idle. A run itself is a task-mode chat turn
- * (`taskRunTurn.ts`). The kanban `status` is separate.
- *
- * Every write of `run` goes through this module.
- */
 export type TaskRun = Infer<typeof taskRunValidator>;
 
 export type TaskRunSource = Pick<Doc<"agentTasks">, "run">;
 
-/** The task's run state; `undefined` is idle. */
 export function taskRunState(task: TaskRunSource): TaskRun | undefined {
   return task.run;
 }
 
-/** When the next scheduled run fires, if one is pending. */
 export function taskScheduledAt(task: TaskRunSource): number | undefined {
   const run = taskRunState(task);
   return run?.state === "scheduled" ? run.at : undefined;
@@ -46,7 +33,6 @@ const to = (next: TaskRun | undefined): TaskRunTransition => ({
   next,
 });
 
-/** The transition table. Pure: callers own the side effects (jobs, workflows). */
 export function nextTaskRun(
   current: TaskRun | undefined,
   event: TaskRunEvent,
@@ -92,10 +78,6 @@ async function cancelJob(
   }
 }
 
-/**
- * Schedules the task's run at `at`, replacing a pending one. A rejected event
- * cancels the job it made.
- */
 export async function scheduleTaskRun(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -117,7 +99,6 @@ export async function scheduleTaskRun(
   return result;
 }
 
-/** Cancels a pending schedule, using the job id the state holds. */
 export async function cancelTaskRunSchedule(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -129,7 +110,6 @@ export async function cancelTaskRunSchedule(
   return result;
 }
 
-/** The scheduled job is running: consumes its schedule if it still owns it. */
 export async function fireTaskRunSchedule(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,

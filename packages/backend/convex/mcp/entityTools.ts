@@ -71,15 +71,6 @@ function wakePreviewUrl(
   }
 }
 
-/**
- * Tools that inspect and operate the chats a caller already has: what exists,
- * whether its preview VM is up, where that VM is serving the app, and what is
- * still waiting in its queue.
- *
- * Deliberately absent: anything that patches a session, task or project's
- * status or review state. Those stay a person's call, so an agent can drive a
- * sandbox without also moving work through the board.
- */
 export function entityTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

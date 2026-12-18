@@ -18,11 +18,6 @@ interface RailSectionSidebarProps {
   onNavigate?: () => void;
 }
 
-/**
- * Cross-repo list for a rail section (Documents, Reviews, Testing Arena):
- * every app as a collapsible group, like the Sessions sidebar. Only the app
- * in the URL starts open; the rest remember what the user chose.
- */
 export function RailSectionSidebar({
   section,
   pathname,

@@ -127,9 +127,7 @@ export function TerminalPanel({
     "",
   );
   const seededHistoryRef = useRef(false);
-  /* eslint-disable no-effect/no-event-handler --
-     Seeds sessionStorage scrollback from the Convex sticky tail the first time
-     it arrives; both sides are stores outside React. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (seededHistoryRef.current) return;
     if (stickyHistoryTail === undefined) return;
@@ -262,9 +260,7 @@ export function TerminalPanel({
         terminalInstanceRef.current.writeln(
           "\x1b[32m* Connected to sandbox\x1b[0m\r\n",
         );
-        /* eslint-disable no-effect/no-event-handler --
-           Runs on the PTY websocket's connect handshake, which is a socket
-           event rather than anything React dispatched. */
+        /* eslint-disable no-effect/no-event-handler */
         if (
           isNewPty &&
           runDevCommandOnConnect &&

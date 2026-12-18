@@ -13,7 +13,6 @@ interface ProjectSpendingGroupProps {
   totalCost: number;
 }
 
-/** One project's completions as a settings list section. */
 export function ProjectSpendingGroup({
   projectTitle,
   logs,

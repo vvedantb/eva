@@ -47,7 +47,6 @@ function brandLogo(
   };
 }
 
-/** Monochrome (`currentColor`): black in light, white in dark. */
 export const VercelLogo = brandLogo(
   VercelIcon,
   "Vercel",

@@ -1,9 +1,3 @@
-/**
- * The views of a rail section with a board (Sessions, Projects), web and
- * phone: List, Board and (Projects only) Timeline; `RAIL_SECTION_VIEWS`
- * lists each section's. Each section saves its choice per device under
- * `railViewStorageKey`.
- */
 export const RAIL_VIEWS = ["list", "board", "timeline"] as const;
 export type RailView = (typeof RAIL_VIEWS)[number];
 
@@ -25,7 +19,6 @@ export function railViewStorageKey(section: RailViewSection): string {
   return `eva:${section}-rail-view`;
 }
 
-/** Whether `section` has `view`, as a narrowing check on a stored string. */
 export function isSectionRailView(
   section: RailViewSection,
   value: string,

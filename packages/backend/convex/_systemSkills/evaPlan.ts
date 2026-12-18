@@ -1,10 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-plan`. Replaces the old
- * plan-mode turn prompt: the substance moved here so planning is a skill the
- * agent invokes rather than a session-level mode.
- */
 export function buildEvaPlanContent(hydration: SystemSkillHydration): string {
   const rootDirectoryLine = hydration.rootDirectory
     ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\` — plan changes there unless the user says otherwise, but always keep \`plan.md\` at the checkout root.`

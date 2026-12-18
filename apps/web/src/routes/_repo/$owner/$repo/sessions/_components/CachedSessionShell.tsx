@@ -31,14 +31,6 @@ interface CachedSessionShellProps {
   isActiveRoute: boolean;
 }
 
-/**
- * One kept-alive session detail tree. While `isActiveRoute` is false the shell
- * keeps its DOM and state (parent uses a hidden `<Activity>`, so its effects
- * are torn down) and freezes its sandbox tab and chat
- * tab so the active session's URL does not rewrite sibling caches. Each shell
- * carries its own passive RepoProvider so shells from other apps stay
- * resolvable.
- */
 export function CachedSessionShell({
   numId,
   owner,
@@ -75,9 +67,7 @@ function CachedSessionShellInner({
   const isTreeActive = isActiveRoute || deferredActive;
   const [sandboxTab, setSandboxTab] = useState(urlSandboxTab);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     Cached shells stay mounted while hidden: only the one on the live route may
-     follow the URL, so this cannot just mirror the prop during render. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isActiveRoute) return;
     setSandboxTab(urlSandboxTab);

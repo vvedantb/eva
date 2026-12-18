@@ -1,4 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- Closing on a press outside, or on a click into the iframe, listens to the document and window, an external system.
+// oxlint-disable-next-line no-restricted-imports
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -20,14 +20,6 @@ function focusOnMount(node: HTMLDivElement | null) {
   node?.focus({ preventScroll: true });
 }
 
-/**
- * A pin's thread beside the pin, over the preview box, while the drawer is
- * closed.
- * The arrows step through the page's open threads in place; Back opens the
- * drawer list (`onExpand`). It takes focus when it opens, so Escape reaches it
- * and a click into the page (the iframe taking focus) closes it, as does a
- * press anywhere else outside it.
- */
 export function PreviewCommentPopover({
   box,
   frameElement,

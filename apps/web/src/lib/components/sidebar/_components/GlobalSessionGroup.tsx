@@ -43,11 +43,6 @@ interface GlobalSessionGroupProps {
   listMode: SessionListMode;
 }
 
-/**
- * One collapsible app group in the global Sessions sidebar: logo + title,
- * `+` â†’ that app's sessions composer, then Active or Archived rows for the
- * current list mode (capped with Show more).
- */
 export function GlobalSessionGroup({
   repo,
   pathname,

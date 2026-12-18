@@ -521,10 +521,6 @@ export const createSeedPrepSandbox = internalAction({
   },
 });
 
-/**
- * Deletes a seed-prep sandbox. Used by the snapshot build workflow after the
- * seed run completes (success or failure) so the sandbox does not linger.
- */
 export const deleteSeedPrepSandbox = internalAction({
   args: {
     repoId: v.id("githubRepos"),

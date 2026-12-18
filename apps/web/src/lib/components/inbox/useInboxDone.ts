@@ -20,12 +20,6 @@ function patchRows(
   );
 }
 
-/**
- * Done (E) for one row, with a "Done · Undo" toast. A chat leaves until
- * something newer happens in it (`inbox.markDone`); a notification is
- * archived. The row leaves at once (optimistic), so the toast fires with it.
- * Returns undefined for a row Done cannot act on.
- */
 export function useInboxDone(listArgs: InboxListArgs) {
   const markDone = useMutation(api.inbox.markDone).withOptimisticUpdate(
     (localStore, args) =>

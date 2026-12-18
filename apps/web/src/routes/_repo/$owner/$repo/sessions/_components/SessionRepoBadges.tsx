@@ -11,11 +11,6 @@ interface SessionRepoBadgesProps {
   sessionId: Id<"sessions">;
 }
 
-/**
- * Compact per-repo badges for a multi-repo session's header — logo, label,
- * and a PR link when one exists. Renders nothing for an ordinary single-repo
- * session so the header stays pixel-identical there.
- */
 export function SessionRepoBadges({ sessionId }: SessionRepoBadgesProps) {
   const repos = useQuery(api.sessions.listRepos, { sessionId });
 

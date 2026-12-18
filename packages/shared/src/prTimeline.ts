@@ -4,13 +4,6 @@ type PrCommit = PrOverview["commits"][number];
 type PrComment = PrOverview["comments"][number];
 type PrReviewEvent = PrOverview["reviewEvents"][number];
 
-/**
- * One thing that happened to the pull request, as t3code's Timeline reads it.
- * Shared by the web Timeline tab and the phone one, so both list the same
- * events in the same order.
- * Remarks are events too, but consecutive ones are folded into a single
- * conversation row (`TimelineRow`) so a run of bot comments reads as one entry.
- */
 export type TimelineEvent =
   | { readonly kind: "opened"; readonly key: string; readonly at: number }
   | {
@@ -72,11 +65,6 @@ function timestamp(value: string | null | undefined): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-/**
- * Flattens the overview into events, oldest first. The opening and the merge
- * are events here (t3code draws both on the rail); the description is not — it
- * lives in Summary.
- */
 export function buildPrTimeline(overview: PrOverview): TimelineEvent[] {
   const newestCommitAt = Math.max(
     0,
@@ -147,11 +135,6 @@ function isConversation(event: TimelineEvent): event is ConversationEvent {
   return event.kind === "comment" || event.kind === "review-comment";
 }
 
-/**
- * Folds each run of adjacent remarks into one conversation row. Anything else
- * in between — a push, a verdict — splits the run, so the rail still reads in
- * order.
- */
 export function groupTimelineRows(
   events: readonly TimelineEvent[],
 ): TimelineRow[] {

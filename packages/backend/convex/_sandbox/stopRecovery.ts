@@ -11,15 +11,6 @@ import type { MutationCtx } from "../_generated/server";
  */
 export const STUCK_STOPPING_RECOVER_MS = 20_000;
 
-/**
- * Re-offers the chat queue once a stop settles. A message sent while the
- * sandbox was stopping found it "transitioning" and waited, but no later event
- * drained it: a stop that closed never woke Eva, and a failed stop reverted to
- * active silently. The quiet drain wakes a closed sandbox only when a message
- * is waiting, so an empty queue stays asleep. Called by the session's
- * `markSandboxClosed`; scheduled, not imported, to avoid the cycle with
- * `_queues/helpers`.
- */
 export async function scheduleDrainAfterStopSettles(
   ctx: MutationCtx,
   parentId: Id<"sessions">,

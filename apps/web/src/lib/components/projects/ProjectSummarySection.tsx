@@ -10,11 +10,6 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectStageCounts } from "./ProjectStageCounts";
 
-/**
- * The Overview's status block: live task counts and progress (derived, so
- * never stale), then the coordinator's summary doc. The doc can lag between
- * coordinator turns; the counts above it cannot.
- */
 export function ProjectSummarySection({
   projectId,
   status,
@@ -54,10 +49,6 @@ export function ProjectSummarySection({
   );
 }
 
-/**
- * Opens the project's summary doc in its Documents tab: the "View all" chip
- * of `SessionSourcePane`.
- */
 export function ProjectSummaryDocLink({
   docId,
   documentsHref,

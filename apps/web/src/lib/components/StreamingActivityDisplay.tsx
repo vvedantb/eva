@@ -84,9 +84,7 @@ function useSilentStreamNotice(
   startedAt: number | undefined,
 ) {
   const [silent, setSilent] = useState(false);
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     The notice appears on a timer, not on the prop change itself: the stream
-     has to stay empty for N seconds before it flips. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isStreaming || !isEmptyActivityPayload(activity)) {
       setSilent(false);
@@ -121,9 +119,7 @@ function useLastVisibleOutputAt(
     visibleKey ? Date.now() : (startedAt ?? Date.now()),
   );
 
-  /* eslint-disable no-effect/no-derived-state, no-effect/no-event-handler --
-     `Date.now()` is not derivable: the value being stored is *when* the stream
-     last changed, which can only be read at the moment the change lands. */
+  /* eslint-disable no-effect/no-derived-state, no-effect/no-event-handler */
   useEffect(() => {
     if (startedAt !== prevStartedAtRef.current) {
       prevStartedAtRef.current = startedAt;
@@ -324,11 +320,6 @@ function FoldedQuestionTimeline({
   );
 }
 
-/**
- * Live sandbox startup block for a chat's `transcriptTail`. Null when hidden
- * so the transcript's empty state shows instead. Shared by the session,
- * quick task and project chats so startup renders in one place everywhere.
- */
 export function sandboxStartupTail(
   activity: string | undefined,
   show: boolean,

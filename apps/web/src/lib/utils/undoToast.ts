@@ -13,11 +13,6 @@ interface UndoToastOptions {
   allowInEditable?: boolean;
 }
 
-/**
- * Success toast with an Undo button. Ctrl/Cmd+Z runs the same undo while the
- * toast is on screen (see `undoLatestToast`), so the button and the shortcut
- * never drift apart.
- */
 export function undoToast(
   message: string,
   onUndo: () => void,
@@ -40,11 +35,6 @@ export function undoToast(
   entries.set(toastId, { onUndo, allowInEditable });
 }
 
-/**
- * Runs the newest visible Undo. Returns false when there is nothing to undo
- * (or the focus is in a text field that owns Ctrl+Z), so the caller leaves the
- * key press alone.
- */
 export function undoLatestToast(inEditable: boolean): boolean {
   const latest = [...entries].at(-1);
   if (!latest) return false;

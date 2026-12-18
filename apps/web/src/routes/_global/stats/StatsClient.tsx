@@ -38,10 +38,6 @@ import { useLoadedFade } from "@/lib/hooks/useLoadedFade";
 const STATS_RANGES = ["7d", "30d", "90d", "all"] as const;
 
 
-/**
- * Stats for one app or every app, opened from the rail. The queries take a
- * list of app ids, so "All apps" and a single app share one code path.
- */
 export function StatsClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);

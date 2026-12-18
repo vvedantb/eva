@@ -11,11 +11,6 @@ function isFinished(status: TaskStatus): boolean {
   return status === "done" || status === "cancelled";
 }
 
-/**
- * The status a session's task record takes when it is marked done: Done when
- * its PR merged or is still open, Cancelled when it had no PR or its PR
- * closed without merging.
- */
 export function finishedSessionTaskStatus(
   prState: Doc<"sessions">["prState"],
 ): TaskStatus {
@@ -26,12 +21,6 @@ function liveSessionTaskStatus(prState: Doc<"sessions">["prState"]): TaskStatus 
   return prState === "open" ? "code_review" : "in_progress";
 }
 
-/**
- * Inserts the task record of a new standalone session (status, priority,
- * labels, the Board card), before the session itself, so the session's
- * `owner.taskId` is set at insert. The session keeps its page, number and
- * runtime.
- */
 export async function insertSessionTask(
   ctx: MutationCtx,
   fields: Pick<Doc<"agentTasks">, "title" | "createdBy" | "baseBranch" | "status"> & {
@@ -50,10 +39,6 @@ export async function insertSessionTask(
   return taskId;
 }
 
-/**
- * Inserts a standalone session and a bare task record for it in one step, for
- * seeds and test fixtures. A user-opened session goes through `createSession`.
- */
 export async function insertStandaloneSession(
   db: Pick<GenericDatabaseWriter<DataModel>, "insert">,
   fields: Omit<WithoutSystemFields<Doc<"sessions">>, "owner">,
@@ -71,15 +56,10 @@ export async function insertStandaloneSession(
   return await db.insert("sessions", { ...fields, owner: { kind: "standalone", taskId } });
 }
 
-/**
- * A standalone session's task record. Lists that also list sessions (search,
- * `list_entities`, Needs you) skip it, so the session shows once.
- */
 export function isSessionRecord(task: Pick<Doc<"agentTasks">, "origin">): boolean {
   return task.origin === "session";
 }
 
-/** Keeps a standalone session's task record title equal to the session's. */
 export async function syncSessionTaskTitle(
   ctx: MutationCtx,
   session: Pick<Doc<"sessions">, "owner">,
@@ -91,13 +71,6 @@ export async function syncSessionTaskTitle(
   await ctx.db.patch(task._id, { title, updatedAt: Date.now() });
 }
 
-/**
- * Follows a standalone session's archive onto its task record's status:
- * archived means finished, so Done or Cancelled (`finishedSessionTaskStatus`);
- * live means In progress or Code review. A status someone already set to Done
- * or Cancelled stays. The record is never hidden: a task's `archivedAt` means
- * deleted, and a finished session stays on the Board.
- */
 export async function syncSessionTaskArchive(
   ctx: MutationCtx,
   session: Doc<"sessions">,

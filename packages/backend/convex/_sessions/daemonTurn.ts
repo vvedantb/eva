@@ -7,7 +7,6 @@ import { SESSION_TOOLS } from "./sessionPrompt";
 import type { HeldContext } from "./coordinatorContext";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 
-/** The `pendingTurn` a chat's warm daemon claims through claimPendingTurn. */
 export function buildDaemonPendingTurn(turn: {
   prompt: string;
   turnId: Id<"turns">;
@@ -26,13 +25,6 @@ export function buildDaemonPendingTurn(turn: {
   };
 }
 
-/**
- * Boots the chat's daemon now, so it is warm when its staged turn becomes
- * claimable, instead of after the workflow's validate and bookkeeping steps
- * (~7s on a new session). Pass the same traits the workflow forwards to its own
- * prewarm: a different opts signature kills this daemon. No-op until the
- * session has a sandbox.
- */
 export async function scheduleChatDaemonPrewarm(
   ctx: MutationCtx,
   params: {
@@ -79,7 +71,6 @@ type DaemonLaunch = NonNullable<
   NonNullable<Doc<"sessionChats">["pendingTurn"]>["daemonLaunch"]
 >;
 
-/** Arguments for `prewarmSessionDaemon`, shared by the scheduled and in-process launches. */
 export function chatDaemonPrewarmArgs(
   sandboxId: string,
   session: Doc<"sessions">,

@@ -13,12 +13,6 @@ import {
   type PrState,
 } from "../_pullRequests/store";
 
-/**
- * Links a PR opened for a task to whoever holds the task's PRs
- * (`taskPrOwner`: a quick task's session, a project task itself), as its
- * primary: the PR of the branch Eva works on. When the PR is already tracked its state is kept, and the
- * webhook corrects it within seconds.
- */
 export async function recordTaskPullRequest(
   ctx: MutationCtx,
   args: {
@@ -54,12 +48,6 @@ function prOpenFollowUp(prUrl: string): string {
   return `PR ${prUrl} is open. If your brief or the coordinator told you to merge after CI, do it now (ready, watch checks, fix, merge). If not, end the turn.`;
 }
 
-/**
- * Links the PR the task chat or the Create PR action opened (`openTaskPr`).
- * For a project task, a PR not tracked before sends one follow-up turn: a
- * tracked PR means Eva already sent it. The PR does not exist while the run's
- * turn runs, so a "merge after CI" brief can only finish in this turn.
- */
 export const recordManualTaskPr = internalMutation({
   args: {
     taskId: v.id("agentTasks"),

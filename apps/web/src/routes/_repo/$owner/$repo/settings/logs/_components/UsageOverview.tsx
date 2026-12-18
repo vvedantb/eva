@@ -26,12 +26,6 @@ interface UsageOverviewProps {
   truncated: boolean;
 }
 
-/**
- * Period headline for the Usage overview: spend first, then the token and
- * cache figures that explain it. Cache savings is what the cache-read tokens
- * would have cost at the model's input rate minus what they did cost — it is
- * only summed for models with a published rate, hence the unpriced footnote.
- */
 export function UsageOverview({
   title,
   totals,

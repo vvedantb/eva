@@ -62,19 +62,6 @@ type PostgresQueryResult =
       error: string;
     };
 
-/**
- * Runs a read-only SQL query against the repo's Postgres read replica
- * (connection string from the repo's POSTGRES_READ_REPLICA_URL env var).
- *
- * Read-only enforcement (replica itself is the final guarantee):
- * - session-level default_transaction_read_only + explicit READ ONLY txn
- * - extended query protocol (values: []) rejects multi-statement SQL, so
- *   "COMMIT; INSERT ..." style escapes fail at the server
- * - fixed 30s statement_timeout (constant, never interpolated from input)
- *
- * The connection string never leaves this action; errors are returned as
- * data so the MCP tool layer can surface clean Postgres error text.
- */
 export const runPostgresQuery = internalAction({
   args: {
     repoId: v.string(),

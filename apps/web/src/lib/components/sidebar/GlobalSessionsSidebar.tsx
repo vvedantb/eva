@@ -40,12 +40,6 @@ function listedSessions(
   return result === undefined || result instanceof Error ? undefined : result;
 }
 
-/**
- * Cross-repo Sessions list for the rail entry point: started work, every
- * accessible app as a collapsible group (or one group per status, from the
- * options menu). Done sessions leave the list; To do lives on the Board
- * only.
- */
 export function GlobalSessionsSidebar({
   pathname,
   onNavigate,

@@ -17,10 +17,6 @@ import { linkThreadToTasks } from "../_messages/replies";
 
 export type CoordinatorLink = Infer<typeof coordinatorLinkValidator>;
 
-/**
- * The stamp on a coordinator's message to its task. Throws when the task is
- * not part of the project.
- */
 export async function coordinatorLinkToTask(
   db: DatabaseReader,
   ref: Infer<typeof coordinatorTaskArgValidator>,
@@ -34,11 +30,6 @@ export async function coordinatorLinkToTask(
   return { projectId, taskId, direction: "to_task" };
 }
 
-/**
- * Posts a task's report, question or captures in its coordinator's chat as a
- * row of its own, stamped so the chat shows who sent it. No turn: the
- * coordinator reads it through its wake-up or its next turn's task table.
- */
 export async function postTaskReportInCoordinatorChat(
   ctx: MutationCtx,
   params: {
@@ -67,11 +58,6 @@ export async function postTaskReportInCoordinatorChat(
   });
 }
 
-/**
- * Links the thread the coordinator is answering, if any, to the tasks it
- * just created or messaged. A later reply in that thread then shows Eva the
- * change those tasks made, so she can revert it through the same task.
- */
 export async function linkCoordinatorThreadToTasks(
   ctx: MutationCtx,
   project: Doc<"projects">,
@@ -81,10 +67,6 @@ export async function linkCoordinatorThreadToTasks(
   await linkThreadToTasks(ctx, chat._id, taskIds);
 }
 
-/**
- * Keeps a copy of the coordinator's message to one task in the coordinator's
- * own chat, so the chat shows what it sent ("Messaged #20"). No turn.
- */
 export const recordCoordinatorSend = internalMutation({
   args: {
     projectId: v.string(),
@@ -141,11 +123,6 @@ export const coordinatorExchangeTask = authQuery({
     await projectTaskWithAccess(ctx.db, args.taskId, ctx.userId),
 });
 
-/**
- * The tasks a grouped "Messaged" / "Messages from" line names, in the order
- * given, with the web path of each task's page. A task that is not a project
- * task is left out.
- */
 export const coordinatorExchangeTasks = authQuery({
   args: { taskIds: v.array(v.id("agentTasks")) },
   returns: v.array(

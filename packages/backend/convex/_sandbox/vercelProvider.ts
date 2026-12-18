@@ -1154,7 +1154,6 @@ class VercelSandboxClient implements SandboxClient {
   }
 }
 
-/** Recovers the underlying Vercel sandbox from a handle (PTY, etc.). */
 export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   if (handle instanceof VercelSandboxHandle) {
     return handle.unwrap();
@@ -1162,7 +1161,6 @@ export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   throw new Error("Expected a Vercel-backed sandbox handle.");
 }
 
-/** Constructs a Vercel-backed {@link SandboxClient} from access-token credentials. */
 export function createVercelClient(
   creds: VercelCredentials,
   vcpus: number,

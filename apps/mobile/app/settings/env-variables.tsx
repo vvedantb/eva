@@ -35,15 +35,6 @@ type EnvVarApi = {
   setMode: (key: string, sandboxExclude: boolean, seedOnly: boolean) => Promise<unknown>;
 };
 
-/**
- * An app's Settings → Environment Variables, as the web page: Repo and Team
- * tabs; the variables in the web's three groups (in sandboxes, snapshot
- * builds only, excluded from sandbox; `groupEnvVars`), each value hidden.
- * A tap on a variable reveals and edits its value, moves it to the next mode
- * (as the web toggle) or deletes it; Add variable and Add seed variable add
- * one to their group. The web's provider slot cards and bulk import are not
- * here; slot variables show in their group.
- */
 export default function EnvVariablesSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   const [scope, setScope] = useState<Scope>("repo");

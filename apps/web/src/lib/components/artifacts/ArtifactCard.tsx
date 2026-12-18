@@ -37,10 +37,6 @@ import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 type ArtifactRow = FunctionReturnType<typeof api.artifacts.listAll>[number];
 
-/**
- * A single artifact tile: left-click opens the viewer (or `onOpen`, which the
- * sandbox pane uses to show it inline); right-click for actions.
- */
 export function ArtifactCard({
   artifact,
   showSource = true,

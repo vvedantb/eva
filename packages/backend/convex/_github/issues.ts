@@ -30,7 +30,6 @@ type IssueCard = {
   comments: number;
 };
 
-/** Uncached fetch, wrapped by `issueCardCache`. `getIssueCard` checks access. */
 export const fetchIssueCard = internalAction({
   args: { repoId: v.id("githubRepos"), issueNumber: v.number() },
   returns: issueCardValidator,

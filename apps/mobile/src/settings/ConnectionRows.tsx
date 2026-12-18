@@ -16,12 +16,6 @@ import { Text, View } from "react-native";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
-/**
- * As the web `ConnectionRows`: one row per team connection, with Connect (the
- * provider's sign-in in the browser) or Disconnect for team owners (`canManage`),
- * and an indented "Allow writes" switch under a connected connector that can
- * opt in to writes.
- */
 export function ConnectionRows({
   statuses,
   writes,

@@ -43,19 +43,6 @@ import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
 const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
 
-/**
- * A new session, as the web sessions landing (`NewSessionComposer`): "Sam,
- * what are we building for <repo ⌄>?" over the composer, and under it the
- * web footer: base branch, stash and model (with its account), and the web `@` / `/` picker. Sends with those picks
- * (`mobile.startSession`), then opens the chat in place of this screen, so
- * Back from the chat does not return to a sent form. `?repo=<id>` (a Sessions
- * group "+", as the web group "+" opens that repo's composer) picks the repo
- * first; without it, or for a repo not in the list, the first repo. The repo
- * picker is the bottom sheet the other repo pickers use, in place of the web
- * dropdown. `?stackOn=<n>&stackBase=<branch>` (a pull request's "Stack a new
- * session") starts from that branch, and while it stays picked the session's
- * pull request joins that one's stack ("Stacks on #n"), as the web composer.
- */
 export default function NewSessionScreen() {
   const router = useRouter();
   const { repo: repoParam, stackOn, stackBase } = useLocalSearchParams<{ repo?: string; stackOn?: string; stackBase?: string }>();

@@ -54,23 +54,6 @@ const THREAD_COPY = {
   waitForUploads: "Wait for the attachments to upload",
 };
 
-/**
- * The web preview comments drawer on the phone ("Preview comments" in the chat
- * ⋯ menu): the chat's top-level annotations grouped by page, as the web's "All
- * comments" (a phone chat has no preview page beside it), switched Open /
- * Resolved with the web counts. Each card shows the author's initials avatar
- * and name, the element (none when there is a screenshot), the note, its
- * screenshot and attachments (a tap opens the chat image viewer), Eva's reply, "View replies (N)" or Reply,
- * Resolve or Reopen (`previewComments.setResolved`) and View. View closes the
- * sheet and opens the preview at the page the comment was left on, where its
- * pin shows (`onOpenPage`). View replies and Reply push the comment's thread inside the sheet
- * (`CommentThread`): Back and previous / next thread, the comment with
- * `PreviewCommentMeta` (the page chip calls `onOpenPage`), its replies
- * (`previewComments.thread`) and a reply box the sheet keeps above the
- * keyboard, posting into the comment's chat reply thread
- * (`previewComments.reply`). Back, or Android back, returns to the list; the
- * sheet opens on the list each time.
- */
 export function PreviewCommentsSheet({
   open,
   onOpenChange,

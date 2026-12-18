@@ -1,6 +1,5 @@
 import type { EvaTool } from "./registry";
 
-/** The task or project a sandbox chat speaks for (`chatOwner`). */
 export type McpCallerOwner =
   | { kind: "project"; projectId: string }
   | { kind: "task"; taskId: string; projectId?: string };
@@ -26,13 +25,6 @@ export type NewTaskProject =
   | { kind: "project"; projectId: string; handToCoordinator: boolean }
   | { kind: "refused"; message: string };
 
-/**
- * The project a task made by `create_task` / `create_and_run_task` joins. A
- * coordinator's tasks join its project. A project task's follow-ups join its
- * project too, unless `standalone` is set or another `projectId` is named; the
- * coordinator triages them (`handToCoordinator`). Any other chat has no
- * default.
- */
 export function resolveNewTaskProject(
   caller: ProjectCaller | undefined,
   args: { projectId?: string; standalone?: boolean },
@@ -109,7 +101,6 @@ const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set(["update_plan"]);
 
 export type ToolAccess = { kind: "allow" } | { kind: "hide" };
 
-/** What one caller may do with one tool, by name. */
 export function projectToolAccess(
   caller: ProjectCaller | undefined,
   toolName: string,
@@ -136,7 +127,6 @@ export function projectToolAccess(
   return { kind: "allow" };
 }
 
-/** Applies `projectToolAccess` to a whole tool list. */
 export function applyProjectToolPolicy(
   tools: readonly EvaTool[],
   caller: ProjectCaller | undefined,
@@ -146,7 +136,6 @@ export function applyProjectToolPolicy(
   );
 }
 
-/** What a target check reads of a resolved chat. */
 export interface ProjectTargetFacts {
   kind: "session" | "task" | "project";
   targetId: string;
@@ -155,14 +144,6 @@ export interface ProjectTargetFacts {
 
 export type TargetIntent = "read" | "write" | "rename" | "message";
 
-/**
- * Why `caller` may not change `target`, or null when it may. Reads are
- * always allowed (a child task reads its siblings, decision 14). A child
- * task changes only itself and work outside its project: never a sibling or
- * its project. A coordinator changes its own project and its tasks. In other
- * projects it may only rename a project ("rename") and message a project's
- * coordinator chat ("message"); every other write there is refused.
- */
 export function projectTargetRefusal(
   caller: ProjectCaller | undefined,
   target: ProjectTargetFacts,

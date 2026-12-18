@@ -8,15 +8,6 @@ type SandboxStatus = Doc<"sessions">["status"];
 
 type SandboxAction = "start" | "stop";
 
-/**
- * Start / stop of one sandbox, the same for a session, a quick task, a
- * project task and a project. Each host only says how to start and stop.
- *
- * A flag is on from the click (the mutation is in flight) until the server
- * status leaves `starting` / `stopping`, so the button reacts at once and
- * never flickers back between the mutation and the status patch. A failure
- * is one toast, with the same copy everywhere.
- */
 export function useSandboxControls({
   status,
   owner,
@@ -69,23 +60,13 @@ export function useSandboxControls({
   };
 }
 
-/**
- * Calls `onAgentTookBrowser` when the agent takes the sandbox browser
- * (`agentBrowsingAt` goes from unset to set): callers switch to the Browser
- * tab and expand the sandbox panel. Only on that transition, so it does not
- * fight a user who switches away mid-lock. While `enabled` is false (a hidden
- * cached shell) the transition is consumed without a switch.
- */
 export function useAgentBrowsingAutoSwitch(
   agentBrowsingAt: number | undefined,
   onAgentTookBrowser: () => void,
   enabled = true,
 ) {
   const prevAgentBrowsingAt = useRef<number | undefined>(undefined);
-  /* eslint-disable no-effect/no-event-handler --
-     The agent taking the browser happens in the sandbox and arrives as a live
-     query change, so there is no local event to switch the tab from. Full
-     deps are safe: the ref guard makes re-runs no-ops. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     const prev = prevAgentBrowsingAt.current;
     prevAgentBrowsingAt.current = agentBrowsingAt;

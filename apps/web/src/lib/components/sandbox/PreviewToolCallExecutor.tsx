@@ -22,12 +22,6 @@ const TAB_CLIENT_ID = crypto.randomUUID();
 
 const startedCallIds = new Set<Id<"previewToolCalls">>();
 
-/**
- * Runs the coding agent's `call_preview_tool` / `list_preview_tools` requests
- * inside this chat's live preview. The sandbox cannot reach the page, so the
- * backend queues each call and an open Eva tab claims it, relays it over the
- * iframe bridge and writes the result back. Renders nothing visible.
- */
 export function PreviewToolCallExecutor({
   parentId,
   iframeElement,

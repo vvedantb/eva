@@ -1,10 +1,6 @@
 import type { PaginationResult } from "convex/server";
 import { READ_PAGE_SIZE } from "./readLimits";
 
-/**
- * The first `take` rows that `keep` accepts, read page by page in index
- * order, so rows it skips do not eat the budget.
- */
 export async function takeMatching<T>(
   readPage: (cursor: string | null, numItems: number) => Promise<PaginationResult<T>>,
   keep: (row: T) => boolean,

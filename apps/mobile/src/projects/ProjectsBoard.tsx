@@ -25,13 +25,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `ProjectsKanbanView` at phone width: a column per shown stage
- * (`BoardScroller`), each a stack of project cards. A card has the stage
- * stripe, the app (when more than one app shows), the title with its
- * status mark and unread dot, a two-line description and the age. A tap opens the
- * project; a long press calls `onLongPress`. No Timeline view yet.
- */
 export function ProjectsBoard({
   apps,
   projects,

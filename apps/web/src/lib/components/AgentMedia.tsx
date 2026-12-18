@@ -6,19 +6,10 @@ import {
 } from "@eva/shared";
 import { cn, Button, ImageLightbox } from "@vvedantb/ui";
 
-/** A resolved capture: `url` is null when the stored blob is gone. */
 export type AgentMediaEntry = ResolvedMediaEntry;
 
 const MEDIA_OUTLINE = "ring-1 ring-black/10 dark:ring-white/10";
 
-/**
- * Screenshots and recordings an agent left behind, rendered the one way Eva
- * renders them: each video as a plain browser player, then every image in one
- * carousel, each captioned with its file name.
- *
- * Shared by chat replies (media on the message) and task run rows (media on the
- * run doc, which has no message to hang it off).
- */
 export function AgentMedia({ entries }: { entries: AgentMediaEntry[] }) {
   const { videos, images } = splitAgentMedia(entries);
 

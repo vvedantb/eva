@@ -56,13 +56,6 @@ function trackLabel(host: HTMLSpanElement, text: ReactNode) {
   };
 }
 
-/**
- * Single-line label that scrolls its hidden tail into view on hover, the same
- * look and CSS contract as `@vvedantb/ui`'s `MarqueeOnHover` (`marquee.css`:
- * `mq-host`, `mq-inner`, `data-mq-overflow`, `--mq-shift`, `--mq-dur`). It
- * measures every label through one shared `ResizeObserver` instead of one
- * observer and frame callback per label, so long lists do not thrash layout.
- */
 export function MarqueeOnHover({
   children,
   className,

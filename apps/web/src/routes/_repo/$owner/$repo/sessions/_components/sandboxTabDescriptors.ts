@@ -35,13 +35,6 @@ interface BuildSandboxTabDescriptorsArgs {
   customTabs: ReadonlyArray<Doc<"appTabs">>;
 }
 
-/**
- * One ordered list for the whole strip. The bar used to hand-roll a
- * `TabsTrigger` per conditional tab — eight near-identical blocks that each had
- * to remember the icon size and the indicator dot. Order here is the strip's
- * order, and must stay in step with `SANDBOX_TAB_BAR_ORDER` in
- * `useCycleSandboxTabHotkey`.
- */
 export function buildSandboxTabDescriptors({
   baseTabs,
   showBrowserActivity,

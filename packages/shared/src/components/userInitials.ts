@@ -9,11 +9,6 @@ function firstLetter(text: string): string {
   return Array.from(text)[0] ?? "";
 }
 
-/**
- * The letters an initials avatar shows: the first letter of the first and last
- * name parts, upper case ("Vedant B." gives "VB"). One letter for a single
- * name. With no name, the first letter of the email; with neither, "?".
- */
 export function userInitials(user: UserInitialsFields): string {
   const name =
     `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() ||

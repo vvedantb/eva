@@ -11,7 +11,6 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
 
-/** The web `TaskHeader` title: a tap edits it while editable; Return or leaving the field saves a changed, non-empty title. */
 export function TaskTitle({
   title,
   editable,
@@ -76,11 +75,6 @@ export function TaskTitle({
   );
 }
 
-/**
- * The web `TaskDescription`: the Markdown with mention chips, or "No
- * description". While editable a tap opens the mention composer on it ("Add
- * description..." when empty); its send saves, Cancel leaves it as it was.
- */
 export function TaskDescription({
   description,
   repoId,

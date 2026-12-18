@@ -47,10 +47,6 @@ type LineMessage = Pick<
   "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
 > & { _id: string; timestamp?: number };
 
-/**
- * One centered "<label> · View" line for a run of folded lines, as the web
- * `FoldedLines`. "View" shows `children` below it; "Hide" folds them.
- */
 export function FoldedLines({ label, children }: { label: string; children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   const [expanded, setExpanded] = useState(false);
@@ -76,11 +72,6 @@ export function FoldedLines({ label, children }: { label: string; children: Reac
   );
 }
 
-/**
- * The lines of one or more automatic rows (`systemLines`), as the web
- * `SystemLines`: one line alone, or one "N updates · View" row over two or
- * more lines.
- */
 export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
   const lines = systemLines(rows);
   const [only] = lines;
@@ -147,11 +138,6 @@ function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<L
   );
 }
 
-/**
- * "#83 Fix lint · <latest status> · View", as the web `TaskThreadLine`: every
- * automatic row about one task. "View" opens the rows in a sheet as a short
- * conversation, oldest first; the sheet title opens the task.
- */
 export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
@@ -192,11 +178,6 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
   );
 }
 
-/**
- * The screenshots and recordings tasks shared on these rows, as the web
- * `ForwardedTaskMedia`: under a link to the task only when the rows show as
- * more than one line.
- */
 export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineMessage & { media?: ResolvedMediaEntry[] }> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
@@ -228,10 +209,6 @@ export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineM
   });
 }
 
-/**
- * The files forwarded with these rows, as the web `ForwardedAttachments`:
- * centered under their line as the thumbs and chips of a person's upload.
- */
 export function ForwardedAttachments({ messages }: { messages: ReadonlyArray<LineMessage & { attachments?: ResolvedMediaEntry[] }> }) {
   return forwardedAttachments(messages).map((row) => (
     <View key={row.messageId} className="items-center">

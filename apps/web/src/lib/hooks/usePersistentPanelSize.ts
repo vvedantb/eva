@@ -26,17 +26,6 @@ interface PersistentPanelSize {
   onLayoutChanged: (layout: Layout) => void;
 }
 
-/**
- * Remembers where the user dragged a two-panel `Group`'s handle.
- *
- * localStorage rather than Convex: the split that feels right depends on the
- * window in front of you, so syncing it between devices would be wrong, and a
- * drag should not cost a server write.
- *
- * Reads the group's `onLayoutChanged` rather than a panel's `onResize` because
- * the latter fires on every pointer move, which would be a write per frame of
- * the drag. This one fires once, after the pointer is released.
- */
 export function usePersistentPanelSize({
   storageKey,
   panel,
@@ -78,18 +67,6 @@ export function isMeasuredPanelSize(size: PanelSize): boolean {
   return Number.isFinite(size.asPercentage);
 }
 
-/**
- * Whether a measured panel is in its collapsed snap.
- *
- * `collapsedSizePx === 0` is the list/detail case: collapse is 0% of the group.
- * Sandbox layouts snap to the icon-rail width instead, so percentage is a few
- * percent rather than 0 and pixel size is the signal.
- *
- * `minSizePx` covers the band between the rail and `minSize`. The library stores
- * collapse as a percentage, so a sidebar/window resize can grow a 44px rail to
- * 80px without reaching the expanded minimum — that is still collapsed, not a
- * split worth restoring.
- */
 export function isCollapsedPanelSize(
   size: PanelSize,
   collapsedSizePx: number,
@@ -100,24 +77,10 @@ export function isCollapsedPanelSize(
   return minSizePx > collapsedSizePx && size.inPixels < minSizePx;
 }
 
-/**
- * A stored size, or the default when the stored string has no finite number in
- * it. Recovers panels whose stored width was written as `NaN%` before hidden
- * panels were filtered out; without this the group applies a `NaN` size on every
- * load and a reload cannot clear it.
- */
 export function usableStoredSize(size: string, defaultSize: string): string {
   return Number.isFinite(parseFloat(size)) ? size : defaultSize;
 }
 
-/**
- * The width to restore when expanding a rail panel.
- *
- * A group resize used to persist the inflated-rail percentage as if it were a
- * real split. Feeding that to `resize()` looks like a no-op — the panel stays
- * a strip, and the only way out is dragging. Fall back to the layout default
- * when the stored width would land below `minSizePx`.
- */
 export function usableExpandedPanelSize(
   size: string,
   defaultSize: string,
@@ -133,11 +96,6 @@ export function usableExpandedPanelSize(
   return pixels + 1 < minSizePx ? defaultSize : usable;
 }
 
-/**
- * A panel's share of its group, as a percentage. Derived from the ratio between
- * the two flexGrow values rather than read straight off one of them, so it holds
- * whatever scale the library normalises them to.
- */
 export function panelPercentage(
   layout: Layout,
   panel: PanelPlacement,
@@ -156,11 +114,6 @@ export function panelPercentage(
   return (selected / total) * 100;
 }
 
-/**
- * The other panel's share when both `defaultSize`s must add to 100%. Passing
- * two independent defaults (e.g. left `33%` and a saved right `75%`) makes the
- * group ignore the stored width on reload.
- */
 export function complementaryPercentage(
   size: string,
   fallback: string,

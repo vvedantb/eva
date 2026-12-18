@@ -37,12 +37,6 @@ interface StatusGroupsProps {
   sessionPreviewCount: number;
 }
 
-/**
- * The global Sessions sidebar's open work grouped by status
- * (`sessionListStatus`): one collapsible group per status across every app.
- * Done sessions are not listed. Rows mix apps, so
- * each starts with its app logo unless it shows the question or working mark.
- */
 export function GlobalSessionStatusGroups({
   entries,
   ...rest

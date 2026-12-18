@@ -11,7 +11,6 @@ import {
 } from "./_utils/sessionsSidebarSettings";
 import type { SessionListGrouping } from "@eva/shared";
 
-/** Persisted Sessions sidebar sort / preview prefs (t3code-style options). */
 export function useSessionsSidebarSettings() {
   const [raw, setRaw] = useLocalStorage<SessionsSidebarSettings>(
     SESSIONS_SIDEBAR_SETTINGS_KEY,

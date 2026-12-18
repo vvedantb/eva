@@ -229,12 +229,6 @@ function SortableQueuedItem<TId extends string>({
   );
 }
 
-/**
- * Pending-message queue flush above the composer on sandbox chat pages
- * (sessions, quick tasks, projects). Fills the dock column in ComposerStash
- * (which insets it) with square bottom corners so it blends into the input
- * card — same idea as underCardLeading.
- */
 export function QueuedMessagesPanel<TId extends string>({
   items,
   label = QUEUE_PANEL_LABEL,

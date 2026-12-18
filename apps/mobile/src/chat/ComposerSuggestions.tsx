@@ -14,21 +14,6 @@ function clipChip(text: string): string {
 
 const NO_SKILLS: readonly MentionItem[] = [];
 
-/**
- * The kit suggestion chips over the composer, in one row:
- *
- * - "Paste image" while the clipboard holds an image (user choice): one tap
- *   attaches it, as the web's paste. The text box takes a pasted image too
- *   (`PromptInput` `onPasteImages`); the chip saves the long press.
- * - The web `SkillSuggestionChips` (`useSkillSuggestions`): one chip per
- *   skill Eva suggests for the draft, `/label` (the kit chip has no icon for
- *   the web sparkles). A tap adds the same `/skill` pick the `/` picker would.
- * - The web composer prediction (`useComposerPrediction`): the likely next
- *   message, where the web shows ghost text; a tap puts it in the composer.
- * - The web inline completion (`useInlineSuggestion`): the rest of the
- *   sentence being typed, where the web shows ghost text, as "…" and the
- *   words; a tap appends it to the draft.
- */
 export function ComposerSuggestions({
   onPaste,
   skills = NO_SKILLS,
@@ -68,10 +53,6 @@ export function ComposerSuggestions({
   );
 }
 
-/**
- * The web inline completion's ghost text as a kit suggestion chip: "…" and
- * the rest of the sentence; a tap hands it to `onUse` to append.
- */
 export function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
   return (
     <Suggestion suggestion={`Finish with "${completion.trim()}"`} onPress={() => onUse(completion)} testID="completion-chip">
@@ -80,7 +61,6 @@ export function CompletionSuggestion({ completion, onUse }: { completion: string
   );
 }
 
-/** A prose field's completion under it: the chip in a one-chip row, or nothing while there is no completion. */
 export function FieldCompletion({ completion, onUse }: { completion: string | undefined; onUse: (rest: string) => void }) {
   if (completion === undefined) return null;
   return (

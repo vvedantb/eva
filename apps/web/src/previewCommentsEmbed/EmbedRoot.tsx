@@ -40,12 +40,6 @@ function pagePath() {
   return window.location.pathname + window.location.search;
 }
 
-/**
- * Eva's comment card, drawer and pin popover over a direct sandbox link, in a
- * shadow root. The page script drives it through `store`; `host` is how it
- * calls back. Without a session (`hasSession` false) only the card shows, in
- * copy mode.
- */
 export function EmbedRoot({
   store,
   host,

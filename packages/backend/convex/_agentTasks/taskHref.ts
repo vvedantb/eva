@@ -3,11 +3,6 @@ import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { findWorkSession } from "../_sessions/owner";
 
-/**
- * The page a task opens: a quick task (a session's record) opens its
- * session's `/sessions/N`; a project's task opens in its project. A task
- * with neither yet keeps `/quick-tasks/N`, which redirects once it has one.
- */
 export async function taskHref(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,

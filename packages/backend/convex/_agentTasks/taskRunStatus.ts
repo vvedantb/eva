@@ -6,7 +6,6 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
 
-/** How a task's latest run (its newest closed task-mode turn) ended. */
 export type TaskRunOutcome = {
   id: string;
   state: "done" | "error" | "cancelled";
@@ -63,10 +62,6 @@ async function turnOutcome(
   };
 }
 
-/**
- * How the task's latest run ended, or null before its first. Its newest
- * closed task-mode turn.
- */
 export async function lastTaskRunOutcome(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -85,15 +80,8 @@ async function sessionLastRunOutcome(
   return null;
 }
 
-/** The task's last run failed: when, and the turn's error if it kept one. */
 export type TaskRunFailure = { at: number; error?: string };
 
-/**
- * The task's last run failure, if that is still its latest outcome: the
- * newest finished reply turn is a failed task-mode turn and none is open. A
- * later chat reply or run clears it. The error is the turn's own, so no
- * extra read for its reply.
- */
 export async function taskRunFailure(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -132,12 +120,6 @@ async function hasQueuedTaskRun(
   return queued.some((row) => row.taskRun !== undefined);
 }
 
-/**
- * The task's run state from one session read and one open-turn read.
- * `turnOpen`: any turn in flight now, a task run or a reply to a person.
- * `active`: an open or queued task-mode run. `latest`: `lastTaskRunOutcome`,
- * read only with `withLatest`.
- */
 export async function taskRunState(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -159,7 +141,6 @@ export async function taskRunState(
   return { latest, active, turnOpen: openTurns.length > 0 };
 }
 
-/** Whether the task's chat has any turn in flight now. */
 export async function taskTurnOpen(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -169,7 +150,6 @@ export async function taskTurnOpen(
   return (await openReplyTurns(db, session._id)).length > 0;
 }
 
-/** The task's open or queued task-mode run, if any. */
 export async function hasActiveTaskRun(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -208,10 +188,6 @@ async function askFiledSince(
   );
 }
 
-/**
- * The start of a task-mode turn: a To Do task is in progress again. Covers
- * a Run that waited in the queue and a retried Run.
- */
 export async function onTaskRunTurnOpened(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -224,17 +200,6 @@ export async function onTaskRunTurnOpened(
   });
 }
 
-/**
- * The end of a task-mode turn, from `closeTurn`: every way a turn ends passes
- * there (reply, error, Stop, stall).
- * - A turn that filed a question to its coordinator is waiting: the task
- *   stays In Progress until the answer starts its next run.
- * - Otherwise In Progress moves to Review on success and to To Do on
- *   anything else. A status a person picked during the run stays.
- * - A project task also: a stopped one closes its open questions; the
- *   project's scheduler looks again (next tasks, coordinator wake-ups), and
- *   once more at a usage limit's reset.
- */
 export async function onTaskRunTurnClosed(
   ctx: MutationCtx,
   turn: Doc<"turns">,

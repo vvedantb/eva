@@ -4,12 +4,6 @@ import type { MutationCtx } from "../_generated/server";
 import { prosemirrorSync } from "../prosemirrorSync";
 import { markdownToDocJson } from "../_docEditor/markdown";
 
-/**
- * Overwrites a doc's whole body with markdown: the stored `content` and the
- * live editor document. Resets the sync document rather than transforming it
- * (that needs the editor schema in the isolate), so edits in flight in an
- * open editor are lost. Use it only for an explicit, whole-body rewrite.
- */
 export async function replaceDocBody(
   ctx: MutationCtx,
   docId: Id<"docs">,

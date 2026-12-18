@@ -1,15 +1,10 @@
 
 import type { MediaFile } from "./-fileViewerMedia";
 
-/** A file the viewer successfully read: either text, or media as a data URL. */
 export type LoadedPayload =
   | { kind: "loaded"; content: string; truncated: boolean }
   | { kind: "media"; media: MediaFile; dataUrl: string };
 
-/**
- * Local (not live-query) state: reading a file is a one-shot action, not a
- * reactive query, so the result is held in the panel and re-fetched on demand.
- */
 export type ViewerState =
   | { kind: "empty" }
   | { kind: "loading" }
@@ -29,7 +24,6 @@ export function formatBytes(size: number): string {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
-/** Why Edit is unavailable, or null when the file can be edited. */
 export function editBlockedReason(
   state: ViewerState,
   canWrite: boolean,

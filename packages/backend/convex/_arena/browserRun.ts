@@ -3,7 +3,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 
-/** Where the agent saves one screenshot per scenario, named `<scenarioId>.png`. */
 export const ARENA_SCREENSHOT_DIR = "/tmp/eva-arena";
 
 const MAX_SPEC_CHARS = 12_000;
@@ -14,7 +13,6 @@ export type ArenaScenarioSnapshot = {
   instructions: string;
 };
 
-/** Prompt for one browser run: start-up wait, agent-browser usage, scenarios, JSON contract. */
 export function buildBrowserRunPrompt(params: {
   docTitle: string;
   docContent: string;
@@ -60,7 +58,6 @@ Output ONLY valid JSON, one result per scenario:
 No markdown and no text outside the JSON.${params.rootDirInstruction}`;
 }
 
-/** Lenient parse of the agent's JSON: bad entries drop out and are reported as missing. */
 export const browserRunJsonSchema = z
   .object({
     results: z
@@ -79,11 +76,6 @@ export const browserRunJsonSchema = z
   })
   .catch({ results: [], summary: "Browser run completed" });
 
-/**
- * Schedules the GitHub check run update once a PR-triggered report reaches a
- * final state. Every terminal path (save, workflow failure, watchdog) calls
- * this, so the check never stays "in progress".
- */
 export async function scheduleArenaCheckCompletion(
   ctx: MutationCtx,
   report: Doc<"evaluationReports">,

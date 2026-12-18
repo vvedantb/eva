@@ -1,13 +1,6 @@
 import { archiveCopy } from "./archive";
 import { DONE_LABELS } from "./sessionDone";
 
-/**
- * The project row menu, as data, for both apps: the web project menu
- * (`ProjectCardMenuItems`, on the sidebar row, the board card and the project
- * header) and the phone long-press sheet (`useProjectActions`). `projectLead`
- * and `copy` open a submenu (a sheet page on the phone); `projectCopyActions`
- * lists the Copy items.
- */
 export type ProjectMenuAction =
   | "rename"
   | "regenerateTitle"
@@ -32,15 +25,6 @@ export const PROJECT_MENU_LABELS: Record<ProjectMenuAction | ProjectCopyAction, 
   archive: archiveCopy("project").label,
 };
 
-/**
- * The actions in menu order and groups; a divider goes between two groups. A
- * live project: Rename, Regenerate title, Project Lead and Mark as Done (or
- * Reopen, once a person marked it Done), then Copy, then Delete. A deleted project is read-only: Copy only; the delete toast's Undo
- * is the way back. Web-only
- * items (Open in new tab, Edit details, the PR submenus) and the session items
- * that do not fit a project (Fork, Commit & push, Send for Review, Add to
- * project, Group into project) are not here.
- */
 export function projectMenuActions(project: {
   archived: boolean;
   completed: boolean;
@@ -53,7 +37,6 @@ export function projectMenuActions(project: {
   ];
 }
 
-/** The toasts after Mark as Done or Reopen, on the web and the phone. */
 export function projectCompletedCopy(completed: boolean): {
   success: string;
   failure: string;
@@ -63,7 +46,6 @@ export function projectCompletedCopy(completed: boolean): {
     : { success: "Project reopened", failure: "Couldn't reopen the project" };
 }
 
-/** The Copy submenu: the link needs the project's address, the branch name a branch. */
 export function projectCopyActions(project: { hasLink: boolean; branchName?: string }): ProjectCopyAction[] {
   const actions: ProjectCopyAction[] = ["copyTitle"];
   if (project.hasLink) actions.push("copyLink");

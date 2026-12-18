@@ -31,7 +31,6 @@ export function shouldRetryEmptyStall(input: {
   return true;
 }
 
-/** Walk newest-first messages until the last user row. */
 export function countStallAlertsAfterLastUser(
   messages: Array<{
     role: string;
@@ -76,11 +75,6 @@ export function countStallAlertsAfterLastUser(
   };
 }
 
-/**
- * The last user prompt to restage after an empty stall, or null when the stall
- * must stay failed. Shared by the session, task-chat and project-chat retries,
- * which each run it from their adapter's `afterStallFinalize`.
- */
 export async function emptyStallRetryPrompt(
   db: DatabaseReader,
   params: {

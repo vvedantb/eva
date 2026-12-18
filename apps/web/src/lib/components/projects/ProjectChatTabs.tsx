@@ -16,13 +16,8 @@ import { IconEva } from "@vvedantb/ui/brand";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
-/**
- * The selected tab: the overview, Eva, a task tab's number, or none (a
- * task's full page).
- */
 export type ProjectChatTabSelection = "overview" | "eva" | number | null;
 
-/** The tab row's placement under a page header; shared with the session page's Task | Sandbox row. */
 export const TAB_ROW_CLASS =
   "flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5";
 
@@ -38,13 +33,6 @@ function tabsValue(selected: ProjectChatTabSelection) {
   return typeof selected === "number" ? taskValue(selected) : selected;
 }
 
-/**
- * The project's tab row, on the UI kit's pill tabs: Details (the overview),
- * Eva (the coordinator) first and never closed, then the open task tabs,
- * each with ✕ and the running mark while its task works, then `+` (New task:
- * Eva's tab with her composer focused, `onAskEva`). An archived project has
- * no `+`. The row scrolls sideways; the selected tab scrolls into view.
- */
 export function ProjectChatTabs({
   rows,
   selected,

@@ -12,10 +12,6 @@ import {
 } from "@/lib/components/sidebar/railViewPaths";
 import { useRailView } from "@/lib/components/sidebar/useRailView";
 
-/**
- * List | Board (| Timeline on Projects) at the top of a rail section's
- * sidebar. The tab follows the page; picking one saves it and opens it.
- */
 export function RailViewTabs({
   section,
   pathname,

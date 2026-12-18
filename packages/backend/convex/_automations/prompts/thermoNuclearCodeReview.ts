@@ -1,4 +1,3 @@
-/** Prompt for the `thermo-nuclear-code-review` catalog entry. */
 export const THERMO_NUCLEAR_CODE_REVIEW_PROMPT = `Review commits made in the past week and:
 
 Start from this baseline:

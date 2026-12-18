@@ -20,12 +20,6 @@ interface DataMentionHoverCardBodyProps {
 
 const KIND_PILL_CLASS = "bg-surface-secondary/60 text-muted-foreground";
 
-/**
- * Hover preview for Data `@` chips and Eva links in chat. Documents show
- * content; sessions, quick tasks and projects use the GitHub link card layout.
- * A project task's pill shows its live status, and any task with a PR links
- * to it.
- */
 export function DataMentionHoverCardBody({
   entityId,
 }: DataMentionHoverCardBodyProps) {

@@ -1,11 +1,6 @@
 import { z } from "zod";
 import { prNumberFromGithubUrl, type PrState } from "@eva/shared";
 
-/**
- * A pull request attached to the next prompt as context. Dragging a PR row
- * into the composer carries one of these; the send appends it as a
- * `<pull_request>` block so the agent can `gh pr view` it.
- */
 export interface PullRequestContext {
   readonly number: number;
   readonly title: string;
@@ -16,7 +11,6 @@ export interface PullRequestContext {
   readonly isDraft: boolean;
 }
 
-/** Custom drag type. Only Eva PR rows set it, so other drags are ignored. */
 export const PULL_REQUEST_DRAG_MIME = "application/x-eva-pull-request";
 
 const MAX_TITLE_LENGTH = 300;
@@ -36,7 +30,6 @@ const pullRequestContextSchema = z
   })
   .refine((pr) => prNumberFromGithubUrl(pr.url) === pr.number);
 
-/** Builds the payload from a `pullRequests` row (Eva folds draft into state). */
 export function pullRequestContextFromRow(row: {
   prNumber: number;
   prUrl: string;
@@ -60,7 +53,6 @@ export function encodePullRequestDragPayload(pr: PullRequestContext): string {
   return JSON.stringify(pr);
 }
 
-/** Null for anything that is not a valid PR payload. */
 export function decodePullRequestDragPayload(
   raw: string,
 ): PullRequestContext | null {
@@ -72,11 +64,6 @@ export function decodePullRequestDragPayload(
   }
 }
 
-/**
- * Sets the custom type for the composer, plus the URL as `text/uri-list` and
- * `text/plain` so a drop outside Eva (a browser tab, a text field) still gets
- * a link.
- */
 export function setPullRequestDragData(
   dataTransfer: DataTransfer,
   pr: PullRequestContext,
@@ -90,7 +77,6 @@ export function setPullRequestDragData(
   dataTransfer.setData("text/plain", pr.url);
 }
 
-/** Adds `pr` unless a chip for the same URL is already there. */
 export function addPullRequestContext(
   current: ReadonlyArray<PullRequestContext>,
   pr: PullRequestContext,

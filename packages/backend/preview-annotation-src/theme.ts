@@ -17,7 +17,6 @@ export function setTheme(theme: ToolbarTheme): void {
   current = theme;
 }
 
-/** Writes the theme onto `host` as the CSS variables both stylesheets read. */
 export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
   const vars: Record<string, string> = {
     "--font": theme.fontFamily,

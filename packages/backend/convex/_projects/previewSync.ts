@@ -161,15 +161,6 @@ async function syncPreview(
     : { kind: "failed", commit, logTail: dead };
 }
 
-/**
- * One preview sync (`requestProjectPreviewSync`): fetch, check out
- * `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox runs),
- * install changed dependencies, relaunch the background commands when the
- * commit moved or on `restart`, then wait `DAEMON_FAIL_FAST_WAIT_MS` and
- * check none stopped with a failure (a one-shot command that exited 0 is
- * fine). It never wakes a stopped VM and runs no migration.
- * The outcome lands on `projects.preview`.
- */
 export const syncProjectPreview = internalAction({
   args: {
     projectId: v.id("projects"),
@@ -216,11 +207,6 @@ const commandResultValidator = v.union(
   }),
 );
 
-/**
- * `run_project_preview_command`: one shell command in the preview, from the
- * repo root, in a login shell so it sees the same tools and env as the
- * background commands. It never wakes a stopped VM.
- */
 export const runPreviewCommand = internalAction({
   args: { ...vmArgs, command: v.string(), timeoutSeconds: v.number() },
   returns: commandResultValidator,
@@ -247,10 +233,6 @@ const logsResultValidator = v.union(
   v.object({ running: v.literal(true), logs: v.string() }),
 );
 
-/**
- * `get_project_preview_logs`: the tail of every background command's log
- * (`/tmp/bg-<index>.log`) and of the Preview Console the dev server runs in.
- */
 export const readPreviewLogs = internalAction({
   args: { ...vmArgs, ownerKey: v.string(), lines: v.number() },
   returns: logsResultValidator,

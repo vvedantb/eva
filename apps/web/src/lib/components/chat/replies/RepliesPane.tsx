@@ -10,17 +10,12 @@ import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/
 import { ReplyThreadList } from "./ReplyThreadList";
 import { ReplyThreadView } from "./ReplyThreadView";
 
-/** The Replies rail tab every sandbox chat's panel shows. */
 export const REPLIES_TAB: SandboxTabDescriptor = {
   value: "replies",
   label: "Replies",
   icon: { kind: "component", Icon: IconMessages },
 };
 
-/**
- * A sandbox chat's Replies tab: the open thread (`?thread=`), else the chat's
- * threads. Closing a thread returns to the list.
- */
 export function RepliesPane({
   binding,
   active,

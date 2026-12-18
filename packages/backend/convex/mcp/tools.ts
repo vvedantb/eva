@@ -81,10 +81,6 @@ interface RepoCredentials {
   deployKey: string;
 }
 
-/**
- * Builds every Eva MCP tool the caller is allowed to see. The result is mounted
- * either flat (one MCP tool each) or behind the code-mode `execute` tool.
- */
 export function buildTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -2031,7 +2027,6 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   return applyProjectToolPolicy(tools, caller);
 }
 
-/** `buildTools` minus the Ask-teammates tools unless the caller opted in. */
 export function buildVisibleTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

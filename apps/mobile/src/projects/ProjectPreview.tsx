@@ -20,15 +20,6 @@ const OPEN_PREVIEW_LABEL = "Open preview";
 const COPY_LINK_LABEL = "Copy link";
 const READY_TITLE = "The preview is running";
 
-/**
- * A project's Preview tab, as the web `ProjectPreviewTab`: the project branch
- * running in its own sandbox. Off or paused shows Start, starting or syncing
- * a spinner, failed the last log lines with Retry (both call
- * `projects.startPreview`), and ready "Open preview" and "Copy link". Both use
- * the stable `project-preview` wake link, as the web tab's Copy link: it wakes
- * or starts the preview before it opens the app. A Done or deleted project has
- * no Start.
- */
 export function ProjectPreview({ projectId, canStart }: { projectId: Id<"projects">; canStart: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const view = useQuery(api.projects.getPreview, { projectId });

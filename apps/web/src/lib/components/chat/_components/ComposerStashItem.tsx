@@ -13,7 +13,6 @@ function previewSnippet(tokenized: string, maxLength = 90): string {
   return `${singleLine.slice(0, maxLength - 1)}…`;
 }
 
-/** One stash row in the drawer: file mark, snippet, attachments, age, delete. */
 export function ComposerStashItem({
   entry,
   onSelect,

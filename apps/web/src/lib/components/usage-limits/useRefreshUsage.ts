@@ -8,15 +8,6 @@ import {
   type UsageRefreshOutcome,
 } from "@eva/shared/usageLimits";
 
-/**
- * Pulls a reading for every credential now instead of waiting for the next turn
- * to report one. The card calls it on open, so it is never stale by the time
- * someone looks — there is no manual button.
- *
- * Nothing is invalidated on success: `getForViewer` is a live query, so the open
- * card updates itself the moment a row is written. A second open while one is
- * in flight is dropped rather than doubling the probes.
- */
 export function useRefreshUsage() {
   const refreshAll = useAction(api.usageLimitsActions.refreshAll);
   const [pending, setPending] = useState(false);

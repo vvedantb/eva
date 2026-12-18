@@ -41,7 +41,6 @@ function formatUserFlows(
     .join("\n\n");
 }
 
-/** Runs the test generation workflow: prepares sandbox, generates tests, and creates a PR. */
 export const testGenWorkflow = workflow.define({
   args: {
     docId: v.id("docs"),
@@ -133,7 +132,6 @@ export const testGenWorkflow = workflow.define({
   },
 });
 
-/** Fetches doc and repo data and builds the test generation prompt with requirements and user flows. */
 export const getDocData = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.object({
@@ -206,7 +204,6 @@ ${formatUserFlows(doc.userFlows ?? [])}
   },
 });
 
-/** Sets the doc's test generation status to running and clears any previous PR URL. */
 export const setRunning = internalMutation({
   args: { docId: v.id("docs") },
   returns: v.null(),
@@ -219,7 +216,6 @@ export const setRunning = internalMutation({
   },
 });
 
-/** Saves the test generation outcome and frees the doc's slot. */
 export const saveResult = internalMutation({
   args: {
     docId: v.id("docs"),
@@ -242,9 +238,6 @@ export const saveResult = internalMutation({
   },
 });
 
-/**
- * Public mutation to cancel a running test generation workflow.
- */
 export const cancelTestGen = authMutation({
   args: { docId: v.id("docs") },
   returns: v.null(),
@@ -269,9 +262,6 @@ export const cancelTestGen = authMutation({
   },
 });
 
-/**
- * Public mutation to start the test generation workflow.
- */
 export const startTestGen = authMutation({
   args: {
     docId: v.id("docs"),

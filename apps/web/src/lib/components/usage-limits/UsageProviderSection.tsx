@@ -13,14 +13,6 @@ interface UsageProviderSectionProps {
   now: number;
 }
 
-/**
- * One credential's reading: the plan windows the provider reported, or a line
- * saying why there are none to draw.
- *
- * The account's name trails the heading, muted: the plan is what the numbers
- * measure, and the label is the only thing telling two of the same plan apart —
- * so it is shown for every entry, the shared team credential ("Team") included.
- */
 export function UsageProviderSection({
   entry,
   now,

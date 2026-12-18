@@ -21,14 +21,6 @@ const resultValidator = v.object({
 
 type ProjectResult = typeof resultValidator.type;
 
-/**
- * One-off fix-up for projects whose coordinator chat was seeded on Team
- * before `chatSeedSettings` defaulted to the owner's own account. For each
- * open project whose Eva chat is on Team while its owner has an own account
- * for that chat's provider: Eva's chat moves to that account, and so does
- * every open child task chat on Team with the same provider (its account is
- * then the project's, held by the project owner). Others stay as they are.
- */
 export const moveProjectsOffSeededTeam = internalMutation({
   args: { dryRun: v.boolean() },
   returns: v.array(resultValidator),

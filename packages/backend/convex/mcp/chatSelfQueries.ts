@@ -142,12 +142,6 @@ function linkedRepoRow(
   };
 }
 
-/**
- * Everything `get_chat_context`, `get_dev_server_logs` and
- * `start_dev_server` need about one chat beyond what `resolveEntityTarget`
- * returns. The entity's own dev port/command win over the repo defaults, the
- * same precedence the Preview pane uses.
- */
 export const getChatDetails = internalQuery({
   args: {
     kind: chatEntityKindValidator,
@@ -201,10 +195,6 @@ export const getChatDetails = internalQuery({
   },
 });
 
-/**
- * The repo an env var tool names with repoId/repoName, for `list_env_vars` and
- * `request_env_var` when it is not the chat's own. Callers check access first.
- */
 export const getEnvVarRepo = internalQuery({
   args: { repoId: v.string() },
   returns: v.union(

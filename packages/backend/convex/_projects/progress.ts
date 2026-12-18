@@ -16,13 +16,6 @@ const chartDayValidator = v.object({
   open: v.number(),
 });
 
-/**
- * The Project page's 30-day progress chart: per local day, the tasks that
- * shipped and the ones archived without shipping, and how many were open at
- * the day's end (`bucketProjectProgress`). Drafts are not work yet, so they
- * are left out. `tasks` names every task a day lists. Reads the project's
- * tasks once; a project holds tens of tasks, not thousands.
- */
 export const progressChart = authQuery({
   args: {
     projectId: v.id("projects"),

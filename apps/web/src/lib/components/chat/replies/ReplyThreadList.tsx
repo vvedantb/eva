@@ -9,10 +9,6 @@ import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 
-/**
- * The Replies tab with no thread open: the chat's messages that have replies,
- * latest first. A row opens its thread.
- */
 export function ReplyThreadList({
   chatParentId,
   onOpen,
@@ -26,7 +22,6 @@ export function ReplyThreadList({
   return threads ? <ReplyThreadRows threads={threads} onOpen={onOpen} /> : null;
 }
 
-/** The list itself, apart from its query so a demo page can feed it rows. */
 export function ReplyThreadRows({
   threads,
   onOpen,

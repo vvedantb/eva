@@ -8,12 +8,6 @@ import { View } from "react-native";
 import { useChatSend } from "@/chat/useChatSend";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A coordinator's question (`pendingQuestions.getPinned`), in the transcript
- * under the Eva reply that asked it, as the web `ChatInlineQuestion`. Its turn
- * already ended, so the composer stays open; answering sends the picks as a
- * chat message, then unpins the question so the card leaves.
- */
 export function InlineQuestion({
   target,
   parentId,

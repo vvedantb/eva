@@ -1,6 +1,5 @@
 import { computeCacheSavingsUsd } from "@eva/shared/modelPricing";
 
-/** The denormalised columns `usage.summary` aggregates; JSON is never parsed here. */
 export interface UsageRow {
   createdAt: number;
   costUsd?: number;
@@ -43,7 +42,6 @@ export interface UsageSummary {
   buckets: UsageBucket[];
 }
 
-/** Label for rows written before the usage columns existed and not yet backfilled. */
 export const UNKNOWN_MODEL = "unknown";
 
 export const HOUR_MS = 3_600_000;
@@ -80,12 +78,6 @@ function addRow(
   }
 }
 
-/**
- * Start of the local-time bucket containing `createdAt`. Buckets are aligned
- * to the caller's UTC offset so a "day" bar is the user's calendar day, not
- * the UTC one. `tzOffsetMs` follows `Date.prototype.getTimezoneOffset`
- * (UTC minus local, so negative east of UTC) converted to milliseconds.
- */
 export function bucketStartFor(
   createdAt: number,
   bucketMs: number,
@@ -96,7 +88,6 @@ export function bucketStartFor(
   );
 }
 
-/** Aggregates completion rows into period totals, a per-model table, and chart buckets. */
 export function summariseUsage(
   rows: ReadonlyArray<UsageRow>,
   options: { bucketMs: number; tzOffsetMs: number },

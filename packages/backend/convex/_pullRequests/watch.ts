@@ -42,7 +42,6 @@ async function scheduleWatchCheck(
   );
 }
 
-/** A webhook (completed check suite, trusted review or comment) touched these PRs. */
 export const noteActivity = internalMutation({
   args: { prUrls: v.array(v.string()) },
   returns: v.null(),
@@ -152,12 +151,6 @@ const watchReplyValidator = v.union(
   v.object({ ok: v.literal(false), error: v.string() }),
 );
 
-/**
- * Starts (or re-aims) the watch on one of the chat's own PRs: the named one,
- * else its primary live PR, else its newest live one. Only a PR linked to the
- * chat can be watched, since the watch lives on that link. Watching a PR that
- * is already watched keeps what was reported and moves wakes to this chat.
- */
 export const startWatch = internalMutation({
   args: {
     kind: chatEntityKindValidator,
@@ -203,7 +196,6 @@ export const startWatch = internalMutation({
   },
 });
 
-/** Ends the chat's watch on one PR, or on all of them when none is named. */
 export const stopWatchForChat = internalMutation({
   args: {
     kind: chatEntityKindValidator,
@@ -245,10 +237,6 @@ async function postWatchEndedAlert(
   });
 }
 
-/**
- * Takes the scheduled check, if it is still the current one, and returns what
- * the check action needs. Ends the watch when the PR or chat is gone.
- */
 export const claimCheck = internalMutation({
   args: { pullRequestId: v.id("pullRequests"), checkAt: v.number() },
   returns: v.union(
@@ -303,12 +291,6 @@ export const claimCheck = internalMutation({
   },
 });
 
-/**
- * Stores what a check found. Null ends the watch; with `ended`, the chat gets
- * a system alert saying why, so the user knows to turn it back on. Ignored
- * when the watch was stopped or restarted while the check ran. `retryInMs`
- * schedules another check after a failed read.
- */
 export const recordCheck = internalMutation({
   args: {
     pullRequestId: v.id("pullRequests"),

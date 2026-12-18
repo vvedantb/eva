@@ -2,11 +2,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
-/**
- * Records a closed task-mode turn of the task's own session as one slim
- * `taskRuns` row. The Stats page reads these by repo and time, so it never
- * loads a task's session or its turns (prompts and all). Idempotent per turn.
- */
 export async function recordTaskRun(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -29,7 +24,6 @@ export async function recordTaskRun(
   });
 }
 
-/** Drops the task's runs: its session went away (a move to another repo). */
 export async function deleteTaskRuns(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -43,7 +37,6 @@ export async function deleteTaskRuns(
   for (const row of rows) await ctx.db.delete(row._id);
 }
 
-/** The repo's runs that started (or finished) at or after `since`; all of them without it. */
 export function readRepoTaskRuns(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -68,10 +61,6 @@ export function readRepoTaskRuns(
   });
 }
 
-/**
- * The task's run count over all time, capped at `cap`: enough for first try
- * to tell none, one or more when the Stats window holds only recent runs.
- */
 export async function countTaskRuns(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,

@@ -33,12 +33,6 @@ import {
 
 type MessageComment = Extract<PreviewComment, { kind: "message" }>;
 
-/**
- * One comment's thread, full height inside the comments drawer: the root
- * comment, its chat thread replies, and a reply box pinned at the bottom. The
- * replies are the chat's own thread (`previewComments.thread` / `.reply`), so
- * a reply here shows in the chat and the other way round.
- */
 export function PreviewCommentThread({
   repoId,
   comment,

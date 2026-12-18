@@ -9,12 +9,6 @@ import {
 
 export { SLEEP_EVA_LABEL, WAKE_EVA_LABEL, WAKE_EVA_RETRY_LABEL };
 
-/**
- * Tooltip for the icon-only sleep/wake controls: names the action (one of
- * {@link SLEEP_EVA_LABEL}, {@link WAKE_EVA_LABEL}, {@link WAKE_EVA_RETRY_LABEL}),
- * or explains the block while a turn is in flight. Always mounted so the label
- * stays reachable — these buttons carry no visible text.
- */
 export function SleepControlTooltip({
   blocked,
   label,

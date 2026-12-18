@@ -22,12 +22,6 @@ import {
 import type { Href } from "expo-router";
 import type { ComponentType } from "react";
 
-/**
- * The Settings screen's pages, in the web Settings panel's "You" order and
- * names (`GLOBAL_SETTINGS_NAV`), with its icons, and Teams (the web's
- * Teams page) after Grok Bot. Theme and Notifications sit on the Settings
- * screen itself; Shortcuts is keyboard only.
- */
 export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
   { title: "Personalisation", href: "/settings/personalisation", icon: IconUserCog },
   { title: "Accounts", href: "/settings/accounts", icon: IconKey },
@@ -38,7 +32,6 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
   { title: "Experimental", href: "/settings/experimental", icon: IconFlask },
 ];
 
-/** An app's settings (the web panel's "App" tab), in its order and names, each with its own app picker. */
 export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
   { title: "Repository", href: "/settings/repository", icon: IconSettings2 },
   { title: "Skills", href: "/settings/skills", icon: IconSparkles },
@@ -50,7 +43,6 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
 
-/** The web home sidebar's pages (`HOME_NAV`): Codebases, Artifacts, What's New (with its unread dot) and Feedback. */
 export const HOME_PAGES = {
   codebases: { title: "Codebases", href: "/settings/codebases", icon: IconFolders },
   artifacts: { title: "Artifacts", href: "/settings/artifacts", icon: IconLayoutDashboard },

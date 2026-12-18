@@ -6,13 +6,6 @@ import { HostedPreviewCommentsDrawer } from "@/routes/_repo/$owner/$repo/session
 import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 import { readPreviewToolbarTheme } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewToolbarTheme";
 
-/**
- * The real preview card and comments drawer, with fixed data. `pnpm
- * preview:parity` measures them here and compares them with the copies the
- * proxy injects into a direct sandbox link (`packages/backend/preview-
- * annotation-src`). Keep the data in step with `scripts/preview-parity.mjs`.
- * Dev only.
- */
 export const Route = createFileRoute("/dev/preview-parity")({
   beforeLoad: () => {
     if (!import.meta.env.DEV) {

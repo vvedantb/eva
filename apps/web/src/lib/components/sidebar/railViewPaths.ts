@@ -14,12 +14,10 @@ const RAIL_VIEW_HREFS: Record<RailView, Record<RailViewSection, string>> = {
   timeline: { sessions: "/sessions", projects: PROJECTS_TIMELINE_PATH },
 };
 
-/** The page a rail section's view lives on (cross-app). */
 export function railViewHref(section: RailViewSection, view: RailView): string {
   return RAIL_VIEW_HREFS[view][section];
 }
 
-/** The section view whose page `pathname` is; List when none matches. */
 export function railViewAt(
   section: RailViewSection,
   pathname: string,

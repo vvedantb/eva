@@ -207,7 +207,6 @@ function tableCell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 }
 
-/** Writes the final pass/fail result to the PR's check run. */
 export const completeCheckRun = internalAction({
   args: { reportId: v.id("evaluationReports") },
   returns: v.null(),

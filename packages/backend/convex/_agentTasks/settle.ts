@@ -21,10 +21,6 @@ import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
 
-/**
- * Whether a PR of the task merged from `branch`. A merged branch is spent:
- * Eva opens no second PR on it, and new work moves to a new branch.
- */
 export async function branchMerged(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -34,7 +30,6 @@ export async function branchMerged(
   return rows.some((row) => row.state === "merged" && row.headBranch === branch);
 }
 
-/** A turn is open in the task's chat, or a message waits in its queue. */
 export async function taskRunPending(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -51,17 +46,6 @@ export async function taskRunPending(
   return queued !== null;
 }
 
-/**
- * The one rule that closes a task on its PRs: once every PR it holds is
- * merged or closed and no run is pending, a merged task moves to Done
- * (stage "launched") and its session retires. A project task whose PRs only
- * closed stays for a person. Runs when a PR closes and when a turn in the
- * task's chat ends (`settleTaskOnTurnClose`, and the end of the turn's
- * workflow), so a PR merged mid-turn settles at the turn's end. A
- * standalone session never settles here: its owner is told
- * (`notifyIfSessionPrsSettled`) and presses Mark as Done. True when the
- * status moved.
- */
 export async function settleTaskPrs(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -105,13 +89,6 @@ export async function settleTaskPrs(
   return true;
 }
 
-/**
- * `settleTaskPrs` when any turn in a project task's chat closes
- * (`closeTurn`): a reply, a synthetic continuation, Stop, an error or a
- * stall. Only while the task's branch is the merged one. A task that
- * reopened on a new branch has no PR there yet, so it settles at the end of
- * its turn's workflow, once the new PR opens.
- */
 export async function settleTaskOnTurnClose(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -124,7 +101,6 @@ export async function settleTaskOnTurnClose(
   await settleTaskPrs(ctx, task._id);
 }
 
-/** `settleTaskPrs` at the end of a turn in a project task's chat. */
 export const settleTaskAfterTurn = internalMutation({
   args: { taskId: v.id("agentTasks") },
   returns: v.null(),

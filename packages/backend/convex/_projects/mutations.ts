@@ -26,17 +26,6 @@ import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
 import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
 
-/**
- * Creates a new project from one prompt. It plans in its coordinator chat
- * (decision 1): no interview, no spec. Child-task PRs target its project
- * branch (`startProjectBranch`). `rawInput` (the
- * prompt, with mention tokens) becomes the description as display text: the
- * project context every coordinator and child task turn carries
- * (`projectBriefBlock`). The title is the prompt's first line until a
- * generated one replaces it (`_shared/ownerTitle.ts`). With `run` ("Save and
- * Run") the prompt is also the first message in the coordinator chat; without
- * it nothing is sent. The client opens the project either way.
- */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -79,7 +68,6 @@ export const create = authMutation({
   },
 });
 
-/** Updates editable fields on a project. */
 export const update = authMutation({
   args: {
     id: v.id("projects"),
@@ -146,13 +134,6 @@ export const update = authMutation({
   },
 });
 
-/**
- * Sets the project's model budget from its fields: Eva's model (written on
- * her chat, the one place it lives, as her composer picker does), the
- * default task model a child task's chat starts on, and the Opus cap. Each
- * absent arg stays. A changed task model or cap reruns the scheduler, so a
- * task that waited for an Opus slot starts when the cap rises.
- */
 export const setModelBudget = authMutation({
   args: {
     id: v.id("projects"),
@@ -186,10 +167,6 @@ export const setModelBudget = authMutation({
   },
 });
 
-/**
- * The Details tab's "Use project branch": moves an older project (created
- * before project branches) to its own branch (`startProjectBranch`).
- */
 export const switchToProjectBranch = authMutation({
   args: { id: v.id("projects") },
   returns: v.null(),
@@ -226,12 +203,6 @@ export const archive = authMutation({
   },
 });
 
-/**
- * Marks a project Done, or reopens it (`completed: false`). Only a person
- * marks a project Done (`projectStage`); a new task reopens it. Done retires
- * the coordinator session as Delete does (`syncProjectSession`). Both
- * cancel the project's scheduled tasks.
- */
 export const setCompleted = authMutation({
   args: { id: v.id("projects"), completed: v.boolean() },
   returns: v.null(),
@@ -249,7 +220,6 @@ export const setCompleted = authMutation({
   },
 });
 
-/** Brings an archived project back with its tasks and coordinator session. */
 export const unarchive = authMutation({
   args: { id: v.id("projects") },
   returns: v.null(),

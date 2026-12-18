@@ -1,4 +1,3 @@
-/** One `pulls.listFiles` entry — the fields we need to rebuild a diff section. */
 export type PrListFile = {
   filename: string;
   previous_filename?: string;
@@ -18,11 +17,6 @@ export function isPrDiffTooLargeError(error: Error): boolean {
   );
 }
 
-/**
- * Rebuild one file's unified-diff section from a `pulls.listFiles` entry so
- * `buildDiffFileEntries` / `@pierre/diffs` can parse the same shape as the
- * media-type endpoint.
- */
 export function listFileToUnifiedDiff(file: PrListFile): string {
   const oldPath = file.previous_filename ?? file.filename;
   const lines: string[] = [`diff --git a/${oldPath} b/${file.filename}`];

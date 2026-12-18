@@ -1,15 +1,7 @@
 import type { DesktopStreamer } from "./desktopStreamer";
 
-/** Which backend fulfils sandbox operations. Vercel is the only implementation. */
 export type SandboxProviderKind = "vercel";
 
-/**
- * Coarse sandbox lifecycle state, normalised across providers.
- *
- * Vercel exposes: running/stopped/stopping/snapshotting/pending/failed/aborted.
- * The adapter maps its native state onto these buckets; `raw` carries the
- * provider's original string for logging and edge-case checks.
- */
 export type SandboxState =
   | "running"
   | "stopped"
@@ -20,13 +12,11 @@ export type SandboxState =
   | "gone"
   | "unknown";
 
-/** Result of a one-shot command execution. `output` is combined stdout (stderr on failure paths). */
 export interface SandboxExecResult {
   exitCode: number;
   output: string;
 }
 
-/** Options for a one-shot command execution. */
 export interface SandboxExecOptions {
   cwd?: string;
   env?: Record<string, string>;
@@ -34,11 +24,6 @@ export interface SandboxExecOptions {
   sudo?: boolean;
 }
 
-/**
- * Lifecycle policy applied at create time. Neutral, minute-based.
- * Vercel maps `autoStopMinutes` to the session `timeout`, `autoArchiveMinutes`
- * to snapshot expiration, and `ephemeral` to `persistent: false`.
- */
 export interface SandboxLifecycleParams {
   autoStopMinutes: number;
   autoArchiveMinutes?: number;
@@ -61,14 +46,8 @@ export interface SandboxMount {
   mode: "read-write" | "snapshot";
 }
 
-/**
- * A project coordinator's sandbox size (plan decision 22): 2 vCPU, 4 GB on
- * Vercel. It only reads code and plans, so it runs no dev server. Raise it if
- * a large repo runs out of memory; the app's size setting does not apply.
- */
 export const COORDINATOR_VCPUS = 2;
 
-/** Parameters to create a sandbox, optionally seeded from a snapshot. */
 export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
@@ -81,7 +60,6 @@ export interface SandboxCreateParams {
   vcpus?: number;
 }
 
-/** Narrowed view of a snapshot record. */
 export interface SandboxSnapshotInfo {
   id: string;
   status: "ready" | "pending" | "error";
@@ -89,18 +67,15 @@ export interface SandboxSnapshotInfo {
   raw: string;
 }
 
-/** Parameters to capture a snapshot from a running sandbox. */
 export interface CreateSnapshotParams {
   name?: string;
 }
 
-/** A signed/public preview URL for a port inside the sandbox. */
 export interface PreviewUrl {
   url: string;
   port: number;
 }
 
-/** In-sandbox git operations, backed by shell git. */
 export interface SandboxGit {
   branches(workspaceDir: string): Promise<{ branches: string[] }>;
   clone(
@@ -112,17 +87,11 @@ export interface SandboxGit {
   checkoutBranch(workspaceDir: string, branchName: string): Promise<void>;
 }
 
-/** Desktop / ComputerUse capability (Xvfb + browser for vision tasks). */
 export interface SandboxDesktop {
   start(): Promise<DesktopStreamer>;
   stop(): Promise<void>;
 }
 
-/**
- * A handle to a single running (or resumable) sandbox. Wraps the provider's
- * per-instance SDK object. Property getters expose identity and normalised
- * state; methods cover the lifecycle and I/O eva actually uses.
- */
 export interface SandboxHandle {
   readonly id: string;
   readonly cpu?: number;
@@ -161,10 +130,6 @@ export interface SandboxHandle {
   readonly desktop?: SandboxDesktop;
 }
 
-/**
- * A provider client scoped to one set of credentials. Owns sandbox creation,
- * lookup, and account-level snapshot operations.
- */
 export interface SandboxClient {
   readonly kind: SandboxProviderKind;
 
@@ -175,7 +140,6 @@ export interface SandboxClient {
   deleteSnapshot(ref: string): Promise<boolean>;
 }
 
-/** Credentials for the active provider. */
 export type SandboxCredentials = {
   kind: "vercel";
   token: string;

@@ -30,7 +30,6 @@ import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.listByTeam>[number];
 
-/** A single repo row in the team repos tab, with logo display + owner actions. */
 export function TeamRepoCard({
   repo,
   teamId,

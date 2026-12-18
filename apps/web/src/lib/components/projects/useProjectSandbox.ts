@@ -4,12 +4,6 @@ import type { Id } from "@eva/backend";
 import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle";
 import { useOwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 
-/**
- * A project's sandbox: its session's (`useOwnedSession`), which the project
- * chat, builds and tasks share. Start acts on that
- * session, creating it on first need; Stop never creates it. A project has
- * no closed state, so its coordinator sandbox can always start.
- */
 export function useProjectSandbox(projectId: Id<"projects">) {
   const projectSession = useOwnedSession({ kind: "project", projectId });
   const { sandbox } = projectSession;

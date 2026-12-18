@@ -12,11 +12,6 @@ import {
 import { useUpdateProject } from "@/lib/components/projects/useUpdateProject";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
-/**
- * The project menu's Rename: the session Rename dialog (`SessionDialogs`) for
- * a project. Renders beside the menu, not in it: Radix unmounts menu content
- * on close.
- */
 export function ProjectRenameDialog({
   project,
   open,

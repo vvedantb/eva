@@ -32,9 +32,7 @@ import { RowStatus } from "@/ui/RowStatus";
 import { RowTime } from "@/ui/RowTime";
 import { useScheme } from "@/ui/theme";
 
-/** A `projects.list` row. */
 export type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
-/** A `projects.listStatusesForRepo` row. */
 export type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
 type Row = { project: ProjectListRow; repo: App };
 type Section =
@@ -43,12 +41,6 @@ type Section =
 
 const closedProjectGroups = persistedIdSet("projectGroupsClosed");
 
-/**
- * The web Projects sidebar list at phone width: the projects as folding
- * groups of flat rows, one per app or one per stage (`grouping`). A row starts with its sandbox dot
- * (its app logo when grouped by stage), as a session row does. A tap opens
- * the project; a long press calls `onLongPress`.
- */
 export function ProjectsAppList({
   apps,
   projects,

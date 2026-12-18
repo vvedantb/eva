@@ -43,12 +43,6 @@ import type {
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 
-/**
- * A reply thread in the side panel beside a sandbox chat, Slack style:
- * the message on top, its replies below in the chat's own bubbles, and a
- * composer pinned at the bottom. ↑ and ↓ step to the previous and next thread
- * in the chat; ✕ or Escape closes.
- */
 export function ReplyThreadView({
   rootId,
   chatParentId,

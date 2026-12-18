@@ -106,7 +106,6 @@ export async function launchChrome(sandbox: SandboxHandle): Promise<void> {
   } catch {}
 }
 
-/** Starts the sandbox desktop environment and launches Chrome. */
 export async function startDesktopWithChrome(
   sandbox: SandboxHandle,
 ): Promise<void> {

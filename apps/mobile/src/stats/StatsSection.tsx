@@ -41,13 +41,6 @@ const RANGES: ReadonlyArray<{ value: TimeRange; label: string }> = [
   { value: "all", label: "All" },
 ];
 
-/**
- * The web Stats page (`StatsClient`) for every app or one: the range (7d,
- * 30d, 90d, All; 30 days first, as the web), the KPIs with their change
- * against the window before, Estimated Hours Saved, Session to PR and Top
- * contributors. The web's charts (heatmap, PRs over time, merge share,
- * activity timeline) are not drawn on the phone.
- */
 export function StatsSection() {
   const repos = useQuery(api.githubRepos.list, {});
   const [appId, setAppId] = useState<Id<"githubRepos"> | "all">("all");

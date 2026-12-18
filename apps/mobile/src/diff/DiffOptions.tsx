@@ -6,13 +6,6 @@ import { useState } from "react";
 import { useScheme } from "@/ui/theme";
 import { useIgnoreWhitespace, usePendingLineComments, type DiffRef } from "./prDiffStore";
 
-/**
- * The web Code toolbar's ⋯ menu, as a sheet from a header button: Hide
- * whitespace changes (checked while on) and Refresh diff. The dots turn into
- * a spinner while a refresh runs. Wrap lines, split view and fold all have
- * nothing to act on at phone width: the diff is one unified column, one file
- * at a time.
- */
 export function DiffOptions({ pr, refreshing, onRefresh }: { pr: DiffRef; refreshing: boolean; onRefresh: () => void }) {
   const scheme = useScheme();
   const [open, setOpen] = useState(false);

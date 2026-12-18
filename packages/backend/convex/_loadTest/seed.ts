@@ -10,7 +10,6 @@ import { insertStandaloneSession } from "../_sessions/sessionTask";
 
 export const FOCAL_CLERK_ID = "loadtest_focal_user";
 
-/** Rows per `N`. The chunk kinds below insert `count` units of each. */
 export const SEED_UNITS = {
   teammates: 5,
   shellRepos: 3,
@@ -277,7 +276,6 @@ async function insertTeammate(
   return userId;
 }
 
-/** Inserts units [start, start + count) of one kind. */
 export const chunk = internalMutation({
   args: {
     kind: seedChunkKindValidator,
@@ -301,7 +299,6 @@ export const chunk = internalMutation({
   },
 });
 
-/** Chunk plan for the runner: units per N, and units per mutation call. */
 export const plan = internalQuery({
   args: {},
   returns: v.array(

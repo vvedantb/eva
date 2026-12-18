@@ -63,11 +63,6 @@ function resultOf(row: CallRow): CallToolResult {
   return toolTextResult(row.resultJson ?? "null");
 }
 
-/**
- * Polls a request until the tab finishes it or the deadline passes. On the
- * deadline it expires the row so a late tab does not run a side effect nobody
- * will read, and re-reads if the result landed in the same instant.
- */
 export async function awaitPreviewToolCall(
   relay: PreviewToolRelay,
   id: Id<"previewToolCalls">,
@@ -99,7 +94,6 @@ export async function awaitPreviewToolCall(
 
 const DETACHED_MESSAGE = "This sandbox is not attached to a chat any more.";
 
-/** Builds both tools over one injected relay. */
 export function previewTools(
   relay: PreviewToolRelay,
   timing: PreviewToolTiming = PREVIEW_TOOL_TIMING,

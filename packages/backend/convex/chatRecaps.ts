@@ -28,9 +28,7 @@ import { findWorkSession } from "./_sessions/owner";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isTaskEvent } from "./_messages/taskEvents";
 
-/** Away at least this long before a recap is worth a model call. */
 export const RECAP_AWAY_MS = 30 * 60 * 1000;
-/** Away this long with nothing new, a reopen recaps the whole chat. */
 export const RECAP_REVISIT_MS = 4 * 60 * 60 * 1000;
 
 const MESSAGES_PER_CHAT = 60;
@@ -63,11 +61,6 @@ function getRecapRow(
 
 const RECAP_KEEP_ON_REOPEN_MS = 60_000;
 
-/**
- * On an open, drops the user's recap from an earlier visit: it said what
- * happened before that visit, and showing it again on every open (until ×
- * or a sent message) was stale.
- */
 export async function expireRecap(
   ctx: MutationCtx,
   userId: Id<"users">,

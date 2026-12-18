@@ -6,7 +6,6 @@ import {
   type RailViewSection,
 } from "@eva/shared/railView";
 
-/** A rail section's last view on this device (List, Board or Timeline). */
 export function useRailView(
   section: RailViewSection,
 ): [RailView, (view: RailView) => void] {

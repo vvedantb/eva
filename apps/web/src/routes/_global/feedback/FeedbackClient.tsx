@@ -19,10 +19,6 @@ import { FeedbackFilter } from "./_components/FeedbackFilter";
 import { feedbackRepoKey } from "@eva/shared/chatFeedback";
 import { FeedbackRow } from "./_components/FeedbackRow";
 
-/**
- * Every thumbs rating and agent `submit_feedback` report the viewer can see,
- * newest first. Filters live in the URL (nuqs) and run over the loaded list.
- */
 export function FeedbackClient() {
   const rows = useQuery(api.feedback.list);
   const [sentiment, setSentiment] = useQueryState(

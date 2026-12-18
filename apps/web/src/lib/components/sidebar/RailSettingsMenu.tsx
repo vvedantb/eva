@@ -4,11 +4,6 @@ import { GLOBAL_SETTINGS_NAV } from "@/lib/components/sidebar/globalSettingsNav"
 
 const USER_SETTINGS_HREF = GLOBAL_SETTINGS_NAV[0].href;
 
-/**
- * Settings gear under the rail avatar. Opens the Settings panel on its App
- * tab for the current (or first) app; with no app settings to show (simple
- * view, no apps) it opens the user's settings instead.
- */
 export function RailSettingsMenu({
   href = USER_SETTINGS_HREF,
   active,

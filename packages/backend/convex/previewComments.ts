@@ -397,7 +397,6 @@ export const setResolvedForUser = internalMutation({
     ),
 });
 
-/** The direct link card's `@` picker: the teammates of the chat's repo. */
 export const peopleForUser = internalQuery({
   args: { userId: v.string(), chatId: v.string() },
   returns: v.array(teammateValidator),

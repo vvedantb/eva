@@ -87,7 +87,6 @@ export type TaskSandboxMenuItemsProps = Pick<
   "visibility" | "isStarting" | "onResolveConfirm"
 >;
 
-/** Resolve Conflicts; the task header reuses it. */
 export function TaskSandboxMenuItems({
   visibility,
   isStarting,

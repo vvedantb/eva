@@ -39,12 +39,6 @@ import {
   loadProjectTaskRows,
 } from "../_projects/taskTable";
 
-/**
- * Tools every session turn may use. Skill is required so the harness can invoke
- * Eva's system skills (eva-plan, eva-design, eva-ask, eva-capture, eva-audit, eva-grab-proof,
- * eva-resolve-conflicts), which is
- * how planning and design work now that turn modes are gone.
- */
 export const SESSION_TOOLS = "Read,Write,Edit,Bash,Glob,Grep,Skill";
 
 type TaskContextFields = Pick<
@@ -83,10 +77,6 @@ export function taskOwnerPrompt(
   };
 }
 
-/**
- * Longest part of the project summary doc a turn's prompt carries. The agent
- * reads the rest with `get_eva_doc`.
- */
 export const PROJECT_SUMMARY_PROMPT_MAX_CHARS = 6_000;
 
 function joinBlocks(...blocks: string[]): string {
@@ -117,7 +107,6 @@ async function projectBriefBlock(
   );
 }
 
-/** Wording for `report_to_coordinator`, shared by the child task prompt and the MCP tool description. */
 export const REPORT_KIND_RULE =
   'kind "report" is for information only: the task keeps working and no answer is needed.';
 export const ASK_KIND_RULE =
@@ -135,14 +124,6 @@ function childTaskRules(prBase: string): string {
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
 }
 
-/**
- * The project half of a child task's prompt: its place in the project, the
- * branch its PR targets (`prBase`: the project branch, or the base for an
- * older project) and the project brief (`projectBriefBlock`). The rules, the
- * brief and the repo System Prompt (`repoPrompt`) go in full or as a pointer
- * line when `held` shows the model already has them. A snapshot when the turn
- * starts (`ownerPromptContext`).
- */
 export async function childTaskProjectBlock(
   ctx: QueryCtx,
   project: Pick<Doc<"projects">, "title" | "description" | "summaryDocId">,
@@ -273,17 +254,6 @@ async function ownerPromptContext(
   return { message, prUrl: session.prUrl, inProject: false };
 }
 
-/**
- * Builds the agent prompt for a chat turn (doc `@` mentions resolved, custom
- * instructions + system prompt folded in, led by the people-only messages
- * since the last turn: `peopleSaidBlock`). Shared single source of truth so
- * both the workflow's `getSessionData` query and the daemon-pull staging in the queue
- * dequeue produce byte-identical prompts — the daemon must run exactly what
- * the workflow would have handed it, never a second variant. Takes
- * already-fetched session/chat/repo/user docs so it works from either a query
- * or a mutation context (MutationCtx satisfies QueryCtx for the read-only
- * mention resolution).
- */
 export async function buildSessionPrompt(
   ctx: QueryCtx,
   args: {

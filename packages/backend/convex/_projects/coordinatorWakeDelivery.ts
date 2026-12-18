@@ -19,11 +19,6 @@ type WakeRow = Pick<
   "_id" | "reason" | "taskId" | "key"
 >;
 
-/**
- * The turn-end rows another pending row already covers: an ask or failure of
- * the same task, a batch_done of the task's batch (`batchTaskIds` by batch
- * key), or a newer turn end of the same task.
- */
 export function coveredTurnEnds(
   pending: ReadonlyArray<WakeRow>,
   batchTaskIds: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -77,7 +72,6 @@ async function pendingBatchTaskIds(
   return byKey;
 }
 
-/** Whether a turn's prompt is an automatic wake-up turn (`coordinatorWakeMessage`). */
 export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
 }
@@ -116,11 +110,6 @@ async function takeQueuedWakeLines(
 
 export type WakeDelivery = "none" | "sent";
 
-/**
- * Delivers every undelivered wake-up of the project in one turn. Nothing to
- * send means no turn. Each turn logs one `coordinator_wake` line (project and
- * reasons), so the turn rate is measured before any cap is set.
- */
 export async function deliverPendingCoordinatorWakes(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -167,7 +156,6 @@ export async function deliverPendingCoordinatorWakes(
   return "sent";
 }
 
-/** Scheduled by `requestCoordinatorWake`. A second run finds nothing to send. */
 export const deliverCoordinatorWakes = internalMutation({
   args: { projectId: v.id("projects") },
   returns: v.null(),

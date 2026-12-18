@@ -196,11 +196,6 @@ async function readPullRequest(ref: RepoRef, prNumber: number) {
   };
 }
 
-/**
- * One debounced check of a watched PR: read it, compare with what the agent
- * was told, and wake the chat when something changed. A failed read or send
- * retries until the PR has been unreadable for 15 minutes, then the watch ends.
- */
 export const check = internalAction({
   args: { pullRequestId: v.id("pullRequests"), checkAt: v.number() },
   returns: v.null(),

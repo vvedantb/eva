@@ -40,7 +40,6 @@ function nonEmpty<T>(items: T[]): T[] | undefined {
   return items.length > 0 ? items : undefined;
 }
 
-/** What started a run, as the chat's user row says it. */
 export function runChatPrompt(p: {
   task: Pick<Doc<"agentTasks">, "title" | "description">;
   mode: TaskRunMode;
@@ -57,14 +56,6 @@ export function runChatPrompt(p: {
   return "Run again";
 }
 
-/**
- * Runs a task now: queues its run as a task-mode message in the task's chat.
- * It starts at once on an idle chat, after the running turn otherwise, and a
- * sleeping sandbox wakes for it. The one start for every run: Run, Resolve
- * Conflicts, a schedule firing, an auto-start, the project scheduler, the
- * coordinator's retry and an answer to the task's question. The caller
- * checks access.
- */
 export async function startTaskRunTurn(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -144,7 +135,6 @@ export async function startTaskRunTurn(
   });
 }
 
-/** Runs a task an automation or evaluation created, unless it already runs. */
 export async function autoStartTaskRun(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -156,13 +146,6 @@ export async function autoStartTaskRun(
   await startTaskRunTurn(ctx, task, { userId });
 }
 
-/**
- * Stops a task's run that is not a live turn (the chat Stop closes that one,
- * and its close hook moves the task): a Run still waiting in the queue, or a
- * project task waiting on the answer to its question. The queued Run goes,
- * the question closes, the task is To Do again and its project's scheduler
- * looks again. A no-op when the task has neither. The caller checks access.
- */
 export async function stopTaskRun(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,

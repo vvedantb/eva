@@ -4,16 +4,6 @@ import {
   type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 
-/**
- * Eva's preview-comments API, for a direct sandbox link.
- *
- * The proxy keeps a token (and the Convex site URL it works against) in an
- * HttpOnly cookie and hands both over at `/__eva_preview_proxy/eva-comments`.
- * With them the page can list, send and resolve comments for the one chat the
- * token names. No token (an old session, a sandbox with no chat) means no
- * Eva features: the toolbar then offers copy only.
- */
-
 export interface EvaSession {
   token: string;
   site: string;
@@ -96,7 +86,6 @@ export type PreviewCommentsOp =
   | "reply"
   | "people";
 
-/** One token API call; throws with the server's error message on a failure. */
 export async function callPreviewCommentsApi(
   session: EvaSession,
   op: PreviewCommentsOp,
@@ -117,7 +106,6 @@ export async function callPreviewCommentsApi(
   return data;
 }
 
-/** The objects in `value[key]`, or none when it is not an array. */
 export function objectsAt(value: unknown, key: string): object[] {
   const raw =
     typeof value === "object" && value !== null ? Reflect.get(value, key) : null;
@@ -182,17 +170,12 @@ export async function sendComment(
   await callPreviewCommentsApi(session, "send", input);
 }
 
-/** A one-time storage upload URL, as `messages.generateUploadUrl` gives. */
 export async function uploadUrl(session: EvaSession): Promise<string> {
   const url = str(await callPreviewCommentsApi(session, "upload", {}), "url");
   if (!url) throw new Error("Eva could not be reached");
   return url;
 }
 
-/**
- * Stores one file the way the chat composer does: Eva hands out a one-time
- * upload URL, the file goes straight to it, and the storage id comes back.
- */
 export async function uploadAttachment(
   session: EvaSession,
   file: File,
@@ -240,7 +223,6 @@ export async function listThread(
   }));
 }
 
-/** Replies in a thread; `attachments` are storage ids from `uploadAttachment`. */
 export async function sendReply(
   session: EvaSession,
   id: string,
@@ -250,7 +232,6 @@ export async function sendReply(
   await callPreviewCommentsApi(session, "reply", { id, content, attachments });
 }
 
-/** The `@` picker's teammates for the chat's repo (Eva is added by the card). */
 export async function listPeople(session: EvaSession): Promise<PickerItem[]> {
   const data = await callPreviewCommentsApi(session, "people", {});
   const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;

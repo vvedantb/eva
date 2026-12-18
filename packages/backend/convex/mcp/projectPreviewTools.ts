@@ -21,14 +21,6 @@ type RunningPreview = {
   repoId: Id<"githubRepos">;
 };
 
-/**
- * The coordinator's tools for its own project's preview: the one sandbox
- * that runs the project branch (`_projects/preview.ts`), and the switch to
- * that branch for older projects. All are in
- * `COORDINATOR_ONLY_TOOLS` (`projectScope.ts`). Each acts only on
- * the caller's project; no tool takes a project id. Eva runs no migration on
- * a sync: the coordinator decides that and runs it here.
- */
 export function projectPreviewTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

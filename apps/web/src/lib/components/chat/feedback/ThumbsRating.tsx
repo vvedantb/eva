@@ -36,11 +36,6 @@ export function thumbIcon(sentiment: FeedbackSentiment, active: boolean) {
   return active ? IconThumbDownFilled : IconThumbDown;
 }
 
-/**
- * A rating with its comment box: a thumb saves the rating at once and opens
- * the box; the active thumb again clears it. `RatingCommentPopover` shows the
- * box.
- */
 export function useRatingDraft({
   onRate,
   sentiment,
@@ -133,7 +128,6 @@ export function RatingCommentPopover({
   );
 }
 
-/** Inline thumbs with the comment box, for a recap card. */
 export function ThumbsRating({
   onRate,
   sentiment,

@@ -19,11 +19,6 @@ interface SessionChatHeaderArgs {
   onOpenReviewModal: () => void;
 }
 
-/**
- * Builds the session's header actions. Named `use*` because ChatPanel invokes
- * it during render: a PascalCase helper would look pure to React Compiler,
- * which then skips the call on a cache hit and drops `useSessionSandboxError`.
- */
 export function useSessionChatHeader({
   session,
   chatId,

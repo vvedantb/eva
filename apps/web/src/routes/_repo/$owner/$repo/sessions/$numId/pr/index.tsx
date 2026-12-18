@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { isDiffView, reviewPathFromSearch } from "@/lib/search-params";
 
-/** Legacy `/pr` → `/review`. */
 export const Route = createFileRoute("/_repo/$owner/$repo/sessions/$numId/pr/")(
   {
     beforeLoad: ({ params, search }) => {

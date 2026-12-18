@@ -3,7 +3,6 @@ import { useLargerText } from "@vvedantb/native-ui/theme";
 import { segmentTrough } from "@/ui/HeaderRail";
 import { useScheme } from "@/ui/theme";
 
-/** The kit slides the fill itself, so the selected segment can be dragged to another tab. */
 export function SegmentedTabs<Value extends string>({
   value,
   options,

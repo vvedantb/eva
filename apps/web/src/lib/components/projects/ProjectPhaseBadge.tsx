@@ -85,10 +85,6 @@ function stageStyle(stage: ProjectStage): PhaseStyle {
   };
 }
 
-/**
- * A child task's display status (`projectTaskDisplayStatus`): the task list
- * groups and rows, and a project's task counts and progress bar.
- */
 export const projectTaskDisplayStatusConfig: Record<
   ProjectTaskDisplayStatus,
   PhaseStyle
@@ -99,17 +95,12 @@ export const projectTaskDisplayStatusConfig: Record<
   archived: displayStatusStyle("archived"),
 };
 
-/**
- * A project's stage (`projectStage`): kanban columns, list
- * sections, badges.
- */
 export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
   todo: stageStyle("todo"),
   in_progress: stageStyle("in_progress"),
   done: stageStyle("done"),
 };
 
-/** The project's stage, in the phase badge's look. */
 export function ProjectStageBadge({ stage }: { stage: ProjectStage }) {
   const config = projectStageConfig[stage];
   const Icon = config.icon;

@@ -59,12 +59,6 @@ async function quietReplyTarget(
   return { ok: true, reply };
 }
 
-/**
- * `quiet_reply`: the coordinator's open turn answers an automatic wake-up and
- * needs nothing from the person, so its reply folds into the grouped
- * "Project update" line. Only a wake-up turn can be quiet; a turn that a
- * person's message reached (steered in) always stays a full reply.
- */
 export const markQuietReply = internalMutation({
   args: { projectId: v.string(), chatId: v.string() },
   returns: quietReplyResultValidator,
@@ -88,10 +82,6 @@ export const markQuietReply = internalMutation({
   },
 });
 
-/**
- * A person's message reached the chat while a turn runs: the turn's reply
- * may answer it, so it shows in full again (`instantSend`).
- */
 export async function clearOpenQuietReply(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,

@@ -40,10 +40,6 @@ import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
-/**
- * One centered "<label> · View" line for a run of folded lines. "View" shows
- * `children` below it; "Hide" folds them.
- */
 export function FoldedLines({
   label,
   children,
@@ -76,10 +72,6 @@ export function FoldedLines({
   );
 }
 
-/**
- * The lines of one or more automatic rows (`systemLines`): one line alone, or
- * one "N updates · View" row over two or more lines.
- */
 export function SystemLines({ rows }: { rows: ChatBodyMessage[] }) {
   const lines = systemLines(rows);
   const [only] = lines;
@@ -137,11 +129,6 @@ function TaskConversationLine({
   );
 }
 
-/**
- * "Messaged #83 Fix lint · View conversation": one line for a run of
- * messages between Eva and one task. The label never wraps; the name
- * truncates. "View conversation" opens `conversation` in a dialog.
- */
 export function ConversationLine({
   opener,
   name,
@@ -169,11 +156,6 @@ export function ConversationLine({
   );
 }
 
-/**
- * "Project update · View": back-to-back automatic wakes. "View" opens each
- * update in time order: its event lines, then Eva's quiet reply. The wake's
- * coordinator instructions never show.
- */
 export function ProjectUpdateLine({
   updates,
 }: {
@@ -211,11 +193,6 @@ export function ProjectUpdateLine({
   );
 }
 
-/**
- * "#83 Fix lint · <latest status> · View": every automatic row about one
- * task (`TaskThread`). The name links to the task; "View" opens the rows in a
- * dialog as a short conversation, oldest first. The chat stays compact.
- */
 export function TaskThreadLine({
   thread,
 }: {
@@ -283,11 +260,6 @@ export function TaskThreadLine({
   );
 }
 
-/**
- * The screenshots and recordings tasks shared on these rows, in the renderer
- * a task's own reply uses. Each sits under a link to its task only when the
- * rows show as more than one line (`forwardedMediaNamesTask`).
- */
 export function ForwardedTaskMedia({
   messages,
 }: {
@@ -324,10 +296,6 @@ export function ForwardedTaskMedia({
   });
 }
 
-/**
- * The files forwarded with these rows (`forwardedAttachments`), centered
- * under their line as the thumbs and chips of a person's upload.
- */
 export function ForwardedAttachments({
   messages,
 }: {

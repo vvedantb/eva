@@ -50,15 +50,10 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** True while the clipboard holds an image not yet pasted. */
 export function useClipboardHasImage(): boolean {
   return useSyncExternalStore(subscribe, () => available);
 }
 
-/**
- * The clipboard's image as PNG (the web pastes the original too), or null
- * when it no longer holds one. Hides the chip until the clipboard changes.
- */
 export async function takeClipboardImage(): Promise<{ base64: string; mimeType: string } | null> {
   const image = await Clipboard.getImageAsync({ format: "png" });
   pasted = true;

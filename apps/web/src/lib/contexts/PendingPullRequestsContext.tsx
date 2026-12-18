@@ -13,7 +13,6 @@ interface PendingPullRequestsValue {
 const PendingPullRequestsContext =
   createContext<PendingPullRequestsValue | null>(null);
 
-/** Pull requests dropped on the composer, appended to the next prompt. */
 export function PendingPullRequestsProvider({
   children,
 }: {

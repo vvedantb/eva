@@ -26,12 +26,6 @@ import { useScheme } from "@/ui/theme";
 
 type Repo = Doc<"githubRepos">;
 
-/**
- * An app's Settings → MCP Config, as the web page: the root prompt shared
- * into MCP context (Edit opens it in a sheet with Save), the app's
- * connections, and the repo's MCP servers from `.eva/mcp.json`, each with its
- * kind and target.
- */
 export default function McpConfigSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (

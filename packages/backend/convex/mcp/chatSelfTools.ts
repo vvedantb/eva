@@ -72,12 +72,6 @@ function sandboxOwner(target: EntityTarget): Record<string, string> | null {
   return sessionId === undefined ? null : { kind: "session", sessionId };
 }
 
-/**
- * Tools an agent uses on the chat it is running in: what this chat is, what
- * its dev server is doing, how to recover its background and startup
- * commands, which env vars exist, and how to steer the user's Preview tab. Every tool defaults to the caller's own chat and also accepts
- * any other chat the user can reach.
- */
 export function chatSelfTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

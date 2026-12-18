@@ -7,11 +7,6 @@ import {
   nextThemeInCycle,
 } from "@vvedantb/ui";
 
-/**
- * The rail's account button and menu. The package `ClerkSidebarAccountMenu`
- * passes the Clerk profile photo to the avatar; this passes none, so the
- * button shows the initials disc.
- */
 export function RailAccountMenu({
   theme,
   onThemeChange,

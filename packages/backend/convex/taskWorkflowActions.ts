@@ -143,15 +143,6 @@ async function openTaskPr(
   return prUrl;
 }
 
-/**
- * Opens a task's PR (a quick task's or a project child task's) after its
- * sandbox chat pushed commits to the task branch. Without it, a task worked on only through chat never got a PR: only
- * a task run opened one. Skips a cancelled task (its PRs stay closed), a
- * branch that already has a live PR, and a branch whose PR merged: a push
- * after the merge (the turn that merged it) would reopen the same work as a
- * second PR (`openTaskPr` also asks GitHub, as the merge may not be recorded yet). New work moves to a new branch first (`reopenTaskOnTurnStart`). The PR is ready in code_review and draft
- * otherwise, the same mapping the status-change sync applies.
- */
 export const ensureTaskChatPr = internalAction({
   args: { taskId: v.id("agentTasks") },
   returns: v.null(),
@@ -254,7 +245,6 @@ export const createProjectPr = action({
     ),
 });
 
-/** Creates a GitHub pull request via the installation Octokit and optionally adds labels. */
 export const createPullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -273,10 +263,6 @@ export const createPullRequest = internalAction({
   },
 });
 
-/**
- * Updates a linked GitHub PR title to `Eva: <title>` after a rename in Eva.
- * Skips merged PRs. Best-effort — failures are logged and never thrown.
- */
 export const updatePrTitle = internalAction({
   args: {
     installationId: v.number(),
@@ -308,8 +294,6 @@ export const updatePrTitle = internalAction({
   },
 });
 
-/** Converts an open PR back to draft. Uses GraphQL because GitHub's REST
- * pulls.update endpoint does not support flipping draft state. */
 export const convertPrToDraft = internalAction({
   args: {
     installationId: v.number(),
@@ -341,8 +325,6 @@ export const convertPrToDraft = internalAction({
   },
 });
 
-/** Reopens a closed PR and syncs its draft state. `asReady` true → ready for
- * review, false → draft. No-op if the PR is already merged (can't reopen). */
 export const reopenPullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -386,8 +368,6 @@ export const reopenPullRequest = internalAction({
   },
 });
 
-/** Closes an open PR on GitHub without merging. No-op if the PR is already
- * closed or merged. */
 export const closePullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -420,8 +400,6 @@ export const closePullRequest = internalAction({
   },
 });
 
-/** Marks a draft PR as ready for review. Uses GraphQL because GitHub's REST
- * pulls.update endpoint silently ignores the draft field. */
 export const markPrReadyForReview = internalAction({
   args: {
     installationId: v.number(),
@@ -455,7 +433,6 @@ export const markPrReadyForReview = internalAction({
   },
 });
 
-/** Updates an existing PR body. */
 export const refreshPullRequestBody = internalAction({
   args: {
     installationId: v.number(),
@@ -470,7 +447,6 @@ export const refreshPullRequestBody = internalAction({
   },
 });
 
-/** A network failure is a missing observation and still consumes one attempt. */
 export const pollSessionDeploymentStatus = internalAction({
   args: deploymentAttempt,
   returns: v.null(),

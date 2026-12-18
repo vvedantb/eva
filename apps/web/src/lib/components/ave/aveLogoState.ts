@@ -1,11 +1,6 @@
 import type { ActivityStep } from "@vvedantb/ui";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 
-/**
- * What the floating launcher's face shows. One at a time; `aveLogoState`
- * applies the priority error > done > waiting > tools > searching > thinking
- * > idle. `done` and `error` are one-shots the launcher clears itself.
- */
 export type AveLogoState =
   | "idle"
   | "thinking"
@@ -15,7 +10,6 @@ export type AveLogoState =
   | "done"
   | "error";
 
-/** Read by screen readers off the launcher; idle needs no description. */
 export const AVE_STATE_LABEL: Record<AveLogoState, string | null> = {
   idle: null,
   thinking: "Manager Ave is thinking",
@@ -44,15 +38,6 @@ const TOOL_STEPS = new Set<ActivityStep["type"]>([
   "tool",
 ]);
 
-/**
- * Derives the launcher state from Ave's thread, its live activity payload
- * (the `ActivityStep[]` JSON that `StreamingActivityDisplay` renders) and the
- * routed questions waiting on the user.
- *
- * Only `active` steps count: once a tool completes and no new step has begun,
- * the model is reasoning again, so a silent, empty or legacy plain-text
- * stream reads as thinking.
- */
 export function aveLogoState({
   threadStatus,
   currentActivity,

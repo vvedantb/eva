@@ -11,11 +11,6 @@ type EnvVarRequest = Pick<
   "_id" | "key" | "reason" | "scope" | "status" | "otherRepo"
 >;
 
-/**
- * A secret the agent asked for (`request_env_var`). The typed value lives only
- * in this form's state and the save call: it is never logged, toasted or put
- * in the transcript, and the agent hears back only the key and the outcome.
- */
 export function EnvVarRequestCard({
   request,
   onReply,

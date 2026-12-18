@@ -17,11 +17,6 @@ type ModelSelectWithTraitsProps = Omit<
   onTraitsChange: (partial: StoredModelTraits) => void;
 };
 
-/**
- * Eva's model picker: the UI package's `ModelPicker` fed with Eva's model
- * traits. Simple view opens a 5-step slider and hides the traits; otherwise
- * the picker shows trait controls above the list and a summary on the trigger.
- */
 export function ModelSelectWithTraits({
   value,
   traits,

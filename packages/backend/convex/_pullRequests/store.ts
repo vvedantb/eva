@@ -34,22 +34,12 @@ import { CHAT_ENTITY_KINDS, type ChatEntityKind } from "../_validators/enums";
 import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
 import type { SiblingPr } from "../prBody";
 
-/**
- * The one module that writes `pullRequests`. Every PR Eva tracks — the draft a
- * session opens, each linked repo's PR, a task run's PR, a project PR, and any
- * PR the agent opens itself on an Eva branch — is a row here, and every write
- * re-derives the owner's `prUrl` / `prState` / `prCount` summary so list rows
- * never need a join.
- */
-
 export type PrOwner = Infer<typeof prOwnerValidator>;
 export type PrState = Infer<typeof prStateValidator>;
 export type PrOrigin = Infer<typeof prOriginValidator>;
 
-/** The owner's identity alone, without the run / linked-repo detail. */
 export type PrOwnerRef = Infer<typeof prOwnerRefValidator>;
 
-/** Maps a GitHub pull_request webhook action onto a tracked state, or null. */
 export function derivePrStateFromEvent(
   action: string,
   draft: boolean | undefined,
@@ -80,11 +70,6 @@ function sameOwner(a: PrOwnerRef, b: PrOwner): boolean {
   return b.kind === "project" && b.projectId === a.projectId;
 }
 
-/**
- * Every PR the owner holds, newest first. The `by_task` index also matches
- * project rows that name the task which opened them, so rows are filtered to
- * the exact owner kind.
- */
 export async function listOwnerPullRequests(
   db: DatabaseReader,
   owner: PrOwnerRef,
@@ -129,7 +114,6 @@ export async function findPullRequestByUrl(
     .first();
 }
 
-/** The owner's primary PR — the one Eva's own flow opened for it. */
 export async function findPrimaryPullRequest(
   db: DatabaseReader,
   owner: PrOwnerRef,
@@ -138,7 +122,6 @@ export async function findPrimaryPullRequest(
   return rows.find((row) => row.primary) ?? null;
 }
 
-/** The live PR on a branch, if any — decides "open a PR" vs "refresh it". */
 export async function findLivePullRequestOnBranch(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -161,12 +144,6 @@ export type PrSummary = {
   prCount: number | undefined;
 };
 
-/**
- * Rolls an owner's rows into the summary list rows draw. With one PR this is
- * exactly that PR, so single-PR owners look as they always have. With several,
- * the state stays live while any PR is live (the primary's state when it is
- * the live one), and once all are terminal reads merged if any merged.
- */
 export function summarisePullRequests(
   rows: readonly Pick<
     Doc<"pullRequests">,
@@ -197,13 +174,6 @@ type SummaryRow = Pick<
   "prUrl" | "state" | "primary" | "createdAt" | "owner"
 >;
 
-/**
- * A multi-repo task's summary: its own PRs (the home repo) and each linked
- * repo's PR on its session (`linkedRows`), one state per repo combined by
- * `combineRepoPrStates`. So the task reads open while any repo's PR is open
- * and merged only once every repo's PR merged. With no linked rows it is
- * exactly `summarisePullRequests`.
- */
 export function summariseTaskPullRequests(
   ownRows: readonly SummaryRow[],
   linkedRows: readonly SummaryRow[],
@@ -226,10 +196,6 @@ export function summariseTaskPullRequests(
   };
 }
 
-/**
- * The linked repos' PRs of a task's session (`owner.sessionRepoId`), which
- * count toward the task. Empty for a single-repo task.
- */
 export async function listTaskLinkedPullRequests(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -246,11 +212,6 @@ export async function listTaskLinkedPullRequests(
   );
 }
 
-/**
- * A multi-repo task's linked repos' PRs (`listTaskLinkedPullRequests`) as the
- * "Related pull requests" links of its own PR body. Empty for a single-repo
- * task.
- */
 export async function taskRelatedPrLinks(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -267,11 +228,6 @@ export async function taskRelatedPrLinks(
   );
 }
 
-/**
- * Who holds a task's PRs: the session, when the task is a standalone
- * session's record (a quick task); else the task itself (a project task).
- * Every writer and reader of "the task's PRs" asks here.
- */
 export async function taskPrOwner(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -282,11 +238,6 @@ export async function taskPrOwner(
     : { kind: "task", taskId };
 }
 
-/**
- * A task's PR summary over every repo it changes (`summariseTaskPullRequests`).
- * A standalone session's record counts its session's rows: the primary
- * repo's and each linked repo's.
- */
 export async function taskPrSummary(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -308,10 +259,6 @@ export async function taskPrSummary(
   return summariseTaskPullRequests(own, linked);
 }
 
-/**
- * The task a PR row counts toward through its linked repo: a `sessionRepos`
- * PR on a task's session. Undefined for every other row.
- */
 export async function linkedPullRequestTaskId(
   db: DatabaseReader,
   row: Pick<Doc<"pullRequests">, "owner">,
@@ -323,14 +270,12 @@ export async function linkedPullRequestTaskId(
   return session ? sessionOwnerTaskId(session) : undefined;
 }
 
-/** True once every PR the owner holds is merged or closed (and it holds one). */
 export function allPullRequestsTerminal(
   rows: readonly Pick<Doc<"pullRequests">, "state">[],
 ): boolean {
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Re-derives and writes the owner's PR summary. No-op when unchanged. */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -374,10 +319,6 @@ export async function syncOwnerPrSummary(
   return summary;
 }
 
-/**
- * A standalone session's PR summary, copied onto its task record so the Board
- * card shows the PR. The PR rows stay on the session, which owns its page.
- */
 export async function mirrorSessionPrSummary(
   ctx: MutationCtx,
   session: Pick<Doc<"sessions">, "owner">,
@@ -476,10 +417,6 @@ export async function recordPullRequest(
   return await ctx.db.get(id);
 }
 
-/**
- * Starts a fresh watch and its baseline read. The baseline is keyed by
- * `startedAt`, outside the debounce, so a webhook meanwhile cannot cancel it.
- */
 export async function startPullRequestWatch(
   ctx: MutationCtx,
   pullRequestId: Id<"pullRequests">,
@@ -492,7 +429,6 @@ export async function startPullRequestWatch(
   });
 }
 
-/** The chat that holds a PR and its user, or null when it is archived or gone. */
 export async function activePrChat(
   ctx: MutationCtx,
   owner: PrOwner,
@@ -517,7 +453,6 @@ export async function activePrChat(
   return user === null ? null : { kind: "project", id: project._id, user };
 }
 
-/** Patches one row's state (and optional webhook detail), then the summary. */
 export async function setPullRequestState(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -543,10 +478,6 @@ export async function setPullRequestState(
   await syncOwnerPrSummary(ctx, ownerRef(row.owner));
 }
 
-/**
- * Starts, updates or (with undefined) ends the agent's watch on a PR. Leaves
- * `updatedAt` alone: watch bookkeeping is not a change to the PR itself.
- */
 export async function setPullRequestWatch(
   ctx: MutationCtx,
   pullRequestId: Id<"pullRequests">,
@@ -555,7 +486,6 @@ export async function setPullRequestWatch(
   await ctx.db.patch(pullRequestId, { watch });
 }
 
-/** Removes a row (a foreign tip-copy merge) and refreshes the summary. */
 export async function detachPullRequest(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -564,7 +494,6 @@ export async function detachPullRequest(
   await syncOwnerPrSummary(ctx, ownerRef(row.owner));
 }
 
-/** Schedules a GitHub draft/ready/close/reopen for one tracked PR. */
 export async function schedulePullRequestAction(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -584,10 +513,6 @@ export async function schedulePullRequestAction(
   );
 }
 
-/**
- * Closes every live PR the owner holds and remembers each one's state so
- * `reopenArchivedPullRequests` can restore it. Merged PRs are left alone.
- */
 export async function closeLivePullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -605,10 +530,6 @@ export async function closeLivePullRequests(
   await syncOwnerPrSummary(ctx, owner);
 }
 
-/**
- * Reopens every PR `closeLivePullRequests` closed, as draft or ready again —
- * as each was, unless `asReady` says which the owner now needs.
- */
 export async function reopenArchivedPullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -631,12 +552,6 @@ export async function reopenArchivedPullRequests(
   await syncOwnerPrSummary(ctx, owner);
 }
 
-/**
- * Pushes a task or project status change out to GitHub. Cancel closes every
- * live PR the owner holds and un-cancel reopens exactly those; draft/ready
- * follow the review phase, which belongs to the primary PR (and a
- * multi-repo task's linked repos' PRs).
- */
 export async function applyPrLifecycleTransition(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -701,13 +616,6 @@ async function repoMatches(
   );
 }
 
-/**
- * Finds who owns a PR Eva has no row for, from its head branch and the repo it
- * targets. The repo check stops a same-named branch in another repo (or the
- * wrong monorepo app row) from claiming the PR. `isMainBranch` is true when
- * the head is the owner's own branch rather than a side branch, so a PR Eva
- * opened but failed to record can be restored as the primary.
- */
 export async function resolvePrOwnerFromBranch(
   db: DatabaseReader,
   args: { branch: string; repoOwner: string; repoName: string },
@@ -805,11 +713,6 @@ export async function resolvePrOwnerFromBranch(
   };
 }
 
-/**
- * The PR Eva opened for one repo of a session: the primary repo's own PR when
- * `sessionRepoId` is undefined, else that linked repo's. Side-branch PRs the
- * agent opened are listed elsewhere and never stand in for a repo's PR.
- */
 export function sessionRepoPullRequest(
   rows: readonly Doc<"pullRequests">[],
   sessionRepoId: Id<"sessionRepos"> | undefined,
@@ -824,10 +727,6 @@ export function sessionRepoPullRequest(
     : (forRepo.find((row) => row.origin === "eva") ?? forRepo[0]);
 }
 
-/**
- * The PR a task links to (`taskPrUrl` in `@eva/shared`): its own, else its
- * project's. The project is read only when the task has no PR of its own.
- */
 export async function loadTaskPrUrl(
   db: DatabaseReader,
   task: Pick<Doc<"agentTasks">, "prUrl" | "projectId">,

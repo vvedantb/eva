@@ -15,16 +15,6 @@ import {
   type SubagentSource,
 } from "./_components/SubagentThreadView";
 
-/**
- * Wraps a sandbox chat (session, quick task, project) so any of its subagents
- * can open as a child thread over it (`?subagent=<toolUseId>`). Subtask rows in
- * the timeline and the background agents chip open it through
- * `OpenSubagentContext`.
- *
- * The chat stays mounted underneath — hidden and inert — so its scroll place,
- * draft and subscriptions survive the round trip. An id this chat does not
- * know is ignored, so a stale link just shows the parent chat.
- */
 export function SubagentThreadLayer({
   surface,
   parentTitle,

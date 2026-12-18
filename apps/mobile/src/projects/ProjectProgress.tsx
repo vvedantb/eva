@@ -10,13 +10,6 @@ function shownStatuses(status: Pick<ProjectStatus, "counts">) {
   return PROJECT_TASK_DISPLAY_STATUSES.filter((displayStatus) => status.counts[displayStatus] > 0);
 }
 
-/**
- * The web `ProjectProgressBar`: a round track with one coloured part per
- * task display status (`projectStatusSegments`), in each status's stripe
- * colour. The web hover tooltip ("1 Needs you, 2 Working", or "No tasks
- * yet") is the bar's spoken label here. `thin` is the list row's 4 high bar;
- * the Overview's is 6.
- */
 export function ProjectProgress({ status, thin = false }: { status: Pick<ProjectStatus, "counts">; thin?: boolean }) {
   const scheme = useScheme();
   const secondary = EVA_THEME[scheme].secondary;
@@ -50,11 +43,6 @@ export function ProjectProgress({ status, thin = false }: { status: Pick<Project
   );
 }
 
-/**
- * The web `ProjectStageCounts`: the task counts by display status ("2
- * Working · 1 Needs you"), each in its task list group's icon and colour, from
- * live data. Nothing renders without tasks.
- */
 export function ProjectStageCounts({ status }: { status: Pick<ProjectStatus, "counts"> }) {
   const scheme = useScheme();
   const shown = shownStatuses(status);

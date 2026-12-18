@@ -9,10 +9,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * Global toast host, pinned to the top-right corner. Ctrl/Cmd+Z runs the
- * newest toast Undo.
- */
 export function AppToaster() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

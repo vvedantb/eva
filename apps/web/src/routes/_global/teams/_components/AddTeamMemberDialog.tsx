@@ -19,7 +19,6 @@ const NO_SUCH_USER = "User not found";
 const NO_SUCH_USER_COPY =
   "No Eva account uses that email yet. Ask them to sign in to Eva first.";
 
-/** Invite by email. Owns its own form state; the tab only decides who sees it. */
 export function AddTeamMemberDialog({ teamId }: { teamId: Id<"teams"> }) {
   const addMember = useMutation(api.teamMembers.add);
   const [dialog, setDialog] = useState({

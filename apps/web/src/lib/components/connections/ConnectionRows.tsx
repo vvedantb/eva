@@ -11,11 +11,6 @@ import {
 import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 
-/**
- * One row per team connection, with Connect or Disconnect for team owners
- * (`canManage`), and an indented "Allow writes" switch under a connected
- * connector that can opt in to writes.
- */
 export function ConnectionRows({
   statuses,
   writes,

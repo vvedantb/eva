@@ -4,7 +4,6 @@ import {
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 
-/** How the Projects sidebar groups its rows on this device (App or Stage). */
 export function useProjectsGrouping(): [
   ProjectListGrouping,
   (grouping: ProjectListGrouping) => void,

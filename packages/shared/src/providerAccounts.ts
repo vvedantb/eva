@@ -1,6 +1,5 @@
 import type { AIProvider, Id } from "@eva/backend";
 
-/** One account row of the picker. */
 export interface PickerAccount {
   id: Id<"userProviderAccounts">;
   provider: AIProvider;
@@ -8,10 +7,6 @@ export interface PickerAccount {
   isOwn: boolean;
 }
 
-/**
- * `userProviderAccounts.list*` rows → picker rows, most recently updated
- * first, so a default prefers the latest.
- */
 export function toPickerAccounts(
   accounts: ReadonlyArray<{
     _id: Id<"userProviderAccounts">;
@@ -28,11 +23,6 @@ export function toPickerAccounts(
 
 type SelectableAccount = { id: string; provider: string; isOwn: boolean };
 
-/**
- * Creator default: the creator's OWN account for `provider` (the first listed
- * wins, so sort by `updatedAt` desc), else null (Team). Teammates' shared
- * accounts bill their owner, so they are never defaulted to.
- */
 export function defaultAccountForProvider<T extends SelectableAccount>(
   accounts: ReadonlyArray<T>,
   provider: string,
@@ -40,11 +30,6 @@ export function defaultAccountForProvider<T extends SelectableAccount>(
   return accounts.find((account) => account.isOwn && account.provider === provider)?.id ?? null;
 }
 
-/**
- * The account to carry over when the model changes: the current pick when it
- * is for the new model's `provider` (an explicit choice survives a model
- * switch), else the creator default.
- */
 export function carriedAccountForProvider<T extends SelectableAccount>(
   accounts: ReadonlyArray<T>,
   currentAccountId: string | null,

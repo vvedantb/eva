@@ -7,33 +7,23 @@ import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow } from "./EvaSenderRow";
 
-/** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
 export const TINTED_BUBBLE_CLASS =
   "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3";
 
-/** Every user-side bubble: padding and text colour. */
 export const USER_BUBBLE_CLASS =
   "group px-3 py-2 text-foreground group-[.is-user]:text-foreground";
 
-/** Your own message's bubble, on the right. */
 export const OWN_BUBBLE_CLASS =
   "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10";
 
-/** A teammate's bubble, on the left; its corners come from `sideBubbleRadius`. */
 export const SIDE_BUBBLE_CLASS =
   "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary";
 
-/** A side bubble's corners: square at the bottom left, against the avatar, unless the next bubble joins it. */
 export function sideBubbleRadius(joinsNext: boolean): string {
   const r = "clamp(0.75rem, var(--radius), 1rem)";
   return joinsNext ? r : `${r} ${r} ${r} 0`;
 }
 
-/**
- * The frame of a coordinator reply bubble in the chat (a reply that is not
- * plain text): `content` in a fit-width column, under the Eva sender row when
- * `showSender`.
- */
 export function EvaReplyFrame({
   showSender,
   children,
@@ -49,7 +39,6 @@ export function EvaReplyFrame({
   );
 }
 
-/** A teammate's first name above their bubble, 36px in so it lines up with the bubble. */
 export function TeammateName({
   name,
   pii = false,
@@ -67,10 +56,6 @@ export function TeammateName({
   );
 }
 
-/**
- * A teammate's bubble with their avatar at the bottom left, as the chat draws
- * every message from someone else. Eva's plain-text replies use it too.
- */
 export function TeammateBubbleRow({
   avatar,
   joinsNext,
@@ -93,11 +78,6 @@ export function TeammateBubbleRow({
   );
 }
 
-/**
- * Eva's plain-text reply as a teammate's message (`isPlainTextReply`): the
- * name above (when `showName`), the Eva mark at the bottom left, the same
- * side bubble. The fixed Eva profile; no user record.
- */
 export function EvaTeammateTurn({
   showName = true,
   joinsNext = false,
@@ -125,10 +105,6 @@ export function EvaTeammateTurn({
   );
 }
 
-/**
- * One read-only message under "View message", on the left: its sender row
- * (Eva or the task) over its bubble (`ViewedMessageSender`). No actions.
- */
 export function ViewedMessage({
   sender,
   at,

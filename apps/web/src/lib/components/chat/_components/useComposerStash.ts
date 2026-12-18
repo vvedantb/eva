@@ -55,10 +55,6 @@ async function fileFromStashAttachment(
   }
 }
 
-/**
- * Live prompt-stash queue for one repo + helpers to stash / restore / remove.
- * Bind list query directly — never mirror into React state.
- */
 export function useComposerStash({
   repoId,
   mentionRef,

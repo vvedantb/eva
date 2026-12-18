@@ -119,12 +119,6 @@ async function shouldQueue(
   return true;
 }
 
-/**
- * Fans one repo event out to every enabled automation it triggers, across all
- * app rows of the repo, keeping one install per preset. Each pick gets a
- * queued run that the flush action handles after the event's debounce.
- * First, a project task's PR event runs its project's event routines.
- */
 export const dispatch = internalMutation({
   args: { event: repoEventValidator },
   returns: v.null(),
@@ -220,12 +214,6 @@ async function queueEventRun(
   return true;
 }
 
-/**
- * An alert webhook for one automation. Unlike GitHub's, each alert URL names
- * its automation, so there is no fan-out: the secret is checked against that
- * row and the alert is queued there. `secretHash` is null when the caller sent
- * no bearer token; `alert` is null for a monitor resolving.
- */
 export const receiveAlert = internalMutation({
   args: {
     automationId: v.string(),
@@ -266,7 +254,6 @@ export const receiveAlert = internalMutation({
   },
 });
 
-/** Times out an event run that never settled. Agent workflows settle themselves. */
 export const expireEventRun = internalMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -284,11 +271,6 @@ export const expireEventRun = internalMutation({
   },
 });
 
-/**
- * Moves a queued preset run to `running` so later webhooks queue a fresh run
- * instead of folding into one that may already have fetched from GitHub.
- * False when something else already settled or claimed it.
- */
 export const claimEventRun = internalMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.boolean(),
@@ -300,7 +282,6 @@ export const claimEventRun = internalMutation({
   },
 });
 
-/** Final state of a preset run. Never emails: these are one-line notes. */
 export const settleEventRun = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -336,7 +317,6 @@ const prChatValidator = v.object({
   numId: v.optional(v.number()),
 });
 
-/** Everything the flush action needs, read in one transaction. */
 export const getFlushContext = internalQuery({
   args: { runId: v.id("automationRuns") },
   returns: v.union(
@@ -416,12 +396,6 @@ export const getFlushContext = internalQuery({
   },
 });
 
-/**
- * Creates the quick task for an event (a labelled issue, an alert), acting as
- * the automation's owner, and starts it unless the install turned that off.
- * The task id is stored first, so nothing that fails afterwards can lead to a
- * second task. Null when the run is not claimed.
- */
 export const createTaskForEvent = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -459,11 +433,6 @@ export const createTaskForEvent = internalMutation({
   },
 });
 
-/**
- * A check suite passed on a PR. If CI auto-fix has spent attempts on it, ask
- * GitHub whether the whole commit is now green; only then does the cap reset.
- * One passing suite alone proves nothing while another is still red.
- */
 export const noteCiPassed = internalMutation({
   args: { passed: ciPassedValidator },
   returns: v.null(),
@@ -500,7 +469,6 @@ export const noteCiPassed = internalMutation({
   },
 });
 
-/** Stops past CI fix attempts counting toward the cap, once a PR is green. */
 export const resetCiAttempts = internalMutation({
   args: {
     automationIds: v.array(v.id("automations")),

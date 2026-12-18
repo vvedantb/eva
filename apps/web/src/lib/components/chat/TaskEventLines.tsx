@@ -6,10 +6,6 @@ import {
 } from "@eva/shared/taskEvents";
 import { FoldedLines } from "./UpdateFold";
 
-/**
- * The task field changes between two chat rows: one thin muted line, or for
- * two or more one "3 changes · View" line that shows each below it.
- */
 export function TaskEventLines({ events }: { events: TaskEventRow[] }) {
   const [first, ...rest] = events;
   if (!first) return null;

@@ -14,12 +14,6 @@ import { useScheme } from "@/ui/theme";
 
 type Completion = LogCostFields & { _id: string; entityTitle: string; createdAt: number };
 
-/**
- * The web Usage page's Type and Project tabs: the completion ledger
- * (`logs.listByRepo`, `logs.listByProject`) for the range, filtered by title,
- * as the period's spend over one section per type (spend first) or per
- * project, each completion with its type, model, time and cost.
- */
 export function UsageLedger({
   repoId,
   range,

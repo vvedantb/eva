@@ -6,7 +6,6 @@ import {
 } from "./landingContent";
 import { LandingBrand } from "./LandingBrand";
 
-/** Hairline footer: brand line, the same anchors as the nav, and the repository. */
 export function LandingFooter() {
   return (
     <footer className="border-t border-border">

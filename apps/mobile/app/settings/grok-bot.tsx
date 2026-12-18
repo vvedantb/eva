@@ -10,12 +10,6 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Settings → Grok Bot, as the web page: the routine webhook's POST URL and
- * key (`grokBotActions.setWebhook`), Save, and Clear once either is set
- * (`grokBot.clearSettings`), with the web's toasts. A saved key never comes
- * back: the field stays blank and its hint says one is saved.
- */
 export default function GrokBotSettingsScreen() {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const settings = useQuery(api.grokBot.getSettings, {});

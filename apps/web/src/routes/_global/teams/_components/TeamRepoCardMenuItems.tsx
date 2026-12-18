@@ -6,12 +6,6 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 
-/**
- * The team repo row's actions, hosted in either menu surface. On a pointer
- * device the row also shows its owner actions as inline icon buttons; below
- * `sm` those collapse into the kebab this feeds, so a phone gets one affordance
- * instead of four cramped ones.
- */
 export interface TeamRepoCardMenuItemsProps {
   variant: "context" | "dropdown";
   isOwner: boolean;

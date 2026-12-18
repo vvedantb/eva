@@ -13,12 +13,6 @@ import { UsageLimitRecoveryBanner } from "./UsageLimitRecoveryBanner";
 import { useStopBackgroundAgent } from "./useStopBackgroundAgent";
 import { RoutedThreadsBanner } from "@/lib/components/routed/RoutedThreadsBanner";
 
-/**
- * The banner stack every sandbox chat renders above its composer: the `/goal`
- * banner, the pending review-comment chips and the usage-limit recovery card, with slots for whatever else a
- * surface puts between or after them. Status chips are not here: they go to
- * `SandboxChatStatusChips`, which shares the skill suggestions' row.
- */
 export function SandboxChatPreInput({
   surface,
   beforeBanner,
@@ -60,12 +54,6 @@ function SandboxStartError({
   return <SandboxErrorNotice sandboxError={sandboxError} onRetry={onRetry} />;
 }
 
-/**
- * The status chips every sandbox chat puts on the composer's chip row (next
- * to the skill suggestions): the background agents chip plus surface chips.
- * Each chip opens its own list, so background work never pushes the composer
- * down.
- */
 export function SandboxChatStatusChips({
   surface,
   children,

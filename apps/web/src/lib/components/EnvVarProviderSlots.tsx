@@ -40,11 +40,6 @@ interface EnvVarProviderSlotsProps {
   removeDialogDescription?: string;
 }
 
-/**
- * Dedicated paste-in slots for known env vars (coding agents, infrastructure).
- * Each slot writes to the same free-form store as the table below via the shared
- * onUpsert/onReveal/onRemove callbacks — no extra backend surface.
- */
 export function EnvVarProviderSlots({
   entries,
   defaultSandboxExclude = false,

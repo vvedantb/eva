@@ -3,10 +3,6 @@ import type { DataModel, Id } from "../_generated/dataModel";
 import { hasTeamAccess } from "../functions";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
-/**
- * Teammates of `userId`: every other member of every team they belong to.
- * Deduped, excluding the user themselves.
- */
 export async function listTeammateUserIds(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -36,7 +32,6 @@ export async function listTeammateUserIds(
   return [...teammates];
 }
 
-/** True when both users belong to at least one team in common. */
 export async function usersShareTeam(
   db: GenericDatabaseReader<DataModel>,
   a: Id<"users">,
@@ -55,11 +50,6 @@ export async function usersShareTeam(
   return false;
 }
 
-/**
- * Whether `ownerUserId` may run on this account: they own it, or the owner
- * shared it and the two are teammates. Usable never implies readable — only the
- * owner can reveal, edit, or delete the credentials.
- */
 export async function isAccountUsableBy(
   db: GenericDatabaseReader<DataModel>,
   account: { userId: Id<"users">; shared?: boolean },

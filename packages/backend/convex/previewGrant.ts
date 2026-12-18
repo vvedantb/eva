@@ -154,7 +154,6 @@ export async function signUserPreviewGrant(
   });
 }
 
-/** Signs a short-lived ES256 preview grant bound to a specific sandbox + port. */
 export async function signPreviewGrant(params: {
   sandboxId: string;
   port: number;

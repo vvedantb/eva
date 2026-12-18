@@ -34,10 +34,6 @@ interface SessionHeaderMenuProps {
   onOpenReviewModal?: () => void;
 }
 
-/**
- * The chat header "…" menu. Same items as the sidebar row's right-click menu
- * (`SessionMenuItems`), plus Recap chat, which needs the open chat.
- */
 export function SessionHeaderMenu({
   session,
   isExecuting,

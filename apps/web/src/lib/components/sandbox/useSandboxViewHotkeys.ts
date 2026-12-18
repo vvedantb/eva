@@ -1,13 +1,6 @@
 import { useRef } from "react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 
-/**
- * Session/sandbox view shortcut for toggling the Browser tab.
- *
- * File quick-open and the action palette live in `SandboxQuickOpenDialogs`;
- * the terminal-panel shortcut (`togglePreviewConsole`) lives in
- * `SandboxWorkspace`.
- */
 export function useSandboxViewHotkeys({
   activeTab,
   onTabChange,

@@ -9,12 +9,6 @@ import { DiffOptions } from "@/diff/DiffOptions";
 import { PrDiffGate, PrFileDiff } from "@/diff/PrFileDiff";
 import { usePrDiff } from "@/diff/prDiffStore";
 
-/**
- * One file of a pull request's Code tab, pushed from its row, so Back returns
- * to the file list. The diff is the one the list read (`usePrDiff` shares
- * it); the bar at the bottom steps through the files in place. A tap on a
- * line drafts a review comment, posted with the review screen's composer.
- */
 export default function ReviewFileScreen() {
   const params = useLocalSearchParams<{ repoId: string; prNumber: string; path?: string }>();
   const router = useRouter();

@@ -9,11 +9,6 @@ import { useAveUnread } from "@/ave/aveUnread";
 import { AveMark } from "@/ave/AveMark";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web phone-width header's Manager Ave button: Ave's mark, a green pip
- * while Ave works, and in the bottom corner the count of routed questions
- * waiting on you, else a dot for an unread reply. Opens the Ave chat.
- */
 export function AveButton() {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];

@@ -4,13 +4,6 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 import type { AccountPick } from "@/chat/ModelChip";
 
-/**
- * The account for new work (a session or quick task), as the web
- * `useProviderAccounts`: the viewer's own accounts plus teammates' shared
- * ones (`userProviderAccounts.listSelectable`). Until a pick, it follows the
- * creator default for `model`; a model switch carries an explicit pick
- * (`carriedAccountForProvider`).
- */
 export function useNewWorkAccount(model: AIModel) {
   const accounts = toPickerAccounts(useQuery(api.userProviderAccounts.listSelectable, {}) ?? []);
   const [picked, setPicked] = useState<Id<"userProviderAccounts"> | null | undefined>(undefined);

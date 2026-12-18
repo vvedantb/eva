@@ -53,7 +53,6 @@ import {
 } from "fs";
 import { createHash } from "crypto";
 
-/** Idempotent done-file writer. */
 export function writeDoneFile(
   status: string,
   extras?: Record<string, string | number | boolean | null>,
@@ -125,7 +124,6 @@ export function buildClaudeShapedResult(args: {
   });
 }
 
-/** One codex turn's usage as the Claude-shaped `result` event the server reads. */
 export function buildCodexResultEvent(usage: {
   inputTokens: number;
   cachedInputTokens: number;
@@ -240,7 +238,6 @@ function readSyntheticResult(output: string): SyntheticResult {
   return found;
 }
 
-/** Extracts the final result event from a provider attempt's event stream. */
 export function extractResultEvent(output: string): ResultEvent | null {
   if (PROVIDER === "cursor" || PROVIDER === "opencode") {
     const found = readSyntheticResult(output);
@@ -435,7 +432,6 @@ function buildErrorMessage(
   return agentName + " exited with code " + code;
 }
 
-/** Signal death (direct or shell-translated) is never a successful result. */
 export function providerAttemptWasInterrupted(
   attempt: Pick<ProviderAttemptResult, "code" | "terminatedBySignal">,
 ): boolean {
@@ -444,7 +440,6 @@ export function providerAttemptWasInterrupted(
   );
 }
 
-/** Any watchdog timeout or tool stall counts as a timed-out attempt. */
 export function providerAttemptTimedOut(
   attempt: ProviderAttemptResult,
 ): boolean {
@@ -459,10 +454,6 @@ export function providerAttemptTimedOut(
   );
 }
 
-/**
- * Maps a provider attempt + parsed result event to `{ success, error }`.
- * One-shot still owns task-commit and response-step dedup on top of this.
- */
 export function resolveProviderAttemptOutcome(
   attempt: ProviderAttemptResult,
   resultEvent: ResultEvent | null,
@@ -498,23 +489,17 @@ export function resolveProviderAttemptOutcome(
   return { success: runSucceededWithResult, error: null };
 }
 
-/** Drain the stream into steps and mark them complete before reading the log. */
 export async function drainStreamingAndCompleteSteps(): Promise<void> {
   await flushStreaming({ force: true });
   for (const step of S.accumulatedSteps) step.status = "complete";
 }
 
-/**
- * Final streaming reconcile then persist. True means skip the completion
- * (lease lost or already finalizing).
- */
 export async function reconcileStreamingAndPersist(): Promise<boolean> {
   if (await setFinalizingState()) return true;
   persistTurnWork();
   return false;
 }
 
-/** Shared success/failure completion envelope. Callers still decide the fields. */
 export function buildTurnCompletionPayload(params: {
   success: boolean;
   result: JsonValue;
@@ -543,11 +528,6 @@ export function buildTurnCompletionPayload(params: {
   );
 }
 
-/**
- * Posts a failure completion without media harvest. Callers persist first,
- * then choose whether to exit. A null activityLog tells Convex to keep the
- * last streaming snapshot.
- */
 export async function postClaimedTurnFailureCompletion(params: {
   error: string;
   activityLog: string | null;
@@ -646,11 +626,6 @@ const REDACTED_COMPLETION_FIELDS: readonly string[] = [
   "rawResultEvent",
 ];
 
-/**
- * The one send sequence for every turn-closing mutation. The payload must
- * already carry the lease. Redacts token shapes from the text fields here so
- * no completion path can skip it.
- */
 export async function sendTurnCompletion(
   mutation: string,
   args: JsonObject,
@@ -664,11 +639,6 @@ export async function sendTurnCompletion(
   await callConvexWithRetry("mutation", mutation, args);
 }
 
-/**
- * Sends the completion mutation, then attaches sandbox media to the chat
- * reply it just wrote (`screenshots:attachMedia`). A one-shot automation run
- * (`RUN_ID`) has no chat reply, so it harvests nothing.
- */
 export async function deliverCompletionWithMedia(
   completionArgs: JsonObject,
 ): Promise<void> {
@@ -770,10 +740,6 @@ export function hasToolActivity(): boolean {
   return S.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
 }
 
-/**
- * The answer text of a result event. A run with an `outputFormat` schema
- * carries its answer in `structured_output`, which wins over the free text.
- */
 export function resultEventText(parsed: JsonObject): string | null {
   const answer = parsed.structured_output ?? parsed.result;
   if (answer === undefined) return null;

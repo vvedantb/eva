@@ -11,7 +11,6 @@ function getMeasureContext(): CanvasRenderingContext2D | null {
   return context;
 }
 
-/** Pill while the draft is one visual line; attachments still need the stacked card. */
 export function isComposerCompact({
   value,
   fileCount,
@@ -39,7 +38,6 @@ export function readEditorInnerWidth(editor: HTMLElement): number {
   return Math.max(0, editor.clientWidth - pad);
 }
 
-/** True when a single-line draft is wider than the pill editor's inner width. */
 export function draftExceedsPillWidth(
   text: string,
   widthPx: number,

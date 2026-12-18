@@ -24,10 +24,6 @@ export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
 >[number];
 
-/**
- * One top-level preview comment in the drawer list: who said what, where,
- * Eva's answer to an @Eva comment, and the way into its thread.
- */
 export function PreviewCommentCard({
   comment,
   detached,
@@ -94,7 +90,6 @@ export function PreviewCommentCard({
   );
 }
 
-/** The comment's screenshot and attachments (`CommentAttachments`). */
 export function CommentImages({ comment }: { comment: PreviewComment }) {
   return (
     <CommentAttachments
@@ -130,7 +125,6 @@ export function CommentAttachments({
   );
 }
 
-/** The comment's element is not found on the current page (`resolvePreviewAnchor`). */
 export function DetachedNote({ detached }: { detached: boolean }) {
   if (!detached) return null;
   return (

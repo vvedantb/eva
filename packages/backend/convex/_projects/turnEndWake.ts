@@ -36,13 +36,6 @@ function lastReplyText(reply: Doc<"messages"> | null): string {
     : text;
 }
 
-/**
- * A project task's chat turn ended (done or error): wake its coordinator in
- * the batch window, with the task's PR and CI state and its reply. No wake
- * for a Stop, for the coordinator's own chat or a task outside a project, or
- * when the turn filed an ask (that ask woke the coordinator). Delivery drops
- * the line when a failed or batch_done wake covers the task.
- */
 export async function requestTurnEndWake(
   ctx: MutationCtx,
   turn: Doc<"turns">,

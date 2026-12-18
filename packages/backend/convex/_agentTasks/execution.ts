@@ -16,11 +16,6 @@ import {
 } from "./runState";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 
-/**
- * Starts a task now. The one start for `startExecution` and "Save and Run" on
- * a new task (`createQuickTask`, `activateDraft`): a task-mode turn in the
- * task's chat (`taskRunTurn.ts`).
- */
 export async function startTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
   taskId: Id<"agentTasks">,
@@ -47,7 +42,6 @@ export async function startTaskExecution(
   });
 }
 
-/** Runs a task now (Run, Retry, Resolve Conflicts). */
 export const startExecution = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -99,7 +93,6 @@ export async function scheduleTaskExecution(
   if (!result.ok) throw new Error(result.reason);
 }
 
-/** Schedules a task for future execution at a specified time. */
 export const scheduleExecution = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -112,10 +105,6 @@ export const scheduleExecution = authMutation({
   },
 });
 
-/**
- * Cancels a previously scheduled task execution. A project task is cancelled
- * with it (`cancelScheduledProjectTask`).
- */
 export const cancelScheduledExecution = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),

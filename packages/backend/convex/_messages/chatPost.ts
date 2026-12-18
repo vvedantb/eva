@@ -27,12 +27,6 @@ function rowAttachments(row: ChatPostRow): string[] {
   return ids.map((id) => row.mediaNames?.[id] ?? "file");
 }
 
-/**
- * A chat row as Eva reads it (`renderChatPost`): its author (a person's
- * name, Eva, or an automated sender), time, text and attachment names.
- * `names` caches author names across rows. Used for thread posts and for the
- * quiet messages a woken turn opens with (`peopleSaidBlock`).
- */
 export async function readChatPost(
   db: DatabaseReader,
   row: ChatPostRow,

@@ -25,17 +25,6 @@ const readinessResult = v.object({
   ),
 });
 
-/**
- * Uncached readiness judgement — wrapped by the ActionCache below. Auth is
- * enforced by the public `assess` wrapper before `fetch`.
- *
- * One score for the overall verdict plus one boolean per signal, rather than a
- * prose prompt: the boolean probabilities let the "what is missing" threshold
- * live in code instead of being trusted to the model.
- *
- * Any failure returns a perfect score, so the banner stays hidden. A nudge is
- * a nicety; a nudge that fires because the gateway is down is a bug.
- */
 export const assessInternal = internalAction({
   args: { title: v.string(), description: v.string() },
   returns: readinessResult,

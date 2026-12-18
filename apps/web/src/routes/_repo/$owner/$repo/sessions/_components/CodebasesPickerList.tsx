@@ -57,7 +57,6 @@ function RowIdentity({
   );
 }
 
-/** A saved group whose primary IS the current repo: pick applies it directly. */
 export function OwnGroupRow({
   group,
   active,
@@ -148,7 +147,6 @@ export function OwnGroupRow({
   );
 }
 
-/** A saved group whose primary is a DIFFERENT repo: deep-links to it instead. */
 export function ForeignGroupRow({ group }: { group: CodebaseGroup }) {
   if (!group.primaryRepo) return null;
   const primary = group.primaryRepo;
@@ -174,13 +172,6 @@ export function ForeignGroupRow({ group }: { group: CodebaseGroup }) {
   );
 }
 
-/**
- * One repo row in the single composer dropdown. The row body switches the
- * session's primary app (a plain link, same destination as the rail tile); the
- * trailing checkbox links the repo as an extra codebase without leaving the
- * current app. Repos that cannot be linked (the primary itself, monorepo
- * siblings) render the row without a checkbox.
- */
 export function AppRow({
   repo,
   primary,

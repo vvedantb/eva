@@ -12,14 +12,6 @@ import { ReviewableFileDiff } from "@/lib/components/sandbox/ReviewableFileDiff"
 import { NoPendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 
-/**
- * A read-only list of per-file diffs inside a dialog — one commit, or the span
- * between two checkpoints. Counts default to the sum over `entries`; callers
- * with GitHub's own commit totals pass them in.
- *
- * With more than one file, the Diffs tab's file tree sits on the left and a
- * click scrolls that file's diff into view.
- */
 export function DiffEntriesDialogBody({
   entries,
   additions: additionsProp,

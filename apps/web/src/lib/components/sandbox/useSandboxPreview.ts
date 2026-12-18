@@ -56,15 +56,6 @@ function clearLegacyPreviewUrlCache(): void {
   }
 }
 
-/**
- * Drives the WebPreview pane: resolves a sandbox+port to a live URL and polls
- * until the dev server is reachable. Signed Vercel preview URLs are kept in
- * memory only because persisting them can resurrect stale iframe targets.
- *
- * Polls only while `previewOpen`: each poll asks the backend to start the dev
- * server, and Eva starts it on demand, not with the sandbox. Closing the tab
- * pauses polling and keeps the loaded preview.
- */
 export function useSandboxPreview({
   owner,
   sandboxId,
@@ -93,10 +84,7 @@ export function useSandboxPreview({
     await setPreviewPort({ owner, port: next });
   };
 
-  /* eslint-disable no-effect/no-event-handler --
-     The deep link arrives with navigation, not a click: apply it once. Only
-     the route-active shell applies it; cached sibling sessions share the URL
-     and must not take another session's port. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (linkPort === null || !isRouteActive) return;
     void setPreviewPort({ owner, port: linkPort })
@@ -216,9 +204,7 @@ export function useSandboxPreview({
     await fetchPreview();
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     Starts and stops a polling loop against the sandbox and drops cached
-     preview grants; all of that is external work, not derivable state. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isRouteActive || (isActive && !previewOpen)) {
       generationRef.current++;

@@ -32,14 +32,6 @@ interface SessionChromeTabStripProps {
   onClose: (entry: ChromeTabEntry) => void;
 }
 
-/**
- * The tabs themselves: one row of equal-width, reorderable Chrome tabs.
- *
- * Width is stated rather than measured — the row asks for one preferred tab
- * width per tab and shrinks from there, so tabs stay equal width whatever their
- * titles say. A tab is its own container query, which means it cannot also be
- * sized by its own contents.
- */
 export function SessionChromeTabStrip({
   baseUrl,
   groupColor,

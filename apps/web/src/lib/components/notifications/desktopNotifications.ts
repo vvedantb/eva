@@ -58,10 +58,6 @@ export function disableDesktopNotifications(): void {
   setOptIn(false);
 }
 
-/**
- * `tag` is the notification id, so every open Eva tab announcing the same row
- * replaces one OS pop-up rather than stacking duplicates.
- */
 export function showDesktopNotification({
   id,
   title,

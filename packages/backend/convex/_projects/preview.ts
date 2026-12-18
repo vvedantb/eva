@@ -40,11 +40,6 @@ export const projectPreviewStateValidator = v.union(
   }),
 );
 
-/**
- * The preview for the UI and the coordinator tools. `sandbox` names the
- * sandbox to build a preview URL for (`sandbox.getPreviewUrl`, or
- * `projects.getPreviewUrl` here); null until the preview first started.
- */
 export const projectPreviewViewValidator = v.object({
   branch: v.string(),
   state: projectPreviewStateValidator,
@@ -113,15 +108,6 @@ async function ensurePreviewSession(
   return session;
 }
 
-/**
- * A project's shared preview is one hidden session (owner `projectPreview`)
- * that runs the project branch with the repo's own startup and background
- * commands, apart from the coordinator and task sandboxes, and runs no agent.
- * This starts its sandbox (created on first use; a moved project branch is
- * written to it first), or leaves a running one alone. It pauses when idle
- * like any session. A deleted or Done project has no preview. Every start
- * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`).
- */
 export async function startProjectPreview(
   ctx: MutationCtx,
   project: Doc<"projects">,
@@ -134,12 +120,6 @@ export async function startProjectPreview(
   await requestSessionSandboxStart(ctx, session);
 }
 
-/**
- * Asks the running preview to sync: `pull` fetches the branch and restarts
- * the background commands when the commit moved; `restart` relaunches them
- * as they are. A paused or starting preview is left alone (every start ends
- * in a sync). A newer request supersedes an older one by `attempt`.
- */
 export async function requestProjectPreviewSync(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -200,11 +180,6 @@ async function failPreview(
   });
 }
 
-/**
- * A late start step failed on the preview while its sandbox stays up
- * (`sessions.sandboxStartupWarning`): startup commands, or a Convex backend
- * that never became ready. It supersedes a sync still in flight.
- */
 export async function notePreviewStartupFailure(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -219,7 +194,6 @@ export async function notePreviewStartupFailure(
   });
 }
 
-/** True while `attempt` is the newest sync: an older one stops before it restarts anything. */
 export const isCurrentPreviewSync = internalQuery({
   args: { projectId: v.id("projects"), attempt: v.number() },
   returns: v.boolean(),
@@ -232,7 +206,6 @@ export const isCurrentPreviewSync = internalQuery({
   },
 });
 
-/** The sync learnt the commit it runs. */
 export const notePreviewSyncCommit = internalMutation({
   args: {
     projectId: v.id("projects"),
@@ -253,7 +226,6 @@ export const notePreviewSyncCommit = internalMutation({
   },
 });
 
-/** Records a sync's outcome, unless a newer sync took over. */
 export const finishPreviewSync = internalMutation({
   args: {
     projectId: v.id("projects"),
@@ -311,7 +283,6 @@ export const getPreview = authQuery({
   },
 });
 
-/** Starts the project's preview (the UI's Start), or leaves a running one alone. */
 export const startPreview = authMutation({
   args: { projectId: v.id("projects") },
   returns: v.null(),
@@ -357,7 +328,6 @@ export const getPreviewUrl = action({
   },
 });
 
-/** The coordinator tools' view of their own project's preview. */
 export const coordinatorPreview = internalQuery({
   args: { projectId: v.string() },
   returns: v.union(projectPreviewViewValidator, v.null()),
@@ -368,7 +338,6 @@ export const coordinatorPreview = internalQuery({
   },
 });
 
-/** `start_project_preview`: starts the coordinator's own project's preview. */
 export const startPreviewForCoordinator = internalMutation({
   args: { projectId: v.string() },
   returns: v.null(),
@@ -381,7 +350,6 @@ export const startPreviewForCoordinator = internalMutation({
   },
 });
 
-/** `restart_project_preview`: relaunches the running preview's background commands. */
 export const restartPreviewForCoordinator = internalMutation({
   args: { projectId: v.string() },
   returns: v.union(v.literal("scheduled"), v.literal("not_running")),

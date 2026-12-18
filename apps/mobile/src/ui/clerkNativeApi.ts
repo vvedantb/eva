@@ -33,10 +33,6 @@ export function clerkFrontendApiHost(publishableKey: string = PUBLISHABLE_KEY): 
   }
 }
 
-/**
- * True when Clerk's Native API is on for this publishable key. False when it
- * is off. Null when the host cannot be read or the request fails.
- */
 export async function isClerkNativeApiEnabled(
   publishableKey: string = PUBLISHABLE_KEY,
 ): Promise<boolean | null> {

@@ -3,7 +3,6 @@ import { BUBBLE_CHAT_NAME } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { IconEva } from "@vvedantb/ui/brand";
 
-/** An icon and a sender name above a bubble, with an optional time. */
 export function SenderRow({
   icon,
   name,
@@ -24,7 +23,6 @@ export function SenderRow({
   );
 }
 
-/** The Eva mark and "Eva" above a coordinator reply, as a teammate's name row. */
 export function EvaSenderRow({ at }: { at?: number }) {
   return (
     <SenderRow

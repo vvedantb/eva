@@ -59,7 +59,6 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** Hover card on the rail's Inbox tile that lists the people who @mentioned you. */
 export function RailMentionsHoverCard({
   onNavigate,
   children,

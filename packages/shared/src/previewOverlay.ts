@@ -1,8 +1,3 @@
-/**
- * Comments drawer size in CSS px. The person drags its left edge for the
- * width and its bottom edge for the height. A stored height of 0 (the
- * default) means the full preview height.
- */
 export const PREVIEW_COMMENTS_DRAWER = {
   defaultPx: 400,
   minPx: 280,
@@ -16,7 +11,6 @@ export const PREVIEW_COMMENTS_DRAWER = {
   heightResizeLabel: "Resize comments height",
 } as const;
 
-/** The widest the drawer may be over a preview `viewportPx` wide. */
 export function previewCommentsDrawerMaxWidth(viewportPx: number): number {
   return Math.min(
     PREVIEW_COMMENTS_DRAWER.maxPx,
@@ -24,7 +18,6 @@ export function previewCommentsDrawerMaxWidth(viewportPx: number): number {
   );
 }
 
-/** The narrowest the drawer may be; never above the max on small previews. */
 export function previewCommentsDrawerMinWidth(viewportPx: number): number {
   return Math.min(
     PREVIEW_COMMENTS_DRAWER.minPx,
@@ -32,7 +25,6 @@ export function previewCommentsDrawerMinWidth(viewportPx: number): number {
   );
 }
 
-/** A wanted drawer width (stored or dragged), clamped to the preview. */
 export function clampPreviewCommentsDrawerWidth(
   wantedPx: number,
   viewportPx: number,
@@ -48,12 +40,10 @@ export function clampPreviewCommentsDrawerWidth(
   );
 }
 
-/** The tallest the drawer may be: the preview height less both insets. */
 export function previewCommentsDrawerMaxHeight(viewportPx: number): number {
   return Math.max(0, viewportPx - PREVIEW_COMMENTS_DRAWER.insetPx * 2);
 }
 
-/** The shortest the drawer may be; never above the max on short previews. */
 export function previewCommentsDrawerMinHeight(viewportPx: number): number {
   return Math.min(
     PREVIEW_COMMENTS_DRAWER.minHeightPx,
@@ -61,7 +51,6 @@ export function previewCommentsDrawerMinHeight(viewportPx: number): number {
   );
 }
 
-/** A wanted drawer height clamped to the preview; 0 or less is full height. */
 export function clampPreviewCommentsDrawerHeight(
   wantedPx: number,
   viewportPx: number,
@@ -73,7 +62,6 @@ export function clampPreviewCommentsDrawerHeight(
   );
 }
 
-/** The height to store: 0 when the drawer is at full height, so it stays full on a taller preview. */
 export function storedPreviewCommentsDrawerHeight(
   heightPx: number,
   viewportPx: number,
@@ -83,17 +71,12 @@ export function storedPreviewCommentsDrawerHeight(
     : Math.round(heightPx);
 }
 
-/** A pin's box in preview CSS px. */
 export interface PreviewPinRect {
   left: number;
   top: number;
   right: number;
 }
 
-/**
- * Where a pin's thread popover sits in a preview `width` × `height`: right of
- * the pin, or left when it does not fit, and never past an edge.
- */
 export function previewThreadPopoverBox(
   pin: PreviewPinRect,
   width: number,
@@ -114,19 +97,11 @@ export function previewThreadPopoverBox(
   };
 }
 
-/**
- * How far from the preview's right edge the toolbar keeps clear while the
- * drawer is open: the drawer plus its inset.
- */
 export function previewCommentsDrawerReserve(drawerPx: number): number {
   return drawerPx + PREVIEW_COMMENTS_DRAWER.insetPx;
 }
 
 const TOP_Z = 2147483647;
-/**
- * Stacking order of the injected overlays, lowest first. The toolbar is on
- * top so the comments drawer never covers it.
- */
 export const PREVIEW_OVERLAY_Z = {
   pins: TOP_Z - 4,
   hover: TOP_Z - 3,
@@ -135,7 +110,6 @@ export const PREVIEW_OVERLAY_Z = {
   toolbar: TOP_Z,
 } as const;
 
-/** The comment pin: a grey teardrop with a white border, point at top left. */
 export const PREVIEW_PIN = {
   sizePx: 24,
   fill: "#3f3f46",
@@ -143,11 +117,6 @@ export const PREVIEW_PIN = {
   borderPx: 2,
 } as const;
 
-/**
- * The bare pin (no count or avatar) as an SVG: a circle whose top-left quarter
- * is a square corner, which is what the pin's `border-radius: 0 50% 50% 50%`
- * draws.
- */
 export function previewPinSvg(): string {
   const { sizePx: size, fill, border, borderPx: stroke } = PREVIEW_PIN;
   const edge = stroke / 2;
@@ -156,8 +125,4 @@ export function previewPinSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><path d="M${edge} ${edge}H${centre}A${radius} ${radius} 0 1 1 ${edge} ${centre}Z" fill="${fill}" stroke="${border}" stroke-width="${stroke}" stroke-linejoin="miter"/></svg>`;
 }
 
-/**
- * The select-element cursor: the bare pin, hotspot on its point. Falls back to
- * a crosshair where custom cursors are not drawn.
- */
 export const PREVIEW_PIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(previewPinSvg())}") ${PREVIEW_PIN.borderPx / 2} ${PREVIEW_PIN.borderPx / 2}, crosshair`;

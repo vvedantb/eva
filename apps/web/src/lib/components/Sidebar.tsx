@@ -28,11 +28,6 @@ import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
 
-/**
- * The app shell: the package `AppShell` and `Sidebar` parts own the rail width,
- * the panel layout, the resize handle and the mobile drawer. Eva supplies the
- * rail tiles, the panel content and the mobile header content.
- */
 export function Sidebar({ children }: { children: ReactNode }) {
   const { pathname: pendingPathname } = useLocation();
   const pathname = useRenderedPathname();

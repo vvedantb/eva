@@ -31,10 +31,6 @@ import {
 import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
 import { useAutomationsSidebarSettings } from "@/lib/components/sidebar/useAutomationsSidebarSettings";
 
-/**
- * Automations panel options — the Sessions options menu with automation
- * wording. There is no View entry: automation rows have a single layout.
- */
 export function AutomationsSidebarOptionsMenu() {
   const {
     settings,

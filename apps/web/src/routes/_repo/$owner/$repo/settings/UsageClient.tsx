@@ -32,11 +32,6 @@ import { LogEntryGroup } from "./logs/_components/LogEntryGroup";
 import { ProjectSpendingGroup } from "./logs/_components/ProjectSpendingGroup";
 import { UsageOverviewView } from "./logs/_components/UsageOverviewView";
 
-/**
- * Settings → Usage. The Overview tab aggregates the denormalised usage columns
- * server-side (`usage.summary`); the Type and Project tabs are the completion
- * ledger, whose totals must match the overview for the same range.
- */
 export function UsageClient() {
   const { repo } = useRepo();
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);

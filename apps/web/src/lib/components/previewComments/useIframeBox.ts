@@ -1,9 +1,5 @@
 import { useLayoutEffect, useState } from "react";
 
-/**
- * Where the preview shows, in host viewport px. `scale` is host px per page
- * CSS px: below 1 while a framed viewport shrinks the iframe to fit.
- */
 export interface PreviewBox {
   left: number;
   top: number;
@@ -12,11 +8,6 @@ export interface PreviewBox {
   scale: number;
 }
 
-/**
- * The hosted preview iframe's viewport box, kept current while it moves or
- * resizes. Null while there is no iframe, or after the owner hides (a hidden
- * `<Activity>` runs this cleanup), so body portals never float over nothing.
- */
 export function useIframeBox(
   iframe: HTMLIFrameElement | null,
 ): PreviewBox | null {

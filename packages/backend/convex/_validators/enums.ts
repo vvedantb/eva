@@ -1,17 +1,12 @@
 import { v, type Infer } from "convex/values";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 
-/**
- * A Convex union of string literals built from one tuple, so a runtime list
- * (nuqs parsers, Zod enums, pickers) and its validator cannot drift.
- */
 export function literalUnion<const Values extends readonly [string, ...string[]]>(
   values: Values,
 ) {
   return v.union(...values.map((value) => v.literal<Values[number]>(value)));
 }
 
-/** Every task status, in the validator's order (draft first). */
 export const ALL_TASK_STATUSES = [
   "draft",
   "todo",
@@ -24,7 +19,6 @@ export const ALL_TASK_STATUSES = [
 export const taskStatusValidator = literalUnion(ALL_TASK_STATUSES);
 type TaskStatus = Infer<typeof taskStatusValidator>;
 
-/** Task statuses still in flight (not done, cancelled, or draft). */
 export const OPEN_TASK_STATUSES = [
   "todo",
   "in_progress",
@@ -32,7 +26,6 @@ export const OPEN_TASK_STATUSES = [
   "business_review",
 ] as const satisfies readonly TaskStatus[];
 
-/** Every task status but draft: what task lists and pickers show. */
 export const NON_DRAFT_TASK_STATUSES = [
   ...OPEN_TASK_STATUSES,
   "done",
@@ -58,7 +51,6 @@ export const logLevelValidator = v.union(
 
 export const roleValidator = v.union(v.literal("user"), v.literal("assistant"));
 
-/** Composer interaction mode: Build (default) vs Claude-native Plan. */
 export const INTERACTION_MODES = ["default", "plan"] as const;
 export type InteractionMode = (typeof INTERACTION_MODES)[number];
 export const interactionModeValidator = v.union(
@@ -66,7 +58,6 @@ export const interactionModeValidator = v.union(
   v.literal("plan"),
 );
 
-/** A chat's sandbox lifecycle: sessions, tasks and projects share it. */
 export const SANDBOX_STATUSES = [
   "active",
   "starting",
@@ -75,7 +66,6 @@ export const SANDBOX_STATUSES = [
 ] as const;
 export const sessionStatusValidator = literalUnion(SANDBOX_STATUSES);
 
-/** A project's phase, in workflow order. */
 export const PROJECT_PHASES = [
   "draft",
   "finalized",
@@ -114,7 +104,6 @@ export const FEEDBACK_SENTIMENTS = ["positive", "negative"] as const;
 export const feedbackSentimentValidator = literalUnion(FEEDBACK_SENTIMENTS);
 export type FeedbackSentiment = Infer<typeof feedbackSentimentValidator>;
 
-/** "user": thumbs on a turn. "agent": `submit_feedback` from the sandbox. */
 export const FEEDBACK_AUTHORS = ["user", "agent"] as const;
 export const feedbackAuthorValidator = literalUnion(FEEDBACK_AUTHORS);
 
@@ -129,7 +118,6 @@ export const docKindValidator = v.union(
   v.literal("pr-recap"),
 );
 
-/** Marks PR recaps generated from Eva sandbox work (hidden from Documents sidebar). */
 export const prRecapOriginValidator = v.literal("eva");
 
 export const docVersionSourceValidator = v.union(
@@ -144,13 +132,11 @@ export const evaluationStatusValidator = v.union(
   v.literal("error"),
 );
 
-/** Which Testing Arena check a report holds: spec-vs-code review or browser scenarios. */
 export const evaluationKindValidator = v.union(
   v.literal("code"),
   v.literal("browser"),
 );
 
-/** What started a Testing Arena run. Absent on manual runs. */
 export const evaluationTriggerValidator = v.literal("pr");
 
 export const evalFixStatusValidator = v.union(
@@ -159,10 +145,6 @@ export const evalFixStatusValidator = v.union(
   v.literal("fix_error"),
 );
 
-/**
- * Theme preference, not resolved appearance. "system" is a real, persisted
- * choice: the client resolves it against `prefers-color-scheme` on every boot.
- */
 export const themeValidator = v.union(
   v.literal("light"),
   v.literal("dark"),
@@ -184,12 +166,6 @@ export const priorityValidator = v.union(
   v.literal("low"),
 );
 
-/**
- * What a notification is about. Task comment types left with task comments
- * (schema-narrowing-ok: retargetCommentNotifications,
- * schema-narrowing-ok: dropStaleCommentNotifications). `task_assigned` stays
- * for old rows only: nothing creates it since task Code Reviewers were removed.
- */
 export const notificationTypeValidator = v.union(
   v.literal("task_complete"),
   v.literal("task_assigned"),
@@ -203,20 +179,16 @@ export const notificationTypeValidator = v.union(
   v.literal("thread_answer"),
 );
 
-/** The chat surfaces: a session, a quick task or a project. */
 export const CHAT_ENTITY_KINDS = ["session", "task", "project"] as const;
-/** The chat surface a sandbox MCP token or activity row names. */
 export const chatEntityKindValidator = v.union(
   ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
 export type ChatEntityKind = Infer<typeof chatEntityKindValidator>;
 
-/** The `/p/$kind/$id` wake route's kinds (`previewWakePath`). */
 export const previewWakeKindValidator = v.union(
   ...PREVIEW_WAKE_KINDS.map((kind) => v.literal(kind)),
 );
 
-/** The chat a routed question came from. */
 export const routedSourceKindValidator = chatEntityKindValidator;
 
 export const routedThreadStatusValidator = v.union(
@@ -252,7 +224,6 @@ export const roleUserValidator = v.union(
 );
 export type RoleUser = Infer<typeof roleUserValidator>;
 
-/** Where a task came from. "session": a standalone session's task record (`_sessions/sessionTask.ts`). */
 export const taskOriginValidator = v.union(v.literal("feedback"), v.literal("session"));
 
 export const snapshotScheduleValidator = v.string();
@@ -319,7 +290,6 @@ export const accentColorValidator = v.union(
   v.literal("olive"),
 );
 
-/** The monochrome accent a user has before picking one. */
 export const DEFAULT_ACCENT_COLOR = "zinc" satisfies Infer<
   typeof accentColorValidator
 >;
@@ -370,7 +340,6 @@ export const findingSeverityValidator = v.union(
 );
 export type FindingSeverity = Infer<typeof findingSeverityValidator>;
 
-/** Task event fields. `assignee` stays for old rows only: nothing writes it. */
 export const taskActivityFieldValidator = v.union(
   v.literal("status"),
   v.literal("assignee"),
@@ -384,76 +353,38 @@ export const taskActivityFieldValidator = v.union(
   v.literal("pr"),
 );
 
-/** Lifecycle of an agent-spawned background Bash shell in a session sandbox. */
 export const backgroundProcessStatusValidator = v.union(
   v.literal("running"),
   v.literal("exited"),
   v.literal("killed"),
 );
 
-/**
- * Agent provider whose plan usage limits eva tracks. Narrower than
- * `aiProviderValidator` on purpose: only a provider that reports real plan
- * windows can have a row, so the UI never has to handle a windowless one.
- * Cursor is absent because it exposes no plan limits at all — its spend is the
- * per-turn cost gauge's business, not this table's.
- */
 export const usageLimitProviderValidator = v.literal("claude");
 
-/** Whether the plan currently allows requests, as reported by the agent SDK. */
 export const usageLimitStatusValidator = v.union(
   v.literal("allowed"),
   v.literal("allowed_warning"),
   v.literal("rejected"),
 );
 
-/**
- * How much of the provider's plan state the latest observation actually
- * covered. "no windows" has three different causes, and collapsing them into
- * one absent-windows case is what made this feature wrong three times:
- *
- * - `complete`: an authoritative `/usage` response. Whatever it lists is the
- *   whole picture, so the row is replaced and an empty list genuinely means the
- *   plan has no windows (Team/Enterprise seats).
- * - `partial`: observed in passing — a single `rate_limit_event` window, or a
- *   refusal message. Merged into the stored row, never authoritative.
- * - `refused`: the provider answered and declined to report plan limits
- *   (`rate_limits_available: false`). Different from "we never asked".
- */
 export const usageLimitCompletenessValidator = v.union(
   v.literal("complete"),
   v.literal("partial"),
   v.literal("refused"),
 );
 
-/**
- * How loudly a notification should be delivered. Set by mention routing today
- * (reply → high, fyi → normal, incidental → low):
- *
- * - `high`: instant email shortly after the notification lands.
- * - `normal`: daily digest only.
- * - `low`: inbox only — no email, no digest, no toast or chime.
- *
- * Absent means "not routed yet" (a mention whose routing action has not landed)
- * or a row created before urgency existed; both are treated as normal.
- */
 export const notificationUrgencyValidator = v.union(
   v.literal("low"),
   v.literal("normal"),
   v.literal("high"),
 );
 
-/** A person's notification channels. Sparse: a missing key is the default. */
 export const notificationPrefsValidator = v.object({
   email: v.optional(v.boolean()),
   push: v.optional(v.boolean()),
   productUpdates: v.optional(v.boolean()),
 });
 
-/**
- * Artifact state scope (`window.cowork.state`). "user" is private to the
- * viewer; "shared" is one copy for the artifact's bound team.
- */
 export const ARTIFACT_STATE_SCOPES = ["user", "shared"] as const;
 export const artifactStateScopeValidator = v.union(
   ...ARTIFACT_STATE_SCOPES.map((scope) => v.literal(scope)),

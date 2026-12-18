@@ -123,20 +123,6 @@ function contentRight(element: Element, rect: DOMRect): number {
   return content.width === 0 ? rect.right : Math.min(content.right, rect.right);
 }
 
-/**
- * Comment pins on the live page, for the comments on the current path. Each pin is a teardrop whose
- * point marks the top-right corner of its element's content, not its box: a full-width block's box
- * edge sits under the comments drawer. It shows the thread's message count, with the author's
- * initials avatar behind its right side. It follows the element through window and inner scrolling, and hides while a
- * scroll area clips the element. `resolvePreviewAnchor` finds the element; when it
- * finds none, the pin stands faded at the saved click point (or is not drawn
- * without one), and `onDetached` reports it so the drawer marks the comment
- * not found. `reveal` (a comment's View) scrolls its element to the middle,
- * rings it and pulses its pin, waiting up to 6 s for the element after a page
- * load; a comment with no element scrolls to its saved point instead.
- * Hovering a pin with a mouse shows a small card (author, time, text, Resolve
- * and Open icons); a click or tap opens the comment's thread beside the pin (`onOpen`).
- */
 export function mountPins({
   onOpen,
   onResolve,

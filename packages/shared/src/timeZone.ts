@@ -1,9 +1,7 @@
-/** The IANA time zone of this browser or phone, e.g. "Europe/London". */
 export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-/** True when `timeZone` is an IANA zone this runtime knows. */
 export function isValidTimeZone(timeZone: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
@@ -13,7 +11,6 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-/** The zone's offset from UTC at `at`, as "+01:00" or "-05:30". */
 export function timeZoneOffset(at: number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -42,10 +39,6 @@ export function timeZoneOffset(at: number, timeZone: string): string {
   return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
-/**
- * `at` as a person in `timeZone` reads it, with its UTC offset:
- * "Sat, Dec 12, 2026, 9:00 AM (UTC+01:00)".
- */
 export function formatInTimeZone(at: number, timeZone: string): string {
   const local = new Intl.DateTimeFormat("en-US", {
     timeZone,

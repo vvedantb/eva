@@ -23,14 +23,6 @@ const LOG_VIEWS: ReadonlyArray<{ value: LogView; label: string }> = [
   { value: "project", label: "Project" },
 ];
 
-/**
- * An app's Settings → Usage, as the web Overview tab: the range (24 hours to
- * all time), then the period's spend, cache savings, completions and token
- * counts (`usage.summary`), its footnotes, and spend by model with each
- * model's share; Type and Project, the completion ledger as the web's tabs:
- * the period's spend, then each type's (or project's) completions with their
- * model, time and cost, searchable by title. The web's spend chart is not here.
- */
 export default function UsageSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   const [range, setRange] = useState<TimeRange>("7d");

@@ -229,7 +229,6 @@ export const recordUsageInternal = internalMutation({
   },
 });
 
-/** Inserts a new account with pre-encrypted credentials. Internal only. */
 export const createInternal = internalMutation({
   args: {
     userId: v.id("users"),
@@ -299,7 +298,6 @@ export const setShared = authMutation({
   },
 });
 
-/** Deletes one of the authenticated user's own accounts. */
 export const remove = authMutation({
   args: { accountId: v.id("userProviderAccounts") },
   returns: v.null(),

@@ -85,13 +85,6 @@ function useRefreshPlanUsage() {
   return { refreshing, refresh };
 }
 
-/**
- * The web chat header's context ring and plan-usage chip as one header button
- * on the phone: the ring and the context used. It turns red past 90%, as the
- * web. A tap opens the usage sheet: the context card, then every Claude
- * account's plan windows. Opening it refreshes the plan readings, as opening
- * the web card does. Hidden in simple view, as on the web.
- */
 export function UsageButton({ chat }: { chat: Chat }) {
   const theme = EVA_THEME[useScheme()];
   const hideUsageDetails = useSimpleViewPart("usageDetails");
@@ -183,13 +176,6 @@ function UsageSheet({
   );
 }
 
-/**
- * The web rail's plan-usage tile (`UsageLimitsIndicator`) as a Settings row:
- * the tightest window across your Claude credentials (`chipSummary`), its
- * label and bar in the window's tone; a tap re-reads every credential and
- * opens each one's windows. Hidden in simple view and with no Claude
- * credential, as the web.
- */
 export function PlanUsageRow() {
   const theme = EVA_THEME[useScheme()];
   const hideUsageDetails = useSimpleViewPart("usageDetails");
@@ -273,7 +259,6 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
   );
 }
 
-/** The web usage bar: a 4-high track, the fill in the tone's colour. */
 export function UsageBar({ ratio, color }: { ratio: number; color: string }) {
   const theme = EVA_THEME[useScheme()];
   return (

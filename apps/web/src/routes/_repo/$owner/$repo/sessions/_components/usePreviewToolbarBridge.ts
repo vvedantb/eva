@@ -60,16 +60,6 @@ function showPreviewToast(data: object) {
   else toast.success(parsed.data.message);
 }
 
-/**
- * Connects Eva to the toolbar the proxy injects into the previewed page. The
- * page draws the buttons and reports clicks; Eva owns what select, comments,
- * sketch and screenshot do, and tells the page which of them to show and
- * whether they are on. Freeze lives wholly in the page.
- *
- * The Select element shortcut works on both sides: here while focus is in
- * Eva, and in the page (which gets the binding with the state) while focus is
- * in the preview. Esc leaves select mode from Eva; the page handles its own.
- */
 export function usePreviewToolbarBridge({
   iframeElement,
   shown,

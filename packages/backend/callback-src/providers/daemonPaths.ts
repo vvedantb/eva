@@ -6,7 +6,6 @@ export type DaemonPaths = {
   opts: string;
 };
 
-/** Entity-scoped daemon marker paths so multiple daemons can coexist on one sandbox. */
 export function resolveDaemonPaths(
   entityIdField: string | undefined = ENTITY_ID_FIELD,
   entityId: string | undefined = ENTITY_ID,

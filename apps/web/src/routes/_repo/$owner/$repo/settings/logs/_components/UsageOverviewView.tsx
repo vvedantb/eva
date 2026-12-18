@@ -24,11 +24,6 @@ interface UsageOverviewViewProps {
   title: string;
 }
 
-/**
- * The Overview tab: totals, spend-over-time chart and per-model table from one
- * `usage.summary` subscription. "All time" has no fixed bucket count, so it
- * shows totals and the table but no chart.
- */
 export function UsageOverviewView({
   repoId,
   range,

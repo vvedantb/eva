@@ -4,10 +4,6 @@ import { Spinner } from "@vvedantb/native-ui/primitives";
 import { Redirect, useRouter } from "expo-router";
 import { View } from "react-native";
 
-/**
- * `eva://sso-callback`, the Google sign-in redirect. `useSSO` finishes the
- * session; this route only waits for it.
- */
 export default function SsoCallbackScreen() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const router = useRouter();

@@ -10,7 +10,6 @@ interface DataMentionChipProps {
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
 }
 
-/** Clickable `#` chip for data mentions (docs, sessions, projects, tasks). */
 export function DataMentionChip({
   entityId,
   label,

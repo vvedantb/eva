@@ -45,7 +45,6 @@ function isChildBoundary(node) {
   return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
 }
 
-/** Repo-local oxlint rules. `no-async-route-loader` flags `async` and `await` directly inside a route `loader` or `beforeLoad` function. `no-view-in-text` flags a native view rendered as a child of a React Native `<Text>`. */
 export default {
   meta: { name: "eva" },
   rules: {

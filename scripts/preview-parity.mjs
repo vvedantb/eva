@@ -1,18 +1,3 @@
-/**
- * Keeps the preview card and comments drawer that the proxy injects into a
- * direct sandbox link the same as Eva's own React ones.
- *
- *   pnpm preview:parity                 measure both, fail on any difference
- *   pnpm preview:parity --write-theme   also re-measure Eva's tokens and rewrite
- *                                       the direct-link fallback palette
- *
- * Needs the web dev server (default http://localhost:5173, or WEB_URL) and the
- * `agent-browser` CLI. Run it from `/preflight`; CI has no browser.
- *
- * Real side: the `/dev/preview-parity` route renders `AnnotationCommentCard` and
- * `PreviewCommentsDrawer` with fixed data. Injected side: the built bundle on a
- * mock page, against a stub of the preview-comments API with the same data.
- */
 import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";

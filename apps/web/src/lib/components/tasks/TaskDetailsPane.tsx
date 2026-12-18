@@ -22,12 +22,6 @@ type TaskDetailsData = Pick<
   | "deploymentStatus"
 >;
 
-/**
- * A quick task's overview: title, prompt, attachments, and its
- * status and properties beside it; below `@2xl` one column
- * shows at a time (Overview / Properties). An archived task is read-only. A
- * project task has none of this: it is its chat.
- */
 export function TaskDetailsPane({
   taskId,
   task,

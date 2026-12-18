@@ -24,11 +24,6 @@ type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 type Mode = "preview" | "edit";
 const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
 
-/**
- * A run's email. A draft is reviewed here: preview it exactly as recipients
- * get it, edit the subject and markdown body (saved on blur), then send or
- * discard. A sent or discarded email collapses to one line.
- */
 export function RunEmailPanel({
   runId,
   email,

@@ -278,9 +278,6 @@ export function WebPreviewPanel({
   const commentIds = comments.map((comment) => comment.id).join(",");
   const takesCommentPages =
     isShown && isActive && !isFloating && iframeElement !== null && previewInfo !== null;
-  /* eslint-disable no-effect/no-event-handler --
-     A subscription: while this preview is shown and can navigate, a page chip
-     on one of its chat's comments opens the page here. */
   useEffect(() => {
     if (!takesCommentPages) return;
     const ids = new Set(commentIds.split(","));
@@ -289,7 +286,6 @@ export function WebPreviewPanel({
       open: openCommentPage,
     });
   }, [takesCommentPages, commentIds]);
-  /* eslint-enable no-effect/no-event-handler */
 
   function viewComment(comment: PreviewComment) {
     const onOtherPage =

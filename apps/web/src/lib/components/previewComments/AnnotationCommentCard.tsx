@@ -107,7 +107,6 @@ function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
   };
 }
 
-/** "copy": a direct link with no Eva chat, so the card copies the note for Eva instead of sending it. */
 export type AnnotationCardMode = "send" | "copy";
 
 interface AnnotationCommentCardProps {
@@ -121,12 +120,6 @@ interface AnnotationCommentCardProps {
   lastSendError?: string | null;
 }
 
-/**
- * The comment card over a preview element. It holds its own attachments
- * (pasted images, dropped files, or files from the chat composer's "+" menu)
- * under the chat composer's rules and look; the layer uploads them when the
- * comment is sent.
- */
 export function AnnotationCommentCard(props: AnnotationCommentCardProps) {
   return (
     <PromptInputProvider>

@@ -32,11 +32,6 @@ const ReplyMentionInputContext = createContext<RenderMentionInput>(
   renderPeopleMentionInput,
 );
 
-/**
- * Sets the field every `ReplyComposer` below uses. Eva's routed surfaces pass
- * `CommentMentionInput` (people and `#` data); without it the field offers
- * people only, which needs no router (the preview comments embed).
- */
 export function ReplyMentionInputProvider({
   input,
   children,
@@ -56,13 +51,6 @@ interface ReplyComposerProps {
   placeholder?: string;
 }
 
-/**
- * A thread's reply box: teammates and `@Eva` in the mention picker, and
- * files (pasted images, dropped files, or the chat composer's "+" menu) under
- * the chat's attachment rules. `onSend` stores the tokenized reply with its
- * uploaded files (the chat's `addReply`, or a preview comment's
- * `previewComments.reply`).
- */
 export function ReplyComposer(props: ReplyComposerProps) {
   return (
     <PromptInputProvider>

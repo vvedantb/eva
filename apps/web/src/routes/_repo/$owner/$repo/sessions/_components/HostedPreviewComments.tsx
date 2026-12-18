@@ -1,4 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- The drawer syncs its width to the preview iframe over postMessage, an external system.
+// oxlint-disable-next-line no-restricted-imports
 import { useEffect, type ComponentProps } from "react";
 import { previewCommentsDrawerReserve } from "@eva/shared/previewOverlay";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
@@ -16,13 +16,6 @@ import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 type DrawerProps = ComponentProps<typeof PreviewCommentsDrawer>;
 type PopoverProps = ComponentProps<typeof PreviewCommentPopover>;
 
-/**
- * The comments drawer over the Preview tab's iframe, with `#` data mentions
- * in its reply box. A body portal on the
- * iframe box: the iframe paints in the fixed z-40 host overlay, above the
- * pane. It tells the page how much of its right edge the drawer covers, so
- * the toolbar inside the iframe keeps left of it.
- */
 export function HostedPreviewCommentsDrawer({
   iframeElement,
   ...props
@@ -49,7 +42,6 @@ export function HostedPreviewCommentsDrawer({
   );
 }
 
-/** A pin's thread popover over the Preview tab's iframe. */
 export function HostedPreviewCommentPopover({
   iframeElement,
   ...props

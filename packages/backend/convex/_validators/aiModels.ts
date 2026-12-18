@@ -6,11 +6,9 @@ function tuple<const Values extends readonly [string, ...string[]]>(
   return values;
 }
 
-/** Canonical provider list for types, Convex validators, and Zod boundaries. */
 export const AI_PROVIDERS = tuple("claude", "codex", "opencode", "cursor");
 export type AIProvider = (typeof AI_PROVIDERS)[number];
 
-/** Provider name shown in the web UI (Accounts page, provider pickers). */
 export const PROVIDER_LABELS: Record<AIProvider, string> = {
   claude: "Claude Code",
   codex: "Codex",
@@ -18,10 +16,6 @@ export const PROVIDER_LABELS: Record<AIProvider, string> = {
   cursor: "Cursor",
 };
 
-/**
- * Provider name in model-handoff alerts and the handoff prompt. Shorter than
- * {@link PROVIDER_LABELS} because it follows a model name ("Opus (Claude)").
- */
 export const PROVIDER_HANDOFF_LABELS: Record<AIProvider, string> = {
   claude: "Claude",
   codex: "Codex",
@@ -86,12 +80,6 @@ export const aiModelValidator = v.union(
   v.literal("cursor:composer-2"),
 );
 
-/**
- * Abstract, provider-neutral reasoning effort levels for the traits menu.
- * Threaded to the sandbox as `AI_REASONING_EFFORT` (always for Claude, see
- * `launchReasoningLevel`; else only for a non-default level); mapped per provider in `callback-src/config.ts` (Claude
- * `--effort`, Codex `model_reasoning_effort`).
- */
 export const REASONING_LEVELS = [
   "off",
   "low",
@@ -111,7 +99,6 @@ export const reasoningLevelValidator = v.union(
   v.literal("max"),
 );
 
-/** Optional trait overrides threaded from composer → queue → sandbox runner. */
 export const modelTraitsExecutionFields = {
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -467,11 +454,6 @@ export const CURSOR_MODELS: ReadonlyArray<AIModel> = AI_MODEL_OPTIONS.filter(
   (option) => option.provider === "cursor",
 ).map((option) => option.id);
 
-/**
- * The canonical auth env-var key per provider. Used to mark a provider
- * "available" when a user has their own account for it, and as the primary
- * credential field in the Accounts UI.
- */
 export const PROVIDER_PRIMARY_AUTH_KEY: Record<AIProvider, string> = {
   claude: "CLAUDE_CODE_OAUTH_TOKEN",
   codex: "CODEX_AUTH_JSON",
@@ -479,7 +461,6 @@ export const PROVIDER_PRIMARY_AUTH_KEY: Record<AIProvider, string> = {
   cursor: "CURSOR_API_KEY",
 };
 
-/** The optional config env-var key the Accounts UI collects per provider. */
 export const PROVIDER_CONFIG_KEY = {
   codex: "CODEX_CONFIG_TOML",
   opencode: "OPENCODE_CONFIG_JSON",
@@ -506,7 +487,6 @@ export const CURSOR_AUTH_ENV_KEYS: ReadonlyArray<string> = [
   PROVIDER_PRIMARY_AUTH_KEY.cursor,
 ];
 
-/** Determines which AI providers are available based on the presence of required env var keys. */
 export function getAIProviderAvailability(
   envVarKeys: Iterable<string>,
 ): AIProviderAvailability {
@@ -519,12 +499,6 @@ export function getAIProviderAvailability(
   };
 }
 
-/**
- * Raw model strings (including legacy formats) grouped by the canonical
- * AIModel they normalize to. Unlisted strings fall back to DEFAULT_AI_MODEL.
- * Each alias may appear once: the Map below would let a repeat win silently,
- * so `normalizeAIModel.test.ts` checks uniqueness.
- */
 export const AI_MODEL_ALIASES: ReadonlyArray<
   readonly [AIModel, ReadonlyArray<string>]
 > = [
@@ -628,7 +602,6 @@ const AI_MODEL_BY_ALIAS: ReadonlyMap<string, AIModel> = new Map(
   ),
 );
 
-/** Normalizes a raw model string (including legacy formats) to a canonical AIModel value. */
 export function normalizeAIModel(model: string | null | undefined): AIModel {
   return (model && AI_MODEL_BY_ALIAS.get(model)) || DEFAULT_AI_MODEL;
 }
@@ -643,7 +616,6 @@ export function findAIModel(model: string): AIModel | undefined {
   return AI_MODEL_BY_ALIAS.get(model);
 }
 
-/** Returns the AI provider ("claude" | "codex" | "opencode") for a given model string. */
 export function getAIModelProvider(
   model: string | null | undefined,
 ): AIProvider {
@@ -670,9 +642,6 @@ export function supportsNativeSteer(model: string | null | undefined): boolean {
   return provider === "claude" || provider === "codex";
 }
 
-/**
- * Per-model trait capabilities (reasoning levels, thinking toggle, 1M context).
- */
 export function getModelTraits(model: string | null | undefined): ModelTraits {
   const option = findAIModelOption(model);
   return {
@@ -823,14 +792,6 @@ export function buildTraitsExecutionPayload(
   return payload;
 }
 
-/**
- * Stored run traits (session/task/project `last*` fields) normalised exactly as
- * the composer sends them, so every prewarm computes the same daemon opts
- * signature as the turn path. Forwarding the stored values verbatim mismatches:
- * a stored default level (e.g. Claude's "high") or a stored `fastMode: false`
- * on a model without the Fast trait produce sig fragments the send path omits,
- * so the warm daemon gets killed and respawned on every page open.
- */
 export function launchTraitsFromStored(
   model: string | null | undefined,
   stored: {
@@ -848,7 +809,6 @@ export function launchTraitsFromStored(
   });
 }
 
-/** Repo-config default traits, shaped for the composer traits menu. */
 export function storedTraitsFromRepoDefaults(repo: {
   defaultReasoningLevel?: ReasoningLevel;
   defaultThinkingEnabled?: boolean;
@@ -905,7 +865,6 @@ export function contextWindowForRawModel(rawModel: string): number | null {
   return null;
 }
 
-/** Checks whether any Codex authentication environment variable is present and non-empty. */
 export function hasCodexAuthEnvVar(envVars: Record<string, string>): boolean {
   return CODEX_AUTH_ENV_KEYS.some((key) => {
     const value = envVars[key];
@@ -913,7 +872,6 @@ export function hasCodexAuthEnvVar(envVars: Record<string, string>): boolean {
   });
 }
 
-/** Returns the list of AI model options visible to the user based on provider availability. */
 export function getVisibleAIModelOptions(
   availability: AIProviderAvailability | null | undefined,
   currentModel: string | null | undefined,
@@ -961,10 +919,6 @@ const SIMPLE_VIEW_MODEL_IDS: ReadonlySet<AIModel> = new Set<AIModel>([
   "opencode:openai/gpt-6-astra",
 ]);
 
-/**
- * Capability ladder for the simple-view slider, cheapest → strongest.
- * Advanced still lists the trimmed set above; this is only the five ticks.
- */
 export const SIMPLE_VIEW_MODEL_LADDER: ReadonlyArray<AIModel> = [
   "cursor:composer-2.5",
   "cursor:grok-4.5",
@@ -973,10 +927,6 @@ export const SIMPLE_VIEW_MODEL_LADDER: ReadonlyArray<AIModel> = [
   "claude:claude-fable-5-2",
 ];
 
-/**
- * Maps any current model onto a ladder tick so the slider has a position
- * without rewriting the selection. Moving the thumb commits a ladder model.
- */
 export function snapToSimpleViewLadder(model: string): AIModel {
   const normalized = normalizeAIModel(model);
   for (const step of SIMPLE_VIEW_MODEL_LADDER) {

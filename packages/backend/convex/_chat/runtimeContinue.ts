@@ -44,18 +44,6 @@ async function isUsageLimitResumeQueued(
   return false;
 }
 
-/**
- * Queues one automatic continue at the front of a chat's queue when its
- * newest turn failed in a way the agent can resume from:
- * - the runtime cap. The daemon checkpointed the work, so the agent resumes
- *   from git. One continue per user prompt: a continue that also hits the
- *   cap stays failed, so a looping agent stops.
- * - a usage limit. The queue holds the continue until just after the reset
- *   (`usageLimitHoldFor`), then sends it on the same credential, waking the
- *   sandbox. A task run resumes as a task run, so its project scheduler sees
- *   it pending and starts no second run. A resume that fails on the limit
- *   again queues the next one, held until the new reset.
- */
 export async function queueAutomaticContinue(
   ctx: MutationCtx,
   parentId: QueueParentId,

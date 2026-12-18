@@ -3,7 +3,6 @@ import { PREVIEW_SELECT_GLOW_SHADOW } from "@eva/shared/previewComments";
 
 let glow: HTMLDivElement | null = null;
 
-/** A fixed, click-through glow around the whole page while select mode is on. */
 export function setSelectGlow(active: boolean): void {
   if (!active) {
     glow?.remove();

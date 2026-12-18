@@ -66,7 +66,6 @@ async function pickToken(
   return pickConnectorToken(teamToken, pickEnvToken(vars, provider));
 }
 
-/** The repo team's connection, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
   provider: ConnectorProvider,
@@ -83,11 +82,6 @@ export async function resolveConnectorToken(
   return await pickToken(ctx, teamId, provider, repoEnvVars(ctx, repoId));
 }
 
-/**
- * The live upstream URL and token for one connector request from a sandbox.
- * Called by the gateway route on every request, so an expired token is
- * refreshed here instead of dying inside the sandbox.
- */
 export const resolveGatewayTarget = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -122,11 +116,6 @@ export const resolveGatewayTarget = internalAction({
   },
 });
 
-/**
- * Env injected at sandbox launch: the repo's enabled connectors as one
- * `EVA_CONNECTOR_MCP` list pointing at Eva's gateway. OAuth tokens never enter
- * the sandbox: they expire while the agent process keeps running.
- */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
   repoId: Id<"githubRepos">,

@@ -1,8 +1,3 @@
-/**
- * Turns Convex storage IDs into public URLs, dropping IDs that no longer
- * resolve. Claim handlers share this so a missing attachment does not
- * fail the whole turn.
- */
 export async function resolveStorageUrls<T>(
   getUrl: (id: T) => Promise<string | null>,
   storageIds: T[] | undefined,
@@ -22,10 +17,6 @@ export type StorageEntry<T> = {
   contentType: string | null;
 };
 
-/**
- * Resolves URL + content type for each storage id. Callers decide whether
- * a missing blob is dropped or kept as a null url.
- */
 export async function resolveStorageEntries<T>(
   getUrl: (id: T) => Promise<string | null>,
   getMetadata: (

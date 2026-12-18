@@ -26,13 +26,6 @@ function captureNames(
   return ids.map((id) => names?.[id] ?? "capture").join(", ");
 }
 
-/**
- * A project task's reply just got its screenshots and recordings (the
- * eva-capture harvest): show the same stored files in the coordinator chat as
- * a row from the task, and name them on the task's pending turn-end wake so
- * the coordinator knows they exist. Ids only, no copy: no flow deletes
- * message media, so both rows keep resolving.
- */
 export async function forwardTaskMediaToCoordinator(
   ctx: MutationCtx,
   params: {

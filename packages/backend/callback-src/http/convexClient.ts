@@ -30,7 +30,6 @@ function appendTurnLease(
   body.set("leaseGeneration", String(identity.leaseGeneration));
 }
 
-/** Wraps fetch with an AbortController timeout. */
 export async function fetchWithTimeout(
   url: string,
   options: RequestInit,
@@ -90,7 +89,6 @@ export class HttpResponseError extends Error {
   }
 }
 
-/** Network failures and server errors may recover; deterministic 4xx do not. */
 export function shouldRetryHttpError(error: Error): boolean {
   return !(error instanceof HttpResponseError) || error.status >= 500;
 }
@@ -170,7 +168,6 @@ async function callConvex(
   return (await readResponseJson(res)) ?? null;
 }
 
-/** Calls Convex with automatic retry on failure. */
 export async function callConvexWithRetry(
   type: ConvexCallType,
   path: string,
@@ -182,18 +179,12 @@ export async function callConvexWithRetry(
   );
 }
 
-/** One built-in slash command as the harness CLI describes it. */
 export interface HarnessCommandReport {
   name: string;
   description: string;
   argumentHint?: string;
 }
 
-/**
- * Reports the harness CLI's built-in slash-command catalog. Returns null when
- * the launcher injected no signature (older backend, or no ENCRYPTION_KEY) —
- * the catalog is a nicety, so an unsigned daemon simply does not report.
- */
 export async function callHarnessSkillCatalogReport(
   provider: string,
   cliVersion: string,
@@ -316,7 +307,6 @@ async function callStreamingHeartbeatOnce(
   return response;
 }
 
-/** Sends a streaming heartbeat update with current activity and content. */
 export async function callStreamingHeartbeat(
   entityId: string,
   currentActivity: string,
@@ -336,10 +326,6 @@ export async function callStreamingHeartbeat(
   );
 }
 
-/**
- * Convex `/api/mutation` wraps returns in `{ status, value }`. Readers accept
- * either that envelope or a bare object so older/unwrapped fixtures still work.
- */
 export function unwrapConvexMutationPayload(
   result: JsonValue,
 ): JsonObject | null {
@@ -352,7 +338,6 @@ export function unwrapConvexMutationPayload(
     : result;
 }
 
-/** Retries a lightweight touch heartbeat (no activity payload). */
 export async function callStreamingHeartbeatTouch(
   entityId: string,
 ): Promise<string | JsonValue> {

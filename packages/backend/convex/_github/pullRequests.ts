@@ -62,10 +62,6 @@ type PullRequestHeader = {
   changedFiles: number;
 };
 
-/**
- * Lists pull requests for the GitHub repo behind an Eva githubRepos row.
- * Codebase-wide (owner/name), not scoped to rootDirectory / app.
- */
 export const listPullRequests = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -106,10 +102,6 @@ export const listPullRequests = action({
   },
 });
 
-/**
- * Uncached header fetch — wrapped by ActionCache. Auth is enforced by the public
- * `getPullRequestHeader` wrapper before `fetch`.
- */
 export const fetchPullRequestHeader = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -146,10 +138,6 @@ const prHeaderCache = new ActionCache(components.actionCache, {
   ttl: PR_HEADER_CACHE_TTL_MS,
 });
 
-/**
- * Lightweight PR title/meta for the Reviews detail chrome (above tabs).
- * ActionCache-backed (60s TTL); pass `force` to bypass.
- */
 export const getPullRequestHeader = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -190,11 +178,6 @@ export const getPullRequestCard = action({
   },
 });
 
-/**
- * Drops the cached header for one pull request. For callers that change the
- * title on GitHub: the cached copy would otherwise keep serving the old one for
- * up to the TTL, so the rename would appear to undo itself.
- */
 export async function invalidatePrHeaderCache(
   ctx: ActionCtx,
   args: { repoId: Id<"githubRepos">; prNumber: number },

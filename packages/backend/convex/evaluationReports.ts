@@ -29,7 +29,6 @@ const reportValidator = v.object({
   ),
 });
 
-/** Lists all evaluation reports for a document, sorted by most recent first. */
 export const listByDoc = authQuery({
   args: { docId: v.id("docs") },
   returns: v.array(reportValidator),
@@ -62,7 +61,6 @@ export const listByDoc = authQuery({
   },
 });
 
-/** Creates agent tasks from selected evaluation issues and optionally auto-starts them. */
 export const createTasksFromIssues = authMutation({
   args: {
     reportId: v.id("evaluationReports"),

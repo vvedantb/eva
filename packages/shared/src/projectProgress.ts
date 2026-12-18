@@ -1,11 +1,9 @@
-/** How many days the chart shows, today included. */
 export const PROJECT_PROGRESS_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const PROJECT_PROGRESS_CLOCK_MS = 5 * 60 * 1000;
 
-/** What the chart needs of a task: when it opened, shipped and closed. */
 export type ProgressTask<Id extends string = string> = {
   id: Id;
   createdAt: number;
@@ -25,10 +23,6 @@ export type ProjectProgress<Id extends string = string> = {
   totals: { shipped: number; archived: number; open: number };
 };
 
-/**
- * The chart's days, oldest first, in the reader's local days.
- * `tzOffsetMinutes` is `Date.getTimezoneOffset()` (minutes west of UTC).
- */
 export function bucketProjectProgress<Id extends string>(
   tasks: ReadonlyArray<ProgressTask<Id>>,
   now: number,
@@ -75,17 +69,12 @@ export function bucketProjectProgress<Id extends string>(
   };
 }
 
-/** A task the chart names: its number and title. */
 export type ProgressTaskName<Id extends string = string> = {
   id: Id;
   numId?: number;
   title: string;
 };
 
-/**
- * What a picked day lists, both apps: the tasks that shipped and the ones
- * archived that day, by name, and how many were open at its end.
- */
 export function progressDayDetail<Id extends string>(
   day: ProgressDay<Id>,
   tasks: ReadonlyArray<ProgressTaskName<Id>>,

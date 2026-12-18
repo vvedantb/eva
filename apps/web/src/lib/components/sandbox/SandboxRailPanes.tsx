@@ -10,10 +10,6 @@ import { KeepAlivePane } from "./KeepAlivePane";
 
 const STACK_PANE = "flex h-full min-h-0 flex-col overflow-hidden";
 
-/**
- * The Artifacts, Documents and Files tabs every sandbox rail shares.
- * Each mounts on first visit and then hides in `<Activity>` (`KeepAlivePane`).
- */
 export function SandboxRailPanes({
   activeTab,
   artifactSource,

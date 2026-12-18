@@ -244,7 +244,6 @@ export const rememberOrigin = internalMutation({
   },
 });
 
-/** Authorize an embedded app preview and locate its most recent provider origin. */
 export const iframeAccess = authQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.object({ origin: v.optional(v.string()), healDue: v.boolean() }),

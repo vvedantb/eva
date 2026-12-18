@@ -223,7 +223,6 @@ export const getCheckRunContext = internalQuery({
   },
 });
 
-/** Stores the check run GitHub created for a PR-triggered report. */
 export const setCheckRunId = internalMutation({
   args: { reportId: v.id("evaluationReports"), checkRunId: v.number() },
   returns: v.null(),

@@ -25,11 +25,6 @@ interface LabelsFieldProps {
   disabled?: boolean;
 }
 
-/**
- * Labels row for detail panels: badges when there are labels, an "Add tag..."
- * affordance when there are none. Clicking the row opens one picker that both
- * adds and removes, so there is no per-badge remove button to aim at.
- */
 export function LabelsField({
   tags,
   allTags,

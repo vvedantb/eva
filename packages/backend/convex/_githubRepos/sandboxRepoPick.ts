@@ -1,11 +1,9 @@
-/** Fields `pickDefaultVisibleAppRepo` / sandbox credential picking read. */
 export type AppRepoPickFields = {
   rootDirectory?: string;
   hidden?: boolean;
   connectedBy?: string;
 };
 
-/** Default visible monorepo app row for bare owner/name URLs and external links. */
 export function pickDefaultVisibleAppRepo<T extends AppRepoPickFields>(
   siblings: Array<T>,
 ): T | undefined {
@@ -24,13 +22,6 @@ export function pickDefaultVisibleAppRepo<T extends AppRepoPickFields>(
   return visible[0];
 }
 
-/**
- * Pure credential-repo picker (testable).
- * 1. Workflow repo if it already has VERCEL_PROJECT_ID (keep app-scoped runs).
- * 2. Default visible app (usually apps/web) when it has the key.
- * 3. Any other sibling app with the key.
- * 4. Preferred app / workflow repo as last resort (caller surfaces missing creds).
- */
 export async function pickSandboxRepoId<TId extends string>(
   workflowRepoId: TId,
   siblings: Array<AppRepoPickFields & { _id: TId }>,
@@ -56,11 +47,6 @@ export async function pickSandboxRepoId<TId extends string>(
   return preferred?._id ?? workflowRepoId;
 }
 
-/**
- * Snapshot builds must not silently use a sibling *app's* Vercel project
- * (eprocurement must not capture under apps/web). The monorepo root has no
- * project id of its own, so it may pick the default app that does.
- */
 export async function pickSnapshotCredentialRepoId<TId extends string>(
   workflowRepoId: TId,
   siblings: Array<AppRepoPickFields & { _id: TId }>,

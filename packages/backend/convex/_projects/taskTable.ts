@@ -27,10 +27,6 @@ import {
   taskLabel,
 } from "./scheduler";
 
-/**
- * Every child task's facts for the project (by task id, in no set order) and
- * whether its coordinator has a turn in flight. The one loader the list queries share.
- */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -51,7 +47,6 @@ export async function loadProjectTaskFacts(
   };
 }
 
-/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -60,7 +55,6 @@ export async function derivedProjectStage(
   return projectStage(tasks, project.completedAt);
 }
 
-/** At most this many tasks go into the coordinator's prompt table. */
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
 
 const ROW_TEXT_MAX = 300;
@@ -69,7 +63,6 @@ export { projectTaskFactsValidator, projectTaskRowValidator };
 
 export type ProjectTaskRow = Infer<typeof projectTaskRowValidator>;
 
-/** Cuts a task's ask or report to the length a list row shows. */
 export function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
@@ -142,10 +135,6 @@ async function taskRow(
   };
 }
 
-/**
- * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row.
- */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -202,14 +191,6 @@ function isFinished(row: ProjectTaskRow): boolean {
   );
 }
 
-/**
- * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state (a scheduled task's start in the person's `timeZone`), and open asks
- * or new reports; an open task with neither shows its latest real assistant
- * reply. A finished task (launched or cancelled, with no open ask or new
- * report) is not a row: one line counts them. At most
- * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows. Empty when the project has no tasks.
- */
 export function formatProjectTaskTable(
   rows: readonly ProjectTaskRow[],
   timeZone: string,

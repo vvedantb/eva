@@ -16,35 +16,19 @@
 export const PINNED_CONVEX_LOCAL_BACKEND_VERSION =
   "precompiled-2026-07-14-7b3d1a5";
 
-/** Cache label the CLI currently treats as latest (from version.convex.dev). */
 export const EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION =
   "precompiled-2026-07-21-82d5e9f";
 
 const LINUX_X64_ARTIFACT = "convex-local-backend-x86_64-unknown-linux-gnu.zip";
 
-/** True when the command likely starts or talks to a local Convex backend. */
 export function isConvexBackendCommand(command: string): boolean {
   return /\bconvex\b/i.test(command);
 }
 
-/** Local backend health endpoint (anonymous mode serves the cloud API here). */
 export const CONVEX_LOCAL_BACKEND_HEALTH_URL = "http://127.0.0.1:3210/version";
 
-/**
- * Log line `convex dev` prints once functions are deployed and serving — the
- * readiness signal eva's native watcher greps for in `/tmp/bg-<i>.log`, so
- * repos no longer need hand-rolled grep loops in their startupCommands.
- */
 export const CONVEX_FUNCTIONS_READY_LOG_LINE = "Convex functions ready";
 
-/**
- * 5s polls the seed run spends waiting for that line before importing data.
- *
- * Bounded because the wait is non-fatal: a repo whose first push cannot
- * succeed until the seeds run never prints it, and pays the whole cap once
- * per build. 300s is well clear of an observed cold push (8s on cost-model-ts,
- * ~60s on CarePulse) while staying cheaper than the failed build it prevents.
- */
 export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
 
 function findLocalDeploymentConfig(repoDir: string): string {
@@ -103,26 +87,6 @@ const CONVEX_DATA_BEFORE_SCHEMA_FLAG = "/tmp/eva-convex-data-before-schema";
 
 const CONVEX_BACKEND_WATCHDOG_MISSES = 6;
 
-/**
- * Shell lines that start a watchdog on the local backend for the rest of the
- * seed run, once the readiness gate has seen it healthy.
- *
- * The supervisor only restarts a backend that never came up. One that dies
- * later — mid-import on CarePulse eprocurement, every build since 2026-10-28 —
- * leaves `convex dev` retrying forever and the seed command blocked on it, so
- * the build only ends at the workflow timeout as "state: running", with the
- * cause scrolled out of the log tail. The watchdog writes the failure marker
- * (the poll step reads it at once), records memory and OOM evidence at the
- * moment of death, and kills the seed script. `$$` is the script's own PID.
- *
- * While healthy and until a schema is active, it also asks the backend whether
- * it holds documents with no schema. Then the first push must validate every
- * document and backfill every index at once — on eprocurement (1.1M documents)
- * that passed 14 GB of 16 and the kernel OOM-killed the backend. So an OOM kill
- * gets its cause in the marker:
- * - `convex-oom-before-schema`: data was loaded before the functions were pushed.
- * - `convex-backend-oom`: the schema was in place; the data needs more memory.
- */
 export function buildConvexBackendWatchdogLines(repoDir: string): string[] {
   const query = (path: string) =>
     `curl -sf -m 10 -X POST "http://127.0.0.1:$eva_port/api/query" -H 'Content-Type: application/json' -H "Authorization: Convex $eva_key" -d '{"path":"${path}","args":[{}],"format":"json"}' 2>/dev/null`;
@@ -170,7 +134,6 @@ export function buildConvexBackendWatchdogLines(repoDir: string): string[] {
   ];
 }
 
-/** Stops the watchdog before stop commands shut the backend down on purpose. */
 export const STOP_CONVEX_BACKEND_WATCHDOG_LINE =
   'kill "$eva_convex_watchdog" 2>/dev/null || true';
 
@@ -229,14 +192,6 @@ function buildConvexSupervisorLines(command: string): string[] {
   ];
 }
 
-/**
- * Shell script body for launching a Convex-related background command.
- *
- * Unsets CONVEX_AGENT_MODE, plants a glibc-compatible backend binary under the
- * CLI's "latest" cache label(s), aligns .convex config.json so non-TTY convex
- * dev skips auto-upgrade, then runs the original command under the self-heal
- * supervisor (see buildConvexSupervisorLines).
- */
 export function buildConvexBackgroundScriptBody(command: string): string {
   const pinLiteral = JSON.stringify(PINNED_CONVEX_LOCAL_BACKEND_VERSION);
   const expectedLatestLiteral = JSON.stringify(

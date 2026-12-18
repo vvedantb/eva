@@ -1,9 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-ask`. Teaching voice
- * only — tools stay the session set; the skill tells the agent not to write.
- */
 export function buildEvaAskContent(hydration: SystemSkillHydration): string {
   const rootDirectoryLine = hydration.rootDirectory
     ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\` — start there unless the question is clearly about something else.`

@@ -1,9 +1,5 @@
 export const MAX_RECONNECT_ATTEMPTS = 3;
 
-/**
- * One terminal mount's connection lifecycle. `failed` and `exited` are final
- * for the mount: only a user Retry (a new mount) leaves them.
- */
 export type TerminalConnection =
   | { status: "initialising" }
   | { status: "connecting" }

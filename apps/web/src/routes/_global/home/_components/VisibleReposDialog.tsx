@@ -13,7 +13,6 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { CodebaseCheckList } from "./CodebaseCheckList";
 
-/** Every codebase and app with a checkbox: ticked is shown, unticked hidden. */
 export function VisibleReposDialog({
   open,
   onOpenChange,

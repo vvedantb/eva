@@ -29,10 +29,6 @@ const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
   xl: "size-14 text-lg",
 };
 
-/**
- * The one person avatar on web: a round `bg-accent-soft` disc with the
- * initials in `text-accent-soft-foreground`, semibold. No photo, no per-user colour.
- */
 export function InitialsAvatar({
   initials,
   size = "sm",
@@ -207,12 +203,6 @@ function ProfileCardShell({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Profile card: an ambient aurora header (reusing the app shell's --ambient
- * glows), an avatar lifted onto it, then name, role and contact/presence meta.
- * Rendered inside a `HoverCardContent` by both `UserInitials` and the @mention
- * chip so the two surfaces stay identical.
- */
 export function UserProfileHoverCardBody({ userId }: { userId: string }) {
   const user = useQuery(
     api.users.get,

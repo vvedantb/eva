@@ -4,7 +4,6 @@ import type { Id } from "../_generated/dataModel";
 
 type ChatRowsParentId = Id<"sessions"> | Id<"sessionChats">;
 
-/** Deletes the chat's queued sends, so none can start a turn on it. */
 export async function deleteQueuedMessages(
   ctx: MutationCtx,
   parentId: ChatRowsParentId,
@@ -19,12 +18,6 @@ export async function deleteQueuedMessages(
   return queued.length;
 }
 
-/**
- * Deletes the transcript, queue, inline cards and closed turns of one session
- * chat parent. With `messageLimit`, deletes at most that many messages and
- * reports `done: false` while more are left; the small tables go in the last
- * page.
- */
 export async function deleteChatRows(
   ctx: MutationCtx,
   parentId: ChatRowsParentId,

@@ -66,11 +66,6 @@ async function chatRepoId(
   return project?.repoId ?? null;
 }
 
-/**
- * Unanswered AskUserQuestion prompts on chats the user can reach. Narrow with
- * `entityId` (one chat) or `questionId` (one row). Rows on chats the user
- * cannot reach are dropped silently, so a stranger's id confirms nothing.
- */
 export const listPendingQuestionsForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -152,17 +147,6 @@ export const listPendingQuestionsForUser = internalQuery({
   },
 });
 
-/**
- * Puts an agent's message in the user's own inbox through the shared
- * `createNotification` path (href derivation, email scheduling). The chat, if
- * any, was already resolved and access-checked by the MCP tool; it is
- * re-normalised here so a bad id links nothing rather than throwing.
- *
- * Urgency is the modifier on the routing table
- * (`@eva/shared/notificationRouting`): `normal` rides the daily digest, `low`
- * stays in the inbox only (no digest, no toast or chime). With a chat it is a
- * Needs you question.
- */
 export const notifyUserFromAgent = internalMutation({
   args: {
     userId: v.string(),

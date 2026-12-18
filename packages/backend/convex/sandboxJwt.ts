@@ -53,18 +53,6 @@ export async function signSandboxUserJwt(
     .sign(key);
 }
 
-/**
- * Mints BOTH sandbox-launch tokens in a single node action: the ES256 sandbox
- * auth token and the HS256 MCP-internal token. Previously these were minted via
- * three separate `runAction` hops across two "use node" isolates (signSandboxToken
- * + mintSandboxMcpToken → mintInternalToken), which cold-started Node twice and
- * added ~3s of launch latency. Signing both here — after one clerkId lookup —
- * collapses that to a single node cold start and one round-trip.
- *
- * The MCP token is best-effort: if MCP is disabled or the secret is missing, it
- * returns null and the launch proceeds without MCP (matching the prior caller's
- * catch). The sandbox token is required — a failure to sign it throws.
- */
 export const mintSandboxSessionTokens = internalAction({
   args: {
     userId: v.id("users"),
@@ -169,7 +157,6 @@ const renewalClaims = z.object({
   exp: z.number(),
 });
 
-/** Only the signed launch identity and original permissions may be renewed. */
 export const renewVm = action({
   args: { renewal: v.string() },
   returns: v.string(),

@@ -22,18 +22,10 @@ import type { ChatEntityRef } from "./sandboxChatSurface";
 import type { SandboxChatBinding } from "./sandboxChatBinding";
 import type { TranscriptMessage } from "@/lib/hooks/useChatTranscript";
 
-/**
- * A session chat, or one not created yet: a quick task's session is made on
- * its first need (`sessions.ensureOwned`), so its chat id may still be ahead.
- */
 export type SessionChatSource =
   | Id<"sessionChats">
   | (() => Promise<Id<"sessionChats">>);
 
-/**
- * Runs `run` on the chat. A known id runs at once (no extra tick), so the
- * optimistic updates of a session send still apply together.
- */
 export function withSessionChat<T>(
   chat: SessionChatSource,
   run: (chatId: Id<"sessionChats">) => Promise<T>,
@@ -41,21 +33,13 @@ export function withSessionChat<T>(
   return typeof chat === "string" ? run(chat) : chat().then(run);
 }
 
-/** `chats.send`, with the chat and the sender's time zone bound by the ports. */
 export type SandboxTurnSendArgs = Omit<
   FunctionArgs<typeof api.chats.send>,
   "target" | "timeZone"
 >;
 
-/**
- * How the client expects a send to land. The server alone decides; this only
- * picks the optimistic paint: "start" shows the user bubble and opens the
- * turn at once, "queue" waits for the queue row, "post" (a message for
- * teammates only, `expectedChatMessageRoute`) shows the user bubble alone.
- */
 export type SandboxTurnExpectation = "queue" | "start" | "post";
 
-/** One chat's mutations, with the chat already bound. */
 export interface SandboxTurnPorts {
   send: (
     args: SandboxTurnSendArgs,
@@ -64,7 +48,6 @@ export interface SandboxTurnPorts {
   postError: (content: string) => Promise<null>;
 }
 
-/** The composer settings a turn runs on. */
 export interface SandboxTurnSettings {
   model: AIModel;
   effortLevel: ReasoningLevel | undefined;
@@ -79,11 +62,6 @@ export interface SandboxTurnInput {
   attachmentStorageIds?: Id<"_storage">[];
 }
 
-/**
- * Sends one turn through `chats.send`; the server starts or queues it.
- * `expected` only picks the optimistic paint. Rejects when the server
- * rejects, so a caller can tell a delivered send from a failed one.
- */
 export async function sendSandboxTurn(
   ports: SandboxTurnPorts,
   settings: SandboxTurnSettings,
@@ -109,10 +87,6 @@ export async function sendSandboxTurn(
   );
 }
 
-/**
- * Sends a preview annotation into the chat as display text + rich agent
- * prompt (see `annotationSender` for who it is for).
- */
 export function sandboxAnnotationSender(
   ports: SandboxTurnPorts,
   settings: SandboxTurnSettings,
@@ -136,12 +110,6 @@ export function sandboxAnnotationSender(
   });
 }
 
-/**
- * The client's copy of the chat's wake rule surface for a message
- * `authorId` sends, for the optimistic paint only. It reads the stored facts
- * the server reads (`existingChatSurface`): the chat's pinned question and
- * posters. Eva's first turn is read from the loaded rows.
- */
 export function chatWakeSurface(
   ownerLabel: SandboxChatBinding["ownerLabel"],
   chat: Pick<Doc<"sessionChats">, "pinnedQuestion" | "posterIds"> | null | undefined,
@@ -162,10 +130,6 @@ export function chatWakeSurface(
   };
 }
 
-/**
- * The ids and keys one sandbox chat is addressed by; all undefined for a
- * task's or project's chat before its session exists (nothing to read yet).
- */
 export function sandboxChatKeys(entity: ChatEntityRef | undefined): {
   parentId: Id<"sessionChats"> | undefined;
   streamingEntityId: string | undefined;

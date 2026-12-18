@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const CHANGELOG_AUTOMATION_TITLE = "Eva Weekly Changelog";
 
-/** `heading` titles the in-app markdown; `tag` labels the email's pills. */
 export const CHANGELOG_CATEGORIES = {
   new: { heading: "✨ New Features", tag: "New" },
   faster: { heading: "⚡ Faster & Smoother", tag: "Faster" },
@@ -34,16 +33,11 @@ const changelogSchema = z.object({
 export type ChangelogItem = z.infer<typeof changelogItemSchema>;
 export type Changelog = z.infer<typeof changelogSchema>;
 
-/** An item plus its position in `items`, which is its id for feedback votes. */
 export interface IndexedChangelogItem {
   index: number;
   item: ChangelogItem;
 }
 
-/**
- * Parses a run summary as a structured changelog. Tolerates a ```json fence
- * around the object. Returns null for legacy markdown or invalid JSON.
- */
 export function parseChangelog(content: string): Changelog | null {
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(content.trim());
   const json = fenced?.[1] ?? content.trim();
@@ -56,7 +50,6 @@ export function parseChangelog(content: string): Changelog | null {
   }
 }
 
-/** The top pick: the highlighted item, else the first new feature, else the first item. */
 export function changelogTopPick(changelog: Changelog): IndexedChangelogItem {
   const { items } = changelog;
   const highlighted = items.findIndex((item) => item.highlight === true);
@@ -70,7 +63,6 @@ export function changelogTopPick(changelog: Changelog): IndexedChangelogItem {
   return { index, item: items[index] ?? items[0] };
 }
 
-/** Items grouped by category in display order, skipping empty categories. */
 export function changelogSections(
   changelog: Changelog,
 ): { category: ChangelogCategory; items: IndexedChangelogItem[] }[] {
@@ -82,7 +74,6 @@ export function changelogSections(
   });
 }
 
-/** Markdown for the in-app popup and /whats-new, matching the legacy layout. */
 export function changelogToMarkdown(changelog: Changelog): string {
   return changelogSections(changelog)
     .map(({ category, items }) => {
@@ -95,7 +86,6 @@ export function changelogToMarkdown(changelog: Changelog): string {
     .join("\n\n");
 }
 
-/** A run summary as markdown: structured runs are converted, legacy runs pass through. */
 export function changelogDisplayMarkdown(content: string): string {
   const changelog = parseChangelog(content);
   return changelog ? changelogToMarkdown(changelog) : content;
@@ -104,10 +94,6 @@ export function changelogDisplayMarkdown(content: string): string {
 export const CHANGELOG_ITEM_VOTES = ["up", "down"] as const;
 export const CHANGELOG_EMAIL_RATINGS = ["love", "ok", "meh"] as const;
 
-/**
- * One click of feedback from the email: 👍 / 👎 on one item (the top pick),
- * or a rating of the whole email, which has no item.
- */
 export type ChangelogFeedback =
   | { itemIndex: number; vote: (typeof CHANGELOG_ITEM_VOTES)[number] }
   | { vote: (typeof CHANGELOG_EMAIL_RATINGS)[number] };
@@ -117,11 +103,6 @@ export interface ChangelogFeedbackTally {
   email: { love: number; ok: number; meh: number };
 }
 
-/**
- * Counts one run's stored feedback: 👍 / 👎 on the top pick, and the
- * whole-email ratings. Votes on any other item (older emails voted on every
- * item) are not part of the current layout, so they are left out.
- */
 export function tallyChangelogFeedback(
   changelog: Changelog,
   votes: { itemIndex?: number; vote: ChangelogFeedback["vote"] }[],
@@ -145,7 +126,6 @@ export function tallyChangelogFeedback(
   return tally;
 }
 
-/** Domain-separated HMAC message that authorises one recipient's feedback on one run. */
 export function changelogVoteHmacMessage(
   runId: string,
   userId: string,

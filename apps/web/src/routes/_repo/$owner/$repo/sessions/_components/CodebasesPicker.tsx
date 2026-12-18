@@ -40,12 +40,6 @@ import {
   type CodebaseRepoRow,
 } from "../_utils";
 
-/**
- * Shared URL-backed selection for the new-session "linked codebases" picker.
- * Read by both {@link CodebasesPicker} (to render) and `NewSessionComposer`
- * (to build the `chats.start` args), so both stay in sync through nuqs
- * without prop drilling.
- */
 export function useCodebasesSelection() {
   const [params, setParams] = useQueryStates({
     linked: linkedRepoIdsParser,
@@ -135,12 +129,6 @@ function LinkedRepoChip({
   );
 }
 
-/**
- * The landing composer's single dropdown: it both switches the primary app and
- * checks the extra codebases cloned alongside it (multi-repo sessions). One
- * repo list serves both — the row body links to the app, the trailing checkbox
- * links the repo into this session.
- */
 export function CodebasesPicker() {
   const { repo: primary } = useRepo();
   const [open, setOpen] = useState(false);
