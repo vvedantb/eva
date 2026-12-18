@@ -288,7 +288,7 @@ function ReviewHeader({
   const stackNewSession = () =>
     router.push({
       pathname: "/session/new",
-      params: { repo: repoId, stackOn: String(overview.number), stackBase: overview.headRef },
+      params: { repoId, stackOn: String(overview.number), stackBase: overview.headRef },
     });
   const state = prStatusAppearance(overview.status, overview.draft, scheme);
   const StateIcon = state.icon;

@@ -99,6 +99,7 @@ export function QuickTasksKanbanBoard({
                 <div key={draft._id} className="pb-1.5">
                   <QuickTaskDraftRow
                     id={draft._id}
+                    repoId={draft.repoId}
                     title={draft.title}
                     description={draft.description}
                   />

@@ -23,6 +23,7 @@ export interface SpotlightAction {
 
 interface SpotlightActionDeps {
   navigate: (href: string) => void;
+  openNewWork: () => void;
   toggleSidebar: () => void;
   setTheme: (mode: ThemeMode) => void;
   openShortcutsCheatsheet: () => void;
@@ -41,11 +42,12 @@ export function buildSpotlightActions(
 ): SpotlightAction[] {
   const actions: SpotlightAction[] = [
     {
-      id: "new-session",
-      title: "New session",
-      keywords: "create start chat agent",
+      id: "new-work",
+      title: "New",
+      keywords: "create start session task chat agent",
       icon: IconTerminal2,
-      run: () => deps.navigate("/sessions"),
+      shortcutId: "newQuickTask",
+      run: deps.openNewWork,
     },
   ];
 

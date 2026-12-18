@@ -165,7 +165,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
           )}
           {orderedRepos && orderedRepos.length > 0 ? (
             <div className="flex h-9 shrink-0 items-center">
-              <SessionTabsNewMenu repos={orderedRepos} />
+              <SessionTabsNewMenu />
             </div>
           ) : null}
         </div>

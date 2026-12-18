@@ -21,7 +21,6 @@ import {
   cn,
 } from "@vvedantb/ui";
 import {
-  IconPlus,
   IconCheckbox,
   IconFileImport,
   IconSettings,
@@ -72,7 +71,6 @@ interface BoardToolbarProps {
   pending: boolean;
   isSelecting: boolean;
   onStartSelecting?: () => void;
-  onCreateTask: () => void;
   onImport?: () => void;
   leading?: ReactNode;
   users: User[] | undefined;
@@ -88,7 +86,6 @@ export function BoardToolbar({
   pending,
   isSelecting,
   onStartSelecting,
-  onCreateTask,
   onImport,
   users,
   userFilter,
@@ -337,14 +334,6 @@ export function BoardToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Button
-        size="sm"
-        className="motion-press hover:scale-[1.01] active:scale-[0.96]"
-        onClick={onCreateTask}
-      >
-        <IconPlus size={16} />
-        <span className="max-sm:sr-only">New Task</span>
-      </Button>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { FollowOverlay } from "@/lib/components/FollowOverlay";
 import { LiveCursors } from "@/lib/components/LiveCursors";
 import { Sidebar } from "@/lib/components/Sidebar";
 import { SpotlightSearch } from "@/lib/components/SpotlightSearch";
+import { NewWorkDialog } from "@/lib/components/new-work/NewWorkDialog";
 import { NotificationToastStream } from "@/lib/components/NotificationToastStream";
 import { UpdateAvailableToast } from "@/lib/components/UpdateAvailableToast";
 import { ConnectionStatusToast } from "@/lib/components/ConnectionStatusToast";
@@ -38,6 +39,7 @@ export function AppShellChrome({
                   {embedded ? null : (
                     <>
                       <SpotlightSearch />
+                      <NewWorkDialog />
                       <ShortcutsCheatsheet />
                       <FollowOverlay />
                       <LiveCursors />

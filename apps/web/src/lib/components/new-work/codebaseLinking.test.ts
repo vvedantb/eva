@@ -3,7 +3,7 @@ import {
   isCodebaseLinked,
   pickableCodebaseRepos,
   toggleLinkedCodebase,
-} from "./_utils";
+} from "@eva/shared/codebases";
 
 type Row = { _id: string; owner: string; name: string; rootDirectory?: string };
 

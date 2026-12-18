@@ -1,27 +1,24 @@
-import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { repoHref, toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 
 export function useStackNewSession() {
-  const navigate = useNavigate();
+  const newWork = useNewWork();
   const repos = useQuery(api.githubRepos.list, {});
-  const find = (repoId: Id<"githubRepos">) =>
-    repos?.find((repo) => repo._id === repoId);
+  const canStack = (repoId: Id<"githubRepos">) =>
+    repos?.some((repo) => repo._id === repoId) ?? false;
 
   return {
-    canStack: (repoId: Id<"githubRepos">) => find(repoId) !== undefined,
+    canStack,
     stack: (pr: {
       repoId: Id<"githubRepos">;
       prNumber: number;
       headRef: string;
     }) => {
-      const repo = find(pr.repoId);
-      if (repo === undefined) return;
-      const basePath = repoHref(repo.owner, repo.name, repo.rootDirectory);
-      void navigate({
-        to: toInternalRepoHref(`${basePath}/sessions`),
-        search: { stackOn: pr.prNumber, stackBase: pr.headRef },
+      if (!canStack(pr.repoId)) return;
+      newWork.open({
+        repoId: pr.repoId,
+        stack: { prNumber: pr.prNumber, headRef: pr.headRef },
       });
     },
   };

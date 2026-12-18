@@ -18,6 +18,7 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
 import {
   linkedRepoIdsParser,
   repoGroupIdParser,
@@ -38,7 +39,7 @@ import {
   toggleLinkedCodebase,
   type CodebaseGroup,
   type CodebaseRepoRow,
-} from "../_utils";
+} from "@eva/shared/codebases";
 
 export function useCodebasesSelection() {
   const [params, setParams] = useQueryStates({
@@ -129,7 +130,11 @@ function LinkedRepoChip({
   );
 }
 
-export function CodebasesPicker() {
+export function CodebasesPicker({
+  onSwitchRepo,
+}: {
+  onSwitchRepo: (repoId: Id<"githubRepos">) => void;
+}) {
   const { repo: primary } = useRepo();
   const [open, setOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
@@ -182,25 +187,24 @@ export function CodebasesPicker() {
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-primary underline decoration-primary/30 decoration-1 underline-offset-4 transition-colors hover:text-primary/60 hover:decoration-primary/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
+          <button type="button" className={QUICK_TASK_OPTION_BADGE_CLASS}>
             <RepoLogo
               logoUrl={logoUrl}
-              size={28}
+              size={14}
               fallback={
                 <IconBrandGithub
-                  size={28}
+                  size={14}
                   className="shrink-0 text-muted-foreground"
                 />
               }
             />
-            <span className="truncate">{repoDisplayLabel(primary)}</span>
-            <IconChevronDown size={16} className="shrink-0 no-underline" />
+            <span className="truncate text-foreground">
+              {repoDisplayLabel(primary)}
+            </span>
+            <IconChevronDown size={12} className="shrink-0" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="center" className="w-80 p-2">
+        <PopoverContent align="start" className="w-80 p-2">
           <div className="max-h-80 overflow-y-auto">
             {ownGroups.length > 0 || foreignGroups.length > 0 ? (
               <>
@@ -234,7 +238,15 @@ export function CodebasesPicker() {
                   />
                 ))}
                 {foreignGroups.map((group) => (
-                  <ForeignGroupRow key={group._id} group={group} />
+                  <ForeignGroupRow
+                    key={group._id}
+                    group={group}
+                    onPick={() => {
+                      onSwitchRepo(group.primaryRepoId);
+                      codebases.applyGroup(group);
+                      setOpen(false);
+                    }}
+                  />
                 ))}
                 <PickerSeparator />
               </>
@@ -258,7 +270,12 @@ export function CodebasesPicker() {
                   linkable={linkableIds.has(candidate._id)}
                   isSelected={isLinked(candidate)}
                   onToggle={() => toggleRepo(candidate)}
-                  onSwitch={() => setOpen(false)}
+                  onSwitch={() => {
+                    if (candidate._id !== primary._id) {
+                      onSwitchRepo(candidate._id);
+                    }
+                    setOpen(false);
+                  }}
                 />
               ))
             )}
