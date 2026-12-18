@@ -149,7 +149,6 @@ export function buildEditPrompt({
   customInstructionsBlock,
   systemPrompt,
   devPort,
-  planContent = "",
   readableRepos = [],
   linkedRepos = [],
   followUp = false,
@@ -163,7 +162,6 @@ export function buildEditPrompt({
   customInstructionsBlock: string;
   systemPrompt?: string;
   devPort?: number;
-  planContent?: string;
   readableRepos?: ReadonlyArray<{ owner: string; name: string }>;
   linkedRepos?: LinkedRepoPromptRow[];
   followUp?: boolean;
@@ -172,7 +170,6 @@ export function buildEditPrompt({
 }): string {
   const commitMessage = message.slice(0, 50).replace(/"/g, '\\"');
   const baseBranch = repo.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
-  const planContext = planContent ? `\n\nContext:\n${planContent}` : "";
   const devPortText =
     devPort !== undefined ? String(devPort) : "its configured dev port";
   const devServerSection = `
@@ -188,7 +185,7 @@ The dev server is reachable from outside the sandbox, and opening the link start
   const ownedInstructions = (readableReposBlock: string) =>
     `${buildLinkedReposSection({ owner: repo.owner, name: repo.name, branchName }, linkedRepos, commitMessage)}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;
   if (followUp) {
-    return `${message}${planContext}
+    return `${message}
 
 ${guardRails}
 - Never commit images/video or \`plan.md\`. Never run \`gh pr create\` for this branch. The full Eva session instructions from earlier in this conversation still apply.${ownedInstructions("")}`;
@@ -196,7 +193,7 @@ ${guardRails}
   const runtimeSection = runtime
     ? buildChatRuntimeSection(runtime, branchName, devPortText)
     : "";
-  return `${message}${planContext}${devServerSection}${runtimeSection}
+  return `${message}${devServerSection}${runtimeSection}
 
 ${guardRails}
 - Duplicate/extract PR (when the user asks to ship this session's work as a separate PR that merges independently): never push this branch's commits to another ref — identical SHAs make GitHub auto-merge this session's PR. Instead squash onto a fresh side branch, named after this one so Eva links the new PR to this chat: \`git fetch origin && git checkout --no-track -b ${branchName}-<short-slug> origin/${baseBranch} && git merge --squash ${branchName} && git commit -m "<summary>" && git push -u origin refs/heads/${branchName}-<short-slug>:refs/heads/${branchName}-<short-slug> && gh pr create --fill --base ${baseBranch} && git checkout ${branchName}\`. Always push by explicit refspec like that — never \`git push origin HEAD\` or a bare \`git push\`. Resolve squash conflicts if any. After that PR merges, merge the base branch into ${branchName} before continuing.

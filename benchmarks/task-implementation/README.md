@@ -21,7 +21,7 @@ bun callback-src/bench/taskImplementation/uiDetectorEval.ts       # Layer A
 bun callback-src/bench/taskImplementation/run.ts --budget-usd 7   # Layer B; stops before the cap
 ```
 
-Flags for `run.ts`: `--reps 1`, `--only <taskId>`, `--variant baseline|v<N>`, `--timeout-s 1800`, `--prior-usd 0`. Layer A takes `--variant`.
+Flags for `run.ts`: `--reps 1`, `--only <taskId>`, `--variant baseline|v<N>`, `--timeout-s 1800`, `--prior-usd 0`, `--model opus|sonnet` (default opus), `--judge-model opus|sonnet` (default sonnet). Each variant runs in its own folder. Layer A takes `--variant`.
 
 ### Spend
 

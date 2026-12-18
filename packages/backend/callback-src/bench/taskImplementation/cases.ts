@@ -44,6 +44,7 @@ const briefSchema = z.object({
   title: z.string(),
   description: z.string().optional(),
   taskNumber: z.number().optional(),
+  tags: z.array(z.string()).optional(),
   isQuickTask: z.boolean(),
   repoOwner: z.string(),
   repoName: z.string(),

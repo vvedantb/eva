@@ -51,11 +51,7 @@ type TaskContextFields = Pick<
   "title" | "description" | "tags" | "taskNumber"
 > & { status: string };
 
-/**
- * The owner-context line a quick task's chat turn leads with: which task this
- * sandbox serves, its status, tags and description.
- */
-export function withTaskContext(
+function withTaskContext(
   task: TaskContextFields,
   message: string,
 ): string {
@@ -68,6 +64,22 @@ export function withTaskContext(
   return `In the sandbox for task ${numberLabel}"${task.title}" (status: ${task.status})${tagsLine}${descriptionBlock}
 
 ${message}`;
+}
+
+export function taskOwnerPrompt(
+  task: TaskContextFields,
+  message: string,
+): { message: string } {
+  const briefInMessage =
+    task.description !== undefined &&
+    task.description.trim() !== "" &&
+    message.includes(task.description);
+  return {
+    message: withTaskContext(
+      briefInMessage ? { ...task, description: undefined } : task,
+      message,
+    ),
+  };
 }
 
 /**
@@ -159,7 +171,6 @@ async function ownerPromptContext(
   },
 ): Promise<{
   message: string;
-  planContent?: string;
   prUrl?: string;
   inProject: boolean;
   coordinatorContext?: CoordinatorContext;
@@ -171,6 +182,7 @@ async function ownerPromptContext(
     owner.kind === "task" || loaded?.description !== undefined ? loaded : null;
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
+    const turn = taskOwnerPrompt(task, message);
     return {
       message: project
         ? joinBlocks(
@@ -179,10 +191,9 @@ async function ownerPromptContext(
               project,
               await loadTaskBaseBranch(ctx.db, task),
             ),
-            withTaskContext(task, message),
+            turn.message,
           )
-        : withTaskContext(task, message),
-      planContent: task.description,
+        : turn.message,
       prUrl:
         owner.kind === "standalone"
           ? session.prUrl
@@ -318,7 +329,6 @@ export async function buildSessionPrompt(
     },
     branchName,
     message: owner.message,
-    planContent: owner.planContent,
     rootDirectory,
     customInstructionsBlock,
     systemPrompt: repo.systemPrompt,
