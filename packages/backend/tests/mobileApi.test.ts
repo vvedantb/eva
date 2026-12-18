@@ -601,9 +601,10 @@ describe("mobile api", () => {
         tags: ["frontend"],
         submit: { kind: "run" },
       });
-      const session = await t.run((ctx) =>
-        ctx.db.query("sessions").withIndex("by_repo_and_numId", (q) => q.eq("repoId", ids.repoId).eq("numId", ran.sessionNumId ?? -1)).unique(),
-      );
+      const started = ran.session;
+      if (!started) throw new Error("no session");
+      const session = await t.run((ctx) => ctx.db.get(started.id));
+      expect(session?.numId).toBe(started.numId);
       expect(session?.owner).toEqual({ kind: "standalone", taskId: ran.taskId });
       expect(await t.run((ctx) => ctx.db.get(ran.taskId))).toMatchObject({ priority: "high", tags: ["frontend"] });
       expect(await t.run((ctx) => ctx.db.get(draftId))).toBeNull();

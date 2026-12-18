@@ -15,7 +15,7 @@ export type QuickTaskDraft = FunctionReturnType<typeof api.agentTasks.listDrafts
 
 /** The new-session-from-prompt screen with this draft loaded: where a Drafts card and a To Do draft row open. */
 export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId">) {
-  return { pathname: "/session/prompt", params: { repoId: draft.repoId, draftId: draft._id } };
+  return { pathname: "/session/new", params: { repoId: draft.repoId, draftId: draft._id } };
 }
 
 /**

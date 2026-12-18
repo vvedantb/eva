@@ -74,29 +74,36 @@ export function RepoPicker({
   value: Repo;
   onChange: (repoId: Id<"githubRepos">) => void;
 }) {
-  const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Repo: ${repoName(value)}`}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)}
-        className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-70"
-      >
-        <RepoLogo logoUrl={value.logoUrl} size={16} fallback={<IconBrandGithub size={16} color={theme.mutedForeground} />} />
-        <Text
-          numberOfLines={1}
-          className="font-instrument-sans-medium shrink text-sm"
-          style={{ color: theme.foreground, fontWeight: "500", letterSpacing: XS_TRACKING }}
-        >
-          {repoName(value)}
-        </Text>
-        <IconChevronDown size={14} color={theme.mutedForeground} />
-      </Pressable>
+      <RepoPickerTrigger repo={value} expanded={open} onPress={() => setOpen(true)} />
       <RepoSheet open={open} onOpenChange={setOpen} repos={repos} value={value} onChange={onChange} />
     </>
+  );
+}
+
+/** `RepoPicker`'s button alone, for a screen that opens its own sheet. */
+export function RepoPickerTrigger({ repo, expanded, onPress }: { repo: Repo; expanded: boolean; onPress: () => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Repo: ${repoName(repo)}`}
+      accessibilityState={{ expanded }}
+      onPress={onPress}
+      className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-70"
+    >
+      <RepoLogo logoUrl={repo.logoUrl} size={16} fallback={<IconBrandGithub size={16} color={theme.mutedForeground} />} />
+      <Text
+        numberOfLines={1}
+        className="font-instrument-sans-medium shrink text-sm"
+        style={{ color: theme.foreground, fontWeight: "500", letterSpacing: XS_TRACKING }}
+      >
+        {repoName(repo)}
+      </Text>
+      <IconChevronDown size={14} color={theme.mutedForeground} />
+    </Pressable>
   );
 }
 

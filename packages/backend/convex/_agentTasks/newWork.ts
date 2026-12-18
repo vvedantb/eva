@@ -12,8 +12,8 @@ import { taskSubmissionValidator } from "./execution";
  * starts a session, the prompt as its first message, and its task record
  * keeps the priority and labels. A project's run, "Save to board" and
  * "Schedule" make a task (from the loaded draft when `draftId` is set).
- * A session's draft is deleted once the session starts. `sessionNumId` is
- * set when a session started, so the app can open its chat.
+ * A session's draft is deleted once the session starts. `session` is set
+ * when a session started, so the app can open its chat.
  */
 export const submitNewWork = authMutation({
   args: {
@@ -28,7 +28,10 @@ export const submitNewWork = authMutation({
   },
   returns: v.object({
     taskId: v.id("agentTasks"),
-    sessionNumId: v.union(v.number(), v.null()),
+    session: v.union(
+      v.object({ id: v.id("sessions"), numId: v.number() }),
+      v.null(),
+    ),
   }),
   handler: async (
     ctx,
@@ -61,7 +64,7 @@ export const submitNewWork = authMutation({
       const session = await ctx.db.get(sessionId);
       const taskId = session ? sessionRecordTaskId(session) : undefined;
       if (taskId === undefined) throw new Error("Session was not created");
-      return { taskId, sessionNumId: numId };
+      return { taskId, session: { id: sessionId, numId } };
     }
 
     if (draft) {
@@ -71,13 +74,13 @@ export const submitNewWork = authMutation({
         { ...fields, description: prompt },
         submit,
       );
-      return { taskId: draft._id, sessionNumId: null };
+      return { taskId: draft._id, session: null };
     }
     const taskId = await createFormTask(
       ctx,
       { ...fields, description: prompt },
       submit,
     );
-    return { taskId, sessionNumId: null };
+    return { taskId, session: null };
   },
 });

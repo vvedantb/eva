@@ -58,6 +58,7 @@ import {
   IconInfoCircle,
   IconMicrophone,
   IconPlayerStop,
+  IconStack2,
 } from "@tabler/icons-react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
@@ -88,7 +89,6 @@ import {
   toRunTraitArgs,
 } from "@eva/shared";
 import { useNavigate } from "@tanstack/react-router";
-import { IconStack2 } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import {
@@ -110,7 +110,6 @@ interface NewWorkFormProps {
   onClose: () => void;
   onSwitchRepo: (repoId: Id<"githubRepos">) => void;
   initialDraft?: QuickTaskDraft;
-  /** "Stack new session" on a pull request: the session's PR joins its stack. */
   stack: { prNumber: number; headRef: string } | null;
 }
 
@@ -704,47 +703,49 @@ export function NewWorkForm({
             installDependencies: codebases.installDependencies,
           }
         : {};
-    setIsLoading(true);
+    const fields = {
+      repoId: repo._id,
+      draftId: activeDraftId ?? undefined,
+      prompt: getDescription(),
+      baseBranch: branchLockedToProject ? undefined : baseBranch,
+      model,
+      providerAccountId: resolveAccountId(providerAccountId) ?? null,
+      ...toRunTraitArgs(traits),
+      projectId: selectedProjectId,
+      tags: undefinedIfEmpty(selectedTags),
+      priority,
+      ...linkedCodebases,
+      ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+      submit,
+    };
     const errorMessage =
       submit.kind === "schedule"
         ? "Couldn't schedule task. Check the time and try again."
         : submit.kind === "run"
           ? "Couldn't start"
           : "Couldn't create task";
+    const sessionHref = (numId: number) =>
+      toInternalRepoHref(`${basePath}/sessions/${numId}`);
+    setIsLoading(true);
+    let result: Awaited<ReturnType<typeof submitNewWork>>;
     try {
       const attachmentStorageIds = await attachments.upload();
-      const { sessionNumId } = await catchMutationError(
+      result = await catchMutationError(
         submitNewWork({
-          repoId: repo._id,
-          draftId: activeDraftId ?? undefined,
-          prompt: getDescription(),
-          baseBranch: branchLockedToProject ? undefined : baseBranch,
-          model,
-          providerAccountId: resolveAccountId(providerAccountId) ?? null,
-          ...toRunTraitArgs(traits),
-          projectId: selectedProjectId,
-          tags: undefinedIfEmpty(selectedTags),
-          priority,
+          ...fields,
           attachmentStorageIds: undefinedIfEmpty(attachmentStorageIds),
-          ...linkedCodebases,
-          ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
-          submit,
         }),
         errorMessage,
         "task-create",
       );
-      resetForm();
-      onClose();
-      if (sessionNumId !== null) {
-        await navigate({
-          to: toInternalRepoHref(`${basePath}/sessions/${sessionNumId}`),
-        });
-      }
     } catch {
       setIsLoading(false);
       return;
     }
     setIsLoading(false);
+    resetForm();
+    onClose();
+    if (result.session) await navigate({ to: sessionHref(result.session.numId) });
   };
 
   const loadDraft = (draft: QuickTaskDraft) => {

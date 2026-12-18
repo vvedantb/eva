@@ -21,7 +21,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SessionsBoard, useNewSessionFromPrompt } from "@/sessions/SessionsBoard";
+import { SessionsBoard, useOpenNewWork } from "@/sessions/SessionsBoard";
 import {
   SessionGroupFooter,
   SessionListRow,
@@ -70,10 +70,10 @@ export default function SessionsScreen() {
   return (
     <TabScreen>
       {view === "board" ? (
-        <SessionsBoard header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+        <SessionsBoard header={(options) => <SessionsHeader options={options} />} onViewChange={showView} />
       ) : (
         <>
-          <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
+          <SessionsHeader options={<SessionListOptionsButton onViewChange={showView} />} />
           <SessionsSection />
         </>
       )}
@@ -81,21 +81,16 @@ export default function SessionsScreen() {
   );
 }
 
-function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
-  const router = useRouter();
-  const openNewFromPrompt = useNewSessionFromPrompt();
+function SessionsHeader({ options }: { options: ReactNode }) {
+  const openNew = useOpenNewWork();
   const foreground = EVA_THEME[useScheme()].foreground;
-  const isBoard = view === "board";
   return (
     <PageHeader
       title="Sessions"
       action={
         <View className="flex-row items-center gap-2">
           {options}
-          <HeaderIconButton
-            label="New session"
-            onPress={isBoard ? openNewFromPrompt : () => router.push("/session/new")}
-          >
+          <HeaderIconButton label="New" onPress={openNew}>
             <IconPlus size={18} color={foreground} />
           </HeaderIconButton>
         </View>
@@ -190,7 +185,7 @@ function SessionsSection() {
                 live={section.rows.filter((row) => row.session.status === "active").length}
                 onToggle={() => toggleOpen(section.key)}
                 newLabel={`New session in ${section.label}`}
-                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
+                onNew={() => router.push({ pathname: "/session/new", params: { repoId: entry.repo._id } })}
               />
             );
           }}

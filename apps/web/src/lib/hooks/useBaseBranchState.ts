@@ -4,7 +4,7 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 
 /**
  * Base-branch picker state for the surfaces that create work against a repo
- * (new-session composer, quick-task modal, new-project modal).
+ * (the New dialog, new-project modal).
  *
  * Switching apps — sidebar `+`, composer app switcher, rail tile — only changes
  * the route's params. The route component does not remount, so a plain

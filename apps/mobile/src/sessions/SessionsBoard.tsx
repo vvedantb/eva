@@ -55,12 +55,12 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
-/** The new-session-from-prompt screen, on the app the filter picked (else the screen's own pick). */
-export function useNewSessionFromPrompt() {
+/** The New screen, on the app the filter picked (else the screen's own pick). */
+export function useOpenNewWork() {
   const router = useRouter();
   const { selected } = useAppFilter();
   return () =>
-    router.push(selected ? { pathname: "/session/prompt", params: { repoId: selected._id } } : "/session/prompt");
+    router.push(selected ? { pathname: "/session/new", params: { repoId: selected._id } } : "/session/new");
 }
 
 /**
@@ -168,7 +168,7 @@ function BoardColumns({
   users: FunctionReturnType<typeof api.users.listAll> | undefined;
   allTags: string[];
 }) {
-  const openNew = useNewSessionFromPrompt();
+  const openNew = useOpenNewWork();
   const tasks = columns.tasks;
   const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "session-drafts", repoIds);
   const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);

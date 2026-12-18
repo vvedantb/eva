@@ -10,7 +10,6 @@ export type NewWorkSubmit =
   | { kind: "schedule"; at: number };
 
 export interface NewWorkButtons {
-  /** The left button, or null when it would drop a choice. */
   save: { label: "Save to board"; submit: NewWorkSubmit } | null;
   primary: { label: "Run now" | "Schedule"; submit: NewWorkSubmit };
 }
