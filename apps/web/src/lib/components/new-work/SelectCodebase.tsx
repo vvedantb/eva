@@ -9,7 +9,6 @@ import {
   ListEnter,
 } from "@vvedantb/ui";
 import { IconBrandGithub, IconTerminal2 } from "@tabler/icons-react";
-import { EvaAurora } from "@/lib/components/EvaAurora";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { useNewWork } from "./useNewWork";
@@ -22,8 +21,7 @@ export function SelectCodebase({ children }: { children?: ReactNode }) {
   const repos = useQuery(api.githubRepos.list, {});
   const newWork = useNewWork();
   return (
-    <div className="relative isolate flex h-full min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
-      <EvaAurora />
+    <div className="flex h-full min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
       <div className="flex w-full max-w-md flex-col gap-6">
         <div>
           <h1 className="mb-4 text-lg font-medium tracking-tight text-foreground">

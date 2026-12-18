@@ -10,7 +10,7 @@
 - The buttons decide what it makes: "Run now" starts a session and opens its chat; "Save to board" files a task; with a schedule, one "Schedule" button. Stacking on a PR hides "Save to board" (`newWorkButtons`, `@eva/shared/newWork`).
 - One backend mutation, `agentTasks.submitNewWork`. "Run now" without a project goes through `createSession`, whose task record now keeps priority and labels. A loaded draft is deleted once its session starts.
 - The app chip is `CodebasesPicker` (app plus linked codebases), moved into the dialog.
-- `/sessions` with no session open shows an empty state with "+ New". The new-session page, its localStorage draft and the board's "New Task" button are gone.
+- `/sessions` with no session open shows "Select a codebase": one card per app, and each card opens the New dialog on that app. The new-session page, its localStorage draft and the board's "New Task" button are gone.
 - The phone has one New screen (`app/session/new.tsx`) with the same buttons and mutation.
 
 ## Decisions
