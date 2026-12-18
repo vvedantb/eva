@@ -92,11 +92,6 @@ export function visibleChatMessages<
   return withQuestionAnswers(orderChatRows(messages.some(hidden) ? messages.filter((message) => !hidden(message)) : messages));
 }
 
-/**
- * Fills in the answer on each Eva question card from the user message that
- * answered it (`logWithMessageAnswers`). The user's message stays its own row.
- * The same array comes back when no card changes.
- */
 function withQuestionAnswers<M extends { content: string; activityLog?: string } & Pick<ChatUserAttribution, "role" | "isSystemAlert">>(rows: M[]): M[] {
   let changed = false;
   const next = rows.map((row, index) => {
