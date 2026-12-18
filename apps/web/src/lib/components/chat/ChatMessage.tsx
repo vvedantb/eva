@@ -501,12 +501,6 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {comment ? (
-        <UserMessageAttachments
-          attachments={previewCommentAttachments(message)}
-          className={cn("mt-1 mb-0", isOtherUser && "pl-6")}
-        />
-      ) : null}
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
@@ -545,6 +539,7 @@ function UserTurnBubble({
       <UserMessageBody message={message} repo={repo} />
     ) : (
       <>
+        <UserMessageAttachments attachments={previewCommentAttachments(message)} />
         <PreviewCommentPage
           messageId={message._id}
           pagePath={comment.pagePath}

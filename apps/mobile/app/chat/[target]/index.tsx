@@ -1037,7 +1037,7 @@ function ChatMessageRow({
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
-      <UserAttachments attachments={attachments} />
+      <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
         <>
           <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
@@ -1137,11 +1137,6 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
-        {comment && previewCommentAttachments(message).length > 0 ? (
-          <View className={`mt-1 max-w-full ${fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}`}>
-            <UserAttachments attachments={previewCommentAttachments(message)} />
-          </View>
-        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
