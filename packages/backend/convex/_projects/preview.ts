@@ -280,7 +280,7 @@ export const expirePreviewSync = internalMutation({
     await failPreview(ctx, project, {
       attempt: args.attempt,
       commit: preview.commit,
-      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes. A startup command (seed or migration) may hang; read get_project_preview_logs.`,
+      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes. A sync command (migration or seed) may hang; read get_project_preview_logs.`,
     });
     return null;
   },

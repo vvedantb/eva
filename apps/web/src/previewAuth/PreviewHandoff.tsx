@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RedirectToSignIn, useAuth } from "@clerk/react";
 import { ConvexHttpClient } from "convex/browser";
 import { openSharedPreview, warmLastPreview } from "./sharedPreview";
+import { watchWakeProgress, type WakeProgress } from "./wakeProgress";
 import { z } from "zod";
 import { api } from "@eva/backend";
 import { clientEnv } from "@/env/client";
@@ -59,10 +60,19 @@ async function mintGrantUrl(convex: ConvexHttpClient): Promise<string> {
   });
 }
 
+const stepMarks = { complete: "✓", active: "›", pending: "·" } as const;
+
+function progressTitle(progress: WakeProgress): string {
+  if (progress.phase === "starting") return "Starting the sandbox...";
+  if (progress.phase === "devServer") return "Waiting for the dev server...";
+  return "Opening preview...";
+}
+
 export function PreviewHandoff() {
   const isShared = window.location.pathname.startsWith("/p/");
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<WakeProgress>({ phase: "opening" });
   const ran = useRef(false);
 
   /* eslint-disable-next-line no-effect/no-event-handler -- Start the handoff once Clerk restores the signed-in session. */
@@ -74,12 +84,14 @@ export function PreviewHandoff() {
     const convex = new ConvexHttpClient(deployment);
     performance.mark("eva-preview-authenticated");
     const refresh = () => getToken({ template: "convex" });
+    let stopProgress: (() => void) | undefined;
     refresh()
       .then((token) => {
         if (!token) throw new Error("Sign in to Eva to open this preview.");
         if (navigating) throw new Error("Preview already opened.");
         convex.setAuth(token);
         if (!isShared) return mintGrantUrl(convex);
+        stopProgress = watchWakeProgress(convex, location, setProgress);
         return openSharedPreview(location, async (args) => {
           if (navigating || location.href !== window.location.href)
             throw new Error("Preview navigation cancelled.");
@@ -101,7 +113,8 @@ export function PreviewHandoff() {
         if (navigating) return;
         stopRace?.();
         setError(err.message || "You do not have access to this preview.");
-      });
+      })
+      .finally(() => stopProgress?.());
   }, [isLoaded, isSignedIn, getToken, isShared]);
 
   if (isLoaded && !isSignedIn) {
@@ -117,7 +130,28 @@ export function PreviewHandoff() {
         padding: "0 24px",
       }}
     >
-      <p role="status">{error ?? "Opening preview..."}</p>
+      <p role="status">{error ?? progressTitle(progress)}</p>
+      {!error && progress.phase === "starting" && progress.steps.length > 0 && (
+        <ol
+          style={{
+            listStyle: "none",
+            padding: 0,
+            margin: "16px auto 0",
+            display: "inline-grid",
+            gap: 6,
+            textAlign: "left",
+          }}
+        >
+          {progress.steps.map((step, index) => (
+            <li
+              key={index}
+              style={{ opacity: step.status === "pending" ? 0.45 : 1 }}
+            >
+              {stepMarks[step.status]} {step.label}
+            </li>
+          ))}
+        </ol>
+      )}
       {error && (
         // design-check-ignore-next-line — bare handoff page that loads no design system; Button would pull it into this entry
         <button onClick={() => window.location.reload()}>Retry</button>

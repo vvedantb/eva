@@ -52,6 +52,7 @@ import {
 import {
   prewarmSessionChatDaemon,
   runStartupCommandsDirect,
+  type StartupRerun,
 } from "./execution";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
@@ -207,14 +208,10 @@ async function runStartupCommandsStep(
   ctx: GenericActionCtx<DataModel>,
   step: string,
   sandboxDetails: string,
-  args: { sandboxId: string; repoId: Id<"githubRepos">; force?: boolean },
+  args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<string[]> {
   return await runLoggedSessionStep(step, sandboxDetails, async () => {
-    const result = await runStartupCommandsDirect(ctx, {
-      sandboxId: args.sandboxId,
-      repoId: args.repoId,
-      force: args.force,
-    });
+    const result = await runStartupCommandsDirect(ctx, args);
     const line = describeCommandRun("startup", result);
     if (line) logSession(line);
     return result.errors;
@@ -831,7 +828,14 @@ async function prepareSessionSandboxInternal(
             ctx,
             "reuseSessionSandbox.runStartupCommands",
             sandboxDetails,
-            { sandboxId: handle.id, repoId: args.repoId },
+            {
+              sandboxId: handle.id,
+              repoId: args.repoId,
+              rerun:
+                launchSession?.owner?.kind === "projectPreview"
+                  ? "never"
+                  : "whenChanged",
+            },
           );
           await abortReuseIfSessionStopped(
             ctx,
@@ -1227,7 +1231,7 @@ async function prepareSessionSandboxInternal(
       {
         sandboxId: handle.id,
         repoId: args.repoId,
-        force: prepared.usedSnapshot ? true : undefined,
+        rerun: prepared.usedSnapshot ? "always" : "whenChanged",
       },
     );
     if (startupCommandErrors.length > 0) {
