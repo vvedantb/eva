@@ -28,6 +28,7 @@ export interface PreviewAnnotationTarget {
   submit: AnnotationSubmit;
   chatId: Id<"sessionChats"> | undefined;
   repoId: Id<"githubRepos">;
+  isExecuting: boolean;
 }
 
 type AnnotationSubmitPort = (

@@ -158,6 +158,7 @@ function ProjectPreviewFrame({
   });
   const viewState = useHeldQuery(api.sandboxPanes.getViewState, { owner });
   const setPreviewPath = useMutation(api.sandboxPanes.setPreviewPath);
+  const tasksWorking = useQuery(api.projects.tasksWorking, { projectId });
 
   return (
     <WebPreviewPanel
@@ -182,6 +183,7 @@ function ProjectPreviewFrame({
       path={viewState === undefined ? undefined : (viewState?.previewPath ?? "/")}
       onPathChange={(path) => void setPreviewPath({ owner, path })}
       annotation={annotation}
+      evaWorking={tasksWorking === true}
       miniPlayer={miniPlayer && { ...miniPlayer, owner }}
       externalHrefForPath={(path) =>
         previewWakeUrl(window.location.origin, {

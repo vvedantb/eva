@@ -15,12 +15,14 @@ import {
 } from "../_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { resolveProjectBranchName } from "../_git/branchNames";
-import { findProjectPreviewSession } from "../_sessions/owner";
+import { findProjectPreviewSession, findWorkSession } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import { LIST_LIMIT } from "../_shared/readLimits";
+import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
 
@@ -310,6 +312,32 @@ export const getPreview = authQuery({
       return null;
     }
     return await previewView(ctx.db, project);
+  },
+});
+
+/**
+ * True while any live task of the project has a turn open: its merges change
+ * what the project preview shows. False without access.
+ */
+export const tasksWorking = authQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
+      return false;
+    }
+    const tasks = await ctx.db
+      .query("agentTasks")
+      .withIndex("by_project_archive_pr", (q) =>
+        q.eq("projectId", args.projectId).eq("archivedAt", undefined),
+      )
+      .take(LIST_LIMIT);
+    for (const task of tasks) {
+      const session = await findWorkSession(ctx.db, { kind: "task", task });
+      if (session && (await hasOpenReplyTurn(ctx.db, session._id))) return true;
+    }
+    return false;
   },
 });
 
