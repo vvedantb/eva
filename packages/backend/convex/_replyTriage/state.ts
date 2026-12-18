@@ -12,15 +12,13 @@ import { TRIAGE_WINDOW, type TriagePost } from "./judge";
 
 const SCAN_LIMIT = 60;
 
-/** A person's post or Eva's reply in the main chat: what Jev reads and what supersedes a pending call. */
-function isConversationRow(row: Doc<"messages">): boolean {
+function isPersonPostOrEvaReply(row: Doc<"messages">): boolean {
   if (row.isSystemAlert === true || row.replyTo !== undefined) return false;
   if (row.role === "assistant") return row.content.trim() !== "";
   return row.userId !== undefined && !isSystemSentMessage(row);
 }
 
-/** True when a person posted, or Eva answered, after `row`: the newer state takes the call. */
-async function isSuperseded(
+async function hasNewerPostOrEvaReply(
   ctx: MutationCtx,
   row: Doc<"messages">,
 ): Promise<boolean> {
@@ -30,7 +28,7 @@ async function isSuperseded(
     .withIndex("by_parent", (q) =>
       q.eq("parentId", row.parentId).gt("_creationTime", row._creationTime),
     )) {
-    if (isConversationRow(later)) return true;
+    if (isPersonPostOrEvaReply(later)) return true;
     scanned += 1;
     if (scanned >= SCAN_LIMIT) return false;
   }
@@ -51,7 +49,7 @@ async function recentPosts(
     )
     .order("desc")) {
     scanned += 1;
-    if (isConversationRow(earlier)) {
+    if (isPersonPostOrEvaReply(earlier)) {
       const post = await readChatPost(ctx.db, earlier, names);
       const text = stripSkillTokens(stripMentionTokens(post.text)).trim();
       if (text !== "") {
@@ -83,7 +81,7 @@ export const claim = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.messageId);
     if (!row || row.replyTriage?.state !== "pending") return null;
-    if (await isSuperseded(ctx, row)) {
+    if (await hasNewerPostOrEvaReply(ctx, row)) {
       await ctx.db.patch(row._id, { replyTriage: { state: "superseded" } });
       return null;
     }
@@ -109,7 +107,7 @@ export const settle = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.messageId);
     if (!row || row.replyTriage?.state !== "pending") return null;
-    if (await isSuperseded(ctx, row)) {
+    if (await hasNewerPostOrEvaReply(ctx, row)) {
       await ctx.db.patch(row._id, { replyTriage: { state: "superseded" } });
       return null;
     }

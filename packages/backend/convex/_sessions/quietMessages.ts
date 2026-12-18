@@ -68,7 +68,9 @@ export async function existingChatSurface(
  * comment that does not mention Eva (`previewCommentRoute`): it starts no
  * turn and the next woken turn sees it (`peopleSaidBlock`). `mentionedIds`
  * is what `notifyChatMentions` notified, so a non-member or a self mention
- * counts as none. Returns whether the row was stored.
+ * counts as none. Returns whether the row was stored. With the project's
+ * `replyTriage` on, a group chat message that names no teammate is also
+ * scheduled for Jev reply triage (`_replyTriage/`).
  */
 export async function postQuietPersonMessage(
   ctx: MutationCtx,
@@ -122,11 +124,6 @@ export async function postQuietPersonMessage(
   return true;
 }
 
-/**
- * Whether Jev reads a quiet message (`_replyTriage/`): the project has the
- * setting on, the chat is a group, and the message names no teammate. A
- * message for named teammates is for them; `@Eva` never gets here.
- */
 async function takesReplyTriage(
   ctx: QueryCtx,
   params: {
