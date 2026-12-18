@@ -4,6 +4,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { deriveLogUsage } from "./_logs/usage";
+import { projectIdForLog } from "./_logs/resolveProjectId";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
@@ -113,6 +114,16 @@ export const splitLogResultEvents = dataMigrations.define({
       ...(entry.costUsd === undefined ? deriveLogUsage(raw) : {}),
       rawResultEvent: undefined,
     };
+  },
+});
+
+/** Tags quick-task runs with their task's project, so the Stats Runs tab can page each project by index. */
+export const tagTaskLogProjects = dataMigrations.define({
+  table: "logs",
+  migrateOne: async (ctx, entry) => {
+    if (entry.projectId !== undefined) return;
+    const projectId = await projectIdForLog(ctx.db, entry);
+    if (projectId !== undefined) return { projectId };
   },
 });
 
