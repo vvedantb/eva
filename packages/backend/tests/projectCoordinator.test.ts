@@ -360,6 +360,90 @@ describe("coordinator wake-ups", () => {
   );
 });
 
+describe("a task's captures", () => {
+  test(
+    "join the turn's report row, and the turn-end wake waits for them",
+    async () => {
+      const f = await fixture();
+      const { turn, chatId } = await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { session, chat } = await ensureTaskChat(ctx, task);
+        const placeholderMessageId = await ctx.db.insert("messages", {
+          parentId: chat._id,
+          role: "assistant",
+          content: "Done, proof attached.",
+          timestamp: Date.now(),
+        });
+        const turnId = await openSessionChatTurn(ctx, {
+          chatId: chat._id,
+          sessionId: session._id,
+          streamingEntityId: String(chat._id),
+          placeholderMessageId,
+          model: DEFAULT_AI_MODEL,
+          repoId: f.repoId,
+        });
+        return { turn: await ctx.db.get(turnId), chatId: chat._id };
+      });
+      if (!turn) throw new Error("turn missing");
+      await f.t.mutation(internal._projects.reports.fileReportFromTask, {
+        taskId: f.a,
+        kind: "report",
+        text: "Fixed the theme.",
+      });
+      await f.t.run((ctx) => closeTurn(ctx, turn, "done"));
+      await ask(f, f.b, "Which API version?");
+
+      const deliver = () =>
+        f.t.mutation(
+          internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes,
+          { projectId: f.projectId },
+        );
+      const projectUpdates = () =>
+        f.t.run(async (ctx) =>
+          (await ctx.db.query("queuedMessages").collect()).filter(
+            (row) => row.systemSender?.kind === "projectUpdate",
+          ),
+        );
+      await deliver();
+      expect(await projectUpdates()).toEqual([]);
+
+      const storageId = await f.t.run((ctx) =>
+        ctx.storage.store(new Blob(["png"], { type: "image/png" })),
+      );
+      await f.t.mutation(internal.messages.updateLastInternal, {
+        parentId: chatId,
+        turnId: turn._id,
+        mediaStorageIds: [storageId],
+        mediaNames: { [storageId]: "theme-dark.png" },
+      });
+
+      const rows = await f.t.run((ctx) =>
+        ctx.db
+          .query("messages")
+          .withIndex("by_coordinator_task", (q) =>
+            q.eq("coordinatorLink.taskId", f.a),
+          )
+          .collect(),
+      );
+      expect(
+        rows.map((row) => ({
+          content: row.content,
+          media: row.mediaStorageIds,
+        })),
+      ).toEqual([{ content: "Fixed the theme.", media: [storageId] }]);
+
+      await deliver();
+      const [update] = await projectUpdates();
+      expect(update?.content).toContain(
+        "Captures (shown in the project chat): theme-dark.png.",
+      );
+      expect(update?.content).toContain("Which API version?");
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("a follow-up task from a project task", () => {
   const create = (
     f: Fixture,

@@ -4,7 +4,7 @@ import type { TerminalTurnState } from "../_chat/turnLease";
 import { isStallError } from "../_chat/stallRetry";
 import { sessionOwnerTaskId } from "../_sessions/owner";
 import { isEntityArchived } from "../numId";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { CAPTURE_HOLD_MS, requestCoordinatorWake } from "./coordinatorWake";
 import { askFiledDuring } from "./reports";
 import { taskLabel } from "./scheduler";
 
@@ -61,7 +61,8 @@ function turnEndWakeText(
  * the batch window, with the task's PR and CI state and its reply. No wake
  * for a Stop, for the coordinator's own chat or a task outside a project, or
  * when the turn filed an ask (that ask woke the coordinator). Delivery drops
- * the line when a failed or batch_done wake covers the task.
+ * the line when a failed or batch_done wake covers the task, and holds it
+ * until the sandbox reports the turn's captures (`forwardTaskMediaToCoordinator`).
  */
 export async function requestTurnEndWake(
   ctx: MutationCtx,
@@ -90,5 +91,9 @@ export async function requestTurnEndWake(
       reply,
       await taskPrSummary(ctx.db, task),
     ),
+    captureHold: {
+      until: Date.now() + CAPTURE_HOLD_MS,
+      deliveryWaiting: false,
+    },
   });
 }

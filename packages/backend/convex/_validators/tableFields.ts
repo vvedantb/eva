@@ -1844,6 +1844,14 @@ export const projectCoordinatorWakeFields = {
   text: v.string(),
   createdAt: v.number(),
   sentAt: v.optional(v.number()),
+  /**
+   * A turn end whose screenshots and recordings are not in yet. Delivery
+   * waits until the sandbox reports its harvest or `until` passes;
+   * `deliveryWaiting` means a delivery was held, so the harvest sends it.
+   */
+  captureHold: v.optional(
+    v.object({ until: v.number(), deliveryWaiting: v.boolean() }),
+  ),
 };
 
 export const projectRoutineEventValidator = v.union(

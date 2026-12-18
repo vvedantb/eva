@@ -8,6 +8,12 @@ export const BATCHED_WAKE_WINDOW_MS = 2 * 60_000;
 
 type WakeReason = Doc<"projectCoordinatorWakes">["reason"];
 
+/**
+ * Longest a turn end waits for its sandbox to report the capture harvest.
+ * Bounds a harvest that never reports (failed upload, stalled sandbox).
+ */
+export const CAPTURE_HOLD_MS = 60_000;
+
 /** The idempotency key of a batch's batch_done wake. */
 export function batchWakeKey(batchId: Id<"projectTaskBatches">): string {
   return `batch:${batchId}`;
@@ -27,6 +33,7 @@ export async function requestCoordinatorWake(
     taskId?: Id<"agentTasks">;
     key: string;
     text: string;
+    captureHold?: Doc<"projectCoordinatorWakes">["captureHold"];
   },
 ): Promise<void> {
   const existing = await ctx.db

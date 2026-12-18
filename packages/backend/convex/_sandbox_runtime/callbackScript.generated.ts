@@ -5881,8 +5881,8 @@ async function uploadMediaFile(filePath, mimeType) {
   }
   throw new Error("Missing storageId in upload response");
 }
-async function attachChatMediaIfAny(uploaded, target2) {
-  if (uploaded.length === 0) return;
+async function reportChatMedia(uploaded, target2) {
+  if (uploaded.length === 0 && !target2.messageId && !target2.turnId) return;
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
@@ -5986,7 +5986,7 @@ async function uploadAndAttachSandboxMedia(target2) {
     }
   }
   try {
-    await attachChatMediaIfAny(uploaded, target2);
+    await reportChatMedia(uploaded, target2);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
