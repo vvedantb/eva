@@ -199,6 +199,22 @@ export function PreviewCommentsDrawer({
         )
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
+  const listScroll = useRef({ top: 0, lastThreadId: null as string | null });
+  if (threadComment) listScroll.current.lastThreadId = threadComment.id;
+  // The list unmounts while a thread is open: put it back where it was, with
+  // the last-open thread's card in view. Memory only, per drawer instance.
+  const restoreListScroll = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    const saved = listScroll.current;
+    node.scrollTop = saved.top;
+    const card = saved.lastThreadId
+      ? [...node.querySelectorAll("[data-comment-id]")].find(
+          (el) => el.getAttribute("data-comment-id") === saved.lastThreadId,
+        )
+      : undefined;
+    card?.scrollIntoView({ block: "nearest" });
+    saved.lastThreadId = null;
+  };
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const viewComment = (comment: PreviewComment) => {
     onView(comment);
@@ -427,7 +443,13 @@ export function PreviewCommentsDrawer({
             </TabsList>
           </Tabs>
         </div>
-        <div className="scrollbar scroll-fade flex-1 overflow-y-auto p-3">
+        <div
+          ref={restoreListScroll}
+          onScroll={(event) => {
+            listScroll.current.top = event.currentTarget.scrollTop;
+          }}
+          className="scrollbar scroll-fade flex-1 overflow-y-auto p-3"
+        >
           {shown.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
               {status === "resolved"
