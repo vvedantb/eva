@@ -4,12 +4,11 @@ import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, projectLinkedTaskNumId }
 import { parseEvaDocLink, parseEvaEntityLink, parseEvaTaskLink, type EvaEntityLink } from "@eva/shared";
 import { repoForHref } from "@eva/shared/appHref";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { IconBrandGithub } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
 import { createContext, use, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { WEB_URL } from "@/config";
 import { openAppLink } from "@/push/openLink";
 import { useScheme } from "@/ui/theme";
@@ -27,11 +26,10 @@ const GITHUB_HREF = /^https:\/\/(?:gist\.)?github\.com(?:[/?#]|$)/;
 /**
  * The `renderLink` of chat markdown. An Eva doc link opens that doc in the project's Documents tab in a
  * project chat, and in the in-app doc view for any other doc the viewer can read. A link to one of the
- * project's tasks opens that task's chat, as its Tasks list row does. A GitHub link keeps the web's
- * GitHub mark before its text and opens in the browser. Any other Eva session, task, project or doc link opens its in-app screen.
+ * project's tasks opens that task's chat, as its Tasks list row does. A GitHub link opens in the browser. Any other Eva session, task, project or doc link opens its in-app screen.
  */
 export function renderChatLink(href: string, text: string) {
-  if (GITHUB_HREF.test(href)) return <LinkText text={text} onPress={() => openOnWeb(href)} icon="github" />;
+  if (GITHUB_HREF.test(href)) return <LinkText text={text} onPress={() => openOnWeb(href)} />;
   const origin = new URL(WEB_URL).origin;
   const docLink = parseEvaDocLink(href, origin);
   if (docLink !== null) return <DocLinkText href={href} text={text} link={docLink} />;
@@ -78,7 +76,7 @@ function TaskLinkText({ href, text, link }: { href: string; text: string; link: 
   return <LinkText text={text} onPress={open} />;
 }
 
-function LinkText({ text, onPress, icon }: { text: string; onPress: () => void; icon?: "github" }) {
+function LinkText({ text, onPress }: { text: string; onPress: () => void }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Text
@@ -92,11 +90,6 @@ function LinkText({ text, onPress, icon }: { text: string; onPress: () => void; 
         textDecorationColor: withAlpha(theme.primary, 0.3),
       }}
     >
-      {icon ? (
-        <View style={{ marginRight: 4 }}>
-          <IconBrandGithub size={14} color={theme.mutedForeground} />
-        </View>
-      ) : null}
       {text}
     </Text>
   );

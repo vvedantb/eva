@@ -304,7 +304,6 @@ async function quickTaskRows(
       .withIndex("by_repo_creator_project_archive_pr", q =>
         q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
           .eq("archivedAt", undefined).eq("prState", "open"))
-      .filter(q => q.neq(q.field("origin"), "session"))
       .first();
     if (!candidate) return [];
     const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
