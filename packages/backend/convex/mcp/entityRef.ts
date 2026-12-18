@@ -107,6 +107,8 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
+  /** A session that is the hidden session behind a project task. */
+  ownedByTask?: boolean;
 }
 
 /** Everything needed to name one entity's place in Eva's url structure. */

@@ -182,3 +182,18 @@ export function projectTargetRefusal(
   }
   return "The project coordinator acts only on its own project and its tasks. In other projects it can only rename a project (rename_chat) and message a project's coordinator chat (send_chat_message).";
 }
+
+/**
+ * Why a project coordinator may not get this chat's preview link, or null when
+ * it may. Only the project preview is linked: a task's preview (or its hidden
+ * session's) is refused, even when the person asks for it. Other callers get
+ * every link.
+ */
+export function coordinatorPreviewRefusal(
+  caller: ProjectCaller | undefined,
+  target: { kind: "session" | "task" | "project"; ownedByTask?: boolean },
+): string | null {
+  if (caller?.role !== "coordinator") return null;
+  if (target.kind !== "task" && target.ownedByTask !== true) return null;
+  return "A project coordinator never sends a task's preview link. Link the project preview instead (call get_preview_url with no target). If the person asks for a task's preview, tell them in words: open the task's tab in the project, then its Preview tab.";
+}

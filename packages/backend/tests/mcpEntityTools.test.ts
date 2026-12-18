@@ -10,6 +10,10 @@ import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
 import { withSelfDefault } from "../convex/mcp/entityRef";
+import {
+  coordinatorPreviewRefusal,
+  projectCallerOf,
+} from "../convex/mcp/projectScope";
 import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 
@@ -524,7 +528,7 @@ describe("get_preview_url defaults to the project preview for a coordinator", ()
     });
   });
 
-  test("a named task keeps its own link", () => {
+  test("a named task resolves to the task (the refusal then applies)", () => {
     const ref = { kind: "task" as const, numId: 142, repoName: "eva" };
     expect(withSelfDefault(ref, coordinator)).toEqual(ref);
     expect(withSelfDefault({ id: "task_1" }, coordinator)).toEqual({
@@ -532,13 +536,48 @@ describe("get_preview_url defaults to the project preview for a coordinator", ()
     });
   });
 
-  test("the coordinator rules state the project-preview rule", () => {
+  test("the coordinator rules ban task preview links and say how to open one", () => {
     expect(COORDINATOR_RULES).toContain(
-      "Preview links in this chat point to the project preview",
+      "Preview links in this chat are always the project preview",
     );
+    expect(COORDINATOR_RULES).toContain("Never send a task's preview link");
     expect(COORDINATOR_RULES).toContain(
-      "Link a task's own preview only when the person asks for it.",
+      "open the task's tab in the project, then its Preview tab",
     );
+  });
+
+  test("a coordinator is refused a task target and its hidden session, with guidance", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    for (const target of [
+      { kind: "task" as const },
+      { kind: "session" as const, ownedByTask: true },
+    ]) {
+      const refusal = coordinatorPreviewRefusal(caller, target);
+      expect(refusal).toContain("Link the project preview instead");
+      expect(refusal).toContain("then its Preview tab");
+    }
+  });
+
+  test("a coordinator still gets the project and ordinary session links", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    expect(coordinatorPreviewRefusal(caller, { kind: "project" })).toBeNull();
+    expect(coordinatorPreviewRefusal(caller, { kind: "session" })).toBeNull();
+  });
+
+  test("other callers still get task links", () => {
+    const child = projectCallerOf({
+      kind: "task",
+      taskId: "task_1",
+      projectId: "project_1",
+    });
+    expect(coordinatorPreviewRefusal(child, { kind: "task" })).toBeNull();
+    expect(coordinatorPreviewRefusal(undefined, { kind: "task" })).toBeNull();
+    expect(
+      coordinatorPreviewRefusal(undefined, {
+        kind: "session",
+        ownedByTask: true,
+      }),
+    ).toBeNull();
   });
 });
 
