@@ -86,11 +86,12 @@ export async function collectNeedsYou(
   db: DatabaseReader,
   userId: Id<"users">,
   repos: readonly Doc<"githubRepos">[],
+  unread = unreadNotifications(db, userId),
 ): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
   const [perRepo, sessions, asks] = await Promise.all([
     Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
     sessionRows(db, repos, userId),
-    notificationRows(db, userId, new Set(repos.map((repo) => repo._id))),
+    notificationRows(db, new Set(repos.map((repo) => repo._id)), unread),
   ]);
   return { live: [...perRepo.flat(), ...sessions], asks };
 }
@@ -110,20 +111,19 @@ async function repoRows(
 
 const NOTIFICATION_SCAN_LIMIT = 100;
 
+export function unreadNotifications(db: DatabaseReader, userId: Id<"users">) {
+  return db.query("notifications")
+    .withIndex("by_user_and_read", q => q.eq("userId", userId).eq("read", false))
+    .order("desc")
+    .take(NOTIFICATION_SCAN_LIMIT);
+}
+
 async function notificationRows(
   db: DatabaseReader,
-  userId: Id<"users">,
   repoIds: ReadonlySet<Id<"githubRepos">>,
+  notifications: Promise<Doc<"notifications">[]>,
 ): Promise<NeedsYouRow[]> {
-  const unread = (
-    await db
-      .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", userId).eq("read", false),
-      )
-      .order("desc")
-      .take(NOTIFICATION_SCAN_LIMIT)
-  ).filter(
+  const unread = (await notifications).filter(
     (row) =>
       isNeedsYouNotification(row) &&
       row.archivedAt === undefined &&

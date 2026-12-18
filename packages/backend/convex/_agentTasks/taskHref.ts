@@ -12,6 +12,7 @@ export async function taskHref(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
   task: Pick<Doc<"agentTasks">, "_id" | "numId" | "projectId">,
+  knownProject?: Doc<"projects"> | null,
 ): Promise<string> {
   if (task.projectId === undefined) {
     const session = await findWorkSession(db, task);
@@ -20,7 +21,7 @@ export async function taskHref(
     }
     return entityHref("task", repo, task.numId);
   }
-  const project = await db.get(task.projectId);
+  const project = knownProject === undefined ? await db.get(task.projectId) : knownProject;
   return project?.numId !== undefined && task.numId !== undefined
     ? projectTaskPath(repoBasePath(repo), project.numId, task.numId)
     : entityHref("task", repo, task.numId);

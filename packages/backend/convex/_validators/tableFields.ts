@@ -1309,6 +1309,7 @@ export const threadParticipantFields = {
 };
 
 export const chatReadFields = {
+  inboxNested: v.optional(v.literal(true)),
   userId: v.id("users"),
   parentId: chatReadParentIdValidator,
   repoId: v.id("githubRepos"),

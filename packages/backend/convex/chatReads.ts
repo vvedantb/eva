@@ -187,6 +187,11 @@ export const isUnread = authQuery({
 
 const VISIT_WRITE_INTERVAL_MS = 60_000;
 
+function nestedRead(db: DatabaseReader, entity: ChatEntity): true | undefined {
+  if (db.normalizeId("sessionChats", entity._id)) return true;
+  return "owner" in entity && sessionOwnerEntityId(entity) !== undefined ? true : undefined;
+}
+
 async function upsertReadRow(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -201,6 +206,7 @@ async function upsertReadRow(
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
+      inboxNested: nestedRead(ctx.db, entity),
       repoId: entity.repoId,
       lastReadAt,
       ...(seen && activityAt !== undefined ? { seenNewAt: lastReadAt } : {}),
@@ -292,6 +298,7 @@ export async function recordPersonChatPost(
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
+      inboxNested: nestedRead(ctx.db, entity),
       repoId,
       lastReadAt: now - 1,
       joinedAt: now,

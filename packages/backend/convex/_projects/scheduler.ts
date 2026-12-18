@@ -15,6 +15,7 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { filterUnarchived, isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
+  hasActiveTaskRun,
   lastTaskRunOutcome,
   taskRunState,
   taskTurnOpen,
@@ -29,7 +30,7 @@ import {
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
-import { evaChatSettings } from "./projectAccount";
+import { findMainChat } from "../_sessionChats/helpers";
 import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 import { findWorkChat } from "../_sessions/ownerState";
 import { askFiledDuring, findOpenAsk } from "./reports";
@@ -71,10 +72,8 @@ export async function loadProjectFactsContext(
   now: number,
 ): Promise<ProjectFactsContext> {
   const owner: OwnedSessionOwner = { kind: "project", projectId: project._id };
-  const [{ session, turnOpen, busy }, evaChat] = await Promise.all([
-    ownedSessionActivity(db, owner),
-    evaChatSettings(db, project),
-  ]);
+  const { session, turnOpen, busy } = await ownedSessionActivity(db, owner);
+  const evaChat = session ? await findMainChat(db, session._id) : null;
   return {
     project,
     now,
@@ -164,6 +163,46 @@ export async function projectTaskFacts(
       nextRunModel(context, own?.chat, latest?.usageLimited === true),
     ),
   };
+}
+
+export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
+  const [tasks, activity, asks] = await Promise.all([
+    readAllPages(cursor => pagedReader(db).query("agentTasks")
+      .withIndex("by_project_archive_pr", q => q.eq("projectId", project._id).eq("archivedAt", undefined))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    ownedSessionActivity(db, { kind: "project", projectId: project._id }),
+    readAllPages(cursor => pagedReader(db).query("projectTaskReports")
+      .withIndex("by_project_state_kind", q => q.eq("projectId", project._id).eq("state", "open").eq("kind", "ask"))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+  ]);
+  const byTask = new Map<Id<"agentTasks">, Doc<"projectTaskReports">>();
+  for (const ask of asks) {
+    if (!byTask.has(ask.taskId)) byTask.set(ask.taskId, ask);
+  }
+  const context: ProjectFactsContext = {
+    project,
+    now: Date.now(),
+    coordinatorBusy: activity.busy,
+    coordinatorTurnOpen: activity.turnOpen,
+    coordinatorIdleSince: activity.busy ? undefined : activity.session?.lastTurnFinishedAt,
+    evaChat: activity.session && tasks.some(task => task.status === "todo")
+      ? await findMainChat(db, activity.session._id) : null,
+  };
+  const facts = await Promise.all(tasks.map(async (task): Promise<ProjectTaskFacts> => {
+    const ask = byTask.get(task._id) ?? null;
+    if (task.status === "todo") return await projectTaskFacts(db, context, task, ask);
+    const stage = projectTaskStage(task);
+    return {
+      ...taskOwnFacts(task),
+      openAsk: openAskHolder(ask, context),
+      runPending: stage === "in_review" && await hasActiveTaskRun(db, task),
+      turnOpen: false,
+      scheduled: false,
+      usageLimited: false,
+      opus: false,
+    };
+  }));
+  return { facts, coordinatorTurnOpen: activity.turnOpen };
 }
 
 function taskOwnFacts(task: Doc<"agentTasks">) {

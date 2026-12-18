@@ -17,7 +17,7 @@ import {
   settleTaskPrs,
   taskRunPending,
 } from "./_agentTasks/settle";
-import { findOwnedSession } from "./_sessions/owner";
+import { findOwnedSession, sessionOwnerEntityId } from "./_sessions/owner";
 import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
@@ -62,6 +62,17 @@ export const dataMigrations = new Migrations<DataModel, typeof schema>(
 
 /** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
+
+export const indexNestedChatReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    const id = db.normalizeId("sessions", row.parentId);
+    const session = id ? await db.get(id) : null;
+    if (db.normalizeId("sessionChats", row.parentId) || (session && sessionOwnerEntityId(session))) {
+      await db.patch(row._id, { inboxNested: true });
+    }
+  },
+});
 
 /** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({

@@ -197,6 +197,8 @@ const schema = defineSchema({
     .index("by_user_and_root", ["userId", "rootId"]),
 
   chatReads: defineTable(chatReadFields)
+    .index("by_user_repo_nested", ["userId", "repoId", "inboxNested"])
+    .index("by_parent", ["parentId"])
     .index("by_user_parent", ["userId", "parentId"])
     .index("by_user_repo", ["userId", "repoId"]),
   standupReads: defineTable(standupReadFields).index("by_user_repo", [

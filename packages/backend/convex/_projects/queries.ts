@@ -20,7 +20,7 @@ import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
-import { loadProjectTaskFacts } from "./taskTable";
+import { projectDisplayFacts } from "./scheduler";
 import {
   chatSeedSettings,
   liveOwnedSessionStatuses,
@@ -176,11 +176,7 @@ export const listStatusesForRepo = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const { byId, coordinatorTurnOpen } = await loadProjectTaskFacts(
-          ctx.db,
-          project,
-        );
-        const facts = [...byId.values()];
+        const { facts, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
         const status = projectStatus(facts, project.completedAt);
         return {
           projectId: project._id,
