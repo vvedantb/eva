@@ -4,6 +4,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
+import { NEEDS_YOU_LABEL, splitNeedsYou } from "@eva/shared";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
   filterProjectsOwnedBy,
@@ -55,7 +56,10 @@ import {
   useRepoGroupPreview,
 } from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import {
+  SESSIONS_LEADING_SLOT,
+  SESSIONS_ROW_X,
+} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -81,9 +85,10 @@ interface SidebarNavProps {
 }
 
 /**
- * Cross-app Projects list for the rail: Board and Timeline rows, then the projects as
- * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by, sorted by its Sort apps and Sort projects). Only the
+ * Cross-app Projects list for the rail: Board and Timeline rows, then the
+ * projects in one list with Needs you on top, or as collapsible groups, one
+ * per app or one per stage (the options menu's Group by, sorted by its Sort
+ * apps and Sort projects). Only the
  * person's own projects unless "Show all projects" is on. Only To Do
  * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
  * Board and the projects page.
@@ -120,7 +125,13 @@ export function GlobalProjectsSidebar({
         </div>
       ) : (
         <div className="space-y-2">
-          {grouping === "stage" ? (
+          {grouping === "none" ? (
+            <ProjectsFlatList
+              repos={repos}
+              pathname={pathname}
+              onNavigate={onNavigate}
+            />
+          ) : grouping === "stage" ? (
             <ProjectsStageGroups
               repos={repos}
               pathname={pathname}
@@ -143,7 +154,11 @@ export function GlobalProjectsSidebar({
 
 function useSidebarProjectRows(repos: RepoWithLogo[]) {
   const ids = repos.map((repo) => repo._id);
-  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
+  const allProjects = usePerAppRows<ProjectRow>(
+    api.projects.list,
+    "projects",
+    ids,
+  );
   const statusRows = usePerAppRows<ProjectStatusRow>(
     api.projects.listStatusesForRepo,
     "project-statuses",
@@ -152,8 +167,8 @@ function useSidebarProjectRows(repos: RepoWithLogo[]) {
   const [sort] = useProjectsSidebarSettings();
   const currentUserId = useQuery(api.auth.me, sort.showAll ? "skip" : {});
   const visible = sort.showAll
-    ? projects
-    : filterProjectsOwnedBy(projects, currentUserId);
+    ? allProjects
+    : filterProjectsOwnedBy(allProjects, currentUserId);
   const statusById = new Map<string, ProjectStatusRow>(
     (statusRows ?? []).map((row) => [row.projectId, row]),
   );
@@ -162,11 +177,17 @@ function useSidebarProjectRows(repos: RepoWithLogo[]) {
       projectListStage(project, statusById.get(project._id)),
     ),
   );
+  const projects =
+    listed === undefined
+      ? undefined
+      : sortProjectsForList(listed, sort.projectSortOrder);
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   return {
-    projects:
-      listed === undefined
-        ? undefined
-        : sortProjectsForList(listed, sort.projectSortOrder),
+    projects,
+    withApps: projects?.flatMap((project) => {
+      const repo = repoById.get(project.repoId);
+      return repo ? [{ project, repo }] : [];
+    }),
     statusById,
     sort,
   };
@@ -305,28 +326,106 @@ function RepoProjects({
   );
 }
 
-function ProjectsStageGroups({
+function ProjectsFlatList({
   repos,
   pathname,
   onNavigate,
 }: SidebarNavProps & { repos: RepoWithLogo[] }) {
-  const { projects, statusById } = useSidebarProjectRows(repos);
-  const [closed, setClosed] = useLocalStorage<ProjectStage[]>(
-    "eva:projects-stage-groups-closed:v1",
-    [],
-  );
-  if (projects === undefined) {
+  const { withApps: rows, statusById } = useSidebarProjectRows(repos);
+  if (rows === undefined) {
     return (
       <div className="flex items-center justify-center py-3">
         <Spinner size="sm" />
       </div>
     );
   }
-  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const rows = projects.flatMap((project) => {
-    const repo = repoById.get(project.repoId);
-    return repo ? [{ project, repo }] : [];
-  });
+  if (rows.length === 0) {
+    return (
+      <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">
+        No projects
+      </p>
+    );
+  }
+  const { needsYou, rest } = splitNeedsYou(
+    rows,
+    (row) => row.project.isAwaitingAnswer,
+  );
+  const rowProps = { statusById, pathname, onNavigate };
+  return (
+    <>
+      {needsYou.length > 0 ? (
+        <div>
+          <p
+            className={cn(
+              "py-1.5 text-xs font-medium text-muted-foreground",
+              SESSIONS_ROW_X,
+            )}
+          >
+            {NEEDS_YOU_LABEL}
+          </p>
+          <ProjectRowsWithApp
+            {...rowProps}
+            layoutId="projects-nav-needs-you"
+            rows={needsYou}
+          />
+        </div>
+      ) : null}
+      <ProjectRowsWithApp {...rowProps} layoutId="projects-nav-flat" rows={rest} />
+    </>
+  );
+}
+
+function ProjectRowsWithApp({
+  layoutId,
+  rows,
+  statusById,
+  pathname,
+  onNavigate,
+}: SidebarNavProps & {
+  layoutId: string;
+  rows: Array<{ project: ProjectRow; repo: RepoWithLogo }>;
+  statusById: ReadonlyMap<string, ProjectStatusRow>;
+}) {
+  return (
+    <SharedLayoutNav layoutId={layoutId} className="space-y-1">
+      {rows.map(({ project, repo }, index) => {
+        const status = statusById.get(project._id);
+        return (
+          <ListEnter key={project._id} index={index} fast>
+            <SidebarProjectRow
+              project={project}
+              repo={repo}
+              pathname={pathname}
+              onNavigate={onNavigate}
+              status={status}
+              leading={
+                <ProjectStatusLeading project={project} status={status} app={repo} />
+              }
+            />
+          </ListEnter>
+        );
+      })}
+    </SharedLayoutNav>
+  );
+}
+
+function ProjectsStageGroups({
+  repos,
+  pathname,
+  onNavigate,
+}: SidebarNavProps & { repos: RepoWithLogo[] }) {
+  const { withApps: rows, statusById } = useSidebarProjectRows(repos);
+  const [closed, setClosed] = useLocalStorage<ProjectStage[]>(
+    "eva:projects-stage-groups-closed:v1",
+    [],
+  );
+  if (rows === undefined) {
+    return (
+      <div className="flex items-center justify-center py-3">
+        <Spinner size="sm" />
+      </div>
+    );
+  }
   return PROJECT_LIST_STAGES.map((stage) => {
     const stageRows = rows.filter(
       ({ project }) =>
@@ -349,32 +448,13 @@ function ProjectsStageGroups({
             No projects
           </p>
         ) : (
-          <SharedLayoutNav
+          <ProjectRowsWithApp
             layoutId={`projects-nav-${stage}`}
-            className="space-y-1"
-          >
-            {stageRows.map(({ project, repo }, index) => {
-              const status = statusById.get(project._id);
-              return (
-                <ListEnter key={project._id} index={index} fast>
-                  <SidebarProjectRow
-                    project={project}
-                    repo={repo}
-                    pathname={pathname}
-                    onNavigate={onNavigate}
-                    status={status}
-                    leading={
-                      <ProjectStatusLeading
-                        project={project}
-                        status={status}
-                        app={repo}
-                      />
-                    }
-                  />
-                </ListEnter>
-              );
-            })}
-          </SharedLayoutNav>
+            rows={stageRows}
+            statusById={statusById}
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
         )}
       </RepoSectionGroup>
     );

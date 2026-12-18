@@ -167,14 +167,28 @@ export function isSessionListGrouping(
   return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
 }
 
-/** The ungrouped list's top section: sessions where Eva waits for an answer. */
+/** The ungrouped lists' top section: rows where Eva waits for an answer. */
 export const NEEDS_YOU_LABEL = "Needs you";
+
+/**
+ * An ungrouped list (Sessions, Projects) split into Needs you (rows awaiting
+ * an answer) and the rest, each keeping the order it came in.
+ */
+export function splitNeedsYou<T>(
+  rows: readonly T[],
+  isAwaitingAnswer: (row: T) => boolean,
+): { needsYou: T[]; rest: T[] } {
+  const needsYou: T[] = [];
+  const rest: T[] = [];
+  for (const row of rows) (isAwaitingAnswer(row) ? needsYou : rest).push(row);
+  return { needsYou, rest };
+}
 
 /**
  * The ungrouped Sessions list: every app's rows in one list, each session
  * once (a linked-in row shows under the first app that lists it), sorted by
- * `order`. Sessions awaiting an answer move to `needsYou`; the rest stay in
- * `rest`. A session leaves only when someone marks it done.
+ * `order`, split by `splitNeedsYou`. A session leaves only when someone marks
+ * it done.
  */
 export function flatSessionRows<
   S extends ListedSession & { _id: string; isAwaitingAnswer?: boolean },
@@ -192,12 +206,9 @@ export function flatSessionRows<
       sessions.push(session);
     }
   }
-  const needsYou: Array<{ session: S; repo: R }> = [];
-  const rest: Array<{ session: S; repo: R }> = [];
-  for (const session of sortSessionsForSidebar(sessions, order)) {
+  const rows = sortSessionsForSidebar(sessions, order).flatMap((session) => {
     const repo = repoOf.get(session._id);
-    if (repo === undefined) continue;
-    (session.isAwaitingAnswer === true ? needsYou : rest).push({ session, repo });
-  }
-  return { needsYou, rest };
+    return repo === undefined ? [] : [{ session, repo }];
+  });
+  return splitNeedsYou(rows, (row) => row.session.isAwaitingAnswer === true);
 }
