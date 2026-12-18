@@ -3,8 +3,7 @@ import {
   bucketStartsBetween,
   buildUsageSeries,
   formatBucketLabel,
-  groupKeyFor,
-  groupLogsByType,
+  groupRuns,
   labelFor,
   logTotals,
   sharePercent,
@@ -33,41 +32,40 @@ function completion(fields: {
   };
 }
 
-describe("project-tagged completions bill as one line", () => {
-  test("every project entity type collapses into the project group", () => {
-    expect(groupKeyFor({ entityType: "project-chat", projectId: "p1" })).toBe(
-      "project",
+describe("groupRuns splits project runs from the rest", () => {
+  const titles: Record<string, string> = { p1: "Alpha", p2: "Beta" };
+  const title = (id: string) => titles[id] ?? id;
+
+  test("a project's mixed entity types roll into one project group", () => {
+    const { projects, other } = groupRuns(
+      [
+        completion({ entityType: "project-chat", projectId: "p1", costUsd: 1 }),
+        completion({ entityType: "quickTask", projectId: "p1", costUsd: 2 }),
+        completion({ entityType: "session", costUsd: 0.5 }),
+      ],
+      title,
     );
-    expect(groupKeyFor({ entityType: "quickTask", projectId: "p1" })).toBe(
-      "project",
+
+    expect(projects.map((group) => group.title)).toEqual(["Alpha"]);
+    expect(projects[0].logs).toHaveLength(2);
+    expect(projects[0].total).toBeCloseTo(3);
+    expect(other.map((group) => group.title)).toEqual(["Sessions"]);
+  });
+
+  test("each section is ordered by spend, not by first appearance", () => {
+    const { projects, other } = groupRuns(
+      [
+        completion({ entityType: "doc", costUsd: 0.1 }),
+        completion({ entityType: "session", costUsd: 5 }),
+        completion({ entityType: "automation", costUsd: 1 }),
+        completion({ entityType: "session", projectId: "p1", costUsd: 1 }),
+        completion({ entityType: "session", projectId: "p2", costUsd: 4 }),
+      ],
+      title,
     );
-  });
 
-  test("untagged completions keep their own entity type", () => {
-    expect(groupKeyFor({ entityType: "quickTask" })).toBe("quickTask");
-    expect(groupKeyFor({ entityType: "session" })).toBe("session");
-  });
-
-  test("groupLogsByType rolls a project's mixed entities into one total", () => {
-    const groups = groupLogsByType([
-      completion({ entityType: "project-chat", projectId: "p1", costUsd: 1 }),
-      completion({ entityType: "quickTask", projectId: "p1", costUsd: 2 }),
-      completion({ entityType: "session", costUsd: 0.5 }),
-    ]);
-
-    expect(groups.map((group) => group.type)).toEqual(["project", "session"]);
-    expect(groups[0].logs).toHaveLength(2);
-    expect(groups[0].total).toBeCloseTo(3);
-  });
-
-  test("groups are ordered by spend, not by first appearance", () => {
-    const groups = groupLogsByType([
-      completion({ entityType: "doc", costUsd: 0.1 }),
-      completion({ entityType: "session", costUsd: 5 }),
-      completion({ entityType: "automation", costUsd: 1 }),
-    ]);
-
-    expect(groups.map((group) => group.type)).toEqual([
+    expect(projects.map((group) => group.title)).toEqual(["Beta", "Alpha"]);
+    expect(other.map((group) => group.key)).toEqual([
       "session",
       "automation",
       "doc",

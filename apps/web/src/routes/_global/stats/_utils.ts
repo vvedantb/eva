@@ -5,10 +5,10 @@ export { parseResultEvent, formatCost, formatTokens };
 
 export {
   labelFor,
-  groupKeyFor,
   usageOf,
   logTotals,
-  groupLogsByType,
+  groupRuns,
+  type RunGroup,
   type LogCostFields,
   type LogUsage,
   type LogTotals,

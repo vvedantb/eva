@@ -210,13 +210,17 @@ async function readLogsByReposSince(
   return perRepo.flat().sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Lists log entries for one or more repos, optionally from a start time. */
+/** Log entries for one or more repos, newest first, with the title of each
+ *  project they belong to so the Runs tab can group them in one query. */
 export const list = authQuery({
   args: {
     repoIds: v.array(v.id("githubRepos")),
     startTime: v.optional(v.number()),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.object({
+    logs: v.array(logDtoValidator),
+    projects: v.array(v.object({ _id: v.id("projects"), title: v.string() })),
+  }),
   handler: async (ctx, args) => {
     const all = await readLogsByReposSince(
       ctx.db,
@@ -226,72 +230,23 @@ export const list = authQuery({
     );
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    return all.map((entry) =>
+    const logs = all.map((entry) =>
       toLogDto(entry, resolveLogProjectId(ctx, entry, projectByTaskId)),
     );
-  },
-});
 
-/** Lists log entries grouped by project for one or more repos. Returns project
- *  metadata so the UI can show per-project spending. */
-export const listByProject = authQuery({
-  args: {
-    repoIds: v.array(v.id("githubRepos")),
-    startTime: v.optional(v.number()),
-  },
-  returns: v.array(
-    v.object({
-      projectId: v.id("projects"),
-      projectTitle: v.string(),
-      logs: v.array(logDtoValidator),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const all = await readLogsByReposSince(
-      ctx.db,
-      ctx.userId,
-      args.repoIds,
-      args.startTime,
+    const projectIds = new Set<Id<"projects">>();
+    for (const log of logs) {
+      if (log.projectId !== undefined) projectIds.add(log.projectId);
+    }
+    const projects = await Promise.all(
+      [...projectIds].map((projectId) => ctx.db.get(projectId)),
     );
 
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    const projectTitles = new Map<string, string>();
-
-    type LogEntry = ReturnType<typeof toLogDto>;
-
-    const groups = new Map<
-      string,
-      { projectId: Id<"projects">; logs: LogEntry[] }
-    >();
-
-    for (const entry of all) {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId === undefined) continue;
-      const pidStr = String(projectId);
-      if (!projectTitles.has(pidStr)) {
-        const project = await ctx.db.get(projectId);
-        if (!project) continue;
-        projectTitles.set(pidStr, project.title);
-      }
-      const logEntry: LogEntry = toLogDto(entry, projectId);
-      const existing = groups.get(pidStr);
-      if (existing) {
-        existing.logs.push(logEntry);
-      } else {
-        groups.set(pidStr, {
-          projectId,
-          logs: [logEntry],
-        });
-      }
-    }
-
-    return Array.from(groups.values()).map((data) => ({
-      projectId: data.projectId,
-      projectTitle:
-        projectTitles.get(String(data.projectId)) ?? "Unknown Project",
-      logs: data.logs,
-    }));
+    return {
+      logs,
+      projects: projects.flatMap((project) =>
+        project ? [{ _id: project._id, title: project.title }] : [],
+      ),
+    };
   },
 });

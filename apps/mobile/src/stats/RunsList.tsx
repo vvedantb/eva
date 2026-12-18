@@ -3,8 +3,8 @@ import dayjs from "@eva/shared/dates";
 import { formatDurationMs, formatDurationMsShort } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { getStartTime, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
-import { formatCost, formatTokens, parseResultEvent } from "@eva/shared/usageFormat";
-import { groupLogsByType, labelFor, logTotals, usageOf, type LogCostFields } from "@eva/shared/usageLogs";
+import { formatCost, formatTokens } from "@eva/shared/usageFormat";
+import { groupRuns, labelFor, logTotals, usageOf, type LogCostFields, type RunGroup } from "@eva/shared/usageLogs";
 import { IconFileOff } from "@tabler/icons-react-native";
 import { SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
@@ -15,49 +15,37 @@ import { useScheme } from "@/ui/theme";
 type Completion = LogCostFields & { _id: string; entityTitle: string; createdAt: number };
 
 /**
- * The web Stats page's By type and By project tabs: the completion ledger
- * (`logs.list`, `logs.listByProject`) for the picked apps and range, filtered by title,
- * as the period's spend over one section per type (spend first) or per
- * project, each completion with its type, model, time and cost.
+ * The web Stats page's Runs tab: every completion (`logs.list`) for the
+ * picked apps and range, filtered by title or project, as the period's spend
+ * over two sections: one group per project, then one per type for runs
+ * outside a project. Each completion shows its model, time and cost.
  */
-export function UsageLedger({
+export function RunsList({
   repoIds,
   range,
   now,
-  byProject,
   query,
 }: {
   repoIds: Id<"githubRepos">[];
   range: TimeRange;
   now: number;
-  byProject: boolean;
   query: string;
 }) {
   const startTime = getStartTime(range, now) ?? undefined;
-  const logs = useQuery(api.logs.list, byProject ? "skip" : { repoIds, startTime });
-  const projectLogs = useQuery(api.logs.listByProject, byProject ? { repoIds, startTime } : "skip");
+  const result = useQuery(api.logs.list, { repoIds, startTime });
   const needle = query.toLowerCase().trim();
   const title = TIME_RANGE_LABELS[range];
-  if (byProject) {
-    if (projectLogs === undefined) return <CenteredSpinner label="Loading logs" />;
-    const groups = projectLogs
-      .flatMap((group) => {
-        const shown = needle
-          ? group.logs.filter((log) => log.entityTitle.toLowerCase().includes(needle) || group.projectTitle.toLowerCase().includes(needle))
-          : group.logs;
-        if (shown.length === 0) return [];
-        const total = shown.reduce((sum, log) => sum + parseResultEvent(log.rawResultEvent).costUsd, 0);
-        return [{ key: String(group.projectId), title: group.projectTitle, logs: shown, total }];
-      })
-      .sort((a, b) => b.total - a.total);
-    if (groups.length === 0) return <EmptyLedger title={title} description="Nothing was billed to a project in this range." empty="No project spending" />;
-    return <Ledger title={title} logs={groups.flatMap((group) => group.logs)} groups={groups} showType />;
-  }
-  if (logs === undefined) return <CenteredSpinner label="Loading logs" />;
-  const shown = needle ? logs.filter((log) => log.entityTitle.toLowerCase().includes(needle)) : logs;
-  if (shown.length === 0) return <EmptyLedger title={title} description="Nothing ran in this range. Widen it or clear search." empty="No completions logged" />;
-  const groups = groupLogsByType(shown).map((group) => ({ key: group.type, title: labelFor(group.type), logs: group.logs, total: group.total }));
-  return <Ledger title={title} logs={shown} groups={groups} showType={false} />;
+  if (result === undefined) return <CenteredSpinner label="Loading runs" />;
+  const titles = new Map(result.projects.map((project) => [String(project._id), project.title]));
+  const projectTitle = (projectId: string) => titles.get(projectId) ?? "Deleted project";
+  const shown = needle
+    ? result.logs.filter(
+        (log) => log.entityTitle.toLowerCase().includes(needle) || (log.projectId !== undefined && projectTitle(log.projectId).toLowerCase().includes(needle)),
+      )
+    : result.logs;
+  if (shown.length === 0) return <EmptyLedger title={title} description="Nothing ran in this range. Widen it or clear search." empty="No runs" />;
+  const { projects, other } = groupRuns(shown, projectTitle);
+  return <Ledger title={title} logs={shown} sections={[{ title: "Projects", groups: projects, showType: true }, { title: "Not in a project", groups: other, showType: false }]} />;
 }
 
 function EmptyLedger({ title, empty, description }: { title: string; empty: string; description: string }) {
@@ -71,13 +59,11 @@ function EmptyLedger({ title, empty, description }: { title: string; empty: stri
 function Ledger<Log extends Completion>({
   title,
   logs,
-  groups,
-  showType,
+  sections,
 }: {
   title: string;
   logs: Log[];
-  groups: Array<{ key: string; title: string; logs: Log[]; total: number }>;
-  showType: boolean;
+  sections: Array<{ title: string; groups: RunGroup<Log>[]; showType: boolean }>;
 }) {
   const theme = EVA_THEME[useScheme()];
   const totals = logTotals(logs);
@@ -94,23 +80,37 @@ function Ledger<Log extends Completion>({
           {[formatDurationMs(totals.totalDuration), `${formatTokens(totals.totalInput)} in`, `${formatTokens(totals.totalOutput)} out`].join(" · ")}
         </Text>
       </View>
-      {groups.map((group) => (
-        <SettingsSection
-          key={group.key}
-          title={group.title}
-          description={group.logs.length === 1 ? "1 completion" : `${group.logs.length} completions`}
-          action={
-            <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-              {formatCost(group.total)}
-            </Text>
-          }
-          bodyVariant="list"
-        >
-          {group.logs.map((log) => (
-            <CompletionRow key={log._id} log={log} showType={showType} />
-          ))}
-        </SettingsSection>
-      ))}
+      {sections.map((section) =>
+        section.groups.length === 0 ? null : (
+          <View key={section.title} className="gap-4">
+            <View className="flex-row items-baseline justify-between gap-4 px-4">
+              <Text className="font-instrument-sans-medium text-base" style={{ color: theme.foreground, fontWeight: "500" }}>
+                {section.title}
+              </Text>
+              <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+                {formatCost(section.groups.reduce((sum, group) => sum + group.total, 0))}
+              </Text>
+            </View>
+            {section.groups.map((group) => (
+              <SettingsSection
+                key={group.key}
+                title={group.title}
+                description={group.logs.length === 1 ? "1 completion" : `${group.logs.length} completions`}
+                action={
+                  <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+                    {formatCost(group.total)}
+                  </Text>
+                }
+                bodyVariant="list"
+              >
+                {group.logs.map((log) => (
+                  <CompletionRow key={log._id} log={log} showType={section.showType} />
+                ))}
+              </SettingsSection>
+            ))}
+          </View>
+        ),
+      )}
     </View>
   );
 }
