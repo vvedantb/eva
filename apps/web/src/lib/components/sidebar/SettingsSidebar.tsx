@@ -3,7 +3,6 @@ import {
   IconKey,
   IconCamera,
   IconSettings2,
-  IconChartBar,
   IconPlug,
   IconTerminal2,
   IconSparkles,
@@ -54,7 +53,6 @@ export function SettingsSidebar({
       label: "Review",
       items: [
         { name: "MCP Config", href: `${baseUrl}/mcp-config`, icon: IconPlug },
-        { name: "Usage", href: `${baseUrl}/logs`, icon: IconChartBar },
       ],
     },
   ];

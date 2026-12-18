@@ -15,27 +15,27 @@ import { useScheme } from "@/ui/theme";
 type Completion = LogCostFields & { _id: string; entityTitle: string; createdAt: number };
 
 /**
- * The web Usage page's Type and Project tabs: the completion ledger
- * (`logs.listByRepo`, `logs.listByProject`) for the range, filtered by title,
+ * The web Stats page's By type and By project tabs: the completion ledger
+ * (`logs.list`, `logs.listByProject`) for the picked apps and range, filtered by title,
  * as the period's spend over one section per type (spend first) or per
  * project, each completion with its type, model, time and cost.
  */
 export function UsageLedger({
-  repoId,
+  repoIds,
   range,
   now,
   byProject,
   query,
 }: {
-  repoId: Id<"githubRepos">;
+  repoIds: Id<"githubRepos">[];
   range: TimeRange;
   now: number;
   byProject: boolean;
   query: string;
 }) {
   const startTime = getStartTime(range, now) ?? undefined;
-  const logs = useQuery(api.logs.listByRepo, byProject ? "skip" : { repoId, startTime });
-  const projectLogs = useQuery(api.logs.listByProject, byProject ? { repoId, startTime } : "skip");
+  const logs = useQuery(api.logs.list, byProject ? "skip" : { repoIds, startTime });
+  const projectLogs = useQuery(api.logs.listByProject, byProject ? { repoIds, startTime } : "skip");
   const needle = query.toLowerCase().trim();
   const title = TIME_RANGE_LABELS[range];
   if (byProject) {

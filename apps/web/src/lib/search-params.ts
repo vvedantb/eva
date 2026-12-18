@@ -390,9 +390,10 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
   return teamDetailTabs.some((tab) => tab === s);
 }
 
-const logViews = ["overview", "type", "project"] as const;
-export const logViewParser = parseAsStringLiteral(logViews)
-  .withDefault("overview")
+export const statsViews = ["impact", "usage", "type", "project"] as const;
+export type StatsView = (typeof statsViews)[number];
+export const statsViewParser = parseAsStringLiteral(statsViews)
+  .withDefault("impact")
   .withOptions(searchOptions);
 
 export const linkedRepoIdsParser = parseAsArrayOf(parseAsString)
