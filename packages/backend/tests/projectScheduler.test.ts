@@ -887,3 +887,24 @@ describe("people's tasks go to the coordinator", () => {
     TIMEOUT_MS,
   );
 });
+
+test("large project lists show turns on settled tasks and omit idle sandbox state", async () => {
+  const f = await fixture(55);
+  const active = f.tasks[0];
+  await f.t.run(async ctx => {
+    await Promise.all(f.tasks.map(id => ctx.db.patch(id, { status: "done" })));
+    const task = await ctx.db.get(active);
+    if (!task) throw new Error("Missing task");
+    const { session, mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+    await ctx.db.patch(session._id, { status: "active" });
+    await ctx.db.insert("turns", {
+      repoId: f.repoId, sessionId: session._id, entityId: mainChat._id,
+      streamingEntityId: String(mainChat._id), state: "staged", open: true, turnStartedAt: 1,
+      leaseExpiresAt: 100, leaseGeneration: 0, model: "claude:opus",
+    });
+  });
+  const rows = await f.asUser.query(api.agentTasks.listByProject, { projectId: f.projectId });
+  expect(rows.filter(row => row.facts?.turnOpen).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.isExecuting).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.sandboxStatus === "active").map(row => row._id)).toEqual([active]);
+}, 30000);

@@ -305,9 +305,11 @@ async function quickTaskRows(
         q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
           .eq("archivedAt", undefined).eq("prState", "open"))
       .take(PER_KIND_LIMIT);
-    if (open.length < PER_KIND_LIMIT && !open.some(task =>
-      !isSessionRecord(task) && (task.status === "code_review" || task.status === "business_review")
-    )) return [];
+    if (open.length < PER_KIND_LIMIT) {
+      const candidates = open.filter(task => !isSessionRecord(task));
+      return ["code_review", "business_review"].flatMap(status =>
+        candidates.filter(task => task.status === status).reverse());
+    }
     const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
     return buckets.flat().filter(task => !isSessionRecord(task));
   };
@@ -372,7 +374,8 @@ async function sessionRows(
   const sessions = await db
     .query("sessions")
     .withIndex("by_user_and_pr_state", (q) =>
-      q.eq("userId", userId).eq("prState", "open"),
+      q.eq("userId", userId).eq("prState", "open").eq("owner.kind", "standalone")
+        .eq("deletedAt", undefined).eq("archive.archivedAt", undefined),
     )
     .order("desc")
     .take(LIST_LIMIT);

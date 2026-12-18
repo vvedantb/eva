@@ -24,6 +24,7 @@ import {
   listProjectTasks,
   loadProjectFactsContext,
   projectTaskFacts,
+  settledTaskFacts,
   taskLabel,
 } from "./scheduler";
 
@@ -36,6 +37,7 @@ export async function loadProjectTaskFacts(
   project: Doc<"projects">,
   listed?: Doc<"agentTasks">[],
   sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
+  openIds?: Promise<ReadonlySet<string>>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
   coordinatorTurnOpen: boolean;
@@ -45,7 +47,13 @@ export async function loadProjectTaskFacts(
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map(async task => projectTaskFacts(db, context, task, undefined, await sessionFor?.(task))),
+    tasks.map(async task => {
+      const stage = projectTaskStage(task);
+      if (openIds && task.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+        return settledTaskFacts(task, (await openIds).has(task._id));
+      }
+      return await projectTaskFacts(db, context, task, undefined, await sessionFor?.(task));
+    }),
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),

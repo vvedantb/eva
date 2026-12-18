@@ -119,14 +119,7 @@ export async function projectTaskFacts(
 ): Promise<ProjectTaskFacts> {
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") {
-    return {
-      ...taskOwnFacts(task),
-      usageLimited: false,
-      runPending: false,
-      turnOpen: await taskTurnOpen(db, task, knownSession),
-      scheduled: taskScheduledAt(task) !== undefined,
-      opus: false,
-    };
+    return settledTaskFacts(task, await taskTurnOpen(db, task, knownSession));
   }
   const { now } = context;
   const session = knownSession === undefined ? await findWorkSession(db, task) : knownSession;
@@ -210,6 +203,17 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
     };
   }));
   return { facts, coordinatorTurnOpen: activity.turnOpen };
+}
+
+export function settledTaskFacts(task: Doc<"agentTasks">, turnOpen: boolean): ProjectTaskFacts {
+  return {
+    ...taskOwnFacts(task),
+    usageLimited: false,
+    runPending: false,
+    turnOpen,
+    scheduled: taskScheduledAt(task) !== undefined,
+    opus: false,
+  };
 }
 
 function taskOwnFacts(task: Doc<"agentTasks">) {

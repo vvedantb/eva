@@ -218,17 +218,13 @@ async function sessionLookupsForRepos(
   return { flags, sandboxStatus };
 }
 
-/**
- * `pointReads` reads each task's rows by index. Repo-wide lists over
- * `POINT_READ_LIMIT` scan the repo once instead. A project's list always
- * point-reads: a repo scan reads every task in the repo, not only the project's.
- */
 export async function enrichTasksWithLastRun(
   db: QueryCtx["db"],
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,
   pointReads = tasks.length <= POINT_READ_LIMIT,
   sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
+  live?: ReturnType<typeof sessionLookupsForRepos>,
 ) {
   const repoIds = repoIdsOf(tasks);
   const [
@@ -238,9 +234,9 @@ export async function enrichTasksWithLastRun(
     },
     { summariesByTask, hasUnread: unreadOf },
   ] = await Promise.all([
-    pointReads
+    live ?? (pointReads
       ? sessionLookupsByPointRead(db, tasks, sessionFor)
-      : sessionLookupsForRepos(db, repoIds),
+      : sessionLookupsForRepos(db, repoIds)),
     pointReads
       ? pointReadLookups(db, userId, tasks, repoIds)
       : repoWideLookups(db, userId, [...repoIds]),
@@ -293,9 +289,14 @@ export const listByProject = authQuery({
       return pending;
     };
     const rows = listed.sort((a, b) => (a.task.taskNumber ?? 0) - (b.task.taskNumber ?? 0));
+    const accessible = rows.filter(row => row.canAccess).map(row => row.task);
+    const live = accessible.length > POINT_READ_LIMIT && accessible.every(task => task.repoId === project.repoId)
+      ? sessionLookupsForRepos(ctx.db, new Set([project.repoId]))
+      : undefined;
     const [loaded, enriched] = await Promise.all([
-      args.archived ? null : loadProjectTaskFacts(ctx.db, project, listed.map(row => row.task), sessionFor),
-      enrichTasksWithLastRun(ctx.db, ctx.userId, rows.filter(row => row.canAccess).map(row => row.task), true, sessionFor),
+      args.archived ? null : loadProjectTaskFacts(ctx.db, project, listed.map(row => row.task), sessionFor,
+        live?.then(result => result.flags.openIds)),
+      enrichTasksWithLastRun(ctx.db, ctx.userId, accessible, true, sessionFor, live),
     ]);
     const withFacts = (
       row: Infer<typeof agentTaskWithLastRunValidator>,

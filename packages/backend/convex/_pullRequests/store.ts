@@ -233,8 +233,11 @@ export async function listTaskLinkedPullRequests(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"pullRequests">[]> {
-  const session = await findOwnedSession(db, { kind: "task", taskId });
-  if (!session || (session.linkedRepoCount ?? 0) === 0) return [];
+  const session = await db.query("sessions")
+    .withIndex("by_task_deleted_linked", q => q.eq("owner.taskId", taskId)
+      .eq("deletedAt", undefined).gt("linkedRepoCount", 0))
+    .unique();
+  if (!session) return [];
   const rows = await listOwnerPullRequests(db, {
     kind: "session",
     sessionId: session._id,
