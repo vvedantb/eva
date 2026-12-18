@@ -30,7 +30,6 @@ import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import {
   CommentAttachments,
   CommentImages,
-  CommentReply,
   DetachedNote,
   ResolveButton,
   ResolvedNote,
@@ -141,7 +140,6 @@ export function PreviewCommentThread({
             comment={comment}
             onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
           />
-          <CommentReply comment={comment} />
           <ResolvedNote comment={comment} />
           {onView ? (
             <div className="mt-1.5 flex">

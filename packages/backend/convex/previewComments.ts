@@ -109,7 +109,7 @@ function replyOf(row: Doc<"messages">) {
   return { status: "done" as const, excerpt: plainExcerpt(row.content) };
 }
 
-async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
+async function findReplyRow(ctx: QueryCtx, comment: Doc<"messages">) {
   const after = ctx.db
     .query("messages")
     .withIndex("by_parent_and_reply_to", (q) =>
@@ -123,12 +123,17 @@ async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
   for await (const row of after) {
     if (row.isSystemAlert !== true && !isTaskEvent(row)) {
       if (row.role === "user") return undefined;
-      if (row.role === "assistant") return replyOf(row);
+      if (row.role === "assistant") return row;
     }
     scanned++;
     if (scanned === REPLY_SCAN_LIMIT) break;
   }
   return undefined;
+}
+
+async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
+  const row = await findReplyRow(ctx, comment);
+  return row ? replyOf(row) : undefined;
 }
 
 async function namesOf(
@@ -492,9 +497,15 @@ async function threadOf(
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_COMMENTS);
-  const posts = rows.filter(
-    (row) => row.isSystemAlert !== true && !isTaskEvent(row),
-  );
+  const answer = root.quiet === true ? undefined : await findReplyRow(ctx, root);
+  const answered =
+    answer && answer.stopped !== true && answer.errorDetail === undefined && answer.errorType === undefined
+      ? [answer]
+      : [];
+  const posts = [
+    ...answered,
+    ...rows.filter((row) => row.isSystemAlert !== true && !isTaskEvent(row)),
+  ].sort((a, b) => a.timestamp - b.timestamp);
   const names = await namesOf(
     ctx,
     posts.flatMap((row) => (row.userId ? [row.userId] : [])),
