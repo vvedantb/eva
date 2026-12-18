@@ -12,6 +12,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
+// eslint-disable-next-line no-restricted-imports -- landing on the tab is the wake trigger, not an event
 import { useEffect } from "react";
 import { ScrollView, Text } from "react-native";
 import { previewWakeLink } from "@/chat/chatPreview";
@@ -43,14 +44,12 @@ export function ProjectPreview({ projectId, canStart }: { projectId: Id<"project
   const copy = () => void Clipboard.setStringAsync(link).then(() => toast.success("Link copied"));
 
   const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
-  // The tab is mounted only while it shows.
   const autoStart = view
     ? projectPreviewAutoStart({ state: view.state, canStart, shown: true, idlePauseMode: idlePause?.mode })
     : false;
   useEffect(() => {
     if (autoStart) start();
-    // Fires when autoStart turns true; `start` changes every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires when autoStart turns true
   }, [autoStart]);
 
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
