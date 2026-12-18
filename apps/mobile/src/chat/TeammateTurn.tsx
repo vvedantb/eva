@@ -1,5 +1,6 @@
 import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { IconChecklist } from "@tabler/icons-react-native";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -13,11 +14,13 @@ import { renderChatLink } from "@/chat/DocLinkText";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
+const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
+
 /** A teammate's turn sits on the left, its parts at the start, as the web `ml-0 mr-auto` and `items-start`. */
 export const TEAMMATE_SIDE: ViewStyle = { alignSelf: "flex-start", alignItems: "flex-start" };
 
-/** The web `pl-6` that lines a teammate's footer up with the bubble (avatar 16 and gap 8). */
-export const TEAMMATE_FOOTER_INSET = "pl-6";
+/** The web `pl-7` that lines a teammate's footer up with the bubble (avatar 20 and gap 8). */
+export const TEAMMATE_FOOTER_INSET = "pl-7";
 
 /**
  * The teammate's first name above their bubble: `text-2xs font-medium`, muted,
@@ -48,7 +51,7 @@ function SenderTime({ at }: { at: number }) {
 
 /**
  * A teammate's bubble, as the web `UserTurnBubble` with `isOtherUser`: their
- * 16 avatar at the bottom left, 8 from a `bg-secondary` bubble whose
+ * 20 avatar at the bottom left, 8 from a `bg-secondary` bubble whose
  * bottom-left corner is square against it.
  */
 export function TeammateBubble({
@@ -61,7 +64,7 @@ export function TeammateBubble({
   children: ReactNode;
 }) {
   return (
-    <SideBubble avatar={<InitialsAvatar user={sender} size={16} />} joinsNext={joinsNext}>
+    <SideBubble avatar={<InitialsAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
       {children}
     </SideBubble>
   );
@@ -75,7 +78,7 @@ export function TeammateBubble({
  */
 export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: boolean; fill: boolean; children: ReactNode }) {
   return (
-    <SideBubble avatar={<IconEva title="Eva" size={16} />} joinsNext={joinsNext} className={fill ? "w-full" : undefined}>
+    <SideBubble avatar={<IconEva title="Eva" size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext} className={fill ? "w-full" : undefined}>
       {children}
     </SideBubble>
   );
@@ -141,7 +144,7 @@ export function markdownFillsRow(content: string): boolean {
 export function EvaReply({ fit, joinsNext = false, children }: { fit: boolean; joinsNext?: boolean; children: ReactNode }) {
   return (
     <View className="min-w-0 max-w-full flex-row items-end gap-2">
-      <View className="size-4">{joinsNext ? null : <IconEva title="Eva" size={16} />}</View>
+      <View style={AVATAR_SLOT_STYLE}>{joinsNext ? null : <IconEva title="Eva" size={CHAT_AVATAR_SIZE} />}</View>
       <View className={fit ? "min-w-0 shrink" : "min-w-0 flex-1"}>
         <AveReply>{children}</AveReply>
       </View>
@@ -205,7 +208,7 @@ function SideBubble({
   const theme = EVA_THEME[useScheme()];
   return (
     <View className={`min-w-0 max-w-full flex-row items-end gap-2 ${className ?? ""}`}>
-      <View className="size-4">{joinsNext ? null : avatar}</View>
+      <View style={AVATAR_SLOT_STYLE}>{joinsNext ? null : avatar}</View>
       <MessageContent
         bubble="tint"
         className="shrink px-4 py-3"

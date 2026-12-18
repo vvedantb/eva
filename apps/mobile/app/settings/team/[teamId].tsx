@@ -88,15 +88,13 @@ function TeamDetail({ team }: { team: Team }) {
 function TeamConnections({ team }: { team: Team }) {
   const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
   return (
-    <SettingsSection title="Connections" bodyVariant="list">
-      <ConnectionRows
-        statuses={connections?.statuses}
-        writes={connections?.writes ?? []}
-        returnPath={`/teams/${team._id}/connections`}
-        teamId={team._id}
-        canManage={connections?.canManage ?? false}
-      />
-    </SettingsSection>
+    <ConnectionRows
+      statuses={connections?.statuses}
+      writes={connections?.writes ?? []}
+      returnPath={`/teams/${team._id}/connections`}
+      teamId={team._id}
+      canManage={connections?.canManage ?? false}
+    />
   );
 }
 

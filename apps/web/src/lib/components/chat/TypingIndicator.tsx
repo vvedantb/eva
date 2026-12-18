@@ -79,8 +79,7 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
     <span title={typer.firstName} className="flex">
       <InitialsAvatar
         initials={userInitials({ fullName: typer.firstName })}
-        size="md"
-        className="border-2 border-background"
+        className="size-6 border-2 border-background"
       />
     </span>
   );
