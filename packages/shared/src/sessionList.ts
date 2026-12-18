@@ -136,13 +136,18 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
   };
 }
 
-export const SESSION_LIST_GROUPINGS = ["app", "status"] as const;
+/**
+ * How the Sessions list (web sidebar, phone) groups its active rows: not at
+ * all (one list, `flatSessionRows`) or by app (each app a group). Saved per
+ * device.
+ */
+export const SESSION_LIST_GROUPINGS = ["none", "app"] as const;
 export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
 
 export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
   {
+    none: "None",
     app: "App",
-    status: "Status",
   };
 
 export function isSessionListGrouping(
@@ -151,28 +156,37 @@ export function isSessionListGrouping(
   return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
 }
 
-export const SESSION_LIST_STATUSES = [
-  "needs_you",
-  "working",
-  "in_review",
-  "idle",
-] as const;
-export type SessionListStatus = (typeof SESSION_LIST_STATUSES)[number];
+/** The ungrouped list's top section: sessions where Eva waits for an answer. */
+export const NEEDS_YOU_LABEL = "Needs you";
 
-export const SESSION_LIST_STATUS_LABELS: Record<SessionListStatus, string> = {
-  needs_you: "Needs you",
-  working: "Working",
-  in_review: "In review",
-  idle: "Idle",
-};
-
-export function sessionListStatus(session: {
-  isAwaitingAnswer?: boolean;
-  isExecuting?: boolean;
-  prState?: string;
-}): SessionListStatus {
-  if (session.isAwaitingAnswer === true) return "needs_you";
-  if (session.isExecuting === true) return "working";
-  if (session.prState === "open") return "in_review";
-  return "idle";
+/**
+ * The ungrouped Sessions list: every app's rows in one list, each session
+ * once (a linked-in row shows under the first app that lists it), sorted by
+ * `order`. Sessions awaiting an answer move to `needsYou`; the rest stay in
+ * `rest`. A session leaves only when someone marks it done.
+ */
+export function flatSessionRows<
+  S extends ListedSession & { _id: string; isAwaitingAnswer?: boolean },
+  R,
+>(
+  entries: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
+  order: SessionSortOrder,
+): { needsYou: Array<{ session: S; repo: R }>; rest: Array<{ session: S; repo: R }> } {
+  const repoOf = new Map<string, R>();
+  const sessions: S[] = [];
+  for (const entry of entries) {
+    for (const session of entry.sessions ?? []) {
+      if (repoOf.has(session._id)) continue;
+      repoOf.set(session._id, entry.repo);
+      sessions.push(session);
+    }
+  }
+  const needsYou: Array<{ session: S; repo: R }> = [];
+  const rest: Array<{ session: S; repo: R }> = [];
+  for (const session of sortSessionsForSidebar(sessions, order)) {
+    const repo = repoOf.get(session._id);
+    if (repo === undefined) continue;
+    (session.isAwaitingAnswer === true ? needsYou : rest).push({ session, repo });
+  }
+  return { needsYou, rest };
 }

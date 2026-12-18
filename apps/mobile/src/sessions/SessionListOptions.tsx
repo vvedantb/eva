@@ -28,7 +28,7 @@ export type SessionListSettings = {
   sessionSortOrder: SessionSortOrder;
   showAll: boolean;
   sessionPreviewCount: number;
-  grouping: SessionListGrouping;
+  groupBy: SessionListGrouping;
 };
 
 const DEFAULTS: SessionListSettings = {
@@ -36,7 +36,7 @@ const DEFAULTS: SessionListSettings = {
   sessionSortOrder: "updated_at",
   showAll: false,
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
-  grouping: "app",
+  groupBy: "none",
 };
 
 const settingsSchema = z.object({
@@ -44,7 +44,7 @@ const settingsSchema = z.object({
   sessionSortOrder: z.enum(SESSION_SORT_ORDERS).catch(DEFAULTS.sessionSortOrder),
   showAll: z.boolean().catch(DEFAULTS.showAll),
   sessionPreviewCount: z.number().transform(clampSessionPreviewCount).catch(DEFAULTS.sessionPreviewCount),
-  grouping: z.enum(SESSION_LIST_GROUPINGS).catch(DEFAULTS.grouping),
+  groupBy: z.enum(SESSION_LIST_GROUPINGS).catch(DEFAULTS.groupBy),
 });
 
 const settingsStore = persistedStore<SessionListSettings>("sessionListSettings", DEFAULTS, jsonParser(settingsSchema));
@@ -82,6 +82,14 @@ export function SessionViewChoices({
   ));
 }
 
+/**
+ * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) for
+ * the List view, as a header button and a sheet: View, Group by (None or
+ * App), Sort projects and Sort threads (each a page of choices), Only my
+ * sessions, and Visible threads (2 to 10 rows per section before "Show
+ * more"); Sort projects and Visible threads show only when grouped by App.
+ * In the web's words. A choice applies at once.
+ */
 export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view: RailView) => void }) {
   const theme = EVA_THEME[useScheme()];
   const [settings, update] = useSessionListSettings();
@@ -120,8 +128,8 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
             <SheetRow
               key={grouping}
               title={SESSION_LIST_GROUPING_LABELS[grouping]}
-              active={settings.grouping === grouping}
-              onPress={() => update({ grouping })}
+              active={settings.groupBy === grouping}
+              onPress={() => update({ groupBy: grouping })}
             />
           ))
         ) : page === "projects" ? (
@@ -148,15 +156,17 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
             <SubmenuRow
               icon={IconCategory}
               title="Group by"
-              detail={SESSION_LIST_GROUPING_LABELS[settings.grouping]}
+              detail={SESSION_LIST_GROUPING_LABELS[settings.groupBy]}
               onPress={() => setPage("group")}
             />
-            <SubmenuRow
-              icon={IconSortDescending}
-              title="Sort projects"
-              detail={APP_SORT_LABELS[settings.appSortOrder]}
-              onPress={() => setPage("projects")}
-            />
+            {settings.groupBy === "app" ? (
+              <SubmenuRow
+                icon={IconSortDescending}
+                title="Sort projects"
+                detail={APP_SORT_LABELS[settings.appSortOrder]}
+                onPress={() => setPage("projects")}
+              />
+            ) : null}
             <SubmenuRow
               icon={IconList}
               title="Sort threads"
@@ -170,31 +180,35 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
               active={settings.showAll}
               onPress={() => update({ showAll: !settings.showAll })}
             />
-            <MenuDivider />
-            <View className="min-h-14 flex-row items-center gap-3 px-4">
-              <Text className="font-instrument-sans min-w-0 flex-1 text-base" style={{ color: theme.foreground }}>
-                Visible threads
-              </Text>
-              <StepButton
-                label="Fewer visible threads"
-                icon={IconMinus}
-                disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
-                onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount - 1) })}
-              />
-              <Text
-                accessibilityLabel={`${settings.sessionPreviewCount} visible threads`}
-                className="font-instrument-sans-medium w-6 text-center text-base"
-                style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}
-              >
-                {settings.sessionPreviewCount}
-              </Text>
-              <StepButton
-                label="More visible threads"
-                icon={IconPlus}
-                disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
-                onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount + 1) })}
-              />
-            </View>
+            {settings.groupBy === "app" ? (
+              <>
+                <MenuDivider />
+                <View className="min-h-14 flex-row items-center gap-3 px-4">
+                  <Text className="font-instrument-sans min-w-0 flex-1 text-base" style={{ color: theme.foreground }}>
+                    Visible threads
+                  </Text>
+                  <StepButton
+                    label="Fewer visible threads"
+                    icon={IconMinus}
+                    disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
+                    onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount - 1) })}
+                  />
+                  <Text
+                    accessibilityLabel={`${settings.sessionPreviewCount} visible threads`}
+                    className="font-instrument-sans-medium w-6 text-center text-base"
+                    style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}
+                  >
+                    {settings.sessionPreviewCount}
+                  </Text>
+                  <StepButton
+                    label="More visible threads"
+                    icon={IconPlus}
+                    disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
+                    onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount + 1) })}
+                  />
+                </View>
+              </>
+            ) : null}
           </>
         )}
       </MenuSheet>

@@ -34,7 +34,6 @@ import {
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
-import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -138,7 +137,7 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const grouping = settings.grouping;
+  const muted = EVA_THEME[useScheme()].mutedForeground;
   const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
@@ -158,17 +157,16 @@ function SessionsSection() {
           stickySectionHeadersEnabled={false}
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
-            if (section.kind === "status") {
+            if (section.kind === "rest") return null;
+            if (section.kind === "needs_you") {
               return (
-                <View className="mt-2 px-3">
-                  <FoldBandHeader
-                    label={section.label}
-                    count={section.rows.length}
-                    noun="session"
-                    open={section.open}
-                    onToggle={() => toggleOpen(section.key)}
-                  />
-                </View>
+                <Text
+                  accessibilityRole="header"
+                  className="font-instrument-sans px-4 pb-1 pt-3 text-xs"
+                  style={{ color: muted }}
+                >
+                  {section.label}
+                </Text>
               );
             }
             const { entry } = section;
@@ -189,18 +187,16 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={grouping === "status" || row.session.archived}
+              showApp={settings.groupBy === "none" || row.session.archived}
               onOpenMenu={openRowMenu}
               swipe={swipeOf(row)}
               onSwipe={runSwipe}
             />
           )}
           renderSectionFooter={({ section }) =>
-            section.kind === "status" && section.rows.length === 0 ? (
-              <FoldFooter open={section.open} count={0} empty="No sessions" />
-            ) : (
+            section.kind === "app" ? (
               <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
-            )
+            ) : null
           }
           onScrollBeginDrag={closeSwipeRows}
           contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}

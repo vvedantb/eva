@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
-import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
+import { GlobalSessionFlatList } from "@/lib/components/sidebar/_components/GlobalSessionFlatList";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   filterSessionsStartedBy,
@@ -40,6 +40,12 @@ function listedSessions(
   return result === undefined || result instanceof Error ? undefined : result;
 }
 
+/**
+ * Cross-repo Sessions list for the rail entry point: started work in one
+ * list with Needs you on top (or every accessible app as a collapsible group,
+ * from the options menu). Done sessions leave the list; To do lives on the
+ * Board only.
+ */
 export function GlobalSessionsSidebar({
   pathname,
   onNavigate,
@@ -124,16 +130,12 @@ export function GlobalSessionsSidebar({
           </div>
         ) : (
           <div className="space-y-2">
-            {settings.grouping === "status" ? (
-              <GlobalSessionStatusGroups
-                entries={orderedEntries.map((entry) => ({
-                  repo: entry.repo,
-                  sessions: entry.sessions ?? [],
-                }))}
+            {settings.groupBy === "none" ? (
+              <GlobalSessionFlatList
+                entries={orderedEntries}
                 pathname={pathname}
                 onNavigate={onNavigate}
                 sessionSortOrder={settings.sessionSortOrder}
-                sessionPreviewCount={settings.sessionPreviewCount}
                 onRenameRequest={onRenameRequest}
                 onMarkDoneRequest={onMarkDoneRequest}
               />
