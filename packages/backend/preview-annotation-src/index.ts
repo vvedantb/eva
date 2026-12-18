@@ -1550,17 +1550,42 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   const SNAPSHOT_MAX_WIDTH = 640;
   const SNAPSHOT_MAX_HEIGHT = 480;
   const SNAPSHOT_PADDING = 80;
+  const SNAPSHOT_ASPECT = 4 / 3;
+
+  function snapshotFocus(element: Element, rect: DOMRect): DOMRect {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const content = range.getBoundingClientRect();
+    if (content.width === 0 || content.height === 0) return rect;
+    const left = Math.max(rect.left, content.left);
+    const top = Math.max(rect.top, content.top);
+    const right = Math.min(rect.right, content.right);
+    const bottom = Math.min(rect.bottom, content.bottom);
+    return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : rect;
+  }
+
+  function snapshotCrop(focus: DOMRect): { left: number; top: number; width: number; height: number } {
+    let width = focus.width + SNAPSHOT_PADDING * 2;
+    let height = focus.height + SNAPSHOT_PADDING * 2;
+    if (width > height * SNAPSHOT_ASPECT) height = width / SNAPSHOT_ASPECT;
+    else if (height > width * SNAPSHOT_ASPECT) width = height / SNAPSHOT_ASPECT;
+    width = Math.max(1, Math.min(width, window.innerWidth));
+    height = Math.max(1, Math.min(height, window.innerHeight));
+    const centreX = focus.left + focus.width / 2;
+    const centreY = focus.top + focus.height / 2;
+    return {
+      left: Math.min(Math.max(0, centreX - width / 2), window.innerWidth - width),
+      top: Math.min(Math.max(0, centreY - height / 2), window.innerHeight - height),
+      width,
+      height,
+    };
+  }
 
   function captureSelectionSnapshot(element: Element): Promise<string> {
     const rect = element.getBoundingClientRect();
+    const { left, top, width, height } = snapshotCrop(snapshotFocus(element, rect));
     return captureViewportCanvas().then((canvas) => {
       const scale = canvas.width / window.innerWidth;
-      const left = Math.max(0, rect.left - SNAPSHOT_PADDING);
-      const top = Math.max(0, rect.top - SNAPSHOT_PADDING);
-      const width =
-        Math.max(1, Math.min(window.innerWidth, rect.right + SNAPSHOT_PADDING) - left);
-      const height =
-        Math.max(1, Math.min(window.innerHeight, rect.bottom + SNAPSHOT_PADDING) - top);
       const ratio = Math.min(
         1,
         SNAPSHOT_MAX_WIDTH / width,
