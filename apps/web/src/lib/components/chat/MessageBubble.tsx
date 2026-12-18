@@ -10,6 +10,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 import type { ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
@@ -17,6 +18,8 @@ import { CHAT_MARKDOWN_COMPONENTS } from "./ChatMarkdownLink";
 import { EvaSenderRow, SenderRow, SenderTime } from "./EvaSenderRow";
 
 /** Eva's and Ave's tinted reply bubble (`bubbleChat` chats). */
+const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
+
 export const TINTED_BUBBLE_CLASS =
   "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3";
 
@@ -64,8 +67,8 @@ export function EvaReplyFrame({
         <TeammateName name={EVA_TEAMMATE_NAME} at={at} model={model} />
       ) : null}
       <div className="flex min-w-0 max-w-full items-end gap-2">
-        <div className="size-4 shrink-0">
-          {showAvatar ? <IconEva title="Eva" size={16} /> : null}
+        <div className="shrink-0" style={AVATAR_SLOT_STYLE}>
+          {showAvatar ? <IconEva title="Eva" size={CHAT_AVATAR_SIZE} /> : null}
         </div>
         <div className="min-w-0 w-fit max-w-full">{children}</div>
       </div>
@@ -143,7 +146,9 @@ export function TeammateBubbleRow({
 }) {
   return (
     <div className="flex min-w-0 max-w-full items-end gap-2">
-      <div className="size-4 shrink-0">{joinsNext ? null : avatar}</div>
+      <div className="shrink-0" style={AVATAR_SLOT_STYLE}>
+        {joinsNext ? null : avatar}
+      </div>
       <MessageContent
         className={cn(USER_BUBBLE_CLASS, SIDE_BUBBLE_CLASS)}
         style={{ borderRadius: sideBubbleRadius(joinsNext) }}
@@ -176,7 +181,7 @@ export function EvaTeammateTurn({
 }) {
   const row = (
     <TeammateBubbleRow
-      avatar={<IconEva title="Eva" size={16} />}
+      avatar={<IconEva title="Eva" size={CHAT_AVATAR_SIZE} />}
       joinsNext={joinsNext}
     >
       {children}
