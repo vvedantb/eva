@@ -139,6 +139,19 @@ export function chatSelfTools(
     return { target, details };
   }
 
+  /**
+   * `resolveChatDetails` for tools that run the app's own processes. A
+   * project resolves to its coordinator's sandbox, which is too small to run
+   * the app, so those tools refuse it; the project preview sandbox runs it.
+   */
+  async function resolveServiceChat(ref: EntityRef) {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat || chat.target.kind !== "project") return chat;
+    return toolErrorResult(
+      "A project's coordinator sandbox never runs the app. Its app runs in the project preview sandbox: use start_project_preview, restart_project_preview or run_project_preview_command, or call start_sandbox for the project.",
+    );
+  }
+
   async function resolveEnvVarTarget(
     ref: EntityRef,
   ): Promise<
@@ -316,7 +329,7 @@ Name no chat and it starts your own. A server that already listens is left alone
           ),
       },
       handler: async ({ restart, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -649,7 +662,7 @@ Name no chat and it relaunches your own. Refused unless the sandbox is active an
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -701,7 +714,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
