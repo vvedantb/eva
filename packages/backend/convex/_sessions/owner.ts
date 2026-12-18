@@ -3,8 +3,6 @@ import type { FilterBuilder, NamedTableInfo } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
-// Leaf import: the @eva/shared barrel reaches back into the schema validators,
-// which import this module.
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 
 /**
@@ -169,7 +167,6 @@ export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
 export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
-  /** Published ports; undefined is the provider default. */
   ports: readonly number[] | undefined;
 }
 

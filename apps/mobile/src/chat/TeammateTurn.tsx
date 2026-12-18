@@ -40,7 +40,6 @@ export function TeammateName({ name, at }: { name: string; at?: number }) {
   );
 }
 
-/** " · " and the clock time after a sender's name, a step lighter, as the web `SenderTime`. Nest it in the name's `Text`. */
 function SenderTime({ at }: { at: number }) {
   return (
     <Text className="font-instrument-sans" style={{ fontWeight: "400", opacity: 0.7 }}>

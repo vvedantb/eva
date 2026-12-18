@@ -196,7 +196,6 @@ export const getByProjectId = authQuery({
   },
 });
 
-/** Every log entry in the repos the user may access, newest first. */
 async function readLogsByReposSince(
   db: DatabaseReader,
   userId: Id<"users">,
