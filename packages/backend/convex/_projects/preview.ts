@@ -21,6 +21,7 @@ import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
@@ -331,7 +332,7 @@ export const tasksWorking = authQuery({
       .withIndex("by_project_archive_pr", (q) =>
         q.eq("projectId", args.projectId).eq("archivedAt", undefined),
       )
-      .collect();
+      .take(LIST_LIMIT);
     for (const task of tasks) {
       const session = await findWorkSession(ctx.db, { kind: "task", task });
       if (session && (await hasOpenReplyTurn(ctx.db, session._id))) return true;

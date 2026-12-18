@@ -12,7 +12,7 @@ export function PreviewWorkingPill({ working }: { working: boolean }) {
       role="status"
       aria-hidden={!working}
       className={cn(
-        "pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-full bg-surface-secondary px-3 py-1.5 text-xs text-muted-foreground shadow-sm transition-opacity duration-200 motion-reduce:transition-none",
+        "pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-full bg-surface-secondary px-3 py-1.5 text-xs text-muted-foreground transition-opacity duration-200 motion-reduce:transition-none",
         working ? "opacity-100" : "opacity-0",
       )}
     >
