@@ -6,10 +6,6 @@ import { groupRuns, logTotals } from "@eva/shared/usageLogs";
 import { internalMutation, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
-import {
-  buildTaskProjectIdLookup,
-  resolveLogProjectId,
-} from "./_logs/resolveProjectId";
 import { insertLog, readResultEvent } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
@@ -142,9 +138,7 @@ export const getByEntityId = authQuery({
   },
 });
 
-/** Gets all log entries that belong to a project. Covers project chats and
- *  any project-scoped tasks (quickTask, task-chat) tagged with this
- *  projectId, so callers can aggregate the project's full usage. */
+/** Gets every run tagged with a project: its chats, its tasks' chats and its quick tasks. */
 export const getByProjectId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -159,54 +153,16 @@ export const getByProjectId = authQuery({
     if (!project || project.repoId !== args.repoId) {
       return [];
     }
-
-    const [tagged, tasks] = await Promise.all([
-      readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("logs")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-          .order("desc")
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
-      readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("agentTasks")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
-    ]);
-
-    const seenIds = new Set(tagged.map((entry) => String(entry._id)));
-    const untagged: Doc<"logs">[] = [];
-    const logsByTask = await Promise.all(
-      tasks.map((task) =>
-        readLogsByEntity(ctx.db, args.repoId, String(task._id), "asc"),
-      ),
+    const logs = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("logs")
+        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+        .order("desc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-
-    for (const taskLogs of logsByTask) {
-      for (const entry of taskLogs) {
-        if (entry.projectId !== undefined) continue;
-        const id = String(entry._id);
-        if (seenIds.has(id)) continue;
-        seenIds.add(id);
-        untagged.push(entry);
-      }
-    }
-
-    const combined = [...tagged, ...untagged];
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, combined);
-
-    const resolved = combined
-      .filter(
-        (entry) =>
-          resolveLogProjectId(ctx, entry, projectByTaskId) === args.projectId,
-      )
-      .sort((a, b) => b.createdAt - a.createdAt);
-
     return withResultEvents(
       ctx.db,
-      resolved.map((entry) => ({ entry, projectId: args.projectId })),
+      logs.map((entry) => ({ entry, projectId: args.projectId })),
     );
   },
 });
