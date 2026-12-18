@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { tempId } from "@vvedantb/server";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -507,7 +508,7 @@ describe("applyProjectPreviewSandbox", () => {
     targetId: "p1",
     title: "t",
     status: "in_progress",
-    repoId: "r1" as never,
+    repoId: tempId("githubRepos"),
     repoOwner: "o",
     repoName: "n",
     sandboxStatus: "active",
