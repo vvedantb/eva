@@ -104,6 +104,7 @@ interface WebPreviewPanelProps {
   miniPlayer?: Omit<PreviewMiniPlayerSource, "sandboxId">;
   externalHrefForPath?: (path: string) => string;
   evaWorking: boolean;
+  onStop?: () => void;
 }
 
 export function WebPreviewPanel({
@@ -128,6 +129,7 @@ export function WebPreviewPanel({
   miniPlayer,
   externalHrefForPath,
   evaWorking,
+  onStop,
 }: WebPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selectMode, setSelectMode] = useState<PreviewSelectMode>("off");
@@ -394,6 +396,7 @@ export function WebPreviewPanel({
         contain={contain}
         onToggleContain={handleToggleContain}
         popOut={popOut}
+        onStop={onStop}
       />
       <PreviewToolCallExecutor
         parentId={toolCallParentId}
