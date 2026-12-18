@@ -10,7 +10,7 @@ const publicJwk = z.object({ kty: z.literal("EC"), crv: z.literal("P-256"), x: z
 const header = z.object({ alg: z.literal("ES256") });
 const claims = z.object({
   iss: z.literal(PREVIEW_GRANT_ISSUER),
-  aud: z.union([z.literal(PREVIEW_COMMENTS_AUDIENCE), z.array(z.string()).refine((aud) => aud.includes(PREVIEW_COMMENTS_AUDIENCE))]),
+  aud: z.literal(PREVIEW_COMMENTS_AUDIENCE),
   exp: z.number(),
   sub: z.string(),
   chatId: z.string(),

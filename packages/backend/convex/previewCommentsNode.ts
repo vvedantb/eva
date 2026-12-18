@@ -60,6 +60,10 @@ export const handle = internalAction({
         );
         return { status: 200, json: JSON.stringify({ comments }) };
       }
+      await ctx.runQuery(internal.previewComments.requireAccessForUser, {
+        userId,
+        chatId,
+      });
       if (args.op === "upload") {
         const url = await ctx.storage.generateUploadUrl();
         return { status: 200, json: JSON.stringify({ url }) };

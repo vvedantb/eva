@@ -382,6 +382,20 @@ export const listForUser = internalQuery({
     ),
 });
 
+/** Throws unless the token's user may still open the token's chat. */
+export const requireAccessForUser = internalQuery({
+  args: { userId: v.string(), chatId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await getSessionChatWithAccess(
+      ctx.db,
+      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
+      normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
+    );
+    return null;
+  },
+});
+
 export const setResolvedForUser = internalMutation({
   args: {
     userId: v.string(),
@@ -562,12 +576,19 @@ async function requireTokenCaller(
 }
 
 async function requireCommentInChat(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   chatId: Id<"sessionChats">,
   id: Id<"messages">,
 ): Promise<void> {
   const comment = await ctx.db.get(id);
-  if (!comment || comment.parentId !== chatId) throw new Error("Comment not found");
+  if (
+    !comment ||
+    comment.parentId !== chatId ||
+    comment.annotation === undefined ||
+    comment.replyTo !== undefined
+  ) {
+    throw new Error("Comment not found");
+  }
 }
 
 /** `previewComments.list` for a direct link: the token's chat. Null for an expired token. */
@@ -586,11 +607,17 @@ export const threadByToken = query({
   returns: v.union(v.array(threadReplyValidator), v.null()),
   handler: async (ctx, args) => {
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
-    return caller ? await threadOf(ctx, args.id, caller.userId, caller.chatId) : null;
+    if (!caller) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await threadOf(ctx, args.id, caller.userId, caller.chatId);
   },
 });
 
-/** `teamMembers.listForRepo` for a direct link: the teammates on the token chat's repo. */
+/**
+ * `teamMembers.listForRepo` for a direct link: the teammates on the token
+ * chat's repo, by name only. The previewed page's own scripts can read the
+ * token, so emails stay out.
+ */
 export const peopleByToken = query({
   args: { token: v.string() },
   returns: v.union(v.array(teammateValidator), v.null()),
@@ -598,7 +625,8 @@ export const peopleByToken = query({
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
     if (!caller) return null;
     const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
-    return await listRepoTeammates(ctx.db, session.repoId, caller.userId);
+    const teammates = await listRepoTeammates(ctx.db, session.repoId, caller.userId);
+    return teammates.flatMap(({ _id, fullName }) => (fullName ? [{ _id, fullName }] : []));
   },
 });
 
@@ -640,7 +668,8 @@ export const generateUploadUrlByToken = mutation({
   args: { token: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
-    await requireTokenCaller(ctx, args.token);
+    const caller = await requireTokenCaller(ctx, args.token);
+    await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
     return await ctx.storage.generateUploadUrl();
   },
 });
