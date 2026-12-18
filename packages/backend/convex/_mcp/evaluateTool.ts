@@ -50,23 +50,23 @@ function describeIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-export const EVALUATE_DESCRIPTION = `Ask TypeSafe Jev, a fast decision model, typed questions about one piece of state and get answers with probabilities. Use it when you have many similar items to classify, rank or filter (issues, PR titles, log lines, tasks, test names, review comments) and want a calibrated number to threshold on, or when the same rubric must be applied identically across items. Do not use it for a one-off judgement you can make yourself, and never to generate text: it only answers the questions you define.
+export const EVALUATE_DESCRIPTION = `Ask TypeSafe Jev, a fast decision model, typed questions about one piece of state and get answers with probabilities. Use it to classify, rank or filter many similar items (issues, PR titles, log lines, tasks, review comments) with a calibrated number to threshold on, or to apply one rubric identically across items. Do not use it for a one-off judgement you can make yourself, or to generate text: it only answers the questions you define.
 
-Three question types, keyed by an id you choose:
-- boolean: { "type": "boolean", "instructions": "...", "criteria"?: { "true"?: "...", "false"?: "..." } } -> { "type": "boolean", "probability": P(true) in [0, 1] }.
-- choice: { "type": "choice", "instructions": "...", "criteria": { "optionName": "description or null", ... } } (1 to ${MAX_OPTIONS} options) -> { "type": "choice", "choice": "optionName", "probabilities"?: { optionName: p } }.
-- score: { "type": "score", "instructions": "...", "criteria": ["lowest level", "next level", ...] } (2 to ${MAX_OPTIONS} ordered levels) -> { "type": "score", "score": position on the scale, "probabilities"?: { level: p } }.
-instructions and criteria descriptions are strings or JSON. Write the rubric per call; there are no presets. Narrow, concrete questions beat one broad one.
+Question types, keyed by an id you choose:
+- boolean: { "type": "boolean", "instructions": "...", "criteria"?: { "true"?: "...", "false"?: "..." } } -> { "probability": P(true) in [0, 1] }.
+- choice: { "type": "choice", "instructions": "...", "criteria": { "optionName": "description or null", ... } } (1 to ${MAX_OPTIONS} options) -> { "choice": "optionName", "probabilities"?: { optionName: p } }.
+- score: { "type": "score", "instructions": "...", "criteria": ["lowest level", "next level", ...] } (2 to ${MAX_OPTIONS} ordered levels) -> { "score": position on the scale, "probabilities"?: { level: p } }.
+Instructions and criteria are strings or JSON. Write the rubric per call; there are no presets. Narrow, concrete questions beat one broad one.
 
-Example: { "state": "fix: null deref in checkout when cart is empty", "questions": { "isBug": { "type": "boolean", "instructions": "Does this commit message describe a bug fix?" }, "area": { "type": "choice", "instructions": "Which area does it touch?", "criteria": { "frontend": null, "backend": null, "infra": null } }, "severity": { "type": "score", "instructions": "How severe is the underlying issue?", "criteria": ["cosmetic", "minor", "major", "critical"] } } }
+Example: { "state": "fix: null deref in checkout when cart is empty", "questions": { "isBug": { "type": "boolean", "instructions": "Does this commit message describe a bug fix?" }, "area": { "type": "choice", "instructions": "Which area does it touch?", "criteria": { "frontend": null, "backend": null, "infra": null } } } }
 
-Images (experimental): pass up to ${MAX_IMAGES} PNG or JPEG files as "images": [{ "name": "after", "storageId": "..." }], getting each storageId from upload_media, and name them in backticks in instructions: { "type": "boolean", "instructions": "Does \`after\` show the new Export button in the toolbar?" }. Eva resizes them to fit Jev's limits. Jev is weaker on images than on text: ask small, literal questions about what is visible, one fact per question.
+Images (experimental): pass up to ${MAX_IMAGES} PNG or JPEG files as "images": [{ "name": "after", "storageId": "..." }] (storageId from upload_media) and name them in backticks in instructions. Jev is weaker on images than text: ask small, literal questions, one fact per question.
 
-Long state: set "longContext": true to raise Jev's limit to 262k tokens (state up to ${MAX_LONG_STATE_CHARS.toLocaleString("en-GB")} characters). Only use it when a normal call fails with max_tokens_exceeded; TypeSafe reports it makes answers less reliable.
+Long state: set "longContext": true (limit 262k tokens, state up to ${MAX_LONG_STATE_CHARS.toLocaleString("en-GB")} characters) only after a normal call fails with max_tokens_exceeded; answers are less reliable.
 
-Limits: state up to ${MAX_STATE_CHARS.toLocaleString("en-GB")} characters serialised, up to ${MAX_QUESTIONS} questions per call, one state per call. To judge many items, loop inside \`execute\` with a constant questions object: for (const item of items) await tools.evaluate({ state: item, questions }). Returns { model, answers, usage, warnings?, metadata? }; when present, metadata.typesafe.confidence carries Jev's confidence for choice and score answers.
+Limits: state up to ${MAX_STATE_CHARS.toLocaleString("en-GB")} characters serialised, up to ${MAX_QUESTIONS} questions per call, one state per call. To judge many items, loop in \`execute\` with a constant questions object. Returns { model, answers, usage, warnings?, metadata? }; metadata.typesafe.confidence carries Jev's confidence for choice and score answers.
 
-Data: sent to Vercel AI Gateway with zero data retention requested. Do not pass secrets, or text or images with personal data you would not put in a prompt.`;
+Data goes to Vercel AI Gateway with zero data retention requested. Pass no secrets and no personal data you would not put in a prompt.`;
 
 /**
  * Builds the tool over an injected provider call. `tools.ts` passes the Convex

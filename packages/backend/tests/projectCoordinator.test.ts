@@ -464,7 +464,7 @@ describe("project tool rules", () => {
       start_task: "allow",
       merge_task_into: "allow",
       report_to_coordinator: "hide",
-      update_plan: "refuse",
+      update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });
@@ -478,7 +478,7 @@ describe("project tool rules", () => {
       start_task: "hide",
       merge_task_into: "hide",
       report_to_coordinator: "allow",
-      update_plan: "refuse",
+      update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });

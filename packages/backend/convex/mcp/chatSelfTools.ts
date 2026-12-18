@@ -508,7 +508,7 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
       name: "propose_session",
       description: `Recommend that a task runs in a new session, through a card in the chat with two buttons: "New session" and "Do it here". Nothing starts until the user clicks. "New session" opens a session in this chat's repo on the repo's default branch and model, and runs your "brief" as its first message. "Do it here" sends you a chat message telling you to do the work in this chat.
 
-Use it in two cases: the user asks for work unrelated to what this chat is doing, or you notice a follow-up that is a task of its own (it lands apart from this change, and a short brief is enough to start it). Do not use it for a correction, a question, the next step of the current work, or anything a few tool calls settle: just do those. After calling it, do not start the task yourself; say in one line that you proposed it and end your turn or continue with your current work.
+Use it when the user asks for work unrelated to this chat, or when you notice a follow-up that is a task of its own. Do not use it for a correction, a question, the next step of the current work, or anything a few tool calls settle. After calling it, do not start the task yourself; say in one line that you proposed it, then end your turn or continue your current work.
 
 The new session knows nothing about this chat, so the brief must stand alone. Name no chat and the card lands in your own.`,
       mutating: true,
@@ -643,9 +643,9 @@ Name no chat and it steers your own. Pass "path", "port" or both. The choice sti
       name: "restart_background_commands",
       description: `Relaunch the repo's configured background commands — long-running daemons such as \`npx convex dev\` or \`supabase start\` — in the chat's sandbox. Use it when one of them died while the sandbox kept running (get_chat_context lists them; each logs to /tmp/bg-<index>.log). Eva already launches them on every sandbox start and resume, so this is only for recovery.
 
-Every command is relaunched, including ones still alive: each is stopped first (its whole process group, and any stray Convex backend for a Convex command), then started again. So it never leaves duplicate daemons, but it does briefly interrupt the healthy ones. If the VM turns out to be wedged, Eva may stop and resume it once.
+Every command is relaunched, including healthy ones: each is stopped first (its whole process group, plus any stray Convex backend), then started again, so no duplicate daemons remain. If the VM is wedged, Eva may stop and resume it once.
 
-Name no chat and it relaunches your own. Refused unless the sandbox is active and its VM running; it never wakes a stopped VM, and it errors when the repo has no background commands. The reply lists launch errors. Background commands never re-run startup commands (seeds, imports) — that is rerun_startup_commands.`,
+Name no chat and it relaunches your own. Refused unless the sandbox is active and its VM running; it never wakes a stopped VM, and it errors when the repo has no background commands. The reply lists launch errors. Startup commands (seeds, imports) are not re-run: use rerun_startup_commands.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
