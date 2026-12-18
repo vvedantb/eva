@@ -44,7 +44,6 @@ export function entityHref(
 const LINKABLE_SECTIONS = ["sessions", "quick-tasks", "projects", "docs"] as const;
 export type EvaLinkSection = (typeof LINKABLE_SECTIONS)[number];
 
-/** `documents` is the doc section's URL segment; the older `docs` still parses. Both give section "docs" (the table). */
 function linkableSection(segment: string | undefined): EvaLinkSection | null {
   if (segment === "documents") return "docs";
   return LINKABLE_SECTIONS.find((section) => section === segment) ?? null;
