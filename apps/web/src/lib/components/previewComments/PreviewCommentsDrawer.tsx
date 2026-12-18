@@ -199,21 +199,18 @@ export function PreviewCommentsDrawer({
         )
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
-  const listScroll = useRef({ top: 0, lastThreadId: null as string | null });
-  if (threadComment) listScroll.current.lastThreadId = threadComment.id;
-  // The list unmounts while a thread is open: put it back where it was, with
-  // the last-open thread's card in view. Memory only, per drawer instance.
+  const listScrollTop = useRef(0);
+  const returnToThreadId = useRef<string | null>(null);
   const restoreListScroll = (node: HTMLDivElement | null) => {
     if (!node) return;
-    const saved = listScroll.current;
-    node.scrollTop = saved.top;
-    const card = saved.lastThreadId
-      ? [...node.querySelectorAll("[data-comment-id]")].find(
-          (el) => el.getAttribute("data-comment-id") === saved.lastThreadId,
-        )
-      : undefined;
+    node.scrollTop = listScrollTop.current;
+    const threadId = returnToThreadId.current;
+    returnToThreadId.current = null;
+    if (!threadId) return;
+    const card = [...node.querySelectorAll("[data-comment-id]")].find(
+      (element) => element.getAttribute("data-comment-id") === threadId,
+    );
     card?.scrollIntoView({ block: "nearest" });
-    saved.lastThreadId = null;
   };
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const viewComment = (comment: PreviewComment) => {
@@ -358,7 +355,10 @@ export function PreviewCommentsDrawer({
           detached={detached.has(threadComment.id)}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
-          onBack={() => setView({ kind: "list" })}
+          onBack={() => {
+            returnToThreadId.current = threadComment.id;
+            setView({ kind: "list" });
+          }}
           onView={viewComment}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
@@ -446,7 +446,7 @@ export function PreviewCommentsDrawer({
         <div
           ref={restoreListScroll}
           onScroll={(event) => {
-            listScroll.current.top = event.currentTarget.scrollTop;
+            listScrollTop.current = event.currentTarget.scrollTop;
           }}
           className="scrollbar scroll-fade flex-1 overflow-y-auto p-3"
         >
