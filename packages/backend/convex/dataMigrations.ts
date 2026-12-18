@@ -1,3 +1,4 @@
+import { inboxRank } from "./chatReads";
 import { Migrations } from "@convex-dev/migrations";
 import { components, internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
@@ -62,6 +63,15 @@ export const dataMigrations = new Migrations<DataModel, typeof schema>(
 
 /** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
+
+export const rankInboxReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    if (row.inboxNested || row.inboxRank !== undefined) return;
+    const parent = await db.get(row.parentId);
+    await db.patch(row._id, { inboxRank: parent ? inboxRank(parent) : 0 });
+  },
+});
 
 export const indexNestedChatReads = dataMigrations.define({
   table: "chatReads",

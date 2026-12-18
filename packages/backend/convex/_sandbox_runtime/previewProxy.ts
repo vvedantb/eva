@@ -539,8 +539,7 @@ function authorize(clientReq, clientRes) {
         // Only a verified grant reaches here, so these claims came from Eva.
         if (
           typeof claims.ct === "string" &&
-          typeof claims.site === "string" &&
-          typeof claims.cloud === "string"
+          typeof claims.site === "string"
         ) {
           setCookies.push(
             COMMENTS_COOKIE + "=" +
@@ -548,7 +547,6 @@ function authorize(clientReq, clientRes) {
                 Buffer.from(JSON.stringify({
                   token: claims.ct,
                   site: claims.site,
-                  cloud: claims.cloud,
                 })),
               ) +
               cookieAttrs,

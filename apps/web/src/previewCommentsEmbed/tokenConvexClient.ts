@@ -7,7 +7,6 @@ import {
   type OptionalRestArgs,
 } from "convex/server";
 import { api, type Id } from "@eva/backend";
-import type { EvaSession } from "@eva/shared/previewCommentsApi";
 
 type ServerValue = object | string | null | undefined;
 
@@ -51,15 +50,15 @@ const LOADING: Watch<undefined> = {
  * which take the link's token instead of a signed-in user. Other queries stay
  * loading, and other mutations (read state) do nothing. `onChange` runs after
  * a mutation and on every comment list update, so the page refreshes its pins.
- * Without a session it never connects: the comment UI then makes no calls.
+ * Without `live` it never connects: the comment UI then makes no calls.
  */
 export class TokenConvexClient extends ConvexReactClient {
   private readonly token: string;
   private readonly onChange: () => void;
 
-  constructor(session: EvaSession | null, onChange: () => void) {
-    super(session?.cloud ?? "https://preview-comments.invalid");
-    this.token = session?.token ?? "";
+  constructor(live: { token: string; cloud: string } | null, onChange: () => void) {
+    super(live?.cloud ?? "https://preview-comments.invalid");
+    this.token = live?.token ?? "";
     this.onChange = onChange;
   }
 

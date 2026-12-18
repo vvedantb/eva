@@ -198,7 +198,8 @@ const schema = defineSchema({
     .index("by_user_and_root", ["userId", "rootId"]),
 
   chatReads: defineTable(chatReadFields)
-    .index("by_user_repo_nested", ["userId", "repoId", "inboxNested"])
+    .index("by_user_inbox_rank", ["userId", "inboxNested", "inboxRank"])
+    .index("by_user_repo_inbox_rank", ["userId", "repoId", "inboxNested", "inboxRank"])
     .index("by_parent", ["parentId"])
     .index("by_user_parent", ["userId", "parentId"])
     .index("by_user_repo", ["userId", "repoId"]),
@@ -229,6 +230,7 @@ const schema = defineSchema({
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
     .index("by_parent_and_reply_to", ["parentId", "replyTo"])
+    .index("by_parent_reply_event", ["parentId", "replyTo", "taskEvent.field"])
     .index("by_reply_to", ["replyTo"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])

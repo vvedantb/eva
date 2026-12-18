@@ -19,12 +19,11 @@ import { notificationTypeValidator } from "./_validators/enums";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { collectNeedsYou, inboxRepos, unreadNotifications, type NeedsYouRow } from "./needsYou";
-import { getReadRow, lastChatActivityAt } from "./chatReads";
+import { getReadRow, inboxRank, lastChatActivityAt } from "./chatReads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
 import { sessionOwnerEntityId } from "./_sessions/owner";
-import { newestChatRows } from "./_messages/taskEvents";
 
 const inboxChatIdValidator = v.union(
   v.id("agentTasks"),
@@ -64,7 +63,6 @@ const inboxRowValidator = v.object({
 
 type InboxRow = typeof inboxRowValidator.type;
 
-const READ_ROW_SCAN_LIMIT = 300;
 const NEW_ROW_LIMIT = 50;
 
 export const list = authQuery({
@@ -177,35 +175,42 @@ async function newChatRows(
   repos: readonly Doc<"githubRepos">[],
   projectFor: ProjectLookup,
 ): Promise<InboxRow[]> {
-  const perRepo = await Promise.all(
-    repos.map(async (repo) => {
-      const reads = await db
-        .query("chatReads")
-        .withIndex("by_user_repo_nested", (q) =>
-          q.eq("userId", userId).eq("repoId", repo._id).eq("inboxNested", undefined),
-        )
-        .order("desc")
-        .take(READ_ROW_SCAN_LIMIT);
-      const owned = reads.filter(
-        (row) => db.normalizeId("sessionChats", row.parentId) === null,
-      );
-      const chats = await Promise.all(
-        owned.map((row) => loadInboxChat(db, row.parentId, false)),
-      );
-      return owned.flatMap((row, index) => {
-        const chat = chats[index];
-        if (!chat || chat.doc.repoId !== repo._id || chat.doc._id !== row.parentId) return [];
-        if (!tookPart(userId, chat, row)) return [];
-        const activityAt = lastChatActivityAt(chat.doc);
-        if (!isNewSinceLooked(row, activityAt)) return [];
-        return [{ repo, chat, row, activityAt: activityAt ?? 0 }];
-      });
-    }),
-  );
-  const waiting = perRepo
-    .flat()
-    .sort((a, b) => b.activityAt - a.activityAt)
-    .slice(0, NEW_ROW_LIMIT);
+  const firstRepo = repos[0];
+  if (!firstRepo) return [];
+  const allowed = new Map(repos.map((repo, index) => [repo._id, { repo, index }]));
+  const reads = db.query("chatReads");
+  const candidates = repos.length === 1
+    ? reads.withIndex("by_user_repo_inbox_rank", q => q.eq("userId", userId)
+      .eq("repoId", firstRepo._id).eq("inboxNested", undefined).lt("inboxRank", 0))
+    : reads.withIndex("by_user_inbox_rank", q => q.eq("userId", userId)
+      .eq("inboxNested", undefined).lt("inboxRank", 0));
+  const batch: Doc<"chatReads">[] = [];
+  const resolve = async (row: Doc<"chatReads">) => {
+    const scope = allowed.get(row.repoId);
+    if (!scope) return null;
+    const chat = await loadInboxChat(db, row.parentId, false);
+    if (!chat || chat.doc.repoId !== row.repoId || chat.doc._id !== row.parentId) return null;
+    if (!tookPart(userId, chat, row)) return null;
+    const activityAt = lastChatActivityAt(chat.doc);
+    if (activityAt === undefined || !isNewSinceLooked(row, activityAt)) return null;
+    return { ...scope, chat, row, activityAt };
+  };
+  const waiting: NonNullable<Awaited<ReturnType<typeof resolve>>>[] = [];
+  const flush = async () => {
+    const matches = await Promise.all(batch.splice(0).map(resolve));
+    waiting.push(...matches.filter(match => match !== null));
+    waiting.sort((a, b) => b.activityAt - a.activityAt || a.index - b.index || b.row._creationTime - a.row._creationTime);
+    if (waiting.length > NEW_ROW_LIMIT) waiting.length = NEW_ROW_LIMIT;
+  };
+  for await (const row of candidates) {
+    const cutoff = waiting[NEW_ROW_LIMIT - 1];
+    if (cutoff && row.inboxRank !== undefined && -row.inboxRank < cutoff.activityAt) break;
+    if (!allowed.has(row.repoId)) continue;
+    if (row.inboxRank !== undefined && !isNewSinceLooked(row, -row.inboxRank)) continue;
+    batch.push(row);
+    if (batch.length >= Math.max(10, NEW_ROW_LIMIT - waiting.length)) await flush();
+  }
+  if (batch.length) await flush();
   return await Promise.all(
     waiting.map(async ({ repo, chat, row, activityAt }): Promise<InboxRow> => {
       const unread = activityAt > row.lastReadAt;
@@ -287,9 +292,9 @@ async function latestMessages(
           )
         )?.chat;
   if (!mainChat) return [];
-  return await newestChatRows(db, mainChat._id, count, {
-    kind: "topLevel",
-  });
+  return await db.query("messages").withIndex("by_parent_reply_event", q =>
+    q.eq("parentId", mainChat._id).eq("replyTo", undefined).eq("taskEvent.field", undefined))
+    .order("desc").take(count);
 }
 
 async function alertRows(
@@ -307,15 +312,26 @@ async function alertRows(
       !isNeedsYouNotification(n) &&
       (n.repoId === undefined ? includeRepoless : repoById.has(String(n.repoId))),
   );
+  const chats = new Map<string, ReturnType<typeof notificationChat>>();
+  const reads = new Map<string, ReturnType<typeof getReadRow>>();
+  const identities = new Map<string, ReturnType<typeof chatIdentity>>();
   const rows = await Promise.all(
     unread.map(async (n): Promise<InboxRow | null> => {
       const repo = n.repoId === undefined ? undefined : repoById.get(String(n.repoId));
-      const chat = repo ? await notificationChat(db, repo, n) : null;
-      if (!repo || !chat) return inboxHistoryRow(n);
+      if (!repo) return inboxHistoryRow(n);
+      const target = JSON.stringify([repo._id, n.chatTarget, n.chatTarget === undefined ? n.href : null]);
+      const pending = chats.get(target) ?? notificationChat(db, repo, n);
+      chats.set(target, pending);
+      const chat = await pending;
+      if (!chat || chat.doc.repoId !== repo._id) return inboxHistoryRow(n);
       const { event } = splitNotificationTitle(n);
-      const read = await getReadRow(db, userId, chat.doc._id);
+      const reading = reads.get(chat.doc._id) ?? getReadRow(db, userId, chat.doc._id);
+      reads.set(chat.doc._id, reading);
+      const read = await reading;
       if ((read?.doneAt ?? 0) >= (n.remindedAt ?? n.createdAt)) return null;
-      const identity = await chatIdentity(db, repo, chat, projectFor);
+      const identifying = identities.get(chat.doc._id) ?? chatIdentity(db, repo, chat, projectFor);
+      identities.set(chat.doc._id, identifying);
+      const identity = await identifying;
       return {
         key: String(chat.doc._id),
         group: "new",
@@ -407,7 +423,7 @@ export const markDone = authMutation({
       args.notificationId === undefined ? null : ctx.db.get(args.notificationId),
     ]);
     const repoId = entity?.repoId;
-    if (repoId === undefined || !(await hasRepoAccess(ctx.db, repoId, ctx.userId))) {
+    if (!entity || repoId === undefined || !(await hasRepoAccess(ctx.db, repoId, ctx.userId))) {
       throw new Error("Not found");
     }
     const now = Date.now();
@@ -424,6 +440,7 @@ export const markDone = authMutation({
         : ctx.db.insert("chatReads", {
             userId: ctx.userId,
             parentId: args.chatId,
+            inboxRank: inboxRank(entity),
             repoId,
             lastReadAt: now,
             doneAt: now,

@@ -187,6 +187,10 @@ export const isUnread = authQuery({
 
 const VISIT_WRITE_INTERVAL_MS = 60_000;
 
+export function inboxRank(entity: Parameters<typeof lastChatActivityAt>[0]): number {
+  return -(lastChatActivityAt(entity) ?? 0);
+}
+
 function nestedRead(db: DatabaseReader, entity: ChatEntity): true | undefined {
   if (db.normalizeId("sessionChats", entity._id)) return true;
   return "owner" in entity && sessionOwnerEntityId(entity) !== undefined ? true : undefined;
@@ -207,6 +211,7 @@ async function upsertReadRow(
       userId,
       parentId: entity._id,
       inboxNested: nestedRead(ctx.db, entity),
+      inboxRank: inboxRank(entity),
       repoId: entity.repoId,
       lastReadAt,
       ...(seen && activityAt !== undefined ? { seenNewAt: lastReadAt } : {}),
@@ -259,10 +264,18 @@ export async function stampChatActivity(
   activity: ChatActivity,
 ): Promise<ChatEntity[]> {
   const chain = await loadChatChain(ctx.db, parentId);
-  await Promise.all(
-    chain.map((entity) => ctx.db.patch(entity._id, activity)),
-  );
-  return chain.map((entity) => ({ ...entity, ...activity }));
+  const updated = chain.map(entity => ({ ...entity, ...activity }));
+  await Promise.all(updated.map(async entity => {
+    await ctx.db.patch(entity._id, activity);
+    if (nestedRead(ctx.db, entity)) return;
+    const rank = inboxRank(entity);
+    const reads = await readAllPages(cursor => pagedReader(ctx.db).query("chatReads")
+      .withIndex("by_parent", q => q.eq("parentId", entity._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }));
+    await Promise.all(reads.filter(row => row.inboxRank !== rank)
+      .map(row => ctx.db.patch(row._id, { inboxRank: rank })));
+  }));
+  return updated;
 }
 
 /**
@@ -299,6 +312,7 @@ export async function recordPersonChatPost(
       userId,
       parentId: entity._id,
       inboxNested: nestedRead(ctx.db, entity),
+      inboxRank: inboxRank(entity),
       repoId,
       lastReadAt: now - 1,
       joinedAt: now,
