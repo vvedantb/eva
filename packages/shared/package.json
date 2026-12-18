@@ -11,6 +11,8 @@
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
     "./previewComments": "./src/previewComments.ts",
+    "./previewCommentsApi": "./src/previewCommentsApi.ts",
+    "./previewCommentsUi": "./src/previewCommentsUi.ts",
     "./previewOverlay": "./src/previewOverlay.ts",
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",

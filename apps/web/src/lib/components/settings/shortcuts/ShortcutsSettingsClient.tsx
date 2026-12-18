@@ -12,7 +12,7 @@ import { normalizeHotkey, type Hotkey } from "@tanstack/react-hotkeys";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { ShortcutRow } from "@/lib/components/settings/shortcuts/_components/ShortcutRow";
 import { EDITING_KEYS } from "@/lib/components/settings/shortcuts/editingKeys";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import {
   SHORTCUT_DEFS,
   SHORTCUT_IDS,

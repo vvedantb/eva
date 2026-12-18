@@ -20,6 +20,7 @@ import {
 } from "../previewGrantConfig";
 import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "./previewAnnotationScript.generated";
 import { PREVIEW_HTML2CANVAS_SCRIPT } from "./html2canvasScript.generated";
+import { PREVIEW_COMMENTS_UI_PATH } from "@eva/shared/previewCommentsUi";
 import { VERCEL_PREVIEW_PROXY_PORT } from "./vercelAppPorts";
 
 export { VERCEL_PREVIEW_PROXY_PORT };
@@ -39,7 +40,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v55";
+const SCRIPT_VERSION = "stream-v56";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -53,6 +54,7 @@ interface PreviewProxyAuthParams {
   sessionSecret: string;
   activityUrl?: string;
   activityHmac?: string;
+  commentsUiUrl?: string;
 }
 
 function isPort(value: number): boolean {
@@ -177,6 +179,32 @@ const annotationPath = "/__eva_preview_proxy/annotations.js";
 const activityScriptPath = "/__eva_preview_proxy/activity.js";
 const activityPingPath = "/__eva_preview_proxy/active";
 const HTML2CANVAS_SCRIPT = ${JSON.stringify(PREVIEW_HTML2CANVAS_SCRIPT).replace(/`/g, "\\`")};
+// Eva's comment card, drawer and thread popover for a direct link, loaded by
+// the toolbar on first use. The proxy does not carry it (it is large and most
+// previews never open comments): it fetches it from Eva once, keeps it in
+// memory and serves it from the page's own origin, so a page CSP allows it.
+// Its URL has no version, so the page revalidates it by ETag.
+const commentsUiPath = ${JSON.stringify(PREVIEW_COMMENTS_UI_PATH)};
+const COMMENTS_UI_URL = ${JSON.stringify(params.commentsUiUrl ?? "")};
+let COMMENTS_UI_SCRIPT = "";
+let COMMENTS_UI_ETAG = "";
+let commentsUiLoad = null;
+function loadCommentsUi() {
+  if (COMMENTS_UI_SCRIPT) return Promise.resolve(COMMENTS_UI_SCRIPT);
+  if (!COMMENTS_UI_URL) return Promise.reject(new Error("No comments UI URL"));
+  commentsUiLoad ??= fetch(COMMENTS_UI_URL, { signal: AbortSignal.timeout(15000) })
+    .then((response) => {
+      if (!response.ok) throw new Error("Comments UI fetch failed: " + response.status);
+      return response.text();
+    })
+    .then((text) => {
+      COMMENTS_UI_SCRIPT = text;
+      COMMENTS_UI_ETAG = '"' + crypto.createHash("sha256").update(text).digest("hex").slice(0, 16) + '"';
+      return text;
+    })
+    .finally(() => { commentsUiLoad = null; });
+  return commentsUiLoad;
+}
 
 if (!Number.isInteger(targetPort) || targetPort <= 0 || targetPort > 65535) {
   throw new Error("Invalid EVA_PREVIEW_TARGET_PORT");
@@ -1042,22 +1070,32 @@ function buildInjectionTag() {
   return "<script data-eva-preview-nav-sync>" + safeScript + "</scr" + "ipt>";
 }
 
-// Each of the three static scripts is compressed at most once per encoding.
+// Each static script is compressed at most once per encoding.
 const scriptVariants = new Map();
 function servePreviewScript(req, res, script) {
   const headers = {
     "content-type": "application/javascript; charset=utf-8",
-    "cache-control": script === HTML2CANVAS_SCRIPT
-      ? "private, max-age=86400" : "private, max-age=86400, immutable",
+    "cache-control": script === COMMENTS_UI_SCRIPT
+      ? "private, no-cache"
+      : script === HTML2CANVAS_SCRIPT
+        ? "private, max-age=86400" : "private, max-age=86400, immutable",
     "vary": "Accept-Encoding",
   };
+  if (script === COMMENTS_UI_SCRIPT) {
+    headers["etag"] = COMMENTS_UI_ETAG;
+    if (req.headers["if-none-match"] === COMMENTS_UI_ETAG) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+  }
   const accepted = String(req.headers["accept-encoding"] || "").toLowerCase()
     .split(",").map(value => value.trim());
   const encoding = accepted.includes("br") ? "br" : accepted.includes("gzip") ? "gzip" : "";
   let body = script;
   if (encoding) {
     headers["content-encoding"] = encoding;
-    const key = (script === ANNOTATION_SCRIPT ? "tools-" : script === HTML2CANVAS_SCRIPT ? "canvas-" : "ping-") + encoding;
+    const key = (script === ANNOTATION_SCRIPT ? "tools-" : script === HTML2CANVAS_SCRIPT ? "canvas-" : script === COMMENTS_UI_SCRIPT ? "comments-" : "ping-") + encoding;
     if (!scriptVariants.has(key)) {
       scriptVariants.set(key, encoding === "br"
         ? brotliCompressSync(script, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
@@ -1455,6 +1493,17 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   if (!authorize(clientReq, clientRes)) return;
   if (path.split("?")[0] === annotationPath) {
     servePreviewScript(clientReq, clientRes, ANNOTATION_SCRIPT);
+    return;
+  }
+  if (path.split("?")[0] === commentsUiPath) {
+    loadCommentsUi().then(
+      (script) => servePreviewScript(clientReq, clientRes, script),
+      (err) => {
+        console.error("Eva preview proxy:", err);
+        clientRes.writeHead(502, { "cache-control": "no-store" });
+        clientRes.end();
+      },
+    );
     return;
   }
   if (path.split("?")[0] === commentsPath) {

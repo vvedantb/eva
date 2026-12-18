@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { cn, Button } from "@vvedantb/ui";
 import { useHotkeyRecorder, type Hotkey } from "@tanstack/react-hotkeys";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import { slotDigitOf, type ShortcutDef } from "@/lib/hotkeys/registry";
 
 const SLOT_HINT = "That combo needs to end in a digit from 1 to 9.";

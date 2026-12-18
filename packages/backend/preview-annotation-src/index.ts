@@ -14,36 +14,31 @@ import {
 import {
   nextPreviewSelectMode,
   parsePreviewCommentAnchor,
-  PREVIEW_COMMENTS_COPY,
   PREVIEW_TOAST_COPY,
   previewCommentModeNotice,
-  previewCommentMentionItems,
   previewCommentRoute,
   previewElementPath,
+  previewPagePathname,
   previewThreadMessageCount,
   type PreviewCommentAnchor,
   type PreviewPagePoint,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
-import type { PickerItem } from "@eva/shared/mentionPicker";
-import { openSelectionCard, type SelectionCard } from "./commentCard";
-import {
-  openCommentsDrawer,
-  takeReopen,
-  type CommentsDrawer,
-  type DrawerScope,
-} from "./commentsDrawer";
 import {
   listComments,
-  listPeople,
   loadEvaSession,
   sendComment,
   setCommentResolved,
   type EvaComment,
-  uploadAttachment,
   type EvaSession,
-} from "./evaApi";
+} from "@eva/shared/previewCommentsApi";
+import type {
+  PreviewCommentsUi,
+  PreviewCommentsUiCardHandle,
+  PreviewCommentsUiTarget,
+} from "@eva/shared/previewCommentsUi";
+import { loadCommentsUi, openPageWithDrawer, takeReopen } from "./commentsUi";
 import type { ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
 import { setSelectGlow } from "./selectGlow";
@@ -203,14 +198,34 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   let labelEl: HTMLDivElement | null = null;
   let rectRaf = 0;
   let toolbar: Toolbar | null = null;
-  let selectionCard: SelectionCard | null = null;
+  let selectionCard: PreviewCommentsUiCardHandle | null = null;
   let evaSession: EvaSession | null = null;
-  let peopleLoad: Promise<PickerItem[]> | null = null;
-  function commentPeople(session: EvaSession): Promise<PickerItem[]> {
-    peopleLoad ??= listPeople(session)
-      .catch(() => [])
-      .then(previewCommentMentionItems);
-    return peopleLoad;
+  let detachedIds: string[] = [];
+  let commentsUi: Promise<PreviewCommentsUi> | null = null;
+  function commentsUiReady(): Promise<PreviewCommentsUi> {
+    commentsUi ??= loadCommentsUi({
+      session: evaSession,
+      host: {
+        onDrawerClose: () =>
+          toolbar?.update({ commentsActive: false, drawerInset: 0 }),
+        onDrawerWidth: (width) =>
+          toolbar?.update({ drawerInset: previewCommentsDrawerReserve(width) }),
+        onSelectElement: () => changeSelect("drawer"),
+        onView: viewComment,
+        onOpenPage: (pagePath) => openPageWithDrawer(pagePath, null),
+        onCommentsChanged: () => {
+          if (evaSession) pollComments(evaSession);
+        },
+      },
+    }).then((ui) => {
+      ui.setDetached(detachedIds);
+      return ui;
+    });
+    commentsUi.catch(() => {
+      commentsUi = null;
+      notify("Couldn't load Eva's comments", "error");
+    });
+    return commentsUi;
   }
   const pins = mountPins({
     onOpen: (id, { left, top, right }) => {
@@ -218,8 +233,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         post({ type: "eva-preview-comment-pin-open", id, pin: { left, top, right } });
         return;
       }
-      if (!commentsDrawer) openDrawer("page", { left, top, right });
-      commentsDrawer?.focusComment(id);
+      void commentsUiReady().then((ui) => {
+        if (ui.isDrawerOpen()) ui.openDrawer(id);
+        else ui.openPopover(id, { left, top, right });
+      });
     },
     onResolve: (id) => {
       if (embedded) {
@@ -228,17 +245,20 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       }
       const session = evaSession;
       if (!session) return;
-      void setCommentResolved(session, id, true).then(() => {
-        if (commentsDrawer) commentsDrawer.refresh();
-        else pollComments(session);
-      }, () => {});
+      void setCommentResolved(session, id, true).then(
+        () => pollComments(session),
+        () => {},
+      );
     },
     onDetached: (ids) => {
-      if (embedded) post({ type: "eva-preview-comment-pins-detached", ids });
-      else commentsDrawer?.setDetached(ids);
+      if (embedded) {
+        post({ type: "eva-preview-comment-pins-detached", ids });
+        return;
+      }
+      detachedIds = ids;
+      void commentsUi?.then((ui) => ui.setDetached(ids));
     },
   });
-  let commentsDrawer: CommentsDrawer | null = null;
 
   function post(
     payload:
@@ -770,76 +790,55 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     target: HTMLElement,
     context: EvaAnnotationContext,
     rect: DOMRect,
-    draft: { note: string; files: File[]; error: string } | undefined,
   ): void {
     selectionCard?.close();
+    selectionCard = null;
     const session = evaSession;
-    selectionCard = openSelectionCard({
-      rect,
-      placeholder: session
-        ? PREVIEW_COMMENTS_COPY.notePlaceholder
-        : "What should Eva change?",
-      submitLabel: session ? PREVIEW_COMMENTS_COPY.submit : "Copy for Eva",
-      requireNote: session !== null,
-      draft,
-      acceptsFiles: session !== null,
-      people: session ? commentPeople(session) : null,
-      onSubmit: async (note, files) => {
-        if (session) {
-          sendOptimistically(session, target, context, note, files);
-          return null;
-        }
-        const ok = await copyToClipboard(formatContextForClipboard(context, note));
-        if (!ok) return "Couldn't copy";
-        finishSelection(PREVIEW_TOAST_COPY.copiedForEva);
-        return null;
-      },
-      onCancel: clearAll,
-    });
-  }
-
-  function sendOptimistically(
-    session: EvaSession,
-    target: HTMLElement,
-    context: EvaAnnotationContext,
-    note: string,
-    files: File[],
-  ): void {
-    const snapshot = captureSelectionSnapshot(target).catch(() => undefined);
-    const uploads = Promise.all(
-      files.map((file) => uploadAttachment(session, file)),
-    ).catch(() => {
-      throw new Error("Couldn't upload the attachments. Try again.");
-    });
-    finishSelection(
-      previewCommentRoute(note) === "wake"
-        ? PREVIEW_TOAST_COPY.sentToEva
-        : PREVIEW_TOAST_COPY.posted,
-    );
-    void Promise.all([snapshot, uploads])
-      .then(([image, attachments]) =>
-        sendComment(session, { feedback: note, context, snapshot: image, attachments }),
-      )
-      .then(
-        () => {
-          if (commentsDrawer) commentsDrawer.refresh();
-          else pollComments(session);
-        },
-        (error) => {
-          const message = error instanceof Error ? error.message : "Couldn't send";
-          if (selectionCard || !target.isConnected) {
-            notify(message, "error");
-            return;
+    void commentsUiReady().then((ui) => {
+      if (selectedEl !== target) return;
+      const handle = ui.openCard({
+        rect: { top: rect.top, left: rect.left, width: rect.width, height: rect.height },
+        mode: session ? "send" : "copy",
+        onCancel: clearAll,
+        onSubmit: async (note, attachments) => {
+          if (!session) {
+            const ok = await copyToClipboard(formatContextForClipboard(context, note));
+            if (!ok) return "Couldn't copy";
+            selectionCard = null;
+            finishSelection(PREVIEW_TOAST_COPY.copiedForEva);
+            return null;
           }
-          selectedEl = target;
-          paintBox(target, chipLabel(target), true);
-          openCard(target, context, target.getBoundingClientRect(), {
-            note,
-            files,
-            error: message,
-          });
+          const snapshot = captureSelectionSnapshot(target).catch(() => undefined);
+          selectionCard = null;
+          finishSelection(
+            previewCommentRoute(note) === "wake"
+              ? PREVIEW_TOAST_COPY.sentToEva
+              : PREVIEW_TOAST_COPY.posted,
+          );
+          try {
+            await sendComment(session, {
+              feedback: note,
+              context,
+              snapshot: await snapshot,
+              attachments,
+            });
+            pollComments(session);
+            return null;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Couldn't send";
+            if (selectionCard || !target.isConnected) {
+              notify(message, "error");
+              return null;
+            }
+            selectedEl = target;
+            paintBox(target, chipLabel(target), true);
+            selectionCard = handle;
+            return message;
+          }
         },
-      );
+      });
+      selectionCard = handle;
+    });
   }
 
   function onClick(event: MouseEvent): void {
@@ -863,7 +862,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     const rect = target.getBoundingClientRect();
     paintBox(target, chipLabel(target), true);
     if (!embedded) {
-      openCard(target, context, rect, undefined);
+      openCard(target, context, rect);
       return;
     }
     post({
@@ -1960,13 +1959,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
             post({ type: "eva-preview-toolbar-action", action: "comments" });
             return;
           }
-          if (commentsDrawer) {
-            commentsDrawer.close();
-            commentsDrawer = null;
-            toolbar?.update({ commentsActive: false, drawerInset: 0 });
-            return;
-          }
-          openDrawer("all");
+          void commentsUiReady().then((ui) => {
+            if (ui.isDrawerOpen()) ui.closeDrawer();
+            else openDrawer();
+          });
         },
         freeze: () => setFrozen(!frozen),
         sketch: () =>
@@ -1988,27 +1984,20 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     );
   }
 
-  function openDrawer(scope: DrawerScope, at?: PreviewPinRect): void {
+  function openDrawer(focusId?: string): void {
     if (!evaSession) return;
-    commentsDrawer = openCommentsDrawer({
-      session: evaSession,
-      people: commentPeople(evaSession),
-      scope,
-      onClose: () => {
-        commentsDrawer = null;
-        toolbar?.update({ commentsActive: false, drawerInset: 0 });
-      },
-      onCount: (commentCount) => toolbar?.update({ commentCount }),
-      onSelectElement: () => changeSelect("drawer"),
-      onWidth: (width) =>
-        toolbar?.update({ drawerInset: previewCommentsDrawerReserve(width) }),
-      onComments: showComments,
-      onReveal: revealComment,
-      selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
-      at,
-      onExpand: at && (() => openDrawer("page")),
+    void commentsUiReady().then((ui) => {
+      ui.openDrawer(focusId);
+      toolbar?.update({ commentsActive: true });
     });
-    if (!at) toolbar?.update({ commentsActive: true });
+  }
+
+  function viewComment({ id, pagePath, anchor }: PreviewCommentsUiTarget): void {
+    if (previewPagePathname(pagePath) !== previewPagePathname(window.location.pathname)) {
+      openPageWithDrawer(pagePath, id);
+      return;
+    }
+    if (anchor) pins.reveal({ id, anchor });
   }
 
   const PINS_POLL_MS = 5_000;
@@ -2045,10 +2034,9 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   function pollComments(session: EvaSession): void {
-    if (commentsDrawer || document.hidden) return;
+    if (document.hidden) return;
     listComments(session).then(
       (comments) => {
-        if (commentsDrawer) return;
         showComments(comments);
         toolbar?.update({
           commentCount: comments.filter((c) => c.resolved === null).length,
@@ -2065,7 +2053,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       toolbar?.update({ commentsEnabled: true });
       const reopen = takeReopen();
       pendingReveal = reopen?.reveal ?? null;
-      if (reopen) openDrawer(reopen.scope);
+      if (reopen) openDrawer();
       pollComments(session);
       window.setInterval(() => pollComments(session), PINS_POLL_MS);
     });

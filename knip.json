@@ -6,7 +6,7 @@
       "project": ["scripts/*.{ts,mjs}"]
     },
     "apps/web": {
-      "entry": ["src/previewAuth/main.tsx"],
+      "entry": ["src/previewAuth/main.tsx", "src/previewCommentsEmbed/main.tsx"],
       "ignoreDependencies": ["react-day-picker"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/lib/stageshow/**"]

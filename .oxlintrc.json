@@ -148,6 +148,7 @@
         "apps/web/src/lib/components/sandbox/useSandboxPreview.ts",
         "apps/web/src/lib/components/sandbox/previewPrefetch.ts",
         "apps/web/src/previewAuth/sharedPreview.ts",
+        "apps/web/src/previewCommentsEmbed/main.tsx",
         "apps/web/src/routes/_repo/$owner/$repo/sessions/_utils/previewViewport.ts",
         "apps/web/src/lib/components/notifications/desktopNotifications.ts"
       ],

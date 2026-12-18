@@ -197,6 +197,8 @@ export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
   notePlaceholder: "Comment, or @Eva to make the change",
   submit: "Comment",
+  copyPlaceholder: "What should Eva change?",
+  copySubmit: "Copy for Eva",
   reply: "Reply",
   viewReplies: (count: number) => (count === 1 ? "View 1 reply" : `View ${count} replies`),
   back: "Back",
