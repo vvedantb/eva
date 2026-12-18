@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { IconChecklist } from "@tabler/icons-react";
 import {
   cn,
   Markdown,
   Message as AIMessage,
   MessageContent,
+  ProviderIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -72,8 +73,9 @@ export function EvaReplyFrame({
   );
 }
 
-/** The model that wrote an Eva turn, and the account it ran on. */
+/** The model that wrote an Eva turn, its provider, and the account it ran on. */
 export interface SenderModel {
+  provider: ComponentProps<typeof ProviderIcon>["provider"];
   label: string;
   account?: string;
 }
@@ -81,7 +83,8 @@ export interface SenderModel {
 /**
  * A teammate's first name above their bubble, 36px in so it lines up with the
  * bubble, then " · " and the clock time when `at` is set, then " · " and the
- * turn's model when `model` is set, with its account in a tooltip.
+ * turn's provider icon when `model` is set, with the model and account in a
+ * tooltip.
  */
 export function TeammateName({
   name,
@@ -106,15 +109,22 @@ export function TeammateName({
 }
 
 function SenderModelLabel({ model }: { model: SenderModel }) {
-  const label = (
-    <span className="text-muted-foreground/70">{` · ${model.label}`}</span>
-  );
-  if (!model.account) return label;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{label}</TooltipTrigger>
-      <TooltipContent>{`Account: ${model.account}`}</TooltipContent>
-    </Tooltip>
+    <span className="text-muted-foreground/70">
+      {" · "}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex align-[-2px]">
+            <ProviderIcon provider={model.provider} size={12} />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>
+          {[model.label, model.account]
+            .filter((part) => part !== undefined)
+            .join(" · ")}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   );
 }
 
