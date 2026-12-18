@@ -197,7 +197,6 @@ export class TokenConvexClient extends ConvexReactClient {
     return () => {};
   }
 
-  /** Reloads every live query now, after a change made outside this client. */
   refresh(): void {
     void this.reloadAll();
   }
