@@ -481,6 +481,7 @@ export {
   SESSION_LIST_GROUPINGS,
   flatSessionRows,
   NEEDS_YOU_LABEL,
+  splitNeedsYou,
   type SessionListGrouping,
 } from "./sessionList";
 export {

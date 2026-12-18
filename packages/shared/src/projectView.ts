@@ -727,14 +727,17 @@ export function projectTaskStatusSections<
 }
 
 /**
- * How the Projects list (web sidebar, phone) groups its rows: by app (each
- * app a group) or by derived stage. The choice is saved per device.
+ * How the Projects list (web sidebar, phone) groups its rows: not at all (one
+ * list, Needs you on top: `splitNeedsYou`), by app (each app a group) or by
+ * derived stage. The choice is saved per device; None is the default.
  */
-export const PROJECT_LIST_GROUPINGS = ["app", "stage"] as const;
+export const PROJECT_LIST_GROUPINGS = ["none", "app", "stage"] as const;
 export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
+export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "none";
 
 export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
   {
+    none: "None",
     app: "App",
     stage: "Stage",
   };
