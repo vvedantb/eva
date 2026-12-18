@@ -13,17 +13,6 @@ function previewTone(state: string): StatusTone {
   return "neutral";
 }
 
-/**
- * Where to go and look at the change running. A reviewer reading a UI diff wants
- * the deployed page more than they want the patch, and until now the only route
- * to it was scrolling the conversation for whatever comment the provider's bot
- * left.
- *
- * The host is the label, not the environment name: every deployment of a repo
- * shares the environment ("Preview"), and the hostname is the part that says which
- * branch and which app. Truncated from the left would be better still, but a
- * middle-truncated URL is harder to recognise than a clipped one.
- */
 export function PrPreviewList({ previews }: { previews: PrPreview[] }) {
   return (
     <ul className="space-y-1.5">

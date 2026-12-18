@@ -42,7 +42,7 @@ export function SettingsSidebar({
         { name: "App", href: `${baseUrl}/app`, icon: IconTerminal2 },
         { name: "Tabs", href: `${baseUrl}/tabs`, icon: IconLayoutGrid },
         {
-          name: "Env Variables",
+          name: "Secrets",
           href: `${baseUrl}/env-variables/repo`,
           icon: IconKey,
         },

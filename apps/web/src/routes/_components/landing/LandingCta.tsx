@@ -4,10 +4,6 @@ import { Button } from "@vvedantb/ui";
 import { EVA_GITHUB_URL } from "./landingContent";
 import { LandingReveal, LandingSection } from "./LandingPrimitives";
 
-/**
- * Closing panel. Reuses the hero atmosphere inside a rounded stage, so the page
- * ends where it started without another full-bleed band.
- */
 export function LandingCta() {
   return (
     <LandingSection>

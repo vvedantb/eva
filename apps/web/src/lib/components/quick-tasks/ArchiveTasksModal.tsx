@@ -19,7 +19,6 @@ interface ArchiveTasksModalProps {
   onSuccess: () => void;
 }
 
-/** Confirms archiving the selected quick tasks; the toast offers Undo. */
 export function ArchiveTasksModal({
   isOpen,
   onClose,

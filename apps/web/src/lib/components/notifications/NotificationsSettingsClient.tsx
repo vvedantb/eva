@@ -18,10 +18,6 @@ import {
   useSetNotificationPrefs,
 } from "@/lib/components/notifications/EmailNotificationsSwitch";
 
-/**
- * Email is stored per person (`users.notificationPrefs`); desktop pop-ups are
- * per device. Phone push is set in the phone app.
- */
 export function NotificationsSettingsClient() {
   const prefs = useQuery(api.auth.getNotificationPrefs);
   const setPrefs = useSetNotificationPrefs();

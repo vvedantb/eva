@@ -90,13 +90,6 @@ interface ComposerPlusMenuProps {
   compact?: boolean;
 }
 
-/**
- * Composer "+" action menu: Attach files (any type) and, with `inserts` (the
- * chat composer), Skills / Data submenus that insert mention chips into the
- * draft. A preview comment composer passes no `inserts` and its own
- * `onAttachFiles` (the attachment rules); the default adds to the
- * surrounding PromptInput's attachments.
- */
 export function ComposerPlusMenu({
   inserts,
   onAttachFiles,

@@ -55,7 +55,6 @@ function RowIdentity({
   );
 }
 
-/** A saved group whose primary IS the current repo: pick applies it directly. */
 export function OwnGroupRow({
   group,
   active,
@@ -146,7 +145,6 @@ export function OwnGroupRow({
   );
 }
 
-/** A saved group whose primary is a DIFFERENT repo: picking it switches the app too. */
 export function ForeignGroupRow({
   group,
   onPick,
@@ -175,11 +173,6 @@ export function ForeignGroupRow({
   );
 }
 
-/**
- * One repo row in the New dialog's app dropdown. The row body switches the
- * primary app; the trailing checkbox links the repo as an extra codebase. Repos that cannot be linked (the primary itself, monorepo
- * siblings) render the row without a checkbox.
- */
 export function AppRow({
   repo,
   primary,

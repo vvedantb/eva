@@ -18,7 +18,6 @@ interface SpotlightItemProps {
   onSelect: () => void;
 }
 
-/** One spotlight row — a result, a recent, or an action. */
 export function SpotlightItem({
   value,
   icon: Icon,

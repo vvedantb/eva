@@ -2,12 +2,6 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 
-/**
- * "N replies" with the latest repliers' avatars, as Slack shows a thread. It
- * sits in the message's footer row and, unlike the hover actions there, is
- * always visible. Opens the thread. "N new" follows when the reader follows
- * the thread and has replies they have not seen (`threads.readState`).
- */
 export function ThreadSummary({
   rootId,
   replyCount,

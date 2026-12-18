@@ -342,20 +342,10 @@ function LiveStatus({ steps }: { steps: ActivityLogStep[] }) {
   );
 }
 
-/** The live status line on its own, for a stream that is not a reply (the session summary while it writes). */
 export function LiveActivityStatus({ activityLog }: { activityLog: string | undefined }) {
   return <LiveStatus steps={parseActivityLog(activityLog)} />;
 }
 
-/**
- * An agent reply: its trace as the web's folded `ActivityTasks` (reasoning as
- * prose, each run of tool steps behind a summary line, to-dos and notices on
- * their own lines), all behind "Worked for …" once the turn finished (none
- * with `hideTrace`), then the reply as markdown (native-ui `/markdown`, the
- * web `markdown.css` scale), then the screenshots and recordings the agent posted
- * (the web `AgentMedia`). With `tabPanels` (the turn's agent-composed cards)
- * the reply is behind a "Text" tab and the cards in front ("UI"), as the web.
- */
 export function AssistantMessage({
   messageId,
   content,
@@ -454,14 +444,6 @@ function StoppedLine() {
   );
 }
 
-/**
- * The reply of the turn that is running, drawn from the chat's streaming row
- * (`api.streaming.get`) as the web `ChatBody` streaming bubble: the live
- * timeline, then the streamed text. Only this row reads the stream, so a token
- * re-renders it and not the transcript. The activity is deferred, as the web:
- * the text the user reads commits first, and the timeline (a large JSON
- * payload) re-renders at transition priority.
- */
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
   const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
   const activity = useDeferredValue(streaming?.currentActivity);

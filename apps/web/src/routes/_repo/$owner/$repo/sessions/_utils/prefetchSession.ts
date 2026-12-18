@@ -8,15 +8,6 @@ import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { parseRouteNumId } from "@/lib/numId";
 
-/**
- * Warms the queries a session page opens with, so clicking a session that is
- * not one of the kept-alive shells paints from the client cache instead of
- * waiting on three round trips (numId → chat → transcript).
- *
- * Args must match the page's own subscriptions exactly (`CachedSessionShell`,
- * `SessionDetailClient`), or the warm result sits under a different key.
- * Fire-and-forget: a failure only means the page loads the normal way.
- */
 export async function prefetchSession(params: {
   owner: string;
   repo: string;

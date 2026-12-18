@@ -1,4 +1,3 @@
-/** Kinds selectable from the `#` data picker (excludes People). */
 export const DATA_MENTION_KINDS = [
   "document",
   "session",
@@ -8,7 +7,6 @@ export const DATA_MENTION_KINDS = [
 
 export type DataMentionKind = (typeof DATA_MENTION_KINDS)[number];
 
-/** Human-readable badge labels shown in the picker UI. */
 export const DATA_MENTION_BADGE: Record<DataMentionKind, string> = {
   document: "Document",
   session: "Session",

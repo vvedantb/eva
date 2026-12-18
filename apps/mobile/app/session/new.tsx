@@ -45,30 +45,6 @@ import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
-/**
- * The New screen, as the web New dialog (`NewWorkForm`) on a phone: one
- * full screen for every new piece of work. The repo (with its linked
- * codebases, `CodebasesSheet`), one prompt, then the web option chips, each
- * opening a bottom sheet: priority, model and traits with its provider
- * account, base branch (locked to the project's when a project is picked),
- * tags, project and schedule. The buttons sit at the bottom in thumb reach
- * and call `agentTasks.submitNewWork` (`newWorkButtons`): "Run now" starts a
- * session and opens its chat in place of this screen; "Save to board" files a
- * task and goes back; with a time set, one "Schedule".
- *
- * Params: `repoId` picks the repo (else the last picked, else the first);
- * `draftId` (a Drafts card) opens with that draft loaded; `stackOn` /
- * `stackBase` (a pull request's "Stack a new session") start from that branch,
- * and while it stays picked the session's PR joins that one's stack.
- *
- * Drafts are the web's: leaving with a prompt saves one
- * (`agentTasks.saveDraft`, as the dialog's close), and "Drafts (N)" beside
- * the buttons lists the repo's saved drafts, from any device, to load or
- * delete.
- *
- * Not here from the web dialog: voice input, the readiness check, "New
- * project..." and the keyboard shortcut (Return is a newline).
- */
 export default function NewWorkScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ repoId?: string; draftId?: string; stackOn?: string; stackBase?: string }>();

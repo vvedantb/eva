@@ -45,7 +45,6 @@ function plainHeadingText(markdown: string): string {
     .trim();
 }
 
-/** The TOC list from markdown, so it paints with the first render of the doc. */
 export function markdownTocItems(markdown: string): TocItem[] {
   const headings: { text: string; level: number }[] = [];
   let fence: string | null = null;
@@ -68,7 +67,6 @@ export function markdownTocItems(markdown: string): TocItem[] {
   return buildTocItems(headings);
 }
 
-/** Scan rendered headings, assign stable ids, and return the TOC list. */
 export function assignHeadingIds(
   container: HTMLElement,
   selector = TOC_HEADING_SELECTOR,

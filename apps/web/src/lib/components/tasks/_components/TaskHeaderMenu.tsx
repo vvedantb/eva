@@ -29,10 +29,6 @@ interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
   createPr: { enabled: boolean; isCreating: boolean; onCreate: () => void };
 }
 
-/**
- * The session Task surface's "…" menu: the task card's menu (`TaskCardMenuItems`)
- * with the sandbox commands and Create PR above it, which need the open task.
- */
 export function TaskHeaderMenu({
   task,
   chatId,

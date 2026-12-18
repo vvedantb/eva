@@ -8,7 +8,6 @@ const projectDocValidator = v.object({
   ...projectFields,
 });
 
-/** Retrieves a project by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
   args: { id: v.id("projects") },
   returns: v.union(projectDocValidator, v.null()),

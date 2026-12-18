@@ -16,7 +16,6 @@ interface SessionBreadcrumbProps {
   title: string;
 }
 
-/** `Sessions > <title>`, where the leaf switches between the repo's active sessions. */
 export function SessionBreadcrumb({
   sessionId,
   title,

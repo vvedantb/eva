@@ -29,13 +29,6 @@ const PANE_TAB: Record<PaneTaskTab, TaskPaneTab> = {
   "task-files": "files",
 };
 
-/**
- * The selected task tab's panel: a header with its number, title, status and
- * PR line (`ProjectTaskFacts`), then its Preview, Browser, Review and Files
- * panes (`SandboxPaneSlots` and `SandboxRailPanes`, as a quick task's panel).
- * Its chat is in the chat column (`ProjectTaskChat`). An archived task is
- * read-only.
- */
 export function ProjectTaskPane({
   row,
   tab,

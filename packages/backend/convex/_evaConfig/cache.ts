@@ -16,7 +16,6 @@ function nonEmpty(commands: string[]): string[] | undefined {
   return commands.length > 0 ? commands : undefined;
 }
 
-/** Owner/name/installation and default branch the `.eva/` sync reads from. */
 export const getSyncTarget = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(
@@ -48,16 +47,6 @@ export const getSyncTarget = internalQuery({
   },
 });
 
-/**
- * Writes the default branch's `.eva/` files into the Convex cache: the command
- * fields of every app row of the GitHub repo and of its snapshot configs.
- *
- * - No `config.json`: the repo is Convex-managed again; commands are untouched.
- * - Invalid `config.json`: the last good commands stay; the error is shown.
- * - An app row the file does not list keeps Convex-managed commands
- *   (`appListed: false`).
- * - Snapshot commands go to each app's own snapshot config (per app in Convex).
- */
 export const applyEvaConfig = internalMutation({
   args: {
     owner: v.string(),

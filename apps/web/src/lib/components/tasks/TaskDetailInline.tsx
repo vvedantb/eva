@@ -16,11 +16,6 @@ interface TaskDetailInlineProps {
   routing: UseTaskDetailRouting;
 }
 
-/**
- * A session's Task surface: its record's prompt, status, properties and
- * activity, with the task actions (Run, schedule, PR) in the page header
- * (`HeaderActionsSlot`).
- */
 export function TaskDetailInline({ taskId, routing }: TaskDetailInlineProps) {
   const actionsElement = useHeaderActionsElement();
   const detail = useTaskDetail(taskId, routing);

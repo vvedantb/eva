@@ -5,14 +5,6 @@ import type { ComponentType, ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * One web list section's header (a quick-task status, a project phase, a
- * project's task status): a 48 high button with a chevron that turns open,
- * the 16 icon and 14 label in the section's colour, and the count at 60%
- * muted, so it reads as a heading above its cards. `trailing` sits at the
- * end, outside the button (To Do's "Run" or "+"). Its rows follow, then
- * `FoldFooter`.
- */
 export function FoldHeader({
   icon: Icon,
   color,
@@ -60,11 +52,6 @@ export function FoldHeader({
   );
 }
 
-/**
- * A quiet section header on a soft band (a project's task groups, as the
- * web `GroupHeader`): the muted label, the count and a chevron that turns
- * open. `trailing` sits at the band's end, outside the button.
- */
 export function FoldBandHeader({
   label,
   count,
@@ -106,7 +93,6 @@ export function FoldBandHeader({
   );
 }
 
-/** Under a section: `empty` ("No tasks") when it is open and has no rows, the rows' `pb-1.5` when it has rows, then the web `space-y-1` to the next section. */
 export function FoldFooter({ open, count, empty }: { open: boolean; count: number; empty: string }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   if (open && count === 0) {
@@ -119,7 +105,6 @@ export function FoldFooter({ open, count, empty }: { open: boolean; count: numbe
   return <View className={open ? "mb-1 pb-1.5" : "mb-1"} />;
 }
 
-/** The 8 between two cards in a section. */
 export function CardGap() {
   return <View className="h-2" />;
 }

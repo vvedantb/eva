@@ -14,15 +14,6 @@ type StaleDocPatch = {
   interviewHistory?: Doc<"docs">["interviewHistory"];
 };
 
-/**
- * Decide how a stale doc workflow unwinds once its run has been cancelled. Kept
- * pure (no ctx, no db) so the recovery rules can be unit-tested directly.
- *
- * A recap left "pending" is unrecoverable from the UI — the panel hides Generate
- * while pending — so a timed-out workflow must land on "error" with a message.
- * A running test-gen job flips to "error"; a dangling empty assistant turn in
- * the interview history is marked so the chat stops hanging on it.
- */
 export function buildStaleDocPatch(
   doc: StaleDocFields,
   now: number,

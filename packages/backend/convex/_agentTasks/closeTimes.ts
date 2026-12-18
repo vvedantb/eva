@@ -6,21 +6,14 @@ type CloseState = Pick<
   "status" | "prState" | "archivedAt" | "shippedAt" | "closedAt"
 >;
 
-/** Its PR merged, or a person or the merge webhook marked it Done. */
 export function taskShipped(task: Pick<Doc<"agentTasks">, "status" | "prState">): boolean {
   return task.status === "done" || task.prState === "merged";
 }
 
-/** It left the open list: shipped, cancelled or archived. */
 export function taskClosed(task: Pick<Doc<"agentTasks">, "status" | "prState" | "archivedAt">): boolean {
   return taskShipped(task) || task.status === "cancelled" || task.archivedAt !== undefined;
 }
 
-/**
- * The `shippedAt` / `closedAt` patch that makes them match the task's state
- * now: stamped at `now` when it ships or closes, cleared when it reopens,
- * left alone otherwise. Null when nothing changes.
- */
 export function taskCloseTimesPatch(
   task: CloseState,
   now: number,
@@ -34,12 +27,6 @@ export function taskCloseTimesPatch(
     : { shippedAt, closedAt };
 }
 
-/**
- * Keeps a task's ship and close times in step with its status, PR and
- * archive. Reads the stored task, so it is safe to call after any write that
- * may open or close it: the status setters, the PR summary sync, archive
- * and unarchive. The project progress chart reads these times.
- */
 export async function reconcileTaskCloseTimes(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,

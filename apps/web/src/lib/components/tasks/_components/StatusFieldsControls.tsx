@@ -46,7 +46,6 @@ import {
   NO_PRIORITY_VALUE,
 } from "./task-detail-constants";
 
-/** The task branch's latest deployment (`agentTasks.getRunFacts`). */
 export type TaskDeploymentStatus = NonNullable<
   FunctionReturnType<typeof api.agentTasks.getRunFacts>
 >["deploymentStatus"];

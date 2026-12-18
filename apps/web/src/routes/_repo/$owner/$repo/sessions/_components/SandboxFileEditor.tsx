@@ -24,14 +24,6 @@ function createEditor<EType extends EditorType>(
   return new Editor(editorType, options, editStateKey);
 }
 
-/**
- * Editable file surface, lazily imported so `@pierre/diffs/edit` (a whole text
- * editor) is only downloaded once somebody presses Edit.
- *
- * The draft lives in the panel, not here: Save has to read it, and the panel
- * owns the dirty state the header renders. Nothing is fed back into `File`
- * while the session is live — doing so would fight the editor's own document.
- */
 export function SandboxFileEditor({
   name,
   contents,

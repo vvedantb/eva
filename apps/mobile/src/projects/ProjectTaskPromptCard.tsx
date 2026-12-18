@@ -14,12 +14,6 @@ import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import type { ProjectTaskRow } from "./ProjectTaskFacts";
 
-/**
- * The web `ProjectTaskPromptCard`: a project task's chat before its first run
- * (`showsProjectTaskPrompt`) shows its title, prompt and attachments, which
- * edit in place while the web allows it (`canEditTaskText`), then Start, or a
- * quiet "With Eva" while the coordinator places it (`projectTaskPromptAction`).
- */
 export function ProjectTaskPromptCard({
   task,
   repoId,

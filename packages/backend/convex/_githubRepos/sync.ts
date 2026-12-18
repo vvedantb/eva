@@ -40,7 +40,6 @@ async function findExistingRow(
   return byOwnerName.find(matchesRoot);
 }
 
-/** Inserts or updates a GitHub repo entry, matching by GitHub ID or owner/name. */
 export const upsert = internalMutation({
   args: upsertArgs,
   returns: v.id("githubRepos"),
@@ -66,11 +65,6 @@ export const upsert = internalMutation({
   },
 });
 
-/**
- * Sync step for one detected monorepo app. Refreshes a row that exists (a
- * hidden app stays hidden). An app with no row is not inserted: sync returns
- * it as new, and the user picks whether to show it.
- */
 export const syncDetectedApp = internalMutation({
   args: upsertArgs,
   returns: v.union(v.literal("kept"), v.literal("new")),
@@ -103,7 +97,6 @@ async function refreshRow(
   await ctx.db.patch(existing._id, updates);
 }
 
-/** Updates the connected flag on all repos, marking only the provided IDs as connected. */
 export const syncConnectedStatus = internalMutation({
   args: { connectedIds: v.array(v.id("githubRepos")) },
   returns: v.null(),
@@ -125,7 +118,6 @@ export const syncConnectedStatus = internalMutation({
   },
 });
 
-/** Deletes sub-app repo entries that are no longer detected in the monorepo and have no references. */
 export const cleanupStaleSubApps = internalMutation({
   args: {
     detectedApps: v.array(
@@ -168,7 +160,6 @@ export const cleanupStaleSubApps = internalMutation({
   },
 });
 
-/** Deletes root repo entries for monorepos (repos that have sub-apps) if unreferenced. */
 export const cleanupMonorepoRoots = internalMutation({
   args: {
     monorepos: v.array(

@@ -32,11 +32,6 @@ function countElements(spec: Spec): number {
   return Object.keys(spec.elements).length;
 }
 
-/**
- * Composes one panel from the agent's blocks. Errors come back as data rather
- * than throwing, so the MCP tool can report a readable failure and the agent
- * can carry on with its turn.
- */
 export async function composeChatUiPanel(
   input: RenderUiInputRaw,
 ): Promise<ComposeOutcome> {

@@ -193,6 +193,7 @@ import type * as _jev_images from "../_jev/images.js";
 import type * as _jev_jsonValue from "../_jev/jsonValue.js";
 import type * as _loadTest_seed from "../_loadTest/seed.js";
 import type * as _logs_resolveProjectId from "../_logs/resolveProjectId.js";
+import type * as _logs_resultEvents from "../_logs/resultEvents.js";
 import type * as _logs_usage from "../_logs/usage.js";
 import type * as _logs_usageSummary from "../_logs/usageSummary.js";
 import type * as _mcp_codeModeTools from "../_mcp/codeModeTools.js";
@@ -841,6 +842,7 @@ declare const fullApi: ApiFromModules<{
   "_jev/jsonValue": typeof _jev_jsonValue;
   "_loadTest/seed": typeof _loadTest_seed;
   "_logs/resolveProjectId": typeof _logs_resolveProjectId;
+  "_logs/resultEvents": typeof _logs_resultEvents;
   "_logs/usage": typeof _logs_usage;
   "_logs/usageSummary": typeof _logs_usageSummary;
   "_mcp/codeModeTools": typeof _mcp_codeModeTools;

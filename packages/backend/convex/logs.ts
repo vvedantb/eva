@@ -6,7 +6,7 @@ import {
   buildTaskProjectIdLookup,
   resolveLogProjectId,
 } from "./_logs/resolveProjectId";
-import { deriveLogUsage } from "./_logs/usage";
+import { insertLog, readResultEvent } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -64,7 +64,6 @@ function toLogDto(entry: Doc<"logs">, projectId: Id<"projects"> | undefined) {
     entityType: entry.entityType,
     entityId: entry.entityId,
     entityTitle: entry.entityTitle,
-    rawResultEvent: entry.rawResultEvent,
     projectId,
     createdAt: entry.createdAt,
     ...usageOf(entry),
@@ -76,13 +75,28 @@ const logDtoValidator = v.object({
   entityType: v.string(),
   entityId: v.string(),
   entityTitle: v.string(),
-  rawResultEvent: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
   createdAt: v.number(),
   ...logUsageFields,
 });
 
-/** Inserts a new log entry for a repo entity (internal use only). */
+const logWithEventValidator = v.object({
+  ...logDtoValidator.fields,
+  rawResultEvent: v.optional(v.string()),
+});
+
+function withResultEvents(
+  db: DatabaseReader,
+  entries: Array<{ entry: Doc<"logs">; projectId: Id<"projects"> | undefined }>,
+) {
+  return Promise.all(
+    entries.map(async ({ entry, projectId }) => ({
+      ...toLogDto(entry, projectId),
+      rawResultEvent: await readResultEvent(db, entry),
+    })),
+  );
+}
+
 export const log = internalMutation({
   args: {
     entityType: v.string(),
@@ -94,27 +108,17 @@ export const log = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.insert("logs", {
-      entityType: args.entityType,
-      entityId: args.entityId,
-      entityTitle: args.entityTitle,
-      rawResultEvent: args.rawResultEvent,
-      repoId: args.repoId,
-      projectId: args.projectId,
-      createdAt: Date.now(),
-      ...deriveLogUsage(args.rawResultEvent),
-    });
+    await insertLog(ctx.db, args);
     return null;
   },
 });
 
-/** Gets all log entries for a specific entity (task, session, etc.). */
 export const getByEntityId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
     entityId: v.string(),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.array(logWithEventValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return [];
@@ -127,7 +131,10 @@ export const getByEntityId = authQuery({
       "desc",
     );
 
-    return logs.map((entry) => toLogDto(entry, entry.projectId));
+    return withResultEvents(
+      ctx.db,
+      logs.map((entry) => ({ entry, projectId: entry.projectId })),
+    );
   },
 });
 
@@ -139,7 +146,7 @@ export const getByProjectId = authQuery({
     repoId: v.id("githubRepos"),
     projectId: v.id("projects"),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.array(logWithEventValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return [];
@@ -186,17 +193,20 @@ export const getByProjectId = authQuery({
     const combined = [...tagged, ...untagged];
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, combined);
 
-    const resolved = combined.flatMap((entry) => {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId !== args.projectId) return [];
-      return [toLogDto(entry, projectId)];
-    });
+    const resolved = combined
+      .filter(
+        (entry) =>
+          resolveLogProjectId(ctx, entry, projectByTaskId) === args.projectId,
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
 
-    return resolved.sort((a, b) => b.createdAt - a.createdAt);
+    return withResultEvents(
+      ctx.db,
+      resolved.map((entry) => ({ entry, projectId: args.projectId })),
+    );
   },
 });
 
-/** Every log entry in the repos the user may access, newest first. */
 async function readLogsByReposSince(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -210,13 +220,17 @@ async function readLogsByReposSince(
   return perRepo.flat().sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Lists log entries for one or more repos, optionally from a start time. */
+/** Log entries for one or more repos, newest first, with the title of each
+ *  project they belong to so the Runs tab can group them in one query. */
 export const list = authQuery({
   args: {
     repoIds: v.array(v.id("githubRepos")),
     startTime: v.optional(v.number()),
   },
-  returns: v.array(logDtoValidator),
+  returns: v.object({
+    logs: v.array(logDtoValidator),
+    projects: v.array(v.object({ _id: v.id("projects"), title: v.string() })),
+  }),
   handler: async (ctx, args) => {
     const all = await readLogsByReposSince(
       ctx.db,
@@ -226,72 +240,23 @@ export const list = authQuery({
     );
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    return all.map((entry) =>
+    const logs = all.map((entry) =>
       toLogDto(entry, resolveLogProjectId(ctx, entry, projectByTaskId)),
     );
-  },
-});
 
-/** Lists log entries grouped by project for one or more repos. Returns project
- *  metadata so the UI can show per-project spending. */
-export const listByProject = authQuery({
-  args: {
-    repoIds: v.array(v.id("githubRepos")),
-    startTime: v.optional(v.number()),
-  },
-  returns: v.array(
-    v.object({
-      projectId: v.id("projects"),
-      projectTitle: v.string(),
-      logs: v.array(logDtoValidator),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const all = await readLogsByReposSince(
-      ctx.db,
-      ctx.userId,
-      args.repoIds,
-      args.startTime,
+    const projectIds = new Set<Id<"projects">>();
+    for (const log of logs) {
+      if (log.projectId !== undefined) projectIds.add(log.projectId);
+    }
+    const projects = await Promise.all(
+      [...projectIds].map((projectId) => ctx.db.get(projectId)),
     );
 
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    const projectTitles = new Map<string, string>();
-
-    type LogEntry = ReturnType<typeof toLogDto>;
-
-    const groups = new Map<
-      string,
-      { projectId: Id<"projects">; logs: LogEntry[] }
-    >();
-
-    for (const entry of all) {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId === undefined) continue;
-      const pidStr = String(projectId);
-      if (!projectTitles.has(pidStr)) {
-        const project = await ctx.db.get(projectId);
-        if (!project) continue;
-        projectTitles.set(pidStr, project.title);
-      }
-      const logEntry: LogEntry = toLogDto(entry, projectId);
-      const existing = groups.get(pidStr);
-      if (existing) {
-        existing.logs.push(logEntry);
-      } else {
-        groups.set(pidStr, {
-          projectId,
-          logs: [logEntry],
-        });
-      }
-    }
-
-    return Array.from(groups.values()).map((data) => ({
-      projectId: data.projectId,
-      projectTitle:
-        projectTitles.get(String(data.projectId)) ?? "Unknown Project",
-      logs: data.logs,
-    }));
+    return {
+      logs,
+      projects: projects.flatMap((project) =>
+        project ? [{ _id: project._id, title: project.title }] : [],
+      ),
+    };
   },
 });

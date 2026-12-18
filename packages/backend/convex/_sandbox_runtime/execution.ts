@@ -167,7 +167,6 @@ const sessionPersistenceIdValidator = v.union(
 const PREWARM_LAUNCH_LEASE_WAIT_MS = 90_000;
 const PREWARM_LAUNCH_LEASE_POLL_MS = 500;
 
-/** Checks whether a sandbox is healthy, starting it if stopped. */
 export const validateSandbox = internalAction({
   args: {
     sandboxId: v.string(),
@@ -221,11 +220,6 @@ async function resolveStartupCommands(
   return branch?.startup ?? cached.startupCommands;
 }
 
-/**
- * Returns whether this sandbox already ran its current startup commands: the
- * marker exists and carries their fingerprint (a seeded snapshot built from
- * other commands, or a branch that edited them, does not count).
- */
 export const startupCommandsMarkerExists = internalAction({
   args: {
     sandboxId: v.string(),
@@ -242,7 +236,6 @@ export const startupCommandsMarkerExists = internalAction({
   },
 });
 
-/** Restores service state exported into a seeded snapshot before services boot. */
 export const restoreSeededRuntimeState = internalAction({
   args: {
     sandboxId: v.string(),
@@ -331,11 +324,6 @@ export async function runStartupCommandsDirect(
   return { ran: true, commandCount: commands.length, errors };
 }
 
-/**
- * Action wrapper for {@link runStartupCommandsDirect} — for workflow steps and
- * scheduler calls only. Do NOT ctx.runAction this from another action (see
- * the ~300s nested-runAction ceiling note above); call the helper directly.
- */
 export const runStartupCommands = internalAction({
   args: {
     sandboxId: v.string(),
@@ -384,15 +372,6 @@ const ownedBgPidLines = (i: number): string[] => [
   `if [ -n "$pid" ] && ! tr '\\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -qF "/tmp/bg-cmd-${i}.sh"; then pid=; fi`,
 ];
 
-/**
- * Launches background commands (long-running daemons like `npx convex dev`) on
- * a sandbox. Each command is detached via `nohup ... > /tmp/bg-<idx>.log 2>&1 &`
- * so the shell forks immediately without waiting for the daemon to exit.
- *
- * Unlike `runStartupCommands`, there is **no marker file** — daemons die when
- * the sandbox stops, so we always re-run on resume to respawn them. Mirrors
- * the dev-server launch idiom used elsewhere in this file.
- */
 export const runBackgroundCommands = internalAction({
   args: {
     sandboxId: v.string(),
@@ -590,12 +569,6 @@ export async function sandboxStillWanted(
   );
 }
 
-/**
- * Fire-and-forget watcher for Convex background daemons. Polls each Convex
- * `/tmp/bg-<i>.log` for the CLI's ready line with short execs (each its own
- * HTTP call, so no per-exec ceiling applies), then either logs success or
- * surfaces a non-fatal session warning with the daemon log tail.
- */
 export const watchConvexReadiness = internalAction({
   args: {
     sandboxId: v.string(),
@@ -962,7 +935,6 @@ async function loadAppPreview(
   return result;
 }
 
-/** Resolves an authorized shared link and wakes its owner only when needed. */
 export const openPreviewLink = action({
   args: {
     kind: previewWakeKindValidator,
@@ -1006,7 +978,6 @@ export const openPreviewLink = action({
   },
 });
 
-/** Preview URL for the signed-in web app (Preview pane, open-in-new-tab). */
 export const getPreviewUrl = action({
   args: { ...previewUrlArgs, warmOnly: v.optional(v.boolean()) },
   returns: previewUrlResult,
@@ -1031,12 +1002,6 @@ export const getPreviewUrl = action({
   },
 });
 
-/**
- * Preview URL for a caller whose access has already been established — the MCP
- * `get_preview_url` tool, which resolves the chat as its user and so reads the
- * sandbox id off a document that user can see. There is no identity on an
- * internal action, so the caller must not reach this with an unchecked id.
- */
 export const previewUrlForAuthorizedSandbox = internalAction({
   args: { ...previewUrlArgs, clerkUserId: v.string() },
   returns: previewUrlResult,
@@ -1054,7 +1019,6 @@ function isSandboxSetupRetryable(message: string): boolean {
   );
 }
 
-/** Creates or resumes a sandbox without performing repo sync. */
 export const createOrResumeSandbox = internalAction({
   args: {
     existingSandboxId: v.optional(v.string()),
@@ -1193,7 +1157,6 @@ export const createOrResumeSandbox = internalAction({
   },
 });
 
-/** Fetches a base branch from the remote origin into the sandbox. */
 export const fetchBaseBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1226,7 +1189,6 @@ export const fetchBaseBranch = internalAction({
   },
 });
 
-/** Checks out a previously fetched base branch in the sandbox. */
 export const checkoutBaseBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1241,7 +1203,6 @@ export const checkoutBaseBranch = internalAction({
   },
 });
 
-/** Configures the GitHub origin and sets up a working branch in the sandbox. */
 export const setupSandboxBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1257,7 +1218,6 @@ export const setupSandboxBranch = internalAction({
   },
 });
 
-/** Publishes the sandbox's current local branch using a fresh GitHub App token. */
 export const pushSandboxBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1290,7 +1250,6 @@ export const pushSandboxBranch = internalAction({
   },
 });
 
-/** The sandbox's checked-out commit, e.g. the tip a push just published. */
 export const readSandboxHead = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.string(),
@@ -1300,16 +1259,6 @@ export const readSandboxHead = internalAction({
   },
 });
 
-/**
- * Per-turn branch policy, written before the agent runs: names the chat
- * branch for both publishers. A read-only sandbox (a project coordinator's)
- * never publishes; its turn end resets the checkout to the chat branch. With
- * the sender's `manualSideBranchPublish` flag on, only the chat branch is
- * auto-committed and auto-pushed at turn end; side branches are left for the
- * agent, or the user's "Commit & push", to publish.
- * Best-effort: a failed write keeps the previous turn's policy, never fails
- * the turn.
- */
 export const applyBranchPublishPolicy = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1350,10 +1299,6 @@ async function readBranchPublishPolicy(
   };
 }
 
-/**
- * The branch chip's "Commit & push": commits the sandbox's uncommitted work on
- * the checked-out branch and pushes it, side branches included.
- */
 export const commitAndPushSandbox = action({
   args: { target: sandboxGitTargetValidator },
   returns: v.null(),
@@ -1390,14 +1335,6 @@ const pushLinkedRepoBranchResultValidator = v.object({
   published: v.boolean(),
 });
 
-/**
- * Publishes every linked repo's branch that has commits origin lacks — the
- * multi-repo counterpart of `pushSandboxBranch`, one push per `sessionRepos`
- * row cloned into the same sandbox. Each row is independent: a missing clone
- * directory or a network failure on one repo is logged and reported as
- * `{ pushed: false, published: false }` rather than aborting the loop, so one
- * bad linked repo never strands a good push on its siblings.
- */
 export const pushLinkedRepoBranches = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1965,7 +1902,6 @@ export const reconcileStaleActiveSandboxes = internalAction({
   },
 });
 
-/** Kills only the entity-scoped warm daemon (not the whole sandbox runner). */
 export const killEntityDaemon = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1993,10 +1929,6 @@ export const killEntityDaemon = internalAction({
   },
 });
 
-/**
- * Warms the daemon of one session chat. Chats of a session share the sandbox
- * but each runs its own agent process, keyed by the chat id.
- */
 export const prewarmSessionDaemon = internalAction({
   args: chatDaemonPrewarmArgsFields,
   returns: v.object({ prewarmed: v.boolean() }),
@@ -2008,7 +1940,6 @@ export const prewarmSessionDaemon = internalAction({
   },
 });
 
-/** Boots a session chat's daemon; run in-process by the resume action, or scheduled. */
 export async function prewarmSessionChatDaemon(
   ctx: ActionCtx,
   args: ObjectType<typeof chatDaemonPrewarmArgsFields>,
@@ -2164,7 +2095,6 @@ async function launchAgentOnSandbox(
   );
 }
 
-/** Launches an AI agent script on an existing sandbox with streaming and token setup. */
 export const launchOnExistingSandbox = internalAction({
   args: launchArgsValidator.fields,
   returns: v.null(),
@@ -2174,13 +2104,6 @@ export const launchOnExistingSandbox = internalAction({
   },
 });
 
-/**
- * Launches a one-shot agent (automation, PR recap, doc interview, evaluation,
- * test generation) under its own durable turn: opens
- * the turn already leased, then launches with the lease so the callback
- * heartbeats and completes fenced. A launch that throws closes the turn, so
- * the reconciler never tears down a workflow that handled the failure itself.
- */
 export const launchAgentTurn = internalAction({
   args: {
     ...launchArgs,

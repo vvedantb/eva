@@ -4,13 +4,6 @@ import {
 } from "./previewAnnotationDisplay";
 import { elementFingerprint, type PreviewPagePoint } from "./previewComments";
 
-/**
- * The element context the injected preview script captures, how to read it back
- * from an untrusted message, and the prompt text built from it. Shared so the
- * Eva page and the direct-link HTTP route (which receives the same object from
- * the injected script) produce the same prompt.
- */
-
 export interface PreviewAnnotationContext {
   tagName: string;
   id: string;
@@ -250,7 +243,6 @@ function cleanClassName(cls: string): string {
   return cls.replace(/_+[a-zA-Z0-9]{5,}_*$/, "");
 }
 
-/** One-line identity of the annotated element, e.g. `<button.primary>`. */
 export function elementChip(ctx: PreviewAnnotationContext): string {
   const first = ctx.classNames[0];
   const cleaned = first ? cleanClassName(first) || first : "";
@@ -260,7 +252,6 @@ export function elementChip(ctx: PreviewAnnotationContext): string {
 
 const PAGE_TITLE_LENGTH = 120;
 
-/** Where an annotation points, stored on its chat row (comments drawer). */
 export function annotationRef(
   ctx: PreviewAnnotationContext,
 ): PreviewAnnotation {
@@ -275,7 +266,6 @@ export function annotationRef(
   };
 }
 
-/** Compact chat-display line for an annotation submission. */
 export function buildAnnotationDisplay(
   feedback: string,
   ctx: PreviewAnnotationContext,
@@ -283,7 +273,6 @@ export function buildAnnotationDisplay(
   return buildDisplayText(feedback, annotationRef(ctx));
 }
 
-/** Rich agent prompt with element context for the session workflow. */
 export function buildAnnotationPrompt(
   feedback: string,
   ctx: PreviewAnnotationContext,

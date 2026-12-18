@@ -2,19 +2,6 @@ import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import { useReplyChime } from "@vvedantb/ui";
 
-/**
- * Plays the reply chime once when the agent finishes a turn,
- * behind the `replyChime` experimental flag (off until opted in).
- *
- * Lives in ChatBody so every chat surface (session, quick task, project) gets
- * it from one place, and keys off `isExecuting` — the same flag the composer
- * uses to decide between send and enqueue — so "finished" here means exactly
- * what it means everywhere else in the chat.
- *
- * Audio only, and only locally: a session can be watched by several people, so
- * `isOwnTurn` keeps the chime with the person who prompted the turn rather than
- * sounding on every teammate's machine.
- */
 export function useAgentReplyChime({
   conversationId,
   isExecuting,

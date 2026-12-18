@@ -63,7 +63,6 @@ function useTimedOut(ms: number): boolean {
   return timedOut;
 }
 
-/** Render errors in any screen land here (expo-router picks up this export). */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <NativeUiProvider>

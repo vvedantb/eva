@@ -41,11 +41,6 @@ import {
   type CodebaseRepoRow,
 } from "@eva/shared/codebases";
 
-/**
- * The New dialog's linked codebases, in the URL beside `useNewWork`. Read by
- * {@link CodebasesPicker} (to render) and `NewWorkForm` (to build the
- * `submitNewWork` args).
- */
 export function useCodebasesSelection() {
   const [params, setParams] = useQueryStates({
     linked: linkedRepoIdsParser,
@@ -135,12 +130,6 @@ function LinkedRepoChip({
   );
 }
 
-/**
- * The New dialog's app chip: it both switches the primary app and checks the
- * extra codebases cloned alongside it (multi-repo sessions). One repo list
- * serves both — the row body picks the app, the trailing checkbox links the
- * repo into this session.
- */
 export function CodebasesPicker({
   onSwitchRepo,
 }: {

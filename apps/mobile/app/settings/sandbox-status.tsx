@@ -10,11 +10,6 @@ import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Settings → Sandbox status, as the web page: every awake sandbox you can
- * see, who last kept it awake and how, and when it turns off; the daily stop
- * time when it is on. A tap opens the session, task or project (`/open`).
- */
 export default function SandboxStatusSettingsScreen() {
   const router = useRouter();
   const muted = EVA_THEME[useScheme()].mutedForeground;

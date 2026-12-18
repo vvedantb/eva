@@ -5,10 +5,8 @@ import {
   type ViewedMessageSender,
 } from "./teammateMessages";
 
-/** The stamp on a message between a project's coordinator and one task. */
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
 
-/** The task a coordinator exchange is with. */
 export interface CoordinatorExchangeTask {
   taskNumber?: number;
   title: string;
@@ -16,7 +14,6 @@ export interface CoordinatorExchangeTask {
 
 export const COORDINATOR_SENDER_NAME = "Eva coordinator";
 
-/** "#12 Fix login", or the title alone for a task without a number. */
 export function coordinatorExchangeTaskLabel(
   task: CoordinatorExchangeTask,
 ): string {
@@ -25,7 +22,6 @@ export function coordinatorExchangeTaskLabel(
     : task.title;
 }
 
-/** The sender row of one message in a coordinator ↔ task exchange: Eva, or the task ("#12 Fix login"). */
 export function coordinatorExchangeSender(
   direction: CoordinatorLink["direction"],
   task: CoordinatorExchangeTask,
@@ -35,19 +31,12 @@ export function coordinatorExchangeSender(
     : { kind: "task", label: coordinatorExchangeTaskLabel(task) };
 }
 
-/** A task's captures on one coordinator-chat row. */
 export interface ForwardedTaskMedia<TMedia, TTaskId extends string> {
   messageId: string;
   taskId: TTaskId;
   media: TMedia[];
 }
 
-/**
- * The screenshots and recordings tasks shared on these coordinator-chat rows
- * (the same stored files as on the task's reply), in row order. A grouped
- * line shows them under itself, so they stay visible while the rows are
- * collapsed.
- */
 export function forwardedTaskMedia<TMedia, TTaskId extends string>(
   rows: ReadonlyArray<{
     _id: string;
@@ -55,26 +44,29 @@ export function forwardedTaskMedia<TMedia, TTaskId extends string>(
     media?: TMedia[];
   }>,
 ): ForwardedTaskMedia<TMedia, TTaskId>[] {
-  return rows.flatMap((row) =>
-    row.coordinatorLink?.direction === "to_coordinator" &&
-    row.media !== undefined &&
-    row.media.length > 0
-      ? [
-          {
-            messageId: row._id,
-            taskId: row.coordinatorLink.taskId,
-            media: row.media,
-          },
-        ]
-      : [],
-  );
+  const groups: ForwardedTaskMedia<TMedia, TTaskId>[] = [];
+  for (const row of rows) {
+    if (
+      row.coordinatorLink?.direction !== "to_coordinator" ||
+      row.media === undefined ||
+      row.media.length === 0
+    ) {
+      continue;
+    }
+    const last = groups.at(-1);
+    if (last?.taskId === row.coordinatorLink.taskId) {
+      last.media = [...last.media, ...row.media];
+    } else {
+      groups.push({
+        messageId: row._id,
+        taskId: row.coordinatorLink.taskId,
+        media: row.media,
+      });
+    }
+  }
+  return groups;
 }
 
-/**
- * Whether each task's captures under these rows need a link naming the task.
- * Not when the rows show as one line: that line already names the task, and
- * a second copy of the title under it is noise.
- */
 export function forwardedMediaNamesTask(
   rows: ReadonlyArray<FoldableChatRow>,
 ): boolean {

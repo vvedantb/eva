@@ -55,7 +55,7 @@ export function useSessionPlanDocument(sessionId: Id<"sessions">) {
         if (segment) {
           await navigate({
             to: toInternalRepoHref(
-              `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+              `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
             ),
           });
         }

@@ -3,13 +3,6 @@ import { Button, SiteHeader } from "@vvedantb/ui";
 import { EVA_GITHUB_URL, LANDING_NAV_LINKS } from "./landingContent";
 import { LandingBrand } from "./LandingBrand";
 
-/**
- * The shared floating header. Section links are anchors rather than router
- * links: they scroll the marketing page, they do not navigate.
- *
- * Sign in sits in the bar at every width, because an existing user on a phone
- * needs a way in. Get started moves into the menu below `md`.
- */
 export function LandingNav() {
   return (
     <SiteHeader

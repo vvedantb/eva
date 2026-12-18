@@ -6,7 +6,6 @@ import {
   LandingSectionHeading,
 } from "./LandingPrimitives";
 
-/** One stage of the workflow: heading plus a tabbed showcase of its features. */
 export function LandingPillarSection({ pillar }: { pillar: LandingPillar }) {
   return (
     <LandingSection id={pillar.id}>

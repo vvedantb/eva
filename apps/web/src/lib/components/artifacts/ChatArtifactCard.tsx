@@ -11,11 +11,6 @@ import { m } from "motion/react";
 import { ArtifactContent } from "./ArtifactViewer";
 import { openArtifactInNewTab } from "./_open";
 
-/**
- * An artifact the agent saved in this turn (`create_artifact`), shown under
- * its reply. Collapsed by default: a live artifact runs its own scripts and
- * bridge, so the iframe mounts only when the user asks for the preview.
- */
 export function ChatArtifactCard({
   artifact,
 }: {

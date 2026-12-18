@@ -52,10 +52,6 @@ interface EvaMergeShareChartProps {
   bucketSizeMs: number;
 }
 
-/**
- * Percent of merged PRs that Eva opened, per bucket. Totals come from GitHub
- * (an action), so this widget loads on its own instead of holding up the page.
- */
 export function EvaMergeShareChart({
   repoIds,
   startTime,

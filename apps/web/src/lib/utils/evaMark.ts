@@ -18,7 +18,6 @@ const FAVICON_SURFACE: Record<ThemeAppearance, string> = {
   neutral: "#FFFFFF",
 };
 
-/** Browser/OS chrome colour per theme, mirroring `--app-shell` in globals.css. */
 export const SHELL_COLOR: Record<ThemeAppearance, string> = {
   light: "#F5F5F5",
   dark: "#060606",
@@ -53,17 +52,10 @@ function badgeGroup(label: string, fill: string, fg: string): string {
   );
 }
 
-/** Counts above 99 show as "99+". */
 export function formatBadgeLabel(count: number): string {
   return count > 99 ? "99+" : String(count);
 }
 
-/**
- * Eva's mark in the active theme's surface colour, optionally carrying an
- * unread count, as a data URI ready for a `<link rel="icon">` href.
- * `badgeFill` / `badgeFg` are the user's accent (`--primary` /
- * `--primary-foreground`) when a count is shown.
- */
 export function evaMarkDataUri(
   appearance: ThemeAppearance,
   badgeLabel: string | null,

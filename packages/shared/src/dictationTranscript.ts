@@ -95,7 +95,6 @@ export function applyDictationEvent(
   }
 }
 
-/** All dictated text, one space between finals, chunks and live text. */
 export function dictationTranscriptText(state: DictationTranscript) {
   return [...state.utteranceFinals, ...state.lockedChunks, state.live]
     .map((part) => part.trim())

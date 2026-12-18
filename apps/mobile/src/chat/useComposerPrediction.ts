@@ -4,12 +4,6 @@ import type { FunctionArgs } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- Async I/O on a change of the last message, as the web hook.
 import { useEffect, useState } from "react";
 
-/**
- * The web `useComposerPrediction`, behind the same `composerPredictions` flag:
- * the user's likely next message once the agent finishes a turn, while the
- * composer is empty. One request per last message; a stale answer never shows
- * under a newer reply. Null while there is nothing to offer.
- */
 export function useComposerPrediction(
   value: string,
   target: { parentId: FunctionArgs<typeof api.textGen.predictNextMessage>["parentId"]; lastMessageId: string } | undefined,
@@ -21,7 +15,7 @@ export function useComposerPrediction(
   const messageId = target?.lastMessageId;
   const isEmpty = value === "";
   const alreadyHave = result?.forMessageId === messageId;
-  /* oxlint-disable no-effect/no-event-handler -- Async I/O: fetch when the composer is empty and the last message changes; no single handler owns that, as the web hook. */
+  /* oxlint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!parentId || !messageId || !isEmpty || alreadyHave) return;
     predict({ parentId })

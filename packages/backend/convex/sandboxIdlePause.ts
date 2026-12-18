@@ -64,7 +64,6 @@ export const getSandboxIdlePauseSettings = authQuery({
   },
 });
 
-/** Settings-page write. Upserts the single `appSettings` row. App admins only. */
 export const setSandboxIdlePauseSettings = authMutation({
   args: settingsShape,
   returns: v.null(),
@@ -249,7 +248,6 @@ async function displayName(
   return userId ? await resolveUserDisplayFirstName(ctx.db, userId) : undefined;
 }
 
-/** Internal: thresholds in milliseconds for the sweep. */
 export const getSettingsInternal = internalQuery({
   args: {},
   returns: v.object({
@@ -364,7 +362,6 @@ async function finishCandidate(
   };
 }
 
-/** Internal: everything the policy needs for one entity, or null if it is gone. */
 export const inspectCandidate = internalQuery({
   args: sandboxActivityRefArgs,
   returns: v.union(candidateValidator, v.null()),
@@ -451,7 +448,6 @@ async function oneShotWantsSandbox(
   return turn.open || (turn.finishedAt ?? 0) + afterAgentMs > Date.now();
 }
 
-/** Internal: owner state for one sandbox. Background jobs check it before exec. */
 export const getSandboxOwnerState = internalQuery({
   args: { sandboxId: v.string() },
   returns: sandboxOwnerStateValidator,
@@ -459,7 +455,6 @@ export const getSandboxOwnerState = internalQuery({
     (await resolveSandboxOwnerState(ctx, args.sandboxId)).state,
 });
 
-/** Internal: the subset of `sandboxIds` that are leaks (owner state `closed`). */
 export const listLeakedSandboxes = internalQuery({
   args: { sandboxIds: v.array(v.string()) },
   returns: v.array(

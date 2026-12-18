@@ -51,7 +51,6 @@ function myLiveDrafts(
   );
 }
 
-/** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
 export const listDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(agentTaskValidator),
@@ -62,7 +61,6 @@ export const listDrafts = authQuery({
   },
 });
 
-/** Counts draft tasks for the current user in a repo (badge path — no full docs). */
 export const countDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
@@ -72,11 +70,6 @@ export const countDrafts = authQuery({
   },
 });
 
-/**
- * Creates or updates a draft task from the form's prompt (`description`).
- * Returns the task ID. Its title is the prompt's first line, which the
- * Drafts lists show.
- */
 export const saveDraft = authMutation({
   args: {
     id: v.optional(v.id("agentTasks")),
@@ -137,7 +130,6 @@ export const saveDraft = authMutation({
   },
 });
 
-/** The form fields a draft takes when it becomes a task (`activateDraftTask`). */
 export const draftActivationFields = {
   description: v.string(),
   baseBranch: v.optional(v.string()),
@@ -151,10 +143,6 @@ export const draftActivationFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
 
-/**
- * The caller's own draft, or an error. A draft is a task row in `draft`
- * status that only its author sees.
- */
 export async function getOwnDraft(
   ctx: MutationCtx & { userId: Id<"users"> },
   id: Id<"agentTasks">,
@@ -170,12 +158,6 @@ export async function getOwnDraft(
   return task;
 }
 
-/**
- * Promotes a draft task to "todo" from the New dialog's prompt
- * (`submitNewWork`), as `createFormTask`: the title comes from the prompt,
- * and "Run" approves a project task or starts any other task now. A saved
- * project task goes to the project's coordinator.
- */
 export async function activateDraftTask(
   ctx: MutationCtx & { userId: Id<"users"> },
   task: Doc<"agentTasks">,
@@ -261,7 +243,6 @@ export async function deleteDraftRow(
   await ctx.db.delete(draftId);
 }
 
-/** Deletes one of the user's drafts. */
 export const deleteDraft = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),

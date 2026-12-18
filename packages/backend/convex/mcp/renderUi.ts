@@ -5,12 +5,6 @@ import { internalAction } from "../_generated/server";
 import { composeChatUiPanel } from "../_generativeUi/compose";
 import type { ComposeOutcome } from "../_generativeUi/schema";
 
-/**
- * Composes one chat UI panel with TypeSafe Jev (via Vercel AI Gateway). The
- * `render_ui` MCP tool is the only caller; it has already parsed the input,
- * but `composeChatUiPanel` re-parses so a direct action call is held to the
- * same caps. Errors come back as data, matching `runEvaluate`.
- */
 export const composePanel = internalAction({
   args: {
     prompt: v.string(),

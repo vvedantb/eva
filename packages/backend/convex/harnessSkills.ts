@@ -65,7 +65,6 @@ export const upsertForProvider = internalMutation({
   },
 });
 
-/** Explicit admin/reset path for a bad or obsolete provider catalog. */
 export const clearForProvider = internalMutation({
   args: { provider: aiProviderValidator },
   returns: v.null(),
@@ -81,7 +80,6 @@ export const clearForProvider = internalMutation({
 
 const REPORT_TOKEN_GC_BATCH = 20;
 
-/** Registers a random per-launch report token generated in the Node action. */
 export const issueReportToken = internalMutation({
   args: {
     tokenHash: v.string(),

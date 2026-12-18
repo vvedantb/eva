@@ -3,11 +3,6 @@ import type { Implementation } from "@modelcontextprotocol/sdk/types.js";
 
 const FALLBACK_WEB_APP_URL = "https://eva.vedantb.com";
 
-/**
- * MCP `instructions`, sent once on `initialize`. Clients put this in every
- * session's system prompt and may cut it at about 2,000 characters, so it
- * holds only short rules; repo routing text stays in list_repos, uncut.
- */
 export function evaMcpInstructions({
   hasSupabase,
 }: {
@@ -34,7 +29,6 @@ export function evaMcpInstructions({
   ].join("\n");
 }
 
-/** MCP `serverInfo` for Eva's hosted /mcp; branding follows the deployment's WEB_APP_URL. */
 export function evaMcpServerInfo(
   webAppUrl: string | undefined,
 ): Implementation {

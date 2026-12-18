@@ -6,12 +6,6 @@ import { entityPathSegment } from "@/lib/numId";
 import { sessionRowHref } from "@/lib/utils/sessionRowHref";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 
-/**
- * Navigates to a Data `#` mention target (document / session / project /
- * quick task) in its own repo, which `mentions.getEntity` returns with kind
- * and numId. In a project chat, one of the project's tasks opens as its chat
- * tab.
- */
 export function useDataMentionNavigate() {
   const navigate = useNavigate();
   const convex = useConvex();
@@ -35,7 +29,7 @@ export function useDataMentionNavigate() {
     const basePath = entity.repoPath;
     if (entity.kind === "document") {
       navigate({
-        to: `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+        to: `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
       });
       return;
     }

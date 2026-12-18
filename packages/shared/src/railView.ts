@@ -25,7 +25,6 @@ export function railViewStorageKey(section: RailViewSection): string {
   return `eva:${section}-rail-view`;
 }
 
-/** Whether `section` has `view`, as a narrowing check on a stored string. */
 export function isSectionRailView(
   section: RailViewSection,
   value: string,

@@ -7,7 +7,6 @@ import {
 } from "./archive";
 import { sessionOwnerTaskId } from "./owner";
 
-/** Task statuses that retire the task's session. */
 export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
   return status === "done" || status === "cancelled";
 }
@@ -22,11 +21,6 @@ async function finishedSessionTask(
   return task && isTerminalTaskStatus(task.status) ? task : null;
 }
 
-/**
- * A chat turn opened in a finished task's session (a message, not a Run,
- * which reopens the task). The pending sandbox delete is held off while the
- * turn runs: clearing the archive cancels it (`maybeDeleteSessionSandbox`).
- */
 export async function holdFinishedTaskSession(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -37,11 +31,6 @@ export async function holdFinishedTaskSession(
   await unarchiveSession(ctx, sessionId, { touch: false });
 }
 
-/**
- * The turn in a finished task's session ended: archive the session again,
- * which restarts the 48h delete grace. The sandbox is not stopped here; the
- * idle pause stops it, and the delete only runs on a stopped sandbox.
- */
 export async function releaseFinishedTaskSession(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,

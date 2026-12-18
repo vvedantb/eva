@@ -9,10 +9,8 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 
-/** localStorage key for Sessions sidebar sort / preview prefs. */
 export const SESSIONS_SIDEBAR_SETTINGS_KEY = "eva:sessions-sidebar-settings:v1";
 
-/** Per-app expand/collapse in global Sessions sidebar + chrome tabs. */
 export const SESSIONS_APP_GROUPS_OPEN_KEY = "eva:sessions-app-groups-open:v1";
 
 export {
@@ -36,7 +34,6 @@ export {
 const SESSION_LIST_MODES = ["active", "archived"] as const;
 export type SessionListMode = (typeof SESSION_LIST_MODES)[number];
 
-/** Row density: single-line list vs two-line folder. */
 export const SESSION_LAYOUTS = ["list", "folder"] as const;
 export type SessionLayout = (typeof SESSION_LAYOUTS)[number];
 
@@ -51,7 +48,7 @@ export interface SessionsSidebarSettings {
   sessionPreviewCount: number;
   layout: SessionLayout;
   showAll: boolean;
-  grouping: SessionListGrouping;
+  groupBy: SessionListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
@@ -60,7 +57,7 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
   showAll: false,
-  grouping: "app",
+  groupBy: "status",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -93,7 +90,8 @@ export function isSessionLayout(value: string): value is SessionLayout {
 
 /**
  * Normalises stored prefs. Builds a fresh object so stale keys from older
- * versions (for example `listMode`, which is no longer persisted) drop out.
+ * versions (for example `listMode`, or `grouping`, which `groupBy` replaced so
+ * the status default reaches every device) drop out.
  */
 export function parseSessionsSidebarSettings(
   raw: SessionsSidebarSettings,
@@ -111,9 +109,9 @@ export function parseSessionsSidebarSettings(
         ? raw.layout
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
     showAll: raw.showAll === true,
-    grouping:
-      typeof raw.grouping === "string" && isSessionListGrouping(raw.grouping)
-        ? raw.grouping
-        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.grouping,
+    groupBy:
+      typeof raw.groupBy === "string" && isSessionListGrouping(raw.groupBy)
+        ? raw.groupBy
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.groupBy,
   };
 }

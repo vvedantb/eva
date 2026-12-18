@@ -4,11 +4,6 @@ import type { ReactNode } from "react";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import type { EntityResolveResult } from "@/lib/numId";
 
-/**
- * Renders the four states of a numId route: legacy-id redirect, loading,
- * not-found, and the resolved document. Every numId detail route funnels
- * through here so the states stay identical across surfaces.
- */
 export function EntityNumIdGate<TDoc extends { _id: string }>({
   resolve,
   entityLabel,

@@ -7,12 +7,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Follow or Unfollow a reply thread, in the thread screen's header, as the
- * web `ThreadFollowButton`: its replies notify you while you follow; an
- * @mention notifies you either way. Not a participant (`state` null):
- * Follow. Nothing while the state loads.
- */
 export function ThreadFollowButton({ rootId, state }: { rootId: string; state: ThreadReadState | undefined }) {
   const theme = EVA_THEME[useScheme()];
   const setFollowing = useMutation(api.threads.setFollowing);

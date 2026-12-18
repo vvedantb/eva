@@ -24,10 +24,6 @@ import {
 
 type Scenario = FunctionReturnType<typeof api.arenaScenarios.listByDoc>[number];
 
-/**
- * The Browser tab's stored scenarios: agent drafting, manual add / edit /
- * delete, and the per-doc switch that runs them on every PR.
- */
 export function ScenariosPanel({
   docId,
   prRunsEnabled,

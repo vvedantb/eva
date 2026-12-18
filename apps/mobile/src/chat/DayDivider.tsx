@@ -5,10 +5,6 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Eva's web `ChatDayDivider`: the day in medium weight beside the turn's time,
- * centred, `text-2xs` (11 / 16, as the message clock), muted at 70%. Text only.
- */
 export function DayDivider({ timestamp }: { timestamp: number }) {
   const scheme = useScheme();
   const day = formatDayLabel(timestamp);
@@ -30,12 +26,6 @@ export function DayDivider({ timestamp }: { timestamp: number }) {
   );
 }
 
-/**
- * The web `ChatNewDivider`: where unseen replies start. Unlike the day line,
- * the rules stay, so it reads as a boundary ("everything below is new"): two
- * hairlines in the primary colour at 30% around "NEW" in primary, 11 medium,
- * uppercase and slightly tracked.
- */
 export function NewDivider() {
   const primary = EVA_THEME[useScheme()].primary;
   return (

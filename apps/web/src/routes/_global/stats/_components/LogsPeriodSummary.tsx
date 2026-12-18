@@ -7,10 +7,6 @@ interface LogsPeriodSummaryProps {
   totals: LogTotals;
 }
 
-/**
- * Screen Time-style hero: period caption, one spend number, one muted line.
- * Not a card — spend is a figure, not a control.
- */
 export function LogsPeriodSummary({ title, totals }: LogsPeriodSummaryProps) {
   const spend = useCountUpDisplay(formatCost(totals.totalCost));
   const meta = [

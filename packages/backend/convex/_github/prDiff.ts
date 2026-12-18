@@ -11,10 +11,6 @@ import { readFileAtRef } from "./contents";
 import { isPrDiffTooLargeError, listFileToUnifiedDiff } from "./prDiffFallback";
 import { getActionRepoWithAccess } from "../functions";
 
-/**
- * Cap on a unified diff we hold in one payload: the diff returned to the
- * client and the diff fed to the PR recap model.
- */
 export const MAX_DIFF_BYTES = 500_000;
 
 const MAX_FILE_BYTES = 400_000;
@@ -28,7 +24,6 @@ const prDiffResultValidator = v.object({
   truncated: v.boolean(),
   headSha: v.string(),
   baseSha: v.string(),
-  /** `https://github.com/<owner>/<name>`, for per-file "View file" links. */
   repoUrl: v.string(),
   workBranch: v.union(v.string(), v.null()),
 });
@@ -59,10 +54,6 @@ async function fetchPrDiffViaListFiles(
   return files.map(listFileToUnifiedDiff).join("\n");
 }
 
-/**
- * Uncached GitHub PR diff fetch — wrapped by ActionCache. Auth is enforced by
- * the public `getPrDiff` wrapper before `fetch`.
- */
 export const fetchPrDiff = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -187,10 +178,6 @@ type CommitDiffResult = {
   changedFiles: number;
 };
 
-/**
- * Uncached single-commit diff fetch — wrapped by ActionCache. Auth is enforced by
- * the public `getCommitDiff` wrapper before `fetch`.
- */
 export const fetchCommitDiff = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -236,11 +223,6 @@ const commitDiffCache = new ActionCache(components.actionCache, {
   ttl: COMMIT_DIFF_CACHE_TTL_MS,
 });
 
-/**
- * The diff of one commit, for the dialog behind a commit row in the pull request
- * timeline. Separate from `getPrDiff`: that answers "what does this branch change
- * overall", this answers "what did this commit do".
- */
 export const getCommitDiff = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -271,10 +253,6 @@ type CompareDiffResult = {
 
 const requestErrorSchema = z.object({ status: z.number() });
 
-/**
- * Uncached base...head compare fetch — wrapped by ActionCache. Auth is enforced
- * by the public `getCompareDiff` wrapper before `fetch`.
- */
 export const fetchCompareDiff = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -317,10 +295,6 @@ const compareDiffCache = new ActionCache(components.actionCache, {
   ttl: COMMIT_DIFF_CACHE_TTL_MS,
 });
 
-/**
- * The combined diff between two commits on the same branch: what one session
- * turn changed (`beforeSha...afterSha` on the assistant message).
- */
 export const getCompareDiff = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -352,10 +326,6 @@ type PrFileContents = {
   skipped: null | "too-large" | "binary";
 };
 
-/**
- * Uncached full-file fetch for both sides of a changed file — wrapped by
- * ActionCache. Auth is enforced by the public wrapper before `fetch`.
- */
 export const fetchPrFileContents = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -397,12 +367,6 @@ const prFileContentsCache = new ActionCache(components.actionCache, {
   ttl: PR_FILE_CACHE_TTL_MS,
 });
 
-/**
- * Full contents of one changed file at both ends of a PR. The Diffs tab uses
- * this to switch a file from its (context-limited) patch to a diff generated
- * from whole files, which is what makes GitHub-style "expand unchanged lines"
- * possible. Loaded per file, on demand — never for the whole PR at once.
- */
 export const getPrFileContents = action({
   args: {
     repoId: v.id("githubRepos"),

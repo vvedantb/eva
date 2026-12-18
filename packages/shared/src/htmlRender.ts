@@ -1,15 +1,3 @@
-/**
- * Agent-authored HTML pages ("HTML renders") are self-contained documents an
- * agent publishes into a chat with the `render_html` MCP tool. Convex stores
- * the page as written; the client injects a small bootstrap into its head,
- * shows it in a sandboxed `srcdoc` iframe and hands it the active theme as CSS
- * custom properties.
- *
- * The bridge between a page and the chat speaks the MCP Apps method names
- * (JSON-RPC over postMessage), so the same host code can later drive upstream
- * MCP apps: https://github.com/modelcontextprotocol/ext-apps
- */
-
 import { z } from "zod";
 import { isHttpUrl } from "./safeUrl";
 
@@ -19,7 +7,6 @@ export const HTML_RENDER_MAX_TITLE_CHARS = 200;
 export const HTML_RENDER_MIN_HEIGHT = 80;
 export const HTML_RENDER_MAX_HEIGHT = 2_000;
 
-/** Eva's theme tokens a page can read; see `docs/eva-ui.md` for what each means. */
 export const HTML_RENDER_THEME_VARIABLES = [
   "--background",
   "--foreground",
@@ -53,7 +40,6 @@ export const HTML_RENDER_THEME_VARIABLES = [
   "--font-mono",
 ] as const;
 
-/** Agent-facing rules for a page that sits inside a chat reply. */
 export const HTML_RENDER_PAGE_GUIDE = [
   "Write one self-contained document with inline <style> and <script>; remote http(s) resources such as a CDN chart library load as-is.",
   "The frame has no border and sits on the chat's own background, as wide as the reply column (about 720px on desktop, about 360px on phones).",
@@ -70,13 +56,11 @@ const OPEN_LINK_METHOD = "ui/open-link";
 
 export type HtmlRenderAppearance = "light" | "dark";
 
-/** The MCP Apps `host-context-changed` params: appearance plus CSS variables. */
 export interface HtmlRenderHostContext {
   theme: HtmlRenderAppearance;
   styles: { variables: Record<string, string> };
 }
 
-/** The frame height for a page: its reported height, else the agent's guess, in bounds. */
 export function htmlRenderFrameHeight(
   requested: number,
   reported: number | null,
@@ -87,11 +71,6 @@ export function htmlRenderFrameHeight(
   );
 }
 
-/**
- * A theme token as a complete CSS value. A page writes `var(--primary)`, so a
- * host that stores colours as bare RGB channels (`244 245 246`, as the phone
- * theme does) has them wrapped in `rgb()`.
- */
 export function htmlRenderThemeValue(raw: string): string {
   const value = raw.trim();
   return /^\d+(\.\d+)?\s+\d+(\.\d+)?\s+\d+(\.\d+)?$/.test(value)
@@ -99,7 +78,6 @@ export function htmlRenderThemeValue(raw: string): string {
     : value;
 }
 
-/** The message that pushes a theme change into a live page. */
 export function htmlRenderHostContextMessage(context: HtmlRenderHostContext): {
   jsonrpc: "2.0";
   method: typeof HOST_CONTEXT_CHANGED_METHOD;
@@ -112,10 +90,6 @@ export function htmlRenderHostContextMessage(context: HtmlRenderHostContext): {
   };
 }
 
-/**
- * A message a page posted to the chat, parsed at the boundary. Anything else
- * a page posts (or a malformed bridge message) fails the parse and is ignored.
- */
 export const htmlRenderFrameMessage = z.discriminatedUnion("method", [
   z.object({
     jsonrpc: z.literal("2.0"),

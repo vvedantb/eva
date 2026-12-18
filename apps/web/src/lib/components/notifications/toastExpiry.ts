@@ -1,4 +1,3 @@
-/** Delay until the soonest toast should leave, or null when the tray is empty. */
 export function nextToastExpiryDelay(
   expiresAt: ReadonlyArray<number>,
   now: number,

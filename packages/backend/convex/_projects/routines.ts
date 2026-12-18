@@ -36,7 +36,6 @@ function routineCronName(routineId: Id<"projectRoutines">): string {
   return `project-routine-${String(routineId)}`;
 }
 
-/** The project's routines, on or off. */
 export async function listProjectRoutines(
   db: DatabaseReader,
   projectId: Id<"projects">,
@@ -49,7 +48,6 @@ export async function listProjectRoutines(
   );
 }
 
-/** The project's routines that are on (at most `MAX_ENABLED_ROUTINES`). */
 export async function enabledProjectRoutines(
   db: DatabaseReader,
   projectId: Id<"projects">,
@@ -62,7 +60,6 @@ export async function enabledProjectRoutines(
     .take(MAX_ENABLED_ROUTINES + 1);
 }
 
-/** A cron routine's next run from now, or undefined for an event routine. */
 export function routineNextRunAt(
   trigger: RoutineTrigger,
   after: number,
@@ -152,7 +149,6 @@ async function postRoutineNote(
   });
 }
 
-/** Turns a routine off (its cron goes) and posts `note` in the project chat. */
 export async function turnRoutineOff(
   ctx: MutationCtx,
   routineId: Id<"projectRoutines">,
@@ -231,7 +227,6 @@ function byEnabledThenCreated(
   return a.createdAt - b.createdAt;
 }
 
-/** The project's routines for the Routines tab: on first, oldest first. */
 export const listRoutines = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.array(routineRowValidator),
@@ -242,7 +237,6 @@ export const listRoutines = authQuery({
   },
 });
 
-/** The Routines tab switch. */
 export const setRoutineEnabled = authMutation({
   args: { routineId: v.id("projectRoutines"), enabled: v.boolean() },
   returns: v.null(),
@@ -258,7 +252,6 @@ export const setRoutineEnabled = authMutation({
   },
 });
 
-/** Deletes a routine and its cron. */
 export const deleteRoutine = authMutation({
   args: { routineId: v.id("projectRoutines") },
   returns: v.null(),
@@ -361,7 +354,6 @@ function cleanText(value: string, label: string): string {
   return text;
 }
 
-/** `create_routine`: a new routine, on, under the cap. */
 export const createRoutineAsCoordinator = internalMutation({
   args: {
     ...coordinatorArgs,
@@ -399,7 +391,6 @@ export const createRoutineAsCoordinator = internalMutation({
   },
 });
 
-/** `update_routine`: changes title, prompt, trigger or gate ("none" clears it). */
 export const updateRoutineAsCoordinator = internalMutation({
   args: {
     ...coordinatorArgs,
@@ -445,7 +436,6 @@ export const updateRoutineAsCoordinator = internalMutation({
   },
 });
 
-/** `set_routine_enabled`. */
 export const setRoutineEnabledAsCoordinator = internalMutation({
   args: { ...coordinatorArgs, routineId: v.string(), enabled: v.boolean() },
   returns: coordinatorRoutineResult,
@@ -456,7 +446,6 @@ export const setRoutineEnabledAsCoordinator = internalMutation({
   },
 });
 
-/** `delete_routine`. */
 export const deleteRoutineAsCoordinator = internalMutation({
   args: { ...coordinatorArgs, routineId: v.string() },
   returns: v.null(),
@@ -466,7 +455,6 @@ export const deleteRoutineAsCoordinator = internalMutation({
   },
 });
 
-/** `list_routines`: every routine of the project, with its prompt. */
 export const listRoutinesForCoordinator = internalQuery({
   args: coordinatorArgs,
   returns: v.array(

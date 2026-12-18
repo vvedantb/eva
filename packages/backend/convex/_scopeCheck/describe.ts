@@ -4,11 +4,6 @@ import type { booleanQuestion, choiceQuestion } from "../_jev/schema";
 type ChoiceQuestion = z.input<typeof choiceQuestion>;
 type BooleanQuestion = z.input<typeof booleanQuestion>;
 
-/**
- * What a reader sees change, not what the code did. `internal` is the escape
- * hatch for a hunk with no visible effect at all — the chip says so rather
- * than inventing a user-facing story for a type import.
- */
 export const CHANGE_KIND_LABELS = {
   icon: "Icon changed",
   colour: "Colour changed",
@@ -23,12 +18,10 @@ export const CHANGE_KIND_LABELS = {
 
 export type ChangeKind = keyof typeof CHANGE_KIND_LABELS;
 
-/** Jev answers with one of the criteria keys; anything else is not a kind. */
 export function isChangeKind(value: string): value is ChangeKind {
   return Object.hasOwn(CHANGE_KIND_LABELS, value);
 }
 
-/** Asked alongside requested/necessary, so classifying costs no extra call. */
 export const CHANGE_KIND_QUESTION = {
   kind: {
     type: "choice",
@@ -52,13 +45,6 @@ export const CHANGE_KIND_QUESTION = {
   },
 } satisfies Record<string, ChoiceQuestion>;
 
-/**
- * Asked only for flagged hunks, against the reply the user actually read.
- *
- * This is the question the original miss needed: the trophy was not merely
- * unrequested, it was unreported, so nobody could review it. An unrequested
- * change the agent names is a decision; an unnamed one is a surprise in prod.
- */
 export const MENTION_QUESTION = {
   mentioned: {
     type: "boolean",
@@ -72,7 +58,6 @@ export const MENTION_QUESTION = {
   },
 } satisfies Record<string, BooleanQuestion>;
 
-/** The reply is a summary, not a document; Jev needs its words, not its length. */
 export const MAX_REPLY_CHARS = 4_000;
 
 export function clipReply(reply: string): string {
@@ -128,11 +113,6 @@ function firstDifference(body: string, pattern: RegExp): string | undefined {
   return undefined;
 }
 
-/**
- * The concrete before/after for the kinds where a short literal says more than
- * any sentence. The other kinds (layout, behaviour, a new element) have no
- * single token that names them, so they stay on the category label alone.
- */
 export function changeDetail(
   kind: ChangeKind,
   body: string,
@@ -160,15 +140,6 @@ function words(name: string): string[] {
     .filter((word) => word.length > 0);
 }
 
-/**
- * The screen a path belongs to, in the words someone reviewing the app would
- * use: `…/opportunities/AwardedPanel.tsx` is "Awarded panel", and a file that
- * only names a route borrows its folder — `…/care-package-opportunities/page.tsx`
- * is "Care package opportunities".
- *
- * A dynamic segment (`[id]`) names no screen and is skipped; a route group
- * (`(dashboard)`) does, once the parentheses come off.
- */
 export function humaniseSurface(path: string): string {
   const segments = path.split("/").filter((segment) => segment.length > 0);
   const file = segments.at(-1) ?? path;
@@ -192,11 +163,6 @@ export function humaniseSurface(path: string): string {
   return named.length > 0 ? named : file;
 }
 
-/**
- * The chip's headline for one flagged hunk: what changed, with the literal when
- * there is one. Falls back to the file name when Jev could not classify it, so
- * a row is never blank.
- */
 export function describeChange(args: {
   kind: ChangeKind | undefined;
   file: string;

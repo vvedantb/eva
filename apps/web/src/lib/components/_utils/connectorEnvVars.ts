@@ -2,7 +2,6 @@ import { CONNECTOR_ENV_KEYS } from "@eva/backend";
 import { FigmaLogo, LinearLogo } from "@/lib/components/ui/providerLogos";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
-/** Team/repo paste-in slots for Linear and Figma — the env-key fallback. */
 export const CONNECTOR_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
   {
     id: "linear",

@@ -14,10 +14,6 @@ interface QuickTaskDraftRowProps {
 
 const draftStyle = statusConfig.draft;
 
-/**
- * The user's own quick-task draft at the top of the To Do column. Only its
- * creator sees it; it opens the New dialog on the draft. Not a task card: no drag, no selection.
- */
 export function QuickTaskDraftRow({
   id,
   repoId,

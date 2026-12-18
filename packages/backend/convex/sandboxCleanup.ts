@@ -132,10 +132,6 @@ const liveCandidateValidator = v.object({
   repoId: v.id("githubRepos"),
 });
 
-/**
- * Paginated live session sandboxes (survivors after death-signal deletes) for
- * the one-off retention bulk pass.
- */
 export const listLiveSandboxCandidates = internalQuery({
   args: { cursor: v.optional(v.string()) },
   returns: v.object({
@@ -168,7 +164,6 @@ export const listLiveSandboxCandidates = internalQuery({
   },
 });
 
-/** Count sessions that still hold a sandboxId (prod runbook / progress). */
 export const countDeadSandboxes = internalQuery({
   args: {},
   returns: v.object({
@@ -192,7 +187,6 @@ export const countDeadSandboxes = internalQuery({
   },
 });
 
-/** Repo ids for project-wide snapshot tombstone sweeps. */
 export const listGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),

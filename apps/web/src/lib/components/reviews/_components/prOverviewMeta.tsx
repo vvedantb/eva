@@ -16,11 +16,6 @@ import {
   type Icon as TablerIcon,
 } from "@tabler/icons-react";
 
-/**
- * The overview shape and its pure readings live in `@eva/shared` (`prReview`),
- * shared with the phone review screen; this file adds the web glyphs and
- * classes. Every card indexes into these types rather than restating fields.
- */
 export {
   checkTone,
   reviewStateMeta,
@@ -33,7 +28,6 @@ export type PrCommit = PrOverview["commits"][number];
 export type PrComment = PrOverview["comments"][number];
 export type PrLabel = PrOverview["labels"][number];
 
-/** The text colour of a tone's words: the merge blocker, its fix link, the stack verdict. */
 export const TONE_TEXT_CLASS: Record<StatusTone, string> = {
   success: "text-emerald-700 dark:text-emerald-300",
   failure: "text-destructive",
@@ -72,10 +66,6 @@ export function ToneIcon({
   return <IconMinus size={size} className="shrink-0 text-muted-foreground" />;
 }
 
-/**
- * The lifecycle in one table — wording, colour, and glyph — so the header's
- * state-coloured number cannot pair one state's word with another's tone.
- */
 export function statusMeta(
   status: PrOverview["status"],
   draft: boolean,
@@ -117,20 +107,9 @@ export function statusMeta(
   };
 }
 
-/**
- * The one structural device on the review surface: a quiet label naming a region
- * of the document. Regions are separated by this plus whitespace, never by a box —
- * a review reads as one page, not a stack of cards.
- *
- * Sentence case, not the tracked-out uppercase this used to be. Five uppercase
- * headings down a 224px column read as a form to fill in; these are labels on
- * reference material, and at this size caps also cost the descenders that make
- * "Assignees" and "Reviewers" distinguishable at a glance.
- */
 export const SECTION_LABEL_CLASS =
   "shrink-0 text-xs font-medium text-muted-foreground";
 
-/** Shared idiom for a quiet, non-blocking notice (truncation, empty states). */
 export const NOTICE_CLASS =
   "rounded-md bg-surface-secondary/50 px-3 py-2 text-xs text-muted-foreground";
 
@@ -147,5 +126,4 @@ export function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
 
-/** Text size for GitHub-authored markdown (description, comments). */
 export const MARKDOWN_CLASS = "text-sm";

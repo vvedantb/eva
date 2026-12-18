@@ -10,12 +10,6 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `GoalBanner` above the composer: Claude's native `/goal` for this
- * chat (the daemon mirrors it on the session chat), whether it is still
- * worked on or met, the last check, and Clear, which sends `/goal clear` as a
- * chat message. The daemon removes the banner when Claude confirms.
- */
 export function GoalBanner({ chatId, target }: { chatId: Id<"sessionChats"> | undefined; target: string }) {
   const theme = EVA_THEME[useScheme()];
   const sessionChat = useQuery(api.sessionChats.get, chatId ? { chatId } : "skip");

@@ -271,10 +271,6 @@ async function searchRepoItems(
   ];
 }
 
-/**
- * Lists `#` data candidates for the chat's repo (up to 200 per kind). Other
- * repos are searched as the user types (`searchOtherRepos`).
- */
 export const listData = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(dataMentionItemValidator),

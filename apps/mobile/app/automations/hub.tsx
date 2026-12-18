@@ -50,13 +50,6 @@ const ENTRY_ICONS: Record<string, ComponentType<IconProps>> = {
   "memory-dreaming": IconMoon,
 };
 
-/**
- * The web Automations Hub for one repo (`?repo=`): "N of M installed", then
- * each eva-managed automation as a card (its icon, title and blurb, its
- * schedule or event and "Report only"), with Install, or Installed with Open
- * and Uninstall (`installSystemAutomation`, `uninstallSystemAutomation`). The
- * header "+" is the web hub's "New" (`useNewAutomation`).
- */
 export default function AutomationsHubScreen() {
   const { repo } = useLocalSearchParams<{ repo: Id<"githubRepos"> }>();
   const insets = useSafeAreaInsets();

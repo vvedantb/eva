@@ -16,12 +16,6 @@ type ActionCard = {
   href: string;
 };
 
-/**
- * Suggested next step under the sessions empty state: Today (this app picked)
- * while the Daily standup is on. It reuses the rail badge's
- * `standupStatus` query, so the card and the badge agree on unread; it stays
- * after the standup is read and only its copy changes.
- */
 export function ComposerActionCards() {
   const { repoId } = useRepo();
   const status = useQuery(api.today.standupStatus, { repoId });

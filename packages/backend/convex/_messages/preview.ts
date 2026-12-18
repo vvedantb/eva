@@ -8,7 +8,6 @@ const PREVIEW_MAX_CHARS = 160;
 
 type MessageParentId = Id<"sessionChats"> | Id<"sessions">;
 
-/** Collapses whitespace and truncates for sidebar hover previews. */
 export function formatMessagePreview(content: string): string {
   const stripped = stripSkillTokens(stripMentionTokens(content))
     .replace(/\s+/g, " ")
@@ -18,10 +17,6 @@ export function formatMessagePreview(content: string): string {
   return `${stripped.slice(0, PREVIEW_MAX_CHARS - 1)}…`;
 }
 
-/**
- * Returns a short preview of the earliest non-empty user message for a chat
- * parent, or null when none exists yet.
- */
 export async function firstUserMessagePreview(
   db: DatabaseReader,
   parentId: MessageParentId,

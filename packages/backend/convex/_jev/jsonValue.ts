@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * A JSON-compatible value and the zod schema that parses one. Shared by the
- * MCP tool layer (V8 isolate) and the `"use node"` actions, so it lives in a
- * leaf module neither side has to reach across a runtime boundary for.
- */
 export type JsonValue =
   | string
   | number

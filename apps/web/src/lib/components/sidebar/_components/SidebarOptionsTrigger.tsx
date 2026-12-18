@@ -7,7 +7,6 @@ import {
 } from "@vvedantb/ui";
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 
-/** The sliders button that opens a sidebar panel's options menu. */
 export function SidebarOptionsTrigger() {
   return (
     <Tooltip>

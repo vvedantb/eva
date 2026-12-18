@@ -1,9 +1,5 @@
 import { FINDING_SEVERITIES, type FindingSeverity } from "../_validators/enums";
 
-/**
- * Score levels handed to Jev, lowest first. Their order defines the mapping
- * back onto {@link FINDING_SEVERITIES}, so the two arrays must stay aligned.
- */
 export const SEVERITY_LEVELS = [
   "low: cosmetic, nit or style-only",
   "medium: real defect with limited impact or an easy workaround",
@@ -11,14 +7,12 @@ export const SEVERITY_LEVELS = [
   "critical: data loss, security breach, outage or release blocker",
 ] as const;
 
-/** Jev can answer between levels (2.4) or, on a bad day, outside them. */
 export function severityFromScore(score: number): FindingSeverity {
   const rounded = Math.round(score);
   const index = Math.min(Math.max(rounded, 0), FINDING_SEVERITIES.length - 1);
   return FINDING_SEVERITIES[index];
 }
 
-/** Choice option name for one candidate task. Numbers, not ids: shorter prompt. */
 export function duplicateOptionKey(numId: number): string {
   return `task-${numId}`;
 }
@@ -35,10 +29,6 @@ export interface DuplicateVerdict<TId> {
   duplicateProbability: number;
 }
 
-/**
- * Resolves Jev's chosen option back to a task. An unknown key (the option list
- * moved on, or Jev invented one) reads as "no duplicate" rather than throwing.
- */
 export function duplicateFromChoice<TId>(
   choice: string,
   probabilities: Record<string, number>,
@@ -57,11 +47,8 @@ export function duplicateFromChoice<TId>(
   };
 }
 
-/** One Jev call per finding, so a 200-finding audit does not bill like one. */
 export const MAX_TRIAGED_FINDINGS = 40;
 
-/** Findings evaluated concurrently; the rest wait their turn. */
 export const TRIAGE_BATCH_SIZE = 5;
 
-/** Candidates + the "none" option must stay under Jev's 255-option cap. */
 export const MAX_DUPLICATE_CANDIDATES = 120;

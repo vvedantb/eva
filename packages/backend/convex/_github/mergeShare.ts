@@ -85,16 +85,6 @@ const mergedPrsCache = new ActionCache(components.actionCache, {
   ttl: MERGED_PRS_CACHE_TTL_MS,
 });
 
-/**
- * Share of merged PRs that Eva opened, per time bucket, for the Stats page,
- * across the selected apps. Apps of one GitHub repo share a single merged-PR
- * fetch, so a monorepo's PRs count once.
- *
- * Eva PRs are the repo's `pullRequests` rows (every one sits on an Eva
- * branch). The total counts every merged PR except bot-authored ones; an Eva
- * PR always counts, even when a GitHub App account authored it. GitHub's
- * `merged_at` dates both sides so they share one clock.
- */
 export const getEvaMergeShare = action({
   args: {
     repoIds: v.array(v.id("githubRepos")),

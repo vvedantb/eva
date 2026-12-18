@@ -22,7 +22,6 @@ import type { Sentiment } from "@/chat/MessageDetails";
 import type { TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { useScheme } from "@/ui/theme";
 
-/** What a held message offers: each action is there only when it applies. */
 export type HeldMessage = {
   text: string;
   link: string;
@@ -34,14 +33,6 @@ export type HeldMessage = {
   onReply?: () => void;
 };
 
-/**
- * A message's actions behind a press and hold, as iMessage (user choice):
- * the kit `Message` `menu`, with the reply's thumbs first in the pill above
- * the message, then the card below it in the shared `MESSAGE_MENU_ACTIONS`
- * order, the same as the web right-click menu. Select text quotes a part of a
- * reply; Restore is dimmed while the sandbox sleeps. `onRestore` opens the
- * restore confirm (`useTurnRestore`).
- */
 export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (message: HeldMessage) => MessageMenu {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();

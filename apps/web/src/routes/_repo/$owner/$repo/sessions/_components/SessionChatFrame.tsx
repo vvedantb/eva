@@ -11,12 +11,6 @@ import {
   useSendSessionForReview,
 } from "./SessionReviewModal";
 
-/**
- * The session page around its chat (`SandboxChatPanel` `frame`): its header
- * actions (commit & push, wake / sleep, menu), shown in the page header row
- * (`HeaderActionsSlot`). A component, not a helper, because its header hook
- * reads the session's start error.
- */
 export function SessionChatFrame({
   session,
   chatId,

@@ -8,19 +8,11 @@ import { shouldCoalesceTaskEvent } from "./taskEventCoalesce";
 
 type TaskEvent = Infer<typeof taskEventValidator>;
 
-/**
- * Who changed a task field. Every caller of `logTaskEvent` says which:
- * - `person`: someone edited the task; the chat shows "<name> changed …".
- * - `pr`: GitHub merged or closed the PR; the line has no actor.
- * - `auto`: a run moved the status. Nothing is written, because the chat
- *   already shows the run.
- */
 export type TaskEventSource =
   | { kind: "person"; userId: Id<"users"> }
   | { kind: "pr" }
   | { kind: "auto" };
 
-/** One field change: the field and its value before and after. */
 export type TaskFieldChange = {
   field: TaskEvent["field"];
   oldValue: string | undefined;
@@ -63,14 +55,6 @@ async function insertTaskEvent(
   });
 }
 
-/**
- * Writes a task field change into the task's main chat as an event line.
- * No line when nothing changed, for `auto` changes, or when the task has no
- * chat yet (no session is made for it). Edits of the same field by the same
- * person within `TASK_EVENT_COALESCE_MS` merge into the last line, but only
- * while that line is still the newest row of the chat; a merge that returns
- * the field to where it started removes the line.
- */
 export async function logTaskEvent(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,

@@ -75,7 +75,6 @@ export const add = authMutation({
   },
 });
 
-/** Lists the current user's stashes for a repo, newest first, with attachment URLs. */
 export const listForRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(promptStashListItemValidator),

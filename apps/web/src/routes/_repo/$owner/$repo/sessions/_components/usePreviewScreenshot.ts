@@ -25,7 +25,6 @@ async function copyOrDownloadScreenshot(dataUrl: string): Promise<void> {
   }
 }
 
-/** Captures the preview iframe, then copies (or downloads) the PNG. */
 export function usePreviewScreenshot(iframeElement: HTMLIFrameElement | null) {
   const [capturing, setCapturing] = useState(false);
 

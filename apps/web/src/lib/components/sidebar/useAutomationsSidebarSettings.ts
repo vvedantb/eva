@@ -33,7 +33,6 @@ function parseSettings(
   };
 }
 
-/** Persisted Automations sidebar sort / preview prefs. */
 export function useAutomationsSidebarSettings() {
   const [raw, setRaw] = useLocalStorage<AutomationsSidebarSettings>(
     AUTOMATIONS_SIDEBAR_SETTINGS_KEY,

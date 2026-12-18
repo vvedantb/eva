@@ -3,7 +3,6 @@ import { internal } from "./_generated/api";
 import { authMutation, authAction } from "./functions";
 import { messageFields } from "./_validators/tableFields";
 
-/** Generates a temporary upload URL for storing screenshot/video files. */
 export const generateUploadUrl = authMutation({
   args: {},
   returns: v.string(),

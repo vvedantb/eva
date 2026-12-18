@@ -25,10 +25,8 @@ import { useQuery } from "convex/react";
 import { useMentionData, useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
 
-/** A pick still in the draft text: an `@` mention, a `#` data item or a `/` skill, by its label. */
 export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
 
-/** The open picker: what it lists for the trigger the draft is typing. */
 export type MentionMenuState = {
   trigger: MentionTrigger;
   rows: MentionItem[];
@@ -36,18 +34,6 @@ export type MentionMenuState = {
   hasAny: boolean;
 };
 
-/**
- * The web chat composer's `@` people, `#` data and `/` skills for the phone:
- * the same candidate queries (`teamMembers.listForRepo`, `mentions.listData`,
- * `mentions.searchOtherRepos` while a `#` query is typed,
- * `repoSkills.listByRepo`, `repoSystemSkills.listForRepo`,
- * `harnessSkills.getForProvider`), the same trigger table, filter and pick
- * (from `@eva/shared`), and `tokenize` builds the web's wire text on send.
- *
- * As the web on a touch screen, Return while the picker lists something picks
- * the first row instead of adding a line. `initialTokenized` (a saved draft's
- * text) seeds the first draft, its tokens as picks.
- */
 export function useMentionComposer(
   repoId: Id<"githubRepos"> | undefined,
   provider: AIProvider | undefined,

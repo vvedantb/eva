@@ -67,7 +67,6 @@ const TASK_STATUS_STYLE: Record<
   },
 };
 
-/** Reads the live turn's todo snapshot out of the streaming activity payload. */
 export function composerTaskStepsFromActivity(
   activity: string | undefined,
 ): readonly ComposerTaskStep[] {

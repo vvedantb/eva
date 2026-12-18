@@ -19,14 +19,6 @@ import { WEB_URL } from "@/config";
 import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
 
-/**
- * An artifact the agent saved in this turn (`create_artifact`), as the web
- * `ChatArtifactCard`: its name, and its description or "Saved artifact".
- * Collapsed until tapped, as the web, because a live artifact runs its own
- * scripts: the tap shows it in the chat (480 high, the web's preview), and
- * again hides it. Fullscreen fills the screen with it; the other icon opens
- * the web's full-page viewer in the in-app browser.
- */
 export function ChatArtifactCard({ artifact }: { artifact: { _id: Id<"artifacts">; name: string; description?: string } }) {
   const theme = EVA_THEME[useScheme()];
   const [expanded, setExpanded] = useState(false);
@@ -66,15 +58,8 @@ export function ChatArtifactCard({ artifact }: { artifact: { _id: Id<"artifacts"
 
 const ARTIFACT_PREVIEW_HEIGHT = 480;
 
-/** A doc the agent wrote in a turn (`docs.listForChat`). */
 export type ChatDocCardDoc = { _id: Id<"docs">; title: string; contentPreview: string | null };
 
-/**
- * The web `ChatDocCard`: a doc the agent wrote in this turn (`create_eva_doc`)
- * under its reply, its title and first line. A tap ("Read") loads the body
- * in the project screen's Documents tab when the chat is a project's (else
- * inline, as markdown up to 480 high); the open button opens the doc screen.
- */
 export function ChatDocCard({
   doc,
   repoId,
@@ -208,10 +193,6 @@ function ArtifactNote({ text, tone }: { text: string; tone?: "error" }) {
   );
 }
 
-/**
- * Feedback the agent sent in this turn (`submit_feedback`), as the web
- * `AgentFeedbackCard`: "Feedback sent", its comment, and Delete feedback.
- */
 export function AgentFeedbackCard({
   feedback,
 }: {

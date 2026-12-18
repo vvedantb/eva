@@ -21,16 +21,9 @@ interface RailSectionTile {
   group: RailTileGroup;
 }
 
-/**
- * Cross-app destinations the rail opens. "catch-up" (Today) joins Home and
- * Inbox at the top. "main" is one group: Projects, then Sessions (the rail
- * places Sessions), Documents, Reviews, Testing Arena, Automations and Stats,
- * in that order. The list sections show every app as a group in the panel; the
- * rest filter by app on the page.
- */
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
   { group: "main", section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
-  { group: "main", section: "docs", label: "Documents", icon: DocumentIcon, inSimpleView: true },
+  { group: "main", section: "documents", label: "Documents", icon: DocumentIcon, inSimpleView: true },
   { group: "main", section: "reviews", label: "Reviews", icon: ReviewIcon, inSimpleView: false },
   {
     group: "main",

@@ -43,9 +43,7 @@ const commentOrder = persistedStore<"newest" | "oldest">("prCommentOrder", "newe
 
 const COMMENT_PAGE = 10;
 
-/** The web `text-sm` (14 / 20): titles a thumb taps, and the meta rows' labels and values. */
 export const TEXT_SM = { fontSize: 14, lineHeight: 20 };
-/** The web `text-xs` (12 / 16): the smallest text on these tabs (the web's 10 and 11 are a desktop size). */
 export const TEXT_XS = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
 const VERDICT_RING: Record<string, keyof (typeof EVA_THEME)["light"]> = {
@@ -53,13 +51,6 @@ const VERDICT_RING: Record<string, keyof (typeof EVA_THEME)["light"]> = {
   CHANGES_REQUESTED: "destructive",
 };
 
-/**
- * The web Summary tab at phone width: the label rows (reviewers, assignees,
- * labels, previews), each set with its pencil; then folding sections: Recap
- * (open when there is a walkthrough to read), Description (with its pencil),
- * Checks (folded) and Comments. Every edit reads the overview again
- * (`onChanged`).
- */
 export function ReviewSummary({
   repoId,
   overview,
@@ -291,7 +282,6 @@ function Person({
   );
 }
 
-/** The web `PrAvatar`: the GitHub avatar, or the login's first two letters. */
 export function PrAvatar({ login, avatarUrl, size }: { login: string | null; avatarUrl: string | null; size: number }) {
   return (
     <Avatar size={size}>
@@ -425,11 +415,6 @@ function Comments({ overview, scheme }: { overview: PrOverview; scheme: Scheme }
   );
 }
 
-/**
- * The web `PrCommentCard`: the face, the login in semibold, the action and
- * any verdict; then the age and the file and line; then the markdown. The
- * GitHub link is the card's own press, as a phone has no hover to reveal it.
- */
 export function CommentCard({ comment, scheme, framed }: { comment: SummaryComment; scheme: Scheme; framed: boolean }) {
   const theme = EVA_THEME[scheme];
   const muted = theme.mutedForeground;

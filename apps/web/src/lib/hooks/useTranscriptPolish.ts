@@ -32,12 +32,6 @@ type ToggleArgs = {
   toggle: (prefix: string) => void;
 };
 
-/**
- * Wraps the stop side of a dictation `toggle` so the dictated segment gets
- * rewritten by `textGen.polishTranscript` — "um"s and self-corrections
- * removed — with an Undo toast. The raw transcript still streams in live while
- * listening; only the final text is swapped.
- */
 export function useTranscriptPolish({
   value,
   setInput,

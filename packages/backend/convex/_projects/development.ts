@@ -7,10 +7,6 @@ import {
 import { allocateNumId } from "../numId";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 
-/**
- * Creates a new project from existing tasks, assigning them sequential task
- * numbers. Like `projects.create`, it plans in its coordinator chat.
- */
 export const createFromTasks = authMutation({
   args: {
     repoId: v.id("githubRepos"),

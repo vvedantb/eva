@@ -47,7 +47,6 @@ export async function finalizeCancelledAssistantMessage(
   });
 }
 
-/** Overlapping heartbeat + flush both bump lastUpdatedAt; 2s is far below the 5-minute stale threshold. */
 export const STREAMING_TOUCH_COALESCE_MS = 2_000;
 
 export function shouldCoalesceStreamingTouch(
@@ -87,7 +86,6 @@ async function readStreamingActivity(ctx: QueryCtx, entityId: string) {
   };
 }
 
-/** Updates or creates streaming activity state for an entity, only writing on actual changes. */
 export async function upsertStreamingActivity(
   ctx: MutationCtx,
   args: {
@@ -131,7 +129,6 @@ export async function upsertStreamingActivity(
   }
 }
 
-/** Deletes the streaming activity rows for an entity id. */
 export async function clearStreamingActivity(
   ctx: MutationCtx,
   entityId: string,
@@ -229,7 +226,6 @@ export const get = authQuery({
   },
 });
 
-/** Gets streaming activity state (internal use, no auth check). */
 export const internalGet = internalQuery({
   args: { entityId: v.string() },
   returns: activityStateValidator,
@@ -261,14 +257,12 @@ export async function touchStreamingEntity(
   return true;
 }
 
-/** Internal touch for HTTP heartbeat route and liveness probe refresh. */
 export const internalTouch = internalMutation({
   args: { entityId: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => touchStreamingEntity(ctx, args.entityId),
 });
 
-/** Updates or creates streaming activity state (internal use, no auth check). */
 export const internalSet = internalMutation({
   args: setArgs,
   returns: v.null(),

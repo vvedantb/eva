@@ -3,7 +3,6 @@ import type { SandboxOwner } from "@eva/backend";
 
 type PreviewMiniPlayerMode = "auto" | "manual";
 
-/** What the pane knows and the host does not: where the preview belongs. */
 export interface PreviewMiniPlayerSource {
   owner: SandboxOwner;
   sandboxId: string;
@@ -60,11 +59,6 @@ export function openPreviewMiniPlayer(entry: PreviewMiniPlayerEntry): void {
   setCurrent(entry);
 }
 
-/**
- * Also disarms: every close path (×, Expand, Bring back, panel re-attach) is
- * followed by the pane re-arming itself if it is still showing, and a close
- * that left the arm in place would re-float on the very next detach.
- */
 export function closePreviewMiniPlayer(): void {
   if (current !== null) {
     pendingFloat.delete(current.entryKey);
@@ -82,17 +76,10 @@ export function disarmPreviewMiniPlayer(entryKey: string): void {
   pendingFloat.delete(entryKey);
 }
 
-/** Test seam — the armed slot has no UI of its own. */
 export function getArmedPreviewMiniPlayer(): PreviewMiniPlayerTarget | null {
   return armed;
 }
 
-/**
- * Host → store: an anchor for `entryKey` claimed the hosted iframe. Cancels a
- * pending auto-float. A pane anchor also wins over an auto mini-player for the
- * same key (the user is back where the preview lives); a manual one stays put
- * because the pane renders a placeholder instead of an anchor while it floats.
- */
 export function notePreviewAnchorAttached(
   entryKey: string,
   role: PreviewAnchorRole,
@@ -107,11 +94,6 @@ export function notePreviewAnchorAttached(
   }
 }
 
-/**
- * Host → store: the anchor for `entryKey` detached and nothing replaced it.
- * Waits a microtask so a keyed remount (detach + attach in one commit) does
- * not float; a real unmount has no attach coming and floats after it.
- */
 export function notePreviewAnchorDetached(entryKey: string): void {
   if (armed?.entryKey !== entryKey) return;
   if (current?.entryKey === entryKey) return;
@@ -124,7 +106,6 @@ export function notePreviewAnchorDetached(entryKey: string): void {
   });
 }
 
-/** Sandbox stopped or replaced: its floating preview is a dead document. */
 export function dropPreviewMiniPlayerForSandbox(sandboxId: string): void {
   if (armed?.sandboxId === sandboxId) {
     pendingFloat.delete(armed.entryKey);

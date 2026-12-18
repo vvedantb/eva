@@ -7,10 +7,6 @@ import {
 } from "@eva/backend";
 import { Badge, formatModelDisplayLabel, ProviderIcon } from "@vvedantb/ui";
 
-/**
- * States which model and traits produced the recap on screen. Traits appear
- * only when they differ from the model's own defaults.
- */
 export function RecapRunBadge({
   model,
   traits,

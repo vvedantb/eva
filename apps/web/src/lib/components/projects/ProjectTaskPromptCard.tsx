@@ -10,13 +10,6 @@ import { TaskAttachments } from "@/lib/components/tasks/_components/TaskAttachme
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 
-/**
- * A project task's chat before its first run (`showsProjectTaskPrompt`): its
- * title, prompt and attachments, which edit in place as on the quick task
- * page (`canEditTaskText`), then Start, or a quiet "With Eva" while the
- * coordinator places it (`projectTaskPromptAction`). Once the task runs, its prompt is the chat's
- * first message instead.
- */
 export function ProjectTaskPromptCard({
   taskId,
 }: {

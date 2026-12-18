@@ -5,7 +5,6 @@ import { useLargerText } from "@vvedantb/native-ui/theme";
 import { View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** A Settings row's icon with the web's unread dot at its top right (What's New's `ChangelogUnreadDot`). */
 export function UnreadIcon({ icon: Icon, unread }: { icon: ComponentType<IconProps>; unread: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const largerText = useLargerText();

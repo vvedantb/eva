@@ -5,7 +5,6 @@ import { userAuth } from "../_auth/currentUser";
 import { appConnectorSettingValidator } from "../validators";
 import { appConnectorSettings, type AppConnectorSetting } from "./launchEntry";
 
-/** The repo's effective connector choices: its team's switches plus its own scopes. */
 export async function repoConnectorSettings(
   ctx: QueryCtx,
   repo: Doc<"githubRepos">,
@@ -14,7 +13,6 @@ export async function repoConnectorSettings(
   return appConnectorSettings(team?.connectors ?? [], repo.connectors ?? []);
 }
 
-/** The repo's connector choices and the team whose connections it may use. */
 export const getRepoConnectorSettings = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({
@@ -31,7 +29,6 @@ export const getRepoConnectorSettings = internalQuery({
   },
 });
 
-/** The Eva user and repo behind a sandbox MCP token, for the connector gateway. */
 export const getGatewayCaller = internalQuery({
   args: { clerkUserId: v.string(), repoId: v.string() },
   returns: v.union(

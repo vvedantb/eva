@@ -68,7 +68,6 @@ export function projectPreviewState(
   }
 }
 
-/** A Done or deleted project has no preview, so its tab has no Start. */
 export function projectPreviewCanStart(project: {
   archivedAt?: number;
   completedAt?: number;
@@ -103,11 +102,6 @@ export function projectPreviewAutoStart({
   );
 }
 
-/**
- * The project panel's Preview tab (the project branch in its own sandbox):
- * its web panel path segment (`/projects/P/eva/preview`) and the phone
- * `?tab=` value.
- */
 export const PROJECT_PREVIEW_TAB = "preview";
 export const PROJECT_PREVIEW_TAB_LABEL = "Preview";
 
@@ -147,11 +141,9 @@ export function projectPreviewPanel(
   }
 }
 
-/** How many log lines a failed sync keeps, and the cap on their length. */
 export const PROJECT_PREVIEW_LOG_TAIL_LINES = 40;
 export const PROJECT_PREVIEW_LOG_TAIL_MAX_CHARS = 4000;
 
-/** The last lines of `text`, capped for storage and for a coordinator wake. */
 export function previewLogTail(text: string): string {
   const lines = text.replace(/\s+$/, "").split("\n");
   const tail = lines.slice(-PROJECT_PREVIEW_LOG_TAIL_LINES).join("\n");

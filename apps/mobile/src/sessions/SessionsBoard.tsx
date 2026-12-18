@@ -55,7 +55,6 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
-/** The New screen, on the app the filter picked (else the screen's own pick). */
 export function useOpenNewWork() {
   const router = useRouter();
   const { selected } = useAppFilter();
@@ -63,27 +62,6 @@ export function useOpenNewWork() {
     router.push(selected ? { pathname: "/session/new", params: { repoId: selected._id } } : "/session/new");
 }
 
-/**
- * The Sessions Board (the web Sessions → Board kanban) at phone width: the
- * sessions' tasks by status, for one app or all (the app
- * filter, as the web; the per-app lists join, on "All apps" each row names
- * its app, and select waits for one app, as the web bulk actions). It draws
- * the Sessions `header` with its options button (`QuickTaskOptionsButton`:
- * view, app, import, sort and filters), so the button shows while the apps
- * load too. Below: the search field and its "Filtered by" chips, then the
- * board as the project Tasks board (`BoardScroller`): a column per shown
- * status in workflow order, side by side and snapping sideways, each with
- * its label, count and own scrolling task rows, or "No tasks". To Do starts
- * with the user's own drafts (`QuickTaskDraftRow`): a tap opens the draft in
- * the new-session-from-prompt screen; drafts take no menu, select or Run All. To Do's
- * header carries the web "Run" (Run All) when it has tasks; a long press on a row opens the web row menu as a sheet
- * (`useQuickTaskActions`). It opens as the web does: the repo's sessions
- * (never a project's tasks), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). Each status loads in
- * pages on the server with the list's search, filters and sort (`useQuickTaskColumns`, as the web);
- * a column's "Load more", or scrolling to its end, loads its next page. "Select" in a row's menu starts the web select
- * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
- * (#1637). Drag between statuses is not here.
- */
 export function SessionsBoard({
   header,
   onViewChange,

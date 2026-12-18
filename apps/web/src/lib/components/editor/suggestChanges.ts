@@ -123,15 +123,6 @@ export interface SuggestChangesKitOptions {
   getUserId: () => string | null;
 }
 
-/**
- * Bundles the three suggestion marks, the suggest-changes plugin, and the
- * dispatch interceptor that turns edits into tracked changes when enabled.
- *
- * The interceptor replicates the library's `withSuggestChanges` guard exactly:
- * it never re-tracks remote (`collab$`) steps, history (`history$`) steps,
- * y-sync steps, or transactions explicitly flagged to skip — so accept/reject
- * and other clients' edits pass through untouched.
- */
 export const SuggestChangesKit = Extension.create<SuggestChangesKitOptions>({
   name: "suggestChangesKit",
 
@@ -170,14 +161,12 @@ export const SuggestChangesKit = Extension.create<SuggestChangesKitOptions>({
   },
 });
 
-/** Enables suggestion tracking for this client (local plugin state only). */
 export function enableSuggesting(editor: Editor): void {
   editor.view.dispatch(
     editor.state.tr.setMeta(suggestChangesKey, { enabled: true }),
   );
 }
 
-/** Disables suggestion tracking for this client. */
 export function disableSuggesting(editor: Editor): void {
   editor.view.dispatch(
     editor.state.tr.setMeta(suggestChangesKey, { enabled: false }),
@@ -194,7 +183,6 @@ export interface SuggestionInfo {
   text: string;
 }
 
-/** Walks the document and groups suggestion marks by id for the review panel. */
 export function collectSuggestions(doc: PMNode): SuggestionInfo[] {
   const byId = new Map<string, SuggestionInfo>();
   doc.descendants((node, pos) => {
@@ -260,18 +248,11 @@ export function rejectAllSuggestions(editor: Editor): void {
   revertSuggestions(editor.state, dispatchSkip(editor));
 }
 
-/** Moves the selection to a suggestion so the editor scrolls it into view. */
 export function revealSuggestion(editor: Editor, id: SuggestionId): void {
   selectSuggestion(id)(editor.state, dispatchSkip(editor));
   editor.view.focus();
 }
 
-/**
- * Replaces the editor content without the replacement being captured as a
- * tracked suggestion. Used by version restore, which must apply verbatim even
- * while Suggesting mode is on. Chained commands share one transaction, so the
- * skip meta set first applies to the setContent step.
- */
 export function setContentUntracked(editor: Editor, content: Content): void {
   editor
     .chain()

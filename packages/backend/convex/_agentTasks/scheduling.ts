@@ -5,10 +5,6 @@ import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { fireTaskRunSchedule, taskScheduledAt } from "../_agentTasks/runState";
 import { startScheduledProjectTask } from "../_projects/scheduledTasks";
 
-/**
- * Runs a task whose schedule came: a task-mode turn in its chat. A project
- * task starts as the project scheduler starts it (`startScheduledProjectTask`).
- */
 export const executeScheduledTask = internalMutation({
   args: {
     taskId: v.id("agentTasks"),

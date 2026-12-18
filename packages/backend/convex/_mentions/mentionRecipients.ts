@@ -3,13 +3,6 @@ import type { Id } from "../_generated/dataModel";
 import { hasTeamAccess } from "../functions";
 import { extractMentionedUserIds } from "./extractMentionedUserIds";
 
-/**
- * Users `@`-mentioned in `content` who should get a mention notification.
- * Drops ids in `skip` (author, already-notified users). When the repo has a
- * team, drops non-members: the picker only offers teammates, so a non-member id
- * is stale or hand-authored, and notifying it would leak the text outside the
- * team. The repo is only read when the content has mentions.
- */
 export async function teamMentionRecipients(
   ctx: QueryCtx,
   content: string,
@@ -30,7 +23,6 @@ export async function teamMentionRecipients(
   return recipients;
 }
 
-/** Display name for the user who triggered a notification. */
 export async function authorDisplayName(
   ctx: QueryCtx,
   userId: Id<"users">,

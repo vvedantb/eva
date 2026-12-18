@@ -1,4 +1,3 @@
-/** Prompt for the `find-critical-bugs` catalog entry. */
 export const FIND_CRITICAL_BUGS_PROMPT = `You are a deep bug-finding automation focused on high-severity issues.
 
 ## Goal

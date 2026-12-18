@@ -6,7 +6,6 @@ export type SystemSender =
   | { kind: "projectUpdate" }
   | { kind: "automation"; name: string };
 
-/** The fields of a chat message that say who sent it. */
 export type ChatUserAttribution<TUserId extends string = string> = {
   role: string;
   userId?: TUserId;
@@ -47,7 +46,6 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
   return message.role === "user" && isAutomaticSend(message);
 }
 
-/** The fields of a chat row that decide whether it folds, and into which line. */
 export type FoldableChatRow = ChatUserAttribution & {
   errorType?: string;
   pendingQuestion?: string;
@@ -97,7 +95,6 @@ export function threadTaskId<TTaskId extends string>(
     : undefined;
 }
 
-/** The task a thread is about: the first row that names it. */
 export function taskThreadTaskId<TTaskId extends string>(thread: {
   rows: ReadonlyArray<TaskThreadRow<TTaskId>>;
 }): TTaskId | undefined {
@@ -133,19 +130,6 @@ function findTaskThreads<TMessage extends FoldableChatRow>(
   return threads;
 }
 
-/**
- * How a chat's automatic rows show:
- * - Rows about one task make one thread row (`TaskThread`), drawn at the
- *   task's latest row (`threads`); its other rows are `hidden`.
- * - Other automatic rows (`foldsIntoUpdates`) fold in runs of two or more
- *   into one "N updates · View" row (`byLastId`), drawn at the run's last
- *   row; the others are `hidden`. A thread row or a row that never folds ends
- *   the run; dividers (a new day, the "NEW" line) do not, so the row draws
- *   them above itself (`foldDividerRow`).
- *
- * The latest or last row is the one a split transcript (older turns not
- * loaded yet) always has.
- */
 export function findUpdateFolds<
   TId extends string,
   TMessage extends FoldableChatRow & { _id: TId },
@@ -203,7 +187,6 @@ export function taskThreadPrefix(
   return conversationLinePrefix(conversationOpener(latest));
 }
 
-/** One message of an expanded task thread. */
 export type TaskThreadEntry = {
   id: string;
   sender: ViewedMessageSender;
@@ -232,7 +215,6 @@ export function taskThreadEntries(
   }));
 }
 
-/** The first row of a fold that a divider sits on; it shows above the fold. */
 export function foldDividerRow<TMessage extends { _id: string }>(
   rows: ReadonlyArray<TMessage>,
   dividerIds: ReadonlySet<string>,
@@ -311,7 +293,6 @@ export function systemLines<TMessage extends FoldableChatRow>(
   return lines;
 }
 
-/** A stable key for a line: the id of its first row. */
 export function systemLineKey<TMessage extends { _id: string }>(
   line: SystemLine<TMessage>,
 ): string {
@@ -333,7 +314,6 @@ export function updateFoldLabel(count: number): string {
 export const UPDATE_FOLD_EXPAND_LABEL = "View";
 export const UPDATE_FOLD_COLLAPSE_LABEL = "Hide";
 
-/** The line a system-sent message shows when no coordinator link names it. */
 export function systemMessageLabel(
   message: Pick<
     ChatUserAttribution,
@@ -395,12 +375,6 @@ export function isOtherUserChatMessage(
   );
 }
 
-/**
- * The person who posted `message`, or undefined when no person typed it (Eva,
- * Ave, tasks, agents, system lines). The one test of "a person posted" for
- * the Eva name row (`hasMultiplePeople`) and a project chat's wake rule
- * (`sessionChats.posterIds`).
- */
 export function chatPosterId<TUserId extends string>(
   message: ChatUserAttribution<TUserId>,
 ): TUserId | undefined {
@@ -415,10 +389,8 @@ export function chatPosterId<TUserId extends string>(
   return message.userId;
 }
 
-/** How many people have posted in a chat: Eva and system lines do not count. */
 export type ChatPeople = "one" | "many";
 
-/** `many` when the ids hold more than one distinct person. */
 export function chatPeople(
   posterIds: Iterable<string | undefined>,
 ): ChatPeople {
@@ -427,10 +399,6 @@ export function chatPeople(
   return people.size > 1 ? "many" : "one";
 }
 
-/**
- * A chat's stored posters with `posterId` added, kept to the first two
- * distinct people: enough to tell `one` from `many` (`chatPeople`).
- */
 export function withChatPoster<TUserId extends string>(
   posterIds: readonly TUserId[],
   posterId: TUserId,
@@ -441,14 +409,12 @@ export function withChatPoster<TUserId extends string>(
   return [...posterIds, posterId];
 }
 
-/** Whether more than one person has posted (`chatPosterId`). */
 export function hasMultiplePeople(
   messages: ReadonlyArray<ChatUserAttribution>,
 ): boolean {
   return chatPeople(messages.map(chatPosterId)) === "many";
 }
 
-/** Sorted unique teammate ids that need a name lookup. Empty → skip the query. */
 export function otherUserIdsInChat<TUserId extends string>(
   messages: ReadonlyArray<ChatUserAttribution<TUserId>>,
   currentUserId: TUserId | undefined,
@@ -462,7 +428,6 @@ export function otherUserIdsInChat<TUserId extends string>(
   return [...ids].sort();
 }
 
-/** First name for chat labels; falls back to the first word of full name. */
 export function firstNameFromUser(user: {
   firstName?: string | null;
   fullName?: string | null;
@@ -470,7 +435,6 @@ export function firstNameFromUser(user: {
   return user.firstName?.trim() || user.fullName?.trim().split(" ")[0] || null;
 }
 
-/** Each profile's first name by user id; a profile with no name is left out. */
 export function firstNameByUserId<TUserId extends string>(
   users: ReadonlyArray<{
     _id: TUserId;
@@ -486,11 +450,6 @@ export function firstNameByUserId<TUserId extends string>(
   return names;
 }
 
-/**
- * A chat whose assistant replies show as bubbles, with a typing line in place
- * of the reasoning trace: the project coordinator (Eva, unfilled, `@Eva`
- * mentions) or Manager Ave (a filled bubble of its own).
- */
 export type BubbleChat = "coordinator" | "ave";
 
 export const BUBBLE_CHAT_NAME = {
@@ -510,12 +469,6 @@ function bubbleSender(
     : "me";
 }
 
-/**
- * Runs of bubbles from one sender, as a messaging app groups them: a row that
- * `joinsNext` drops its avatar and action row; a row that `joinsPrevious`
- * drops the sender name and sits close under the one above. A divider above a
- * row (`breaksBefore`: a new day, the "NEW" line) ends the run.
- */
 export function findBubbleGroups<TId extends string>(
   messages: ReadonlyArray<ChatUserAttribution & { _id: TId }>,
   options: {

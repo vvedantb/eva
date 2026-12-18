@@ -33,16 +33,6 @@ type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | {
 
 const PULL_REQUESTS = "pull_requests";
 
-/**
- * The web project Tasks panel at phone width: a thin progress bar and the
- * counts as one muted line, then a collapsible group per display status
- * that has tasks, Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`; Archived starts folded, and holds the tasks
- * archived on their own, whose menu offers Unarchive), and the tasks'
- * Pull requests: every task's PRs, one row each, newest first. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
- * No "+": people ask Eva in her chat for new tasks. An archived project's
- * list is read-only: no row menu.
- */
 export function ProjectTasks({
   project,
   repo,

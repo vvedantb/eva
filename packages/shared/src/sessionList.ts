@@ -1,10 +1,16 @@
+import {
+  sectionRows,
+  sessionListSection,
+  type ListSectionGroup,
+} from "./listSections";
+import type { SandboxStatus } from "./sandboxStatus";
+
 export const APP_SORT_ORDERS = ["updated_at", "created_at", "manual"] as const;
 export type AppSortOrder = (typeof APP_SORT_ORDERS)[number];
 
 export const SESSION_SORT_ORDERS = ["updated_at", "created_at"] as const;
 export type SessionSortOrder = (typeof SESSION_SORT_ORDERS)[number];
 
-/** Activity timestamp for sidebar session rows. */
 export function sessionActivityAt(session: {
   updatedAt?: number;
   _creationTime: number;
@@ -12,7 +18,6 @@ export function sessionActivityAt(session: {
   return session.updatedAt ?? session._creationTime;
 }
 
-/** The Sessions list options (the web sidebar's options menu), web and phone. */
 export const APP_SORT_LABELS: Record<AppSortOrder, string> = {
   updated_at: "Last user message",
   created_at: "Created at",
@@ -24,7 +29,6 @@ export const SESSION_SORT_LABELS: Record<SessionSortOrder, string> = {
   created_at: "Created at",
 };
 
-/** Rows each section shows before "Show more" ("Visible threads"). */
 export const MIN_SESSION_PREVIEW_COUNT = 2;
 export const MAX_SESSION_PREVIEW_COUNT = 10;
 export const DEFAULT_SESSION_PREVIEW_COUNT = 3;
@@ -38,10 +42,6 @@ function sessionStartedBy<T extends string>(session: { userId: T; createdBy?: T 
   return session.createdBy ?? session.userId;
 }
 
-/**
- * Keeps only sessions `userId` started ("Only my sessions"). Stays
- * `undefined` (loading) while the rows or the current user are still loading.
- */
 export function filterSessionsStartedBy<T extends { userId: string; createdBy?: string }>(
   sessions: T[] | undefined,
   userId: string | undefined,
@@ -91,10 +91,6 @@ export interface SessionListEntry<S, R> {
   sessions: S[] | undefined;
 }
 
-/**
- * The Sessions list's app sections, in order. `order` sorts the apps by the
- * rows each shows.
- */
 export function sessionListEntries<
   S extends ListedSession,
   R extends { _id: string; _creationTime: number },
@@ -148,16 +144,17 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
 }
 
 /**
- * How the Sessions list (web sidebar, phone) groups its active rows: by app
- * (each app a group) or by `SessionListStatus`. Saved per device.
+ * How the Sessions list (web sidebar, phone) groups its active rows: by
+ * status (`sessionListSections`, the default) or by app (each app a group).
+ * Saved per device.
  */
-export const SESSION_LIST_GROUPINGS = ["app", "status"] as const;
+export const SESSION_LIST_GROUPINGS = ["status", "app"] as const;
 export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
 
 export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
   {
-    app: "App",
     status: "Status",
+    app: "App",
   };
 
 export function isSessionListGrouping(
@@ -167,36 +164,37 @@ export function isSessionListGrouping(
 }
 
 /**
- * A session's group when the list groups by status, in list order. Derived
- * from what a session has today; B2's task statuses replace it.
+ * The Sessions list grouped by status: every app's rows, each session once (a
+ * linked-in row shows under the first app that lists it), sorted by `order`,
+ * then split by `sectionRows`. A session leaves only when someone marks it
+ * done.
  */
-export const SESSION_LIST_STATUSES = [
-  "needs_you",
-  "working",
-  "in_review",
-  "idle",
-] as const;
-export type SessionListStatus = (typeof SESSION_LIST_STATUSES)[number];
-
-export const SESSION_LIST_STATUS_LABELS: Record<SessionListStatus, string> = {
-  needs_you: "Needs you",
-  working: "Working",
-  in_review: "In review",
-  idle: "Idle",
-};
-
-/**
- * Needs you while Eva waits for an answer, Working while a turn runs, In
- * review while its PR is open, else Idle (no PR, a draft one, or one merged
- * or closed: the session stays live until someone marks it done).
- */
-export function sessionListStatus(session: {
-  isAwaitingAnswer?: boolean;
-  isExecuting?: boolean;
-  prState?: string;
-}): SessionListStatus {
-  if (session.isAwaitingAnswer === true) return "needs_you";
-  if (session.isExecuting === true) return "working";
-  if (session.prState === "open") return "in_review";
-  return "idle";
+export function sessionListSections<
+  S extends ListedSession & {
+    _id: string;
+    isAwaitingAnswer?: boolean;
+    isExecuting?: boolean;
+    status: SandboxStatus;
+    sandboxError?: string;
+  },
+  R,
+>(
+  entries: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
+  order: SessionSortOrder,
+  sandboxHidden: boolean,
+): Array<ListSectionGroup<{ session: S; repo: R }>> {
+  const repoOf = new Map<string, R>();
+  const sessions: S[] = [];
+  for (const entry of entries) {
+    for (const session of entry.sessions ?? []) {
+      if (repoOf.has(session._id)) continue;
+      repoOf.set(session._id, entry.repo);
+      sessions.push(session);
+    }
+  }
+  const rows = sortSessionsForSidebar(sessions, order).flatMap((session) => {
+    const repo = repoOf.get(session._id);
+    return repo === undefined ? [] : [{ session, repo }];
+  });
+  return sectionRows(rows, (row) => sessionListSection(row.session), sandboxHidden);
 }

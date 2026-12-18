@@ -18,10 +18,6 @@ interface GlobalAutomationsSidebarProps {
   onNavigate?: () => void;
 }
 
-/**
- * Cross-repo Automations list for the rail entry point: every accessible app as
- * a collapsible group.
- */
 export function GlobalAutomationsSidebar({
   pathname,
   onNavigate,

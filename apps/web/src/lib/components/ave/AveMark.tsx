@@ -3,15 +3,6 @@ import { cn } from "@vvedantb/ui";
 import type { AveLogoState } from "@/lib/components/ave/aveLogoState";
 import { EVA_DISC_STAR_TRANSFORM, EVA_STAR_PATH } from "@/lib/utils/evaMark";
 
-/**
- * Manager Ave's mark: Eva's star (shared with the favicon) on a card disc,
- * sized to fill the circle instead of reading as a tiny glyph. The product
- * icon is Eva herself — this is that icon at a density that works as a launcher,
- * not a 22px glyph sitting in a chrome button.
- *
- * `state` is the launcher's: it draws that state's effects inside the disc
- * (thinking shimmer, searching sweep, error ring). Without it the mark is static.
- */
 export function AveMark({
   size,
   className,

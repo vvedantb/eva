@@ -4,12 +4,6 @@ import {
   type ChatEntityKind,
 } from "../validators";
 
-/**
- * The model an MCP send runs on. The stored model is the fallback when the
- * caller names none, and an explicit `requestedModel` wins even when it
- * belongs to another provider. `normalizeAIModel` supplies the platform
- * default when neither is set.
- */
 export function resolveAgentModel(
   requestedModel: string | undefined,
   storedModel: string | undefined,
@@ -17,14 +11,6 @@ export function resolveAgentModel(
   return normalizeAIModel(requestedModel ?? storedModel);
 }
 
-/**
- * How a session's sandbox should be brought up before it is used.
- *
- * A retired session tears its sandbox down (`closed`). Resuming that id
- * in-place hangs on "Resuming sandbox…"; the Start-button path
- * (`sessions.startSandbox`) is the one that actually comes back.
- * `starting`/`stopping` are in-flight — wait, don't kick off a second start.
- */
 export type SandboxStartPlan = "run" | "start" | "wait";
 
 export function decideSandboxStartPlan(
@@ -35,11 +21,9 @@ export function decideSandboxStartPlan(
   return "start";
 }
 
-/** MCP follow-up waits this long for a closed preview sandbox to become active. */
 export const TASK_PREVIEW_SANDBOX_READY_TIMEOUT_MS = 240_000;
 export const TASK_PREVIEW_SANDBOX_READY_POLL_MS = 2_000;
 
-/** The I/O a caller supplies to `awaitSandboxActive`; the loop itself is pure. */
 export interface AwaitSandboxActiveDeps {
   kind: ChatTargetKind;
   readStatus: () => Promise<string | undefined>;
@@ -50,15 +34,6 @@ export interface AwaitSandboxActiveDeps {
   pollMs?: number;
 }
 
-/**
- * Brings one entity's preview sandbox up and waits until it is actually
- * `active`. Shared by the MCP `start_sandbox` path and the `/p/…` wake link,
- * so a sandbox woken from a saved link follows exactly the Start-button path
- * the Eva UI uses, including the stop/start race handling.
- *
- * Returns whether it had to issue a start; throws — rather than returning a
- * half-started sandbox — when the VM never comes up.
- */
 export async function awaitSandboxActive(
   deps: AwaitSandboxActiveDeps,
 ): Promise<{ startRequested: boolean }> {
@@ -97,12 +72,6 @@ export async function awaitSandboxActive(
   );
 }
 
-/** A stop is only tracked until the VM settles; past that the caller is told. */
 export const SANDBOX_STOP_SETTLE_TIMEOUT_MS = 120_000;
 
-/**
- * What an MCP caller can name: a session, a quick task or a project. A task
- * or project is delivered to the chat it talks in on its session (see
- * `orchestratorSendMessage`).
- */
 export type ChatTargetKind = ChatEntityKind;

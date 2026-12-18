@@ -33,7 +33,6 @@ export function SenderRow({
   );
 }
 
-/** The Eva mark and "Eva" above a coordinator reply, as a teammate's name row. */
 export function EvaSenderRow({ at }: { at?: number }) {
   return (
     <SenderRow

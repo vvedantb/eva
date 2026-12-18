@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { deleteChatLogEntries } from "../chatLog";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
+import { deleteLog } from "../_logs/resultEvents";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -45,7 +46,6 @@ const stepValidator = v.union(
   v.literal("repo"),
 );
 
-/** Executes one step of the repo deletion pipeline and schedules the next step. */
 export const deleteRepoStep = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -337,7 +337,7 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of logs) {
-          await ctx.db.delete(row._id);
+          await deleteLog(ctx.db, row._id);
           deleted++;
         }
         break;
@@ -439,7 +439,6 @@ async function scheduleRepoDeletions(
   }
 }
 
-/** Schedules deletion of all repos not owned by "evalucom" (or vvedantb/eva). */
 export const deleteNonEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),
@@ -463,7 +462,6 @@ export const deleteNonEvalucomRepos = internalMutation({
   },
 });
 
-/** Schedules deletion of all repos owned by "evalucom" (or vvedantb/eva). */
 export const deleteEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),

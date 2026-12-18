@@ -1,10 +1,6 @@
 import { IconPlus } from "@tabler/icons-react";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 
-/**
- * Chrome's new-tab button: one + at the end of the strip. It opens the New
- * dialog, which picks the app itself.
- */
 export function SessionTabsNewMenu() {
   const newWork = useNewWork();
   return (

@@ -12,7 +12,6 @@ import {
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 
-/** Builds the full implementation prompt sent to the AI agent in the sandbox. */
 export function buildImplementationPrompt(
   task: { title: string; description?: string; taskNumber?: number },
   _branchName: string,
@@ -61,7 +60,6 @@ ${buildSummarySection(uiTask)}
 - If this task asks for screenshots or a recording, write them to \`${PRIMARY_REPO_DIR}/screenshots/\` (stills) or \`${PRIMARY_REPO_DIR}/recordings/\` (video) using absolute paths, and leave them there when you finish — Eva uploads whatever is in those two folders and posts it into the task chat. Never paste a URL instead, and never commit them.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}${buildReadableReposBlock(readableRepos)}${buildAgentMemoryBlock(agentMemoryEnabled)}`;
 }
 
-/** Builds a prompt for resolving merge conflicts against the base branch. */
 export function buildConflictResolutionPrompt(
   branchName: string,
   baseBranch: string,

@@ -76,7 +76,6 @@ function StackedBar({ labels, datasets }: StackedBarProps) {
   );
 }
 
-/** Spend per bucket, stacked by model; hourly bars for 24h, daily otherwise. */
 export function UsageByModelChart({
   buckets,
   starts,

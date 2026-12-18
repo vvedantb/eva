@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Button, CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
-import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
+import { GlobalSessionStatusList } from "@/lib/components/sidebar/_components/GlobalSessionStatusList";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { IconPlus } from "@tabler/icons-react";
@@ -43,10 +43,10 @@ function listedSessions(
 }
 
 /**
- * Cross-repo Sessions list for the rail entry point: started work, every
- * accessible app as a collapsible group (or one group per status, from the
- * options menu). Done sessions leave the list; To do lives on the Board
- * only.
+ * Cross-repo Sessions list for the rail entry point: started work in status
+ * sections (or every accessible app as a collapsible group, from the options
+ * menu). Done sessions leave the list; To do lives on the
+ * Board only.
  */
 export function GlobalSessionsSidebar({
   pathname,
@@ -146,16 +146,12 @@ export function GlobalSessionsSidebar({
           </div>
         ) : (
           <div className="space-y-2">
-            {settings.grouping === "status" ? (
-              <GlobalSessionStatusGroups
-                entries={orderedEntries.map((entry) => ({
-                  repo: entry.repo,
-                  sessions: entry.sessions ?? [],
-                }))}
+            {settings.groupBy === "status" ? (
+              <GlobalSessionStatusList
+                entries={orderedEntries}
                 pathname={pathname}
                 onNavigate={onNavigate}
                 sessionSortOrder={settings.sessionSortOrder}
-                sessionPreviewCount={settings.sessionPreviewCount}
                 onRenameRequest={onRenameRequest}
                 onMarkDoneRequest={onMarkDoneRequest}
               />

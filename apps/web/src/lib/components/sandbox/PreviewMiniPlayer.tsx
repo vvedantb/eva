@@ -14,20 +14,6 @@ import {
 } from "./previewMiniPlayerStore";
 import { usePreviewMiniPlayerFrame } from "./usePreviewMiniPlayerFrame";
 
-/**
- * Floating picture-in-picture window for a session's, quick task's or project's dev-server preview.
- *
- * Mounted once at the app root, just before {@link PreviewIframeHost} and on
- * the same z layer: the host overlays its iframe on the anchor rendered here,
- * and DOM order makes it paint above this window's background. Nothing is
- * reloaded when a preview floats — the iframe only follows the anchor.
- *
- * Desktop only: below `md` the sandbox pane never arms, and a window that is
- * open when the viewport shrinks simply hides until it grows back.
- *
- * Enter/exit is opacity + scale on the window chrome. Width/height stay in
- * `style` — animating them would resize the hosted iframe overlay.
- */
 export function PreviewMiniPlayer() {
   const entry = usePreviewMiniPlayer();
   const isDesktop = useMediaQuery("(min-width: 768px)");

@@ -9,13 +9,8 @@ import { useOpenPr } from "@/reviews/PullRequestsSheet";
 import { PrIcon } from "@/sessions/SessionGroup";
 import { useScheme } from "@/ui/theme";
 
-/** A project task row (`agentTasks.listByProject`): it carries the server's status facts. */
 export type ProjectTaskRow = FunctionReturnType<typeof api.agentTasks.listByProject>[number];
 
-/**
- * A task's row in its project's task list (the archived list for a task
- * archived on its own), or undefined for a quick task and while it loads.
- */
 export function useProjectTaskRow(taskId: Id<"agentTasks"> | undefined): ProjectTaskRow | undefined {
   const task = useQuery(api.agentTasks.get, taskId ? { id: taskId } : "skip");
   const rows = useQuery(
@@ -25,11 +20,6 @@ export function useProjectTaskRow(taskId: Id<"agentTasks"> | undefined): Project
   return rows?.find((row) => row._id === taskId);
 }
 
-/**
- * The web `ProjectTaskFacts`: a project task's status and PR line under its
- * title, on one line ("In review · Phase 1", the repos of a multi-repo task,
- * then a link per PR: `projectTaskFacts`). Simple view hides the PRs, as the web.
- */
 export function ProjectTaskFacts({ task }: { task: ProjectTaskRow }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;

@@ -20,7 +20,6 @@ const findingItemSchema = z.object({
 
 const findingsArraySchema = z.array(findingItemSchema.nullable().catch(null));
 
-/** Extracts structured findings from the FINDINGS_JSON marker in the LLM result text. */
 export function parseFindingsFromResult(
   resultText: string,
 ): ParsedFinding[] | null {

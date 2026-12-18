@@ -29,17 +29,6 @@ type RecapDoc = NonNullable<FunctionReturnType<typeof api.docs.getRecapByPrUrl>>
 
 const STEP_LINE_CHUNK = 400;
 
-/**
- * The web Summary "Recap" section body (`PrRecapPanel`) at phone width:
- * eva's walkthrough of the pull request (`docs.getRecapByPrUrl`), with the
- * web Recap / Summary switch, the failure and out-of-date banners, and the
- * model pick and Generate (or Regenerate) that start a run
- * (`docs.generatePrRecap`). The walkthrough steps through one step at a time
- * (title, summary, "Look closely", then each file's diff from the pull
- * request diff the Code tab reads). Not on the phone: the run's live activity
- * trail (a spinner line instead), "Ask agent" on a step, and the HTML page of
- * a recap stored before walkthroughs existed.
- */
 export function ReviewRecap({
   pr,
   prUrl,

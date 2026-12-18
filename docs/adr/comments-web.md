@@ -1193,7 +1193,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/new-work/codebaseLinking.test.ts | linking key | Codebase links are keyed by owner/name, not row id. A saved group may hold a sibling app's row id, so unticking by id would snap back to ticked.
 - apps/web/src/routes/_repo/$owner/$repo/sessions/route.tsx | cache cap | At most three session shells stay mounted. This covers back-and-forth between recent sessions without holding five full React trees in memory.
 - apps/web/src/routes/_global/stats/_components/UsageByModelChart.tsx | chart loading | chart.js and react-chartjs-2 load lazily, so the Stats bundle does not pay for them up front.
-- apps/web/src/routes/_global/stats/_utils.ts | project grouping | Project-tagged entries (chats, tasks, interviews) collapse into one "project" group, so a project is billed as one line.
+- packages/shared/src/usageLogs.ts | project grouping | `groupRuns` gives each project one group (all its chats, tasks and interviews), then groups runs outside a project by type.
 - apps/web/src/routes/_repo/$owner/$repo/settings/route.tsx | simple view | Simple view has no repo settings. Every settings page bounces to the repo home, so deep links cannot reach them.
 - apps/web/src/routes/_repo/$owner/$repo/stats/StatsClient.tsx | analytics clock | The clock is read in the client and passed to queries as an argument. A Convex query is cached against its data, so a clock read inside it would freeze at first compute time.
 - apps/web/src/routes/_repo/$owner/$repo/testing-arena/$numId/$arenaTab.tsx | TestingArenaDetail (BranchSelect className) | The shrink-0 class and wider mobile floor stop the branch name from shrinking to one letter beside the Run Test button.

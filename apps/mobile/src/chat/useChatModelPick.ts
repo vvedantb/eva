@@ -7,7 +7,6 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { ModelPick } from "@/chat/ModelChip";
 
-/** An open chat (`mobile.getChat`). */
 export type Chat = NonNullable<FunctionReturnType<typeof api.chats.get>>;
 
 function patchChat(store: OptimisticLocalStore, target: string, patch: (chat: Chat) => Partial<Chat>) {
@@ -27,19 +26,6 @@ function mergeTraits(
   };
 }
 
-/**
- * The chat composer's model chip, wired as the web chat it opens. Every chat
- * (a session chat, a quick task's or project's Main chat, a project task's
- * own chat) picks its model and traits through `mobile.setChatModel`, which
- * creates a task's or project's session chat on first need. An account
- * switch saves on that session chat (created through `sessions.ensureOwned`
- * when missing), then waits for the new daemon (the web
- * `useProviderAccountHandoff`), and `switching` holds sends until then. The
- * account rows list what the web picker lists (the session's or task's
- * owner's accounts, the project owner's for a project, each with teammates'
- * shared ones) to anyone in the chat, as the web: the backend
- * (`sessionChats.setProviderAccountId`) checks the pick against that pool.
- */
 export function useChatModelPick(target: string, chat: Chat | null | undefined) {
   const [switching, setSwitching] = useState(false);
   const sessionAccounts = useQuery(api.userProviderAccounts.listForSessionOwner, chat?.session ? { sessionId: chat.session.id } : "skip");

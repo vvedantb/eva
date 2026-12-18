@@ -3,7 +3,6 @@ import { z } from "zod";
 import { defineTool, type EvaTool } from "../mcp/registry";
 import { APP_PARAM_DESCRIPTION } from "../mcp/toolShared";
 
-/** Kept short on purpose: one line the team can skim on the Feedback page. */
 export const SUBMIT_FEEDBACK_SUMMARY_MAX = 500;
 
 export const submitFeedbackInputShape = {
@@ -35,7 +34,6 @@ export type SubmitFeedbackInput = z.infer<
   z.ZodObject<typeof submitFeedbackInputShape>
 >;
 
-/** Where a stored report shows, or why it was not stored. */
 export type SubmitFeedbackOutcome =
   | { kind: "chat"; feedbackId: string }
   | { kind: "external"; feedbackId: string }
@@ -51,7 +49,6 @@ const SUCCESS_MESSAGE: Record<"chat" | "external", string> = {
     "Shown on Eva's Feedback page to the user and Eva admins. Tell the user in one short line that you sent feedback.",
 };
 
-/** Builds the tool over an injected store call. `tools.ts` passes the Convex path; tests pass a fake. */
 export function submitFeedbackTool(
   run: (input: SubmitFeedbackInput) => Promise<SubmitFeedbackOutcome>,
 ): EvaTool {

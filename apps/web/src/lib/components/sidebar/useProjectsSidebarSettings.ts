@@ -5,7 +5,6 @@ import {
   type ProjectListSettings,
 } from "@eva/shared/projectView";
 
-/** The Projects sidebar's sort orders and "Show all projects" on this device. */
 export function useProjectsSidebarSettings(): [
   ProjectListSettings,
   (patch: Partial<ProjectListSettings>) => void,

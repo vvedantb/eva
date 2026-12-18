@@ -22,11 +22,6 @@ export type ChatResultParentId = Id<"sessionChats"> | Id<"sessions">;
 
 export type ChatTurnResultOutcome = "publish-failure" | "written" | "no-target";
 
-/**
- * Inserts the standalone publish-failure alert and touches `updatedAt`.
- * Returns true when the caller must stop — do not clear streaming, rewrite
- * the reply, or drain the queue.
- */
 export async function recordDelayedPublishFailure(
   ctx: MutationCtx,
   args: {
@@ -50,11 +45,6 @@ export async function recordDelayedPublishFailure(
   return true;
 }
 
-/**
- * Keep the last durable streaming snapshot when the supervisor reports a
- * null/empty activity log (a worker can die too hard to serialize steps),
- * then drop the live row so the next turn starts clean.
- */
 export async function salvageAndClearStreamingActivity(
   ctx: MutationCtx,
   streamingEntityId: string,
@@ -94,10 +84,6 @@ type TurnCheckpointFields = Pick<
   "beforeSha" | "afterSha" | "beforeShas" | "afterShas"
 >;
 
-/**
- * Turn checkpoint fields, keeping only complete before/after pairs. A lone
- * `afterSha` would make the turn look like it changed code from nothing.
- */
 export function turnCheckpointPatch(
   args: TurnCheckpointFields,
 ): TurnCheckpointFields {
@@ -111,10 +97,6 @@ export function turnCheckpointPatch(
   };
 }
 
-/**
- * Completion patch for a daemon-driven synthetic (`/loop`) turn. A failed
- * turn drops the open-time model stamp so it never becomes a checkpoint.
- */
 export function syntheticTurnCompletionPatch(
   args: {
     success: boolean;
@@ -138,12 +120,6 @@ export function syntheticTurnCompletionPatch(
   };
 }
 
-/**
- * Writes the turn result onto the targeted assistant bubble and deletes
- * leftover empty placeholders. Returns null when every candidate is
- * disqualified — the caller decides whether that aborts the rest of
- * finalisation (sessions) or still clears the workflow slot (task/project).
- */
 export async function writeAssistantTurnResult(
   ctx: MutationCtx,
   parentId: ChatResultParentId,
@@ -167,11 +143,6 @@ export async function writeAssistantTurnResult(
   return last;
 }
 
-/**
- * Shared `saveResult` write path: isolate a delayed publish failure, salvage
- * the stream, write the reply. Entity workflow-slot / queue policy stays
- * with the caller.
- */
 export async function applyChatTurnResult(
   ctx: MutationCtx,
   args: {
@@ -242,11 +213,6 @@ export async function applyChatTurnResult(
   return "written";
 }
 
-/**
- * Idempotent empty assistant bubble used as the streaming target. Session
- * skips system alerts sitting on top of an already-staged placeholder;
- * task/project chat look at the newest row only.
- */
 export async function insertAssistantPlaceholderIfNeeded(
   ctx: MutationCtx,
   args: {
@@ -282,7 +248,6 @@ export async function insertAssistantPlaceholderIfNeeded(
   return "inserted";
 }
 
-/** Close an unfinished `/loop` continuation bubble when the user hits stop. */
 export async function finalizeOpenSyntheticTurnOnCancel(
   ctx: MutationCtx,
   syntheticTurnMessageId: Id<"messages"> | undefined,

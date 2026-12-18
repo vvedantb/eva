@@ -10,14 +10,6 @@ import {
 
 export type ChatTeammate = FunctionReturnType<typeof api.users.getMany>[number];
 
-/**
- * The chat's teammate profiles, bound to the app's `useQuery` (the web its
- * cached one, the phone `convex/react`). `loading` stays true until the
- * profiles for the loaded messages arrive, so the transcript can wait and
- * paint names and avatars with the rows. While a new teammate's profile loads,
- * the last profiles for the same `chatKey` stay, so the open chat does not
- * fall back to its loading state.
- */
 export function chatTeammatesHook(useQuery: typeof convexUseQuery) {
   return function useChatTeammates(
     messages: ReadonlyArray<ChatUserAttribution<Id<"users">>>,

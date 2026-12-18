@@ -6,12 +6,6 @@ import { Pressable, Text, View } from "react-native";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The centered muted line that stands in for a message no person typed, as
- * the web `SystemMessageLine`: who sent it, then `viewLabel` ("View message"
- * by default), which opens `body` read-only in a bottom sheet titled `title`.
- * The body mounts only while the sheet is open.
- */
 export function SystemMessageLine({
   children,
   title,
@@ -56,10 +50,6 @@ export function SystemMessageLine({
   );
 }
 
-/**
- * A system line's text, on one line. It truncates when space runs out; a
- * `fixed` label ("Message from") keeps its width so the name truncates.
- */
 export function SystemMessageLabel({
   children,
   strong = false,
@@ -81,10 +71,6 @@ export function SystemMessageLabel({
   );
 }
 
-/**
- * A system-sent message's line: its label, and its text in the sheet, in the
- * sender's chat bubble (`systemMessageSender`).
- */
 export function SentMessageLine({ label, content, sender }: { label: string; content: string; sender: ViewedMessageSender }) {
   return (
     <SystemMessageLine

@@ -1,4 +1,3 @@
-/** Hardcoded preset prompts mapped to each user role. These only affect response style and communication tone — they must NOT influence what code edits are made. */
 export const PERSONALISATION_PRESETS = {
   business: {
     label: "Business",

@@ -32,14 +32,6 @@ function QuestionCard({
   );
 }
 
-/**
- * The pending-question card, docked in the composer's slot instead of rendered
- * inline under the assistant bubble. The composer is hidden while a question is
- * open, so the answer UI has to own that fixed spot — inline it scrolled away
- * with the conversation. Padding matches ChatComposer's outer wrapper so the
- * swap does not shift the pane; long option lists scroll inside the card rather
- * than pushing the conversation out of view.
- */
 export function ChatQuestionDock(props: ChatQuestionProps) {
   return (
     <div className="p-3 md:p-4 max-w-3xl mx-auto w-full">
@@ -51,12 +43,6 @@ export function ChatQuestionDock(props: ChatQuestionProps) {
   );
 }
 
-/**
- * A coordinator's question (`pendingQuestions.getPinned`), in the transcript
- * under the Eva reply that asked it, at the chat column's width. Its turn
- * already ended, so the composer stays open and work goes on; the card leaves
- * once the answer is sent.
- */
 export function ChatInlineQuestion(props: ChatQuestionProps) {
   return <QuestionCard {...props} />;
 }

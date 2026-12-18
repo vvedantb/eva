@@ -185,10 +185,6 @@ function BrowserRunListItem({
   );
 }
 
-/**
- * Browser tab: the stored scenarios (editor) pinned above the run list, and
- * the selected run's per-scenario pass/fail with screenshots.
- */
 export function BrowserTestingContent({
   doc,
   scenarios,

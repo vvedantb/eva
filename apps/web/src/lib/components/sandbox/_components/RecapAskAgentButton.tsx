@@ -33,12 +33,6 @@ ${step.summary}
 Explain this step in more depth: what changed, why, and what could break.`;
 }
 
-/**
- * "Ask agent" on a recap step. Beside a chat (a sandbox's Review tab), the
- * question goes into that chat's draft so the reader can edit it before
- * sending. Elsewhere there is no chat to use, so it starts a new session on
- * the PR's branch when it has one.
- */
 export function RecapAskAgentButton(props: RecapAskAgentButtonProps) {
   const target = useReviewChatTarget();
   return target === null ? (

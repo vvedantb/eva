@@ -33,19 +33,6 @@ type PendingSwitch =
   | { kind: "model"; model: AIModel }
   | { kind: "account"; accountId: string | null };
 
-/**
- * What a sandbox chat's queue is waiting on, beyond a running turn, for all
- * three surfaces (session, quick task, project):
- * - a usage limit the newest turn hit. The server holds messages on that same
- *   credential (provider + account) until just after the reset
- *   (`isHeldByUsageLimit`); this mirrors it so the composer queues instead of
- *   sending a turn that would only fail again.
- * - a sleeping sandbox. The server wakes Eva and sends once she is up.
- *
- * It also guards the model and account pickers: moving to another provider or
- * another account while messages wait out the limit sends them now, so that
- * switch asks first.
- */
 export function useChatQueueGate({
   parentId,
   messages,

@@ -88,7 +88,6 @@ export async function notifySubscribers(
   );
 }
 
-/** Lists the active subscribers (subscribed = true) of a task for the UI. */
 export const listByTask = authQuery({
   args: { taskId: v.id("agentTasks") },
   returns: v.array(taskSubscriberDocValidator),

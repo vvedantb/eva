@@ -10,10 +10,6 @@ interface EntityNotFoundProps {
   backLabel?: string;
 }
 
-/**
- * Shared empty state when a URL points at a missing or deleted entity.
- * Prefer this over a blank pane or a bare "Not found" string.
- */
 export function EntityNotFound({
   entityLabel,
   description = "It may have been deleted, or the link could be wrong.",

@@ -93,16 +93,13 @@ import {
   type SenderModel,
   TeammateBubbleRow,
   TeammateName,
+  BUBBLE_PADDING_STYLE,
   TINTED_BUBBLE_CLASS,
   USER_BUBBLE_CLASS,
 } from "@/lib/components/chat/MessageBubble";
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
-/**
- * The model that wrote a turn, as "Opus 4.5 · Medium", and the account it ran
- * on; undefined when the model is unknown.
- */
 function turnSenderModel(
   model: string | undefined,
   reasoningLevel: string | undefined,
@@ -387,7 +384,7 @@ export function ChatMessage({
                     ? "justify-end"
                     : cn(
                         "justify-start",
-                        (sideTurn || bubbleChat) && "pl-7",
+                        (sideTurn || bubbleChat) && "pl-8",
                       ),
               )}
             >
@@ -519,7 +516,7 @@ function UserTurn({
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
-          className={isOtherUser ? "ml-7" : undefined}
+          className={isOtherUser ? "ml-8" : undefined}
         />
       ) : null}
       {belowContent ? (
@@ -564,14 +561,23 @@ function UserTurnBubble({
     );
   const content = isOtherUser ? (
     <TeammateBubbleRow
-      avatar={<UserMessageAvatar userId={message.userId} user={sender} />}
+      avatar={
+        <UserMessageAvatar
+          userId={message.userId}
+          user={sender}
+          size="chat"
+        />
+      }
       joinsNext={joinsNext}
     >
       {body}
     </TeammateBubbleRow>
   ) : (
     <div className="flex min-w-0 max-w-full items-end gap-2">
-      <MessageContent className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}>
+      <MessageContent
+        className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}
+        style={BUBBLE_PADDING_STYLE}
+      >
         {body}
       </MessageContent>
     </div>
@@ -703,6 +709,7 @@ function AssistantTurnContent({
   const content = (
     <MessageContent
       className={bubble ? TINTED_BUBBLE_CLASS : "px-1 py-2"}
+      style={bubble ? BUBBLE_PADDING_STYLE : undefined}
     >
       {isStreamingPlaceholder && bubble ? (
         <AssistantQuestionCards steps={streamingQuestionSteps} />

@@ -1,7 +1,6 @@
 import type { Infer } from "convex/values";
 import type { harnessSkillValidator } from "../_validators/tableFields";
 
-/** The schema validator is the single source for reported and stored skills. */
 export type HarnessCatalogSkill = Infer<typeof harnessSkillValidator>;
 export type ReportedHarnessCommand = HarnessCatalogSkill;
 
@@ -40,7 +39,6 @@ function isPickableName(name: string): boolean {
   return NAME_PATTERN.test(name);
 }
 
-/** Filters, normalizes, dedupes by name and sorts a reported command list. */
 export function filterHarnessCommands(
   commands: readonly ReportedHarnessCommand[],
 ): HarnessCatalogSkill[] {
@@ -59,11 +57,6 @@ export function filterHarnessCommands(
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * True when a report carries nothing new, so the mutation can skip the write.
- * Both lists come out of `filterHarnessCommands`, so order is already stable
- * and a positional compare is enough.
- */
 export function isHarnessCatalogUnchanged(
   existing: { cliVersion: string; skills: readonly HarnessCatalogSkill[] },
   next: { cliVersion: string; skills: readonly HarnessCatalogSkill[] },

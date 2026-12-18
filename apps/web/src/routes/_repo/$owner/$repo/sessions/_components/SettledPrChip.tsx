@@ -8,12 +8,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 
-/**
- * On the composer's chip row of a live standalone session whose PRs are all
- * merged or closed: "Mark as Done", with "PR merged" or "PR closed" as its
- * tooltip. The session stays live until someone marks it done; the toast's
- * Undo reopens it.
- */
 export function SettledPrChip({ session }: { session: Doc<"sessions"> }) {
   const { repo } = useRepo();
   const { pathname } = useLocation();

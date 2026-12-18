@@ -11,15 +11,6 @@ import { View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
 
-/**
- * Opens a web link inside a repo on its phone screen (`openAppLink`): a task,
- * a project, a session's chat or a doc, looked up by its per-repo number, as
- * the web route does. A task with a session opens that session's chat
- * (`sessionPageByNumId`, read beside the task); a project task, or a task
- * with no session yet, opens its own chat by id. It replaces
- * itself with that screen, so Back returns to where the link was tapped. An
- * item that is gone (or not yours) says so, with the web as a way out. Routes as `/open?href=<path>&repo=<repoId>`.
- */
 export default function OpenLinkScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ href: string; repo?: string }>();

@@ -6,15 +6,6 @@ import {
 } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
 
-/**
- * One region of the Summary tab, as t3code draws it: a quiet heading that rides
- * the top of the scroll box like a diff's file header, so a long section can be
- * folded from wherever its body has been read to rather than only from where it
- * started. Opaque, because the rows it covers scroll beneath it.
- *
- * Heading controls (`actions`) sit beside the trigger rather than inside it, so
- * they stay independently usable.
- */
 export function SummarySection({
   title,
   defaultOpen = true,
@@ -49,10 +40,6 @@ export function SummarySection({
   );
 }
 
-/**
- * A labelled fact at the top of Summary: a fixed 6rem label column, then the
- * value. Reviewers, assignees, and labels line up down one edge.
- */
 export function SummaryMetaRow({
   icon,
   label,

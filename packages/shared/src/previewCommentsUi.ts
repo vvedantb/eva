@@ -31,21 +31,12 @@ export interface PreviewViewportRect {
   height: number;
 }
 
-/** A comment's place in the page, for pins and View. */
 export interface PreviewCommentsUiTarget {
   id: string;
   pagePath: string;
   anchor: PreviewCommentAnchor | null;
 }
 
-/**
- * What the comment UI asks of the page script.
- * - `onDrawerClose`: the drawer closed (its ✕, Escape, or `closeDrawer`).
- * - `onDrawerWidth`: the drawer's width in px; the toolbar keeps left of it.
- * - `onView`: reveal the comment's element, opening its page first if needed.
- * - `onOpenPage`: a page link in the drawer; load the page and reopen the drawer there.
- * - `onCommentsChanged`: a resolve or reply changed the comments; refresh the pins.
- */
 export interface PreviewCommentsUiHost {
   onDrawerClose: () => void;
   onDrawerWidth: (widthPx: number) => void;
@@ -55,12 +46,6 @@ export interface PreviewCommentsUiHost {
   onCommentsChanged: () => void;
 }
 
-/**
- * The card over a selected element. `mode` "copy": no Eva session, so the card
- * copies the note for Eva instead. `onSubmit` sends (or copies) the note with
- * the uploaded files' storage ids; it resolves with an error to show the card
- * again with the draft, or null when done.
- */
 export interface PreviewCommentsUiCard {
   rect: PreviewViewportRect;
   mode: "send" | "copy";
@@ -73,11 +58,6 @@ export interface PreviewCommentsUiCardHandle {
   close: () => void;
 }
 
-/**
- * The mounted comment UI. `openDrawer` opens at one comment when `focusId` is
- * set; `openPopover` shows a pin's thread beside the pin while the drawer is
- * closed; `setDetached` lists the comments whose element is not on this page.
- */
 export interface PreviewCommentsUi {
   openCard: (card: PreviewCommentsUiCard) => PreviewCommentsUiCardHandle;
   openDrawer: (focusId?: string) => void;

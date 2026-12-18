@@ -1,4 +1,3 @@
-/** Prompt for the `generate-docs` catalog entry. */
 export const GENERATE_DOCS_PROMPT = `## Goal
 
 Keep technical documentation current and useful as the codebase evolves.

@@ -43,16 +43,6 @@ const GUTTER = 32;
 
 const ROW_HEIGHT = 64;
 
-/**
- * The web Timeline tab at phone width: one rail down the left and every event
- * a row on it, newest first (the opening, each push, each verdict, the merge),
- * each run of remarks folded into one conversation row that opens in place.
- * The events and their order are the shared `buildPrTimeline` and
- * `groupTimelineRows`, so the phone and the web cannot disagree. A virtualised
- * list, as a long branch passes 50 rows. A commit row opens the commit on
- * GitHub: the phone Code tab has no commit scope, where the web one opens on
- * that commit.
- */
 export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">; overview: PrOverview }) {
   const scheme = useScheme();
   const getCommits = useAction(api.github.getPullRequestCommits);

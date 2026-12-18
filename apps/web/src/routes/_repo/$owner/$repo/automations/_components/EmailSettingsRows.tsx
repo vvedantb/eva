@@ -1,10 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { Switch, SettingsToggleRow } from "@vvedantb/ui";
 
-/**
- * The email toggles shared by custom and system automation settings. Review
- * is on unless `emailAutoSend` is set, so a run's email waits as a draft.
- */
 export function EmailSettingsRows({
   automation,
   commit,

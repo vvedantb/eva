@@ -71,11 +71,6 @@ function subscribe(onStoreChange: () => void): () => void {
   };
 }
 
-/**
- * True while this tab is visible AND had input in the last
- * `SANDBOX_ENGAGED_WINDOW_MS`. A visible but untouched tab (an unattended
- * screen) reads false, so it stops holding or waking an idle sandbox.
- */
 export function useUserEngaged(): boolean {
   return useSyncExternalStore(
     subscribe,

@@ -1,6 +1,5 @@
 import { AGENT_MEMORY_DIR, AGENT_MEMORY_FORMAT } from "../../prompts";
 
-/** Prompt for the `memory-dreaming` catalog entry. */
 export const MEMORY_DREAMING_PROMPT = `## Goal
 
 Consolidate this repo's agent memory in \`${AGENT_MEMORY_DIR}/\` so future sessions get a short, correct, deduplicated set of notes. If the folder does not exist, stop and report that agent memory is not in use.

@@ -8,7 +8,6 @@ import { decryptStoredEntry } from "./_envVars/encryptedEntries";
 import { assertActionTeamAccess } from "./functions";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 
-/** Decrypts and reveals the plaintext value of a specific team env var. */
 export const revealValue = action({
   args: {
     teamId: v.id("teams"),
@@ -26,7 +25,6 @@ export const revealValue = action({
   },
 });
 
-/** Encrypts and upserts a team env var value. */
 export const upsertVar = action({
   args: {
     teamId: v.id("teams"),

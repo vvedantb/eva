@@ -16,13 +16,6 @@ export interface MarkDoneTarget {
   pathSegment: string;
 }
 
-/**
- * Marks the session done with `sessions.markDone`, as the phone does: the
- * sandbox stops and its PRs stay as they are. The toast's Undo reopens it.
- * Then leaves the session route if the user is on it. Shared by the Mark as
- * Done confirm dialogs, the chat's "PR merged" bar and the Alt-click bypass.
- * `reopen` is the menus' Reopen on a done session.
- */
 export function useMarkSessionDone() {
   const navigate = useNavigate();
   const markSessionDone = useMutation(api.sessions.markDone);

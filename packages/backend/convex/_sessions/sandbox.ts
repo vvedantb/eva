@@ -69,12 +69,6 @@ import {
 
 const SANDBOX_ERROR_MAX_LENGTH = 200;
 
-/**
- * Turns a thrown start error into the short line the UI shows next to
- * "Eva couldn't wake up". Action errors arrive with a Convex prefix, a request
- * id, and a stack — none of which mean anything to the person reading them, and
- * all of which would blow past the 200-char budget.
- */
 export function toUserFacingSandboxError(raw: string): string {
   const cleaned = (raw.split("\n")[0] ?? "")
     .replace(/\[Request ID:[^\]]*\]/g, "")
@@ -89,7 +83,6 @@ export function toUserFacingSandboxError(raw: string): string {
     : cleaned;
 }
 
-/** Starts or restarts a sandbox for a session by launching the startup workflow. */
 export const startSandbox = authMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -119,11 +112,6 @@ async function previewBlockedError(
   return previewSandboxNotAllowedError(task);
 }
 
-/**
- * Shared start path for the user Start button, the chat queue's wake and the
- * fork's source restart. Marks the session `"starting"` then schedules resume
- * or create.
- */
 export async function requestSessionSandboxStart(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -244,7 +232,6 @@ export const forcePushBranch = authMutation({
   },
 });
 
-/** Records the dev server a manual rerun resolved (`runDevServerInSandbox`). */
 export const patchSessionDevServer = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -261,11 +248,6 @@ export const patchSessionDevServer = internalMutation({
   },
 });
 
-/**
- * Shared stop path for the Stop button (`stopWorkSandbox`), archive and the
- * PR-terminal webhook auto-stop.
- * Marks the session `"stopping"` then schedules provider teardown.
- */
 export async function requestSessionSandboxStop(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -344,10 +326,6 @@ export async function requestSessionSandboxStop(
   });
 }
 
-/**
- * Archive teardown: stops the sandbox even mid-turn. The Stop button is
- * `stopWorkSandbox` (`_sessions/stop.ts`), which refuses while an agent works.
- */
 export const stopSandbox = authMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -358,7 +336,6 @@ export const stopSandbox = authMutation({
   },
 });
 
-/** Internal stop used by PR merge/close webhooks (no user auth context). */
 export const requestStopSandbox = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -368,11 +345,6 @@ export const requestStopSandbox = internalMutation({
   },
 });
 
-/**
- * Schedules session teardown. Every path that flips a session to `"stopping"`
- * must go through here, or a transient on the finalize action wedges that path
- * with no recovery.
- */
 export async function scheduleFinalizeStop(
   ctx: MutationCtx,
   args: {
@@ -394,11 +366,6 @@ export async function scheduleFinalizeStop(
   );
 }
 
-/**
- * Awaits provider stop and finalizes session status. Only marks `"closed"`
- * after a successful stop — on failure reverts to `"active"` so the UI matches
- * a still-running Vercel VM and the user can retry Stop.
- */
 export const finalizeStopSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -426,13 +393,6 @@ export const finalizeStopSandbox = internalAction({
   },
 });
 
-/**
- * Re-issues finalizeStopSandbox if the session is still `"stopping"`.
- * Scheduled after Stop so a platform transient on the first action doesn't
- * leave the UI wedged; no-ops if stop already finished. Carries the original
- * stop reason so the divider matches the request even when this finalize wins
- * the race against a slow provider stop.
- */
 export const recoverStuckStopping = internalMutation({
   args: { sessionId: v.id("sessions"), stopReason: stopReasonValidator },
   returns: v.null(),
@@ -455,10 +415,6 @@ export const recoverStuckStopping = internalMutation({
   },
 });
 
-/**
- * Internal: after stop settles, either close the session (success) or revert
- * to active (failure) so Eva never shows "off" while Vercel is still running.
- */
 export const markSandboxClosed = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -506,7 +462,6 @@ export const markSandboxClosed = internalMutation({
   },
 });
 
-/** Marks a session sandbox as ready, updating its status to active (internal use). */
 export const sandboxReady = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -615,7 +570,6 @@ export const sandboxReady = internalMutation({
 
 const STAGED_CHAT_SCAN_LIMIT = 50;
 
-/** Launch arguments for every chat of the session that has a turn waiting for its daemon. */
 export const stagedChatDaemonPrewarms = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(v.object(chatDaemonPrewarmArgsFields)),
@@ -643,12 +597,6 @@ export const stagedChatDaemonPrewarms = internalQuery({
   },
 });
 
-/**
- * Releases the setup gate set by early-ready so a queued first turn can be
- * claimed. Called once the new session's sandbox is on the latest base branch
- * with current dependencies (or when post-ready setup failed, so the turn is
- * never wedged behind a gate that will never clear). Idempotent.
- */
 export const clearSandboxSetupPending = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -660,12 +608,6 @@ export const clearSandboxSetupPending = internalMutation({
   },
 });
 
-/**
- * Releases the Preview-heal gate set by early-ready without a final-ready.
- * Only the start failure path needs this: it deliberately leaves an active
- * sandbox running, and a flag left armed would suppress the background heal on
- * that sandbox forever. Idempotent.
- */
 export const clearSandboxServicesPending = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -677,7 +619,6 @@ export const clearSandboxServicesPending = internalMutation({
   },
 });
 
-/** Records a sandbox startup failure and marks the session as closed (internal use). */
 export const sandboxError = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -734,10 +675,6 @@ export const sandboxError = internalMutation({
   },
 });
 
-/**
- * Non-fatal: a late startup step failed after early-ready already unlocked the
- * session. Keep status active — do not stop/delete the sandbox the user is on.
- */
 export const sandboxStartupWarning = internalMutation({
   args: {
     sessionId: v.id("sessions"),

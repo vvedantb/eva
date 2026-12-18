@@ -13,18 +13,10 @@ import { useScheme } from "@/ui/theme";
 
 export type QuickTaskDraft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
 
-/** The new-session-from-prompt screen with this draft loaded: where a Drafts card and a To Do draft row open. */
 export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId">) {
   return { pathname: "/session/new", params: { repoId: draft.repoId, draftId: draft._id } };
 }
 
-/**
- * The web `DraftsMenu`: "Drafts (N)", shown while the repo has
- * saved drafts, opens "Saved Drafts" as a bottom sheet, newest first. A row
- * loads its draft into the form and closes the sheet; its trash asks "Delete
- * draft?" in place of the row, as the web, then `agentTasks.deleteDraft`.
- * `onDeleted` lets the form forget a draft it had loaded.
- */
 export function DraftsMenu({
   drafts,
   onLoad,

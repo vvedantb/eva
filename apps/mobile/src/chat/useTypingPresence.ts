@@ -8,14 +8,6 @@ import { usePresence } from "@convex-dev/presence/react-native";
 import { useMutation } from "convex/react";
 import { useEffect, useState } from "react";
 
-/**
- * The web `useTypingPresence` on the phone, on the presence component's React
- * Native hook (it follows `AppState` instead of the page's visibility): being
- * in `roomId` keeps this person present there, `onActivity` on each keystroke
- * says they are typing (and stopped after a quiet spell), `stopTyping` says
- * stopped at once, and `typingUsers` is everyone else typing in the room.
- * Rules and wording are `@eva/shared/typingPresence`, as on the web.
- */
 export function useTypingPresence(
   roomId: string,
   userId: Id<"users"> | null | undefined,

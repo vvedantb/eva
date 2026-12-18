@@ -81,10 +81,6 @@ interface RepoCredentials {
   deployKey: string;
 }
 
-/**
- * Builds every Eva MCP tool the caller is allowed to see. The result is mounted
- * either flat (one MCP tool each) or behind the code-mode `execute` tool.
- */
 export function buildTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -481,7 +477,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         if (!result.ok) {
           if (result.errorCode === "missing_config") {
             return toolErrorResult(
-              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Environment Variables settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
+              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Secrets settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
             );
           }
           return toolErrorResult(`Postgres query failed: ${result.error}`);
@@ -2031,7 +2027,6 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   return applyProjectToolPolicy(tools, caller);
 }
 
-/** `buildTools` minus the Ask-teammates tools unless the caller opted in. */
 export function buildVisibleTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

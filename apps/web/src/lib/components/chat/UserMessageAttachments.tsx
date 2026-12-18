@@ -13,10 +13,6 @@ export type ChatAttachmentMeta = {
   contentType: string | null;
 };
 
-/**
- * Renders a user message's attachments: image thumbs, or file chips. A text
- * chip opens the text viewer; any other file opens in a new tab.
- */
 export function UserMessageAttachments({
   attachments,
   className,

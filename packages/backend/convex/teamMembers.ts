@@ -100,7 +100,6 @@ export const teammateValidator = v.object({
   email: v.optional(v.string()),
 });
 
-/** `listForRepo` for any caller id; the preview comments link uses it too. */
 export async function listRepoTeammates(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -144,7 +143,6 @@ export const listForRepo = authQuery({
   handler: (ctx, args) => listRepoTeammates(ctx.db, args.repoId, ctx.userId),
 });
 
-/** Adds a user to a team by email. Only team owners can add members. */
 export const add = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -223,7 +221,6 @@ export const remove = authMutation({
   },
 });
 
-/** Changes a team member's role (owner/member). Only owners can change roles. */
 export const updateRole = authMutation({
   args: {
     teamId: v.id("teams"),

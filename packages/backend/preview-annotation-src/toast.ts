@@ -11,10 +11,6 @@ const STYLES = `
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 `;
 
-/**
- * A one-slot toast for a direct sandbox link, where Eva's toaster is absent.
- * It sits where Eva's toaster does (top right) and reads the toolbar theme.
- */
 export function mountToast(): (message: string, tone: PreviewToastTone) => void {
   let host: HTMLElement | null = null;
   let toast: HTMLDivElement | null = null;

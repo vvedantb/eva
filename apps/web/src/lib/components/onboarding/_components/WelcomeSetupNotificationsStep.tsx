@@ -8,7 +8,6 @@ interface WelcomeSetupNotificationsStepProps {
   onOpenNotificationSettings: () => void;
 }
 
-/** Notification email (`users.notificationPrefs.email`), on until turned off. */
 export function WelcomeSetupNotificationsStep({
   onOpenNotificationSettings,
 }: WelcomeSetupNotificationsStepProps) {

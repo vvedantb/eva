@@ -12,7 +12,6 @@ const POPUP_ESTIMATED_HEIGHT = 272;
 const VIEWPORT_PADDING = 8;
 const LINE_HEIGHT_FALLBACK = 18;
 
-/** Caret rect inside a contentEditable, or a sensible fallback at the editor end. */
 export function getSelectionAnchorRect(editor: HTMLElement): DOMRect {
   const selection = window.getSelection();
   if (selection && selection.rangeCount > 0) {

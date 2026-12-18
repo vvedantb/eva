@@ -15,11 +15,6 @@ import {
   describeTrigger,
 } from "./trigger";
 
-/**
- * Settings tab for an installed system automation. eva owns the title, prompt
- * and mode; the schedule, model and the install-level toggles belong to the
- * user, as does uninstalling it from this app.
- */
 export function SystemAutomationSettings({
   automation,
   systemKey,

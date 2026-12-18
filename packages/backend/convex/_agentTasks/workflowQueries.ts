@@ -21,7 +21,6 @@ import type { MentionScope } from "../_mentions/resolveDocMentions";
 import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
 import { buildLinkedReposSection } from "../prompts";
 
-/** A task description with its @mention tokens resolved, as the agent reads it. */
 export async function resolveTextForPrompt(
   ctx: QueryCtx,
   text: string | undefined,
@@ -37,12 +36,6 @@ export async function resolveTextForPrompt(
   return prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage;
 }
 
-/**
- * The agent prompt for a task run: the implementation steps, or the
- * merge-conflict steps. Shared by a project task's run (`getTaskData`) and a quick task's
- * task-mode chat turn (`_agentTasks/taskRunTurn.ts`), so both get the same
- * instructions.
- */
 export async function buildTaskRunPrompt(
   ctx: QueryCtx,
   p: {
@@ -110,8 +103,6 @@ export async function buildTaskRunPrompt(
   return { prompt, resolvedTaskDescription };
 }
 
-/** Fetches everything the manual Create PR action needs in one round-trip:
- * task/repo metadata for the GitHub call and the linked PRs for the body. */
 export const getTaskPrCreationData = internalQuery({
   args: {
     taskId: v.id("agentTasks"),

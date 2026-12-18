@@ -16,13 +16,6 @@ const newAppValidator = v.object({
   hasDevScript: v.boolean(),
 });
 
-/**
- * Syncs all GitHub App installation repos into the database, detecting monorepo
- * apps and updating connected status. Apps already in Eva are refreshed (a
- * hidden app stays hidden). Apps seen for the first time are not added: they
- * come back in `newApps`, and the user picks which to add
- * (`github:importDetectedApps`).
- */
 export const syncRepos = action({
   args: {},
   returns: v.object({

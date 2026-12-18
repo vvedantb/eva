@@ -47,17 +47,6 @@ import { useScheme, XS_TRACKING } from "@/ui/theme";
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 type DocTab = "content" | "html";
 
-/**
- * One document, as the web doc page (`DocPrdViewer`) on a phone: the
- * "Documents" header (back, and the web "Options" menu as a sheet:
- * Copy PRD, Edit, Interview Me, Generate Tests or View Tests PR, Interview
- * History), the title and its age, the web "Processing PRD..." /
- * "Generating tests..." strip with Stop while Eva works on it, then the web
- * tabs Markdown and HTML. Edit opens the title and Markdown in a sheet and
- * saves with `docs.update`. A PR recap opens in Reviews, as the web
- * redirects it. Not here from the web: the Suggesting mode, version history
- * and presence.
- */
 export default function DocScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ docId: string; repo?: string }>();

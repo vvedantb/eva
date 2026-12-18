@@ -1,6 +1,5 @@
 import type { AgentGoal } from "@eva/backend";
 
-/** Claude's own command; the daemon clears the banner when Claude confirms. */
 export const CLEAR_GOAL_COMMAND = "/goal clear";
 
 export function goalStatusLabel(goal: AgentGoal): string {

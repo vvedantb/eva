@@ -1,18 +1,3 @@
-/**
- * Notification titles are authored in the backend as one packed sentence that
- * carries both the entity and what happened to it — `PR #678 merged — "Ship the
- * inbox" archived`, `Quick task completed: Ship the inbox`, `Assigned: "Ship the
- * inbox"`. A trailing bare `archived` after a PR merge/close is expanded to
- * `session archived` so the event line names both outcomes. Rendered whole, every
- * row in the inbox opens with the same boilerplate
- * and the part that identifies the row gets truncated away.
- *
- * This splits a title into the two lines the row renders: the subject (the
- * entity's own name) and the event phrase describing what happened to it. It is
- * pure string work on purpose — the stored titles are the only structure there
- * is, and a schema change would not retitle the notifications already in
- * people's inboxes.
- */
 export type NotificationTitleParts = {
   subject: string;
   event: string | undefined;

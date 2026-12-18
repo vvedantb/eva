@@ -3,12 +3,6 @@ import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { userCanAccessRepo } from "../functions";
 import { findReposByOwnerAndName, gatherAccessibleRepos } from "./helpers";
 
-/**
- * A GitHub repository a sandbox may mint a sibling (contents read/write) token
- * for: the owner/name
- * git asked about plus the installation (and repository id) the token is scoped
- * to. One entry per GitHub repository, not per eva app row.
- */
 export type ReadableSiblingRepo = {
   owner: string;
   name: string;
@@ -20,7 +14,6 @@ function repoKey(repo: { owner: string; name: string }): string {
   return `${repo.owner.toLowerCase()}/${repo.name.toLowerCase()}`;
 }
 
-/** True when two owner/name pairs name the same GitHub repository. */
 export function isSameGitHubRepo(
   a: { owner: string; name: string },
   b: { owner: string; name: string },
@@ -47,16 +40,6 @@ async function collectGroupRows(
   return [...byId.values()];
 }
 
-/**
- * Sibling GitHub repositories (deduped by owner/name, case-insensitive) that
- * `userId` may clone and push from a sandbox whose home repo is `homeRepoId`.
- *
- * Excludes the home repository itself (same owner/name), rows with
- * `hidden === true`, rows with `connected === false`, and any repository whose
- * sibling group carries the `sandboxReadExcluded` opt-out. A hidden or
- * disconnected row does not by itself exclude a repository that still has a
- * usable sibling row. Sorted by `owner/name`.
- */
 export async function listReadableSiblingRepos(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -103,10 +86,6 @@ export async function listReadableSiblingRepos(
   return readable.sort((a, b) => repoKey(a).localeCompare(repoKey(b)));
 }
 
-/**
- * Resolves one requested repository for a sandbox credential request.
- * Returns null when the repository is unknown, opted out, or out of reach.
- */
 export async function resolveSiblingReadAccess(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,

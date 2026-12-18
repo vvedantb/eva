@@ -14,6 +14,7 @@ import {
   DEFAULT_PROJECT_LIST_SETTINGS,
   filterProjectsOwnedBy,
   PROJECT_APP_SORT_LABELS,
+  DEFAULT_PROJECT_LIST_GROUPING,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
   PROJECT_LIST_HIDDEN_STAGES,
@@ -51,7 +52,11 @@ export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
 export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
-const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
+const projectsGrouping = persistedStore<ProjectListGrouping>(
+  "projectsGroupByV2",
+  DEFAULT_PROJECT_LIST_GROUPING,
+  jsonParser(z.enum(PROJECT_LIST_GROUPINGS)),
+);
 
 const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
 
@@ -69,21 +74,11 @@ const projectsSort = persistedStore<ProjectListSettings>(
   ),
 );
 
-/** The new-project screen, which picks its own app, as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
   return { openNew: () => router.push("/project/new") };
 }
 
-/**
- * The phone Projects section, as the web Projects sidebar, over every app (no
- * app filter). The header holds the search button and the Options button
- * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, Show all
- * projects, stages; only the person's own projects by default); the
- * filters and the search state live in the screen. Below: the search field
- * when open, "Filtered by" chips, then the compact project list grouped by app or stage (`ProjectsAppList`). A long
- * press on a row opens the project menu (`useProjectActions`).
- */
 export function ProjectsSection({
   filters,
   onFiltersChange,

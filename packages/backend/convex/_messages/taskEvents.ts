@@ -5,15 +5,10 @@ import type { ChatParentId } from "../_validators/tableFields";
 import { taskActivityFieldValidator } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 
-/**
- * A task field change line (`taskEvent`), not conversation: Eva's prompts,
- * turn bookkeeping, previews, unread counts and search skip it.
- */
 export function isTaskEvent(row: Pick<Doc<"messages">, "taskEvent">): boolean {
   return row.taskEvent !== undefined;
 }
 
-/** Which rows of a chat `newestChatRows` reads. */
 export type ChatRowScope =
   | { kind: "all" }
   | { kind: "topLevel"; before?: number }
@@ -42,11 +37,6 @@ function scopedRows(
   }
 }
 
-/**
- * The newest `count` conversation rows of a chat, newest first: task event
- * lines (`isTaskEvent`) are skipped, so "the last message" is never one.
- * Reads `count` rows plus the events between them.
- */
 export async function newestChatRows(
   db: DatabaseReader,
   parentId: ChatParentId,
@@ -63,7 +53,6 @@ export async function newestChatRows(
   return found;
 }
 
-/** The newest conversation row of a chat (`newestChatRows`), or null. */
 export async function newestChatRow(
   db: DatabaseReader,
   parentId: ChatParentId,
@@ -72,11 +61,6 @@ export async function newestChatRow(
   return (await newestChatRows(db, parentId, 1, scope))[0] ?? null;
 }
 
-/**
- * A task event line as the chat shows it: `oldValue` and `newValue` are
- * already names for a person (assignee) or a project, and `actorName` is the
- * first name of who made the change (none for a PR result).
- */
 export const taskEventRowValidator = v.object({
   _id: v.id("messages"),
   timestamp: v.number(),
@@ -86,7 +70,6 @@ export const taskEventRowValidator = v.object({
   actorName: v.optional(v.string()),
 });
 
-/** One row of `taskEventRowValidator`. */
 export type TaskEventRow = Infer<typeof taskEventRowValidator>;
 
 const UNKNOWN_NAME = "Someone";
@@ -116,7 +99,6 @@ async function valueName(
   return value;
 }
 
-/** A chat's task event lines, oldest first, with names resolved. */
 export async function readTaskEventRows(
   db: DatabaseReader,
   parentId: ChatParentId,

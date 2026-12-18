@@ -7,12 +7,6 @@ interface SandboxPaneBoundaryProps {
   children: ReactNode;
 }
 
-/**
- * Isolates one sandbox pane. Every pane stays mounted (hidden) so switching tabs
- * keeps its state, which also means a render error in any pane would otherwise
- * unmount the whole sandbox — a broken diff tree took Preview down with it. The
- * failing pane now shows its own retry instead.
- */
 export function SandboxPaneBoundary({
   label,
   children,

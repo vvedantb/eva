@@ -5,10 +5,6 @@ import type { Id } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
-/**
- * Brings archived projects back with their tasks: the Archived list's
- * Unarchive, the project page's Unarchive and the archive toast's Undo.
- */
 export function useProjectUnarchive(
   repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
 ) {

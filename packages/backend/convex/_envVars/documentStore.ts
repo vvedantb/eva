@@ -1,10 +1,8 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 
-/** Masked bullet string shown for secret env var values in the UI. */
 export const MASKED_ENV_VAR_VALUE = "••••••";
 
-/** Loads the single env var document for a repo, or null if none exists. */
 export function findRepoEnvVarDoc(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -15,7 +13,6 @@ export function findRepoEnvVarDoc(
     .first();
 }
 
-/** Loads the single env var document for a team, or null if none exists. */
 export function findTeamEnvVarDoc(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
@@ -33,7 +30,6 @@ export type EnvVarEntry = {
   seedOnly?: boolean;
 };
 
-/** Inserts or replaces a single key in an env-var document list. */
 export function upsertEnvVarEntry(
   vars: EnvVarEntry[],
   entry: EnvVarEntry,
@@ -46,7 +42,6 @@ export function upsertEnvVarEntry(
   return next;
 }
 
-/** Drops a key from an env-var document list. */
 export function removeEnvVarEntry(
   vars: EnvVarEntry[],
   key: string,
@@ -54,10 +49,6 @@ export function removeEnvVarEntry(
   return vars.filter((entry) => entry.key !== key);
 }
 
-/**
- * Sets the matching key's sandbox scope; other entries are unchanged.
- * `seedOnly` implies `sandboxExclude`.
- */
 export function toggleEnvVarSandboxExclude(
   vars: EnvVarEntry[],
   key: string,
@@ -73,7 +64,6 @@ export function toggleEnvVarSandboxExclude(
   });
 }
 
-/** Masked list shape shown in the UI. */
 export function maskEnvVarEntries(vars: EnvVarEntry[]): Array<{
   key: string;
   value: string;
@@ -88,7 +78,6 @@ export function maskEnvVarEntries(vars: EnvVarEntry[]): Array<{
   }));
 }
 
-/** Encrypted pairs eligible for sandbox injection. */
 export function sandboxEligibleEnvVars(
   vars: EnvVarEntry[],
 ): Array<{ key: string; value: string }> {
@@ -97,7 +86,6 @@ export function sandboxEligibleEnvVars(
     .map((entry) => ({ key: entry.key, value: entry.value }));
 }
 
-/** Encrypted seed-only pairs, given to snapshot seed runs only. */
 export function seedOnlyEnvVars(
   vars: EnvVarEntry[],
 ): Array<{ key: string; value: string }> {

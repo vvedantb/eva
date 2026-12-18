@@ -35,7 +35,6 @@ export const resolveForSession = authQuery({
   },
 });
 
-/** Chat + session for daemon launch and MCP delivery (no auth; internal callers). */
 export const getInternal = internalQuery({
   args: { chatId: v.string() },
   returns: v.union(
@@ -54,10 +53,6 @@ const deliveryChatValidator = v.object({
   lastModel: v.optional(v.string()),
 });
 
-/**
- * The chat an outside message (`send_chat_message`) lands in: the session's
- * one chat. Runs as the sending user.
- */
 export const resolveDeliveryChat = authQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(deliveryChatValidator, v.null()),

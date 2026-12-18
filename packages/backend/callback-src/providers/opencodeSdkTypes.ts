@@ -6,7 +6,6 @@ type OpencodeTokens = {
   cache: { read: number; write: number };
 };
 
-/** Every opencode `NamedError` shares this shape (`{name, data:{message}}`). */
 export type OpencodeNamedError = {
   name: string;
   data?: { message?: string };
@@ -86,12 +85,6 @@ type OpencodeSession = {
   version: string;
 };
 
-/**
- * The `/event` stream carries ~30 event types. Rather than mirror all of them,
- * this models what is actually guaranteed — a `type` plus a `properties` bag —
- * and declares the four members the runner reads. New server event types stay
- * representable instead of breaking the build.
- */
 export type OpencodeEvent = {
   type: string;
   properties?: {
@@ -102,7 +95,6 @@ export type OpencodeEvent = {
   };
 };
 
-/** hey-api result envelope (the client is created without `throwOnError`). */
 export type OpencodeResult<TData> = {
   data?: TData;
   error?: OpencodeNamedError;
@@ -114,7 +106,6 @@ type OpencodePromptBody = {
   parts: Array<{ type: "text"; text: string }>;
 };
 
-/** `McpRemoteConfig` — the streamable-HTTP half of opencode's `mcp` config. */
 export type OpencodeMcpRemoteConfig = {
   type: "remote";
   url: string;
@@ -122,7 +113,6 @@ export type OpencodeMcpRemoteConfig = {
   enabled: boolean;
 };
 
-/** `McpLocalConfig` — a stdio server opencode spawns itself. */
 export type OpencodeMcpLocalConfig = {
   type: "local";
   command: string[];

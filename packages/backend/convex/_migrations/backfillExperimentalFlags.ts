@@ -15,14 +15,6 @@ type LegacyUserJson = {
 
 type UserRest = Omit<Doc<"users">, "_id" | "_creationTime">;
 
-/**
- * Copies legacy top-level experimental booleans into `users.experimentalFlags`,
- * then strips those columns so the schema can drop them.
- *
- * Run once on each deployment:
- *   npx convex run migrations:backfillExperimentalFlags
- *   npx convex run migrations:backfillExperimentalFlags --prod
- */
 export const backfillExperimentalFlags = internalMutation({
   args: {},
   returns: v.object({ usersPatched: v.number() }),

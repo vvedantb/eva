@@ -30,10 +30,6 @@ function sameProfile(a: WorkProfileDraft, b: WorkProfileDraft): boolean {
   );
 }
 
-/**
- * The work profile Eva routes questions by. Owns its own query and draft so the
- * personalisation page stays a list of sections.
- */
 export function WorkProfileSection() {
   const profile = useQuery(api.workProfiles.getMine);
   const upsert = useMutation(api.workProfiles.upsertMine);

@@ -28,11 +28,6 @@ const VERDICT_RING: Record<string, string> = {
   CHANGES_REQUESTED: "ring-destructive",
 };
 
-/**
- * The top of Summary: who is reviewing, who owns it, how it is labelled, and
- * where it deploys — t3code's label column, with the pencil that edits each set
- * at the end of its row.
- */
 export function SummaryMetaRows({
   repoId,
   overview,

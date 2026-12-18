@@ -9,14 +9,6 @@ import {
 const PIP_SPOT = "absolute -right-0.5 -top-0.5 size-2.5 rounded-full";
 const PIP_CLASS = cn(PIP_SPOT, "ring-2 ring-background");
 
-/**
- * A "working" pip, not a count: there is only ever one Manager Ave, so the
- * question is "is it running a turn right now".
- *
- * Its own file because two summon buttons carry it — the floating launcher on
- * desktop and the mobile header button — and they must not drift apart.
- * Absolutely positioned against whichever button hosts it.
- */
 export function AveActiveDot() {
   const thread = useQuery(api.ave.getThread, {});
   if (thread?.status !== "running") return null;
@@ -35,12 +27,6 @@ const PIP_STATES = new Set<AveLogoState>([
   "error",
 ]);
 
-/**
- * The launcher's corner cue, driven by its face state instead of the thread
- * alone: green while a turn runs, red on an error, a check when one finishes.
- * Waiting has no pip — the halo and the questions badge carry it. The label
- * is what the launcher's `aria-describedby` points at.
- */
 export function AveStatePip({
   state,
   labelId,

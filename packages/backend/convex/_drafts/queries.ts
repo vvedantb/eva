@@ -5,7 +5,6 @@ import { resolveTarget } from "./helpers";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Id } from "../_generated/dataModel";
 
-/** Returns the stored draft content for a given surface target, or null if none. */
 export const getForTarget = authQuery({
   args: { target: draftTarget },
   returns: v.union(v.string(), v.null()),
@@ -20,11 +19,6 @@ export const getForTarget = authQuery({
   },
 });
 
-/**
- * Where the current user has an unsent draft in a repo: the sessions with a
- * chat draft. Rows show a draft mark from this; it reads only the user's
- * draft index, no surface docs.
- */
 export const listMarks = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({

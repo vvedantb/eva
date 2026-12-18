@@ -3,7 +3,6 @@ import { EVA_DISC_STAR_TRANSFORM, EVA_STAR_PATH } from "@eva/shared/evaMark";
 import Svg, { Circle, G, Path } from "react-native-svg";
 import { useScheme } from "@/ui/theme";
 
-/** Manager Ave's mark, as the web `AveMark` at rest: Eva's star on a card disc. */
 export function AveMark({ size = 20 }: { size?: number }) {
   const { card, foreground } = EVA_THEME[useScheme()];
   return (

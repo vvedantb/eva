@@ -63,7 +63,6 @@ export const upsert = authAction({
   },
 });
 
-/** Decrypts and returns one credential value for an account the user owns. */
 export const revealValue = authAction({
   args: {
     accountId: v.id("userProviderAccounts"),

@@ -86,11 +86,6 @@ const TONE_CLASSES: Record<
   },
 };
 
-/**
- * The type's icon, label and colours. The type map and its title reads (old
- * failures, PR merge or close) are `@eva/shared/notificationAppearance`, which
- * the mobile inbox uses too.
- */
 export function getNotificationAppearance(
   notification: Pick<Notification, "type" | "title" | "message">,
 ): NotificationAppearance {
@@ -98,7 +93,6 @@ export function getNotificationAppearance(
   return { icon: ICONS[icon], label, ...TONE_CLASSES[tone] };
 }
 
-/** The type's icon in its colour: the trailing status column of an Inbox row. */
 export function NotificationStatusIcon({
   notification,
 }: {

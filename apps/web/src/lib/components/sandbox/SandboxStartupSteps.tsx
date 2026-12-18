@@ -42,12 +42,6 @@ function StageIcon({ state }: { state: StageState }) {
   return <IconCheck />;
 }
 
-/**
- * Sandbox startup as a header plus one row per stage (create, fetch, branch…),
- * modelled on t3code's worktree setup card. The header shimmers while the run
- * is live; finished stages keep a check so the reader sees how far it got, and
- * planned stages show faded so the reader sees what is left.
- */
 export function SandboxStartupSteps({
   activity,
   startedAt,

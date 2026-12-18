@@ -7,7 +7,6 @@ interface RunTraitFields {
   fastMode?: boolean;
 }
 
-/** Stored run traits in the shape the traits menu reads (web and phone). */
 export function storedRunTraits(
   record: RunTraitFields | undefined | null,
 ): StoredModelTraits {
@@ -19,12 +18,6 @@ export function storedRunTraits(
   };
 }
 
-/**
- * Menu traits in the shape the task mutations take — and `projects.setTraits`,
- * which takes the same four fields. Only set traits are included, so a
- * one-trait change writes (and optimistically patches) that trait alone and
- * leaves the rest of the record untouched.
- */
 export function toRunTraitArgs(traits: StoredModelTraits): RunTraitFields {
   return {
     ...(traits.effortLevel !== undefined

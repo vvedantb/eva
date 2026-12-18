@@ -34,11 +34,6 @@ export interface BreadcrumbSwitcherProps {
   items: BreadcrumbSwitcherItem[];
 }
 
-/**
- * Breadcrumb leaf that doubles as a switcher: the open entity's name opens a
- * menu of its siblings so you can jump sideways without going back to the list.
- * Shared by the project and quick task headers.
- */
 export function BreadcrumbSwitcher({
   label,
   ariaLabel,

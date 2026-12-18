@@ -10,11 +10,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-/**
- * Archives and unarchives quick tasks, one or a selection. Archive toasts
- * "Task archived" with an Undo, as a session archive does. Shared by the
- * confirm dialogs, the Alt-click bypass and the Unarchive menu items.
- */
 export function useTaskArchive() {
   const { repoId } = useRepo();
   const archiveTask = useMutation(api.agentTasks.archive).withOptimisticUpdate(

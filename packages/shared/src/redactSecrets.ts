@@ -10,7 +10,6 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\/\/([^/\s:@]+):[^@\s/]+@/g, "//$1:***@"],
 ];
 
-/** Replaces known token shapes in `text` with `***`. */
 export function redactSecrets(text: string): string {
   let out = text;
   for (const [pattern, replacement] of SECRET_PATTERNS) {

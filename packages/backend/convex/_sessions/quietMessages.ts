@@ -15,10 +15,8 @@ import { stripSkillTokens } from "../_mentions/skillToken";
 import { readChatPost } from "../_messages/chatPost";
 import { recordChatPoster } from "../_sessionChats/posters";
 
-/** The heading of the block that opens a turn with the people-only messages since the last turn. */
 export const PEOPLE_SAID_HEADING = "People said since your last turn:";
 
-/** The shared chat prompt rule for messages between people (every session, task and coordinator chat). */
 export const PEOPLE_MESSAGES_INSTRUCTION = `
 
 ## Messages between people:
@@ -30,13 +28,6 @@ const PEOPLE_SAID_LINE_MAX_CHARS = 1_000;
 const TURN_ANCHOR_SCAN = 50;
 const USER_ROW_SCAN = 200;
 
-/**
- * The wake rule surface of an existing chat for a message `authorId` posts
- * now (`chatMessageRoute`). A project's coordinator chat reads its stage
- * from stored facts (`projectChatStage`): a pinned question, Eva's first
- * turn, and its stored posters plus the author. Every other chat is a
- * session surface.
- */
 export async function existingChatSurface(
   ctx: QueryCtx,
   { chat, session }: SessionChatContext,
@@ -60,14 +51,6 @@ export async function existingChatSurface(
   };
 }
 
-/**
- * Stores a person's chat message as a quiet row when its chat's rule says so
- * (`chatMessageRoute` on `existingChatSurface`), or when it is a preview
- * comment that does not mention Eva (`previewCommentRoute`): it starts no
- * turn and the next woken turn sees it (`peopleSaidBlock`). `mentionedIds`
- * is what `notifyChatMentions` notified, so a non-member or a self mention
- * counts as none. Returns whether the row was stored.
- */
 export async function postQuietPersonMessage(
   ctx: MutationCtx,
   params: {
@@ -128,22 +111,6 @@ function peopleSaidText(content: string): string {
     : text;
 }
 
-/**
- * The quiet rows (`postQuietPersonMessage`) between the chat's previous turn
- * and the turn being built, each with its author and time
- * (`renderChatPost`, as in a thread prompt), under `PEOPLE_SAID_HEADING`.
- * The newest assistant row is this turn's placeholder, which every caller of
- * `buildSessionPrompt` has already inserted; the one before it is the
- * previous turn. The previous turn starts at its `timestamp`, not its
- * creation time: a reply split by topic (`_projects/replyParts.ts`) adds rows
- * when the turn ends, and they keep the turn's start time. Keeps the newest
- * rows within about 30 rows and 12,000 characters.
- *
- * In a coordinator chat (`withMessageIds`) each post carries its message id,
- * and a last line gives the id of the person's message that started this
- * turn, so a reply can quote the message it answers (`<reply to="ID">`).
- * Empty when there is nothing to say.
- */
 export async function peopleSaidBlock(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,

@@ -1,5 +1,10 @@
 import type { Doc } from "@eva/backend";
 import dayjs from "./utils/dayjs";
+import { listSection, type ListSection } from "./listSections";
+import {
+  projectSandboxDisplayStatus,
+  type SandboxStatus,
+} from "./sandboxStatus";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
@@ -26,28 +31,14 @@ import {
   type ProjectTaskStage,
 } from "./projectStatus";
 
-/**
- * The fixed tabs that lead a project page, in this order: the project
- * overview, then the coordinator. The web chat tab row and the phone segments
- * both start with them.
- */
 export const PROJECT_FIXED_TAB_LABEL = {
   overview: "Details",
   eva: "Eva",
 } as const;
 
-/**
- * The phone project screen's `?tab=` value for Documents, and the `?doc=`
- * param that opens one doc in it. A chat doc card's "Read" sets both.
- */
 export const PROJECT_DOCUMENTS_TAB = "documents";
 export const PROJECT_DOCUMENT_PARAM = "doc";
 
-/**
- * The numId of the project task a chat link to `taskId` opens: one of `tasks`
- * (the project's tasks, archived ones too) that the reader can open.
- * Undefined for a task of another project, so its link keeps its own page.
- */
 export function projectLinkedTaskNumId(
   tasks: ReadonlyArray<{ _id: string; numId?: number; locked?: boolean }>,
   taskId: string,
@@ -55,11 +46,6 @@ export function projectLinkedTaskNumId(
   return tasks.find((row) => row._id === taskId && row.locked !== true)?.numId;
 }
 
-/**
- * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
- * the web): the project's scheduled tasks (Cancel), then its recurring
- * routines (on/off switch, Delete in the ⋯ menu).
- */
 export const PROJECT_ROUTINES_TAB = "routines";
 export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
 export const ROUTINES_EMPTY_LABEL = "No routines";
@@ -67,16 +53,10 @@ export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
 
 const ROUTINE_TIME_FORMAT = "MMM D, h:mm A";
 
-/** A routine row's start line in local time: "Starts Dec 12, 9:00 AM". */
 export function routineStartLabel(scheduledAt: number): string {
   return `Starts ${dayjs(scheduledAt).format(ROUTINE_TIME_FORMAT)}`;
 }
 
-/**
- * A recurring routine row's line: when it runs, then its next run in local
- * time for a cron routine that is on: "Weekdays 09:00 · Next Dec 12, 9:00 AM",
- * "When a project PR merges".
- */
 export function recurringRoutineLabel(row: {
   trigger: RoutineTrigger;
   nextRunAt?: number;
@@ -87,27 +67,20 @@ export function recurringRoutineLabel(row: {
     : `${when} · Next ${dayjs(row.nextRunAt).format(ROUTINE_TIME_FORMAT)}`;
 }
 
-/** A routine row's title: "#4 Title", or the title alone without a number. */
 export function routineTitle(row: { taskNumber?: number; title: string }): string {
   return row.taskNumber !== undefined ? `#${row.taskNumber} ${row.title}` : row.title;
 }
 
-/** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
   "todo",
   "in_progress",
   "done",
 ] as const satisfies readonly ProjectStage[];
 
-/**
- * The stages the Projects List (web sidebar, phone list) hides at first: Done
- * projects stay on the Board, the projects page and the phone Phases filter.
- */
 export const PROJECT_LIST_HIDDEN_STAGES = [
   "done",
 ] as const satisfies readonly ProjectStage[];
 
-/** The stages the web sidebar List shows, in workflow order. */
 export const PROJECT_LIST_STAGES = PROJECT_STAGES.filter(
   (stage) => !PROJECT_LIST_HIDDEN_STAGES.some((hidden) => hidden === stage),
 );
@@ -118,10 +91,6 @@ export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
   done: "Done",
 };
 
-/**
- * A project's task list groups, in order (`projectTaskStatusSections`), and
- * the order of the task counts and progress bar parts a project shows.
- */
 export const PROJECT_TASK_DISPLAY_STATUSES = [
   "blocked",
   "working",
@@ -139,11 +108,6 @@ export const PROJECT_TASK_DISPLAY_STATUS_LABELS: Record<
   archived: "Archived",
 };
 
-/**
- * Why a task waits for a person, in plain words: a Needs you row's second line
- * (`projectTaskSummaryLine`). Review and question rows add the PR or the
- * question when they know it.
- */
 export const NEEDS_YOU_LABELS: Record<NeedsYouReason, string> = {
   usage_limit: "Usage limit",
   failed: "Failed twice",
@@ -153,13 +117,10 @@ export const NEEDS_YOU_LABELS: Record<NeedsYouReason, string> = {
   question: "Asks you a question",
 };
 
-/** A task that asked its coordinator a question and waits for the answer. */
 export const WAITING_FOR_COORDINATOR_LABEL = "Waiting for coordinator";
 
-/** A task handed to the coordinator that it has not started or merged yet. */
 export const WITH_COORDINATOR_LABEL = "With Eva";
 
-/** The fields of an `agentTasks.listByProject` row the status rules read. */
 export interface ProjectTaskRow {
   _id: string;
   taskNumber?: number;
@@ -173,11 +134,6 @@ export interface ProjectTaskRow {
   facts?: ProjectTaskFacts;
 }
 
-/**
- * One row as the shared rules read it. A row with the server's `facts` uses
- * them as they are. Without them the usage limit and open asks never show
- * here. A locked row counts as approved.
- */
 export function projectTaskFactsFromRow(
   row: ProjectTaskRow,
   failed: boolean,
@@ -202,7 +158,6 @@ export function projectTaskFactsFromRow(
   };
 }
 
-/** The project's status from its task rows and its Done mark (`projectStatus`). */
 export function projectStatusFromRows(
   rows: readonly ProjectTaskRow[],
   failedTaskIds: ReadonlySet<string>,
@@ -214,10 +169,6 @@ export function projectStatusFromRows(
   );
 }
 
-/**
- * One task's stage, its display status, the reason it waits for a person, if
- * any, and whether it waits for its coordinator to answer a question.
- */
 export function projectTaskView(
   row: ProjectTaskRow,
   failed: boolean,
@@ -233,10 +184,6 @@ export function projectTaskView(
   };
 }
 
-/**
- * How one task shows (`projectTaskView`). `running`: its agent has a turn in
- * flight, so the working mark shows (`projectTaskRunning`).
- */
 export interface ProjectTaskView {
   stage: ProjectTaskStage;
   displayStatus: ProjectTaskDisplayStatus;
@@ -246,7 +193,6 @@ export interface ProjectTaskView {
   running: boolean;
 }
 
-/** What `listTaskReports` returns for one report or ask. */
 export interface ProjectTaskReportRow {
   taskId: string;
   kind: "report" | "ask";
@@ -255,16 +201,11 @@ export interface ProjectTaskReportRow {
   createdAt: number;
 }
 
-/** A task's open ask and its open reports, newest report first. */
 export interface ProjectTaskNotes {
   ask: string | undefined;
   reports: string[];
 }
 
-/**
- * The open ask and open reports of each task, keyed by task id. Answered and
- * closed rows are left out. A report stays open until its task stops.
- */
 export function projectTaskNotesByTask(
   rows: readonly ProjectTaskReportRow[],
 ): ReadonlyMap<string, ProjectTaskNotes> {
@@ -280,11 +221,6 @@ export function projectTaskNotesByTask(
   return byTask;
 }
 
-/**
- * What the projects list reads for each project (`listStatusesForRepo`):
- * the stage (`projectStage`) and task counts by display status, how many tasks need a
- * person, and whether its coordinator runs a turn now (`projectRunning`).
- */
 export interface ProjectListStatus {
   stage: ProjectStage;
   counts: ProjectStatus["counts"];
@@ -292,11 +228,6 @@ export interface ProjectListStatus {
   running: boolean;
 }
 
-/**
- * A project's stage on a list: its status row's stage, or, while statuses
- * load, the stage its Done mark alone gives (`projectStage` with no tasks),
- * so a Done project never flashes in To Do.
- */
 export function projectListStage(
   project: { completedAt?: number },
   status: Pick<ProjectListStatus, "stage"> | undefined,
@@ -304,11 +235,6 @@ export function projectListStage(
   return status?.stage ?? projectStage([], project.completedAt);
 }
 
-/**
- * A project row's leading mark in the Projects List (web sidebar, phone
- * List): the awaiting-answer mark, else the running glyph only while its
- * coordinator runs a turn (`projectRunning`), else none.
- */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },
   status: Pick<ProjectListStatus, "running"> | undefined,
@@ -317,10 +243,6 @@ export function projectListLeadingMark(
   return status?.running === true ? "running" : undefined;
 }
 
-/**
- * Why a project on the list needs a person, in a few words, or undefined
- * when it does not.
- */
 export function projectListNeedsYouLabel(
   status: ProjectListStatus,
 ): string | undefined {
@@ -330,10 +252,6 @@ export function projectListNeedsYouLabel(
     : `${status.needsYouCount} tasks need you`;
 }
 
-/**
- * Archived tasks (launched or cancelled) out of all tasks, and the share as
- * a whole percent: the timeline's progress.
- */
 export function projectArchivedShare(counts: ProjectStatus["counts"]): {
   archived: number;
   total: number;
@@ -350,10 +268,6 @@ export function projectArchivedShare(counts: ProjectStatus["counts"]): {
   };
 }
 
-/**
- * A project task in To Do: until its chat has a message, the chat opens on
- * its prompt (title, prompt and an action) in place of an empty chat.
- */
 export function showsProjectTaskPrompt(task: {
   projectId?: string;
   status: Doc<"agentTasks">["status"];
@@ -361,12 +275,6 @@ export function showsProjectTaskPrompt(task: {
   return task.projectId !== undefined && task.status === "todo";
 }
 
-/**
- * The prompt card's action: "with_eva" while the task is handed to the
- * coordinator (a quiet `WITH_COORDINATOR_LABEL` line, no button), else Start
- * (`agentTasks.startExecution`) on an approved todo task. None while a run
- * starts, or on a read-only (archived) task.
- */
 export function projectTaskPromptAction(
   row: ProjectTaskRow,
   state: { hasActiveRun: boolean; readOnly: boolean },
@@ -378,7 +286,6 @@ export function projectTaskPromptAction(
   return row.approvedAt !== undefined ? "start" : undefined;
 }
 
-/** What `projectTaskSummaryLine` reads of an `agentTasks.listByProject` row. */
 export interface SummarizableProjectTaskRow {
   numId?: number;
   taskNumber?: number;
@@ -390,7 +297,6 @@ export interface SummarizableProjectTaskRow {
   archivedAt?: number;
 }
 
-/** "#9003" from a GitHub PR URL, else the URL's last path part. */
 export function prShortLabel(prUrl: string): string {
   const prNumber = prNumberFromGithubUrl(prUrl);
   if (prNumber !== undefined) return `#${prNumber}`;
@@ -442,13 +348,6 @@ function projectTaskReason(
     : PROJECT_TASK_DISPLAY_STATUS_LABELS.blocked;
 }
 
-/**
- * A project task row's second line, one plain sentence for web and phone:
- * "#12 · #904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The
- * project task number, the task's own number, the one reason for its display status (a Needs you task's reason
- * or open question, Idle's wait or "With Eva", Archived's end), the repo when it is not the project's (`otherRepoLabel`), the phase,
- * and the open report count.
- */
 export function projectTaskSummaryLine(
   row: SummarizableProjectTaskRow,
   view: ProjectTaskView,
@@ -481,11 +380,6 @@ export function projectTaskSummaryLine(
     .join(" · ");
 }
 
-/**
- * One PR of a project's task (`pullRequests.listForProject`): the task list's
- * Pull requests group shows one row per PR, so a reused task's PRs each get
- * their own row.
- */
 export interface ProjectPullRequest {
   prUrl: string;
   title?: string;
@@ -496,23 +390,16 @@ export interface ProjectPullRequest {
   createdAt: number;
 }
 
-/** The Pull requests group's rows: every task's PRs, newest first. */
 export function projectPullRequestsNewestFirst<Row extends ProjectPullRequest>(
   rows: readonly Row[],
 ): Row[] {
   return [...rows].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** A Pull requests row's title: the PR's own title, else its task's. */
 export function projectPullRequestTitle(pr: ProjectPullRequest): string {
   return pr.title || pr.taskTitle;
 }
 
-/**
- * A task's own stage in words, for its header: To do, Working, In review,
- * Done or Cancelled. The Tasks list groups by display status instead (a task
- * in review sits under "Needs you" there).
- */
 export function projectTaskStageLabel(stage: ProjectTaskStage): string {
   switch (stage) {
     case "todo":
@@ -528,12 +415,6 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
   }
 }
 
-/**
- * A project task's live status for its link hover card: its view (status
- * icon) and its own stage in words, from the project's task list
- * (`agentTasks.listByProject`). Null for a task not in the list (archived) or
- * locked to the reader.
- */
 export function projectTaskLinkStatus<Row extends ProjectTaskRow>(
   rows: readonly Row[],
   taskId: string,
@@ -545,7 +426,6 @@ export function projectTaskLinkStatus<Row extends ProjectTaskRow>(
   return { view, stageLabel: projectTaskStageLabel(view.stage) };
 }
 
-/** What `projectTaskFacts` reads of a project task (its `agentTasks` row). */
 export interface FactsProjectTaskRow extends ProjectTaskRow {
   repoId?: string;
   linkedRepoIds?: readonly string[];
@@ -553,17 +433,6 @@ export interface FactsProjectTaskRow extends ProjectTaskRow {
   archivedAt?: number;
 }
 
-/**
- * A project task's status and PR line under its title in its header, for
- * web and phone: the plain text
- * "Working · Phase 2 · docs", then its PR links, newest first (a reopened
- * task's new PR before its merged one). The text is the task's own
- * stage (`projectTaskStageLabel`: "In review", not the list's "Needs you"
- * group), the phase, and on a multi-repo task
- * each repo without a PR. A PR link names its repo on a multi-repo task, so
- * each repo shows once. A `listByProject` row carries the server's facts; a
- * bare task row reads as never failed.
- */
 export function projectTaskFacts<
   Pr extends {
     prUrl: string;
@@ -619,10 +488,6 @@ export function projectTaskFacts<
   };
 }
 
-/**
- * A Pull requests row's second line: "#9003 · Open · via #904", with the
- * repo for a PR outside the project's repo ("#12 · Open · api · via #904").
- */
 export function projectPullRequestLine(pr: ProjectPullRequest): string {
   return [
     prShortLabel(pr.prUrl),
@@ -634,7 +499,6 @@ export function projectPullRequestLine(pr: ProjectPullRequest): string {
     .join(" · ");
 }
 
-/** The task counts as one muted line: "2 needs you · 3 working · 1 archived". */
 export function projectStatusCountsLine(
   counts: ProjectStatus["counts"],
 ): string {
@@ -646,11 +510,6 @@ export function projectStatusCountsLine(
     .join(" · ");
 }
 
-/**
- * The progress bar's coloured parts, in `PROJECT_TASK_DISPLAY_STATUSES`
- * order: each non-empty display status's share of the tasks and where it
- * starts, both from 0 to 1.
- */
 export function projectStatusSegments(
   status: Pick<ProjectStatus, "counts">,
 ): Array<{ status: ProjectTaskDisplayStatus; ratio: number; offset: number }> {
@@ -671,7 +530,6 @@ export function projectStatusSegments(
   return segments;
 }
 
-/** The fields `projectTaskStatusSections` reads from an `agentTasks.listByProject` row. */
 export interface SectionableProjectTaskRow extends ProjectTaskRow {
   createdAt: number;
   lastRunStartedAt?: number;
@@ -686,14 +544,6 @@ function archivedTaskView(row: ProjectTaskRow): ProjectTaskView {
   };
 }
 
-/**
- * A project's task list: one section per display status that has tasks
- * (Needs you, Working, Idle, Archived), each row with its view. Tasks
- * archived on their own (`archivedRows`, `listByProject` with `archived`)
- * join Archived beside the done and cancelled tasks. Idle keeps the
- * project's order (`taskNumber`); every other section puts the latest run
- * first, else the newest task. Every section but Archived starts open.
- */
 export function projectTaskStatusSections<
   Row extends SectionableProjectTaskRow,
 >(
@@ -726,18 +576,32 @@ export function projectTaskStatusSections<
   });
 }
 
-/**
- * How the Projects list (web sidebar, phone) groups its rows: by app (each
- * app a group) or by derived stage. The choice is saved per device.
- */
-export const PROJECT_LIST_GROUPINGS = ["app", "stage"] as const;
+export const PROJECT_LIST_GROUPINGS = ["status", "app", "stage"] as const;
 export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
+export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "status";
 
 export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
   {
+    status: "Status",
     app: "App",
     stage: "Stage",
   };
+
+/**
+ * A project row's section (`listSection`): its coordinator's question or
+ * turn (`projectListLeadingMark`), else its sandbox.
+ */
+export function projectListSection(
+  project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
+  status: Pick<ProjectListStatus, "running"> | undefined,
+): ListSection {
+  const mark = projectListLeadingMark(project, status);
+  return listSection({
+    awaitingAnswer: mark === "awaiting_answer",
+    working: mark === "running",
+    sandbox: projectSandboxDisplayStatus(project),
+  });
+}
 
 export function isProjectListGrouping(
   value: string,
@@ -745,10 +609,6 @@ export function isProjectListGrouping(
   return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
 }
 
-/**
- * How the Projects list (web sidebar, phone) orders its rows inside a group.
- * The choice is saved per device.
- */
 export const PROJECT_LIST_SORT_ORDERS = [
   "updated_at",
   "created_at",
@@ -762,21 +622,18 @@ export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSortOrder, string> = {
   title: "Name",
 };
 
-/** "Sort apps" in the Projects list: the Sessions orders in project words. */
 export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
   updated_at: "Recently updated",
   created_at: "Recently created",
   manual: "App order",
 };
 
-/** The Projects list options saved per device: sort orders and "Show all projects". */
 export interface ProjectListSettings {
   appSortOrder: AppSortOrder;
   projectSortOrder: ProjectListSortOrder;
   showAll: boolean;
 }
 
-/** Apps keep the rail's order; projects show the latest change first; only mine. */
 export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
   appSortOrder: "manual",
   projectSortOrder: "updated_at",
@@ -785,7 +642,6 @@ export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
 
 export const SHOW_ALL_PROJECTS_LABEL = "Show all projects";
 
-/** The saved settings, with any unknown value back at its default. */
 export function parseProjectListSettings(raw: {
   appSortOrder?: string;
   projectSortOrder?: string;
@@ -802,11 +658,6 @@ export function parseProjectListSettings(raw: {
   };
 }
 
-/**
- * Keeps only the projects `userId` created or leads (Projects list with "Show
- * all projects" off). Stays `undefined` (loading) while the rows or the
- * current user are still loading.
- */
 export function filterProjectsOwnedBy<
   T extends { userId: string; projectLead?: string },
 >(projects: T[] | undefined, userId: string | undefined): T[] | undefined {
@@ -823,11 +674,6 @@ interface ProjectActivity {
   lastTurnFinishedAt?: number;
 }
 
-/**
- * When a project last moved, for "Recently updated": an edit, a person's
- * message in its chat, or a finished coordinator turn. Chat activity stamps
- * its own fields and leaves `updatedAt` alone.
- */
 export function projectActivityAt(project: ProjectActivity): number {
   return Math.max(
     project._creationTime,
@@ -849,7 +695,6 @@ export function sortProjectsForList<
   );
 }
 
-/** The apps in `order`; "Recently updated" ranks each app by its latest project activity. */
 export function sortProjectAppsForList<
   A extends { _id: string; _creationTime: number },
 >(
@@ -870,11 +715,6 @@ export function sortProjectAppsForList<
   return sortAppsForSidebar(apps, order, latestByAppId);
 }
 
-/**
- * The Details tab's "Use project branch" row: shown on an older project whose
- * child-task PRs still target the base branch (`usesProjectBranch` unset),
- * until it switches (`projects.switchToProjectBranch`). Not on an archived one.
- */
 export const USE_PROJECT_BRANCH_LABEL = "Use project branch";
 export function canSwitchToProjectBranch(project: {
   usesProjectBranch?: boolean;
@@ -883,7 +723,6 @@ export function canSwitchToProjectBranch(project: {
   return project.usesProjectBranch !== true && project.archivedAt === undefined;
 }
 
-/** The project fields' model budget rows, the same words on the web and the phone. */
 export const MODEL_BUDGET_LABELS = {
   section: "Models",
   coordinatorModel: "Eva",
