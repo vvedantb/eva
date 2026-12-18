@@ -299,7 +299,7 @@ var settingsJson = JSON.stringify({
 });
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
-var CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = "400000";
+var CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = process.env.AUTO_COMPACT_WINDOW_TOKENS || "400000";
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
 var normalizedOpencodeModel = MODEL.startsWith("opencode:") ? MODEL.slice("opencode:".length) : MODEL;
 var CURSOR_REASONING_LEVELS = ["xhigh", "medium", "low", "high"];
