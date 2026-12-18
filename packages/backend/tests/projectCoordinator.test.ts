@@ -9,6 +9,8 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
 import { fileTaskReport } from "../convex/_projects/reports";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { settleTaskPrs } from "../convex/_agentTasks/settle";
+import { workflow as workflowManager } from "../convex/workflowManager";
 import { projectTaskNeedsYou } from "@eva/shared/projectStatus";
 import { ensureTaskChat } from "../convex/_sessions/ownedSession";
 import {
@@ -696,6 +698,7 @@ describe("a message to a launched task", () => {
       const settle = () =>
         f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
           taskId: f.a,
+          workflowId: "no-workflow",
         });
       await settle();
       expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe(
@@ -711,6 +714,70 @@ describe("a message to a launched task", () => {
       });
       await settle();
       expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe("done");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a task that merges its own PR mid-turn", () => {
+  test(
+    "settles only after its turn's workflow has published the branch",
+    async () => {
+      const f = await fixture();
+      const { turn, sessionId, workflowId } = await f.t.run(async (ctx) => {
+        await insertMergedPr(ctx, f, f.a, 4);
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { chat, session } = await ensureTaskChat(ctx, task);
+        await ctx.db.patch(session._id, {
+          status: "active",
+          sandboxId: "sandbox-task-a",
+        });
+        const turnId = await openSessionChatTurn(ctx, {
+          chatId: chat._id,
+          sessionId: session._id,
+          streamingEntityId: String(chat._id),
+          model: DEFAULT_AI_MODEL,
+          repoId: f.repoId,
+        });
+        const started = await workflowManager.start(
+          ctx,
+          internal.sessionWorkflow.sessionExecuteWorkflow,
+          {
+            chatId: chat._id,
+            message: "Merge your PR",
+            model: DEFAULT_AI_MODEL,
+            userId: f.userId,
+            installationId: 1,
+            turnId,
+          },
+          { startAsync: true },
+        );
+        await ctx.db.patch(turnId, { workflowId: started });
+        return {
+          turn: await ctx.db.get(turnId),
+          sessionId: session._id,
+          workflowId: started,
+        };
+      });
+      if (!turn) throw new Error("turn missing");
+      const facts = () =>
+        f.t.run(async (ctx) => ({
+          task: (await ctx.db.get(f.a))?.status,
+          sandbox: (await ctx.db.get(sessionId))?.status,
+        }));
+
+      await f.t.run((ctx) => closeTurn(ctx, turn, "done"));
+      expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
+
+      expect(await f.t.run((ctx) => settleTaskPrs(ctx, f.a))).toBe(false);
+      expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
+
+      await f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: f.a,
+        workflowId,
+      });
+      expect(await facts()).toEqual({ task: "done", sandbox: "stopping" });
     },
     TIMEOUT_MS,
   );
