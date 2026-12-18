@@ -1,9 +1,8 @@
 import { count, record, sampled } from "./rum";
-import type { MutationOptions } from "convex/react";
 import type { BrowserMetric } from "@eva/shared/performanceMetrics";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
 import { convexToJson } from "convex/values";
-import { ConvexReactClient, type WatchQueryOptions } from "convex/react";
+import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
 import { clientEnv } from "@/env/client";
 import { convexDeploymentUrl } from "./convexDeploymentUrl";
 
