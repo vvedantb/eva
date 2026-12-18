@@ -63,7 +63,7 @@ import {
 } from "../streaming";
 import { backgroundAgentEntryValidator } from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
-import { claimedCoordinatorContext } from "./coordinatorContext";
+import { claimedHeldContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { isStreamingActivityStale } from "../_chat/turnLease";
@@ -1094,7 +1094,7 @@ export const claimPendingTurn = authMutation({
       pendingTurn: undefined,
       ...(chat.coordinatorContext !== undefined ||
       chat.pendingTurn.coordinatorContext !== undefined
-        ? await claimedCoordinatorContext(ctx, chat, pendingTurnId)
+        ? await claimedHeldContext(ctx, chat, pendingTurnId)
         : {}),
     });
     console.log(

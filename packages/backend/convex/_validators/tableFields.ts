@@ -425,8 +425,11 @@ export const turnFields = {
 };
 
 export const coordinatorContextValidator = v.object({
-  summaryHash: v.string(),
-  tableHash: v.string(),
+  summaryHash: v.optional(v.string()),
+  tableHash: v.optional(v.string()),
+  rulesHash: v.optional(v.string()),
+  briefHash: v.optional(v.string()),
+  repoPromptHash: v.optional(v.string()),
 });
 
 export const pendingTurnFields = {

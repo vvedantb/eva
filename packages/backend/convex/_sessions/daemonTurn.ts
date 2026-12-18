@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { AIModel, ModelTraitsExecutionArgs } from "../validators";
 import { sessionChatPersistenceId } from "../_sessionChats/helpers";
 import { SESSION_TOOLS } from "./sessionPrompt";
-import type { CoordinatorContext } from "./coordinatorContext";
+import type { HeldContext } from "./coordinatorContext";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 
 /** The `pendingTurn` a chat's warm daemon claims through claimPendingTurn. */
@@ -13,7 +13,7 @@ export function buildDaemonPendingTurn(turn: {
   turnId: Id<"turns">;
   model: AIModel;
   attachmentStorageIds?: Id<"_storage">[];
-  coordinatorContext?: CoordinatorContext;
+  coordinatorContext?: HeldContext;
 }): NonNullable<Doc<"sessionChats">["pendingTurn"]> {
   return {
     prompt: turn.prompt,

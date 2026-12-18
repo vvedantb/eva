@@ -2,7 +2,18 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { getAIModelProvider } from "../_validators/aiModels";
 
-export type CoordinatorContext = { summaryHash: string; tableHash: string };
+/**
+ * Fingerprints of the prompt blocks a chat's model still holds. A coordinator
+ * turn records the summary and task table; a child task turn records its rules,
+ * project brief and repo System Prompt. Absent means not held.
+ */
+export type HeldContext = {
+  summaryHash?: string;
+  tableHash?: string;
+  rulesHash?: string;
+  briefHash?: string;
+  repoPromptHash?: string;
+};
 
 export const SUMMARY_UNCHANGED_LINE =
   "Project summary unchanged since your last turn.";
@@ -27,17 +38,17 @@ export function fingerprint(text: string): string {
 }
 
 /**
- * What the coordinator's model still holds of the summary and task table: the
- * hashes its last claimed turn carried. Undefined (send both in full) when no
+ * What a chat's model still holds of the blocks it was sent: the hashes its
+ * last claimed turn carried. Undefined (send every block in full) when no
  * turn recorded them, the model is not Claude, or the conversation lost them:
  * a compaction or a lost session shows as a notice step on a reply since that
  * turn.
  */
-export async function heldCoordinatorContext(
+export async function heldContext(
   ctx: QueryCtx,
   chat: Pick<Doc<"sessionChats">, "_id" | "coordinatorContext">,
   model: string,
-): Promise<CoordinatorContext | undefined> {
+): Promise<HeldContext | undefined> {
   const held = chat.coordinatorContext;
   if (held === undefined || getAIModelProvider(model) !== "claude") {
     return undefined;
@@ -56,7 +67,8 @@ export async function heldCoordinatorContext(
     CONTEXT_LOSS_NOTICES.some((notice) => reply.activityLog?.includes(notice)),
   );
   if (lostContext) return undefined;
-  return { summaryHash: held.summaryHash, tableHash: held.tableHash };
+  const { fromTime: _fromTime, ...hashes } = held;
+  return hashes;
 }
 
 /**
@@ -66,8 +78,8 @@ export async function heldCoordinatorContext(
  */
 export function coordinatorContextBlocks(
   blocks: { summary: string; table: string },
-  held: CoordinatorContext | undefined,
-): { text: string[]; current: CoordinatorContext } {
+  held: HeldContext | undefined,
+): { text: string[]; current: HeldContext } {
   const current = {
     summaryHash: fingerprint(blocks.summary),
     tableHash: fingerprint(blocks.table),
@@ -88,11 +100,52 @@ export function coordinatorContextBlocks(
 }
 
 /**
+ * A child task's project block parts for one turn. Each of the rules, project
+ * brief and repo System Prompt goes in full, or is named in one pointer line
+ * when `held` shows the model already has that exact text. `repoPromptHeld`
+ * tells the caller to leave the repo System Prompt out of the prompt.
+ */
+export function childContextBlocks(
+  blocks: { rules: string; brief: string; repoPrompt: string },
+  held: HeldContext | undefined,
+  summaryDocId: string | undefined,
+): { text: string[]; repoPromptHeld: boolean; current: HeldContext } {
+  const current = {
+    rulesHash: fingerprint(blocks.rules),
+    briefHash: fingerprint(blocks.brief),
+    repoPromptHash: fingerprint(blocks.repoPrompt),
+  };
+  const rulesHeld = held?.rulesHash === current.rulesHash;
+  const briefHeld = blocks.brief !== "" && held?.briefHash === current.briefHash;
+  const repoPromptHeld =
+    blocks.repoPrompt !== "" && held?.repoPromptHash === current.repoPromptHash;
+  const names = [
+    rulesHeld ? "task rules" : "",
+    briefHeld ? "project context and summary" : "",
+    repoPromptHeld ? "repo System Prompt" : "",
+  ].filter((name) => name !== "");
+  const reload = briefHeld
+    ? `${summaryDocId ? ` Read the summary again with get_eva_doc ${summaryDocId}.` : ""} The other blocks come back in full after a context compaction.`
+    : " They come back in full after a context compaction.";
+  return {
+    text: [
+      names.length > 0
+        ? `Unchanged since your last turn, so not repeated: ${names.join(", ")}. Use the copies earlier in this conversation.${reload}`
+        : "",
+      rulesHeld ? "" : blocks.rules,
+      briefHeld ? "" : blocks.brief,
+    ],
+    repoPromptHeld,
+    current,
+  };
+}
+
+/**
  * The `coordinatorContext` a chat holds once its staged turn is claimed: what
  * that turn carried, from the time its reply row was created, so a notice on
  * that reply counts. A turn that carried none clears the record.
  */
-export async function claimedCoordinatorContext(
+export async function claimedHeldContext(
   ctx: QueryCtx,
   chat: Pick<Doc<"sessionChats">, "coordinatorContext" | "pendingTurn">,
   turnId: Id<"turns"> | undefined,
