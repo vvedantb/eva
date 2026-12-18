@@ -126,18 +126,20 @@ export function markdownFillsRow(content: string): boolean {
 }
 
 /**
- * Eva's reply in the project coordinator chat, under its `EvaSenderRow`: the
- * same tinted bubble as `AveReply`. As the web (`w-fit max-w-full`), it fits
- * its text with `fit`. Without it, the bubble takes the full row width (see
- * `markdownFillsRow`).
+ * Eva's reply in the project coordinator chat (a reply that is not plain text),
+ * under a `TeammateName`: the same tinted bubble as `AveReply`, with the Eva
+ * mark at the bottom left unless `joinsNext`, as the web `EvaReplyFrame`. As the
+ * web (`w-fit max-w-full`), it fits its text with `fit`. Without it, the bubble
+ * takes the rest of the row (see `markdownFillsRow`).
  */
-export function EvaReply({ fit, children }: { fit: boolean; children: ReactNode }) {
-  return fit ? (
-    <View className="min-w-0 max-w-full self-start">
-      <AveReply>{children}</AveReply>
+export function EvaReply({ fit, joinsNext = false, children }: { fit: boolean; joinsNext?: boolean; children: ReactNode }) {
+  return (
+    <View className="min-w-0 max-w-full flex-row items-end gap-2">
+      <View className="size-4">{joinsNext ? null : <IconEva title="Eva" size={16} />}</View>
+      <View className={fit ? "min-w-0 shrink" : "min-w-0 flex-1"}>
+        <AveReply>{children}</AveReply>
+      </View>
     </View>
-  ) : (
-    <AveReply>{children}</AveReply>
   );
 }
 

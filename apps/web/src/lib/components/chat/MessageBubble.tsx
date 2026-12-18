@@ -31,20 +31,28 @@ export function sideBubbleRadius(joinsNext: boolean): string {
 
 /**
  * The frame of a coordinator reply bubble in the chat (a reply that is not
- * plain text): `content` in a fit-width column, under the Eva sender row when
- * `showSender`.
+ * plain text): `children` in a fit-width column, with the Eva name above (when
+ * `showName`) and the Eva mark at the bottom left (when `showAvatar`), as
+ * `EvaTeammateTurn` draws a plain-text reply.
  */
 export function EvaReplyFrame({
-  showSender,
+  showName,
+  showAvatar,
   children,
 }: {
-  showSender: boolean;
+  showName: boolean;
+  showAvatar: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="w-full min-w-0">
-      {showSender ? <EvaSenderRow /> : null}
-      <div className="mt-1 min-w-0 w-fit max-w-full">{children}</div>
+    <div className="flex w-full min-w-0 flex-col items-start gap-0.5">
+      {showName ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+      <div className="flex min-w-0 max-w-full items-end gap-2">
+        <div className="size-4 shrink-0">
+          {showAvatar ? <IconEva title="Eva" size={16} /> : null}
+        </div>
+        <div className="min-w-0 w-fit max-w-full">{children}</div>
+      </div>
     </div>
   );
 }

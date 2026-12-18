@@ -144,7 +144,6 @@ interface ChatMessageProps {
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  showEvaSender?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -187,7 +186,6 @@ export function ChatMessage({
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  showEvaSender = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -348,7 +346,8 @@ export function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
-                  showEvaSender={showEvaSender}
+                  joinsPrevious={joinsPrevious}
+                  joinsNext={joinsNext}
                   turnModel={turnModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
@@ -573,7 +572,8 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
-  showEvaSender: boolean;
+  joinsPrevious: boolean;
+  joinsNext: boolean;
   turnModel?: string;
   streamingActivity?: string;
   streamingContent?: string;
@@ -590,7 +590,8 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
-  showEvaSender,
+  joinsPrevious,
+  joinsNext,
   turnModel,
   streamingActivity,
   streamingContent,
@@ -616,7 +617,8 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
-        showEvaSender={showEvaSender}
+        joinsPrevious={joinsPrevious}
+        joinsNext={joinsNext}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -658,7 +660,8 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
-  showEvaSender,
+  joinsPrevious,
+  joinsNext,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -738,7 +741,9 @@ function AssistantTurnContent({
   );
 
   return bubble === "coordinator" ? (
-    <EvaReplyFrame showSender={showEvaSender === true}>{content}</EvaReplyFrame>
+    <EvaReplyFrame showName={!joinsPrevious} showAvatar={!joinsNext}>
+      {content}
+    </EvaReplyFrame>
   ) : bubble ? (
     <div className="w-full min-w-0">
       <div className="min-w-0 w-fit max-w-full">{content}</div>

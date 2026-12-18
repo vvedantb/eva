@@ -26,7 +26,6 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
-  hasMultiplePeople,
   findUpdateFolds,
   foldDividerRow,
   type TaskThread,
@@ -92,7 +91,6 @@ import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import {
   EvaReply,
-  EvaSenderRow,
   EvaTeammateBubble,
   markdownFillsRow,
   TEAMMATE_FOOTER_INSET,
@@ -291,7 +289,6 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
-  const multiplePeople = hasMultiplePeople(visible);
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
@@ -589,7 +586,6 @@ export default function ChatScreen() {
                 evaBubble={chat.project !== undefined}
                 hideOpenQuestion={message._id === openQuestionRowId}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
-                multiplePeople={multiplePeople}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
                 senderName={
                   fromTeammate && message.userId && !bubbleGroups.joinsPrevious.has(message._id)
@@ -955,7 +951,6 @@ function ChatMessageRow({
   evaBubble,
   hideOpenQuestion,
   joinsPrevious,
-  multiplePeople,
   joinsNext,
   senderName,
   teammate,
@@ -982,7 +977,6 @@ function ChatMessageRow({
   fromTeammate: boolean;
   evaBubble: boolean;
   joinsPrevious: boolean;
-  multiplePeople: boolean;
   joinsNext: boolean;
   senderName: string | undefined;
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
@@ -1111,7 +1105,7 @@ function ChatMessageRow({
       >
         {senderName ? <TeammateName name={senderName} /> : null}
         {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
-        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
@@ -1126,7 +1120,7 @@ function ChatMessageRow({
         ) : evaTyping ? (
           replyBody
         ) : evaReply ? (
-          <EvaReply fit={evaFits}>
+          <EvaReply fit={evaFits} joinsNext={joinsNext}>
             {message.replyQuote && !live ? (
               <ReplyQuote quote={message.replyQuote} rowIndex={quotedRowIndex} onShown={onShowQuoted} />
             ) : null}
