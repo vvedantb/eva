@@ -300,12 +300,14 @@ async function quickTaskRows(
       .order("desc")
       .take(PER_KIND_LIMIT);
   const reviews = async () => {
-    const candidate = await db.query("agentTasks")
+    const open = await db.query("agentTasks")
       .withIndex("by_repo_creator_project_archive_pr", q =>
         q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
           .eq("archivedAt", undefined).eq("prState", "open"))
-      .first();
-    if (!candidate) return [];
+      .take(PER_KIND_LIMIT);
+    if (open.length < PER_KIND_LIMIT && !open.some(task =>
+      !isSessionRecord(task) && (task.status === "code_review" || task.status === "business_review")
+    )) return [];
     const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
     return buckets.flat().filter(task => task.projectId === undefined && !isSessionRecord(task));
   };
