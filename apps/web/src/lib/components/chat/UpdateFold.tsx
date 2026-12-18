@@ -10,7 +10,7 @@ import {
   systemMessageLabel,
   systemMessageSender,
   taskThreadEntries,
-  taskThreadStatus,
+  taskThreadPrefix,
   taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
@@ -163,8 +163,8 @@ export function ConversationLine({
 }
 
 /**
- * "#83 Fix lint · <latest status> · View": every automatic row about one
- * task (`TaskThread`). The name links to the task; "View" opens the rows in a
+ * "Messaged #83 Fix lint · View": every automatic row about one task
+ * (`TaskThread`), prefixed by who sent the newest (`taskThreadPrefix`). The name links to the task; "View" opens the rows in a
  * dialog as a short conversation, oldest first. The chat stays compact.
  */
 export function TaskThreadLine({
@@ -180,7 +180,7 @@ export function TaskThreadLine({
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
-  const status = taskThreadStatus(thread);
+  const prefix = taskThreadPrefix(thread);
   return (
     <SystemMessageLine
       title={name}
@@ -211,25 +211,18 @@ export function TaskThreadLine({
         </div>
       }
     >
+      <span className="shrink-0 whitespace-nowrap">{prefix}</span>
       {task.path ? (
         <TaskLink
           taskId={task._id}
           path={task.path}
-          className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+          className="min-w-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
         >
           {name}
         </TaskLink>
       ) : (
-        <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
-          {name}
-        </span>
+        <span className="min-w-0 truncate font-medium">{name}</span>
       )}
-      {status ? (
-        <>
-          <span aria-hidden>·</span>
-          <span className="min-w-0 truncate">{status}</span>
-        </>
-      ) : null}
     </SystemMessageLine>
   );
 }

@@ -176,21 +176,15 @@ export function findUpdateFolds<
   return { byLastId, threads, hidden };
 }
 
-function firstLine(text: string): string {
-  return (
-    text
-      .split("\n")
-      .map((line) => line.replace(/^[-*]\s+/, "").trim())
-      .find((line) => line.length > 0) ?? ""
-  );
-}
-
-/** The latest status of a task thread: the first line of its newest row. */
-export function taskThreadStatus(
-  thread: TaskThread<FoldableChatRow & { content: string }>,
+/**
+ * "Messaged" or "Message from": the text before a task thread line's name,
+ * from its newest row (Eva's send or the task's report).
+ */
+export function taskThreadPrefix(
+  thread: TaskThread<FoldableChatRow>,
 ): string {
   const latest = thread.rows[thread.rows.length - 1] ?? thread.rows[0];
-  return firstLine(latest.content);
+  return conversationLinePrefix(conversationOpener(latest));
 }
 
 /** One message of an expanded task thread. */
