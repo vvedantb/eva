@@ -1,7 +1,6 @@
 import {
   IconActivity,
   IconCamera,
-  IconChartBar,
   IconFlask,
   IconFolders,
   IconKey,
@@ -47,7 +46,6 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Env Variables", href: "/settings/env-variables", icon: IconVariable },
   { title: "Snapshots", href: "/settings/snapshots", icon: IconCamera },
   { title: "MCP Config", href: "/settings/mcp-config", icon: IconPlug },
-  { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
 
 /** The web home sidebar's pages (`HOME_NAV`): Codebases, Artifacts, What's New (with its unread dot) and Feedback. */
