@@ -27,9 +27,10 @@ import { lastTurnPublishFailure } from "./resultTarget";
 import { peopleSaidBlock } from "./quietMessages";
 import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
 import {
+  childContextBlocks,
   coordinatorContextBlocks,
-  heldCoordinatorContext,
-  type CoordinatorContext,
+  heldContext,
+  type HeldContext,
 } from "./coordinatorContext";
 import { getAIModelProvider } from "../_validators/aiModels";
 import { formatInTimeZone } from "@eva/shared/timeZone";
@@ -137,19 +138,35 @@ function childTaskRules(prBase: string): string {
 /**
  * The project half of a child task's prompt: its place in the project, the
  * branch its PR targets (`prBase`: the project branch, or the base for an
- * older project) and the project brief (`projectBriefBlock`). A snapshot when
- * the turn starts (`ownerPromptContext`).
+ * older project) and the project brief (`projectBriefBlock`). The rules, the
+ * brief and the repo System Prompt (`repoPrompt`) go in full or as a pointer
+ * line when `held` shows the model already has them. A snapshot when the turn
+ * starts (`ownerPromptContext`).
  */
 export async function childTaskProjectBlock(
   ctx: QueryCtx,
   project: Pick<Doc<"projects">, "title" | "description" | "summaryDocId">,
   prBase: string,
-): Promise<string> {
-  return joinBlocks(
-    `This task is part of project "${project.title}".`,
-    childTaskRules(prBase),
-    await projectBriefBlock(ctx, project),
+  repoPrompt: string,
+  held: HeldContext | undefined,
+): Promise<{ text: string; repoPromptHeld: boolean; current: HeldContext }> {
+  const context = childContextBlocks(
+    {
+      rules: childTaskRules(prBase),
+      brief: await projectBriefBlock(ctx, project),
+      repoPrompt,
+    },
+    held,
+    project.summaryDocId,
   );
+  return {
+    text: joinBlocks(
+      `This task is part of project "${project.title}".`,
+      ...context.text,
+    ),
+    repoPromptHeld: context.repoPromptHeld,
+    current: context.current,
+  };
 }
 
 function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
@@ -168,12 +185,14 @@ async function ownerPromptContext(
     model: string;
     message: string;
     resendContext: boolean;
+    repoSystemPrompt: string;
   },
 ): Promise<{
   message: string;
   prUrl?: string;
   inProject: boolean;
-  coordinatorContext?: CoordinatorContext;
+  repoPromptHeld?: boolean;
+  coordinatorContext?: HeldContext;
 }> {
   const { session, message } = args;
   const owner = sessionOwner(session);
@@ -183,17 +202,28 @@ async function ownerPromptContext(
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
     const turn = taskOwnerPrompt(task, message);
+    const held =
+      project && !args.resendContext
+        ? await heldContext(ctx, args.chat, args.model)
+        : undefined;
+    const projectBlock = project
+      ? await childTaskProjectBlock(
+          ctx,
+          project,
+          await loadTaskBaseBranch(ctx.db, task),
+          args.repoSystemPrompt,
+          held,
+        )
+      : undefined;
     return {
-      message: project
-        ? joinBlocks(
-            await childTaskProjectBlock(
-              ctx,
-              project,
-              await loadTaskBaseBranch(ctx.db, task),
-            ),
-            turn.message,
-          )
+      message: projectBlock
+        ? joinBlocks(projectBlock.text, turn.message)
         : turn.message,
+      repoPromptHeld: projectBlock?.repoPromptHeld,
+      coordinatorContext:
+        projectBlock && getAIModelProvider(args.model) === "claude"
+          ? projectBlock.current
+          : undefined,
       prUrl:
         owner.kind === "standalone"
           ? session.prUrl
@@ -207,7 +237,7 @@ async function ownerPromptContext(
     const timeZone = project.timeZone ?? "UTC";
     const held = args.resendContext
       ? undefined
-      : await heldCoordinatorContext(ctx, args.chat, args.model);
+      : await heldContext(ctx, args.chat, args.model);
     const context = coordinatorContextBlocks(
       {
         summary: await projectBriefBlock(ctx, project),
@@ -268,7 +298,7 @@ export async function buildSessionPrompt(
 ): Promise<{
   prompt: string;
   branchName: string;
-  coordinatorContext?: CoordinatorContext;
+  coordinatorContext?: HeldContext;
 }> {
   const { session, chat, repo, user } = args;
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
@@ -302,6 +332,7 @@ export async function buildSessionPrompt(
       model: args.model,
       message: resolvedMessage,
       resendContext: args.resendContext === true,
+      repoSystemPrompt: repo.systemPrompt ?? "",
     }),
     readHandoffHistory(ctx, chat._id),
     peopleSaidBlock(ctx, chat._id, {
@@ -331,7 +362,7 @@ export async function buildSessionPrompt(
     message: owner.message,
     rootDirectory,
     customInstructionsBlock,
-    systemPrompt: repo.systemPrompt,
+    systemPrompt: owner.repoPromptHeld ? undefined : repo.systemPrompt,
     devPort: session.devPort ?? repo.devPort,
     readableRepos,
     linkedRepos,
