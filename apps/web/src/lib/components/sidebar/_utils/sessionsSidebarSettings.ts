@@ -51,7 +51,7 @@ export interface SessionsSidebarSettings {
   sessionPreviewCount: number;
   layout: SessionLayout;
   showAll: boolean;
-  grouping: SessionListGrouping;
+  groupBy: SessionListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
@@ -60,7 +60,7 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
   showAll: false,
-  grouping: "app",
+  groupBy: "none",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -93,7 +93,8 @@ export function isSessionLayout(value: string): value is SessionLayout {
 
 /**
  * Normalises stored prefs. Builds a fresh object so stale keys from older
- * versions (for example `listMode`, which is no longer persisted) drop out.
+ * versions (for example `listMode`, or `grouping`, which `groupBy` replaced so
+ * the ungrouped default reaches every device) drop out.
  */
 export function parseSessionsSidebarSettings(
   raw: SessionsSidebarSettings,
@@ -111,9 +112,9 @@ export function parseSessionsSidebarSettings(
         ? raw.layout
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
     showAll: raw.showAll === true,
-    grouping:
-      typeof raw.grouping === "string" && isSessionListGrouping(raw.grouping)
-        ? raw.grouping
-        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.grouping,
+    groupBy:
+      typeof raw.groupBy === "string" && isSessionListGrouping(raw.groupBy)
+        ? raw.groupBy
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.groupBy,
   };
 }

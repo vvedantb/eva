@@ -99,10 +99,6 @@ import {
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
-/**
- * The model that wrote a turn, as "Opus 4.5 · Medium", and the account it ran
- * on; undefined when the model is unknown.
- */
 function turnSenderModel(
   model: string | undefined,
   reasoningLevel: string | undefined,

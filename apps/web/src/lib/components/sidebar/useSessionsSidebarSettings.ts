@@ -45,8 +45,8 @@ export function useSessionsSidebarSettings() {
     setShowAll: (showAll: boolean) => {
       setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), showAll }));
     },
-    setGrouping: (grouping: SessionListGrouping) => {
-      setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), grouping }));
+    setGroupBy: (groupBy: SessionListGrouping) => {
+      setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), groupBy }));
     },
   };
 }

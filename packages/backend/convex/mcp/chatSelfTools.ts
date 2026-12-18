@@ -142,11 +142,6 @@ export function chatSelfTools(
     return { target, details };
   }
 
-  /**
-   * `resolveChatDetails` for tools that run the app's own processes. A
-   * project resolves to its coordinator's sandbox, which is too small to run
-   * the app, so those tools refuse it; the project preview sandbox runs it.
-   */
   async function resolveServiceChat(ref: EntityRef) {
     const chat = await resolveChatDetails(ref);
     if ("content" in chat || chat.target.kind !== "project") return chat;
@@ -155,11 +150,6 @@ export function chatSelfTools(
     );
   }
 
-  /**
-   * `resolveChatDetails` for tools that read the running app. A project's app
-   * runs in its preview session's sandbox, never the coordinator's, so a
-   * project resolves to that session (or to "closed" when it has none).
-   */
   async function resolveAppChat(
     ref: EntityRef,
   ): ReturnType<typeof resolveChatDetails> {

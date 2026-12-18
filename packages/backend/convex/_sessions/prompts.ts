@@ -27,7 +27,6 @@ import { PEOPLE_MESSAGES_INSTRUCTION } from "./quietMessages";
 export interface ChatRuntimeFacts {
   ownerKey: string;
   inProject?: boolean;
-  /** False for a project coordinator: its small sandbox never runs the app. */
   runsServices: boolean;
   prUrl?: string;
   devCommand?: string;
@@ -57,7 +56,6 @@ function devServerLines(
 `;
 }
 
-/** A coordinator's sandbox is too small to run the app; the project preview sandbox runs it. */
 const PROJECT_PREVIEW_SECTION = `
 
 ## App preview (project preview sandbox):
