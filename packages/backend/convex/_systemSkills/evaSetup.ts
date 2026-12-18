@@ -53,6 +53,7 @@ ${draft.trimEnd()}
       "path": "apps/web",            // the app folder; "" for a single-app repo
       "dev": { "command": "pnpm dev", "port": 3000 },
       "startup": [],                  // run on boot, from the repo root, after background services start
+      "sync": [],                     // project preview: run after each pull that moves the commit (migrations, upsert seeds)
       "background": [],               // long-running services (e.g. "npx convex dev"), relaunched on every boot
       "stop": [],                     // clean shutdown before a snapshot; non-empty enables a seeded snapshot
       "snapshot": { "build": [], "seed": [] }  // optional: this app's own snapshot commands, replacing the top-level block
@@ -64,7 +65,8 @@ ${draft.trimEnd()}
 Rules:
 
 - Every command runs from the repo root. \`cd\` into the app folder inside the command when needed.
-- Commands must be idempotent: Eva reruns startup commands when they change, and in a project preview when new commits touch seed, schema, migration or \`.sql\` files. Put migrations and seeds in startup commands so the project preview picks them up.
+- Commands must be idempotent: Eva reruns startup commands when they change (except in a project preview, which runs them once).
+- Fill in \`sync\` with the app's update commands: apply pending migrations, then upsert seed rows (for example \`python manage.py migrate --noinput\`, \`pnpm prisma migrate deploy\`). Eva runs them, after background services relaunch, each time a project preview pulls a new commit, so new schema and seed data appear without a restart. They must be safe to run again and must never drop, truncate or reset data: no \`migrate reset\`, no \`db reset\`, no SQL dump restore. Leave \`sync\` empty when the app has no such command. A command that needs a service must wait for it, as startup commands do.
 - Do not add wait loops for \`convex dev\`. Eva already waits for Convex to be ready.
 - One entry per app. The \`path\` must match the app folder Eva shows for the repo.
 

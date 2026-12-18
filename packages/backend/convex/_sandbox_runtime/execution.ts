@@ -257,6 +257,14 @@ export const restoreSeededRuntimeState = internalAction({
 });
 
 /**
+ * When startup commands run again on a sandbox that already ran them:
+ * `always`, `whenChanged` (the marker holds other commands), or `never` (a
+ * project preview: startup commands may reset its database, e.g. a SQL seed;
+ * its `sync` commands keep it current instead).
+ */
+export type StartupRerun = "always" | "whenChanged" | "never";
+
+/**
  * Runs startup commands on a sandbox if configured. Exported for DIRECT calls
  * from sibling "use node" actions (sessions/tasks/projects startup): nesting it
  * via ctx.runAction dies after ~300s in Convex's runAction syscall bridge with
@@ -265,7 +273,7 @@ export const restoreSeededRuntimeState = internalAction({
  */
 export async function runStartupCommandsDirect(
   ctx: ActionCtx,
-  args: { sandboxId: string; repoId: Id<"githubRepos">; force?: boolean },
+  args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> {
   const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
   const commands = await resolveStartupCommands(ctx, sandbox, args.repoId);
@@ -275,17 +283,21 @@ export async function runStartupCommandsDirect(
   }
 
   const fingerprint = computeStartupFingerprint(commands);
-  if (!args.force) {
-    if (startupMarkerMatches(await readStartupMarker(sandbox), fingerprint)) {
+  const rerun = args.rerun ?? "whenChanged";
+  if (rerun !== "always") {
+    const marker = await readStartupMarker(sandbox);
+    const done =
+      rerun === "never" ? marker !== null : startupMarkerMatches(marker, fingerprint);
+    if (done) {
       console.log(
-        `[sandbox] runStartupCommands: marker matches, skipping ${commands.length} commands`,
+        `[sandbox] runStartupCommands: already ran (rerun=${rerun}), skipping ${commands.length} commands`,
       );
       return { ran: false, commandCount: 0, errors: [] };
     }
   }
 
   console.log(
-    `[sandbox] runStartupCommands: executing ${commands.length} startup command(s)${args.force ? " (forced)" : ""}`,
+    `[sandbox] runStartupCommands: executing ${commands.length} startup command(s)${rerun === "always" ? " (forced)" : ""}`,
   );
 
   const errors: string[] = [];
@@ -335,7 +347,12 @@ export const runStartupCommands = internalAction({
     commandCount: v.number(),
     errors: v.array(v.string()),
   }),
-  handler: (ctx, args) => runStartupCommandsDirect(ctx, args),
+  handler: (ctx, args) =>
+    runStartupCommandsDirect(ctx, {
+      sandboxId: args.sandboxId,
+      repoId: args.repoId,
+      rerun: args.force ? "always" : "whenChanged",
+    }),
 });
 
 async function classifyBackgroundLaunchFailure(

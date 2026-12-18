@@ -15,7 +15,7 @@ import {
   workspaceDirShell,
 } from "../_sandbox_runtime/helpers";
 import { fetchBranchRefs } from "../_sandbox_runtime/git";
-import { runStartupCommandsDirect } from "../_sandbox_runtime/execution";
+import { readBranchAppCommands } from "../_sandbox_runtime/startupMarker";
 import { installPythonDependenciesBestEffort } from "../_sandbox_runtime/devServer";
 import {
   installSnapshotDependenciesWithRetry,
@@ -58,21 +58,26 @@ async function writeSyncedCommit(handle: SandboxHandle, commit: string): Promise
   await execHandle(handle, `printf %s ${quote([commit])} > ${SYNCED_COMMIT_PATH}`, 5, "/");
 }
 
-const SEED_SCHEMA_OR_MIGRATION_PATH =
-  /(^|\/)(seeds?|seeders?|migrations?|fixtures|prisma|supabase|drizzle)\/|(^|\/)[^/]*(seed|schema|migrat)[^/]*$|\.sql$/i;
+const SYNC_COMMAND_TIMEOUT_SECONDS = 600;
 
-async function dataFilesChangedOrUnknown(handle: SandboxHandle, from: string): Promise<boolean> {
-  const diff = await handle.exec(
-    `git diff --name-only ${quote([from])} HEAD 2>&1`,
-    { cwd: WORKSPACE_DIR, timeoutSeconds: 30 },
-  );
-  if (diff.exitCode !== 0) {
-    console.warn(
-      `[projectPreview] cannot diff from ${from.slice(0, 12)}; re-seeding: ${redactSecrets(diff.output).slice(0, 300)}`,
-    );
-    return true;
+async function runSyncCommands(
+  handle: SandboxHandle,
+  rootDirectory: string | undefined,
+): Promise<{ ran: number } | { failed: string }> {
+  const commands = (await readBranchAppCommands(handle, rootDirectory))?.sync ?? [];
+  for (const [index, command] of commands.entries()) {
+    const shown = redactSecrets(command);
+    console.log(`[projectPreview] sync command: ${shown}`);
+    try {
+      await execHandle(handle, command, SYNC_COMMAND_TIMEOUT_SECONDS);
+    } catch (error) {
+      const skipped = commands.length - index - 1;
+      return {
+        failed: `Sync command failed: ${shown}\n${redactSecrets(errorMessage(error, "command failed"))}${skipped > 0 ? `\n${skipped} later sync command(s) did not run.` : ""}`,
+      };
+    }
   }
-  return diff.output.split("\n").some((path) => SEED_SCHEMA_OR_MIGRATION_PATH.test(path.trim()));
+  return { ran: commands.length };
 }
 
 async function failedBackgroundCommands(handle: SandboxHandle): Promise<string> {
@@ -187,22 +192,13 @@ async function syncPreview(
       };
     }
     if (moved) {
-      const reseed = await dataFilesChangedOrUnknown(handle, synced);
-      const seeded = await runStartupCommandsDirect(ctx, {
-        sandboxId: args.sandboxId,
-        repoId: args.repoId,
-        force: reseed,
-      });
-      console.log(
-        `[projectPreview] ${synced.slice(0, 12)}..${commit.slice(0, 12)}: data files ${reseed ? "changed" : "unchanged"}; startup commands ${seeded.ran ? `ran ${seeded.commandCount}` : "skipped"}`,
-      );
-      if (seeded.errors.length > 0) {
-        return {
-          kind: "failed",
-          commit,
-          logTail: `Startup commands (seed and migrations) failed:\n${seeded.errors.join("\n")}`,
-        };
+      const dataSync = await runSyncCommands(handle, repo.rootDirectory);
+      if ("failed" in dataSync) {
+        return { kind: "failed", commit, logTail: dataSync.failed };
       }
+      console.log(
+        `[projectPreview] ${synced.slice(0, 12)}..${commit.slice(0, 12)}: ran ${dataSync.ran} sync command(s)`,
+      );
     }
     if (launched.ran) await sleep(DAEMON_FAIL_FAST_WAIT_MS);
   }
@@ -220,11 +216,10 @@ async function syncPreview(
  * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
  * newer commit or follows a superseded or failed sync still catches up),
  * install changed dependencies, relaunch the background commands, then run
- * the startup commands (the repo's seed and migration step): forced when the
- * new commits touch seed, schema or migration files by their common names
- * (`seed.ts`, `data.sql`, `prisma/`, `app/migrations/`, `convex/schema.ts`)
- * or the old commit is not in the history, else only when the commands
- * themselves changed. `restart` relaunches as is. After a launch it waits
+ * the app's `sync` commands from the branch's `.eva/config.json` (migrations
+ * and upsert seeds, safe to run again; a failure fails the sync). It never
+ * runs the startup commands: they may reset the preview's data (a SQL seed).
+ * `restart` relaunches as is. After a launch it waits
  * `DAEMON_FAIL_FAST_WAIT_MS` and checks none stopped with a failure (a
  * one-shot command that exited 0 is fine). It never wakes a stopped VM.
  * The outcome lands on `projects.preview`.
