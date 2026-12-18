@@ -11,7 +11,7 @@ const EMPTY_STATE: Record<
   RailSection,
   { icon: Icon; title: string; browse: string }
 > = {
-  docs: {
+  documents: {
     icon: IconFileText,
     title: "Select a document to view",
     browse: "Browse documents",

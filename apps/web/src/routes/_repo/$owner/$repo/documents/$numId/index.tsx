@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 
-export const Route = createFileRoute("/_repo/$owner/$repo/docs/$numId/")({
+export const Route = createFileRoute("/_repo/$owner/$repo/documents/$numId/")({
   beforeLoad: ({ params }) => {
     throw redirect({
-      to: "/$owner/$repo/docs/$numId/$docTab",
+      to: "/$owner/$repo/documents/$numId/$docTab",
       params: {
         owner: params.owner,
         repo: params.repo,

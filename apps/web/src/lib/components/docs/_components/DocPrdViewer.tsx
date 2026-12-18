@@ -98,7 +98,7 @@ export function DocPrdViewer({
     if (!isDocViewerTab(value)) return;
     navigate({
       to: toInternalRepoHref(
-        `${basePath}/docs/${entityPathSegment(doc) ?? ""}/${value}`,
+        `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
       search: (prev) => prev,
     });

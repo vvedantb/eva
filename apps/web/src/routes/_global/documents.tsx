@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RailSectionEmptyState } from "@/lib/components/sidebar/RailSectionEmptyState";
 
-export const Route = createFileRoute("/_repo/$owner/$repo/docs/")({
+export const Route = createFileRoute("/_global/documents")({
   staticData: { title: "Documents" },
-  component: DocsIndexPage,
+  component: DocsGlobalPage,
 });
 
-function DocsIndexPage() {
-  return <RailSectionEmptyState section="docs" />;
+function DocsGlobalPage() {
+  return <RailSectionEmptyState section="documents" />;
 }

@@ -477,7 +477,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         if (!result.ok) {
           if (result.errorCode === "missing_config") {
             return toolErrorResult(
-              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Environment Variables settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
+              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Secrets settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
             );
           }
           return toolErrorResult(`Postgres query failed: ${result.error}`);
