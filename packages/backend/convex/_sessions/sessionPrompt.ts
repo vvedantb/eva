@@ -21,7 +21,7 @@ import {
   buildSessionBranchName,
   resolveProjectBranchName,
 } from "../_git/branchNames";
-import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
+import { sandboxOwnerKey } from "@eva/shared";
 import { loadSessionTask, sessionOwner } from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
 import { peopleSaidBlock } from "./quietMessages";
@@ -224,10 +224,7 @@ async function ownerPromptContext(
         projectBlock && getAIModelProvider(args.model) === "claude"
           ? projectBlock.current
           : undefined,
-      prUrl:
-        owner.kind === "standalone"
-          ? session.prUrl
-          : taskPrUrl(task, project?.prUrl),
+      prUrl: owner.kind === "standalone" ? session.prUrl : task.prUrl,
       inProject: project !== null,
     };
   }

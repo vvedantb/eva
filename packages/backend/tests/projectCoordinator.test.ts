@@ -719,6 +719,39 @@ describe("a message to a launched task", () => {
   );
 });
 
+describe("a project task's pull request", () => {
+  test(
+    "is only its own, never the project's merged PR",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.projectId, {
+          prUrl: "https://github.com/vvedantb/eva/pull/2027",
+          prState: "merged",
+        });
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        await ensureTaskChat(ctx, task);
+      });
+      const chatPrUrl = async () =>
+        (
+          await f.t.query(internal.mcp.chatSelfQueries.getChatDetails, {
+            kind: "task",
+            id: f.a,
+            repoId: f.repoId,
+          })
+        )?.prUrl;
+
+      expect(await chatPrUrl()).toBeUndefined();
+
+      const own = "https://github.com/vvedantb/eva/pull/2128";
+      await f.t.run((ctx) => ctx.db.patch(f.a, { prUrl: own }));
+      expect(await chatPrUrl()).toBe(own);
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("a task that merges its own PR mid-turn", () => {
   test(
     "settles only after its turn's workflow has published the branch",

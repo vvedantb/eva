@@ -5,7 +5,6 @@ import {
   combineRepoPrStates,
   isLivePrState,
   type LivePrState,
-  taskPrUrl,
 } from "@eva/shared";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -822,18 +821,4 @@ export function sessionRepoPullRequest(
   return sessionRepoId === undefined
     ? forRepo.find((row) => row.primary)
     : (forRepo.find((row) => row.origin === "eva") ?? forRepo[0]);
-}
-
-/**
- * The PR a task links to (`taskPrUrl` in `@eva/shared`): its own, else its
- * project's. The project is read only when the task has no PR of its own.
- */
-export async function loadTaskPrUrl(
-  db: DatabaseReader,
-  task: Pick<Doc<"agentTasks">, "prUrl" | "projectId">,
-): Promise<string | undefined> {
-  if (task.prUrl !== undefined || task.projectId === undefined) {
-    return task.prUrl;
-  }
-  return taskPrUrl(task, (await db.get(task.projectId))?.prUrl);
 }

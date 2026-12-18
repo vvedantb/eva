@@ -40,7 +40,6 @@ import {
   findPullRequestByUrl,
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
 import {
@@ -814,8 +813,7 @@ async function taskPrUrlById(
   ctx: QueryCtx,
   taskId: Id<"agentTasks">,
 ): Promise<string | undefined> {
-  const task = await ctx.db.get(taskId);
-  return task ? await loadTaskPrUrl(ctx.db, task) : undefined;
+  return (await ctx.db.get(taskId))?.prUrl;
 }
 
 /** One pull request linked to a chat, as reported over MCP. */
