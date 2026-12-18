@@ -1,4 +1,5 @@
 import type { PreviewToolbarTheme } from "@eva/shared/previewFrameMessages";
+import { ensurePreviewFontFace, withPreviewFont } from "@eva/shared/previewOverlay";
 import { DARK_THEME, LIGHT_THEME } from "./themeFallback.generated";
 
 export type ToolbarTheme = PreviewToolbarTheme;
@@ -19,8 +20,9 @@ export function setTheme(theme: ToolbarTheme): void {
 
 /** Writes the theme onto `host` as the CSS variables both stylesheets read. */
 export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
+  ensurePreviewFontFace();
   const vars: Record<string, string> = {
-    "--font": theme.fontFamily,
+    "--font": withPreviewFont(theme.fontFamily),
     "--surface": theme.surface,
     "--surface-text": theme.surfaceText,
     "--bar-shadow": theme.barShadow,

@@ -7,7 +7,9 @@ import { SonnerToaster, TooltipProvider } from "@vvedantb/ui";
 import {
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
+  ensurePreviewFontFace,
   PREVIEW_OVERLAY_Z,
+  withPreviewFont,
 } from "@eva/shared/previewOverlay";
 import {
   PREVIEW_COMMENTS_UI_GLOBAL,
@@ -53,6 +55,11 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   DARK.addEventListener("change", applyScheme);
   shadow.append(style, root);
   document.documentElement.append(element);
+  ensurePreviewFontFace();
+  root.style.setProperty(
+    "--font-sans",
+    withPreviewFont(getComputedStyle(root).getPropertyValue("--font-sans").trim()),
+  );
   setEmbedPortalTarget(root);
 
   const store = createEmbedStore();
