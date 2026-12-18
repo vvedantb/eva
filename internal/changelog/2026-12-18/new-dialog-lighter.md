@@ -9,4 +9,5 @@
 - Priority, Tags, Project and Schedule sit behind one "More" chip. A chip shows when it has a value (for example, a loaded draft with tags) or after "More" is pressed. The rule is `newWorkMoreChips` in `@eva/shared/newWork`, used by web `NewWorkForm` and phone `session/new`.
 - The prompt starts 72px tall on web (phone: 96px) and grows with the text.
 - New shortcut `saveNewWorkToBoard` (Mod+Shift+Enter) saves to the board. Its hint shows on the button.
+- "Attach files" is a chip at the start of the web chip row (`AttachFilesChip`), as on the phone; attached files still list above the chips.
 - The web "Drafts (N)" menu was already in the dialog footer; no change.

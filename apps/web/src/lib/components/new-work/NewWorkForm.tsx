@@ -77,7 +77,10 @@ import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
 import { ProjectPicker } from "@/lib/components/quick-tasks/_components/ProjectPicker";
-import { TaskFilesSection } from "@/lib/components/quick-tasks/_components/TaskFilesSection";
+import {
+  AttachFilesChip,
+  TaskFilesSection,
+} from "@/lib/components/quick-tasks/_components/TaskFilesSection";
 import { useTaskAttachments } from "@/lib/components/quick-tasks/useTaskAttachments";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
 import { ScheduleChip } from "@/lib/components/quick-tasks/_components/ScheduleChip";
@@ -889,7 +892,6 @@ export function NewWorkForm({
 
             <TaskFilesSection
               attachments={attachments.attachments}
-              onAdd={attachments.add}
               onRemove={attachments.remove}
               onReplace={attachments.replace}
               draftTaskId={activeDraftId}
@@ -907,6 +909,7 @@ export function NewWorkForm({
                 onWarm={warmDictation}
               />
             ) : null}
+            <AttachFilesChip onAdd={attachments.add} />
             <CodebasesPicker onSwitchRepo={onSwitchRepo} />
 
             {simpleModelPicker ? null : (

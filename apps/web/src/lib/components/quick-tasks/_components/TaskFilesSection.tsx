@@ -11,10 +11,36 @@ import {
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
 import type { TaskAttachment } from "../useTaskAttachments";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { QUICK_TASK_OPTION_BADGE_CLASS } from "../_utils/optionBadge";
+
+export function AttachFilesChip({ onAdd }: { onAdd: (files: File[]) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className={QUICK_TASK_OPTION_BADGE_CLASS}
+      >
+        <IconPaperclip size={14} />
+        Attach files
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          onAdd(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
 
 interface TaskFilesSectionProps {
   attachments: TaskAttachment[];
-  onAdd: (files: File[]) => void;
   onRemove: (key: string) => void;
   onReplace: (key: string, file: File) => void;
   draftTaskId: Id<"agentTasks"> | null;
@@ -31,12 +57,10 @@ type OpenTextAttachment = {
 
 export function TaskFilesSection({
   attachments,
-  onAdd,
   onRemove,
   onReplace,
   draftTaskId,
 }: TaskFilesSectionProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const removeAttachment = useMutation(api.agentTasks.removeAttachment);
   const [pending, setPending] = useState<{
     key: string;
@@ -142,9 +166,9 @@ export function TaskFilesSection({
   };
 
   return (
-    <div className="flex flex-col gap-2 px-5 pb-2">
+    <>
       {attachments.length > 0 ? (
-        <>
+        <div className="flex flex-col gap-2 px-5 pb-2">
           <span className="text-xs font-medium text-muted-foreground">
             Files
           </span>
@@ -164,29 +188,8 @@ export function TaskFilesSection({
               />
             ))}
           </div>
-        </>
+        </div>
       ) : null}
-
-      <div>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground"
-        >
-          <IconPaperclip size={14} />
-          <span>Attach files</span>
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            onAdd(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
-      </div>
 
       <ConfirmDialog
         size="md"
@@ -233,6 +236,6 @@ export function TaskFilesSection({
           }
         />
       ) : null}
-    </div>
+    </>
   );
 }
