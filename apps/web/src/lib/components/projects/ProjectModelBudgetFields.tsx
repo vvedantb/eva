@@ -10,6 +10,10 @@ import {
 } from "@eva/backend";
 import { MAX_OPUS_TASK_CHOICES } from "@eva/shared/projectStatus";
 import { MODEL_BUDGET_LABELS } from "@eva/shared/projectView";
+import {
+  REPLY_TRIAGE_LABELS,
+  REPLY_TRIAGE_SETTINGS,
+} from "@eva/shared/replyTriage";
 import { patchLoadedQuery } from "@vvedantb/server";
 import {
   ProviderIcon,
@@ -22,7 +26,7 @@ import {
   SelectValue,
   toast,
 } from "@vvedantb/ui";
-import { IconStack2 } from "@tabler/icons-react";
+import { IconMessages, IconStack2 } from "@tabler/icons-react";
 import {
   FieldsSection,
   FIELD_TRIGGER_CLASS,
@@ -32,7 +36,8 @@ import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 /**
  * The project's model budget in its fields column: Eva's model, the model a
  * child task starts on when Eva names none, and how many Opus tasks run at
- * once. The phone shows the same rows (`ProjectOverview`).
+ * once; and whether Jev decides when Eva answers a group chat without
+ * `@Eva` (prototype). The phone shows the same rows (`ProjectOverview`).
  */
 export function ProjectModelBudgetFields({
   projectId,
@@ -58,6 +63,7 @@ export function ProjectModelBudgetFields({
           ),
           taskModel: normalizeAIModel(fields.taskModel ?? current.taskModel),
           maxOpusTasks: fields.maxOpusTasks ?? current.maxOpusTasks,
+          replyTriage: fields.replyTriage ?? current.replyTriage,
         },
     );
   });
@@ -112,6 +118,29 @@ export function ProjectModelBudgetFields({
             {MAX_OPUS_TASK_CHOICES.map((choice) => (
               <SelectItem key={choice} value={String(choice)}>
                 {choice}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      <Select
+        disabled={readOnly}
+        value={budget.replyTriage ? "on" : "off"}
+        onValueChange={(value) => save({ replyTriage: value === "on" })}
+      >
+        <SelectTrigger className={FIELD_TRIGGER_CLASS}>
+          <FieldValue
+            icon={<IconMessages size={14} className="text-muted-foreground" />}
+            label={REPLY_TRIAGE_LABELS.field}
+            value={REPLY_TRIAGE_LABELS[budget.replyTriage ? "on" : "off"]}
+          />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectLabel>{REPLY_TRIAGE_LABELS.field}</SelectLabel>
+            {REPLY_TRIAGE_SETTINGS.map((setting) => (
+              <SelectItem key={setting} value={setting}>
+                {REPLY_TRIAGE_LABELS[setting]}
               </SelectItem>
             ))}
           </SelectGroup>

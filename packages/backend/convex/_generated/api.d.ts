@@ -288,6 +288,9 @@ import type * as _pullRequests_watchEvaluate from "../_pullRequests/watchEvaluat
 import type * as _queues_attachments from "../_queues/attachments.js";
 import type * as _queues_helpers from "../_queues/helpers.js";
 import type * as _queues_usageLimitReset from "../_queues/usageLimitReset.js";
+import type * as _replyTriage_judge from "../_replyTriage/judge.js";
+import type * as _replyTriage_run from "../_replyTriage/run.js";
+import type * as _replyTriage_state from "../_replyTriage/state.js";
 import type * as _repoGroups_snapshot from "../_repoGroups/snapshot.js";
 import type * as _repoGroups_snapshotBuild from "../_repoGroups/snapshotBuild.js";
 import type * as _repoGroups_validate from "../_repoGroups/validate.js";
@@ -590,6 +593,7 @@ import type * as pty from "../pty.js";
 import type * as pullRequests from "../pullRequests.js";
 import type * as push from "../push.js";
 import type * as queuedMessages from "../queuedMessages.js";
+import type * as replyTriage from "../replyTriage.js";
 import type * as repoEnvVars from "../repoEnvVars.js";
 import type * as repoEnvVarsActions from "../repoEnvVarsActions.js";
 import type * as repoGroups from "../repoGroups.js";
@@ -935,6 +939,9 @@ declare const fullApi: ApiFromModules<{
   "_queues/attachments": typeof _queues_attachments;
   "_queues/helpers": typeof _queues_helpers;
   "_queues/usageLimitReset": typeof _queues_usageLimitReset;
+  "_replyTriage/judge": typeof _replyTriage_judge;
+  "_replyTriage/run": typeof _replyTriage_run;
+  "_replyTriage/state": typeof _replyTriage_state;
   "_repoGroups/snapshot": typeof _repoGroups_snapshot;
   "_repoGroups/snapshotBuild": typeof _repoGroups_snapshotBuild;
   "_repoGroups/validate": typeof _repoGroups_validate;
@@ -1237,6 +1244,7 @@ declare const fullApi: ApiFromModules<{
   pullRequests: typeof pullRequests;
   push: typeof push;
   queuedMessages: typeof queuedMessages;
+  replyTriage: typeof replyTriage;
   repoEnvVars: typeof repoEnvVars;
   repoEnvVarsActions: typeof repoEnvVarsActions;
   repoGroups: typeof repoGroups;

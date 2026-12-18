@@ -159,6 +159,7 @@ export const setModelBudget = authMutation({
     coordinatorModel: v.optional(aiModelValidator),
     taskModel: v.optional(aiModelValidator),
     maxOpusTasks: v.optional(v.number()),
+    replyTriage: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -171,6 +172,11 @@ export const setModelBudget = authMutation({
         { kind: "project", project },
         args.coordinatorModel,
       );
+    }
+    if (args.replyTriage !== undefined) {
+      await ctx.db.patch(args.id, {
+        replyTriage: args.replyTriage ? true : undefined,
+      });
     }
     if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
       return null;
