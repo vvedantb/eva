@@ -1,5 +1,6 @@
 import { isSandboxPausedAlert } from "./sandboxStopReason";
 import { isSilentReply } from "./projectUpdates";
+import { logWithMessageAnswers } from "./pendingQuestion";
 import { isProjectUpdate, type ChatUserAttribution } from "./teammateMessages";
 
 const SANDBOX_LIFECYCLE_ALERTS = new Set(["Sandbox started", "Sandbox stopped", "Sandbox reconnected"]);
@@ -81,14 +82,27 @@ export function orderChatRows<M extends ShownAtRow>(rows: M[]): M[] {
  * hidden or moved.
  */
 export function visibleChatMessages<
-  M extends { isSystemAlert?: boolean; content: string } & Pick<ChatUserAttribution, "role" | "systemSender"> & ShownAtRow,
+  M extends { isSystemAlert?: boolean; content: string; activityLog?: string } & Pick<ChatUserAttribution, "role" | "systemSender"> & ShownAtRow,
 >(messages: M[], hideSystemAlerts: boolean): M[] {
   const hidden = (message: M) =>
     isSandboxLifecycleAlert(message) ||
     isProjectUpdate(message) ||
     isSilentReply(message) ||
     (hideSystemAlerts && message.isSystemAlert === true);
-  return orderChatRows(messages.some(hidden) ? messages.filter((message) => !hidden(message)) : messages);
+  return withQuestionAnswers(orderChatRows(messages.some(hidden) ? messages.filter((message) => !hidden(message)) : messages));
+}
+
+function withQuestionAnswers<M extends { content: string; activityLog?: string } & Pick<ChatUserAttribution, "role" | "isSystemAlert">>(rows: M[]): M[] {
+  let changed = false;
+  const next = rows.map((row, index) => {
+    if (row.role !== "assistant" || !row.activityLog) return row;
+    const later = rows.slice(index + 1).filter((other) => other.role === "user" && other.isSystemAlert !== true).map((other) => other.content);
+    const activityLog = logWithMessageAnswers(row.activityLog, later);
+    if (activityLog === undefined) return row;
+    changed = true;
+    return { ...row, activityLog };
+  });
+  return changed ? next : rows;
 }
 
 /**
