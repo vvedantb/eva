@@ -1,3 +1,4 @@
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   BOT_TYPER_ID,
@@ -12,7 +13,7 @@ import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const DOT_FADE = { duration: 420 };
-const AVATAR = 24;
+const AVATAR = CHAT_AVATAR_SIZE + 4;
 
 function TypingDot({ index, color }: { index: number; color: string }) {
   const opacity = useSharedValue(0.35);
@@ -56,7 +57,7 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? <IconEva title="Eva" size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
+      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={CHAT_AVATAR_SIZE} />}
     </View>
   );
 }

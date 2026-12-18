@@ -19,8 +19,8 @@ const AVATAR_SLOT_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
 /** A teammate's turn sits on the left, its parts at the start, as the web `ml-0 mr-auto` and `items-start`. */
 export const TEAMMATE_SIDE: ViewStyle = { alignSelf: "flex-start", alignItems: "flex-start" };
 
-/** The web `pl-7` that lines a teammate's footer up with the bubble (avatar 20 and gap 8). */
-export const TEAMMATE_FOOTER_INSET = "pl-7";
+/** The web `pl-8` that lines a teammate's footer up with the bubble (avatar 24 and gap 8). */
+export const TEAMMATE_FOOTER_INSET = "pl-8";
 
 /**
  * The teammate's first name above their bubble: `text-2xs font-medium`, muted,
@@ -51,7 +51,7 @@ function SenderTime({ at }: { at: number }) {
 
 /**
  * A teammate's bubble, as the web `UserTurnBubble` with `isOtherUser`: their
- * 20 avatar at the bottom left, 8 from a `bg-secondary` bubble whose
+ * 24 avatar at the bottom left, 8 from a `bg-secondary` bubble whose
  * bottom-left corner is square against it.
  */
 export function TeammateBubble({

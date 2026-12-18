@@ -9,6 +9,7 @@ import {
 } from "@eva/shared/typingPresence";
 import { userInitials } from "@eva/shared";
 import { InitialsAvatar } from "@eva/shared/user-initials";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 
 function typingLabel(users: TypingUser[]): ReactNode {
@@ -67,19 +68,23 @@ export function WorkingBubble({
   );
 }
 
+const TYPING_AVATAR_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
+
 function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   return typer.userId === BOT_TYPER_ID ? (
     <span
       title={typer.firstName}
-      className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-surface-secondary"
+      style={TYPING_AVATAR_STYLE}
+      className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background"
     >
-      <IconEva title="Eva" size={12} />
+      <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} />
     </span>
   ) : (
     <span title={typer.firstName} className="flex">
       <InitialsAvatar
         initials={userInitials({ fullName: typer.firstName })}
-        className="size-6 border-2 border-background"
+        size="chat"
+        className="ring-2 ring-background"
       />
     </span>
   );
@@ -118,7 +123,10 @@ export function TypingBubble({
                 <TypingBubbleAvatar key={typer.userId} typer={typer} />
               ))}
               {more > 0 ? (
-                <span className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-surface-secondary text-[9px] font-medium text-muted-foreground tabular-nums">
+                <span
+                  style={TYPING_AVATAR_STYLE}
+                  className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background text-[9px] font-medium text-muted-foreground tabular-nums"
+                >
                   +{more}
                 </span>
               ) : null}
