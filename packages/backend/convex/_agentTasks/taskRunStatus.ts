@@ -26,7 +26,7 @@ function closedReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
     .order("desc");
 }
 
-async function hasOpenReplyTurn(
+export async function hasOpenReplyTurn(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {

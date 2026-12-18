@@ -225,6 +225,7 @@ export function SandboxPaneSlots({
               onStartSandbox={onStartSandbox}
               isSandboxStarting={isSandboxStarting}
               annotation={annotation}
+              evaWorking={annotation.isExecuting}
               miniPlayer={
                 resolvedTab === "preview" && resolvedPreviewActive === id
                   ? miniPlayer

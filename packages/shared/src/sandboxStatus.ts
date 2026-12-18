@@ -50,3 +50,6 @@ export const PREVIEW_WAITING_LABEL = "Waiting for sandbox...";
  * and says why.
  */
 export const MID_TURN_SLEEP_HINT = "Eva is working — use Stop Eva in the composer first";
+
+/** The pill over the Preview tab while Eva works and the app may change, web and phone. */
+export const PREVIEW_EVA_WORKING_LABEL = "Eva is making changes…";
