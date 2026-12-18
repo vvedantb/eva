@@ -106,11 +106,6 @@ async function takeQueuedWakeLines(
 
 export type WakeDelivery = "none" | "held" | "sent";
 
-/**
- * Holds delivery while a turn end still waits for its captures, so the
- * coordinator never answers before the task's media shows. Marks the held
- * rows so the harvest delivers them, and retries when the last hold ends.
- */
 async function holdForCaptures(
   ctx: MutationCtx,
   projectId: Id<"projects">,

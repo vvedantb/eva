@@ -623,10 +623,6 @@ async function uploadMediaFile(
 
 type MediaTarget = { messageId?: string; turnId?: string };
 
-/**
- * Attaches the harvest to the turn's reply. Sent even when nothing was
- * captured: a project task's turn-end wake waits for this report.
- */
 async function reportChatMedia(
   uploaded: { storageId: string; fileName: string }[],
   target: MediaTarget,

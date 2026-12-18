@@ -6,8 +6,7 @@ import { isEntityArchived } from "../numId";
 import { undeliveredWakes } from "./coordinatorWake";
 import { postTaskReportInCoordinatorChat } from "./exchange";
 
-/** How many of the task's newest coordinator rows are searched for its report. */
-const REPORT_ROWS_READ = 20;
+const TASK_ROWS_SEARCHED_FOR_REPORT = 20;
 
 async function parentSession(
   db: DatabaseReader,
@@ -29,7 +28,6 @@ function captureNames(
   return ids.map((id) => names?.[id] ?? "capture").join(", ");
 }
 
-/** The task's newest report or ask row in the coordinator chat since `since`. */
 async function reportRowSince(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -41,7 +39,7 @@ async function reportRowSince(
       q.eq("coordinatorLink.taskId", task._id),
     )
     .order("desc")
-    .take(REPORT_ROWS_READ);
+    .take(TASK_ROWS_SEARCHED_FOR_REPORT);
   return (
     rows.find(
       (row) =>
