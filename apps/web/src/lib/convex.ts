@@ -11,7 +11,7 @@ if (!clientEnv.VITE_CONVEX_URL) {
 }
 
 const mutationMetrics = new Map<string, BrowserMetric>([
-  ["agentTasks:createQuickTask", "taskCreate"], ["agentTasks:createQuickTasksBatch", "taskCreate"],
+  ["agentTasks:submitNewWork", "taskCreate"], ["agentTasks:createQuickTasksBatch", "taskCreate"],
   ["agentTasks:update", "taskUpdate"], ["agentTasks:updateStatus", "taskUpdate"],
   ["agentTasks:archive", "taskArchive"], ["chats:send", "sendAck"], ["chats:stop", "cancelAck"],
 ]);

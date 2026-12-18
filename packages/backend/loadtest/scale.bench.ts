@@ -29,7 +29,7 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
     return result;
   }
   for (let i = 0; i <= 10; i++) {
-    const id = await measure("create", () => user.mutation(api.agentTasks.createQuickTask, { repoId, description: "Create benchmark task " + i }));
+    const id = await measure("create", () => user.mutation(api.agentTasks.submitNewWork, { repoId, prompt: "Create benchmark task " + i, submit: { kind: "save" } }).then((r) => r.taskId));
     await measure("update", () => user.mutation(api.agentTasks.update, { id, title: "Renamed" }));
     expect((await t.run(ctx => ctx.db.get(id)))?.title).toBe("Renamed");
     await measure("archive", () => user.mutation(api.agentTasks.archive, { id }));

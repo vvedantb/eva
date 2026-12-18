@@ -75,7 +75,7 @@ import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import {
   scheduleTaskExecution,
   startTaskExecution,
-  taskSubmission,
+  type TaskSubmission,
 } from "./execution";
 
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
@@ -375,7 +375,7 @@ export const unarchive = authMutation({
   },
 });
 
-const newTaskFields = {
+export const newTaskFields = {
   repoId: v.id("githubRepos"),
   baseBranch: v.optional(v.string()),
   model: v.optional(aiModelValidator),
@@ -389,7 +389,7 @@ const newTaskFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
 
-type NewTodoTask = ObjectType<typeof newTaskFields> & {
+export type NewTodoTask = ObjectType<typeof newTaskFields> & {
   title?: string;
   description?: string;
   phaseLabel?: string;
@@ -399,7 +399,7 @@ type NewTodoTask = ObjectType<typeof newTaskFields> & {
 /**
  * Creates one `todo` task, in a project when `projectId` is set (next
  * `taskNumber`; the repo may be any the user can access).
- * The one insert for `createQuickTask`, agents' `create_task` and the
+ * The one insert for `createFormTask`, agents' `create_task` and the
  * coordinator's tasks (`_projects/batches.ts`). A project task either starts
  * (`start`: approved, the scheduler runs it) or goes to the project's
  * coordinator at once (`handTasksToCoordinator`), which starts it or adds it
@@ -490,37 +490,30 @@ export async function createTodoTask(
 }
 
 /**
- * Creates a task from a person's prompt; the title comes from it. "Save"
- * files it in To Do, or hands a project task to the project's coordinator.
- * "Save and Run" (`run`) starts it: a project task is approved, so the
+ * Creates a task from the New dialog's prompt (`submitNewWork`); the title
+ * comes from it. "Save" files it in To Do, or hands a project task to the
+ * project's coordinator. "Run" starts it: a project task is approved, so the
  * project's scheduler runs it; any other task starts now.
  */
-export const createQuickTask = authMutation({
-  args: {
-    ...newTaskFields,
-    description: v.string(),
-    run: v.optional(v.boolean()),
-    scheduledAt: v.optional(v.number()),
-  },
-  returns: v.id("agentTasks"),
-  handler: async (ctx, args) => {
-    const { run, scheduledAt, ...fields } = args;
-    const submission = taskSubmission(run, scheduledAt);
-    const taskId = await createTodoTask(ctx, fields, {
-      start: submission.kind === "run",
-    });
-    if (submission.kind === "schedule") {
-      await scheduleTaskExecution(ctx, taskId, submission.at);
-    } else if (submission.kind === "run" && args.projectId === undefined) {
-      await startTaskExecution(ctx, taskId);
-    }
-    return taskId;
-  },
-});
+export async function createFormTask(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  fields: NewTodoTask,
+  submission: TaskSubmission,
+): Promise<Id<"agentTasks">> {
+  const taskId = await createTodoTask(ctx, fields, {
+    start: submission.kind === "run",
+  });
+  if (submission.kind === "schedule") {
+    await scheduleTaskExecution(ctx, taskId, submission.at);
+  } else if (submission.kind === "run" && fields.projectId === undefined) {
+    await startTaskExecution(ctx, taskId);
+  }
+  return taskId;
+}
 
 /**
  * An agent's `create_task` / `create_and_run_task` outside a project's
- * coordinator (`mcp/tools.ts`): as `createQuickTask`, with the agent's own
+ * coordinator (`mcp/tools.ts`): as `createFormTask`, with the agent's own
  * title when it gives one. A project task starts when `run` (its project's
  * scheduler runs it), else it goes to the project's coordinator.
  * `fromProjectTask` marks a project task's follow-up: it goes to the

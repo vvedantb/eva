@@ -13,6 +13,7 @@ import { allocateNumId } from "../numId";
 import {
   aiModelValidator,
   getAIModelProvider,
+  priorityValidator,
   reasoningLevelValidator,
 } from "../validators";
 import { workflow } from "../workflowManager";
@@ -38,6 +39,7 @@ import {
 } from "../repoGroups";
 import { insertSessionRepos } from "./repos";
 import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import { normalizeTaskTags } from "../_agentTasks/helpers";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -69,6 +71,8 @@ const createSessionArgs = v.object({
   repoGroupId: v.optional(v.id("repoGroups")),
   installDependencies: v.optional(v.boolean()),
   fromSessionId: v.optional(v.id("sessions")),
+  priority: v.optional(priorityValidator),
+  tags: v.optional(v.array(v.string())),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
@@ -154,6 +158,8 @@ export async function createSession(
     createdBy: ctx.userId,
     baseBranch,
     status: "in_progress",
+    priority: args.priority,
+    tags: normalizeTaskTags(args.tags),
   });
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
