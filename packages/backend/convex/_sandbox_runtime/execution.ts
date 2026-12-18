@@ -124,11 +124,8 @@ import {
   VERCEL_EDITOR_INTERNAL_PORT,
 } from "./previewProxy";
 import { vercelAppListenPort } from "./vercelAppPorts";
-import {
-  getPreviewGrantPublicJwk,
-  previewSessionSecret,
-  signUserPreviewGrant,
-} from "../previewGrant";
+import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
+import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";

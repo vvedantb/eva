@@ -4,7 +4,8 @@ import {
   parseAnnotationDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { previewCommentsTokenCaller } from "./_auth/previewCommentsToken";
 import {
   authMutation,
   authQuery,
@@ -384,28 +385,24 @@ export const listForUser = internalQuery({
 export const setResolvedForUser = internalMutation({
   args: {
     userId: v.string(),
+    chatId: v.string(),
     id: v.string(),
     resolved: v.boolean(),
   },
   returns: v.null(),
-  handler: (ctx, args) =>
-    setCommentResolved(
+  handler: async (ctx, args) => {
+    const id = normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment");
+    await requireCommentInChat(
+      ctx,
+      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
+      id,
+    );
+    return await setCommentResolved(
       ctx,
       normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
-      normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
+      id,
       args.resolved,
-    ),
-});
-
-/** The direct link card's `@` picker: the teammates of the chat's repo. */
-export const peopleForUser = internalQuery({
-  args: { userId: v.string(), chatId: v.string() },
-  returns: v.array(teammateValidator),
-  handler: async (ctx, args) => {
-    const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
-    const chatId = normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat");
-    const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
-    return listRepoTeammates(ctx.db, session.repoId, userId);
+    );
   },
 });
 
@@ -504,18 +501,6 @@ export const thread = authQuery({
   handler: (ctx, args) => threadOf(ctx, args.id, ctx.userId),
 });
 
-export const threadForUser = internalQuery({
-  args: { userId: v.string(), chatId: v.string(), id: v.string() },
-  returns: v.array(threadReplyValidator),
-  handler: (ctx, args) =>
-    threadOf(
-      ctx,
-      normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
-      normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
-      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
-    ),
-});
-
 async function replyInThread(
   ctx: MutationCtx,
   params: {
@@ -567,22 +552,95 @@ export const reply = authMutation({
     }),
 });
 
-/** `reply` from a direct link, limited to the chat its token names. */
-export const replyForUser = internalMutation({
+async function requireTokenCaller(
+  ctx: QueryCtx | MutationCtx,
+  token: string,
+): Promise<{ userId: Id<"users">; chatId: Id<"sessionChats"> }> {
+  const caller = await previewCommentsTokenCaller(ctx.db, token);
+  if (!caller) throw new Error("This preview link has expired. Reload it.");
+  return caller;
+}
+
+async function requireCommentInChat(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+  id: Id<"messages">,
+): Promise<void> {
+  const comment = await ctx.db.get(id);
+  if (!comment || comment.parentId !== chatId) throw new Error("Comment not found");
+}
+
+/** `previewComments.list` for a direct link: the token's chat. Null for an expired token. */
+export const listByToken = query({
+  args: { token: v.string() },
+  returns: v.union(v.array(previewCommentValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    return caller ? await listComments(ctx, caller.chatId, caller.userId) : null;
+  },
+});
+
+/** `previewComments.thread` for a direct link, limited to the token's chat. */
+export const threadByToken = query({
+  args: { token: v.string(), id: v.id("messages") },
+  returns: v.union(v.array(threadReplyValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    return caller ? await threadOf(ctx, args.id, caller.userId, caller.chatId) : null;
+  },
+});
+
+/** `teamMembers.listForRepo` for a direct link: the teammates on the token chat's repo. */
+export const peopleByToken = query({
+  args: { token: v.string() },
+  returns: v.union(v.array(teammateValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await listRepoTeammates(ctx.db, session.repoId, caller.userId);
+  },
+});
+
+/** `previewComments.setResolved` for a direct link, limited to the token's chat. */
+export const setResolvedByToken = mutation({
+  args: { token: v.string(), id: v.id("messages"), resolved: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await setCommentResolved(ctx, caller.userId, args.id, args.resolved);
+  },
+});
+
+/** `previewComments.reply` for a direct link, limited to the token's chat. */
+export const replyByToken = mutation({
   args: {
-    userId: v.string(),
-    chatId: v.string(),
-    id: v.string(),
+    token: v.string(),
+    id: v.id("messages"),
     content: v.string(),
-    attachments: v.array(v.string()),
+    attachments: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.null(),
-  handler: (ctx, args) =>
-    replyInThread(ctx, {
-      userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await replyInThread(ctx, {
+      userId: caller.userId,
       id: args.id,
       content: args.content,
-      attachmentStorageIds: storageIdsOf(ctx, args.attachments),
-      inChat: normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
-    }),
+      attachmentStorageIds: args.attachments ?? [],
+      inChat: caller.chatId,
+    });
+  },
+});
+
+/** `messages.generateUploadUrl` for a direct link's reply attachments. */
+export const generateUploadUrlByToken = mutation({
+  args: { token: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    await requireTokenCaller(ctx, args.token);
+    return await ctx.storage.generateUploadUrl();
+  },
 });

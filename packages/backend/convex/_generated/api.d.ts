@@ -46,6 +46,7 @@ import type * as _agentTasks_workflowQueries from "../_agentTasks/workflowQuerie
 import type * as _arena_browserRun from "../_arena/browserRun.js";
 import type * as _auth_currentUser from "../_auth/currentUser.js";
 import type * as _auth_experimentalFlags from "../_auth/experimentalFlags.js";
+import type * as _auth_previewCommentsToken from "../_auth/previewCommentsToken.js";
 import type * as _auth_sandboxIdentity from "../_auth/sandboxIdentity.js";
 import type * as _automationEvents_axiomAlert from "../_automationEvents/axiomAlert.js";
 import type * as _automationEvents_dispatch from "../_automationEvents/dispatch.js";
@@ -691,6 +692,7 @@ declare const fullApi: ApiFromModules<{
   "_arena/browserRun": typeof _arena_browserRun;
   "_auth/currentUser": typeof _auth_currentUser;
   "_auth/experimentalFlags": typeof _auth_experimentalFlags;
+  "_auth/previewCommentsToken": typeof _auth_previewCommentsToken;
   "_auth/sandboxIdentity": typeof _auth_sandboxIdentity;
   "_automationEvents/axiomAlert": typeof _automationEvents_axiomAlert;
   "_automationEvents/dispatch": typeof _automationEvents_dispatch;
