@@ -32,16 +32,12 @@ import { type Scheme, useScheme } from "@/ui/theme";
 
 const closedSessionGroups = persistedIdSet("sessionGroupsClosed");
 
-/** One row of the web `sessions.list` / `sessions.listArchived`. */
 export type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 export type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
-/** The web Sessions sidebar's sections (`sessionListEntries`) over those rows. */
 export type SessionEntry = SessionListEntry<SessionListItem, RepoRow>;
 
-/** One drawn row: the session and the app whose list it sits in. */
 export type SessionRow = { session: SessionListItem; repo: RepoRow };
 
-/** The row menu's target: the web path is the session's own app (`linkedFrom` on a linked-in row). */
 export function sessionActionTarget({ session, repo }: SessionRow): SessionActionTarget {
   return {
     sessionId: session._id,
@@ -149,12 +145,6 @@ export function useSessionGroups(
   };
 }
 
-/**
- * Under an open group's rows: the web `SessionListShowMore` past "Visible threads" rows
- * (medium muted, a 12 dots icon in the 18 status slot), a 44 high row, then
- * the group's `pb-1`. The label is `text-sm` (the web `text-xs`), as the
- * header. A folded group has neither.
- */
 export function SessionGroupFooter({ section, onToggleExpanded }: { section: SessionGroupSection; onToggleExpanded: () => void }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   if (!section.open) return null;
@@ -183,12 +173,6 @@ export function SessionGroupFooter({ section, onToggleExpanded }: { section: Ses
   );
 }
 
-/**
- * The web `SidebarSessionItem` row (status, title, PR icon, age) at the
- * Inbox row's size, for a thumb: 56 high, a 14 title in the foreground, the
- * age in the Inbox `text-xs`. The web drawer's 30 high rows were too tight to
- * tap. A long press opens its menu (the web right-click).
- */
 export function SessionListRow({
   row,
   hasDraft,
@@ -255,7 +239,6 @@ export function SessionListRow({
   );
 }
 
-/** The web `SessionPrIcon`: a pull-request icon in the PR state's tone, at 14 to sit with the 14 title. */
 export function PrIcon({ state, scheme, size = 14 }: { state: PrState | undefined; scheme: Scheme; size?: number }) {
   return (
     <IconGitPullRequest

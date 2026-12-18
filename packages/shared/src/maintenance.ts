@@ -8,7 +8,6 @@ import { ConvexError } from "convex/values";
  */
 export const MAINTENANCE_ERROR = "EVA_MAINTENANCE";
 
-/** True when `error` is the backend's maintenance-mode rejection. */
 export function isMaintenanceError(error: Error): boolean {
   return error instanceof ConvexError && error.data === MAINTENANCE_ERROR;
 }

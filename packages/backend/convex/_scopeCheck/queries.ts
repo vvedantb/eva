@@ -32,14 +32,6 @@ async function resolveRepoId(
   return null;
 }
 
-/**
- * The turn's checkpoint shas, its repo, the prompt it answered and the reply it
- * gave — or null when there is nothing to judge (no code changed, no prompt to
- * judge against, a verdict already landed, or the asker has the flag off).
- *
- * The reply is what the mention question reads: a change the user was told
- * about is reviewable, one they were not is a surprise in production.
- */
 export const getTurnContext = internalQuery({
   args: { messageId: v.id("messages") },
   returns: v.union(
@@ -89,13 +81,6 @@ export const getTurnContext = internalQuery({
   },
 });
 
-/**
- * The turn's screenshots, newest last, for the visual pass. Read at the end of
- * the check rather than with the turn context: the sandbox uploads media just
- * after the completion that schedules the check, and by the time the per-hunk
- * judging is done the captures have landed. A capture slower than that is
- * missed, and the verdict simply carries no screenshot pass.
- */
 export const getTurnScreenshots = internalQuery({
   args: { messageId: v.id("messages") },
   returns: v.array(v.id("_storage")),

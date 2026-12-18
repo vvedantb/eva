@@ -8,7 +8,6 @@ import { decryptStoredEntry } from "./_envVars/encryptedEntries";
 import { getActionRepoWithAccess } from "./functions";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 
-/** Decrypts and reveals the plaintext value of a specific repo env var. */
 export const revealValue = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -26,7 +25,6 @@ export const revealValue = action({
   },
 });
 
-/** Encrypts and upserts a repo env var value. */
 export const upsertVar = action({
   args: {
     repoId: v.id("githubRepos"),

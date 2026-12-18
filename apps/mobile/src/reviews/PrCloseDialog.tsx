@@ -15,16 +15,8 @@ import { useAction } from "convex/react";
 import { useState } from "react";
 import { useScheme } from "@/ui/theme";
 
-/** The pull request a close confirm is for. */
 export type PrCloseTarget = { repoId: Id<"githubRepos">; prNumber: number };
 
-/**
- * The web "Close without merging" confirm (`PrCloseDialog`): closing notifies
- * every reviewer and stops CI, so it asks first. `github.updatePullRequest`
- * closes it on GitHub; the dialog stays open, with a spinner, until that
- * returns, and a failure keeps it open with the error as a toast. Shared by
- * the PR screen's menu and a chat's pull requests sheet. `target` null = closed.
- */
 export function PrCloseDialog({
   target,
   onOpenChange,

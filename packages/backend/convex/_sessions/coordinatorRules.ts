@@ -7,7 +7,6 @@ import { chatSystemPrompt } from "./prompts";
 import { PEOPLE_SAID_HEADING } from "./quietMessages";
 import type { SessionOwner } from "./owner";
 
-/** How a coordinator works. Claude coordinators carry it in the system prompt; other providers get it at the head of each turn. */
 export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
 - Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
 - While only one person has posted in this chat, every message from that person is for you. Once more than one person has posted, a person's message wakes you only when it @mentions you (@Eva). Automatic events always wake you: task turn ends, PR checks, routines, task and agent messages, and the answer to your pinned question. Every other message is quiet: it starts no turn, and your next turn opens with it under "${PEOPLE_SAID_HEADING}", with its author and time. Read all of it as context; act only on what a message to you asks.
@@ -42,12 +41,6 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
 
-/**
- * The launch-time system prompt for a session chat's agent: the shared chat
- * instructions, plus the coordinator rules for a project's coordinator.
- * Undefined for providers that take no system prompt: `COORDINATOR_RULES`
- * then lead each coordinator turn.
- */
 export function sessionSystemPrompt(
   model: string,
   ownerKind: SessionOwner["kind"],

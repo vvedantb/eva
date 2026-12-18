@@ -57,14 +57,6 @@ function RailAppHotkey({
   return null;
 }
 
-/**
- * The "Pick app 1–9" shortcut (Alt+1–9 by default) picks an app in the shared
- * app filter. On a page with the filter (Projects, Board, Stats, Today)
- * that is all; on an app's
- * Settings it opens that app's Settings; anywhere else it opens Projects.
- * Slots beyond the app count are inert, so the browser's own tab shortcuts
- * still work there.
- */
 export function RailAppHotkeys({
   repos,
   pathname,

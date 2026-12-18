@@ -3,13 +3,6 @@ import { usePromptInputAttachments } from "@vvedantb/ui";
 import { pastedImageFiles } from "@eva/shared";
 import { acceptAttachmentFiles } from "./attachmentMeta";
 
-/**
- * A preview comment composer's files (the card and a thread reply), held in
- * the surrounding `PromptInputProvider`: `add` applies the chat's attachment
- * rules (toasts on a rejection), `pasteProps` takes pasted images, and
- * `dropProps` takes dropped files. `locked` (a send in flight) ignores new
- * files.
- */
 export function useCommentFiles(locked: boolean) {
   const attachments = usePromptInputAttachments();
   const add = (files: File[]) => {

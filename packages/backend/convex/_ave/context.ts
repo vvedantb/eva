@@ -2,9 +2,7 @@ import { modelMessageSchema, type ModelMessage } from "ai";
 import type { Infer } from "convex/values";
 import type { avePageContextValidator } from "../_validators/tableFields";
 
-/** How many recent rows the run reads. */
 export const AVE_CONTEXT_ROWS = 30;
-/** Rough character budget; the oldest turns drop first. */
 export const AVE_CONTEXT_CHAR_BUDGET = 150_000;
 
 export type AveContextRow = {
@@ -69,7 +67,6 @@ function rowMessages(row: AveContextRow): ModelMessage[] {
   return [{ role: "assistant", content: row.content }];
 }
 
-/** Rows oldest first. System alerts and empty rows carry nothing for the model. */
 export function buildModelMessages(
   rows: ReadonlyArray<AveContextRow>,
 ): ModelMessage[] {

@@ -157,7 +157,6 @@ export const upsertMine = authMutation({
   },
 });
 
-/** Teammates on a team the caller belongs to — routing directory for the UI. */
 export const listForTeam = authQuery({
   args: { teamId: v.id("teams") },
   returns: v.array(directoryMember),

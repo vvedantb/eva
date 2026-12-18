@@ -3,7 +3,6 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 
-/** Proves that a sandbox is attached to an entity in the supplied repository. */
 export const isBoundToRepo = internalQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.boolean(),

@@ -8,10 +8,6 @@ import {
   LandingSectionHeading,
 } from "./LandingPrimitives";
 
-/**
- * Four-stage overview of the platform. Each card links to the matching section
- * below, so this doubles as a table of contents for a long page.
- */
 export function LandingWorkflow() {
   return (
     <LandingSection id="workflow" className="pt-8 sm:pt-10 lg:pt-12">

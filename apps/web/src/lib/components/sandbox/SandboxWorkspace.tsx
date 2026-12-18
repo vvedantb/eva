@@ -25,10 +25,6 @@ import {
 } from "./useSandboxPanes";
 import { SandboxTerminalPanel } from "./SandboxTerminalPanel";
 
-/**
- * Imperative surface for the bottom terminal panel, shared by the Mod+J
- * shortcut, the tab-bar toggle button, and the action palette.
- */
 export interface TerminalPanelApi {
   expanded: boolean;
   toggle: () => void;
@@ -53,7 +49,6 @@ interface SandboxWorkspaceProps {
 const DEFAULT_BOTTOM_SIZE = "35%";
 const DEFAULT_TOP_SIZE = "65%";
 
-/** Adds the shared terminal bottom panel around a sandbox's two-column shell. */
 export function SandboxWorkspace({
   owner,
   storageScope,

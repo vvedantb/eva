@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
 import { IconX } from "@tabler/icons-react";
 
-/** Wrapping row of pending context chips above the composer. */
 export function PendingContextChipRow({
   testId,
   children,
@@ -17,7 +16,6 @@ export function PendingContextChipRow({
   );
 }
 
-/** One removable context chip: icon + truncated label, details in a tooltip. */
 export function PendingContextChip({
   icon,
   label,

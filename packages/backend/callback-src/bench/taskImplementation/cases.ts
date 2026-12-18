@@ -11,7 +11,6 @@ export const CASES_FILE = join(
   REPO_ROOT,
   "benchmarks/task-implementation/cases.json",
 );
-/** Brief text fetched from prod at run time. Gitignored: it holds task text. */
 export const BRIEFS_FILE = join(REPO_ROOT, ".claude/hillclimb/briefs.local.json");
 export const HILLCLIMB_DIR = join(REPO_ROOT, ".claude/hillclimb");
 
@@ -65,7 +64,6 @@ export function allCaseIds(cases: Cases): string[] {
   ];
 }
 
-/** Briefs by task id; fails loudly when a case has no brief. */
 export function loadBriefs(ids: readonly string[]): Map<string, Brief> {
   const rows = z
     .array(briefSchema)

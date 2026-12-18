@@ -5,10 +5,6 @@ export interface PickedConnectorToken {
   source: ConnectorTokenSource;
 }
 
-/**
- * OAuth wins when present so the agent acts as the signed-in user. The team
- * env key is the shared fallback Carepulse already uses.
- */
 export function pickConnectorToken(
   oauthToken: string | null | undefined,
   envToken: string | null | undefined,

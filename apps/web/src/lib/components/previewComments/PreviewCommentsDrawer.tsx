@@ -55,10 +55,8 @@ const DRAWER_INSET = PREVIEW_COMMENTS_DRAWER.insetPx;
 const pagePathname = previewPagePathname;
 const groupByPage = groupPreviewCommentsByPage<PreviewComment>;
 
-/** Done: someone marked it resolved. Queued comments are always open. */
 export const isResolved = isPreviewCommentResolved;
 
-/** The drawer's stored width and height, clamped to the preview box. */
 export interface PreviewCommentsDrawerSize {
   width: number;
   height: number;
@@ -68,10 +66,6 @@ export interface PreviewCommentsDrawerSize {
   setOffset: (offset: PreviewCommentsDrawerOffset) => void;
 }
 
-/**
- * The drawer size the person last dragged to, kept per browser and clamped to
- * `box`. The host owns it, so it can keep the toolbar left of the drawer.
- */
 export function usePreviewCommentsDrawerSize(
   box: PreviewBox | null,
 ): PreviewCommentsDrawerSize {
@@ -117,16 +111,6 @@ export function usePreviewCommentsDrawerSize(
   };
 }
 
-/**
- * Lists the chat's top-level preview comments over the right of the preview
- * box, and swaps to one comment's thread in place. A portal into the portal
- * target, fixed over `box`. The person drags its left edge to change the width
- * and its bottom edge to change the height (`size`).
- *
- * The toolbar lives in the page, so no z-index here can lift it above the
- * drawer; the host tells the page how much of its right edge the drawer
- * covers (`previewCommentsDrawerReserve`), and the toolbar keeps left of that.
- */
 export function PreviewCommentsDrawer({
   box,
   size,

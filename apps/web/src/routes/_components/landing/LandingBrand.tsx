@@ -1,6 +1,5 @@
 import { IconEva } from "@vvedantb/ui/brand";
 
-/** Logo + wordmark, shared by both pages' navs and the footer. */
 export function LandingBrand({ href }: { href?: string }) {
   const mark = (
     <>

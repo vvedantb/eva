@@ -11,7 +11,6 @@ export type AppSortOrder = (typeof APP_SORT_ORDERS)[number];
 export const SESSION_SORT_ORDERS = ["updated_at", "created_at"] as const;
 export type SessionSortOrder = (typeof SESSION_SORT_ORDERS)[number];
 
-/** Activity timestamp for sidebar session rows. */
 export function sessionActivityAt(session: {
   updatedAt?: number;
   _creationTime: number;
@@ -19,7 +18,6 @@ export function sessionActivityAt(session: {
   return session.updatedAt ?? session._creationTime;
 }
 
-/** The Sessions list options (the web sidebar's options menu), web and phone. */
 export const APP_SORT_LABELS: Record<AppSortOrder, string> = {
   updated_at: "Last user message",
   created_at: "Created at",
@@ -31,7 +29,6 @@ export const SESSION_SORT_LABELS: Record<SessionSortOrder, string> = {
   created_at: "Created at",
 };
 
-/** Rows each section shows before "Show more" ("Visible threads"). */
 export const MIN_SESSION_PREVIEW_COUNT = 2;
 export const MAX_SESSION_PREVIEW_COUNT = 10;
 export const DEFAULT_SESSION_PREVIEW_COUNT = 3;
@@ -45,10 +42,6 @@ function sessionStartedBy<T extends string>(session: { userId: T; createdBy?: T 
   return session.createdBy ?? session.userId;
 }
 
-/**
- * Keeps only sessions `userId` started ("Only my sessions"). Stays
- * `undefined` (loading) while the rows or the current user are still loading.
- */
 export function filterSessionsStartedBy<T extends { userId: string; createdBy?: string }>(
   sessions: T[] | undefined,
   userId: string | undefined,
@@ -98,10 +91,6 @@ export interface SessionListEntry<S, R> {
   sessions: S[] | undefined;
 }
 
-/**
- * The Sessions list's app sections, in order. `order` sorts the apps by the
- * rows each shows.
- */
 export function sessionListEntries<
   S extends ListedSession,
   R extends { _id: string; _creationTime: number },

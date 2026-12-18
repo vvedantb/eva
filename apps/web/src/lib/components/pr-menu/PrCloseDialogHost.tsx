@@ -9,16 +9,10 @@ const PrCloseDialog = lazyWithPreload(() =>
   ),
 );
 
-/** Fetch the dialog chunk on hover, so it opens without a delay. */
 export function preloadPrCloseDialog(): void {
   void PrCloseDialog.preload();
 }
 
-/**
- * The one confirmation dialog behind "Close without merging" in every PR menu.
- * Mounted once at the root because a menu's content unmounts as soon as an
- * item is chosen.
- */
 export function PrCloseDialogHost() {
   const target = usePrCloseRequest();
   const { close, closing } = useClosePullRequest();

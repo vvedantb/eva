@@ -10,11 +10,6 @@ type Entry<Result> = {
   listeners: Set<() => void>;
 };
 
-/**
- * A query read once, not followed live: each args key fetches on first use
- * and again when a reader mounts after `maxAgeMs`. For lists whose freshness
- * does not matter enough to re-run them on every write they read.
- */
 export function pointInTimeQuery<Args, Result>(
   fetch: (client: ConvexReactClient, args: Args) => Promise<Result>,
   maxAgeMs: number,
@@ -70,11 +65,6 @@ export function pointInTimeQuery<Args, Result>(
   };
 }
 
-/**
- * `#` data candidates for a repo (`mentions.listData`). Every composer used
- * to follow this live, and it re-ran on each session, task or doc write in
- * the repo. The picker can show a list up to a minute old.
- */
 export const useMentionData = pointInTimeQuery(
   (client, args: { repoId: Id<"githubRepos"> }) =>
     client.query(api.mentions.listData, args),
@@ -90,13 +80,6 @@ const useOtherRepoMentionSearch = pointInTimeQuery(
 const OTHER_REPO_SEARCH_DEBOUNCE_MS = 200;
 const OTHER_REPO_SEARCH_MIN_LENGTH = 2;
 
-/**
- * `#` candidates from the user's other repos for the query typed after `#`
- * (`mentions.searchOtherRepos`). Waits 200 ms after the last keystroke and
- * needs 2 or more characters; `null` while no `#` picker is open. While the
- * next query loads it keeps the last results, which the picker filters by
- * the current query, so rows do not blink out on each keystroke.
- */
 export function useOtherRepoMentionData(
   repoId: Id<"githubRepos"> | undefined,
   hashQuery: string | null,

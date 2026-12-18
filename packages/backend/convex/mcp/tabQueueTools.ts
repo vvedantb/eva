@@ -135,14 +135,6 @@ function appTabNameError(
   return conflict ? `A tab named "${conflict.name}" already exists` : null;
 }
 
-/**
- * Tools for two things a chat shows that are not its transcript: the queue of
- * follow-ups waiting behind a busy turn, and the repo's custom sandbox tabs.
- *
- * Every read and write goes through the public Convex function the web UI
- * calls, as the MCP caller (mcpCallAsUser), so the UI's access checks apply.
- * Cancelling a queued message stays in entityTools (cancel_queued_message).
- */
 export function tabQueueTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

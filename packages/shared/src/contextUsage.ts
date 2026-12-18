@@ -3,11 +3,6 @@ import { parseResultEvent } from "./resultEvent";
 
 type AggregatableLog = { rawResultEvent: string | undefined };
 
-/**
- * Context-window occupancy is the latest result, not the sum of every turn's
- * cache reads. Session 65 summed ~29M cache-read tokens against a 200k default
- * window and rendered 14,530.8%. Cost still sums across the session.
- */
 export function aggregateUsage(logs: AggregatableLog[] | undefined) {
   if (!logs || logs.length === 0) return null;
 
@@ -49,7 +44,6 @@ export function aggregateUsage(logs: AggregatableLog[] | undefined) {
   };
 }
 
-/** t3 paints the donut red past 90% so a near-full window is obvious. */
 export const CONTEXT_OVERLOAD_RATIO = 0.9;
 
 export function contextUsedRatio(

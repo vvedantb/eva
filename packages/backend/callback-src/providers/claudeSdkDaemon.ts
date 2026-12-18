@@ -1186,13 +1186,6 @@ function createWarmAgentRunner(
   };
 }
 
-/**
- * Persistent warm-session daemon. Creates one `query()` and feeds it prompts
- * across turns so only the first turn pays the CLI/MCP/API boot; later turns
- * cost model time only. Session-only (entity/streaming/completion are stable
- * per session — only the prompt varies). Falls back to the one-shot path (via
- * launchOnExistingSandbox respawn) if this process dies.
- */
 export async function runSdkDaemon(): Promise<void> {
   if (!CLAIM_MUTATION) {
     log("daemon: CLAIM_MUTATION env is required in sdk-daemon mode");

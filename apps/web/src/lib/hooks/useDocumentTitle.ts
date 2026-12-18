@@ -40,11 +40,6 @@ function setEntityTitle(title: string | null, owner: object | null) {
   notify();
 }
 
-/**
- * Names the tab after `title` and returns the matching clear. The clear is a
- * no-op once a newer publish owns the title, so publishers may release in any
- * order (see `useEntityDocumentTitle`).
- */
 export function publishEntityTitle(title: string): () => void {
   const owner = {};
   setEntityTitle(title, owner);
@@ -53,17 +48,12 @@ export function publishEntityTitle(title: string): () => void {
   };
 }
 
-/** Mirrors the notification badge into the tab title, e.g. "(3) …". */
 export function setDocumentUnreadCount(count: number) {
   if (unreadCount === count) return;
   unreadCount = count;
   notify();
 }
 
-/**
- * Builds the tab title from its three independent inputs. Pure, so the
- * ordering rules ("(3) Fix login · Sessions | Eva") are testable without a DOM.
- */
 export function composeDocumentTitle({
   section,
   entity,
@@ -82,16 +72,6 @@ export function composeDocumentTitle({
   return `${count}${parts.join(" · ")} | Eva`;
 }
 
-/**
- * Keeps the browser tab title in sync with the active route, the open entity
- * and the unread count.
- *
- * Routes declare their label via `staticData: { title: "Projects" }`. The
- * deepest match with a title wins, so a nested route can override the label it
- * would otherwise inherit from its parent layout. Called once from the root
- * route so every navigation — including ones that never unmount the shell —
- * updates the tab.
- */
 export function useDocumentTitle() {
   const section = useMatches({
     select: (matches) =>
@@ -118,19 +98,6 @@ export function useDocumentTitle() {
   }, [title]);
 }
 
-/**
- * Publishes the open entity's name to the tab title while mounted, clearing it
- * on unmount. `document.title` is external state no React tree owns, which is
- * why the effect lives here rather than being pushed into render.
- *
- * `enabled` exists because up to three session shells stay mounted (hidden) at
- * once — see `sessions/route.tsx`. Only the one matching the URL may publish,
- * or a background session would name the tab.
- *
- * Cleanup clears only the title this effect set. Publishers do not hand over
- * in one commit: a session shell turns inactive one deferred render after the
- * next shell turns active, so an unconditional clear would blank the new title.
- */
 export function useEntityDocumentTitle(
   title: string | null | undefined,
   enabled = true,

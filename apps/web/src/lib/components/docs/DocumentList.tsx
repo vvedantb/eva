@@ -11,7 +11,6 @@ import { ChatSourceLink } from "@/lib/components/sandbox/ChatSourceBadge";
 
 type DocRow = FunctionReturnType<typeof api.docs.listForSource>[number];
 
-/** Sandbox Documents tab rows (or empty state); a row opens inline. */
 export function DocumentList({
   docs,
   emptyDescription,

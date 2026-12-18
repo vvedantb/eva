@@ -1,14 +1,3 @@
-/**
- * Which way a vertical nav click moves: to an item below the current one
- * ("down") or above it ("up"). The router reads it when it starts the page
- * view transition (`main.tsx`), so content slides in that direction
- * (globals.css):
- * - `rail`: a rail tile (`[data-rail-tile]`, current `[data-active]`). The
- *   side panel and the page both slide.
- * - `nav`: a side-panel link (`.vt-panel a`, current `[aria-current=page]`).
- *   Only the page slides; the panel is the list that was clicked.
- * Other page swaps keep the plain page transition.
- */
 export type NavDirection = "down" | "up";
 export type NavSource = "rail" | "nav";
 
@@ -47,7 +36,6 @@ if (typeof document !== "undefined") {
   document.addEventListener("click", onNavClick, true);
 }
 
-/** The source and direction of the click that started this navigation, once. */
 export function takeNavDirection(): {
   source: NavSource;
   direction: NavDirection;

@@ -39,13 +39,6 @@ function statusStyle(theme: Theme, status: ComposerTaskStep["status"]) {
   }
 }
 
-/**
- * The web `ComposerTasksPanel` above the composer: the running turn's task
- * list as one line (Tasks, the current step, done/total and a segment per
- * step), which folds open to every step. The X hides it for this turn; the
- * next turn brings it back. It reads the streaming row itself (the same
- * subscription as the live reply), so typing in the composer does not redraw it.
- */
 export function ComposerTasksPanel({
   streamingEntityId,
   turnId,

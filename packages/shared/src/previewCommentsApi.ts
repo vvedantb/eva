@@ -79,7 +79,6 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
 
 export type PreviewCommentsOp = "list" | "send" | "upload" | "resolve";
 
-/** One token API call; throws with the server's error message on a failure. */
 export async function callPreviewCommentsApi(
   session: EvaSession,
   op: PreviewCommentsOp,
@@ -155,17 +154,12 @@ export async function sendComment(
   await callPreviewCommentsApi(session, "send", input);
 }
 
-/** A one-time storage upload URL, as `messages.generateUploadUrl` gives. */
 export async function uploadUrl(session: EvaSession): Promise<string> {
   const url = str(await callPreviewCommentsApi(session, "upload", {}), "url");
   if (!url) throw new Error("Eva could not be reached");
   return url;
 }
 
-/**
- * Stores one file the way the chat composer does: Eva hands out a one-time
- * upload URL, the file goes straight to it, and the storage id comes back.
- */
 export async function uploadAttachment(
   session: EvaSession,
   file: File,

@@ -162,22 +162,6 @@ const SESSION_TABS: readonly { value: "task" | "sandbox"; label: string }[] = [
   { value: "sandbox", label: "Sandbox" },
 ];
 
-/**
- * One chat (session, project task or project; a project task's chat is the
- * task, with its status and PR line under the title and, before its first
- * run, its prompt card in place of the empty chat). A standalone session gets
- * the web Task | Sandbox switch under the header (`?tab=`): Task is its task record
- * (`SessionTaskTab`), Sandbox the chat. Without `?tab=` it opens on Task while
- * saved for later (`sessionOpensOnTask`), else on Sandbox. The chat is the transcript with the web
- * message actions (a teammate's turn on the left with their avatar and first
- * name, as the web), the agent's question when it asks one, and the composer
- * (attachments, Stop beside Send while the agent works, the web `@` / `/`
- * picker) with the web footer: the live sandbox branch, the stash and the
- * chat's sticky model. The transcript is an inverted `ConversationList`
- * (newest first), so a chat opens at its newest message with no scroll, and a
- * long chat draws only the messages near the view. Back returns to where the
- * chat was opened from, or to the Inbox after a deep link.
- */
 export default function ChatScreen() {
   const { target, tab: tabParam } = useLocalSearchParams<{ target: string; tab?: string }>();
   const router = useRouter();

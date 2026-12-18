@@ -176,7 +176,6 @@ export const remove = authMutation({
   },
 });
 
-/** Deletes every state row of an artifact (all scopes, all owners). */
 export async function deleteAllArtifactState(
   ctx: MutationCtx,
   artifactId: Id<"artifacts">,

@@ -23,7 +23,6 @@ import { z } from "zod";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { useScheme } from "@/ui/theme";
 
-/** The web Sessions sidebar options the phone list keeps (not its List/Folder layout: the phone has one). */
 export type SessionListSettings = {
   appSortOrder: AppSortOrder;
   sessionSortOrder: SessionSortOrder;
@@ -50,14 +49,12 @@ const settingsSchema = z.object({
 
 const settingsStore = persistedStore<SessionListSettings>("sessionListSettings", DEFAULTS, jsonParser(settingsSchema));
 
-/** The list options and a setter that changes one or more of them. */
 export function useSessionListSettings(): [SessionListSettings, (patch: Partial<SessionListSettings>) => void] {
   return [settingsStore.useValue("all"), (patch) => settingsStore.set("all", { ...settingsStore.get("all"), ...patch })];
 }
 
 type Page = "root" | "view" | "group" | "projects" | "threads";
 
-/** The one options and filters header button of the Sessions and Projects tabs, as the web `SidebarOptionsTrigger`. */
 export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: { onPress: () => void; label?: string }) {
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
@@ -67,12 +64,10 @@ export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: 
   );
 }
 
-/** The options sheet's "View" row, first in both views, as the web View submenu. */
 export function SessionViewRow({ view, onPress }: { view: RailView; onPress: () => void }) {
   return <SubmenuRow icon={IconLayoutList} title="View" detail={RAIL_VIEW_LABELS[view]} onPress={onPress} />;
 }
 
-/** The "View" page: List or Board (`RAIL_SECTION_VIEWS.sessions`). */
 export function SessionViewChoices({
   view,
   onPick,

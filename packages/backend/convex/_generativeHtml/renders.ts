@@ -13,13 +13,6 @@ const renderValidator = v.object({
   ...chatHtmlRenderFields,
 });
 
-/**
- * Stores one page. Called by the `render_html` MCP tool, which has already
- * checked the sandbox token and the page's size, so this stays internal.
- *
- * The page is anchored to the newest message in the chat (see
- * `latestChatMessageId`), the same as a `render_ui` panel.
- */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -51,7 +44,6 @@ export const create = internalMutation({
   },
 });
 
-/** Every page in one chat, without the pages, for the transcript to place. */
 export const listByParent = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(renderValidator),
@@ -64,11 +56,6 @@ export const listByParent = authQuery({
   },
 });
 
-/**
- * One page, for its frame. Read once per mounted frame; a page never changes,
- * so the subscription never re-runs. Access follows the render row, so a
- * forked chat (which shares the body) reads it through its own row.
- */
 export const getHtml = authQuery({
   args: { renderId: v.id("chatHtmlRenders") },
   returns: v.union(v.string(), v.null()),

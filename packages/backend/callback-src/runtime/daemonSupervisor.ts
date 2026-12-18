@@ -21,11 +21,6 @@ export type SupervisorRefreshDecision =
   | { action: "defer"; blocker: string }
   | { action: "exit" };
 
-/**
- * Process-local lifecycle authority for a warm provider daemon. Durable turn
- * ownership remains in Convex; this machine prevents contradictory local
- * booleans while the process claims, runs, cancels, finalizes, or drains.
- */
 export class DaemonSupervisor<TClaim, TTurn> {
   private active: ActiveState<TTurn> = { phase: "idle" };
   private pendingClaimValue: TClaim | null = null;

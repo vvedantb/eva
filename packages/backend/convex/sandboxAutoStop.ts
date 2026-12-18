@@ -104,7 +104,6 @@ export const setSandboxAutoStopSettings = authMutation({
   },
 });
 
-/** Internal: reads the full daily auto-stop config for the cron, or null if unset. */
 export const getSettingsInternal = internalQuery({
   args: {},
   returns: v.union(
@@ -128,7 +127,6 @@ export const getSettingsInternal = internalQuery({
   },
 });
 
-/** Internal: records the local date of the occurrence the cron just swept. */
 export const recordRun = internalMutation({
   args: { date: v.string() },
   returns: v.null(),
@@ -141,10 +139,6 @@ export const recordRun = internalMutation({
   },
 });
 
-/**
- * Internal: the ids of every session whose sandbox is `active`. Shared by the
- * daily sweep and the idle sweep (`sandboxIdlePause.ts`).
- */
 export const listActiveSandboxes = internalQuery({
   args: {},
   returns: v.object({ sessionIds: v.array(v.id("sessions")) }),

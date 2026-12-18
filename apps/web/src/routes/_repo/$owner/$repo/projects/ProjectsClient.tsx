@@ -74,12 +74,6 @@ type ProjectStatusRow = FunctionReturnType<
   typeof api.projects.listStatusesForRepo
 >[number];
 
-/**
- * Projects for one app or every app, opened from the rail. Each app's
- * projects and statuses load with the per-app queries and join into one
- * list, so search, sort, counts and select-all work across apps. On "All
- * apps" each card shows its app.
- */
 export function ProjectsClient({ view }: { view: ProjectView }) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);

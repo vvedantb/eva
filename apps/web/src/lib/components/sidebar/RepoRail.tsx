@@ -138,17 +138,6 @@ function RepoRailLiveData(props: RepoRailProps) {
   );
 }
 
-/**
- * Far-left icon rail: global destinations (Eva, Inbox, Today) at the top,
- * the cross-app pages (Projects, Sessions, Documents, …, Automations, Stats) in
- * one group in the middle, then search / account / settings at the bottom. There are no
- * per-app icons: every page picks its app with the shared app filter, and
- * Alt+1–9 (by default) set that filter. Tiles are real Links so middle-click
- * opens a new tab.
- *
- * The live session count sits behind ErrorBoundary so a missing Convex
- * function cannot swap the whole shell. Simple view shows no awake counts.
- */
 export function RepoRail(props: RepoRailProps) {
   const simpleNavigation = useSimpleViewPart("navigation");
   const withoutCounts = (

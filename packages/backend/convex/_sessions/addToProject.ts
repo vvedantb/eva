@@ -35,12 +35,6 @@ import { mirrorOwnerIntoSession } from "./ownedSession";
 
 const DESCRIPTION_LIMIT = 4000;
 
-/**
- * The status a session's work has reached, as a task status. Never `todo`: an
- * approved To Do task is started by the project's scheduler, and a running
- * agent must not start over on work that is already done. No PR or a draft
- * one is work in progress; an open PR waits for review; a merged one is done.
- */
 export function addedTaskStatus(
   prState: Doc<"sessions">["prState"],
 ): Doc<"agentTasks">["status"] {

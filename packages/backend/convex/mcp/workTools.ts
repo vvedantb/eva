@@ -37,14 +37,6 @@ const scheduledAtArg = z
 
 const nullReply = z.null();
 
-/**
- * Work lifecycle tools: run, schedule and cancel project builds, and edit,
- * schedule, delete and restore quick tasks. Each is the same public mutation
- * the Eva UI button calls, run as the user, so its access checks and gates
- * apply unchanged.
- *
- * Deliberately absent: task status and review state (a person's call).
- */
 export function workTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

@@ -14,10 +14,6 @@ import { IconSparkles } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 
-/**
- * Every published entry of the "Eva Weekly Changelog" automation as a timeline.
- * The dialog shows only the newest one; this is the full archive.
- */
 export function WhatsNewClient() {
   const entries = useQuery(api.changelog.listChangelog);
 

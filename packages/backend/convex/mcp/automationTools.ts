@@ -189,15 +189,6 @@ const automationIdArg = z
   .string()
   .describe("The automation's id, as returned by list_automations.");
 
-/**
- * Tools that manage Eva automations: scheduled prompts that run an agent
- * against a repo, report a summary and findings, and (unless read-only) open
- * a PR. Findings can be turned into quick tasks.
- *
- * Deliberately absent: installing catalog system automations. That stays a
- * Hub choice in the UI; installed ones are listed and can be scheduled,
- * enabled, run and removed here like any other.
- */
 export function automationTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

@@ -14,7 +14,6 @@ export function readableServerError(error: Error, fallback: string): string {
   return readableErrorMessage(error.message, fallback);
 }
 
-/** `readableServerError` for a message string alone. */
 export function readableErrorMessage(message: string, fallback: string): string {
   const cleaned = message
     .replace(/\s+/g, " ")

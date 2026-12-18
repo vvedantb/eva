@@ -329,7 +329,6 @@ async function listDocsForSource(
   return merged;
 }
 
-/** Returns the per-repo numId used in Eva doc URLs (/docs/$numId/…). */
 export const getPathNumId = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.number(),
@@ -342,7 +341,6 @@ export const getPathNumId = internalQuery({
   },
 });
 
-/** Fetches a PR recap doc by pull request URL. */
 export const getRecapByPrUrl = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -433,7 +431,6 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Creates a new doc in a repo. */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -556,7 +553,6 @@ export const createFromSession = authMutation({
   },
 });
 
-/** Ensures a sync document exists for a legacy doc (lazy migration). */
 export const ensureSyncDoc = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
@@ -609,7 +605,6 @@ export const addInterviewMessage = authMutation({
   },
 });
 
-/** Clears a doc's interview history and associated sandbox. */
 export const clearInterview = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
@@ -623,7 +618,6 @@ export const clearInterview = authMutation({
   },
 });
 
-/** Looks up a PR recap doc by stable GitHub PR URL within a codebase. */
 export const getByPrUrl = internalQuery({
   args: {
     repoId: v.id("githubRepos"),

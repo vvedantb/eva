@@ -1,11 +1,6 @@
 import type { FeedbackSentiment } from "./chatFeedback";
 import { DIFF_TURN_LABEL, restoreTurnLabel } from "./turnCheckpoint";
 
-/**
- * A chat message's menu (web right-click, phone press and hold): the thumbs
- * first, then these actions in this order. Each app shows only the ones that
- * apply (`copy-markdown` is web only, `select` and `retry` phone only).
- */
 export const MESSAGE_MENU_ACTIONS = [
   "reply",
   "copy",
@@ -35,12 +30,10 @@ export function messageMenuLabel(key: MessageMenuActionKey, sandboxRunning = tru
   return key === "turn-restore" ? restoreTurnLabel(sandboxRunning) : LABELS[key];
 }
 
-/** The actions in menu order, whatever order they were built in. */
 export function sortMessageMenuActions<T extends { key: MessageMenuActionKey }>(actions: readonly T[]): T[] {
   return [...actions].sort((a, b) => MESSAGE_MENU_ACTIONS.indexOf(a.key) - MESSAGE_MENU_ACTIONS.indexOf(b.key));
 }
 
-/** The two thumbs on a finished reply, in menu order. */
 export const MESSAGE_RATINGS: ReadonlyArray<{ sentiment: FeedbackSentiment; label: string }> = [
   { sentiment: "positive", label: "Good reply" },
   { sentiment: "negative", label: "Bad reply" },

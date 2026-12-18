@@ -38,11 +38,6 @@ async function findMentionEntity(
   return null;
 }
 
-/**
- * The doc, session, project or quick task a `#` token id names, when `userId`
- * can read its repo. Any repo the person can reach counts, not only the one
- * the mention was written in.
- */
 export async function findReadableMention(
   db: QueryCtx["db"],
   rawId: string,

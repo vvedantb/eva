@@ -1,4 +1,3 @@
-/** One sampled pointer position, in CSS pixels of the sketch surface. */
 export interface SketchPoint {
   x: number;
   y: number;
@@ -7,14 +6,12 @@ export interface SketchPoint {
 
 export type SketchStroke = SketchPoint[];
 
-/** Red ink reads on light and dark pages alike, as on a review markup. */
 export const SKETCH_INK = "#ef4444";
 const MAX_WIDTH = 4;
 const MIN_WIDTH = 1.75;
 const SPEED_THINNING = 0.12;
 const WIDTH_EASING = 0.35;
 
-/** The next point of a stroke, its width eased from the previous point. */
 export function nextSketchPoint(
   previous: SketchPoint | undefined,
   x: number,
@@ -30,7 +27,6 @@ export function nextSketchPoint(
   };
 }
 
-/** Draws strokes; `scale` maps sketch CSS pixels onto the target canvas. */
 export function drawSketchStrokes(
   context: CanvasRenderingContext2D,
   strokes: ReadonlyArray<SketchStroke>,
@@ -77,11 +73,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/**
- * Lays the strokes over the page screenshot and returns one PNG file. The
- * screenshot may be at a higher pixel ratio than the sketch, so the strokes
- * scale to its width.
- */
 export async function composeSketchImage(
   screenshotDataUrl: string,
   strokes: ReadonlyArray<SketchStroke>,

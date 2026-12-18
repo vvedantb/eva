@@ -64,24 +64,6 @@ import {
   sessionSandboxProfile,
 } from "../_sessions/owner";
 
-/**
- * Starts the app server in Preview Console (Vercel tmux) so Console can show
- * logs. `ownerKey` must match the Preview Console PTY owner
- * (`session-*` / `task-*` / `project-*`).
- *
- * Sandbox start never calls this: the server starts on demand, when a preview
- * URL is requested (Preview tab, `/p/` link, MCP `get_preview_url`, through
- * `ensureSessionPreviewServices`) or when an agent calls `start_dev_server`.
- *
- * Eva launches `exec next|vite -p <listen>` so customer package.json `-p`
- * flags cannot bind the wrong port. Proxy owns 3000.
- *
- * `dir` defaults to the primary repo's workspace root; only the primary uses
- * this path (framework auto-detection assumes `rootDir` is relative to it).
- * A linked repo's dev server goes through
- * `launchLinkedRepoDevServerInVercelConsole` instead, which skips detection
- * entirely — linked repos always have an explicit `devCommand`.
- */
 export async function launchPreviewDevServer(
   handle: SandboxHandle,
   ownerKey: string,
@@ -105,11 +87,6 @@ export async function launchPreviewDevServer(
   );
 }
 
-/**
- * `startSessionServices` plus the chat alert for a failed seeded Supabase
- * restore — that failure is non-fatal so the dev server still launches, and
- * this alert is the only place the user sees it.
- */
 export async function startServicesWithRestoreAlert(
   ctx: GenericActionCtx<DataModel>,
   parentId: Id<"sessions">,
@@ -1301,12 +1278,6 @@ async function prepareSessionSandboxInternal(
   }
 }
 
-/**
- * Executes the user-confirmed force-push after a publish refused a rewritten
- * local branch (see rewrittenBranchPublishError). The outcome lands in the
- * session chat either way: the recovery banner that scheduled this has no
- * other channel to report back on.
- */
 export const performForcePushBranch = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1365,7 +1336,6 @@ export const performForcePushBranch = internalAction({
   },
 });
 
-/** Starts a session sandbox end-to-end and notifies the session of readiness or error. */
 export const startSessionSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1516,7 +1486,6 @@ export const startSessionSandbox = internalAction({
   },
 });
 
-/** Prepares a session sandbox and returns the sandbox ID without notifying the session. */
 export const prepareSessionSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),

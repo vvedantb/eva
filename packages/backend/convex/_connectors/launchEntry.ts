@@ -16,7 +16,6 @@ export type AppConnectorSetting = Infer<typeof appConnectorSettingValidator>;
 type TeamConnectorSetting = Infer<typeof teamConnectorSettingValidator>;
 type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
 
-/** The team decides whether a connector writes; each app sets only its scope. */
 export function appConnectorSettings(
   team: readonly TeamConnectorSetting[],
   repo: readonly RepoConnectorSetting[],
@@ -31,7 +30,6 @@ export function appConnectorSettings(
   });
 }
 
-/** Sandbox env var holding the connector MCP list (read by `callback-src/evaMcp.ts`). */
 export const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
 export interface ConnectorMcpEntry {
@@ -41,11 +39,6 @@ export interface ConnectorMcpEntry {
   auth: string;
 }
 
-/**
- * Where Eva forwards one connector's MCP traffic. `readTools` is set when Eva
- * must hide and block write tools itself: the read tool names the server does
- * not mark `readOnlyHint`.
- */
 export interface ConnectorUpstream {
   url: string;
   auth: string;
@@ -59,7 +52,6 @@ function settingFor(
   return settings.find((setting) => setting.provider === provider);
 }
 
-/** Writes stay blocked unless the connector allows them or the repo opted in. */
 export function isConnectorReadOnly(
   provider: ConnectorProvider,
   settings: readonly AppConnectorSetting[],
@@ -70,11 +62,6 @@ export function isConnectorReadOnly(
   return settingFor(provider, settings)?.allowWrites !== true;
 }
 
-/**
- * Sandboxes reach connectors through Eva at `<prefix><provider>`, so Eva adds
- * a live token to every request. Provider tokens never enter the sandbox, and
- * short-lived ones (Paper: 5 minutes) outlive the chat's long-running daemon.
- */
 export const CONNECTOR_GATEWAY_PATH_PREFIX = "/api/connector-mcp/";
 
 export function connectorUpstream(
@@ -102,7 +89,6 @@ export function connectorUpstream(
   };
 }
 
-/** The sandbox's MCP entry for one connector, or null when it is not injected. */
 export function connectorMcpEntry(
   provider: ConnectorProvider,
   token: PickedConnectorToken,

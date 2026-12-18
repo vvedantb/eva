@@ -28,15 +28,6 @@ export function parsePendingQuestion(
   }
 }
 
-/**
- * The shown row a coordinator's open question (`pendingQuestions.getPinned`)
- * renders under. The pin stores only `askedAt`, so this walks back from it:
- * the newest Eva reply created at or before `askedAt` (the turn that asked),
- * unless a person wrote after that reply — then the newest row before
- * `askedAt`, so the card never sits above a message sent before it was asked.
- * `undefined`: no shown row is that old (an older page, or outside the
- * rendered window); the caller shows the card after the last row.
- */
 export function findQuestionAnchorId<
   TId extends string,
   TRow extends ChatUserAttribution & { _id: TId; _creationTime: number },
@@ -51,11 +42,6 @@ export function findQuestionAnchorId<
   return before.at(-1)?._id;
 }
 
-/**
- * The answer `pendingQuestions.answer` expects: question text → selected
- * label, or the free-text "Other" reply. Multi-select joins labels with ", ",
- * the shape AskUserQuestion reads from `updatedInput.answers`.
- */
 export function buildStructuredAnswer(
   questions: ReadonlyArray<ParsedQuestion>,
   answerFor: (question: ParsedQuestion, index: number) => readonly string[],
@@ -70,12 +56,6 @@ export function buildStructuredAnswer(
   return result;
 }
 
-/**
- * A question the agent saved on its reply (not a blocking one), answered as a
- * chat message, as the web dock sends it: `Q: <question>` and `A: <answer>`
- * per question, in order, a blank line apart. `answers` is
- * `buildStructuredAnswer`'s shape.
- */
 export function formatQuestionAnswers(
   questions: ReadonlyArray<ParsedQuestion>,
   answers: Readonly<Record<string, string>>,
@@ -85,12 +65,6 @@ export function formatQuestionAnswers(
     .join("\n\n");
 }
 
-/**
- * A question step the user has not answered yet: no non-empty answer is
- * recorded. While the live dock or pinned card holds the same prompt, the
- * transcript hides it, so one open question shows once. After the answer
- * lands, the step carries `answers` and the record shows it.
- */
 export function isOpenQuestionStep(step: { answers?: Readonly<Record<string, string>> | undefined }): boolean {
   return !Object.values(step.answers ?? {}).some((answer) => answer.trim().length > 0);
 }

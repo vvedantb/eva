@@ -11,12 +11,6 @@ import { findWorkSession } from "../_sessions/owner";
 import { taskHasRun } from "./runSummary";
 import { hasActiveTaskRun, taskRunFailure } from "./taskRunStatus";
 
-/**
- * What the task page, card menu and phone need to know about a task's runs:
- * the task-mode turns in its chat (`taskRunTurn.ts`). One read for quick and
- * project tasks, so the clients never branch on the task kind. A PR that
- * failed to open shows as an alert in the chat, not here.
- */
 export const getRunFacts = authQuery({
   args: { taskId: v.id("agentTasks") },
   returns: v.union(
@@ -43,12 +37,6 @@ export const getRunFacts = authQuery({
   },
 });
 
-/**
- * The tasks, of those named, whose last run failed and that is still their
- * latest outcome (`taskRunFailure`): the failed badge on task lists and
- * project panels. A task of `repoId` needs only the draft check; any other
- * task the full access check.
- */
 export const getTaskIdsWithFailedRun = authQuery({
   args: {
     repoId: v.id("githubRepos"),

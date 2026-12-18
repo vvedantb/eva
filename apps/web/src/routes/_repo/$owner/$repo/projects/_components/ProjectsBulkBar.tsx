@@ -11,11 +11,6 @@ interface ProjectsBulkBarProps {
   onArchive: () => void;
 }
 
-/**
- * The projects board's selection bar. Same shell as quick tasks; the one
- * action projects have is archive (a project's stage is derived from its
- * tasks, so there is no phase to set).
- */
 export function ProjectsBulkBar({
   isSelecting,
   selectedCount,

@@ -17,15 +17,6 @@ export const repoShaValidator = v.object({
   sha: v.string(),
 });
 
-/**
- * Turn checkpoint shas the sandbox callback stamps on every completion it posts
- * (`callback-src/runtime/turnCheckpoint.ts`), whatever the surface. Every
- * completion receiver must spread these into its args: a closed validator
- * rejects the whole call with ArgumentValidationError, the reply is lost and
- * the turn hangs on "Working…". Session, quick-task and project chat persist
- * them (`messageFields.beforeSha`); other surfaces accept and ignore them, and
- * the callback's own allow-list stops it stamping those in the first place.
- */
 export const turnCheckpointArgs = {
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
@@ -33,17 +24,11 @@ export const turnCheckpointArgs = {
   afterShas: v.optional(v.array(repoShaValidator)),
 };
 
-/**
- * The durable-turn lease a daemon presents with every completion it posts
- * while it holds one. Every chat completion receiver accepts these, or a
- * fenced completion fails validation and the reply is lost.
- */
 export const turnLeaseFenceArgs = {
   turnId: v.optional(v.string()),
   leaseGeneration: v.optional(v.number()),
 };
 
-/** Args every sandbox completion callback posts to a `handleCompletion` receiver. */
 export const completionCallbackArgs = {
   success: v.boolean(),
   result: v.union(v.string(), v.null()),
@@ -62,11 +47,6 @@ const daemonClaimDrainFields = {
   steers: v.optional(v.array(v.object({ id: v.string(), text: v.string(), prompt: v.string() }))),
 };
 
-/**
- * What a chat daemon's `claimPendingTurn` returns on every surface: an empty
- * claim (drains only, no prompt) or a durable claim that carries the lease.
- * The empty claim keeps the `legacy` tag so every daemon bundle parses it.
- */
 export const daemonClaimResultValidator = v.union(
   v.object({
     prompt: v.null(),
@@ -187,7 +167,6 @@ export const findingTriageValidator = v.object({
   evaluatedAt: v.number(),
 });
 
-/** What a reader sees change; mirrors `_scopeCheck/describe.ts`. */
 export const changeKindValidator = v.union(
   v.literal("icon"),
   v.literal("colour"),
@@ -200,13 +179,6 @@ export const changeKindValidator = v.union(
   v.literal("internal"),
 );
 
-/**
- * One diff hunk Jev judged the prompt did not ask for.
- *
- * Everything past `necessary` is optional: rows written before the plain-English
- * pass, and hunks whose extra Jev calls failed, still render from the file and
- * header alone.
- */
 export const scopeCheckHunkValidator = v.object({
   file: v.string(),
   header: v.string(),
@@ -263,7 +235,6 @@ export const taskProgressFields = {
 
 export const taskProgressValidator = v.object(taskProgressFields);
 
-/** Known per-user experimental opt-in keys (settings → Experimental). */
 export const experimentalFlagKeyValidator = v.union(
   v.literal("sessionTabs"),
   v.literal("blurPid"),
@@ -306,13 +277,6 @@ export const sandboxGitSyncValidator = v.object({
   unpushedCommits: v.number(),
 });
 
-/**
- * Stored shape on `users.experimentalFlags` — missing key means off.
- * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
- * the `simpleView*` parts. Drop it once that has run in prod.
- * `disableAutoArchive` is retired too: `dataMigrations:dropDisableAutoArchive`
- * clears it. Drop it and that migration once it has run in prod.
- */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
@@ -395,7 +359,6 @@ export const usageLimitWindowValidator = v.object({
   resetsAt: v.optional(v.number()),
 });
 
-/** One stored env var on a repo or team env var document. */
 export const envVarEntryValidator = v.object({
   key: v.string(),
   value: v.string(),
@@ -411,7 +374,6 @@ export const maskedEnvVarEntryValidator = v.object({
   seedOnly: v.boolean(),
 });
 
-/** One chat surface, keyed by its kind and the id of its owning row. */
 export const chatRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
   v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),

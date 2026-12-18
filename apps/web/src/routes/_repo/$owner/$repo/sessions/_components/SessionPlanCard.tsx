@@ -32,7 +32,6 @@ const MarkdownEditor = lazyWithPreload(() =>
   ),
 );
 
-/** The session plan (`planContent`) in the Plan tab, with its actions. */
 export function SessionPlanCard({
   planMarkdown,
   onImplement,

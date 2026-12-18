@@ -10,14 +10,11 @@ import {
   trimRawOutputHead,
 } from "../runtime/state.js";
 
-/** Trims a string to at most OUTPUT_BUFFER_MAX_BYTES bytes, dropping from the head. */
 export function trimBufferHead(buf: string): string {
   if (buf.length <= OUTPUT_BUFFER_MAX_BYTES) return buf;
   return buf.slice(buf.length - OUTPUT_BUFFER_MAX_BYTES);
 }
 
-/** Appends to S.rawOutput with head trimming. Shifts S.lastProcessed by the same amount so
- * flushStreaming's line cursor stays aligned with the retained tail after a trim. */
 export function appendToRawOutput(text: string): void {
   appendRawOutputChunk(text);
   const trimAmount = trimRawOutputHead(OUTPUT_BUFFER_MAX_BYTES);
@@ -26,12 +23,10 @@ export function appendToRawOutput(text: string): void {
   }
 }
 
-/** Durable append-only mirror of stdout chunks. */
 export function recordSdkRetry(detail: string): void {
   appendToRawLogFile("[sdk-retry] " + detail + "\n");
 }
 
-/** Records an SDK attempt failure in the raw log and the trimmed stderr buffer. */
 export function recordSdkAttemptFailure(
   message: string,
   extras?: { stderrMessage?: string; extraStderr?: string },
@@ -44,7 +39,6 @@ export function recordSdkAttemptFailure(
   S.stderrOutput = trimBufferHead(S.stderrOutput + stderr);
 }
 
-/** Durable append-only mirror of stdout chunks. */
 export function appendToRawLogFile(text: string): void {
   if (S.rawLogStreamFailed || !text) return;
   try {

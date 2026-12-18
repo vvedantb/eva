@@ -32,14 +32,6 @@ import {
 
 const SHARING_HELP_ID = "account-sharing-help";
 
-/**
- * Per-user "bring your own account" management. A user adds their own coding
- * agent logins (Claude Code OAuth token, Cursor API key, Codex/opencode auth);
- * when selected in a session or task's model picker, that account's credentials
- * are injected at sandbox launch instead of the shared team credential, so the
- * usage bills to the user. Values are encrypted at rest and only revealed on
- * demand.
- */
 export function AccountsClient() {
   const accounts = useQuery(api.userProviderAccounts.list, {});
   const remove = useMutation(api.userProviderAccounts.remove);

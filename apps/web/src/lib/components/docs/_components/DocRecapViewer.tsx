@@ -77,9 +77,7 @@ export function DocRecapViewer({
 
   const viewTab = canonicalizeRecapDocTab(activeTab);
 
-  /* eslint-disable no-effect/no-event-handler --
-     Redirects a legacy URL the user can arrive at from a bookmark or a link, so
-     the trigger is the route itself rather than anything clicked here. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (activeTab === viewTab) return;
     const segment = entityPathSegment(doc);

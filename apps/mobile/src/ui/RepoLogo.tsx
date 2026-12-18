@@ -5,11 +5,6 @@ import { useScheme } from "@/ui/theme";
 
 const ROUNDED_MD = 14;
 
-/**
- * The web `RepoLogo`: the repo's uploaded logo at `size` (`rounded-md`, a
- * 1-wide border; `bordered={false}` is the web `border-0`), else `fallback`,
- * the place's own letter tile or GitHub mark (nothing when unset).
- */
 export function RepoLogo({
   logoUrl,
   size,

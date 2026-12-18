@@ -32,17 +32,6 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "settings", label: "Settings" },
 ];
 
-/**
- * One automation (the web automation page): when it runs, an On switch
- * (`automations.update`), Run now for a scheduled one (`automations.runNow`),
- * then Runs | Settings (`?tab=`, as the web's tabs). Runs is its prompt and
- * its last 50 runs, newest first: a row is its status, when it started and
- * how long it took; a tap opens its result (the report, the error, the pull
- * request it opened) and marks it read, as the web; a run in progress can be
- * stopped. Settings is the web Settings tab (`AutomationSettings`). Not here
- * from the web: email drafts and the live activity of a running run. With
- * Actions on, a run lists its findings to turn into tasks (`FindingsList`).
- */
 export default function AutomationScreen() {
   const params = useLocalSearchParams<{ automationId: string; repo?: string; tab?: string }>();
   const router = useRouter();

@@ -30,11 +30,6 @@ function CustomTabIcon({ icon }: { icon: string }) {
   );
 }
 
-/**
- * One editable custom-tab row. Fields are uncontrolled (defaultValue + onBlur):
- * each blur patches its own field while sourcing the untouched fields from the
- * live query row — no draft state mirrored from Convex.
- */
 export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
   const update = useMutation(api.appTabs.update);
   const toggleEnabled = useMutation(api.appTabs.toggleEnabled);

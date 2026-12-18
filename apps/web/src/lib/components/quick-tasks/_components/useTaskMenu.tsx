@@ -31,13 +31,6 @@ function moveTargetName(
   return "";
 }
 
-/**
- * Props for `TaskCardMenuItems` plus the Archive and Move confirm dialogs. The
- * dialogs render beside the menu, not in it: Radix unmounts menu content on
- * close. They mount on first use, then stay so the close animation plays: a
- * board renders dozens of cards and almost none open a dialog. Shared by the
- * task card and the task header.
- */
 export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
   const { id, title, groupedCodebases } = args;
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);

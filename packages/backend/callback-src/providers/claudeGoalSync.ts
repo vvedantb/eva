@@ -87,7 +87,6 @@ function setGoal(next: Goal): void {
   persistGoal(next);
 }
 
-/** Feeds one SDK frame (every frame, any turn kind) to the goal tracker. */
 export function trackClaudeGoalFrame(message: JsonObject): void {
   if (
     message.type === "system" &&

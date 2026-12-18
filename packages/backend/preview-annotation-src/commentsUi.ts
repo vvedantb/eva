@@ -16,11 +16,6 @@ function loadedModule(): PreviewCommentsUiModule | null {
   return typeof module?.mount === "function" ? module : null;
 }
 
-/**
- * Loads Eva's comment UI bundle from the proxy (once, on first use) and
- * mounts it. The card, drawer and thread popover then come from the same
- * React components as Eva's Preview tab.
- */
 export function loadCommentsUi(
   options: Parameters<PreviewCommentsUiModule["mount"]>[0],
 ): Promise<PreviewCommentsUi> {
@@ -59,7 +54,6 @@ export function takeReopen(): { reveal: string | null } | null {
   }
 }
 
-/** Loads `path` and reopens the drawer there, revealing `reveal` if set. */
 export function openPageWithDrawer(path: string, reveal: string | null): void {
   try {
     window.sessionStorage.setItem(REOPEN_KEY, "1");

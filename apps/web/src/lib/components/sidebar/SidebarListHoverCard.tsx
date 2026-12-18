@@ -77,7 +77,6 @@ function HoverCardDates({
   );
 }
 
-/** Compact author for folder-layout session rows (smaller avatar + name). */
 export function SessionFolderAuthor({ userId }: { userId: Id<"users"> }) {
   const user = useQuery(api.users.get, { id: userId });
   return (
@@ -150,10 +149,6 @@ interface SessionHoverCardBodyProps {
   baseBranch?: string;
 }
 
-/**
- * Hover body for a session, shared by the vertical sidebar row and the
- * horizontal Chrome-style tab so both describe a session the same way.
- */
 export function SessionHoverCardBody({
   title,
   sessionId,
@@ -217,7 +212,6 @@ interface SidebarListHoverCardProps {
   children: ReactNode;
 }
 
-/** Whole-row hover card: title, optional preview (3 lines), author + created and updated times. */
 export function SidebarListHoverCard({
   title,
   preview,

@@ -1,10 +1,5 @@
 import { LogoMark } from "@/lib/components/LogoMark";
 
-/**
- * Neutral full-screen placeholder while auth state is unknown.
- * Must not resemble the signed-in app shell — visitors who bounce to
- * login/landing should never briefly see sidebar/content chrome.
- */
 export function AuthLoadingScreen() {
   return (
     <div

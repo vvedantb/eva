@@ -10,7 +10,6 @@ import {
 } from "../validators";
 import { connectedAccountStatusValidator } from "../_validators/tableFields";
 
-/** How long an OAuth authorize-hop nonce stays redeemable (connectors and GitHub). */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const storedTokenValidator = v.object({
@@ -28,7 +27,6 @@ const storedTokenValidator = v.object({
   status: connectedAccountStatusValidator,
 });
 
-/** The team's sign-in for `provider`. */
 export async function findConnection(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
@@ -160,7 +158,6 @@ export const deleteStoredToken = internalMutation({
   },
 });
 
-/** Team connections are managed by team owners only. */
 export const isTeamOwner = internalQuery({
   args: { teamId: v.id("teams"), userId: v.id("users") },
   returns: v.boolean(),
@@ -194,12 +191,6 @@ async function rowWithGrant(
   return row && (row.refreshToken ?? null) === expectedRefreshToken ? row : null;
 }
 
-/**
- * Writes only while the row still holds the grant the caller read
- * (`expectedRefreshToken`, as stored). A disconnect, a reconnect or another
- * request's refresh changes or removes it, and the caller re-reads instead of
- * overwriting that newer state. Edits to other fields do not block.
- */
 export const saveRefreshedToken = internalMutation({
   args: {
     id: v.id("connectedAccounts"),
@@ -225,7 +216,6 @@ export const saveRefreshedToken = internalMutation({
   },
 });
 
-/** Marks a sign-in `needsReconnect`, under the same grant guard. */
 export const markNeedsReconnect = internalMutation({
   args: {
     id: v.id("connectedAccounts"),

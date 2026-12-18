@@ -6,13 +6,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { useAttachments } from "@/chat/useAttachments";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The pill composer's +, as Eva's web compact `ComposerPlusMenu`: the trigger
- * is `bg-muted text-foreground`, and it opens a small menu with the web's
- * attach item, "Attach files" (any file, images included; the web's Skills and Data
- * submenus are the phone's `/` and `@`). Shared by the chat, the new session
- * and the preview comment reply box.
- */
 export function AttachButton({ attachments }: { attachments: Pick<ReturnType<typeof useAttachments>, "attach"> }) {
   const theme = EVA_THEME[useScheme()];
   return (

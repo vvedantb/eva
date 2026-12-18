@@ -89,11 +89,6 @@ function formatValue(field: TaskEventRow["field"], value: string | undefined): s
   return value.length > VALUE_MAX ? `${value.slice(0, VALUE_MAX - 1)}…` : value;
 }
 
-/**
- * One event line in words, in parts so each app can weight them:
- * "Vedant changed status To do → In progress", "Vedant changed description"
- * (no values), or "PR merged → Done" (a GitHub result, no actor).
- */
 export type TaskEventDescription = {
   actor: string | undefined;
   action: string;
@@ -101,7 +96,6 @@ export type TaskEventDescription = {
   to: string | undefined;
 };
 
-/** The words of one event line (`TaskEventDescription`). */
 export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
   if (event.field === "pr") {
     const merged = event.newValue === "merged";
@@ -123,7 +117,6 @@ export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
   };
 }
 
-/** "3 changes": the text of a folded run of event lines. */
 export function taskEventFoldLabel(count: number): string {
   return `${count} changes`;
 }

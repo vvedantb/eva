@@ -11,10 +11,6 @@ import {
 import { ArtifactContent } from "./ArtifactViewer";
 import { openArtifactInNewTab } from "./_open";
 
-/**
- * Artifact opened from the sandbox Artifacts tab, rendered beside the chat
- * instead of navigating to `/artifacts/$id`.
- */
 export function SourceArtifactViewer({
   artifact,
   onBack,

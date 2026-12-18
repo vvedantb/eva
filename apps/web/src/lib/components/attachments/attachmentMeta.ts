@@ -25,10 +25,8 @@ export {
   type AttachmentFileMeta,
 } from "@eva/shared";
 
-/** Pasted plain text longer than this attaches as a `.txt` file instead. */
 export const PASTE_ATTACHMENT_THRESHOLD_CHARS = 2000;
 
-/** Icon for a non-image attachment, keyed by MIME type or extension. */
 export function iconForAttachment(
   filename: string | undefined,
   contentType: string | null | undefined,
@@ -43,10 +41,6 @@ const ATTACHMENT_ICONS: Record<AttachmentFileKind, Icon> = {
   file: IconFile,
 };
 
-/**
- * Splits picked or pasted files into the ones a task or composer accepts,
- * given how many it already holds, and toasts once per kind of rejection.
- */
 export function acceptAttachmentFiles(
   files: File[],
   currentCount: number,
@@ -58,16 +52,10 @@ export function acceptAttachmentFiles(
   return accepted;
 }
 
-/** Build a plain-text File for a large paste that should attach instead of inline. */
 export function buildPastedTextFile(text: string): File {
   return new File([text], "pasted-text.txt", { type: "text/plain" });
 }
 
-/**
- * Attach pasted text as a file when over the threshold and under the cap.
- * Returns true when attached (caller should preventDefault); false when the
- * caller should insert the text inline (under threshold or at attachment cap).
- */
 export function attachPastedTextIfLarge(
   text: string,
   currentCount: number,

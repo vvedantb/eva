@@ -101,9 +101,7 @@ export function useLiveCursors(
     presenceState?.some((member) => member.userId !== userId && member.online),
   );
 
-  /* eslint-disable no-effect/no-external-store-subscription --
-     The "store" is the clock: a timer that only runs while the tab is visible
-     and other people are online. There is no snapshot to subscribe to. */
+  /* eslint-disable no-effect/no-external-store-subscription */
   useEffect(() => {
     if (!hasRemoteOnline) return;
     let intervalId = 0;

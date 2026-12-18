@@ -32,7 +32,6 @@ import { useScheme } from "@/ui/theme";
 
 type Candidates = FunctionReturnType<typeof api.github.listPullRequestCandidates>;
 
-/** One field of the web metadata column a reader can change: the action it saves with, and its error wording. */
 export type MetaField = "reviewers" | "assignees" | "labels";
 
 const FIELD: Record<MetaField, { title: string; error: string; empty: string }> = {
@@ -41,13 +40,6 @@ const FIELD: Record<MetaField, { title: string; error: string; empty: string }> 
   labels: { title: "Labels", error: "Couldn't change the labels", empty: "This repository has no labels." },
 };
 
-/**
- * The web `usePrMetaEdit`: the candidates (collaborators and labels, one
- * request, read on the first pencil press and kept for the screen) and the
- * three whole-set saves (`github.setPullRequestReviewers`, `…Assignees`,
- * `…Labels`). Each save calls `onSaved`, which reads the overview again, as
- * GitHub is the source of truth; a failure is a toast with GitHub's words.
- */
 export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSaved: () => void) {
   const listCandidates = useAction(api.github.listPullRequestCandidates);
   const setReviewers = useAction(api.github.setPullRequestReviewers);
@@ -90,14 +82,6 @@ export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSav
 
 export type PrMetaEditState = ReturnType<typeof usePrMetaEdit>;
 
-/**
- * The web pencil on a metadata row (`PrMetaEditor`) and its picker, as a
- * bottom sheet: a search field over every candidate, the ones set now ticked.
- * A row toggles one and saves the whole set at once, as the web (no Save
- * button); the sheet stays open for the next. Rows wait while a save runs, so
- * the next toggle starts from the set GitHub has (chose: the web lets a second
- * toggle start from the stale set).
- */
 export function PrMetaEditButton({
   field,
   selected,
@@ -184,7 +168,6 @@ export function PrMetaEditButton({
   );
 }
 
-/** GitHub label colours are data, not theme tokens, so they stay a dot (the web `LabelDot`). */
 export function LabelDot({ color }: { color: string }) {
   return <View className="size-2 rounded-full" style={{ backgroundColor: `#${color}` }} />;
 }
@@ -210,12 +193,6 @@ function usePrEdit(repoId: Id<"githubRepos">, prNumber: number, onSaved: () => v
   return { save, saving, error, clearError: () => setError(null) };
 }
 
-/**
- * The web description editor (`PrDescriptionEditor`, opened by the pencil
- * beside the description) as a bottom sheet: the textarea, the error, "Saved
- * to GitHub as the eva app." and Cancel / Save. The draft starts from the
- * description each time it opens.
- */
 export function DescriptionEditSheet({
   open,
   onOpenChange,
@@ -287,11 +264,6 @@ export function DescriptionEditSheet({
   );
 }
 
-/**
- * The web "Rename pull request" dialog (the Reviews sidebar row menu; here
- * the review ⋯ menu): the title field, Return renames, and Rename waits for a
- * changed, non-empty title.
- */
 export function RenameDialog({
   open,
   onOpenChange,

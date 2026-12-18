@@ -60,15 +60,6 @@ type DiffSource =
       refreshing: boolean;
     };
 
-/**
- * The Code tab, as Cursor has it: no toolbar of its own — its few controls
- * portal into the tab row — then a card per file and a file tree on the right
- * that can be folded away. Each card has a Viewed tick (persisted per pull
- * request), and checking one folds it, as GitHub does.
- *
- * Scoped to one commit, the diff is read-only: a line comment is anchored to the
- * whole change, so commenting is switched off until All commits is back.
- */
 export function DiffsPanel({
   prUrl,
   repoId,

@@ -32,7 +32,6 @@ type FinalizePrRecapOutcomeParams = {
   outcome: PrRecapOutcome;
 };
 
-/** Persists recap doc state and upserts the sticky GitHub PR comment for a terminal outcome. */
 export async function finalizePrRecapOutcome(
   step: WorkflowCtx,
   params: FinalizePrRecapOutcomeParams,

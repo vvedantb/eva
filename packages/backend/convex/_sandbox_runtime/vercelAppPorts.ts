@@ -13,10 +13,8 @@ const packageJsonDepsSchema = z
   })
   .catch({ dependencies: {}, devDependencies: {} });
 
-/** Public auth-proxy port for all Vercel app/dev Previews. */
 export const VERCEL_PREVIEW_PROXY_PORT = DEFAULT_PREVIEW_PORT;
 
-/** Listen port when the logical/UI port is 3000 (proxy owns that slot). */
 export const VERCEL_APP_INTERNAL_PORT = 13000;
 
 function isUsablePort(port: number): boolean {
@@ -28,10 +26,6 @@ function packageDirShell(rootDir: string): string {
   return rootDir ? `${workspaceRoot}/${rootDir}` : workspaceRoot;
 }
 
-/**
- * Where the app listens inside a Vercel sandbox for a given UI/logical port.
- * Proxy always owns 3000; app uses 13000 in that case, otherwise the logical port.
- */
 export function vercelAppListenPort(logicalPort: number): number {
   const logical = isUsablePort(logicalPort)
     ? logicalPort
@@ -51,7 +45,6 @@ export function vercelAppListenPort(logicalPort: number): number {
 
 export type VercelDevFramework = "next" | "vite" | "unknown";
 
-/** Detects Next vs Vite from package.json deps (Eva launch path only). */
 export async function detectVercelDevFramework(
   handle: SandboxHandle,
   rootDir: string,
@@ -72,10 +65,6 @@ export async function detectVercelDevFramework(
   return "unknown";
 }
 
-/**
- * Eva-owned console command that binds the framework CLI to `listenPort`.
- * Does not edit the customer repo — only what Eva runs in the sandbox.
- */
 export function vercelForcedFrameworkDevCommand(
   packageManager: string,
   rootDir: string,
@@ -111,11 +100,6 @@ function withListenPortInCommand(
   return `PORT=${listenPort} ${devCommand}`;
 }
 
-/**
- * Resolves the Console launch command for a Vercel app Preview.
- * Prefers `exec next|vite -p <listen>`; falls back to rewriting PORT= in
- * the session's existing command when the framework is unknown.
- */
 export async function resolveVercelConsoleDevCommand(
   handle: SandboxHandle,
   rootDir: string,

@@ -28,7 +28,6 @@ interface UsageOverviewProps {
   title: string;
   totals: UsageOverviewTotals;
   prsMerged: number;
-  truncated: boolean;
 }
 
 /**
@@ -42,9 +41,8 @@ export function UsageOverview({
   title,
   totals,
   prsMerged,
-  truncated,
 }: UsageOverviewProps) {
-  const notes = usageOverviewNotes(totals, truncated);
+  const notes = usageOverviewNotes(totals);
 
   return (
     <section className="flex flex-col gap-3 px-4">

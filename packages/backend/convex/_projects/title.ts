@@ -9,11 +9,6 @@ import { newestChatRows } from "../_messages/taskEvents";
 
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
-/**
- * What `textGen.regenerateProjectTitle` needs to re-title a project: its
- * title, description and the recent coordinator chat in chronological order,
- * as `sessions.getTitleContext` gives a session's.
- */
 export const getTitleContext = internalQuery({
   args: { projectId: v.id("projects") },
   returns: v.union(
@@ -57,11 +52,6 @@ export const getTitleContext = internalQuery({
   },
 });
 
-/**
- * Applies a regenerated project title when it is new and the project is
- * still live, then mirrors it into the coordinator session and the primary
- * PR, as `projects.update` does for a rename.
- */
 export const applyRegeneratedTitle = internalMutation({
   args: { projectId: v.id("projects"), title: v.string() },
   returns: v.null(),

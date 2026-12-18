@@ -7,11 +7,6 @@ const STARTUP_ACTIVITY = JSON.stringify([
   { type: "tool", label: "Starting sandbox...", status: "active" },
 ]);
 
-/**
- * Seeds a "Starting sandbox..." streaming step for an entity so the UI shows a
- * real step instead of the random "Eva is inferring…" spinner while the start
- * action / workflow schedules. Patches the existing row or inserts a new one.
- */
 export async function seedSandboxStartupActivity(
   db: DatabaseWriter,
   entityId: string,
@@ -36,10 +31,6 @@ export async function seedSandboxStartupActivity(
   }
 }
 
-/**
- * Clears any leftover startup streaming step for an entity so a stop does not
- * re-show "Starting sandbox..." / cold-storage copy while status is stopping.
- */
 export async function clearSandboxStartupActivity(
   db: DatabaseWriter,
   entityId: string,

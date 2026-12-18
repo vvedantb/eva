@@ -39,18 +39,6 @@ function estimateHeightPx({
   );
 }
 
-/**
- * Defers mounting a file's diff until it is near the viewport. Every non-viewed
- * file in a PR is expanded at once (GitHub's behaviour, and the one reviewers
- * expect), which without this means highlighting the whole PR on the click that
- * opens the tab. The file's estimated height stays reserved until the mounted
- * diff has drawn rows (the worker lays it out a beat after mount, at 0 height
- * until then), so the scrollbar and any scroll-into-view target stay where
- * they belong and the file changes height once, to its drawn size.
- *
- * Mounting is one-way: once rendered, a file stays rendered, so scrolling back
- * over it never re-highlights and never loses a drafted comment.
- */
 export function DiffFileLazyBody({
   additions,
   deletions,

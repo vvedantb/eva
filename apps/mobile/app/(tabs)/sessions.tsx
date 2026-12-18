@@ -45,16 +45,6 @@ const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
   { id: "board", view: "board" },
 ];
 
-/**
- * The Sessions tab is the web Sessions rail: List (sessions across apps) and
- * Board (the sessions' tasks by status; Reviews has its own tab). One header
- * button holds the view (List or Board) and that view's options and
- * filters, in both views. The view is `?section=`, set in place
- * (`setParams`, so it adds no history), and saved per device
- * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
- * The "+" follows the view: List starts a session in its composer, Board
- * saves or runs one from a prompt. Search and Settings live on other tabs.
- */
 export default function SessionsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();

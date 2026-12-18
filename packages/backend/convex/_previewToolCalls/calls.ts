@@ -16,15 +16,10 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits
 import { chatEntityKindValidator } from "../_validators/enums";
 import { findMainChat } from "../_sessionChats/helpers";
 
-/** Result text is page-controlled and lands in the agent's context verbatim. */
 export const RESULT_JSON_MAX_CHARS = 32_000;
 export const ERROR_MAX_CHARS = 2_000;
 const PENDING_PAGE_SIZE = 10;
 
-/**
- * Cuts `text` to at most `max` characters, ending in a marker so the agent
- * knows the payload was cut rather than reading it as the page's full answer.
- */
 export function capText(text: string, max: number): string {
   if (text.length <= max) return text;
   const marker = `…[truncated by Eva: ${text.length} characters, kept the first ${max}]`;
@@ -45,11 +40,6 @@ const callValidator = v.object({
   ...previewToolCallFields,
 });
 
-/**
- * Unclaimed requests for the open tab to run, oldest first. The preview pane
- * is session-wide while the MCP tool files rows under the calling chat, so a
- * session id also collects its chat's rows.
- */
 export const listPending = authQuery({
   args: { parentId: previewToolCallFields.parentId },
   returns: v.array(pendingCallValidator),
@@ -143,10 +133,6 @@ export const complete = authMutation({
   },
 });
 
-/**
- * Queues a request from the MCP tool. The sandbox token was checked by the MCP
- * layer, so this stays internal. Returns null when the token's chat is gone.
- */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -176,7 +162,6 @@ export const create = internalMutation({
   },
 });
 
-/** One request, for the MCP tool's poll. Null once cleanup removed it. */
 export const get = internalQuery({
   args: { id: v.id("previewToolCalls") },
   returns: v.union(callValidator, v.null()),
@@ -184,12 +169,6 @@ export const get = internalQuery({
     await ctx.db.get(args.id),
 });
 
-/**
- * Gives up on a request the MCP tool stopped waiting for, so a tab that picks
- * it up late cannot run a side effect nobody will read. Returns the status it
- * gave up from, or null when the row had already finished (or is gone) — the
- * caller then re-reads it rather than discarding a result that just landed.
- */
 export const expire = internalMutation({
   args: { id: v.id("previewToolCalls"), error: v.string() },
   returns: v.union(v.literal("pending"), v.literal("claimed"), v.null()),
@@ -206,11 +185,6 @@ export const expire = internalMutation({
   },
 });
 
-/**
- * Deletes every request for a chat. Called when the entity's sandbox stops:
- * the agent that was waiting is dead, so no row can be read any more, and
- * finished rows are only ever read by that agent's poll.
- */
 export async function clearPreviewToolCallsForParent(
   db: DatabaseWriter,
   parentId: Doc<"previewToolCalls">["parentId"],

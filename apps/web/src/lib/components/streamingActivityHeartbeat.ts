@@ -31,11 +31,6 @@ function fingerprintStep(step: ActivityStep): string {
   ].join(FIELD_SEP);
 }
 
-/**
- * Fingerprint of user-visible work in an activity payload. Reasoning and
- * legacy thinking rows are stripped so streamed thoughts do not reset the
- * silence clock.
- */
 export function visibleActivityKey(activity: string | undefined): string {
   const steps = parseActivitySteps(activity);
   if (!steps) {
@@ -50,11 +45,6 @@ export function visibleActivityKey(activity: string | undefined): string {
   return key;
 }
 
-/**
- * Seconds to print on the heartbeat, snapped to the 30s interval, or null
- * before the first beat. 45s of silence still reads as 30s so the line
- * reprints on the same cadence as a log, not a 1Hz timer.
- */
 export function thinkingHeartbeatSeconds(
   secondsSinceLastOutput: number,
 ): number | null {
@@ -71,7 +61,6 @@ export function thinkingHeartbeatLabel(seconds: number): string {
   return `Model is thinking... (${seconds}s since last output)`;
 }
 
-/** ms until the silent-stream notice should appear, or 0 if it already should. */
 export function silentStreamDelayMs(
   startedAt: number | undefined,
   now: number,

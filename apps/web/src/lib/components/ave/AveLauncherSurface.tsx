@@ -7,17 +7,6 @@ function preloadAvePanelBody() {
   void import("@/lib/components/ave/AvePanelBody");
 }
 
-/**
- * Owns where the launcher sits, and renders the two surfaces that depend on it.
- *
- * Separate from `AveLauncherProvider` on purpose: a drag sets state on every
- * pointer move, and the provider wraps the entire app, so keeping the position
- * here confines those renders to the launcher and the popover.
- *
- * `display: contents` — the wrapper exists only to carry the custom properties
- * both children read, and must not introduce a box (a containing block here
- * would reinterpret their `fixed` offsets against it rather than the viewport).
- */
 export function AveLauncherSurface({
   isOpen,
   isMounted,

@@ -3,7 +3,6 @@ import { Text } from "react-native";
 import { timeAgo } from "@/ui/format";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 
-/** The trailing "5m" on a list row (sessions and projects). */
 export function RowTime({ at }: { at: number }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return (

@@ -25,7 +25,6 @@ import { ChatLogRow } from "./chatLog/ChatLogRow";
 import { ChatLogView } from "./chatLog/ChatLogView";
 import { useChatLog } from "./chatLog/useChatLog";
 
-/** A project's Documents tab: its summary and the child tasks it rolls up. */
 export interface ProjectDocumentsContext {
   summaryDocId: string | undefined;
   counts: ReactNode;

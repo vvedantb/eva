@@ -36,11 +36,6 @@ const THEME_ACTIONS: Array<{ mode: ThemeMode; label: string; icon: SpotlightIcon
     { mode: "system", label: "System", icon: IconDeviceDesktop },
   ];
 
-/**
- * The commands spotlight offers alongside the things it finds — the half of a
- * command palette that is not search. Built per render from the handlers the
- * dialog holds, so nothing here needs its own state.
- */
 export function buildSpotlightActions(
   deps: SpotlightActionDeps,
 ): SpotlightAction[] {
@@ -94,7 +89,6 @@ export function buildSpotlightActions(
   return actions;
 }
 
-/** Actions are filtered here rather than by cmdk, which the dialog has off. */
 export function filterSpotlightActions(
   actions: SpotlightAction[],
   query: string,

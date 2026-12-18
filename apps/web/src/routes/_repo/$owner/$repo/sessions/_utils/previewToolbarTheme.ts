@@ -8,12 +8,6 @@ function probe(className: string, text = "x"): HTMLElement {
   return element;
 }
 
-/**
- * Reads Eva's resolved tokens for the preview toolbar by styling probe
- * elements with the classes the old in-app bar used, so the page-side toolbar
- * matches it in light and dark. Tailwind emits these classes because the
- * strings below are in the source. Call again when the theme changes.
- */
 export function readPreviewToolbarTheme(): PreviewToolbarTheme {
   const surface = probe("bg-popover/95 text-foreground smooth-shadow-ring-lg");
   const tip = probe(

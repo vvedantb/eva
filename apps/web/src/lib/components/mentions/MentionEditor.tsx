@@ -71,7 +71,6 @@ function chipId(
   return token === undefined ? undefined : tokenMap.get(token);
 }
 
-/** The picker entry types, shared with the phone composer. */
 export type { MentionItem, SlashItem };
 
 export interface MentionEditorHandle {
@@ -583,9 +582,7 @@ export function MentionEditor(props: MentionEditorProps) {
 
   if (value === "" && tokenMap.size > 0) setTokenMap(new Map());
 
-  /* eslint-disable no-effect/no-event-handler --
-     Writes chip HTML into a contenteditable and repositions the caret: the DOM
-     is the external system being synchronised, not React state. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
@@ -685,11 +682,7 @@ export function MentionEditor(props: MentionEditorProps) {
     if (item) insertItem(item);
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler --
-     The open trigger is not a pure function of `value`: `insertedTokenRef` has
-     to be released across renders so the chip an accept just wrote is not read
-     back as a trigger the user is typing. Deriving it during render would
-     mutate that ref while rendering. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler */
   useEffect(() => {
     const next = findMentionTrigger(value, {
       at: atEnabled,
@@ -715,10 +708,7 @@ export function MentionEditor(props: MentionEditorProps) {
   }, [value, atEnabled, hashEnabled, slashEnabled]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler */
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     Popup placement is measured from live layout (viewport rects, anchor
-     element), so it can only be computed after the browser has laid the trigger
-     out — not during render. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   const triggerOpen = trigger !== null;
   useEffect(() => {
     if (!triggerOpen) {

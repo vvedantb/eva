@@ -8,11 +8,6 @@ import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { SANDBOX_STARTUP_PREFIX, sandboxOwnerKey } from "@eva/shared";
 import { hasRepoAccess } from "../functions";
 
-/**
- * One sandbox owner contract shared by view state, PTYs, panes, and runtime
- * APIs. Every sandbox belongs to a session (a quick task's or project's
- * sandbox is its owned session's).
- */
 export const sandboxOwnerValidator = v.object({
   kind: v.literal("session"),
   sessionId: v.id("sessions"),
@@ -26,7 +21,6 @@ export type ResolvedSandboxOwner = {
   doc: Doc<"sessions">;
 };
 
-/** Inverse of `sandboxStartupEntityId`: null when `entityId` is not a startup row. */
 export function parseSandboxStartupEntityId(
   db: Pick<GenericDatabaseReader<DataModel>, "normalizeId">,
   entityId: string,
@@ -41,10 +35,6 @@ export function parseSandboxStartupEntityId(
   return null;
 }
 
-/**
- * Reverse lookup: which session owns `sandboxId`. Unauthenticated by design:
- * callers are internal (sweeps, HTTP heartbeats).
- */
 export async function findSandboxOwnerBySandboxId(
   db: GenericDatabaseReader<DataModel>,
   sandboxId: string,
@@ -64,12 +54,6 @@ export async function findSandboxOwnerBySandboxId(
   return null;
 }
 
-/**
- * Every row that points at `sandboxId`. A session holds it for itself, a quick
- * task or a project; a doc holds its interview's persistent VM; an automation
- * run holds its run's VM. The other one-shot agents (evaluation, test gen, PR
- * recap, arena) store no sandbox id and delete their VM when they finish.
- */
 export type SandboxOwnerRows = {
   sessions: Doc<"sessions">[];
   docs: Doc<"docs">[];
@@ -103,7 +87,6 @@ export async function listSandboxOwnerRows(
   return { sessions, docs, automationRuns };
 }
 
-/** Resolves and authorizes any sandbox owner without duplicating table policy. */
 export async function resolveSandboxOwnerForUser(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -120,7 +103,6 @@ export async function resolveSandboxOwnerForUser(
   };
 }
 
-/** Like `resolveSandboxOwnerForUser`, but a missing or forbidden owner throws. */
 export async function resolveSandboxOwnerOrThrow(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -144,7 +126,6 @@ type SandboxOwnerPatch = Partial<
   >
 >;
 
-/** Patches the owner session's sandbox view fields. */
 export async function patchSandboxOwner(
   db: GenericDatabaseWriter<DataModel>,
   owner: ResolvedSandboxOwner,

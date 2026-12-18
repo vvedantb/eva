@@ -30,7 +30,6 @@ export type {
   EvaluateOutcome,
 } from "../_jev/schema";
 
-/** Agent-facing message for a failed outcome; never echoes the request. */
 export function evaluateErrorMessage(
   outcome: Extract<EvaluateOutcome, { ok: false }>,
 ): string {
@@ -68,11 +67,6 @@ Limits: state up to ${MAX_STATE_CHARS.toLocaleString("en-GB")} characters serial
 
 Data goes to Vercel AI Gateway with zero data retention requested. Pass no secrets and no personal data you would not put in a prompt.`;
 
-/**
- * Builds the tool over an injected provider call. `tools.ts` passes the Convex
- * action; tests pass a fake. The handler re-parses with the full schema so the
- * cross-field caps apply before anything leaves the process.
- */
 export function evaluateTool(
   run: (input: EvaluateInput) => Promise<EvaluateOutcome>,
 ): EvaTool {

@@ -6,11 +6,6 @@ type OpenTurnCandidate = {
   isSyntheticTurn?: boolean;
 };
 
-/**
- * Whether a daemon already claimed this durable turn. The lease is the proof:
- * a claim moves the turn to `running`, and the daemon's completion moves it on
- * to `finalizing`. Restaging a claimed turn runs its prompt a second time.
- */
 export function isTurnClaimed(turn: { state: TurnState } | null): boolean {
   return turn?.state === "running" || turn?.state === "finalizing";
 }

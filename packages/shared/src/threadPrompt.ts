@@ -1,18 +1,14 @@
 import type { PrState } from "./prState";
 
-/** Most replies the prompt holds; older ones past this are counted, not shown. */
 export const THREAD_PROMPT_MAX_REPLIES = 30;
 
-/** Longest text one post keeps in the prompt; the rest is cut. */
 export const THREAD_PROMPT_MAX_POST_CHARS = 2000;
 
-/** Who wrote a thread post. `automated`: a system or agent row, not a person. */
 export type ThreadPostAuthor =
   | { kind: "eva" }
   | { kind: "person"; name: string }
   | { kind: "automated" };
 
-/** One message in a thread, with only what Eva needs to read it. */
 export type ThreadPost = {
   author: ThreadPostAuthor;
   at: number;
@@ -22,11 +18,6 @@ export type ThreadPost = {
 
 export type ThreadWorkPr = { url: string; state: PrState };
 
-/**
- * Work Eva did from this thread earlier. `task`: a project task the
- * coordinator created or messaged from the thread. `branch`: commits Eva made
- * on this chat's own branch while she answered in the thread.
- */
 export type ThreadWork =
   | {
       kind: "task";
@@ -38,7 +29,6 @@ export type ThreadWork =
     }
   | { kind: "branch"; commits: readonly string[]; pr: ThreadWorkPr | null };
 
-/** Where the thread is: the coordinator works through tasks, a session on its own branch. */
 export type ThreadSurface = "session" | "coordinator";
 
 export type ThreadPromptInput = {
@@ -49,10 +39,6 @@ export type ThreadPromptInput = {
   work: readonly ThreadWork[];
 };
 
-/**
- * How far a change got, from its PR: the one place a thread's earlier work
- * reads its stage, so "shipped" means the same in every rule.
- */
 export type ThreadWorkStage = "shipped" | "in review" | "dropped" | "in progress";
 
 export function threadWorkStage(pr: ThreadWorkPr | null): ThreadWorkStage {
@@ -91,11 +77,6 @@ function clip(text: string): string {
     : `${trimmed.slice(0, THREAD_PROMPT_MAX_POST_CHARS)}… (cut)`;
 }
 
-/**
- * One chat post as Eva reads it: author, UTC time, the quoted text and any
- * attachment names. Shared by the thread prompt and the quiet messages a
- * woken turn opens with (`peopleSaidBlock`). `tag` labels the post's place.
- */
 export function renderChatPost(post: ThreadPost, tag?: string): string {
   const label = `${authorLabel(post.author)}, ${postTime(post.at)}:`;
   const head = tag === undefined ? label : `[${tag}] ${label}`;
@@ -143,12 +124,6 @@ function revertRules(surface: ThreadSurface): readonly string[] {
   ];
 }
 
-/**
- * The prompt Eva gets when a thread reply @mentions her: the root, the
- * replies in order (the newest `THREAD_PROMPT_MAX_REPLIES`), the reply that
- * asks her, any work she already did from this thread, and the rules to act
- * on the agreed outcome. Her answer lands in the same thread.
- */
 export function threadPrompt(input: ThreadPromptInput): string {
   const skipped = Math.max(0, input.repliesBeforeAsk.length - THREAD_PROMPT_MAX_REPLIES);
   const shown = input.repliesBeforeAsk.slice(skipped);

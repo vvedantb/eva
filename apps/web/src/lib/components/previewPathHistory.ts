@@ -32,7 +32,6 @@ function sanitizePreviewPathHistory(paths: string[]): string[] {
   return next;
 }
 
-/** localStorage boundary — JSON.parse stays inside Zod. */
 export function parsePreviewPathHistoryJson(raw: string): string[] {
   try {
     const parsed = historySchema.safeParse(JSON.parse(raw));

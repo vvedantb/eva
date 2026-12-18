@@ -1,4 +1,3 @@
-/** Package manager flavours eva's sandbox images ship. */
 export type PackageManager = "apt" | "dnf";
 
 /**
@@ -62,16 +61,6 @@ export const PACKAGE_ALIASES: Record<
   "cups-libs": { apt: ["libcups2", "libcups2t64"], dnf: ["cups-libs"] },
 };
 
-/**
- * Package ids the seed toolchain stage needs before anything else runs.
- *
- * This list is FATAL to the seed (`SEEDRUN-FAILED:toolchain-packages`), so every
- * dnf name in it must be one the AL2023 seed has already been installing for
- * months — nothing new goes here on a guess. `vnc-common` is the one addition
- * and its dnf side resolves to `tigervnc-server`, which was already present.
- * Optional tooling (`x11-xserver-utils` for xsetroot's cosmetic background)
- * lives in the soft-failing desktop-start install instead.
- */
 export const CORE_TOOLCHAIN_PACKAGES = [
   "docker",
   "git",
@@ -92,7 +81,6 @@ export const CORE_TOOLCHAIN_PACKAGES = [
   "make",
 ] as const;
 
-/** Shared libraries Chrome/Electron need on a headless X display. */
 export const CHROME_RUNTIME_LIBRARY_PACKAGES = [
   "gtk3",
   "nss",
@@ -131,18 +119,8 @@ function renderAliasCase(): string {
   );
 }
 
-/** Log every install attempt to one file so a failed seed is diagnosable. */
 export const PACKAGE_INSTALL_LOG = "/tmp/eva-pkg-install.log";
 
-/**
- * Bash helper defining `eva_pkg_manager`, `eva_pkg_install`,
- * `eva_pkg_file_ext` / `eva_pkg_install_file`, `eva_pkg_install_chrome` and
- * `eva_pkg_install_gh`.
- *
- * Safe to emit more than once in the same shell (re-defining a function is a
- * no-op) and safe as a single element of a `join("; ")` array — the definition
- * ends with `}`, and `}; ` is valid bash.
- */
 export const PACKAGE_HELPER_SCRIPT = [
   "eva_pkg_manager() {",
   "  if command -v apt-get >/dev/null 2>&1; then echo apt",
@@ -238,16 +216,10 @@ export const PACKAGE_HELPER_SCRIPT = [
   "}",
 ].join("\n");
 
-/** `eva_pkg_install a b c` — assumes PACKAGE_HELPER_SCRIPT is already in scope. */
 export function pkgInstall(...ids: readonly string[]): string {
   return `eva_pkg_install ${assertKnown(ids).join(" ")}`;
 }
 
-/**
- * Self-contained install snippet: helper definitions plus the call. Use at exec
- * sites that run their own one-shot shell (the seed script defines the helper
- * once up front and uses `pkgInstall` instead).
- */
 export function pkgInstallScript(...ids: readonly string[]): string {
   return `${PACKAGE_HELPER_SCRIPT}\n${pkgInstall(...ids)}`;
 }

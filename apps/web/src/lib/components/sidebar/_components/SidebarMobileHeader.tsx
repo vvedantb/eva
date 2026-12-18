@@ -11,7 +11,6 @@ interface SidebarMobileHeaderProps {
   onToggleTheme: () => void;
 }
 
-/** Content of the package mobile header (below `md`): page title, Ave and theme toggle. */
 export function SidebarMobileHeader({
   title,
   theme,

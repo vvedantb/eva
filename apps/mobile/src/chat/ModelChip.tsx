@@ -25,7 +25,6 @@ import { Pressable, Text, View } from "react-native";
 import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
-/** What the model chip shows and changes: the composer's model and its stored traits. */
 export type ModelPick = {
   repoId: Id<"githubRepos">;
   model: AIModel;
@@ -78,17 +77,6 @@ function InstanceIcon({ instance, size, badge }: { instance: Instance; size: num
   );
 }
 
-/**
- * The web composer's model picker (`ModelSelectWithTraits` over
- * `ModelPickerContent`): Fast's bolt, the provider mark, the model, " · " and
- * the trait summary, then a chevron. It opens a sheet with the web trait rows
- * on top, then "Search models...", then the web rail as a row of 44 tabs: each
- * provider's Team credential and the user's accounts for it. The list shows
- * the tab's models the repo can run (`githubRepos.getProviderAvailability`);
- * a search lists every tab's matches instead, by model, provider or account
- * name. A row picks the model and its account and closes the sheet; a trait
- * pick keeps it open, as the web panel.
- */
 export function ModelChip({ repoId, model, traits = {}, onModelChange, onTraitsChange, account }: ModelPick) {
   const color = useFooterChipColor();
   const theme = EVA_THEME[useScheme()];

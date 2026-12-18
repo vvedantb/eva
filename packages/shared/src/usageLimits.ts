@@ -1,22 +1,10 @@
 import { getAIModelProvider, type api, type Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 
-/**
- * One credential the viewer can run on, with its latest reading or `null` when
- * it has never reported (or reported too long ago to be evidence of anything).
- * Every account is an entry, so the card lists a credential before its first
- * turn rather than only after one.
- */
 export type UsageAccountEntry = FunctionReturnType<
   typeof api.usageLimits.getForViewer
 >[number];
 
-/**
- * One reading, flattened onto the account it belongs to — the shape every chip
- * and tone helper reads. Derived from the query's return type rather than
- * restated, so a schema change fails here instead of drifting, while still
- * letting a test build one from a literal.
- */
 export type UsageSnapshot = NonNullable<UsageAccountEntry["reading"]> & {
   providerAccountId?: UsageAccountEntry["providerAccountId"];
   accountLabel?: UsageAccountEntry["accountLabel"];
@@ -24,7 +12,6 @@ export type UsageSnapshot = NonNullable<UsageAccountEntry["reading"]> & {
 
 export type UsageWindow = NonNullable<UsageSnapshot["windows"]>[number];
 
-/** The entry's reading as a snapshot, or nothing when it has none. */
 export function snapshotOf(
   entry: UsageAccountEntry,
 ): UsageSnapshot | undefined {
@@ -37,10 +24,6 @@ export function snapshotOf(
   };
 }
 
-/**
- * The readings among a list of accounts. The chip measures readings, not
- * credentials, so an account that has never reported simply is not in it.
- */
 export function snapshotsOf(
   entries: readonly UsageAccountEntry[],
 ): UsageSnapshot[] {
@@ -50,21 +33,11 @@ export function snapshotsOf(
   });
 }
 
-/**
- * The one credential a surface's usage belongs to. Branded rather than a bare
- * string because the refresh action reads the account with it — a surface that
- * cannot name its account cannot ask for a reading either.
- */
 export interface UsageAccountScope {
   providerAccountId: Id<"userProviderAccounts"> | null;
   accountLabel: string;
 }
 
-/**
- * Plan-usage chip bar is a Claude reading. Cursor/Codex/OpenCode chats still
- * have a sticky account id; scoping the bar by that id would paint Claude's
- * number beside the wrong picker. The popover still lists every account.
- */
 export function claudeUsageAccountScope(
   model: string | null | undefined,
   scope: UsageAccountScope,
@@ -93,15 +66,10 @@ function toneForStatus(status: UsageSnapshot["status"]): UsageTone {
   return "neutral";
 }
 
-/**
- * The more severe of two tones. A provider can warn while every window it
- * reports still sits low, and that warning is the part worth surfacing.
- */
 export function worseTone(a: UsageTone, b: UsageTone): UsageTone {
   return TONE_ORDER.indexOf(a) >= TONE_ORDER.indexOf(b) ? a : b;
 }
 
-/** Windows worth a row: one with no utilisation has nothing to draw. */
 export function reportedWindows(
   snapshot: UsageSnapshot,
   now: number,
@@ -118,7 +86,6 @@ const SPEND_METER_WINDOW_KEYS: ReadonlySet<string> = new Set([
   "seven_day_overage_included",
 ]);
 
-/** The tightest constraint the snapshot reports, if it reports any. */
 export function maxUtilization(
   snapshot: UsageSnapshot,
   now: number,
@@ -149,15 +116,6 @@ const MINUTE_MS = 60_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
-/**
- * Time still to run on a window, at the coarsest useful granularity: "2d 23h",
- * "2h 28m", "45m". Deliberately not `formatDurationCompactMs`, which has no day
- * unit — a weekly window would read "167h 12m" there, and its other callers
- * measure agent work, where hours are the right ceiling.
- *
- * Rounds the smallest shown unit UP, carrying, so a countdown never claims a
- * reset lands sooner than it does (and never reads "0m" with time left).
- */
 export function formatResetDistanceMs(ms: number): string {
   const totalMinutes = Math.ceil(ms / MINUTE_MS);
   if (totalMinutes < MINUTES_PER_HOUR) return `${totalMinutes}m`;
@@ -172,7 +130,6 @@ export function formatResetDistanceMs(ms: number): string {
   return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
 }
 
-/** "resets in 2h 15m", or the moment it has already passed. */
 export function resetsInLabel(resetsAt: number, now: number): string {
   const remaining = resetsAt - now;
   return remaining <= 0
@@ -186,10 +143,6 @@ export interface ChipSummary {
   tone: UsageTone;
 }
 
-/**
- * Anthropic's model-scoped weekly display name for the active Eva model, when
- * one exists (Fable → "Fable"). Used to pick the chip bar's window.
- */
 export function scopedWeeklyNameForModel(
   model: string | null | undefined,
 ): string | undefined {
@@ -213,12 +166,6 @@ function windowMatchesScopedName(windowKey: string, name: string): boolean {
   );
 }
 
-/**
- * Chip bar for the open chat: the active account's reading, preferring the
- * weekly window that meters the selected model (Weekly Fable on Fable, etc.).
- * Falls back to that account's tightest window when the model has no scoped
- * bucket (or none has been reported yet).
- */
 export function chipSummaryForActive(
   rows: readonly UsageSnapshot[],
   now: number,
@@ -254,18 +201,6 @@ export function chipSummaryForActive(
   return chipSummary(rows, now);
 }
 
-/**
- * What the collapsed chip says: the plan windows, which are the real
- * constraint. A reading without any still matters when the provider flagged it,
- * and returning nothing is how the whole feature stays invisible until a turn
- * has reported something.
- *
- * The number is the tightest constraint anywhere in the card — the highest
- * utilisation across every account, not the freshest row's. One chip stands in
- * for several accounts, so the one closest to being refused is the one worth
- * showing; and its tone also carries any other account's flagged status, which
- * would otherwise be hidden behind a collapsed card.
- */
 export function chipSummary(
   rows: readonly UsageSnapshot[],
   now: number,
@@ -297,7 +232,6 @@ export function chipSummary(
   };
 }
 
-/** Only the selected credential's limits belong beside its model picker. */
 export function usageRowsForAccount<Row extends { providerAccountId?: string }>(
   rows: readonly Row[],
   scope: { providerAccountId: string | null } | undefined,
@@ -311,7 +245,6 @@ type UsageProvider = UsageSnapshot["provider"];
 
 const PROVIDER_LABELS: Record<UsageProvider, string> = { claude: "Claude" };
 
-/** "Claude · Max plan" — the plan half is dropped for an API-key session. */
 export function providerHeading(snapshot: UsageSnapshot): string {
   const provider = PROVIDER_LABELS[snapshot.provider];
   const plan = snapshot.subscriptionType;
@@ -319,7 +252,6 @@ export function providerHeading(snapshot: UsageSnapshot): string {
   return `${provider} · ${plan.charAt(0).toUpperCase()}${plan.slice(1)} plan`;
 }
 
-/** The freshest reading across providers, for the card's single footer. */
 export function newestCapturedAt(
   rows: readonly UsageSnapshot[],
 ): number | undefined {
@@ -344,15 +276,6 @@ function freshestReading(
   return freshest;
 }
 
-/**
- * Hover copy when the selected account has nothing to draw. Which of the
- * several "nothing to draw" states we are in is reported by the row, not
- * inferred here: a windowless reading used to be read off its timestamp, which
- * could not tell "Claude has no plan windows" from "Claude declined to say".
- *
- * `completeness` is absent on rows written before the discriminant, and on a
- * reading whose windows have all since reset.
- */
 export function emptyAccountUsageCopy(
   rows: readonly UsageSnapshot[],
   now: number,
@@ -370,7 +293,6 @@ export function emptyAccountUsageCopy(
   }
 }
 
-/** One account's outcome from `usageLimitsActions.refreshAll`. */
 export type UsageRefreshOutcome = FunctionReturnType<typeof api.usageLimitsActions.refreshAll>["results"][number];
 
 const REFRESH_FAILURE_COPY: Record<string, string> = {
@@ -383,10 +305,6 @@ const REFRESH_FAILURE_COPY: Record<string, string> = {
 
 export const USAGE_REFRESH_FAILED = "Couldn't refresh plan usage.";
 
-/**
- * The toast for one account's failed refresh, named per account (several
- * credentials are read at once), or null when it succeeded.
- */
 export function usageRefreshFailure(result: UsageRefreshOutcome): string | null {
   if (result.ok) return null;
   return `${result.accountLabel}: ${REFRESH_FAILURE_COPY[result.reason ?? ""] ?? USAGE_REFRESH_FAILED}`;

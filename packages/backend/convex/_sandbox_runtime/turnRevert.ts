@@ -23,20 +23,11 @@ const revertResultValidator = v.union(
 
 type RevertResult = Infer<typeof revertResultValidator>;
 
-/** One (repo path, target sha) pair a revert resets. */
 export type RevertTarget = {
   path: string | undefined;
   sha: string;
 };
 
-/**
- * Which (path, sha) pairs a "restore to before this turn" should reset. Prefers
- * the multi-repo `beforeShas` array (one entry per repo the turn checked out)
- * when the message recorded one; falls back to the single scalar `beforeSha`
- * for the primary repo otherwise (turns from before multi-repo checkpoints
- * existed, and every single-repo session). Pure so the decision is
- * unit-testable without a sandbox.
- */
 export function revertTargets(message: {
   beforeSha?: string;
   beforeShas?: Array<{ path: string; sha: string }>;
@@ -53,14 +44,6 @@ export function revertTargets(message: {
   return [];
 }
 
-/**
- * "Restore to before this turn": puts the workspace back to the tree of the
- * turn's `beforeSha` as a NEW commit on the session branch, then pushes. History
- * is never rewritten — a restore is one more commit the PR shows, and the user
- * can restore again to undo it. `git read-tree --reset -u` reads the whole tree
- * (adds, deletes, binaries) without the conflict surface of `git revert`
- * across the merge commits `synchronizeForPush` may have added.
- */
 export const revertSessionToTurn = action({
   args: {
     sessionId: v.id("sessions"),

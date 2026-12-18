@@ -20,7 +20,6 @@ type PsRow = {
 
 type RunningRow = Doc<"backgroundProcesses">;
 
-/** Parse `ps -wweo pid=,ppid=,etimes=,args=` into typed rows. */
 export function parsePsTable(output: string): PsRow[] {
   const rows: PsRow[] = [];
   for (const line of output.split("\n")) {
@@ -44,13 +43,11 @@ export function parsePsTable(output: string): PsRow[] {
   return rows;
 }
 
-/** First line of the command, capped — used as a substring probe against ps args. */
 export function commandProbe(command: string): string {
   const firstLine = command.split("\n")[0] ?? "";
   return firstLine.slice(0, PROBE_MAX_CHARS);
 }
 
-/** Collect pid + all descendants via ppid closure. */
 export function collectDescendants(
   roots: ReadonlyArray<number>,
   table: ReadonlyArray<PsRow>,
@@ -89,10 +86,6 @@ function isExcludedPsRow(row: PsRow): boolean {
   return false;
 }
 
-/**
- * Match running Convex rows to ps roots. Oldest-first exclusive claim: each
- * candidate process is assigned to at most one row.
- */
 export function matchRowsToRoots(
   rows: ReadonlyArray<RunningRow>,
   table: ReadonlyArray<PsRow>,
@@ -136,10 +129,6 @@ function buildKillCommand(pids: ReadonlyArray<number>): string | null {
   );
 }
 
-/**
- * Client-triggered liveness check: one static ps exec, match in TS, patch rows.
- * Never execs against a non-active / non-running sandbox (Vercel resume hazard).
- */
 export const reconcileBackgroundProcesses = action({
   args: { sessionId: v.id("sessions") },
   returns: v.object({
@@ -206,10 +195,6 @@ export const reconcileBackgroundProcesses = action({
   },
 });
 
-/**
- * Kill one background process via ppid-closure TERM → grace → KILL.
- * Kill set is numeric pids only; never pgid/pattern kills.
- */
 export const killBackgroundProcess = action({
   args: { id: v.id("backgroundProcesses") },
   returns: v.object({

@@ -50,7 +50,6 @@ function enqueue(event: QueueEvent): void {
   eventQueue.push(event);
 }
 
-/** Track every Bash / KillShell tool_use so the matching result can register or clear. */
 export function trackClaudeToolUse(
   name: string,
   input: JsonObject,
@@ -124,11 +123,6 @@ function canFlushBackgroundShells(): boolean {
   );
 }
 
-/**
- * Drain the FIFO register/kill queue serially. Survives turn boundaries —
- * do not clear from resetTurnState. Best-effort: runner death pre-flush
- * means the row never appears (accepted MVP gap).
- */
 export async function flushBackgroundShellQueue(): Promise<void> {
   if (!canFlushBackgroundShells()) return;
   if (drain.phase === "sending") return;

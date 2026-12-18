@@ -4,8 +4,7 @@ import type { StatsView } from "@/lib/search-params";
 const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
   { value: "impact", label: "Impact" },
   { value: "usage", label: "Usage" },
-  { value: "type", label: "By type" },
-  { value: "project", label: "By project" },
+  { value: "runs", label: "Runs" },
 ];
 
 /** The views left to right; gives `TabsTransition` its direction. */
@@ -20,7 +19,7 @@ interface StatsViewTabsProps {
   onChange: (value: StatsView) => void;
 }
 
-/** Impact / Usage / By type / By project segmented control for the Stats toolbar. */
+/** Impact / Usage / Runs segmented control for the Stats toolbar. */
 export function StatsViewTabs({ value, onChange }: StatsViewTabsProps) {
   return (
     <Tabs

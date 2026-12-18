@@ -21,11 +21,6 @@ export interface LandingDemo {
   seconds: number;
 }
 
-/**
- * Every feature's demo, keyed by the closed `LandingPreviewKey` union. An
- * exhaustive record means a new feature cannot ship with an empty panel — the
- * missing key is a type error here.
- */
 export const LANDING_PREVIEWS: Record<LandingPreviewKey, LandingDemo> = {
   documents: { Demo: DocumentsDemo, seconds: 9.9 },
   projects: { Demo: ProjectsDemo, seconds: 9.6 },

@@ -48,11 +48,6 @@ type ReadyDiff = Extract<PrDiffState, { status: "ready" }>;
 
 const DIFF_LINE_CHUNK = 400;
 
-/**
- * The web Code tab's states before there is a file to draw: loading, could
- * not load (Refresh diff is in the ⋯ menu, as on the web) and no net changes.
- * `children` gets the ready diff.
- */
 export function PrDiffGate({
   state,
   loading,
@@ -90,7 +85,6 @@ export function PrDiffGate({
   return children(state);
 }
 
-/** The web note over a diff clipped at the size limit. */
 export function TruncatedNote() {
   const scheme = useScheme();
   return (
@@ -104,23 +98,6 @@ export function TruncatedNote() {
   );
 }
 
-/**
- * One changed file of a pull request, as the web Code tab's file card at phone
- * width: the file bar (the whole path, wrapping; its +/- counts; the pending
- * comment count; the ⋯ file menu as a sheet; the Viewed tick), then the
- * unified diff, drawn `DIFF_LINE_CHUNK` lines at a time, then a bar that steps
- * through the files in place (so Back leaves the diff, not one file). The chat
- * diff and the review Code tab both draw a file with this.
- *
- * With `commentable`, a tap on a line opens the web review comment box as a
- * sheet: the line's pending comments (each can be deleted) and a field to add
- * one. They wait in `usePendingLineComments` for the next review. The web
- * drags across lines for a range; here the sheet's "Select more lines" closes
- * it and a bar asks for the range's other end, which a tap on a second line
- * sets before the sheet opens again on the range, the draft kept (chose: two
- * taps, as a drag on a phone scrolls the diff). A range stays in one hunk, as
- * GitHub anchors it; Back or Cancel leaves the bar.
- */
 export function PrFileDiff({
   pr,
   diff,
@@ -306,7 +283,6 @@ export function PrFileDiff({
   );
 }
 
-/** The web file bar's pending comment count (a message icon and the number); nothing at 0. */
 export function PendingCommentCount({ count }: { count: number }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
@@ -321,7 +297,6 @@ export function PendingCommentCount({ count }: { count: number }) {
   );
 }
 
-/** A renamed file's old path struck through, then the path, breaking after a folder as the web `BreakablePath`'s `<wbr>`. */
 export function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");

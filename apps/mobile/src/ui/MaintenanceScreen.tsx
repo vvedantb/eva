@@ -26,18 +26,10 @@ export function useMaintenanceMode(): boolean | undefined {
   );
 }
 
-/**
- * The web `MaintenanceGate`: replaces the whole app while the backend is in
- * maintenance mode. Unmounting the app stops every `auth*` query from
- * throwing behind the screen; the status query is live and needs no sign-in,
- * so the app comes back on its own when maintenance ends. While the status
- * loads, the app renders rather than hold the first screen.
- */
 export function MaintenanceGate({ children }: { children: ReactNode }) {
   return useMaintenanceMode() === true ? <MaintenanceScreen /> : children;
 }
 
-/** The web `MaintenanceScreen`: a card on the page background, the title and one line, centred. */
 export function MaintenanceScreen() {
   const scheme = useScheme();
   return (

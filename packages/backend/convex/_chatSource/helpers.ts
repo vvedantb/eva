@@ -22,7 +22,6 @@ import {
 export const chatSourceArgValidator = chatRefValidator;
 export type ChatSourceArg = ChatRef;
 
-/** The chat a row came from, as the UI shows and links it. */
 export const chatSourceObjectValidator = v.object({
   kind: chatEntityKindValidator,
   id: v.string(),
@@ -46,12 +45,6 @@ export type ChatSourceStoredFields = {
   sourceProjectId?: Id<"projects">;
 };
 
-/**
- * Stored source fields for a chat id with no caller check. For system writes
- * keyed by a sandbox entity id or a message parent; null when the id is not a
- * live session, quick task or project. A session chat id resolves to its
- * session, which owns docs, artifacts and the Log.
- */
 export async function chatSourceFieldsForEntityId(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
@@ -89,7 +82,6 @@ export async function chatSourceFieldsForEntityId(
   return null;
 }
 
-/** The chat's repo; a quick task without one falls back to its project's. */
 export async function repoIdForSource(
   db: GenericDatabaseReader<DataModel>,
   source: ChatSourceStoredFields,
@@ -107,7 +99,6 @@ export async function repoIdForSource(
   return task.projectId ? (await db.get(task.projectId))?.repoId : undefined;
 }
 
-/** Inverse of the stored fields: the chat arg a row belongs to. */
 export function chatSourceArgFromFields(
   row: ChatSourceStoredFields,
 ): ChatSourceArg | null {
@@ -125,11 +116,6 @@ export function chatSourceArgFromFields(
 
 export type RepoCache = Map<string, Doc<"githubRepos"> | null>;
 
-/**
- * Binds a create() source arg to stored fields, or skips a missing entity.
- * Throws when the caller cannot reach that chat; `noun` names the row in the
- * error ("document", "artifact").
- */
 export async function chatSourceFieldsFromArg(
   ctx: { db: GenericDatabaseReader<DataModel>; userId: Id<"users"> },
   source: ChatSourceArg | undefined,
@@ -170,7 +156,6 @@ export async function chatSourceFieldsFromArg(
   return { sourceKind: "project", sourceProjectId: projectId };
 }
 
-/** True when the caller can open the chat (gates `listForSource`). */
 export async function callerCanSeeChatSource(
   ctx: QueryCtx & { userId: Id<"users"> },
   source: ChatSourceArg,
@@ -191,7 +176,6 @@ export async function callerCanSeeChatSource(
     : false;
 }
 
-/** One repo by id, read once per query through `cache`. */
 export async function repoFromCache(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
@@ -238,10 +222,6 @@ async function summariseSession(
   );
 }
 
-/**
- * Resolves a row's stored source to its display summary. `fallbackSessionId`
- * covers docs saved from a session Plan, which predate `sourceKind`.
- */
 export async function resolveChatSource(
   ctx: QueryCtx,
   row: ChatSourceStoredFields,
@@ -279,10 +259,6 @@ export async function resolveChatSource(
 
 type ChatSourceTable = "docs" | "artifacts" | "chatLogEntries";
 
-/**
- * Rows of `table` created from one chat, via its `by_source_*` index; with
- * `createdAfter`, only rows created after that time.
- */
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "docs",
@@ -345,14 +321,6 @@ async function sourceRows(
     .collect();
 }
 
-/**
- * Rows for a chat's Documents, Artifacts and Log panels. A session or task
- * reads its own rows (`listRowsForChatSource`). A project rolls up: its own
- * rows plus the rows of every child task the user can open
- * (`listProjectTasksForUser`), newest first. Rows are read in place, never
- * copied; a child task's row names it in `sourceTaskId`. The caller checks
- * the user can see `source`.
- */
 export function listRowsForChatRollUp(
   ctx: QueryCtx & { userId: Id<"users"> },
   table: "docs",

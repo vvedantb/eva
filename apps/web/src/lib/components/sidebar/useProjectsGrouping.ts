@@ -5,10 +5,6 @@ import {
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 
-/**
- * How the Projects sidebar groups its rows on this device (None, App or
- * Stage). The key's `:v2` moved every device to the None default once.
- */
 export function useProjectsGrouping(): [
   ProjectListGrouping,
   (grouping: ProjectListGrouping) => void,

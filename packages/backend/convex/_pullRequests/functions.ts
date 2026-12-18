@@ -76,12 +76,6 @@ async function canReadOwner(
   return project !== null && (await hasRepoAccess(db, project.repoId, userId));
 }
 
-/**
- * Every PR linked to a session, quick task or project, primary first, then
- * newest first. A multi-repo task's linked repos' PRs are its PRs too.
- * Stored data only — no GitHub calls — so the tab is one
- * subscription however many PRs the owner holds.
- */
 export const listForOwner = authQuery({
   args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestListItemValidator),
@@ -142,12 +136,6 @@ const projectPullRequestValidator = v.object({
   createdAt: v.number(),
 });
 
-/**
- * Every PR of every task in a project the caller can open, archived tasks
- * included: each task's own PRs and its linked repos' PRs, one row per PR.
- * `repoName` is set only for a PR outside the project's repo. The project's
- * own (coordinator) PRs are not listed.
- */
 export const listForProject = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.array(projectPullRequestValidator),
@@ -209,11 +197,6 @@ export const listForProject = authQuery({
   },
 });
 
-/**
- * Turns the agent's watch on a PR on or off (the eye toggle on its row and the
- * PR menus). Only an open or draft PR can be watched; a watch already running
- * is left as it is.
- */
 export const setWatch = authMutation({
   args: { pullRequestId: v.id("pullRequests"), watching: v.boolean() },
   returns: v.null(),
@@ -236,14 +219,12 @@ export const setWatch = authMutation({
   },
 });
 
-/** Every PR an owner holds, for actions (newest first). */
 export const listForOwnerInternal = internalQuery({
   args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestValidator),
   handler: async (ctx, args) => await listOwnerPullRequests(ctx.db, args.owner),
 });
 
-/** A multi-repo task's "Related pull requests" links (`taskRelatedPrLinks`). */
 export const taskRelatedPrLinksInternal = internalQuery({
   args: { taskId: v.id("agentTasks") },
   returns: v.array(siblingPrValidator),
@@ -256,14 +237,12 @@ export const getByUrlInternal = internalQuery({
   handler: async (ctx, args) => await findPullRequestByUrl(ctx.db, args.prUrl),
 });
 
-/** The chat's requests and Log, for the PR description reader. */
 export const prIntentInternal = internalQuery({
   args: { owner: chatRefValidator },
   returns: v.string(),
   handler: async (ctx, args) => await buildPrIntent(ctx, args.owner),
 });
 
-/** Action-side entry to `recordPullRequest` (PR creation runs in actions). */
 export const record = internalMutation({
   args: {
     owner: prOwnerValidator,
@@ -283,7 +262,6 @@ export const record = internalMutation({
   },
 });
 
-/** Action-side state change for a tracked PR (e.g. Send for Review → open). */
 export const setStateByUrl = internalMutation({
   args: { prUrl: v.string(), state: prStateValidator },
   returns: v.null(),

@@ -13,7 +13,6 @@ interface HiddenSandboxTabRedirectProps {
   params: { owner: string; repo: string; numId: string };
 }
 
-/** Bounces sandbox URLs for tabs this user does not see to Preview. */
 export function HiddenSandboxTabRedirect({
   activeTab,
   to,

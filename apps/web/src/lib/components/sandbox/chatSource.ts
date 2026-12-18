@@ -2,12 +2,10 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
 import { encodeRepoParam } from "@/lib/utils/repoUrl";
 
-/** Chat to list or create rows for (`listForSource` / `create`). */
 export type ChatSourceArg = FunctionArgs<
   typeof api.docs.listForSource
 >["source"];
 
-/** Resolved source on a doc or artifact row. */
 export type ChatSource = NonNullable<
   FunctionReturnType<typeof api.docs.listForSource>[number]["source"]
 >;
@@ -19,11 +17,6 @@ export {
   chatSourceShortLabel,
 } from "@eva/shared";
 
-/**
- * Route into the source chat's sandbox tab, or null when numId is missing. A
- * quick task's (`task`) numId is the task's, so it goes through the old
- * `/quick-tasks/N/sandbox/<tab>` address, which finds its session.
- */
 export function chatSourceRoute<Tab extends "documents" | "artifacts">(
   source: ChatSource,
   sandboxTab: Tab,

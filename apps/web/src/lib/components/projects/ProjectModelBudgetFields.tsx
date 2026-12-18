@@ -29,11 +29,6 @@ import {
 } from "@/lib/components/fields/FieldsSection";
 import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 
-/**
- * The project's model budget in its fields column: Eva's model, the model a
- * child task starts on when Eva names none, and how many Opus tasks run at
- * once. The phone shows the same rows (`ProjectOverview`).
- */
 export function ProjectModelBudgetFields({
   projectId,
   repoId,

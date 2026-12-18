@@ -18,7 +18,6 @@ import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
-/** The hub header's "New" button: names a custom automation, then opens it. */
 export function NewAutomationButton() {
   const { repoId, basePath } = useRepo();
   const navigate = useNavigate();

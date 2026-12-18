@@ -3,11 +3,6 @@ import { api, type AIProvider, type Id } from "@eva/backend";
 import { harnessCatalogProvider, skillSlashItems } from "@eva/shared";
 import type { SlashItem } from "@/lib/components/mentions";
 
-/**
- * The `/` skill list for a repo: skills synced from `.agents/skills`, the Eva
- * system skills installed on this repo, then the harness built-ins. The phone
- * composer loads the same three queries (see `skillSlashItems`).
- */
 export function useSkillSlashItems(
   repoId: Id<"githubRepos"> | undefined,
   provider?: AIProvider,

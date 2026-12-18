@@ -12,11 +12,6 @@ interface UsageLimitAccountOptionProps {
   onSelect: () => void;
 }
 
-/**
- * One retry target, as a row you can read before you click it. The headroom
- * line is the whole point: switching to an account that is also at its limit
- * costs another failed turn, and nothing else on screen says which is which.
- */
 export function UsageLimitAccountOption({
   headroom,
   isTeam,

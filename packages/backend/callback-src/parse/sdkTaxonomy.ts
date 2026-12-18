@@ -173,7 +173,6 @@ function isTaskSystemSubtype(subtype: string): boolean {
   );
 }
 
-/** True when this SDK message is owned by the taxonomy parser (not assistant/tool). */
 export function consumesClaudeSdkTaxonomyMessage(event: JsonObject): boolean {
   const messageType =
     typeof event.type === "string" ? event.type.trim() : undefined;
@@ -195,10 +194,6 @@ export function consumesClaudeSdkTaxonomyMessage(event: JsonObject): boolean {
   return true;
 }
 
-/**
- * Maps Claude Agent SDK system/telemetry messages to canonical activity events.
- * Called from `claudeParseLine` before assistant/tool parsing.
- */
 export function parseClaudeSdkTaxonomy(event: JsonObject): CanonicalEvent[] {
   const messageType = trimmedString(event.type);
   if (!messageType) return [];
@@ -353,7 +348,6 @@ export function parseClaudeSdkTaxonomy(event: JsonObject): CanonicalEvent[] {
   return [];
 }
 
-/** Completes any active status step when a non-status SDK message arrives. */
 export function completeStatusOnNonStatusMessage(event: JsonObject): void {
   const messageType = trimmedString(event.type);
   if (messageType === "system" && event.subtype === "status") {

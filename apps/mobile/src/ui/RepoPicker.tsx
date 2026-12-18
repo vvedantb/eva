@@ -17,27 +17,14 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
 const lastRepo = persistedStore<string | null>("repo", null, jsonParser(z.string().nullable()));
 
-/**
- * The repo last picked on this device. The web stays on a repo because its
- * path holds it (`/owner/repo/...`) and the browser reopens the last page; a
- * phone screen opened with no repo starts on this one instead of the first.
- */
 export function useLastRepoId(): string | null {
   return lastRepo.useValue("last");
 }
 
-/** Remembers `repoId` as the repo to start on (`useLastRepoId`). */
 export function rememberRepo(repoId: string) {
   lastRepo.set("last", repoId);
 }
 
-/**
- * The repo a per-repo section of a tab shows (Quick Tasks and Reviews in
- * Sessions; Projects, Documents, Automations and Today in Projects), kept in the
- * URL (`?repo=`) as the web keeps it in its path, so a tab's sections stay
- * on one repo. With none in the URL, the repo last picked (`useLastRepoId`),
- * else the first.
- */
 export function useRepoParam() {
   const router = useRouter();
   const { repo: repoParam } = useLocalSearchParams<{ repo?: string }>();
@@ -55,16 +42,10 @@ export function useRepoParam() {
   };
 }
 
-/** A repo's name as the web shows it: its label, else its GitHub name. */
 export function repoName(repo: Repo): string {
   return repo.label ?? repo.name;
 }
 
-/**
- * The repo a per-repo screen shows (the web reads it from the URL): its logo
- * (`RepoLogo`, else the GitHub mark), the name and a chevron, 44 high. It opens a bottom sheet of
- * the repos, in place of the web app switcher.
- */
 export function RepoPicker({
   repos,
   value,
@@ -100,10 +81,6 @@ export function RepoPicker({
   );
 }
 
-/**
- * The bottom sheet of the user's repos (logo, else the GitHub mark, at the
- * row's 22 icon size, and the name; the current one checked); a pick closes it.
- */
 export function RepoSheet({
   open,
   onOpenChange,
@@ -136,11 +113,6 @@ export function RepoSheet({
   );
 }
 
-/**
- * A per-repo section (`?repo=`, `useRepoParam`): `placeholder` while the
- * repos load, "No repos" with `icon` when there are none, else the picker
- * over `children` for the repo, keyed on it so its state starts fresh.
- */
 export function RepoSection({
   icon,
   placeholder,

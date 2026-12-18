@@ -2,7 +2,6 @@
 
 import { decryptValue, encryptValue } from "../encryption";
 
-/** Decrypts one stored entry by key, or null when the key is missing. */
 export function decryptStoredEntry(
   entries: Array<{ key: string; value: string }>,
   key: string,
@@ -11,7 +10,6 @@ export function decryptStoredEntry(
   return entry ? decryptValue(entry.value) : null;
 }
 
-/** Decrypts a list of encrypted key/value pairs into a record. */
 export function decryptCredentialMap(
   entries: Array<{ key: string; value: string }>,
 ): Record<string, string> {
@@ -22,7 +20,6 @@ export function decryptCredentialMap(
   return resolved;
 }
 
-/** Encrypts plaintext credential pairs for storage. */
 export function encryptCredentialEntries(
   entries: Array<{ key: string; value: string }>,
 ): Array<{ key: string; value: string }> {

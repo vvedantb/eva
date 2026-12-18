@@ -78,7 +78,6 @@ function When({ at }: { at: number | string | null }) {
   );
 }
 
-/** A push. Pressing it opens the Code tab scoped to this commit. */
 export function TimelineCommit({
   commit,
   onOpen,
@@ -124,10 +123,6 @@ export function TimelineCommit({
   );
 }
 
-/**
- * A run of remarks, folded behind one row naming how many and from whom. The
- * marker greys out while folded, so open conversations stand out on the rail.
- */
 export function TimelineConversation({
   events,
 }: {
@@ -240,10 +235,6 @@ function verdictAction(state: string): string {
   return "had a review dismissed";
 }
 
-/**
- * A verdict, on its own row: the reviewer's face on the rail with the verdict's
- * glyph pinned to it, so "approved" reads from the same place a merge does.
- */
 export function TimelineVerdict({
   review,
   stale,
@@ -300,7 +291,6 @@ const LIFECYCLE = {
   closed: { icon: IconGitPullRequestClosed, label: "closed this pull request" },
 } as const;
 
-/** The opening, the merge, or the close. */
 export function TimelineLifecycle({
   kind,
   at,

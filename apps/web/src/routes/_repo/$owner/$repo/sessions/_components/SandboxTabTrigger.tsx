@@ -44,7 +44,6 @@ interface SandboxTabTriggerProps {
   reselectHint?: string;
 }
 
-/** One sandbox tab: the descriptor on the package `SidePanelTabs.Tab`. */
 export function SandboxTabTrigger({
   tab,
   layout = "icon",

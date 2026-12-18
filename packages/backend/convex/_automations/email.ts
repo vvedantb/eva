@@ -33,11 +33,6 @@ type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 
 const MAX_SUBJECT_CHARS = 200;
 
-/**
- * Renders one recipient's email HTML. The send action and the review preview
- * both call this, so the preview is exactly what recipients get. The weekly
- * changelog body is JSON and gets the card layout; anything else is markdown.
- */
 export function renderAutomationEmail(opts: {
   automationTitle: string;
   body: string;
@@ -126,10 +121,6 @@ async function sendEmail(
   );
 }
 
-/**
- * Creates a successful run's email. Without `emailAutoSend` it stays a draft
- * and the automation's creator gets an in-app notification to review it.
- */
 export async function queueRunEmail(
   ctx: MutationCtx,
   run: Doc<"automationRuns">,
@@ -175,7 +166,6 @@ async function loadDraft(
   return run.email;
 }
 
-/** Saves edits to a draft email's subject and markdown body. */
 export const updateRunEmail = authMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -198,7 +188,6 @@ export const updateRunEmail = authMutation({
   },
 });
 
-/** Sends a reviewed draft to the automation's email recipients. */
 export const sendRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -209,7 +198,6 @@ export const sendRunEmail = authMutation({
   },
 });
 
-/** Drops a draft so it never sends. */
 export const discardRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -222,11 +210,6 @@ export const discardRunEmail = authMutation({
   },
 });
 
-/**
- * The run's email rendered as the viewer would receive it, and how many people
- * it goes to. Changelog feedback links are inert here: they are signed per
- * recipient only at send time.
- */
 export const previewRunEmail = authQuery({
   args: { runId: v.id("automationRuns") },
   returns: v.union(
@@ -258,11 +241,6 @@ export const previewRunEmail = authQuery({
   },
 });
 
-/**
- * A sent run's email and its recipients, for the delivery action. Null unless
- * the email is `sent`, so a draft or discarded email can never be delivered.
- * Internal use only.
- */
 export const getRunForEmail = internalQuery({
   args: { runId: v.id("automationRuns") },
   returns: v.union(

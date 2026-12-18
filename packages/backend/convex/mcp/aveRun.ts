@@ -15,21 +15,8 @@ import {
 import { buildTools } from "./tools";
 import type { EvaTool } from "./registry";
 
-/**
- * One Manager Ave run: a server-side tool loop on a fixed model through AI
- * Gateway. No sandbox, no repo, no model choice — Ave only orchestrates, so
- * its whole tool set is the allowlist below, called in-process through the same
- * `EvaTool`s every MCP client gets (so the same as-the-user access checks).
- *
- * Lives beside `nodeActions.ts` rather than in `_ave/` because it imports
- * `buildTools`; the isolate-runtime Ave modules must not import a "use node"
- * chunk. Deliberately not a durable workflow: a replayed step would repeat a
- * `create_session`.
- */
-
 export const AVE_MODEL = "openai/gpt-6-luna";
 
-/** Orchestration only. Every name here must be named in `_ave/prompt.ts`. */
 export const AVE_TOOL_NAMES = [
   "list_repos",
   "list_agents",
@@ -112,7 +99,6 @@ function callToolResultText(result: object): string {
   return parsed.data.isError === true ? `Error: ${text}` : text;
 }
 
-/** The allowlisted Eva tools as AI SDK tools. Throws if one was renamed away. */
 export function selectAveTools(evaTools: readonly EvaTool[]): EvaTool[] {
   const byName = new Map(evaTools.map((tool) => [tool.name, tool]));
   return AVE_TOOL_NAMES.map((name) => {

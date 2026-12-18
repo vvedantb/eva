@@ -238,16 +238,6 @@ function derivePrStatus(
   return state === "open" ? "open" : "closed";
 }
 
-/**
- * Collapse a review history into what GitHub shows: one row per reviewer. A
- * later "commented" review does not clear an earlier approval or change
- * request, so decisive states win and only then does recency decide.
- *
- * Takes review *events* (which carry `body` for the conversation timeline) but
- * returns the sidebar shape, which does not — reviews are built as fresh
- * objects here rather than reused, so a stray `body` field never reaches the
- * `pullRequestReviewValidator` return validator.
- */
 export function latestReviewPerAuthor(
   reviews: PullRequestReviewEvent[],
 ): PullRequestReview[] {
@@ -292,10 +282,6 @@ function toPullRequestCommit(commit: GithubPrCommit): PullRequestCommit {
   };
 }
 
-/**
- * Uncached GitHub Overview fetch — wrapped by ActionCache. Auth is enforced by
- * the public `getPullRequestOverview` wrapper before `fetch`.
- */
 export const fetchPullRequestOverview = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -544,12 +530,6 @@ const prOverviewCache = new ActionCache(components.actionCache, {
   ttl: PR_OVERVIEW_CACHE_TTL_MS,
 });
 
-/**
- * Everything the Reviews Overview tab shows: description, conversation,
- * checks and commit statuses, reviews, commits, and mergeability. Soft-capped
- * to keep action payloads bounded. ActionCache-backed (60s TTL); pass `force`
- * to bypass (Retry, and after a merge).
- */
 export const getPullRequestOverview = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -568,13 +548,6 @@ export const getPullRequestOverview = action({
   },
 });
 
-/**
- * Renames a pull request, rewrites its description, or closes/reopens it. Both
- * cached payloads that
- * carry those fields are dropped afterwards — without that, the overview and the
- * page header would keep serving the old text for up to their TTL and the edit
- * would look as though it had been undone.
- */
 export const updatePullRequest = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -623,12 +596,6 @@ export const updatePullRequest = action({
   },
 });
 
-/**
- * Drops both cached payloads that describe a pull request. Anything that changes
- * it on GitHub has to call this: without it the overview and the page header keep
- * serving the old text for up to their TTL, and the edit looks as though it had
- * been undone.
- */
 export async function invalidatePrOverviewCache(
   ctx: ActionCtx,
   key: { repoId: Id<"githubRepos">; prNumber: number },
@@ -649,10 +616,6 @@ type PullRequestCommits = {
   truncated: boolean;
 };
 
-/**
- * Uncached full commit listing — wrapped by ActionCache. Auth is enforced by the
- * public `getPullRequestCommits` wrapper before `fetch`.
- */
 export const fetchPullRequestCommits = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -681,12 +644,6 @@ const prCommitsCache = new ActionCache(components.actionCache, {
   ttl: PR_OVERVIEW_CACHE_TTL_MS,
 });
 
-/**
- * Every commit on a pull request, for the timeline's Load more: the overview
- * carries only the first page, and a long branch hides its most recent work
- * behind it. Separate from the overview so the common case still pays for one
- * page instead of up to 250 commits.
- */
 export const getPullRequestCommits = action({
   args: {
     repoId: v.id("githubRepos"),

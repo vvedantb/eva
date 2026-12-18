@@ -105,12 +105,10 @@ export function isEditorValueEmpty(value: string): boolean {
   return value === "" || value === "\n";
 }
 
-/** Strip the zero-width spaces injected around mention chips. */
 export function normalizeMentionText(text: string): string {
   return text.replace(/​/g, "");
 }
 
-/** Walk a contentEditable subtree and reconstruct the text the user sees. */
 export function extractEditableText(el: Element): string {
   let out = "";
   for (const node of el.childNodes) {

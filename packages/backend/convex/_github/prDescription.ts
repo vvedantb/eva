@@ -47,17 +47,6 @@ function prBodySectionsWithoutEvaBlocksOrFooter(body: string): string {
   return (footerAt === -1 ? sections : sections.slice(0, footerAt)).trim();
 }
 
-/**
- * Writes the fixed merge-risk block into a PR body, then the reviewer-facing
- * description from its diff. The risk block needs no model, so it lands even
- * when the description is skipped. The description uses
- * the Claude CLI on the run's own sandbox so it bills to the team's Claude
- * auth and needs no second provider. Called by the task workflow right after
- * its PR create/refresh (while the sandbox is still up) and by a session's
- * "Send for review" (`createSessionPr`).
- * Best-effort: every failure is logged and the static body stays in place, so
- * a missing token, a stopped sandbox or a killed CLI never blocks a PR.
- */
 export const generatePrDescription = internalAction({
   args: {
     installationId: v.number(),

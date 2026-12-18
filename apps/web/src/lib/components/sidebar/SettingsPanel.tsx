@@ -21,13 +21,6 @@ interface SettingsPanelProps {
   onNavigate?: () => void;
 }
 
-/**
- * The one Settings panel, opened from the rail gear. "App" (first, the most
- * used) holds one app's settings with a picker for which app; "You" holds the
- * user's own settings. The URL picks the tab, so both are plain links: an
- * app's `/settings/...` is App, root `/settings/...` is You. Simple view has
- * no app settings, so it shows only the user's list.
- */
 export function SettingsPanel({ pathname, onNavigate }: SettingsPanelProps) {
   const navigate = useNavigate();
   const simpleNavigation = useSimpleViewPart("navigation");

@@ -28,12 +28,6 @@ type RecurringRoutine = FunctionReturnType<
 
 const ROW_CLASS = "flex items-center gap-3 rounded-surface bg-secondary px-3 py-2";
 
-/**
- * The coordinator rail's Routines tab: the project's scheduled tasks, soonest
- * first (`projects.listScheduledTasks`, Cancel ends the schedule and the
- * task), then its recurring routines (`projects.listRoutines`, an on/off
- * switch and Delete in the ⋯ menu).
- */
 export function ProjectRoutinesPanel({
   projectId,
 }: {

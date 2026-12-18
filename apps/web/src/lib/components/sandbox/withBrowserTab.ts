@@ -1,6 +1,5 @@
 import type { SandboxTab } from "@/lib/search-params";
 
-/** Inserts the Browser tab after Preview in an enabled-tab set. */
 export function withBrowserTab(
   tabs: ReadonlyArray<SandboxTab>,
 ): ReadonlyArray<SandboxTab> {

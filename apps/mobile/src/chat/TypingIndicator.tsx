@@ -62,12 +62,6 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
   );
 }
 
-/**
- * The web `TypingBubble` on the phone: a grey bubble with three dots that
- * fade in turn and a two-dot tail, with the typers' avatars beside it when a
- * teammate types (`typingBubbleAvatars`). Screen readers hear "Ada and Eva
- * are typing". Nothing while nobody types.
- */
 export function TypingBubble({ typers }: { typers: readonly TypingUser[] }) {
   const theme = EVA_THEME[useScheme()];
   if (typers.length === 0) return null;

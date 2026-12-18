@@ -7,7 +7,6 @@ export type ChatLogEntry = FunctionReturnType<
   typeof api.chatLog.listForSource
 >[number];
 
-/** This chat's Log, oldest first (undefined while loading). */
 export function useChatLog(source: ChatSourceArg) {
   return useQuery(api.chatLog.listForSource, { source });
 }

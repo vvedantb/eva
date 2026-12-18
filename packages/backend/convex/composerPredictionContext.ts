@@ -39,7 +39,6 @@ export const getPredictionTarget = authQuery({
   },
 });
 
-/** The recent transcript, oldest first, for the prediction prompt. */
 export const getPredictionMessages = internalQuery({
   args: { parentId: chatTurnEntityIdValidator },
   returns: v.array(

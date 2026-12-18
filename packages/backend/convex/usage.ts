@@ -1,12 +1,11 @@
 import { v } from "convex/values";
 import { accessibleRepoIds, authQuery } from "./functions";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import {
   DAY_MS,
   HOUR_MS,
   summariseUsage,
 } from "./_logs/usageSummary";
-
-const MAX_ROWS = 5000;
 
 const usageTotalsFields = {
   costUsd: v.number(),
@@ -32,7 +31,6 @@ const emptySummary = {
   },
   byModel: [],
   buckets: [],
-  truncated: false,
 };
 
 /**
@@ -69,7 +67,6 @@ export const summary = authQuery({
         outputTokens: v.number(),
       }),
     ),
-    truncated: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
@@ -77,27 +74,23 @@ export const summary = authQuery({
 
     const perRepo = await Promise.all(
       repoIds.map((repoId) =>
-        ctx.db
-          .query("logs")
-          .withIndex("by_repo_and_created", (q) =>
-            q
-              .eq("repoId", repoId)
-              .gte("createdAt", args.startTime)
-              .lt("createdAt", args.endTime),
-          )
-          .order("desc")
-          .take(MAX_ROWS),
+        readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("logs")
+            .withIndex("by_repo_and_created", (q) =>
+              q
+                .eq("repoId", repoId)
+                .gte("createdAt", args.startTime)
+                .lt("createdAt", args.endTime),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       ),
     );
 
-    const aggregated = summariseUsage(perRepo.flat(), {
+    return summariseUsage(perRepo.flat(), {
       bucketMs: args.bucket === "hour" ? HOUR_MS : DAY_MS,
       tzOffsetMs: (args.tzOffsetMinutes ?? 0) * 60_000,
     });
-
-    return {
-      ...aggregated,
-      truncated: perRepo.some((rows) => rows.length >= MAX_ROWS),
-    };
   },
 });

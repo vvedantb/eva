@@ -23,11 +23,6 @@ async function canRead(
   }
 }
 
-/**
- * The files on a chat's newest user rows (people's uploads and files sent
- * on), newest first, for `list_chat_attachments`. Each file's `index` is its
- * place on its message: `{ messageId, index }` names it to forward it.
- */
 export const listChatAttachments = internalQuery({
   args: { chatId: v.string(), userId: v.string(), limit: v.number() },
   returns: v.array(
@@ -74,11 +69,6 @@ export const listChatAttachments = internalQuery({
   },
 });
 
-/**
- * The stored files that `{ messageId, index }` references name, each once,
- * when the user can read every message's chat. The first bad reference
- * fails the whole call, so nothing is forwarded by half.
- */
 export const resolveAttachmentRefs = internalQuery({
   args: {
     userId: v.string(),

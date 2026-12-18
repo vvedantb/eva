@@ -43,7 +43,6 @@ export function resolveTaskWorkflowBaseBranch(
   return firstBranchOrFallback(task.baseBranch, repo?.defaultBaseBranch);
 }
 
-/** `resolveTaskWorkflowBaseBranch` with the task's project and repo loaded. */
 export async function loadTaskBaseBranch(
   db: DatabaseReader,
   task: Pick<Doc<"agentTasks">, "baseBranch" | "projectId" | "repoId">,
@@ -60,7 +59,6 @@ export async function loadTaskBaseBranch(
   return resolveTaskWorkflowBaseBranch(task, project, loadedRepo);
 }
 
-/** A new task's base branch: the explicit pick, else the repo default. */
 export function resolveNewTaskBaseBranch(
   explicitBaseBranch: string | undefined,
   repo: RepoBaseBranchSource,
@@ -68,7 +66,6 @@ export function resolveNewTaskBaseBranch(
   return firstBranchOrFallback(explicitBaseBranch, repo?.defaultBaseBranch);
 }
 
-/** A project's base branch; a blank one counts as missing. */
 export function resolveProjectBaseBranch(
   project: Pick<Doc<"projects">, "baseBranch">,
   repo: RepoBaseBranchSource,

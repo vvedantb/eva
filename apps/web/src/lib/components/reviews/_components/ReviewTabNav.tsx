@@ -2,12 +2,6 @@ import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import { isReviewTab, type ReviewTab } from "@/lib/search-params";
 import { REVIEW_TAB_LABEL } from "./reviewTabMeta";
 
-/**
- * The tab row, as Cursor keeps it: the tabs on the left and, on the right, an
- * empty slot the open tab may fill with its own few controls (Code puts its
- * layout and tree toggles there). Nothing else — no counts, no CI line; those
- * live in the tabs themselves.
- */
 export function ReviewTabNav({
   tabs,
   activeTab,

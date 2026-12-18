@@ -13,7 +13,6 @@ export const clerkIssuer = {
   fallbackMode: "prefer-primary" as const,
 };
 
-/** Optional fields are set only by sandbox (`mcp-internal`) tokens. */
 export type McpPrincipal = {
   clerkUserId: string;
   scopedRepoId?: string;
@@ -28,11 +27,6 @@ const audiencePayload = z.object({
   aud: z.union([z.string(), z.array(z.string())]),
 });
 
-/**
- * Reads `aud` from an unverified JWT payload. This only routes the token:
- * `verifyAccessToken` checks the signature. Opaque tokens and unreadable
- * payloads return false.
- */
 export function isInternalToken(token: string): boolean {
   const segment = token.split(".")[1];
   if (segment === undefined) return false;
@@ -49,12 +43,6 @@ export function isInternalToken(token: string): boolean {
   }
 }
 
-/**
- * Sandbox tokens are HS256 JWTs. The Clerk JWT check would reject them, so
- * they go to the Node action first. That keeps their repo, entity and chat
- * scope. Clerk access-token JWTs (`at+jwt`) are verified locally. Opaque
- * tokens and session JWTs use the Node `verifyAccessToken` fallback.
- */
 export function authenticateMcpToken(
   ctx: Pick<ActionCtx, "runAction">,
   token: string,

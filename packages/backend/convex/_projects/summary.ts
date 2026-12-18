@@ -8,11 +8,6 @@ import { markdownToDocJson } from "../_docEditor/markdown";
 import { replaceDocBody } from "../_docs/body";
 import { docValidator } from "../docs";
 
-/**
- * Writes a project's summary doc. The first call creates it in the home repo;
- * later calls replace its whole body (`replaceDocBody`). A deleted summary
- * doc is replaced by a new one. No access check: callers check first.
- */
 export async function upsertProjectSummary(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -37,10 +32,6 @@ export async function upsertProjectSummary(
   return docId;
 }
 
-/**
- * Inserts a doc in the project's home repo, filed under the project as its
- * chat source, so it lists in the project's Documents.
- */
 export async function insertProjectDoc(
   ctx: MutationCtx,
   project: Pick<Doc<"projects">, "_id" | "repoId">,

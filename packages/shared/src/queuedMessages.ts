@@ -1,14 +1,8 @@
 import { tokenizedToEditable } from "./mentionText";
 import { stripReviewCommentBlocks } from "./reviewCommentBlocks";
 
-/** The panel's heading when nothing but a running turn holds the queue. */
 export const QUEUE_PANEL_LABEL = "Queued";
 
-/**
- * The panel's heading: why the queued messages have not sent. Undefined while
- * a turn runs (the usual reason) or with nothing queued: then the plain
- * {@link QUEUE_PANEL_LABEL}.
- */
 export function queuePanelLabel({
   isExecuting,
   queuedCount,
@@ -27,11 +21,6 @@ export function queuePanelLabel({
   return undefined;
 }
 
-/**
- * A queued row's text: mention and skill tokens as their labels, and review
- * comment blocks dropped and counted ("Fix these · 2 review comments").
- * Pass the row's `displayContent ?? content`.
- */
 export function queuedMessagePreview(content: string): string {
   const stripped = stripReviewCommentBlocks(content);
   const display = tokenizedToEditable(stripped.text).displayText;
@@ -41,10 +30,6 @@ export function queuedMessagePreview(content: string): string {
     : display;
 }
 
-/**
- * The queue order with `id` moved to `toIndex` (clamped), the others keeping
- * their order: a drag, Move to front (`0`), or one step up or down.
- */
 export function moveQueuedId<T>(
   ids: readonly T[],
   id: T,
@@ -56,7 +41,6 @@ export function moveQueuedId<T>(
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
 
-/** Loaded queue rows in `orderedIds` order (a reorder's optimistic list); ids not loaded drop out. */
 export function orderQueuedRows<Row extends { _id: string }>(
   rows: readonly Row[],
   orderedIds: readonly string[],

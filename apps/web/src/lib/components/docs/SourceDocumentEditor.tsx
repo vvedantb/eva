@@ -11,11 +11,6 @@ import {
 } from "@/lib/components/sandbox/SessionSourcePane";
 import { baseDocEditorExtensions, useDocSync } from "./_utils/useDocSync";
 
-/**
- * Inline editor for a doc opened from the sandbox Documents tab, so notes are
- * written beside the chat. Same live sync as the Documents viewer, without its
- * comments / history / suggestions chrome.
- */
 export function SourceDocumentEditor({
   doc,
   onBack,

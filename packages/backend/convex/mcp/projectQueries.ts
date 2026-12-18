@@ -48,12 +48,6 @@ async function taskOwner(
   };
 }
 
-/**
- * Who a sandbox token speaks for (`sessionOwner`): its chat's or session's
- * owner. Null for a standalone session or an unknown id (a one-shot agent's
- * owner). This is what makes "this project" and "my task" resolve without an
- * id.
- */
 export const resolveCallerOwner = internalQuery({
   args: {
     entityId: v.optional(v.string()),
@@ -89,7 +83,6 @@ export const resolveCallerOwner = internalQuery({
   },
 });
 
-/** The project's task table for `list_agents` with scope "project". */
 export const projectTaskTable = internalQuery({
   args: { projectId: v.string(), userId: v.string() },
   returns: v.array(projectTaskRowValidator),
@@ -104,7 +97,6 @@ export const projectTaskTable = internalQuery({
   },
 });
 
-/** The project's task with this `taskNumber`, or null. */
 export const projectTaskByNumber = internalQuery({
   args: { projectId: v.string(), taskNumber: v.number() },
   returns: v.union(v.id("agentTasks"), v.null()),
@@ -118,7 +110,6 @@ export const projectTaskByNumber = internalQuery({
   },
 });
 
-/** The "project N" label a cross-project message carries, or null. */
 export const projectNumber = internalQuery({
   args: { projectId: v.string() },
   returns: v.union(v.number(), v.null()),
@@ -129,7 +120,6 @@ export const projectNumber = internalQuery({
   },
 });
 
-/** The project a task belongs to, or null (a quick task, or no such task). */
 export const taskProjectId = internalQuery({
   args: { taskId: v.string() },
   returns: v.union(v.id("projects"), v.null()),
@@ -140,10 +130,6 @@ export const taskProjectId = internalQuery({
   },
 });
 
-/**
- * The chat a doc or artifact was made in, as its project and task, for the
- * rule that a child task never changes a sibling's rows.
- */
 export const rowSourceScope = internalQuery({
   args: {
     table: v.union(v.literal("docs"), v.literal("artifacts")),
@@ -224,10 +210,6 @@ async function idleProjectTask(
   return task;
 }
 
-/**
- * The coordinator edits one of its project's tasks: only a task that has
- * not started (`notStartedProjectTask`). Sets the phase label when given.
- */
 export const editTaskAsCoordinator = internalMutation({
   args: {
     projectId: v.string(),
@@ -252,11 +234,6 @@ export const editTaskAsCoordinator = internalMutation({
   },
 });
 
-/**
- * Throws unless the coordinator may archive this task of its project: only an
- * idle task. Nothing runs, is scheduled or waits in its queue, and it holds no
- * draft or open PR. Status does not block: a finished task stays "in_progress".
- */
 export const assertCoordinatorMayArchiveTask = internalQuery({
   args: { projectId: v.string(), taskId: v.string() },
   returns: v.null(),
@@ -266,7 +243,6 @@ export const assertCoordinatorMayArchiveTask = internalQuery({
   },
 });
 
-/** `update_project_summary`: replaces the project's summary doc body. */
 export const updateProjectSummary = internalMutation({
   args: {
     projectId: v.string(),

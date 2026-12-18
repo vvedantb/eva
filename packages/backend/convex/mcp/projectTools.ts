@@ -17,10 +17,6 @@ import {
   ROUTINE_GATES,
 } from "@eva/shared/projectRoutines";
 
-/**
- * Names one task of the caller's project: its Convex id, or its number in the
- * project ("#3" → 3). Shared by the project-aware task tools.
- */
 export const projectTaskRefArgs = {
   taskId: z
     .string()
@@ -35,10 +31,6 @@ export const projectTaskRefArgs = {
     ),
 };
 
-/**
- * Resolves `taskId` / `taskNumber` to a task id inside the caller's project.
- * A bare `taskId` passes through (the tool's own checks apply to it).
- */
 export async function resolveProjectTaskRef(
   ctx: ActionCtx,
   caller: ProjectCaller | undefined,
@@ -60,10 +52,6 @@ export async function resolveProjectTaskRef(
   );
 }
 
-/**
- * A child task never changes a sibling's or its project's doc or artifact
- * (decision 14). Null when the caller may write the row.
- */
 export async function siblingRowRefusal(
   ctx: ActionCtx,
   caller: ProjectCaller | undefined,
@@ -82,12 +70,6 @@ export async function siblingRowRefusal(
   );
 }
 
-/**
- * Tools that exist only inside a project (`projectToolAccess` hides each
- * from every other caller): the coordinator's summary, retry, and its start
- * and merge of tasks handed to it, and a child task's report up to its
- * coordinator.
- */
 export function projectTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { isDiffView } from "@/lib/search-params";
 
-/** Legacy `/pr/diffs/$diffView` → `/review/diffs/$diffView`. */
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/sessions/$numId/pr/diffs/$diffView",
 )({

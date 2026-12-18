@@ -35,18 +35,6 @@ function taskIdAt(target: EventTarget): string | null {
   return target.closest(`[${TASK_MENU_ID_ATTRIBUTE}]`)?.getAttribute(TASK_MENU_ID_ATTRIBUTE) ?? null;
 }
 
-/**
- * One task menu for a whole quick-task board or list: a single right-click
- * menu around the board, a single kebab dropdown and a single set of Delete
- * and Move dialogs, all for the task the user last opened a menu on. A board
- * renders dozens of cards; giving each its own menu roots, mutation hooks and
- * dialogs cost more than drawing the cards themselves.
- *
- * `wrap` puts the right-click menu around the board. Cards carry
- * `TASK_MENU_ID_ATTRIBUTE`; a right-click or long-press elsewhere (an empty
- * area, a draft row with its own menu) is left alone. `openKebab` opens the
- * dropdown under a card's "…" button.
- */
 export function useBoardTaskMenu({
   tasks,
   placement,

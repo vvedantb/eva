@@ -20,11 +20,6 @@ import { SummarySection } from "./SummarySection";
 
 const COMMENT_PAGE = 10;
 
-/**
- * Summary's Comments section: people first, newest first by default, ten at a
- * time; bots folded into one group beneath them. A pull request with two hundred
- * remarks is two hundred markdown documents, and review bots write most of them.
- */
 export function SummaryComments({ overview }: { overview: PrOverview }) {
   const [order, setOrder] = useLocalStorage<"newest" | "oldest">(
     "eva:pr-summary-comment-order",

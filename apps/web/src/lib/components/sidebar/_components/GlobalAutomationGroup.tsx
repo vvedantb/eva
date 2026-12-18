@@ -47,11 +47,6 @@ interface GlobalAutomationGroupProps {
   onNavigate?: () => void;
 }
 
-/**
- * One collapsible app group in the global Automations sidebar: logo + title,
- * `+` → that app's Automations Hub (install or create), then that app's automations (capped with
- * Show more). Each row's dot shows whether the automation is enabled.
- */
 export function GlobalAutomationGroup({
   repo,
   automations,

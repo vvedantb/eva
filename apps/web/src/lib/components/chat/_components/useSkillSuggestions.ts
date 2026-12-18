@@ -10,15 +10,6 @@ import {
 } from "@eva/shared/skillSuggestions";
 import { useIdleCallback } from "@vvedantb/ui";
 
-/**
- * Ranks the composer's `/` skills against the draft as it is typed, and hands
- * back the chips to offer above the input.
- *
- * The evaluation is keyed by the exact text it was asked about: as soon as the
- * draft moves on, the chips disappear until the next idle evaluation answers.
- * That is deliberate — a chip suggested for a sentence the user has since
- * rewritten is worse than no chip.
- */
 export function useSkillSuggestions(skillItems: ReadonlyArray<SlashItem>): {
   noteDraft: (text: string) => void;
   chips: SlashItem[];

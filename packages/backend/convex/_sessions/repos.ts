@@ -21,13 +21,6 @@ import {
 import { sessionOwnerTaskId } from "./owner";
 import { buildSessionBranchName } from "../_git/branchNames";
 
-/**
- * Inserts the session's linked repos: one `sessionRepos` row each, checked
- * out on the session's own branch name off its own default base, and sets
- * `linkedRepoCount`. The rows are the sandbox's clone list, so they must exist
- * before the sandbox starts. The one insert for a multi-repo session
- * (`createSession`) and a multi-repo task's session (`insertWorkSession`).
- */
 export async function insertSessionRepos(
   ctx: MutationCtx,
   session: { sessionId: Id<"sessions">; branchName: string },
@@ -62,7 +55,6 @@ export async function insertSessionRepos(
   });
 }
 
-/** Full `sessionRepos` document, for internal callers. */
 export const sessionRepoValidator = v.object({
   _id: v.id("sessionRepos"),
   _creationTime: v.number(),
@@ -88,7 +80,6 @@ const sessionRepoListItemValidator = v.object({
   devPort: v.optional(v.number()),
 });
 
-/** Lists the session's repos, primary first, then its linked clones. */
 export const listRepos = authQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(sessionRepoListItemValidator),
@@ -166,14 +157,12 @@ export const listRepos = authQuery({
   },
 });
 
-/** One linked repo's row by id, for the sandbox action that clones/prepares it. */
 export const getSessionRepoInternal = internalQuery({
   args: { id: v.id("sessionRepos") },
   returns: v.union(sessionRepoValidator, v.null()),
   handler: async (ctx, args) => await ctx.db.get(args.id),
 });
 
-/** The session's linked repo rows, for sandbox clone/publish paths. */
 export const listLinkedReposInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(sessionRepoValidator),
@@ -186,7 +175,6 @@ export const listLinkedReposInternal = internalQuery({
     ),
 });
 
-/** Records clone completion for one linked repo. */
 export const patchSessionRepo = internalMutation({
   args: {
     id: v.id("sessionRepos"),

@@ -8,16 +8,10 @@ import {
 } from "../_evaConfig/config";
 import { execHandle } from "./helpers";
 
-/**
- * Written after startup commands succeed. Its content is the startup
- * fingerprint of the commands that ran (see computeStartupFingerprint); an
- * empty marker predates fingerprints and still counts as done.
- */
 export const STARTUP_MARKER_PATH = "/tmp/.startup-commands-done";
 
 const NO_MARKER = "__eva_no_startup_marker__";
 
-/** Marker content, or null when startup commands have not completed. */
 export async function readStartupMarker(
   sandbox: SandboxHandle,
 ): Promise<string | null> {
@@ -34,7 +28,6 @@ export async function readStartupMarker(
   }
 }
 
-/** True when the marker says these exact startup commands already ran. */
 export function startupMarkerMatches(
   marker: string | null,
   fingerprint: string,
@@ -54,12 +47,6 @@ export async function writeStartupMarker(
   );
 }
 
-/**
- * The checked-out branch's own commands for this app, from `.eva/config.json`
- * in the sandbox (so unpushed edits count). Null when the branch has no valid
- * file or no entry for the app — callers then use the Convex cache, which
- * mirrors the default branch.
- */
 export async function readBranchAppCommands(
   sandbox: SandboxHandle,
   rootDirectory: string | undefined,

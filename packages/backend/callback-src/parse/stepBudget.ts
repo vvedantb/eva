@@ -1,6 +1,5 @@
 import type { ProgressStep } from "../types.js";
 
-/** Per-field caps at capture time (chars unless noted). */
 export const STEP_FIELD_CAPS = {
   command: 600,
   commandDetail: 300,
@@ -14,7 +13,6 @@ export const STEP_FIELD_CAPS = {
   jsonBytes: 600 * 1024,
 } as const;
 
-/** Keeps the first `max` characters; sets truncated when clipped. */
 export function headCap(
   text: string,
   max: number,
@@ -25,7 +23,6 @@ export function headCap(
   return { text: text.slice(0, max), truncated: true };
 }
 
-/** Keeps the LAST `max` characters (errors live at the end). */
 export function tailCap(
   text: string,
   max: number,
@@ -64,11 +61,6 @@ function isSubagentText(step: ProgressStep): boolean {
   return step.type === "response" && step.parentToolUseId !== undefined;
 }
 
-/**
- * Strips heavy detail fields oldest-first until JSON fits under the budget.
- * Subagent messages go first so they never crowd out the parent's own steps.
- * Labels/types/status always survive.
- */
 export function enforceStepBudget(steps: ProgressStep[]): ProgressStep[] {
   let encoded = JSON.stringify(steps);
   if (encoded.length <= STEP_FIELD_CAPS.jsonBytes) {
@@ -98,17 +90,10 @@ export function enforceStepBudget(steps: ProgressStep[]): ProgressStep[] {
   return steps;
 }
 
-/** Budget-enforce then stringify — use for every activityLog / heartbeat payload. */
 export function serializeSteps(steps: ProgressStep[]): string {
   return JSON.stringify(enforceStepBudget(steps));
 }
 
-/**
- * Serializes a finished turn's steps without the response rows its final
- * message already shows, so no words are printed twice. Codex can fall back
- * to the whole streamed buffer as its result, so every row is checked, not
- * only the trailing ones.
- */
 export function serializeFinalSteps(
   steps: ProgressStep[],
   finalText: string,

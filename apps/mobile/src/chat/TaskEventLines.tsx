@@ -5,11 +5,6 @@ import { FoldedLines } from "@/chat/UpdateFold";
 import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The task field changes between two chat rows, as the web `TaskEventLines`:
- * one thin muted line, or for two or more one "3 changes · View" line that
- * shows each below it.
- */
 export function TaskEventLines({ events }: { events: ReadonlyArray<TaskEventRow> }) {
   const [first, ...rest] = events;
   if (!first) return null;

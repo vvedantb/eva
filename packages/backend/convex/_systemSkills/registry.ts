@@ -8,11 +8,6 @@ import { buildEvaResolveConflictsContent } from "./evaResolveConflicts";
 import { buildEvaSetupContent } from "./evaSetup";
 import { buildEvaTaskBriefContent } from "./evaTaskBrief";
 
-/**
- * Eva-provided ("system") skills. Definitions live here rather than in a table
- * so they can be updated by deploying, and so the installed artefact in a repo
- * checkout stays a thin stub that fetches the real content over MCP.
- */
 export const SYSTEM_SKILL_NAMES = [
   "eva-capture",
   "eva-audit",
@@ -27,7 +22,6 @@ export const SYSTEM_SKILL_NAMES = [
 
 export type SystemSkillName = (typeof SYSTEM_SKILL_NAMES)[number];
 
-/** Per-repo values baked into the content served by the `get_skill` MCP tool. */
 export type SystemSkillHydration = {
   owner: string;
   name: string;
@@ -46,11 +40,6 @@ export type SystemSkillDefinition = {
   alwaysInstalled?: true;
 };
 
-/**
- * Marks a SKILL.md as Eva-materialized. Stubs carrying it are overwritten and
- * pruned freely; a same-named file without it is user-owned and never touched.
- * Duplicated in `callback-src/runtime/systemSkills.ts` (no shared import path).
- */
 export const SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
 
 export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
@@ -121,10 +110,6 @@ export function listSystemSkills(): SystemSkillDefinition[] {
   return SYSTEM_SKILL_NAMES.map((name) => SYSTEM_SKILLS[name]);
 }
 
-/**
- * The file written into `.agents/skills/<name>/SKILL.md`. Deliberately carries
- * no instructions of its own — the agent fetches those over MCP on invoke.
- */
 export function buildStubMarkdown(definition: SystemSkillDefinition): string {
   return `---
 name: ${definition.name}

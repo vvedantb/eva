@@ -15,7 +15,6 @@ interface ReviewsListStateTabsProps {
   onChange: (state: PullRequestListState) => void;
 }
 
-/** Segmented Open / Closed / All switch for the Reviews sidebar. */
 export function ReviewsListStateTabs({
   state,
   onChange,

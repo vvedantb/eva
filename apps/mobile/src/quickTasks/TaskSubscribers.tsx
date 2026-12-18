@@ -11,12 +11,6 @@ import { FooterSheet } from "@/chat/ComposerFooter";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web header bell, on the chat header's rail: filled while you follow the
- * task, outline otherwise. It opens a sheet with a "You" row, then a row per
- * teammate; each row toggles that subscription. Subscribers hear about status
- * changes and PR events.
- */
 export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
   const theme = EVA_THEME[useScheme()];
   const currentUserId = useQuery(api.auth.me, {});

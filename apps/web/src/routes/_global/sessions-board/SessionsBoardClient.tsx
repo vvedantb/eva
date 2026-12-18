@@ -59,11 +59,6 @@ function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode })
   );
 }
 
-/**
- * Sessions → Board: the sessions of one app (or all apps) as kanban columns
- * by their task status. The app filter is the shared saved one. Cards open
- * the session.
- */
 export function SessionsBoardClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);

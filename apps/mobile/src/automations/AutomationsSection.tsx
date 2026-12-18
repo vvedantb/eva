@@ -15,13 +15,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 
 type AutomationRow = FunctionReturnType<typeof api.automations.list>[number];
 
-/**
- * The web Automations sidebar group for one repo (`GlobalAutomationGroup`):
- * a row to the Automations Hub (eva's built-in automations, `/automations/hub`),
- * then the repo's automations, each a row with the web's dot (green while it
- * is on) and its title. A tap opens it (`/automation/<id>`). New automation is
- * the Projects tab's "+" while this section shows (`useNewAutomation`).
- */
 export function AutomationsSection() {
   return (
     <RepoSection icon={IconRobot} placeholder={<Placeholders />}>

@@ -4,7 +4,6 @@ import { HeaderIconButton } from "@vvedantb/native-ui/primitives";
 import { useRouter } from "expo-router";
 import { useScheme } from "@/ui/theme";
 
-/** The header button that opens global search (Inbox and Reviews). */
 export function SearchButton() {
   const router = useRouter();
   const foreground = EVA_THEME[useScheme()].foreground;

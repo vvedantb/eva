@@ -1,6 +1,5 @@
 const PREVIEW_SOFT_MAX = 280;
 
-/** Collapse markdown/noise into a short plain-text hover preview. */
 export function sidebarTextPreview(
   text: string | undefined | null,
 ): string | null {

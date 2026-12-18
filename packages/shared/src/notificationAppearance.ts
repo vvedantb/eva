@@ -1,6 +1,5 @@
 import type { Doc } from "@eva/backend";
 
-/** The colour family: the web `bg-<tone>/10` tint and `text-<tone>` glyph (secondary and muted are flat). */
 export type NotificationTone =
   | "primary"
   | "success"
@@ -9,7 +8,6 @@ export type NotificationTone =
   | "secondary"
   | "muted";
 
-/** The Tabler icon, by its component name without the `Icon` prefix. */
 export type NotificationIconName =
   | "Check"
   | "UserPlus"
@@ -67,12 +65,6 @@ function haystack(notification: AppearanceInput): string {
   return `${notification.title} ${notification.message ?? ""}`.toLowerCase();
 }
 
-/**
- * The appearance of one notification. `session_archived` items (an old
- * name: the session no longer archives) come from a GitHub PR merge or
- * close, so they name the PR outcome. `\bmerged\b` does not match "without
- * merging" on a close.
- */
 export function getNotificationAppearance(
   notification: AppearanceInput,
 ): NotificationAppearance {

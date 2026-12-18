@@ -21,15 +21,6 @@ interface LandingPageProps {
   agentRedirect?: boolean;
 }
 
-/**
- * Marketing page. Thin orchestrator — every section owns its own copy and
- * layout, and all strings live in `landing/landingContent.ts`.
- *
- * `VITE_NEW_LANDING` picks between this and `LandingCompact`. Both read the
- * same content file, so the choice is one of depth, not of message: the full
- * page walks through each feature with a live mock, the compact one names them
- * all on a single screen.
- */
 export function LandingPage({ agentRedirect }: LandingPageProps) {
   if (agentRedirect) {
     return <div className="min-h-dvh w-full bg-background" />;

@@ -16,15 +16,6 @@ const FILE_ICONS: Record<AttachmentFileKind, ComponentType<IconProps>> = {
   file: IconFile,
 };
 
-/**
- * A user message's attachments, as the web `UserMessageAttachments`, above
- * the text in the bubble: 96 square image thumbs that open the full-screen
- * viewer at that image (images only take part), and a chip per file (its
- * icon and name). A text chip loads the file and shows it read-only in a
- * sheet, the web's read-only text modal; any other file opens in the browser. With `onRemove` (a task's files) each has
- * the kit attachment chip's remove "x": in the corner of a thumb, at the end
- * of a file chip.
- */
 export function UserAttachments({
   attachments,
   onRemove,

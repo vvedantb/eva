@@ -9,12 +9,6 @@ const SIZES = {
   24: { box: "size-6", text: { fontSize: 10, lineHeight: 12 } },
 };
 
-/**
- * A user's initials on a muted disc: the phone's `InitialsAvatar`, as the web
- * one (`InitialsAvatar` in `@eva/shared/user-initials`). Without a user (a profile still loading) the disc is empty,
- * so the row does not jump when the name arrives. Screen readers skip it: the
- * name beside it says who it is.
- */
 export function InitialsAvatar({ user, size }: { user: Parameters<typeof userInitials>[0] | undefined; size: keyof typeof SIZES }) {
   const theme = EVA_THEME[useScheme()];
   const { box, text } = SIZES[size];

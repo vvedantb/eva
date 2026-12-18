@@ -144,11 +144,6 @@ function cursorToolCallEvents(event: JsonObject): CanonicalEvent[] {
   return [];
 }
 
-/**
- * Classifies the SDK's in-place compaction lifecycle events. The runner treats
- * an open compaction as liveness (a compacting agent must never be timed out
- * and replaced), and the parser surfaces it in the activity feed.
- */
 export function cursorCompactionEventPhase(
   type: string,
 ): "started" | "completed" | null {
@@ -171,16 +166,6 @@ const SILENT_EVENT_TYPES = new Set([
 
 const reportedSilentTypes = new Set<string>();
 
-/**
- * Parses one Cursor SDK stream event (serialized by runCursorSdkAttempt) into
- * canonical events. The final `result` line is synthesized by the runner from
- * run.wait().
- *
- * An event that yields nothing is reported once per type. The two failure modes
- * that matter are invisible otherwise: a turn whose whole stream is dropped
- * still returns a correct answer via run.wait(), so an SDK whose message shapes
- * have drifted from this parser reads as a silent hang rather than a bug.
- */
 export function cursorParseLine(event: JsonObject): CanonicalEvent[] {
   const events = cursorEventToCanonical(event);
   if (events.length === 0) {

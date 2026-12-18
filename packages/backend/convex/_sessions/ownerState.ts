@@ -6,10 +6,6 @@ import {
   type OwnerEntity,
 } from "./owner";
 
-/**
- * The session chat a task or project talks in (the Main chat of its own
- * session), or null until something needed it (`ensureOwnerChat`).
- */
 export async function findWorkChat(
   db: DatabaseReader,
   entity: OwnerEntity,

@@ -73,16 +73,6 @@ interface PendingReveal {
   anchor: PreviewCommentAnchor;
 }
 
-/**
- * Shows every open comment of the chat as a pin in the previewed page, with
- * the drawer open or closed. The page draws and places them; it reports which
- * comments' elements it cannot find on the current page (detached) and which
- * pin was clicked. With the drawer closed, a thread pin opens `popover` beside
- * the pin; otherwise `onPinOpen` opens the drawer at the comment. `reveal` (a comment's
- * View) has the page scroll to the element, or to the saved click point when
- * the element is not found, and ring it; with `afterLoad` it waits for the
- * page the preview is navigating to.
- */
 export function usePreviewCommentPins({
   iframeElement,
   comments,

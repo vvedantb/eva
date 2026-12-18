@@ -4,12 +4,6 @@ import {
 } from "../prompts/shared";
 import type { RoleUser } from "../validators";
 
-/**
- * Manager Ave's system instructions. Ave runs server-side with only the
- * orchestration tools in `AVE_TOOL_NAMES` (`mcp/aveRun.ts`): no repo, no
- * shell, no files. Every tool named here must be in that allowlist, and no
- * shell/log guidance may creep back in (`tests/aveInstructionsContract.test.ts`).
- */
 export function buildAveInstructions(args: {
   now: Date;
   user: { name: string | undefined; isAdmin: boolean };

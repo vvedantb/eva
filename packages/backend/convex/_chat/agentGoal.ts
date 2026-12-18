@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { agentGoalValidator, type AgentGoal } from "../_validators/tableFields";
 
-/** Daemon `updateGoal` argument: the chat's goal now, or null once cleared. */
 export const agentGoalArg = v.union(agentGoalValidator, v.null());
 
 function sameGoal(a: AgentGoal, b: AgentGoal): boolean {
@@ -13,10 +12,6 @@ function sameGoal(a: AgentGoal, b: AgentGoal): boolean {
   );
 }
 
-/**
- * The patch a daemon goal report needs, or null when the stored goal already
- * matches. The daemon dedupes too; this guards a daemon restart re-reporting.
- */
 export function agentGoalPatch(
   current: AgentGoal | undefined,
   next: AgentGoal | null,

@@ -56,13 +56,6 @@ interface UseSandboxPanesArgs {
   terminalPanes: SharedTerminalPane[] | undefined;
 }
 
-/**
- * Owns multi-pane preview/terminal state for a sandbox panel. Persists pane
- * lists in localStorage so navigating away and back restores the same set of
- * panes. Disconnects the underlying PTY when a terminal pane is closed.
- *
- * Shared by both the session sandbox panel and the quick-task sandbox panel.
- */
 export function useSandboxPanes({
   owner,
   storageScope,
@@ -104,9 +97,7 @@ export function useSandboxPanes({
     setTermActiveState(activeId);
   };
 
-  /* eslint-disable no-effect/no-event-handler --
-     The pane list is shared Convex state that any collaborator can empty, so
-     re-creating the default pane follows the live query, not a local action. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (termIds.length > 0) return;
     void ensureDefaultTerminalPane({ owner });

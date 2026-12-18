@@ -9,7 +9,6 @@ import { MAX_POLL_ATTEMPTS } from "./poll";
 
 export type DeploymentStatus = typeof deploymentStatusValidator.type;
 
-/** Maps a GitHub deployment state string to the internal DeploymentStatus enum. */
 export function mapGitHubDeploymentState(state: string): DeploymentStatus {
   switch (state) {
     case "queued":
@@ -29,7 +28,6 @@ export function mapGitHubDeploymentState(state: string): DeploymentStatus {
   }
 }
 
-/** Prefer a stable branch alias, then fall back to the per-commit URL near the retry limit. */
 export async function resolveStableDeploymentUrl(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,

@@ -21,11 +21,6 @@ function timeOfDay(timestamp: number): string {
   });
 }
 
-/**
- * One Log entry: kind, who and when, then its title. The body, commits and
- * earlier versions stay folded under the title (native `<details>`, no state).
- * `history` holds the entries this one replaced, newest first.
- */
 export function ChatLogEntryCard({
   entry,
   history = [],

@@ -5,7 +5,6 @@ import type { Id } from "@eva/backend";
 import { ArtifactList } from "@/lib/components/artifacts/ArtifactList";
 import { ArtifactUploadDialog } from "@/lib/components/artifacts/ArtifactUploadDialog";
 
-/** Team detail "Artifacts" tab: artifacts bound to this team, with team-scoped upload. */
 export function TeamArtifactsTab({ teamId }: { teamId: Id<"teams"> }) {
   const artifacts = useQuery(api.artifacts.listForTeam, { teamId });
 

@@ -164,7 +164,6 @@ async function runDocAgent(
   });
 }
 
-/** Runs a single interview step: asks one question and saves it. */
 export const docInterviewWorkflow = workflow.define({
   args: docJobArgs,
   handler: async (step, args): Promise<void> => {
@@ -189,7 +188,6 @@ export const docInterviewWorkflow = workflow.define({
   },
 });
 
-/** The generate phase after the interview: writes the doc's content. */
 export const docGenerateWorkflow = workflow.define({
   args: docJobArgs,
   handler: async (step, args): Promise<void> => {
@@ -214,7 +212,6 @@ export const docGenerateWorkflow = workflow.define({
   },
 });
 
-/** Fetches document and repository data needed for sandbox preparation. */
 export const getDocData = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.object({
@@ -241,7 +238,6 @@ export const getDocData = internalQuery({
   },
 });
 
-/** Persists sandbox ids on a doc after prepare so Vercel reuse works. */
 export const saveDocSandboxId = internalMutation({
   args: {
     docId: v.id("docs"),
@@ -256,7 +252,6 @@ export const saveDocSandboxId = internalMutation({
   },
 });
 
-/** Appends an empty assistant entry to the interview history for streaming updates. */
 export const addEmptyAssistant = internalMutation({
   args: { docId: v.id("docs") },
   returns: v.null(),
@@ -282,7 +277,6 @@ const docAgentReplyArgs = {
   activityLog: v.union(v.string(), v.null()),
 };
 
-/** Saves the interview workflow result, parsing the LLM JSON and updating interview history. */
 export const saveResult = internalMutation({
   args: docAgentReplyArgs,
   returns: v.null(),
@@ -306,7 +300,6 @@ export const saveResult = internalMutation({
   },
 });
 
-/** Saves the generate phase result, updating doc fields with parsed description, requirements, and user flows. */
 export const saveGenerateResult = internalMutation({
   args: docAgentReplyArgs,
   returns: v.null(),
@@ -360,9 +353,6 @@ const startDocJobArgs = {
   previousAnswers: previousAnswersValidator,
 };
 
-/**
- * Public mutation to start a doc interview question workflow from the frontend.
- */
 export const startInterview = authMutation({
   args: startDocJobArgs,
   returns: v.null(),
@@ -382,9 +372,6 @@ export const startInterview = authMutation({
   },
 });
 
-/**
- * Public mutation to start the generate phase from the frontend.
- */
 export const startGenerate = authMutation({
   args: startDocJobArgs,
   returns: v.null(),

@@ -17,17 +17,6 @@ const answerValidator = v.union(
 
 const tokenCount = v.union(v.number(), v.null());
 
-/**
- * Asks TypeSafe Jev (via Vercel AI Gateway) the caller's typed questions about
- * one piece of state. The MCP `evaluate` tool is the only caller; it has
- * already parsed the input, but `evaluateDecision` re-parses so a direct
- * action call is held to the same caps. Errors come back as data, matching
- * `runPostgresQuery`.
- *
- * An image that cannot be judged fails the call rather than being skipped:
- * the agent's questions name it, and Jev answering about a picture it never
- * saw would look like a real answer.
- */
 export const runEvaluate = internalAction({
   args: {
     state: v.any(),

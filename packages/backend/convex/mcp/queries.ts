@@ -51,7 +51,6 @@ import {
   taskIsExecuting,
 } from "../_chat/turnProjection";
 
-/** Checks whether a user has access to a repo (via ownership or team membership). */
 export const checkRepoAccessForUser = internalQuery({
   args: { repoId: v.string(), userId: v.string() },
   returns: v.boolean(),
@@ -62,7 +61,6 @@ export const checkRepoAccessForUser = internalQuery({
   },
 });
 
-/** Get user by Clerk ID. */
 export const getUserByClerkId = internalQuery({
   args: { clerkUserId: v.string() },
   handler: async (ctx, { clerkUserId }) => {
@@ -73,7 +71,6 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
-/** Repos a user can reach (hidden included and flagged), in the shape MCP tools report. */
 export const listUserRepos = internalQuery({
   args: { userId: v.string() },
   returns: v.array(
@@ -101,7 +98,6 @@ export const listUserRepos = internalQuery({
   },
 });
 
-/** Teams a user belongs to. */
 export const listUserTeams = internalQuery({
   args: { userId: v.string() },
   returns: v.array(v.object({ id: v.string(), name: v.string() })),
@@ -256,16 +252,6 @@ async function targetRepoId(
   return null;
 }
 
-/**
- * Resolves a chat the MCP user may act on — a session, a quick task's sandbox
- * chat, or a project's sandbox chat — by Convex id, GitHub PR url, or per-repo
- * numId. Returns null for "no such chat" AND for "exists but this user cannot
- * reach its repo" — the two are deliberately indistinguishable to the caller,
- * so a stranger's id leaks nothing.
- *
- * `prUrl` must already be canonical (see `mcp/sessionRef.ts`); the lookup is an
- * exact index match.
- */
 export const resolveChatTargetForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -531,23 +517,6 @@ function repoColumns(repo: RepoRow) {
   };
 }
 
-/**
- * Lists the sessions, quick tasks and projects a user can reach, newest
- * activity first. Access is re-checked per repo, so passing a repo id the
- * caller cannot reach drops it silently rather than leaking its contents.
- *
- * Two deliberate boundaries, both reported through `truncated` rather than
- * papered over:
- *
- * - The scan is per repo, so a project's child task that carries no `repoId`
- *   of its own is not listed — the same boundary `list_agents` draws. Such a
- *   task stays reachable by id through every other entity tool.
- * - Only quick tasks have a `by_repo_and_updatedAt` index, so the per-repo
- *   take for sessions and projects is newest-created rather than
- *   newest-updated. The merged page is still ordered by last activity; a
- *   long-idle session touched seconds ago can fall outside a repo whose page
- *   is full. `truncated` is set whenever the scan could not cover everything.
- */
 export const listEntitiesForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -681,10 +650,6 @@ export const listEntitiesForUser = internalQuery({
   },
 });
 
-/**
- * A project's stage (`projectStage`), for `get_agent_state`. The
- * caller has already proven access by reading the project as the user.
- */
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
   returns: v.union(
@@ -700,14 +665,6 @@ export const projectStage = internalQuery({
   },
 });
 
-/**
- * Whether one entity has a turn in flight, by the same rule the app's own list
- * uses. `stop_sandbox` reads this before tearing a VM down. For a session the
- * open turn is the only signal, daemon-minted continuations (`/loop`) included.
- *
- * The caller has already proven access to `id` by reading the entity as the
- * user; this only adds the turn lookup that read cannot do.
- */
 export const entityIsExecuting = internalQuery({
   args: { kind: chatTargetKindValidator, id: v.string() },
   returns: v.boolean(),
@@ -746,14 +703,6 @@ export const entityIsExecuting = internalQuery({
 
 const POSTGRES_REPLICA_ENV_KEY = "POSTGRES_READ_REPLICA_URL";
 
-/**
- * Given a list of repo IDs, returns the subset that have a
- * POSTGRES_READ_REPLICA_URL env var configured at the repo or (inherited) team
- * level. Used by `list_repos` to advertise which repos support `postgres_query`.
- *
- * Checks key presence only — it never reads or decrypts the value, and team
- * lookups are memoised so a shared team is only queried once.
- */
 export const reposWithPostgresReplica = internalQuery({
   args: { repoIds: v.array(v.string()) },
   returns: v.array(v.string()),
@@ -821,7 +770,6 @@ async function taskPrUrlById(
   return (await ctx.db.get(taskId))?.prUrl;
 }
 
-/** One pull request linked to a chat, as reported over MCP. */
 export const mcpPullRequestValidator = v.object({
   url: v.string(),
   number: v.number(),
@@ -832,7 +780,6 @@ export const mcpPullRequestValidator = v.object({
   watched: v.boolean(),
 });
 
-/** Every PR a chat holds, primary first, then newest first. */
 export function toMcpPullRequests(
   rows: readonly Doc<"pullRequests">[],
 ): Infer<typeof mcpPullRequestValidator>[] {
@@ -849,7 +796,6 @@ export function toMcpPullRequests(
     }));
 }
 
-/** `get_agent_state`'s PR list; takes plain strings like the action holds. */
 export const chatPullRequests = internalQuery({
   args: { kind: chatTargetKindValidator, id: v.string() },
   returns: v.array(mcpPullRequestValidator),
@@ -860,7 +806,6 @@ export const chatPullRequests = internalQuery({
   },
 });
 
-/** One extra repo cloned into a session's sandbox, as reported over MCP. */
 export const mcpLinkedRepoValidator = v.object({
   repo: v.string(),
   path: v.string(),
@@ -871,12 +816,6 @@ export const mcpLinkedRepoValidator = v.object({
 
 export type McpLinkedRepo = Infer<typeof mcpLinkedRepoValidator>;
 
-/**
- * The linked repos cloned into one session's sandbox beside its primary, for
- * `create_session`'s result and `get_agent_state`'s session summary. Takes a
- * plain string so an action holding an untyped id parsed off a JSON response
- * can call it directly.
- */
 export const sessionLinkedRepos = internalQuery({
   args: { sessionId: v.string() },
   returns: v.array(mcpLinkedRepoValidator),
@@ -903,19 +842,6 @@ export const sessionLinkedRepos = internalQuery({
   },
 });
 
-/**
- * Which provider account an MCP send or create runs on, from the caller's
- * `account` pick: an account id, its owner's first name, or "team". The pool
- * is the one the web picker shows — the owner's own accounts plus teammates'
- * shared ones — so MCP can use a shared account just as the composer can.
- *
- * - `chat` scope: an existing chat's turn, billed to the session owner. An
- *   omitted pick keeps the chat's current account, as the composer does.
- * - `creator` scope: a new session, billed to the caller; the model is the
- *   repo default the create mutation will use.
- *
- * `providerAccountId: null` is Team. The send mutations still re-check usability.
- */
 export const resolveMcpProviderAccount = internalQuery({
   args: {
     account: v.optional(v.string()),
@@ -999,10 +925,6 @@ export const resolveMcpProviderAccount = internalQuery({
   },
 });
 
-/**
- * Who an MCP send comes from: Manager Ave, or the calling chat (or session)
- * by its session title. Null when neither is known (a plain MCP client).
- */
 export const mcpCallerSender = internalQuery({
   args: {
     aveThreadId: v.optional(v.string()),

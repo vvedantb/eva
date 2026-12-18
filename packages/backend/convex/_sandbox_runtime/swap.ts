@@ -17,11 +17,8 @@ export type SwapConfig = {
   minMib: number;
 };
 
-/** 6 GiB: covers the observed spike while leaving build headroom on a 32 GB disk. */
 export const DEFAULT_SWAP_SIZE_MIB = 6144;
-/** 5 GiB free-disk floor — below that, sandbox writes start failing. */
 export const DEFAULT_SWAP_RESERVE_MIB = 5120;
-/** 2 GiB: smaller swap does not meaningfully change the OOM outcome. */
 export const DEFAULT_SWAP_MIN_MIB = 2048;
 
 function positiveIntEnv(name: string, fallback: number): number {
@@ -31,7 +28,6 @@ function positiveIntEnv(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** Reads the tunables. All three are env-overridable for per-deployment tuning. */
 export function resolveSwapConfig(): SwapConfig {
   return {
     sizeMib: positiveIntEnv("SANDBOX_SWAP_SIZE_MIB", DEFAULT_SWAP_SIZE_MIB),
@@ -43,17 +39,10 @@ export function resolveSwapConfig(): SwapConfig {
   };
 }
 
-/** True when the kill switch is set, so no sandbox gets a swapfile. */
 export function swapProvisioningDisabled(): boolean {
   return process.env.SANDBOX_SWAP_DISABLED === "1";
 }
 
-/**
- * Shell script that makes `/swapfile` active, idempotently.
- *
- * Always exits 0: swap is an optimisation, never a reason to fail a boot. The
- * outcome is reported on a single `eva-swap:` line instead.
- */
 export function buildEnsureSwapScript(config: SwapConfig): string {
   return [
     "set -u",
@@ -134,15 +123,6 @@ export function buildEnsureSwapScript(config: SwapConfig): string {
   ].join("\n");
 }
 
-/**
- * Shell script that turns swap off and deletes the swapfile before a snapshot.
- *
- * Without this the swapfile is captured into every stop-snapshot and seeded
- * base image, so each restore starts with ~6 GB of its 32 GB disk already
- * spent on a file the next boot would recreate for free. Skips the swapoff when
- * paging everything back into RAM would itself risk an OOM. Always exits 0 —
- * a leftover swapfile is wasteful, never fatal.
- */
 export function buildReleaseSwapScript(): string {
   return [
     "set -u",
@@ -194,11 +174,6 @@ async function runSwapScript(
   }
 }
 
-/**
- * Makes swap active in the sandbox before memory-hungry daemons start.
- *
- * Returns the script's status line, or "" when it could not run.
- */
 export async function ensureSwapFile(sandbox: SandboxHandle): Promise<string> {
   if (swapProvisioningDisabled()) return "";
   return await runSwapScript(
@@ -210,13 +185,6 @@ export async function ensureSwapFile(sandbox: SandboxHandle): Promise<string> {
   );
 }
 
-/**
- * Drops the swapfile so it is not captured into the sandbox's next snapshot.
- *
- * Call immediately before `stop()` / `archive()`: the next boot recreates swap
- * in a second or two with fallocate, which is far cheaper than carrying the
- * file through every restore. See {@link buildReleaseSwapScript}.
- */
 export async function releaseSwapFile(sandbox: SandboxHandle): Promise<string> {
   return await runSwapScript(
     sandbox,

@@ -26,7 +26,6 @@ export const LegacyDocCommentMark = Mark.create({
   },
 });
 
-/** TipTap extensions every Eva doc editor starts from. */
 export const baseDocEditorExtensions = [
   StarterKit.configure({
     heading: { levels: [1, 2, 3, 4, 5, 6] },
@@ -37,10 +36,6 @@ export const baseDocEditorExtensions = [
   }),
 ];
 
-/**
- * Live prosemirror sync for one doc. Lazily creates the sync doc for legacy
- * docs that predate it. Shared by the Documents viewer and the sandbox panel.
- */
 export function useDocSync(docId: Id<"docs">) {
   const sync = useTiptapSync(api.prosemirrorSync, docId);
   const ensureSyncDoc = useMutation(api.docs.ensureSyncDoc);

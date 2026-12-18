@@ -3,10 +3,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { SetUpWithEvaButton } from "@/lib/components/evaConfig/SetUpWithEvaButton";
 import { EvaConfigError } from "@/lib/components/evaConfig/EvaConfigReadOnly";
 
-/**
- * Repo-home prompt to move the repo's commands into `.eva/`. Shown while the
- * repo has no synced `.eva/config.json`, or the synced file does not parse.
- */
 export function EvaSetupCard() {
   const { repo } = useRepo();
   const evaConfig = repo.evaConfig;

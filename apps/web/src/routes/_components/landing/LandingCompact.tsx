@@ -6,22 +6,6 @@ import { markLandingRoot } from "./markLandingRoot";
 import { LANDING_PILLARS } from "./landingContent";
 import { LANDING_CARD, LandingEyebrow } from "./LandingPrimitives";
 
-/**
- * The marketing page when `VITE_NEW_LANDING` is off.
- *
- * One screen of content rather than the full page's long scroll: the hero and
- * the four stages of the workflow with their features named. It reads from
- * `landingContent.ts` and `LandingPrimitives.tsx` like the full page does, so
- * copy and type stay in one place and neither version can drift from the other.
- *
- * Deliberately static — no previews, no motion, no auto-cycling tabs, no
- * footer. Anything that needed those belongs on the full page.
- *
- * The hero is the shared `ProductHero` with a short plain-words lede. Sign-in
- * is the only call to action here. There is no sign-up, no link to the
- * repository and no licence line — the full page carries all of that, and this
- * version is for instances that want a door rather than a pitch.
- */
 export function LandingCompact() {
   return (
     <div

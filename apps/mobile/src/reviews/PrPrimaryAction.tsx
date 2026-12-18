@@ -29,13 +29,6 @@ import { Text, View } from "react-native";
 import { useStartReviewSession } from "@/reviews/useStartReviewSession";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web header's one loud control (`PrPrimaryAction`), in the review
- * screen's bottom bar: whatever the pull request's state makes possible.
- * Open: Merge. Closed: Reopen (`github.updatePullRequest`, no confirm, as
- * the web). Merged: Revert, behind the web confirm, which starts a session
- * on the base branch that writes the revert.
- */
 export function PrPrimaryAction({
   repoId,
   overview,

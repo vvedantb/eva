@@ -7,7 +7,6 @@ import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { automationTrigger } from "./systemAutomations";
 import { triggerHasEvent } from "../_automationEvents/labels";
 
-/** Route prefix in `http.ts`; the automation id follows it. */
 export const AXIOM_ALERT_PATH_PREFIX = "/api/alerts/axiom/";
 
 async function alertAutomation(
@@ -24,7 +23,6 @@ async function alertAutomation(
   return automation;
 }
 
-/** URL to paste into Axiom, and whether a secret exists yet. */
 export const getAlertWebhook = authQuery({
   args: { id: v.id("automations") },
   returns: v.union(

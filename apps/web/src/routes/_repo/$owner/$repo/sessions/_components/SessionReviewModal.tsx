@@ -16,7 +16,6 @@ import { m, AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-/** Opens (or un-drafts) this session's PR. Shared by the confirm dialog and Alt-click bypass. */
 export function useSendSessionForReview(sessionId: Id<"sessions">) {
   const createPr = useAction(api.github.createSessionPr);
   const [isCreatingPr, setIsCreatingPr] = useState(false);

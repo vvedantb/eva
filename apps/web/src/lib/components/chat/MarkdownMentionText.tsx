@@ -35,10 +35,6 @@ const MARKDOWN_MEDIA_CLASS = "max-h-80 w-auto max-w-full object-contain";
 const REMARK_PLUGINS = [remarkBreaks, remarkMentionChips];
 const PLAIN_REMARK_PLUGINS = [remarkBreaks];
 
-/**
- * Markdown with no repo to resolve mentions against (Manager Ave). Its composer
- * offers no mentions or skills, so there are no tokens to turn into chips.
- */
 export function PlainMarkdownText({
   text,
   className,
@@ -67,13 +63,6 @@ function childrenToText(children: ReactNode): string {
   return out;
 }
 
-/**
- * Resolves an `@` token that could be either a Data mention or a People
- * mention — the case in every human-authored body (comments and chat messages),
- * where the picker offers both. Uses `mentions.getEntity` — the same lookup Data
- * chips already use for hover/navigate — as the single source of truth for what
- * an opaque mention id points to, rather than guessing from the id's shape.
- */
 export function AtMentionChip({
   id,
   label,
@@ -105,11 +94,6 @@ export function AtMentionChip({
   );
 }
 
-/**
- * Renders Markdown content while turning `@[Label](id)`, `#[Label](id)` and
- * `/[Label](id)` tokens into the same data/user/skill chips used elsewhere. Markdown formatting
- * (bold, lists, code, etc.) and inline mentions both work.
- */
 export function MarkdownMentionText({
   text,
   repoBasePath,

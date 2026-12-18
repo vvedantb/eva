@@ -7,7 +7,6 @@ function answerOf(outcome: EvaluateOutcome, id: string): EvaluateAnswer | null {
   return answer ?? null;
 }
 
-/** P(true) for a boolean question. */
 export function readBoolean(
   outcome: EvaluateOutcome,
   id: string,
@@ -17,7 +16,6 @@ export function readBoolean(
   return answer.probability;
 }
 
-/** The chosen option and, when Jev returned them, per-option probabilities. */
 export function readChoice(
   outcome: EvaluateOutcome,
   id: string,
@@ -27,7 +25,6 @@ export function readChoice(
   return { choice: answer.choice, probabilities: answer.probabilities ?? {} };
 }
 
-/** The position on the scale and, when Jev returned them, per-level probabilities. */
 export function readScore(
   outcome: EvaluateOutcome,
   id: string,
@@ -41,7 +38,6 @@ const confidenceMetadata = z.object({
   typesafe: z.object({ confidence: z.record(z.string(), z.number()) }),
 });
 
-/** Jev's own confidence for a choice or score answer, when it reported one. */
 export function readConfidence(
   outcome: EvaluateOutcome,
   id: string,

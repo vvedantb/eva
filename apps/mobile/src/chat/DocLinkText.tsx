@@ -23,11 +23,6 @@ export function ProjectChatProvider({ value, children }: { value: ProjectChat | 
 
 const GITHUB_HREF = /^https:\/\/(?:gist\.)?github\.com(?:[/?#]|$)/;
 
-/**
- * The `renderLink` of chat markdown. An Eva doc link opens that doc in the project's Documents tab in a
- * project chat, and in the in-app doc view for any other doc the viewer can read. A link to one of the
- * project's tasks opens that task's chat, as its Tasks list row does. A GitHub link opens in the browser. Any other Eva session, task, project or doc link opens its in-app screen.
- */
 export function renderChatLink(href: string, text: string) {
   if (GITHUB_HREF.test(href)) return <LinkText text={text} onPress={() => openOnWeb(href)} />;
   const origin = new URL(WEB_URL).origin;

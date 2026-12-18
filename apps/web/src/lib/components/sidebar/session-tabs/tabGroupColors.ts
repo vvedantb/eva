@@ -1,7 +1,6 @@
 import { catColorForSlot, catSlotForId } from "@vvedantb/ui";
 import type { CatSlot } from "@vvedantb/ui";
 
-/** Stable Chrome-like tab-group accent for a repo id. */
 export interface TabGroupColor {
   underline: string;
   pill: string;

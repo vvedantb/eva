@@ -12,7 +12,6 @@ import { sessionOwner } from "../_sessions/owner";
 import { DEFAULT_AI_MODEL } from "../validators";
 import { decideSteerDelivery, loadSteerTarget } from "./steer";
 
-/** Whether a person's send that could not start a turn takes the instant path. */
 export function takesInstantSend(
   context: SessionChatContext,
   params: { sentViaOrchestrator?: boolean; coordinatorLink?: CoordinatorLink },

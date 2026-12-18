@@ -126,36 +126,6 @@ function tipAlreadyPublished(exclusion: readonly string[]): boolean {
   return unpushed.ok && unpushed.stdout === "0";
 }
 
-/**
- * Makes the turn's work durable BEFORE the completion mutation is posted:
- * commits any uncommitted changes (safety net for agents that skipped the
- * prompt's commit convention) and pushes unpushed commits to origin.
- *
- * Why here and not the workflow's post-completion push step: the sandbox VM
- * can die at any moment (provider runtime cap, OOM, platform stop) and a hard
- * death takes no snapshot — the next resume rolls the filesystem back to the
- * pre-turn snapshot. Anything not on origin at that moment is erased. Session
- * 53 and task 213 (6 Aug 2026) both lost completed turns to exactly that
- * window. Once this has run, "turn completed" implies "work is on origin".
- *
- * Deliberately skipped for automation runs (RUN_ID / REQUIRE_TASK_COMMIT): the
- * automation workflow owns commit semantics there — the commit gate must keep
- * failing agents that did not commit, and the run's own push/PR steps follow.
- * A task run is a chat turn now, so it persists like any other.
- * Pushes only the chat branch or its side branches (`planBranchPublish`, the
- * rule the workflow's publish step also runs), never another chat's branch,
- * main or a base branch. A detached HEAD switches back to the chat branch,
- * carrying uncommitted work when git allows, so that work is saved too.
- * Creating a missing chat branch is left to the workflow. With the sender's
- * `manualSideBranchPublish` flag on, side branches are left alone too; the
- * UI's "Commit & push" covers them.
- * A read-only sandbox (`READ_ONLY_CHECKOUT_GIT_CONFIG`, a project
- * coordinator's) never commits or pushes: its token cannot push, so a commit
- * there could only strand. Its checkout resets to origin's chat branch
- * instead, so a child-task branch the agent checked out, or a stray commit,
- * never leaks into the next turn (project 8, Dec 2026).
- * Best-effort throughout: failure must never fail the turn.
- */
 export function persistTurnWork(): void {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
   try {

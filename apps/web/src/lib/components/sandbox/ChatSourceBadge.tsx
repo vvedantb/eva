@@ -20,7 +20,6 @@ const SOURCE_ICONS: Record<ChatSourceKind, Icon> = {
   project: IconLayoutKanban,
 };
 
-/** Small pill naming the chat a row was created from ("Task #12"). */
 export function ChatSourceBadge({ source }: { source: ChatSource }) {
   const SourceIcon = SOURCE_ICONS[source.kind];
   return (
@@ -34,10 +33,6 @@ export function ChatSourceBadge({ source }: { source: ChatSource }) {
   );
 }
 
-/**
- * The source pill as a link into that chat's sandbox tab, for rows a project
- * rolls up from its child tasks. Sits above a row's stretched link.
- */
 export function ChatSourceLink({
   source,
   sandboxTab,

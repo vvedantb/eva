@@ -20,10 +20,6 @@ interface SidebarSessionListRowProps {
   showApp?: boolean;
 }
 
-/**
- * One session in a global Sessions sidebar list. Parallel chats live only as
- * tabs inside the session, never as sidebar rows.
- */
 export function SidebarSessionListRow({
   session,
   repo,

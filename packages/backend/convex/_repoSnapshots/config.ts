@@ -16,7 +16,6 @@ function resolveCronspec(schedule: string): string | null {
   return schedule;
 }
 
-/** Finds a snapshot config for a repo (app-scoped model with backward compat fallback). */
 export async function findSnapshotForRepo(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -44,7 +43,6 @@ export async function findSnapshotForRepo(
   return null;
 }
 
-/** Retrieves the snapshot configuration for a repo, falling back to sibling repos. */
 export const getRepoSnapshot = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(
@@ -69,12 +67,6 @@ export const getRepoSnapshot = authQuery({
   },
 });
 
-/**
- * Returns the snapshot name a sandbox for this repo should boot from.
- * Prefers the app's own seeded running-sandbox snapshot (DB already seeded) when
- * present; otherwise falls back to the shared base Image snapshot, but only if a
- * successful Image build exists.
- */
 export const getRepoSnapshotName = internalQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -105,14 +97,6 @@ export const getRepoSnapshotName = internalQuery({
   },
 });
 
-/**
- * Lists the app repos a seeded snapshot is built for after the base Image
- * build. Seeded snapshots are PER APP, not per monorepo: an app is a sibling
- * (same owner/name and team) with stopCommands configured that is NOT the monorepo parent
- * (i.e. no other sibling points to it via parentRepoId). For a single-app repo
- * the lone repo qualifies (it parents nobody). Returns the full repo docs so
- * callers can read display fields / seededSnapshotName.
- */
 export async function findSeedableAppRepos(
   db: GenericDatabaseReader<DataModel>,
   repoSnapshotId: Id<"repoSnapshots">,
@@ -131,11 +115,6 @@ export async function findSeedableAppRepos(
   );
 }
 
-/**
- * Current per-app seeded-snapshot state for a snapshot config: each seedable app
- * with its live seededSnapshotName (null = falling back to the base Image).
- * Used by the snapshot status tab.
- */
 export const getSeededAppStatus = authQuery({
   args: { repoSnapshotId: v.id("repoSnapshots") },
   returns: v.array(
@@ -175,7 +154,6 @@ async function currentSeedFingerprint(
   });
 }
 
-/** The seed fingerprint of an app's current cached commands. */
 export const getCurrentSeedFingerprint = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(v.string(), v.null()),
@@ -204,11 +182,6 @@ async function ownsPublication(
   return latest?._id === buildId && latest.status === "running";
 }
 
-/**
- * Sets (or clears) an app repo's seeded snapshot name and its seed fingerprint.
- * The build passes the fingerprint it read at seed launch, so a `.eva/` push
- * that lands mid-build cannot stamp the old snapshot with the new inputs.
- */
 export const setSeededSnapshotName = internalMutation({
   args: {
     buildId: v.optional(v.id("snapshotBuilds")),
@@ -243,7 +216,6 @@ export const setSeededSnapshotName = internalMutation({
   },
 });
 
-/** Internal query to get snapshot config fields needed for rebuild actions. */
 export const getRepoSnapshotInternal = internalQuery({
   args: { repoSnapshotId: v.id("repoSnapshots") },
   returns: v.union(
@@ -270,7 +242,6 @@ export const getRepoSnapshotInternal = internalQuery({
   },
 });
 
-/** Union of seeded / base snap ids across every github repo (project-wide purge). */
 export const listAllProtectedSnapshotIds = internalQuery({
   args: {},
   returns: v.array(v.string()),
@@ -297,7 +268,6 @@ export const listAllProtectedSnapshotIds = internalQuery({
   },
 });
 
-/** Stores the Vercel base Image snapshot id (`snap_*`) after a successful capture. */
 export const setBaseSnapshotId = internalMutation({
   args: {
     buildId: v.optional(v.id("snapshotBuilds")),
@@ -321,7 +291,6 @@ export const setBaseSnapshotId = internalMutation({
   },
 });
 
-/** Creates or updates a snapshot config for a repo (app-specific), managing the cron job. */
 export const saveRepoSnapshot = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -416,7 +385,6 @@ export const saveRepoSnapshot = authMutation({
 });
 
 
-/** Toggles the enabled state of a snapshot, registering or deleting the cron job. */
 export const setSnapshotEnabled = authMutation({
   args: {
     repoSnapshotId: v.id("repoSnapshots"),
@@ -445,7 +413,6 @@ export const setSnapshotEnabled = authMutation({
   },
 });
 
-/** Deletes a snapshot config and its cron job. */
 export const deleteRepoSnapshot = authMutation({
   args: { repoSnapshotId: v.id("repoSnapshots") },
   returns: v.null(),

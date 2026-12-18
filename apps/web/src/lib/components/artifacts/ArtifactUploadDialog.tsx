@@ -25,12 +25,6 @@ import { IconUpload } from "@tabler/icons-react";
 import { artifactNameFromFile, bareArtifactTools } from "@eva/shared/artifactMeta";
 import { parseArtifactMeta, parseStorageId } from "./_meta";
 
-/**
- * Upload a Cowork artifact HTML file and bind it to a team. Parses the
- * cowork-artifact-meta manifest to pre-fill the name/description/tools. When
- * `defaultTeamId` is given (the team tab) the team is fixed and the picker is
- * hidden; otherwise the user chooses from their teams.
- */
 export function ArtifactUploadDialog({
   defaultTeamId,
 }: {

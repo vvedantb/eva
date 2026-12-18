@@ -63,9 +63,7 @@ function stopMediaTracks(mediaStream: MediaStream) {
 let sdkPromise: ReturnType<typeof importGatewayDictationSdk> | null = null;
 
 function importGatewayDictationSdk() {
-  return import(
-    /* webpackChunkName: "gateway-dictation" */ "./gatewayDictationSdk"
-  );
+  return import("./gatewayDictationSdk");
 }
 
 function loadGatewayDictationSdkOnceRetryOnFailure() {
@@ -162,12 +160,6 @@ async function consumeTranscriptionStream(
   }
 }
 
-/**
- * Live speech-to-text through AI Gateway streaming STT. Mints a short-lived
- * token from Convex, captures mic PCM, and pushes transcript updates via
- * `onText` (prefix + dictated text). Call `warm` on hover or focus so the
- * token mint and SDK download are done before the click.
- */
 export function useGatewayDictation(onText: (fullText: string) => void) {
   const mintToken = useAction(api.transcription.mintTranscriptionToken);
   const debugEnabled =

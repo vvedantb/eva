@@ -9,7 +9,6 @@ import {
   pickSandboxRepoId,
 } from "./sandboxRepoPick";
 
-/** Frontend path prefix for a githubRepos row (monorepo apps use `name/app`). */
 export { repoBasePath } from "@eva/shared";
 
 export {
@@ -19,7 +18,6 @@ export {
   type AppRepoPickFields,
 } from "./sandboxRepoPick";
 
-/** Resolves a repo ID to its parent repo ID if it is a sub-app, otherwise returns itself. */
 export async function resolveCanonicalRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -33,7 +31,6 @@ export async function resolveCanonicalRepoId(
   return repoId;
 }
 
-/** Stable repo id for codebase-wide docs (PR recaps). Prefers root row, else first connected sibling. */
 export async function resolveCodebaseDocsRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -50,7 +47,6 @@ export async function resolveCodebaseDocsRepoId(
   return repoId;
 }
 
-/** True when the user can access any sibling row of the codebase (same team). */
 export async function hasCodebaseRepoAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -63,10 +59,6 @@ export async function hasCodebaseRepoAccess(
   return false;
 }
 
-/**
- * The repo row a web path names: `/owner/name` is the root (or the default
- * visible app), `/owner/name/app` is that monorepo app. No access check.
- */
 export async function findRepoByPath(
   db: GenericDatabaseReader<DataModel>,
   path: { owner: string; name: string; appName?: string },
@@ -81,11 +73,6 @@ export async function findRepoByPath(
   return repo && repo.hidden !== true ? repo : null;
 }
 
-/**
- * Every repo row for one GitHub owner/name, across ALL teams. Only for routing
- * GitHub events and GitHub-wide facts; anything that shares data between rows
- * must use `findSiblingsOf` instead.
- */
 export function findReposByOwnerAndName(
   db: GenericDatabaseReader<DataModel>,
   repo: { owner: string; name: string },
@@ -102,11 +89,6 @@ export function findReposByOwnerAndName(
 
 type SiblingScope = Pick<Doc<"githubRepos">, "teamId" | "connectedBy">;
 
-/**
- * The one sibling rule: rows of the same owner/name share config, snapshots,
- * docs and settings only inside one team. A row with no team is visible only to
- * its connector, so it only pairs with that connector's other team-less rows.
- */
 export function isSameTeamSibling(a: SiblingScope, b: SiblingScope): boolean {
   if (a.teamId !== undefined || b.teamId !== undefined) {
     return a.teamId === b.teamId;
@@ -114,7 +96,6 @@ export function isSameTeamSibling(a: SiblingScope, b: SiblingScope): boolean {
   return a.connectedBy !== undefined && a.connectedBy === b.connectedBy;
 }
 
-/** Sibling rows of `repo` (root + monorepo apps in the same team), itself included. */
 export async function findSiblingsOf(
   db: GenericDatabaseReader<DataModel>,
   repo: Doc<"githubRepos">,
@@ -125,7 +106,6 @@ export async function findSiblingsOf(
   );
 }
 
-/** Sibling rows of a repo id (see `findSiblingsOf`); [] when the repo is gone. */
 export async function findSiblingRepos(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -135,7 +115,6 @@ export async function findSiblingRepos(
   return await findSiblingsOf(db, repo);
 }
 
-/** Sibling repo ids (see `findSiblingsOf`), or just `repoId` when it is gone. */
 export async function findAllSiblingRepoIds(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -145,10 +124,6 @@ export async function findAllSiblingRepoIds(
   return siblings.map((s) => s._id);
 }
 
-/**
- * All repos the user can access (connected + team), de-duplicated.
- * Shared by list queries and cross-repo spotlight search.
- */
 export async function gatherAccessibleRepos(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -191,7 +166,6 @@ export async function gatherAccessibleRepos(
   return repos;
 }
 
-/** Custom label when set; otherwise leaf folder or GitHub name. */
 export function repoDisplayLabel(repo: {
   label?: string;
   name: string;
@@ -206,11 +180,6 @@ export function repoDisplayLabel(repo: {
   return repo.name;
 }
 
-/**
- * Picks which githubRepos row to use for sandbox credentials.
- * Shared automations and PR recaps often run against the monorepo root, which
- * has no VERCEL_PROJECT_ID — credentials live on app rows.
- */
 export async function resolveSandboxRepoId(
   db: GenericDatabaseReader<DataModel>,
   workflowRepoId: Id<"githubRepos">,
@@ -228,18 +197,12 @@ export async function resolveSandboxRepoId(
   });
 }
 
-/** Validator for the full githubRepos document shape including system fields. */
 export const githubRepoValidator = v.object({
   _id: v.id("githubRepos"),
   _creationTime: v.number(),
   ...githubRepoFields,
 });
 
-/**
- * Repo document plus a resolved `logoUrl` (from `logoStorageId`) for the list
- * views that render the logo. Only `list`/`listByTeam` pay the storage lookup;
- * the plain `githubRepoValidator` stays cheap for every other query.
- */
 export const githubRepoWithLogoValidator = v.object({
   _id: v.id("githubRepos"),
   _creationTime: v.number(),

@@ -3,10 +3,6 @@ import { AnimatePresence, m } from "motion/react";
 import { Spinner, tokenTransition, RelativeDateTime } from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
-/**
- * List / detail layout shared by the Code and Browser tabs. Stacks below `sm`.
- * `detailKey` crossfades the detail pane when the selection changes.
- */
 export function ArenaSplitPane({
   list,
   detail,
@@ -40,7 +36,6 @@ export function ArenaSplitPane({
   );
 }
 
-/** One selectable row in the split pane's list (a run, or the Browser tab's scenarios). */
 export function ArenaListButton({
   isActive,
   onClick,
@@ -65,7 +60,6 @@ export function ArenaListButton({
   );
 }
 
-/** Section label above the run list. */
 export function ArenaListLabel({ children }: { children: ReactNode }) {
   return (
     <p className="text-xs font-medium text-muted-foreground px-2 py-1">
@@ -74,7 +68,6 @@ export function ArenaListLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** List-row body for a run that has not completed: running spinner or error. */
 export function ArenaRunStatusRow({
   status,
   createdAt,

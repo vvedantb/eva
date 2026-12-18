@@ -106,7 +106,6 @@ const repoConnectorValidator = v.object({
   ),
 });
 
-/** The repo's connector choices next to the caller's connection status. */
 export const listRepoConnectors = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(repoConnectorValidator),
@@ -132,7 +131,6 @@ export const listRepoConnectors = authQuery({
   },
 });
 
-/** Sets which project of a connector one app uses (Sentry project, Vercel project, ...). */
 export const setRepoConnectorScope = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -185,7 +183,6 @@ export const setTeamConnectorWrites = authMutation({
   },
 });
 
-/** Starts a team owner's sign-in that connects the team. */
 export const startOAuth = authMutation({
   args: {
     provider: connectorProviderValidator,

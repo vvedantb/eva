@@ -19,13 +19,6 @@ import { SummarySection } from "./_components/SummarySection";
 
 type RecapDoc = FunctionReturnType<typeof api.docs.getRecapByPrUrl>;
 
-/**
- * The Summary tab, as t3code lays it out: the label column (reviewers,
- * assignees, labels), then folding sections — Recap (eva's walkthrough, when the
- * pull request has one), Description, Checks, and Comments. Each heading sticks
- * while its body scrolls, so any section can be folded from wherever it has been
- * read to.
- */
 export function ReviewSummaryTab({
   repoId,
   prUrl,

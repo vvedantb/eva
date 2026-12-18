@@ -86,12 +86,6 @@ function SandboxRows({
   );
 }
 
-/**
- * The web project page's sandbox actions (`ProjectDetailHeaderActions`) as
- * rows for its "…" sheet: Wake or Sleep Eva, then View PR. The coordinator
- * is read-only, so it has no Commit & push, Create PR or Resolve Conflicts;
- * a project has no closed state, so it can always wake.
- */
 export function useProjectGitActions(project: Project | null | undefined) {
   const owner: Owner | null = project ? { kind: "project", projectId: project._id } : null;
   const sandbox = useOwnedSandbox(owner);

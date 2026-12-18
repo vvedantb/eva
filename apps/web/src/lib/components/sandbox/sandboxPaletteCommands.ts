@@ -47,7 +47,6 @@ interface BuildSandboxPaletteCommandsArgs {
   onToggleRailLabels: () => void;
 }
 
-/** Builds the shared, context-aware command palette vocabulary. */
 export function buildSandboxPaletteCommands({
   activeTab,
   tabs,

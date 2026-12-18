@@ -3,11 +3,6 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `ThreadTurnStatus` on the phone: above the coordinator chat's composer while Eva's turn answers
- * in a reply thread (or waits on a question there), in the typing indicator's muted 12. The root's first
- * words open that thread.
- */
 export function ThreadTurnStatus({
   preview,
   hasQuestion,

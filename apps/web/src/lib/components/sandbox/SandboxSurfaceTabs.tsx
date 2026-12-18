@@ -12,10 +12,6 @@ import {
   showsSandboxStatusDot,
 } from "./sandboxStatusStyles";
 
-/**
- * Which half of an entity a surface-owning page is showing: its own detail view
- * (`main`) or the sandbox workspace. The session page routes on this.
- */
 export const SANDBOX_SURFACES = ["main", "sandbox"] as const;
 export type SandboxSurface = (typeof SANDBOX_SURFACES)[number];
 
@@ -23,11 +19,6 @@ function isSandboxSurface(value: string): value is SandboxSurface {
   return SANDBOX_SURFACES.some((surface) => surface === value);
 }
 
-/**
- * The session page's Task | Sandbox tab row, in the project tab row's look
- * (`TAB_ROW_CLASS`, pill tabs), below the header. The sandbox tab carries the
- * live status dot, the working mark and the unread dot.
- */
 export function SandboxSurfaceTabs({
   mainLabel,
   surface,

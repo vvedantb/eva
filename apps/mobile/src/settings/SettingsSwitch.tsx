@@ -3,7 +3,6 @@ import { Switch } from "@vvedantb/native-ui/primitives";
 import { tokens } from "@vvedantb/native-ui/theme";
 import { useScheme } from "@/ui/theme";
 
-/** The switch at the end of a Settings row: Eva's muted track when off, a white thumb then. */
 export function SettingsSwitch({
   checked,
   disabled,
