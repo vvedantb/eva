@@ -7,6 +7,7 @@ description: >-
   with a screenshot, screengrab, or image — "grab a shot of X and write a tweet", "post this new
   feature", "screenshot for X/Twitter". This is the NO-VIDEO path: one still image + copy. For
   motion use eva-feature-demo (real screen recording) or eva-launch-video (edited Remotion cut).
+disable-model-invocation: true
 ---
 
 # eva feature shot

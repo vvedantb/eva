@@ -6,6 +6,7 @@ description: >-
   video / GIF-style demo of a new feature — "record me using X", "make a video of this feature",
   "screencast the new flow". This is RAW footage of a real flow, no music and no editing. NOT for
   polished multi-scene launch videos with captions and a score — that is eva-launch-video.
+disable-model-invocation: true
 ---
 
 # eva feature screencast
