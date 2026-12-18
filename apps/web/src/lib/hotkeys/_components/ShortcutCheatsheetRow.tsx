@@ -1,4 +1,5 @@
-import { Kbd, ShortcutKbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
+import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { shortcutDef, type ShortcutId } from "@/lib/hotkeys/registry";
 import type { Hotkey } from "@tanstack/react-hotkeys";
 

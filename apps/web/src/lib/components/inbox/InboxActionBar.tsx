@@ -2,7 +2,7 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { Button } from "@vvedantb/ui";
 import { IconArrowBackUp, IconArrowUpRight, IconCheck } from "@tabler/icons-react";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 

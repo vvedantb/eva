@@ -7,7 +7,17 @@ import {
 } from "@eva/shared/previewComments";
 import { userInitials } from "@eva/shared/userInitials";
 import { applyTheme, getTheme } from "./theme";
-import { ago, CHECK } from "./commentsDrawer";
+
+const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
+
+function ago(timestamp: number): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 60) return "now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
 
 export interface PinInput {
   id: string;

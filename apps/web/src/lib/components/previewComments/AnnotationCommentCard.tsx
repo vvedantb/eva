@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m } from "motion/react";
 import {
@@ -107,13 +107,18 @@ function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
   };
 }
 
+/** "copy": a direct link with no Eva chat, so the card copies the note for Eva instead of sending it. */
+export type AnnotationCardMode = "send" | "copy";
+
 interface AnnotationCommentCardProps {
-  cardRef: (node: HTMLDivElement | null) => void;
+  cardRef: Ref<HTMLDivElement>;
   position: { left: number; top: number };
   repoId: Id<"githubRepos"> | undefined;
   onSubmit: (feedback: string, files: PromptInputMessage["files"]) => void;
   onCancel: () => void;
   isSubmitting: boolean;
+  mode?: AnnotationCardMode;
+  lastSendError?: string | null;
 }
 
 /**
@@ -137,8 +142,11 @@ function CommentCard({
   onSubmit,
   onCancel,
   isSubmitting,
+  mode = "send",
+  lastSendError = null,
 }: AnnotationCommentCardProps) {
-  const mentions = useCommentMentions(repoId);
+  const copying = mode === "copy";
+  const mentions = useCommentMentions(copying ? undefined : repoId);
   const portalTarget = usePortalTarget();
   const [field, setField] = useState<HTMLTextAreaElement | null>(null);
   const files = useCommentFiles(isSubmitting);
@@ -146,7 +154,7 @@ function CommentCard({
 
   function handleSubmit() {
     const trimmed = mentions.tokenized.trim();
-    if (!trimmed || isSubmitting) return;
+    if ((!trimmed && !copying) || isSubmitting) return;
     onSubmit(trimmed, files.files);
   }
 
@@ -170,7 +178,11 @@ function CommentCard({
           mentions.setText(event.target.value, event.currentTarget)
         }
         {...files.pasteProps}
-        placeholder={PREVIEW_COMMENTS_COPY.notePlaceholder}
+        placeholder={
+          copying
+            ? PREVIEW_COMMENTS_COPY.copyPlaceholder
+            : PREVIEW_COMMENTS_COPY.notePlaceholder
+        }
         aria-expanded={mentions.picker !== null}
         aria-controls={mentions.picker ? listboxId : undefined}
         className="min-h-20 resize-none text-sm"
@@ -190,9 +202,16 @@ function CommentCard({
           }
         }}
       />
+      {lastSendError ? (
+        <p role="alert" className="mt-1.5 text-xs text-destructive">
+          {lastSendError}
+        </p>
+      ) : null}
       <div className="mt-2 flex items-center justify-end gap-2">
         <div className="mr-auto">
-          <ComposerPlusMenu compact onAttachFiles={files.add} />
+          {copying ? null : (
+            <ComposerPlusMenu compact onAttachFiles={files.add} />
+          )}
         </div>
         <Button
           type="button"
@@ -207,9 +226,9 @@ function CommentCard({
           type="button"
           size="sm"
           onClick={handleSubmit}
-          disabled={!mentions.text.trim() || isSubmitting}
+          disabled={(!mentions.text.trim() && !copying) || isSubmitting}
         >
-          {PREVIEW_COMMENTS_COPY.submit}
+          {copying ? PREVIEW_COMMENTS_COPY.copySubmit : PREVIEW_COMMENTS_COPY.submit}
         </Button>
       </div>
       {createPortal(

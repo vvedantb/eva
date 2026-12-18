@@ -18,11 +18,8 @@ import {
 } from "@/lib/components/chat/imageAttachments";
 import { requestPreviewScreenshot } from "../_utils/previewScreenshot";
 import { AnnotationCommentCard } from "@/lib/components/previewComments/AnnotationCommentCard";
+import { placeAnnotationCard } from "@/lib/components/previewComments/cardPlacement";
 import { useAnnotationBridge } from "./useAnnotationBridge";
-
-const CARD_WIDTH = 320;
-const CARD_ESTIMATED_HEIGHT = 220;
-const CARD_GAP = 8;
 
 function useCommentSnapshot() {
   const upload = useUploadBlobs();
@@ -89,22 +86,17 @@ export function PreviewAnnotationLayer({
 
     function place(): void {
       if (!pending || !layer || !iframe) return;
-      const layerRect = layer.getBoundingClientRect();
       const iframeRect = iframe.getBoundingClientRect();
-      const left =
-        iframeRect.left + pending.rect.left + Math.min(pending.rect.width, 40);
-      const top =
-        iframeRect.top + pending.rect.top + pending.rect.height + CARD_GAP;
-      const minLeft = layerRect.left + 8;
-      const cardWidth = Math.min(CARD_WIDTH, window.innerWidth - 32);
-      const maxLeft = Math.max(minLeft, layerRect.right - cardWidth - 8);
-      const minTop = layerRect.top + 8;
-      const cardHeight = cardEl ? cardEl.offsetHeight : CARD_ESTIMATED_HEIGHT;
-      const maxTop = Math.max(minTop, layerRect.bottom - cardHeight - 8);
-      const next = {
-        left: Math.min(Math.max(minLeft, left), maxLeft),
-        top: Math.min(Math.max(minTop, top), maxTop),
-      };
+      const next = placeAnnotationCard(
+        {
+          left: iframeRect.left + pending.rect.left,
+          top: iframeRect.top + pending.rect.top,
+          width: pending.rect.width,
+          height: pending.rect.height,
+        },
+        layer.getBoundingClientRect(),
+        cardEl ? cardEl.offsetHeight : null,
+      );
       setCardPosition((prev) =>
         prev && prev.left === next.left && prev.top === next.top ? prev : next,
       );

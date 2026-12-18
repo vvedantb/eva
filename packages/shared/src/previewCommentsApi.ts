@@ -87,9 +87,19 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
   }
 }
 
-async function call(
+export type PreviewCommentsOp =
+  | "list"
+  | "send"
+  | "upload"
+  | "resolve"
+  | "thread"
+  | "reply"
+  | "people";
+
+/** One token API call; throws with the server's error message on a failure. */
+export async function callPreviewCommentsApi(
   session: EvaSession,
-  op: "list" | "send" | "upload" | "resolve" | "thread" | "reply" | "people",
+  op: PreviewCommentsOp,
   body: object,
 ): Promise<unknown> {
   const response = await fetch(`${session.site}/preview-comments/${op}`, {
@@ -105,6 +115,16 @@ async function call(
     throw new Error(str(data, "error") || "Eva could not be reached");
   }
   return data;
+}
+
+/** The objects in `value[key]`, or none when it is not an array. */
+export function objectsAt(value: unknown, key: string): object[] {
+  const raw =
+    typeof value === "object" && value !== null ? Reflect.get(value, key) : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item: unknown): item is object => typeof item === "object" && item !== null,
+  );
 }
 
 function attachmentsOf(value: unknown): EvaAttachment[] {
@@ -144,7 +164,7 @@ function parseComment(raw: unknown): EvaComment | null {
 }
 
 export async function listComments(session: EvaSession): Promise<EvaComment[]> {
-  const data = await call(session, "list", {});
+  const data = await callPreviewCommentsApi(session, "list", {});
   const raw = typeof data === "object" && data ? Reflect.get(data, "comments") : null;
   if (!Array.isArray(raw)) return [];
   const out: EvaComment[] = [];
@@ -159,7 +179,14 @@ export async function sendComment(
   session: EvaSession,
   input: EvaCommentInput,
 ): Promise<void> {
-  await call(session, "send", input);
+  await callPreviewCommentsApi(session, "send", input);
+}
+
+/** A one-time storage upload URL, as `messages.generateUploadUrl` gives. */
+export async function uploadUrl(session: EvaSession): Promise<string> {
+  const url = str(await callPreviewCommentsApi(session, "upload", {}), "url");
+  if (!url) throw new Error("Eva could not be reached");
+  return url;
 }
 
 /**
@@ -170,8 +197,7 @@ export async function uploadAttachment(
   session: EvaSession,
   file: File,
 ): Promise<string> {
-  const url = str(await call(session, "upload", {}), "url");
-  if (!url) throw new Error("Eva could not be reached");
+  const url = await uploadUrl(session);
   const response = await fetch(url, {
     method: "POST",
     headers: {
@@ -192,14 +218,14 @@ export async function setCommentResolved(
   id: string,
   resolved: boolean,
 ): Promise<void> {
-  await call(session, "resolve", { id, resolved });
+  await callPreviewCommentsApi(session, "resolve", { id, resolved });
 }
 
 export async function listThread(
   session: EvaSession,
   id: string,
 ): Promise<EvaThreadReply[]> {
-  const data = await call(session, "thread", { id });
+  const data = await callPreviewCommentsApi(session, "thread", { id });
   const raw = typeof data === "object" && data ? Reflect.get(data, "replies") : null;
   if (!Array.isArray(raw)) return [];
   return raw.map((item: unknown) => ({
@@ -221,12 +247,12 @@ export async function sendReply(
   content: string,
   attachments: string[],
 ): Promise<void> {
-  await call(session, "reply", { id, content, attachments });
+  await callPreviewCommentsApi(session, "reply", { id, content, attachments });
 }
 
 /** The `@` picker's teammates for the chat's repo (Eva is added by the card). */
 export async function listPeople(session: EvaSession): Promise<PickerItem[]> {
-  const data = await call(session, "people", {});
+  const data = await callPreviewCommentsApi(session, "people", {});
   const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item: unknown) => {
