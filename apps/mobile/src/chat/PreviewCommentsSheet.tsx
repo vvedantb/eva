@@ -216,7 +216,13 @@ function CommentCard({
       <View className="-mb-2">
         <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
       </View>
-      <CommentReply comment={comment} />
+      {comment.kind === "queued" ? (
+        <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
+          <Text className="text-xs" style={{ color: theme.warning }}>
+            {PREVIEW_COMMENTS_COPY.queued}
+          </Text>
+        </View>
+      ) : null}
       {resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>
           Resolved by {resolved.byName} · {compactRelativeTime(resolved.at)}
@@ -266,35 +272,6 @@ function ViewCommentButton({ comment, onView }: { comment: PreviewComment; onVie
     >
       {PREVIEW_COMMENTS_COPY.view}
     </Button>
-  );
-}
-
-function CommentReply({ comment }: { comment: PreviewComment }) {
-  const theme = EVA_THEME[useScheme()];
-  if (comment.kind === "queued") {
-    return (
-      <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
-        <Text className="text-xs" style={{ color: theme.warning }}>
-          {PREVIEW_COMMENTS_COPY.queued}
-        </Text>
-      </View>
-    );
-  }
-  const reply = comment.reply;
-  if (!reply || reply.status === "stopped" || reply.status === "failed") return null;
-  return (
-    <View className="gap-0.5 rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
-      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
-        Eva
-      </Text>
-      {reply.status === "working" ? (
-        <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} background={theme.background} />
-      ) : (
-        <Text numberOfLines={3} className="text-xs" style={{ color: theme.mutedForeground }}>
-          {reply.excerpt}
-        </Text>
-      )}
-    </View>
   );
 }
 
@@ -446,7 +423,6 @@ function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string;
 }
 
 function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
-  const theme = EVA_THEME[useScheme()];
   return (
     <View className="gap-1">
       <PostHeader

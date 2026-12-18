@@ -16,7 +16,6 @@ import {
   IconMessageReply,
 } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
@@ -64,7 +63,7 @@ export function PreviewCommentCard({
       />
       <CommentImages comment={comment} />
       <DetachedNote detached={detached} />
-      <CommentReply comment={comment} />
+      <QueuedNote comment={comment} />
       <ResolvedNote comment={comment} />
       {comment.kind === "message" ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -196,29 +195,11 @@ export function ResolveButton({
   );
 }
 
-export function CommentReply({ comment }: { comment: PreviewComment }) {
-  if (comment.kind === "queued") {
-    return (
-      <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
-        {PREVIEW_COMMENTS_COPY.queued}
-      </p>
-    );
-  }
-  const reply = comment.reply;
-  if (!reply || reply.status === "stopped" || reply.status === "failed") {
-    return null;
-  }
+function QueuedNote({ comment }: { comment: PreviewComment }) {
+  if (comment.kind !== "queued") return null;
   return (
-    <div className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-muted-foreground">
-      <p className="mb-0.5 font-medium text-foreground">Eva</p>
-      {reply.status === "working" ? (
-        <WorkingBubble
-          label={PREVIEW_COMMENTS_COPY.working}
-          className="bg-background"
-        />
-      ) : (
-        <p className="line-clamp-3 break-words">{reply.excerpt}</p>
-      )}
-    </div>
+    <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
+      {PREVIEW_COMMENTS_COPY.queued}
+    </p>
   );
 }
