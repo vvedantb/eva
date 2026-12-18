@@ -1,5 +1,6 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "bun:test";
+import { stampChatActivity } from "../convex/chatReads";
 import { projectStatus } from "@eva/shared/projectStatus";
 import { api, internal } from "../convex/_generated/api";
 import { loadProjectTaskFacts } from "../convex/_projects/taskTable";
@@ -108,4 +109,40 @@ test("preview replies stop at the next user and ignore alerts", async () => {
   });
   const rows = await t.query(internal.previewComments.listForUser, { chatId, userId });
   expect(rows.map(row => row.kind === "message" ? row.reply?.status : undefined)).toEqual(["done", undefined]);
+}, 30000);
+
+test("inbox ranks recent activity across old reads and counts only top-level conversations", async () => {
+  const { t, user, userId, repoId, projectId } = await fixture();
+  const chatId = await t.run(async ctx => {
+    const { db } = ctx;
+    await db.insert("chatReads", { parentId: projectId, userId, repoId, lastReadAt: 1, inboxRank: 0 });
+    const sessionId = await db.insert("sessions", {
+      userId, repoId, owner: { kind: "project", projectId }, status: "closed", title: "Project",
+    });
+    const parentId = await db.insert("sessionChats", { sessionId, userId, repoId });
+    for (let j = 1; j <= 330; j++) {
+      const taskId = await db.insert("agentTasks", {
+        repoId, title: "Task " + j, createdBy: userId, status: "done", createdAt: 1, updatedAt: j,
+        lastTurnFinishedAt: j, archivedAt: j > 320 ? 400 : undefined,
+      });
+      await db.insert("chatReads", { parentId: taskId, userId, repoId,
+        lastReadAt: 0, inboxRank: j === 319 ? undefined : -j });
+    }
+    const root = await db.insert("messages", { parentId, role: "user", userId, content: "Request", timestamp: 5 });
+    await db.insert("messages", { parentId, role: "assistant", content: "Answer", timestamp: 6 });
+    await db.insert("messages", { parentId, role: "user", userId, content: "Thread", replyTo: root, timestamp: 7 });
+    await db.insert("messages", { parentId, role: "user", userId, content: "Event", taskEvent: { field: "title" }, timestamp: 8 });
+    return parentId;
+  });
+  const before = await user.query(api.inbox.list, { repoId });
+  expect(before).toHaveLength(50);
+  expect(before.slice(0, 2).map(row => row.title)).toEqual(["Task 320", "Task 319"]);
+  await t.run(ctx => stampChatActivity(ctx, chatId, { lastTurnFinishedAt: 600 }));
+  const after = await user.query(api.inbox.list, {});
+  expect(after).toHaveLength(50);
+  expect(after[0]).toMatchObject({ title: "Project", preview: "Answer", newCount: 2, unread: true });
+  const undo = await user.mutation(api.inbox.markDone, { chatId: projectId });
+  expect((await user.query(api.inbox.list, {}))[0]?.title).toBe("Task 320");
+  await user.mutation(api.inbox.undoDone, { chatId: projectId, ...undo });
+  expect((await user.query(api.inbox.list, {}))[0]?.title).toBe("Project");
 }, 30000);

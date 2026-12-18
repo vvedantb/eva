@@ -18,7 +18,7 @@
     "perf:production": "pnpm --filter @eva/backend exec convex run performanceMetrics:summary --prod",
     "bench:agents": "node packages/backend/scripts/startup/agents.mjs",
     "bench:soak": "node packages/backend/scripts/startup/soak.mjs",
-    "bench:scale": "cd packages/backend && bun test ./loadtest/scale.bench.ts",
+    "bench:scale": "cd packages/backend && bun test ./loadtest/scale.bench.ts ./loadtest/inbox.bench.ts",
     "bench:database": "node packages/backend/scripts/startup/database.mjs",
     "bench:sessions": "node packages/backend/scripts/startup/sessions.mjs",
     "bench:remote": "node packages/backend/scripts/startup/remote.mjs",
