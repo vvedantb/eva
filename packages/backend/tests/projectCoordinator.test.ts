@@ -9,6 +9,8 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
 import { fileTaskReport } from "../convex/_projects/reports";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { settleTaskPrs } from "../convex/_agentTasks/settle";
+import { workflow as workflowManager } from "../convex/workflowManager";
 import { projectTaskNeedsYou } from "@eva/shared/projectStatus";
 import { ensureTaskChat } from "../convex/_sessions/ownedSession";
 import {
@@ -358,6 +360,90 @@ describe("coordinator wake-ups", () => {
   );
 });
 
+describe("a task's captures", () => {
+  test(
+    "join the turn's report row, and the turn-end wake waits for them",
+    async () => {
+      const f = await fixture();
+      const { turn, chatId } = await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { session, chat } = await ensureTaskChat(ctx, task);
+        const placeholderMessageId = await ctx.db.insert("messages", {
+          parentId: chat._id,
+          role: "assistant",
+          content: "Done, proof attached.",
+          timestamp: Date.now(),
+        });
+        const turnId = await openSessionChatTurn(ctx, {
+          chatId: chat._id,
+          sessionId: session._id,
+          streamingEntityId: String(chat._id),
+          placeholderMessageId,
+          model: DEFAULT_AI_MODEL,
+          repoId: f.repoId,
+        });
+        return { turn: await ctx.db.get(turnId), chatId: chat._id };
+      });
+      if (!turn) throw new Error("turn missing");
+      await f.t.mutation(internal._projects.reports.fileReportFromTask, {
+        taskId: f.a,
+        kind: "report",
+        text: "Fixed the theme.",
+      });
+      await f.t.run((ctx) => closeTurn(ctx, turn, "done"));
+      await ask(f, f.b, "Which API version?");
+
+      const deliver = () =>
+        f.t.mutation(
+          internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes,
+          { projectId: f.projectId },
+        );
+      const projectUpdates = () =>
+        f.t.run(async (ctx) =>
+          (await ctx.db.query("queuedMessages").collect()).filter(
+            (row) => row.systemSender?.kind === "projectUpdate",
+          ),
+        );
+      await deliver();
+      expect(await projectUpdates()).toEqual([]);
+
+      const storageId = await f.t.run((ctx) =>
+        ctx.storage.store(new Blob(["png"], { type: "image/png" })),
+      );
+      await f.t.mutation(internal.messages.updateLastInternal, {
+        parentId: chatId,
+        turnId: turn._id,
+        mediaStorageIds: [storageId],
+        mediaNames: { [storageId]: "theme-dark.png" },
+      });
+
+      const rows = await f.t.run((ctx) =>
+        ctx.db
+          .query("messages")
+          .withIndex("by_coordinator_task", (q) =>
+            q.eq("coordinatorLink.taskId", f.a),
+          )
+          .collect(),
+      );
+      expect(
+        rows.map((row) => ({
+          content: row.content,
+          media: row.mediaStorageIds,
+        })),
+      ).toEqual([{ content: "Fixed the theme.", media: [storageId] }]);
+
+      await deliver();
+      const [update] = await projectUpdates();
+      expect(update?.content).toContain(
+        "Captures (shown in the project chat): theme-dark.png.",
+      );
+      expect(update?.content).toContain("Which API version?");
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("a follow-up task from a project task", () => {
   const create = (
     f: Fixture,
@@ -444,7 +530,6 @@ describe("project tool rules", () => {
           "create_and_run_task",
           "stop_agent",
           "update_project_summary",
-          "quiet_reply",
           "retry_task",
           "start_task",
           "merge_task_into",
@@ -459,7 +544,6 @@ describe("project tool rules", () => {
       create_and_run_task: "hide",
       stop_agent: "allow",
       update_project_summary: "allow",
-      quiet_reply: "allow",
       retry_task: "allow",
       start_task: "allow",
       merge_task_into: "allow",
@@ -473,7 +557,6 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "hide",
       update_project_summary: "hide",
-      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
@@ -487,7 +570,6 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "allow",
       update_project_summary: "hide",
-      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
@@ -700,6 +782,7 @@ describe("a message to a launched task", () => {
       const settle = () =>
         f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
           taskId: f.a,
+          workflowId: "no-workflow",
         });
       await settle();
       expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe(
@@ -715,6 +798,103 @@ describe("a message to a launched task", () => {
       });
       await settle();
       expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe("done");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a project task's pull request", () => {
+  test(
+    "is only its own, never the project's merged PR",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.projectId, {
+          prUrl: "https://github.com/vvedantb/eva/pull/2027",
+          prState: "merged",
+        });
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        await ensureTaskChat(ctx, task);
+      });
+      const chatPrUrl = async () =>
+        (
+          await f.t.query(internal.mcp.chatSelfQueries.getChatDetails, {
+            kind: "task",
+            id: f.a,
+            repoId: f.repoId,
+          })
+        )?.prUrl;
+
+      expect(await chatPrUrl()).toBeUndefined();
+
+      const own = "https://github.com/vvedantb/eva/pull/2128";
+      await f.t.run((ctx) => ctx.db.patch(f.a, { prUrl: own }));
+      expect(await chatPrUrl()).toBe(own);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a task that merges its own PR mid-turn", () => {
+  test(
+    "settles only after its turn's workflow has published the branch",
+    async () => {
+      const f = await fixture();
+      const { turn, sessionId, workflowId } = await f.t.run(async (ctx) => {
+        await insertMergedPr(ctx, f, f.a, 4);
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { chat, session } = await ensureTaskChat(ctx, task);
+        await ctx.db.patch(session._id, {
+          status: "active",
+          sandboxId: "sandbox-task-a",
+        });
+        const turnId = await openSessionChatTurn(ctx, {
+          chatId: chat._id,
+          sessionId: session._id,
+          streamingEntityId: String(chat._id),
+          model: DEFAULT_AI_MODEL,
+          repoId: f.repoId,
+        });
+        const started = await workflowManager.start(
+          ctx,
+          internal.sessionWorkflow.sessionExecuteWorkflow,
+          {
+            chatId: chat._id,
+            message: "Merge your PR",
+            model: DEFAULT_AI_MODEL,
+            userId: f.userId,
+            installationId: 1,
+            turnId,
+          },
+          { startAsync: true },
+        );
+        await ctx.db.patch(turnId, { workflowId: started });
+        return {
+          turn: await ctx.db.get(turnId),
+          sessionId: session._id,
+          workflowId: started,
+        };
+      });
+      if (!turn) throw new Error("turn missing");
+      const facts = () =>
+        f.t.run(async (ctx) => ({
+          task: (await ctx.db.get(f.a))?.status,
+          sandbox: (await ctx.db.get(sessionId))?.status,
+        }));
+
+      await f.t.run((ctx) => closeTurn(ctx, turn, "done"));
+      expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
+
+      expect(await f.t.run((ctx) => settleTaskPrs(ctx, f.a))).toBe(false);
+      expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
+
+      await f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: f.a,
+        workflowId,
+      });
+      expect(await facts()).toEqual({ task: "done", sandbox: "stopping" });
     },
     TIMEOUT_MS,
   );

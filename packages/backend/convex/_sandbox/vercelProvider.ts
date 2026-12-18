@@ -933,6 +933,9 @@ class VercelSandboxHandle implements SandboxHandle {
       if (!VERCEL_DEFAULT_EXPOSED_PORTS.includes(port)) {
         throw error;
       }
+      if (!this.sandbox.routes.some((r) => r.port === DEFAULT_PREVIEW_PORT)) {
+        throw error;
+      }
       await this.sandbox.update({ ports: [...VERCEL_DEFAULT_EXPOSED_PORTS] });
       await this.refresh();
       return { url: this.sandbox.domain(port), port };

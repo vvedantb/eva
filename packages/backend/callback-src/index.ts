@@ -62,6 +62,7 @@ import {
 import type { JsonObject } from "./types.js";
 import { hasNewTaskCommitSince, log, readGitHeadSha } from "./utils.js";
 import { writeOomScoreAdj } from "./runtime/daemonProcess.js";
+import { startMemoryGuard } from "./runtime/vmMemory.js";
 import { serializeFinalSteps, serializeSteps } from "./parse/stepBudget.js";
 
 if (IS_CURSOR_TURN_WORKER) {
@@ -93,6 +94,8 @@ try {
 }
 
 writeOomScoreAdj("self", "-600");
+
+startMemoryGuard();
 
 S.lastStepType = "thinking";
 

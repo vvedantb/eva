@@ -87,14 +87,9 @@ export function ProjectChatTabs({
                 selected={value}
                 running={running}
                 title={row.title}
-                className="max-w-52"
+                ariaLabel={`${numLabel ?? "Task"} ${row.title}`}
               >
-                <span className="truncate">
-                  <span className="font-mono tabular-nums text-muted-foreground">
-                    {numLabel}
-                  </span>{" "}
-                  {row.title}
-                </span>
+                <span className="font-mono tabular-nums">{numLabel}</span>
                 <span aria-hidden className="w-5 shrink-0" />
               </ProjectTab>
               <Button
@@ -135,6 +130,7 @@ function ProjectTab({
   selected,
   running = false,
   title,
+  ariaLabel,
   className,
   children,
 }: {
@@ -142,6 +138,7 @@ function ProjectTab({
   selected: string;
   running?: boolean;
   title?: string;
+  ariaLabel?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -149,6 +146,7 @@ function ProjectTab({
     <TabsTrigger
       value={value}
       title={title}
+      aria-label={ariaLabel}
       className={className}
       ref={
         value === selected

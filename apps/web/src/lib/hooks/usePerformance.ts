@@ -18,17 +18,19 @@ export function useFirstReady(name: "fileOpen" | "sidebar", ready: boolean, key:
 
 export function useSearchTiming(ready: boolean, query: string) {
   const result = useEffectEvent(() => {
-    if (ready) finish("search");
+    if (ready) { finish("search"); finish("paletteOpen"); }
   });
   useEffect(() => result(), [ready, query]);
 }
 
 export function useChatTiming(
   parent: string | undefined, ready: boolean, user: string | undefined,
-  assistant: string | undefined, text: string | undefined,
+  assistant: string | undefined, text: string | undefined, activity: string | undefined,
 ) {
+  const activityAt = useRef<number | null>(null);
   const pending = useRef<{ start: number; user?: string; assistant?: string; shown: boolean } | null>(null);
   useEffect(() => {
+    activityAt.current = null;
     pending.current = null;
   }, [parent]);
   useEffect(() => {
@@ -46,9 +48,19 @@ export function useChatTiming(
     requestAnimationFrame(() => record("messageLocal", performance.now() - attempt.start));
   });
   useEffect(() => local(), [user, ready]);
+  const active = useEffectEvent(() => {
+    if (activityAt.current !== null && (activity || text) && assistant && assistant !== pending.current?.assistant) {
+      record("agentActivity", performance.now() - activityAt.current);
+      activityAt.current = null;
+    }
+  });
+  useEffect(() => active(), [activity, text, assistant]);
+  const lastText = useRef<{ id: string; at: number } | null>(null);
   const stream = useEffectEvent(() => {
     if (!sampled || !assistant || !text || document.hidden) return;
     const start = performance.now();
+    if (lastText.current?.id === assistant) record("streamGap", start - lastText.current.at);
+    lastText.current = { id: assistant, at: start };
     const attempt = pending.current;
     if (attempt && assistant !== attempt.assistant && start - attempt.start < 600000) {
       record("agentFirstText", start - attempt.start);
@@ -59,8 +71,11 @@ export function useChatTiming(
   useEffect(() => stream(), [assistant, text]);
   return {
     sent() {
-      if (sampled) pending.current = { start: performance.now(), user, assistant, shown: false };
+      if (sampled) {
+        activityAt.current = performance.now();
+        pending.current = { start: activityAt.current, user, assistant, shown: false };
+      }
     },
-    failed() { pending.current = null; },
+    failed() { pending.current = null; activityAt.current = null; },
   };
 }

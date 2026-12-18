@@ -19,6 +19,7 @@ import {
   noteHeartbeatResponse,
   type TurnLeaseIdentity,
 } from "../runtime/turnLease.js";
+import { callbackState } from "../runtime/state.js";
 import { appendVmMemory } from "../runtime/vmMemory.js";
 
 function appendTurnLease(
@@ -28,6 +29,11 @@ function appendTurnLease(
   if (identity === null) return;
   body.set("turnId", identity.turnId);
   body.set("leaseGeneration", String(identity.leaseGeneration));
+  if (!body.has("timing") && callbackState.pendingTiming) {
+    body.set("timing", callbackState.pendingTiming.name);
+    body.set("elapsed", String(callbackState.pendingTiming.value));
+    callbackState.pendingTiming = null;
+  }
 }
 
 export async function fetchWithTimeout(

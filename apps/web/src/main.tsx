@@ -75,6 +75,13 @@ if (sampled) {
   router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
     if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
     begin("pageNavigation");
+    const from = fromLocation.pathname.split("/");
+    const to = toLocation.pathname.split("/");
+    if (toLocation.pathname === "/inbox") begin("inboxOpen");
+    if (to.length >= 4 && from.length >= 4 && (from[1] !== to[1] || from[2] !== to[2])) begin("repoSwitch");
+    if (to[3] === "projects" && to[4] && from[4] !== to[4]) begin("projectSwitch");
+    if (to[3] === "sessions" && to[4] && from[4] !== to[4]) begin("sessionSwitch");
+    if (to.includes("pulls") || to.includes("reviews")) begin("prOpen");
     if (toLocation.pathname.includes("/sessions/")) {
       begin("chatOpen");
       if (fromLocation.pathname.includes("/sessions/")) begin("tabSwitch");
@@ -82,6 +89,11 @@ if (sampled) {
   });
   router.subscribe("onResolved", () => {
     finish("pageNavigation");
+    finish("repoSwitch");
+    finish("projectSwitch");
+    finish("sessionSwitch");
+    finish("inboxOpen");
+    finish("prOpen");
     finish("tabSwitch");
   });
 }

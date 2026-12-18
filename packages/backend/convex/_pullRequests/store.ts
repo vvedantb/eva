@@ -5,7 +5,6 @@ import {
   combineRepoPrStates,
   isLivePrState,
   type LivePrState,
-  taskPrUrl,
 } from "@eva/shared";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -200,8 +199,11 @@ export async function listTaskLinkedPullRequests(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"pullRequests">[]> {
-  const session = await findOwnedSession(db, { kind: "task", taskId });
-  if (!session || (session.linkedRepoCount ?? 0) === 0) return [];
+  const session = await db.query("sessions")
+    .withIndex("by_task_deleted_linked", q => q.eq("owner.taskId", taskId)
+      .eq("deletedAt", undefined).gt("linkedRepoCount", 0))
+    .unique();
+  if (!session) return [];
   const rows = await listOwnerPullRequests(db, {
     kind: "session",
     sessionId: session._id,
@@ -725,14 +727,4 @@ export function sessionRepoPullRequest(
   return sessionRepoId === undefined
     ? forRepo.find((row) => row.primary)
     : (forRepo.find((row) => row.origin === "eva") ?? forRepo[0]);
-}
-
-export async function loadTaskPrUrl(
-  db: DatabaseReader,
-  task: Pick<Doc<"agentTasks">, "prUrl" | "projectId">,
-): Promise<string | undefined> {
-  if (task.prUrl !== undefined || task.projectId === undefined) {
-    return task.prUrl;
-  }
-  return taskPrUrl(task, (await db.get(task.projectId))?.prUrl);
 }

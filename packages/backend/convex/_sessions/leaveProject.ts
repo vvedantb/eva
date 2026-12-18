@@ -1,3 +1,4 @@
+import { updateSessionInboxReads } from "./inboxReads";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -67,6 +68,7 @@ export async function taskLeavesProject(
   const session =
     found ?? (await ensureWorkSession(ctx, { kind: "task", task })).session;
   if (session.owner.kind !== "standalone") {
+    await updateSessionInboxReads(ctx, session._id, undefined);
     await ctx.db.patch(session._id, {
       owner: { kind: "standalone", taskId },
       ...(session.branchName === undefined

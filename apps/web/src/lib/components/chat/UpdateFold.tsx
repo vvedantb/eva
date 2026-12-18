@@ -5,22 +5,18 @@ import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
   forwardedAttachments,
-  PROJECT_UPDATE_LABEL,
-  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
   systemMessageSender,
   taskThreadEntries,
-  taskThreadStatus,
+  taskThreadPrefix,
   taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   VIEW_CONVERSATION_LABEL,
-  VIEW_UPDATE_LABEL,
   type ConversationOpener,
-  type ProjectUpdate,
   type SystemLine,
   type TaskThread,
 } from "@eva/shared";
@@ -89,9 +85,6 @@ function SystemLineView({ line }: { line: SystemLine<ChatBodyMessage> }) {
   if (line.kind === "conversation") {
     return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
   }
-  if (line.kind === "projectUpdate") {
-    return <ProjectUpdateLine updates={line.updates} />;
-  }
   return (
     <SentMessageLine
       label={systemMessageLabel(line.row)}
@@ -156,43 +149,11 @@ export function ConversationLine({
   );
 }
 
-export function ProjectUpdateLine({
-  updates,
-}: {
-  updates: ReadonlyArray<
-    ProjectUpdate<{ _id: string; content: string }>
-  >;
-}) {
-  return (
-    <SystemMessageLine
-      title={PROJECT_UPDATE_LABEL}
-      viewLabel={VIEW_UPDATE_LABEL}
-      body={
-        <div className="flex w-full flex-col gap-3">
-          {projectUpdateEntries(updates).map((entry) =>
-            entry.kind === "event" ? (
-              <p
-                key={entry.id}
-                className="px-1.5 text-center text-xs text-muted-foreground"
-              >
-                {entry.text}
-              </p>
-            ) : (
-              <ViewedMessage
-                key={entry.id}
-                sender={{ kind: "eva" }}
-                content={entry.content}
-              />
-            ),
-          )}
-        </div>
-      }
-    >
-      <span className="shrink-0 whitespace-nowrap">{PROJECT_UPDATE_LABEL}</span>
-    </SystemMessageLine>
-  );
-}
-
+/**
+ * "Messaged #83 Fix lint · View": every automatic row about one task
+ * (`TaskThread`), prefixed by who sent the newest (`taskThreadPrefix`). The name links to the task; "View" opens the rows in a
+ * dialog as a short conversation, oldest first. The chat stays compact.
+ */
 export function TaskThreadLine({
   thread,
 }: {
@@ -206,7 +167,7 @@ export function TaskThreadLine({
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
-  const status = taskThreadStatus(thread);
+  const prefix = taskThreadPrefix(thread);
   return (
     <SystemMessageLine
       title={name}
@@ -237,25 +198,18 @@ export function TaskThreadLine({
         </div>
       }
     >
+      <span className="shrink-0 whitespace-nowrap">{prefix}</span>
       {task.path ? (
         <TaskLink
           taskId={task._id}
           path={task.path}
-          className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+          className="min-w-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
         >
           {name}
         </TaskLink>
       ) : (
-        <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">
-          {name}
-        </span>
+        <span className="min-w-0 truncate font-medium">{name}</span>
       )}
-      {status ? (
-        <>
-          <span aria-hidden>·</span>
-          <span className="min-w-0 truncate">{status}</span>
-        </>
-      ) : null}
     </SystemMessageLine>
   );
 }

@@ -50,7 +50,7 @@ export async function writeStartupMarker(
 export async function readBranchAppCommands(
   sandbox: SandboxHandle,
   rootDirectory: string | undefined,
-): Promise<{ startup: string[]; background: string[] } | null> {
+): Promise<{ startup: string[]; sync: string[]; background: string[] } | null> {
   let text: string;
   try {
     text = await execHandle(
@@ -69,5 +69,5 @@ export async function readBranchAppCommands(
   }
   const app = findEvaApp(parsed.value, rootDirectory);
   if (!app) return null;
-  return { startup: app.startup, background: app.background };
+  return { startup: app.startup, sync: app.sync, background: app.background };
 }

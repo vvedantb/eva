@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
+  IconArrowLeft,
   IconChevronDown,
   IconChevronUp,
   IconMessages,
-  IconX,
 } from "@tabler/icons-react";
 import {
   Button,
@@ -19,7 +19,6 @@ import {
   isOtherUserChatMessage,
   threadAnswerContent,
   threadPendingQuestion,
-  hasMultiplePeople,
 } from "@eva/shared";
 import {
   parsePendingQuestion,
@@ -43,6 +42,12 @@ import type {
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 
+/**
+ * A reply thread in the side panel beside a sandbox chat, Slack style:
+ * the message on top, its replies below in the chat's own bubbles, and a
+ * composer pinned at the bottom. ↑ and ↓ step to the previous and next thread
+ * in the chat; Back or Escape returns to the list.
+ */
 export function ReplyThreadView({
   rootId,
   chatParentId,
@@ -50,7 +55,7 @@ export function ReplyThreadView({
   model,
   isOpen,
   onOpen,
-  onClose,
+  onBack,
 }: {
   rootId: string;
   chatParentId: ChatParentId;
@@ -58,7 +63,7 @@ export function ReplyThreadView({
   model: AIModel;
   isOpen: boolean;
   onOpen: (rootId: string) => void;
-  onClose: () => void;
+  onBack: () => void;
 }) {
   const thread = useQuery(api.messages.listReplies, { rootId });
   const streaming = useQuery(api.streaming.get, {
@@ -85,11 +90,11 @@ export function ReplyThreadView({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) onBack();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onBack]);
   const currentUserId = useQuery(api.auth.me);
   const visible = useDocumentVisible();
   const { state: readState, newSinceAt } = useThreadReadState({
@@ -110,8 +115,15 @@ export function ReplyThreadView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 px-3">
-        <IconMessages className="size-4 text-muted-foreground" />
-        <span className="flex-1 text-sm font-medium">Replies</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-1.5 mr-auto h-7 px-1.5 text-sm font-medium"
+          onClick={onBack}
+        >
+          <IconArrowLeft className="size-3.5" aria-hidden />
+          Back
+        </Button>
         <ThreadFollowButton rootId={rootId} state={readState} />
         <Button
           size="icon-xs"
@@ -134,14 +146,6 @@ export function ReplyThreadView({
           }}
         >
           <IconChevronDown className="size-4" />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="Close thread"
-          onClick={onClose}
-        >
-          <IconX className="size-4" />
         </Button>
       </div>
       {thread === null ? (
@@ -172,10 +176,6 @@ export function ReplyThreadView({
                         currentUserId ?? undefined,
                       )}
                       bubbleChat="coordinator"
-                      showEvaSender={hasMultiplePeople([
-                        thread.root,
-                        ...thread.replies,
-                      ])}
                       streamingActivity={
                         message._id === streamingTargetId
                           ? streaming?.currentActivity

@@ -1,7 +1,8 @@
 import { count, record, sampled } from "./rum";
-import { getFunctionName, type ArgsAndOptions, type FunctionReference } from "convex/server";
+import type { BrowserMetric } from "@eva/shared/performanceMetrics";
+import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
 import { convexToJson } from "convex/values";
-import { ConvexReactClient, type WatchQueryOptions } from "convex/react";
+import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
 import { clientEnv } from "@/env/client";
 import { convexDeploymentUrl } from "./convexDeploymentUrl";
 
@@ -9,7 +10,23 @@ if (!clientEnv.VITE_CONVEX_URL) {
   throw new Error("Missing VITE_CONVEX_URL in your .env file");
 }
 
+const mutationMetrics = new Map<string, BrowserMetric>([
+  ["agentTasks:createQuickTask", "taskCreate"], ["agentTasks:createQuickTasksBatch", "taskCreate"],
+  ["agentTasks:update", "taskUpdate"], ["agentTasks:updateStatus", "taskUpdate"],
+  ["agentTasks:archive", "taskArchive"], ["chats:send", "sendAck"], ["chats:stop", "cancelAck"],
+]);
+
 class MeasuredClient extends ConvexReactClient {
+  override mutation<M extends FunctionReference<"mutation">>(
+    ref: M, ...args: ArgsAndOptions<M, MutationOptions<FunctionArgs<M>>>
+  ): Promise<FunctionReturnType<M>> {
+    const metric = mutationMetrics.get(getFunctionName(ref));
+    const start = performance.now();
+    const result = super.mutation(ref, ...args);
+    if (metric) void result.then(() => record(metric, performance.now() - start), () => {});
+    return result;
+  }
+
   private active = new Map<string, number>();
 
   override watchQuery<Q extends FunctionReference<"query">>(
@@ -21,16 +38,30 @@ class MeasuredClient extends ConvexReactClient {
       const key = getFunctionName(query) + JSON.stringify(convexToJson(args[0] ?? {}));
       const started = performance.now();
       let first = true;
+      let previous: unknown;
       try {
-        if (watch.localQueryResult() !== undefined) {
+        previous = watch.localQueryResult();
+        record("queryCacheHit", previous === undefined ? 0 : 100);
+        if (previous !== undefined) {
           record("queryFirstResult", 0);
+          if (getFunctionName(query) === "needsYou:list") record("needsYouOpen", 0);
           first = false;
         }
       } catch {
         first = false;
       }
       const stop = subscribe(() => {
-        if (first) record("queryFirstResult", performance.now() - started);
+        if (first) {
+          record("queryFirstResult", performance.now() - started);
+          if (getFunctionName(query) === "needsYou:list") record("needsYouOpen", performance.now() - started);
+        } else count("subscriptionUpdates");
+        try {
+          const current = watch.localQueryResult();
+          if (!first && current !== undefined && current === previous) count("unchangedUpdates");
+          previous = current;
+        } catch {
+          previous = undefined;
+        }
         first = false;
         callback();
       });
@@ -49,6 +80,7 @@ class MeasuredClient extends ConvexReactClient {
   }
 }
 
+let disconnectedAt = 0;
 const Client = sampled ? MeasuredClient : ConvexReactClient;
 export const convex = new Client(
   convexDeploymentUrl(clientEnv.VITE_CONVEX_URL, window.location.origin),
@@ -56,6 +88,11 @@ export const convex = new Client(
     webSocketConstructor: class extends WebSocket {
       constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
+        this.addEventListener("close", () => { disconnectedAt ||= performance.now(); });
+        this.addEventListener("open", () => {
+          if (disconnectedAt) record("reconnect", performance.now() - disconnectedAt);
+          disconnectedAt = 0;
+        });
         this.addEventListener("message", event => {
           if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
         });

@@ -2,23 +2,19 @@ import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
   forwardedAttachments,
-  PROJECT_UPDATE_LABEL,
-  projectUpdateEntries,
   systemLineKey,
   systemLines,
   systemMessageLabel,
   systemMessageSender,
   taskThreadEntries,
-  taskThreadStatus,
+  taskThreadPrefix,
   taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   VIEW_CONVERSATION_LABEL,
-  VIEW_UPDATE_LABEL,
   type ConversationOpener,
   type ResolvedMediaEntry,
-  type ProjectUpdate,
   type SystemLine,
   type TaskThread,
 } from "@eva/shared";
@@ -44,7 +40,7 @@ import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
   Doc<"messages">,
-  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
+  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender"
 > & { _id: string; timestamp?: number };
 
 export function FoldedLines({ label, children }: { label: string; children: ReactNode }) {
@@ -87,7 +83,6 @@ export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
 
 function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
   if (line.kind === "conversation") return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
-  if (line.kind === "projectUpdate") return <ProjectUpdateLine updates={line.updates} />;
   return <SentMessageLine label={systemMessageLabel(line.row)} content={line.row.content} sender={systemMessageSender(line.row)} />;
 }
 
@@ -113,31 +108,11 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
   );
 }
 
-function ProjectUpdateLine({ updates }: { updates: ReadonlyArray<ProjectUpdate<LineMessage>> }) {
-  const theme = EVA_THEME[useScheme()];
-  return (
-    <SystemMessageLine
-      title={PROJECT_UPDATE_LABEL}
-      viewLabel={VIEW_UPDATE_LABEL}
-      body={
-        <View className="gap-3">
-          {projectUpdateEntries(updates).map((entry) =>
-            entry.kind === "event" ? (
-              <Text key={entry.id} className="font-instrument-sans px-2 text-center text-xs" style={{ color: theme.mutedForeground }}>
-                {entry.text}
-              </Text>
-            ) : (
-              <ViewedMessage key={entry.id} sender={{ kind: "eva" }} content={entry.content} />
-            ),
-          )}
-        </View>
-      }
-    >
-      <SystemMessageLabel fixed>{PROJECT_UPDATE_LABEL}</SystemMessageLabel>
-    </SystemMessageLine>
-  );
-}
-
+/**
+ * "Messaged #83 Fix lint · View", as the web `TaskThreadLine`: every
+ * automatic row about one task. "View" opens the rows in a sheet as a short
+ * conversation, oldest first; the sheet title opens the task.
+ */
 export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
@@ -146,7 +121,7 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
-  const status = taskThreadStatus(thread);
+  const prefix = taskThreadPrefix(thread);
   const openTask = () => router.push({ pathname: "/chat/[target]", params: { target: task._id } });
   return (
     <SystemMessageLine
@@ -165,15 +140,8 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
         </View>
       }
     >
+      <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
       <SystemMessageLabel strong>{name}</SystemMessageLabel>
-      {status ? (
-        <>
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            ·
-          </Text>
-          <SystemMessageLabel>{status}</SystemMessageLabel>
-        </>
-      ) : null}
     </SystemMessageLine>
   );
 }

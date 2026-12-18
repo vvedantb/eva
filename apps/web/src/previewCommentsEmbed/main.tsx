@@ -7,9 +7,12 @@ import { SonnerToaster, TooltipProvider } from "@vvedantb/ui";
 import {
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
+  ensurePreviewFontFace,
   PREVIEW_OVERLAY_Z,
+  withPreviewFont,
 } from "@eva/shared/previewOverlay";
 import {
+  PREVIEW_COMMENTS_CLOUD_GLOBAL,
   PREVIEW_COMMENTS_UI_GLOBAL,
   type PreviewCommentsUiModule,
 } from "@eva/shared/previewCommentsUi";
@@ -53,6 +56,11 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   DARK.addEventListener("change", applyScheme);
   shadow.append(style, root);
   document.documentElement.append(element);
+  ensurePreviewFontFace();
+  root.style.setProperty(
+    "--font-sans",
+    withPreviewFont(getComputedStyle(root).getPropertyValue("--font-sans").trim()),
+  );
   setEmbedPortalTarget(root);
 
   const store = createEmbedStore();
@@ -63,10 +71,10 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     );
   };
   window.addEventListener("resize", reportDrawerWidth);
-  const client = new TokenConvexClient(
-    session ?? { token: "", site: "" },
-    host.onCommentsChanged,
-  );
+  const cloud: unknown = Reflect.get(window, PREVIEW_COMMENTS_CLOUD_GLOBAL);
+  const live =
+    session && typeof cloud === "string" ? { token: session.token, cloud } : null;
+  const client = new TokenConvexClient(live, host.onCommentsChanged);
   let cardKey = 0;
   createRoot(root).render(
     <ConvexProvider client={client}>
@@ -74,7 +82,7 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
         <PortalTargetProvider target={root}>
           <LazyMotion features={domAnimation}>
             <TooltipProvider>
-              <EmbedRoot store={store} host={host} hasSession={session !== null} />
+              <EmbedRoot store={store} host={host} hasSession={live !== null} />
               <EmbedToaster />
             </TooltipProvider>
           </LazyMotion>

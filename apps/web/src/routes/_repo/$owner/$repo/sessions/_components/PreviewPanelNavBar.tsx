@@ -20,6 +20,7 @@ import {
   IconLink,
   IconListTree,
   IconPictureInPicture,
+  IconPlayerStop,
   IconPlug,
 } from "@tabler/icons-react";
 import {
@@ -53,6 +54,7 @@ export function PreviewPanelNavBar({
   contain,
   onToggleContain,
   popOut,
+  onStop,
   externalHrefForPath,
 }: {
   previewInfo: PreviewInfo | null;
@@ -71,6 +73,7 @@ export function PreviewPanelNavBar({
   contain: boolean;
   onToggleContain: () => void;
   popOut?: { active: boolean; onToggle: () => void };
+  onStop?: () => void;
   externalHrefForPath?: (path: string) => string;
 }) {
   const { iframeRef } = useWebPreview();
@@ -154,6 +157,16 @@ export function PreviewPanelNavBar({
           disabled={webMcp.disabled}
           onSelect={webMcp.discover}
         />
+        {onStop ? (
+          <>
+            <DropdownMenuSeparator />
+            <PreviewToolItem
+              icon={<IconPlayerStop className="size-3.5" />}
+              label="Stop"
+              onSelect={onStop}
+            />
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

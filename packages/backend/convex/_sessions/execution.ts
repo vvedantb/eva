@@ -73,7 +73,7 @@ import {
   hasOpenChatTurn,
   openTurnWorkflowId,
 } from "../_chat/turnProjection";
-import { emptyStallRetryPrompt } from "../_chat/stallRetry";
+import { loadStallRetryPrompt } from "../_chat/stallRetry";
 import { sendInstantly, takesInstantSend } from "../_chat/instantSend";
 import {
   getSessionChatOrThrow,
@@ -321,7 +321,15 @@ async function enqueueChatMessage(
   return queuedId;
 }
 
-export const retryEmptyStalledSessionTurn = internalMutation({
+/**
+ * Retries a stalled turn once so its work is not lost: an empty stall
+ * replays the user's prompt, a stall after some output resumes the same
+ * conversation with a short continue prompt. No new user bubble: the
+ * original message stays and a new placeholder opens below the stall alert.
+ * A task run resumes as a task run. One shot: a second stall of the same
+ * prompt stays failed.
+ */
+export const retryStalledSessionTurn = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
     turnId: v.id("turns"),
@@ -334,12 +342,12 @@ export const retryEmptyStalledSessionTurn = internalMutation({
     if (!context || !turn) return null;
     const { chat, session } = context;
 
-    const lastUserContent = await emptyStallRetryPrompt(ctx.db, {
+    const retry = await loadStallRetryPrompt(ctx.db, {
       parentId: chat._id,
       sandboxStopped: args.sandboxStopped,
       hasActiveWorkflow: await hasOpenChatTurn(ctx.db, chat._id),
     });
-    if (lastUserContent === null) return null;
+    if (retry === null) return null;
 
     const repo = await ctx.db.get(session.repoId);
     if (!repo) return null;
@@ -350,7 +358,9 @@ export const retryEmptyStalledSessionTurn = internalMutation({
       repo,
       actingUserId,
       taskRun: turn.taskRun,
-      ...(await threadTurnMessage(ctx, session, turn.replyTo, lastUserContent)),
+      ...(retry.resumes
+        ? { message: retry.prompt, replyTo: turn.replyTo }
+        : await threadTurnMessage(ctx, session, turn.replyTo, retry.prompt)),
       settings: {
         model: turn.model,
         reasoningLevel: chat.lastReasoningLevel,
@@ -362,7 +372,7 @@ export const retryEmptyStalledSessionTurn = internalMutation({
       },
     });
     console.log(
-      `[sessions] retryEmptyStalledSessionTurn chatId=${args.chatId} turnId=${args.turnId}`,
+      `[sessions] retryStalledSessionTurn chatId=${args.chatId} turnId=${args.turnId} resumes=${retry.resumes}`,
     );
     return null;
   },
@@ -706,6 +716,18 @@ export async function addThreadReply(
   return replyId;
 }
 
+/**
+ * Queues a user message on a session chat and sends it at once when the chat
+ * is idle. The caller checks repo access. Shared by `chats.send` (both apps)
+ * and MCP's `sendFromMcp`. Returns whether the message started a turn,
+ * queued, or was stored as a quiet comment between people. `personTyped`:
+ * a person typed it into an existing chat, so the chat's wake rule may keep
+ * it quiet (`postQuietPersonMessage`: a project chat without `@Eva`, or a
+ * message for teammates only); agent and system sends and a new chat's first
+ * message always run. A quiet message revives no retired coordinator. A
+ * coordinator's message to its task is a task run: the scheduler sees it
+ * pending, and a stall or error counts as a failed run it may retry.
+ */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
   params: {
@@ -766,7 +788,13 @@ export async function sendSessionChatMessage(
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
-  const queuedId = await enqueueChatMessage(ctx, params);
+  const queuedId = await enqueueChatMessage(ctx, {
+    ...params,
+    taskRun:
+      params.coordinatorLink?.direction === "to_task"
+        ? { mode: "implementation" }
+        : undefined,
+  });
   await drainChatQueueQuietly(ctx, chat._id);
   if ((await ctx.db.get(queuedId)) === null) return "started";
   if (takesInstantSend(params.context, params)) {

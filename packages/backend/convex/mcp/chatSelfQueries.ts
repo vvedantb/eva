@@ -6,7 +6,6 @@ import { mcpPullRequestValidator, toMcpPullRequests } from "./queries";
 import {
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
@@ -88,17 +87,16 @@ async function ownerFields(
     const taskId = ctx.db.normalizeId("agentTasks", id);
     const task = taskId ? await ctx.db.get(taskId) : null;
     if (!task) return null;
-    const [session, baseBranch, prUrl] = await Promise.all([
+    const [session, baseBranch] = await Promise.all([
       findWorkSession(ctx.db, task),
       loadTaskBaseBranch(ctx.db, task),
-      loadTaskPrUrl(ctx.db, task),
     ]);
     if (!session) return null;
     return {
       owner: { kind: "task", taskId: task._id },
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
       baseBranch,
-      prUrl,
+      prUrl: task.prUrl,
       prState: task.prState,
       devPort: session.devPort,
       devCommand: session.devCommand,

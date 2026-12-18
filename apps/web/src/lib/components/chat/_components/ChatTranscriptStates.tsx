@@ -1,6 +1,15 @@
+import { useEffect } from "react";
+import { record, sampled } from "@/lib/rum";
 import { Button, CenteredSpinner, ConversationEmptyState } from "@vvedantb/ui";
 
 export function ChatTranscriptLoading() {
+  useEffect(() => {
+    if (!sampled || document.hidden) return;
+    const start = performance.now();
+    return () => {
+      if (!document.hidden) record("skeletonVisible", performance.now() - start);
+    };
+  }, []);
   return <CenteredSpinner label="Loading conversation" />;
 }
 

@@ -1,6 +1,6 @@
 // oxlint-disable-next-line no-restricted-imports
 import { useEffect, type ComponentProps } from "react";
-import { previewCommentsDrawerReserve } from "@eva/shared/previewOverlay";
+import { previewCommentsToolbarReserve } from "@eva/shared/previewOverlay";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { ReplyMentionInputProvider } from "@/lib/components/chat/replies/ReplyComposer";
@@ -26,7 +26,7 @@ export function HostedPreviewCommentsDrawer({
   const size = usePreviewCommentsDrawerSize(box);
   const inset =
     box && size.width > 0
-      ? Math.round(previewCommentsDrawerReserve(size.width) / box.scale)
+      ? Math.round(previewCommentsToolbarReserve(size.width, size.offset) / box.scale)
       : 0;
   useToolbarDrawerInset(iframeElement, inset);
   if (!box || box.width === 0 || box.height === 0) return null;

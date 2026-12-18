@@ -6,114 +6,67 @@ import {
   type FunctionReturnType,
   type OptionalRestArgs,
 } from "convex/server";
-import type { ConnectionState } from "convex/browser";
-import type { Id } from "@eva/backend";
-import {
-  callPreviewCommentsApi,
-  listPeople,
-  objectsAt,
-  uploadUrl,
-  type EvaSession,
-} from "@eva/shared/previewCommentsApi";
+import { api, type Id } from "@eva/backend";
 
-const POLL_MS = 3_000;
+type ServerValue = object | string | null | undefined;
 
-function serverResult<T>(value: object | string | null | undefined): T {
-  // oxlint-disable-next-line typescript/consistent-type-assertions
+function serverResult<T>(value: ServerValue): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- Each token function returns the same validator as the function it stands in for; like ConvexReactClient, the function reference types it.
   return value as T;
 }
 
+/**
+ * The token names its one chat and repo itself, so the typed Convex calls the
+ * comment UI makes carry these stand-in ids, which the token client drops.
+ */
 export const TOKEN_CHAT_ID: Id<"sessionChats"> = serverResult("token");
 export const TOKEN_REPO_ID: Id<"githubRepos"> = serverResult("token");
 
-const CONNECTED: ConnectionState = {
-  hasInflightRequests: false,
-  isWebSocketConnected: true,
-  timeOfOldestInflightRequest: null,
-  hasEverConnected: true,
-  connectionCount: 1,
-  connectionRetries: 0,
-  inflightMutations: 0,
-  inflightActions: 0,
+type Args = Record<string, ServerValue | boolean | number>;
+
+const QUERIES: Record<string, FunctionReference<"query">> = {
+  "previewComments:list": api.previewComments.listByToken,
+  "previewComments:thread": api.previewComments.threadByToken,
+  "teamMembers:listForRepo": api.previewComments.peopleByToken,
 };
 
-type Args = Record<string, unknown>;
+const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
+  "previewComments:setResolved": api.previewComments.setResolvedByToken,
+  "previewComments:reply": api.previewComments.replyByToken,
+  "messages:generateUploadUrl": api.previewComments.generateUploadUrlByToken,
+};
 
-function stringArg(args: Args, key: string): string {
-  const value = args[key];
-  if (typeof value !== "string") throw new Error(`Missing ${key}`);
-  return value;
-}
+const STAND_IN_ARGS = new Set(["chatId", "repoId"]);
 
-interface Live {
-  value: object | undefined;
-  json: string;
-  listeners: Set<() => void>;
-  load: () => Promise<object>;
-}
+const LOADING: Watch<undefined> = {
+  onUpdate: () => () => {},
+  localQueryResult: () => undefined,
+  journal: () => undefined,
+};
 
-function queryLoader(
-  session: EvaSession,
-  name: string,
-  args: Args,
-): (() => Promise<object>) | null {
-  if (name === "previewComments:list") {
-    return async () =>
-      objectsAt(await callPreviewCommentsApi(session, "list", {}), "comments");
-  }
-  if (name === "previewComments:thread") {
-    const id = stringArg(args, "id");
-    return async () =>
-      objectsAt(
-        await callPreviewCommentsApi(session, "thread", { id }),
-        "replies",
-      );
-  }
-  if (name === "teamMembers:listForRepo") {
-    return async () =>
-      (await listPeople(session)).map((person) => ({
-        _id: person.id,
-        fullName: person.label,
-      }));
-  }
-  return null;
-}
-
-async function runMutation(
-  session: EvaSession,
-  name: string,
-  args: Args,
-): Promise<string | null> {
-  if (name === "previewComments:setResolved") {
-    await callPreviewCommentsApi(session, "resolve", {
-      id: stringArg(args, "id"),
-      resolved: args.resolved === true,
-    });
-    return null;
-  }
-  if (name === "previewComments:reply") {
-    const attachments = Array.isArray(args.attachments) ? args.attachments : [];
-    await callPreviewCommentsApi(session, "reply", {
-      id: stringArg(args, "id"),
-      content: stringArg(args, "content"),
-      attachments: attachments.filter((item) => typeof item === "string"),
-    });
-    return null;
-  }
-  if (name === "messages:generateUploadUrl") return uploadUrl(session);
-  return null;
-}
-
+/**
+ * A live Convex client for the comment UI on a direct sandbox link. The few
+ * functions the UI calls run as their `…ByToken` twins in `previewComments`,
+ * which take the link's token instead of a signed-in user. Other queries stay
+ * loading, and other mutations (read state) do nothing. `onChange` runs after
+ * a mutation and on every comment list update, so the page refreshes its pins.
+ * Without `live` it never connects: the comment UI then makes no calls.
+ */
 export class TokenConvexClient extends ConvexReactClient {
-  private readonly session: EvaSession;
+  private readonly token: string;
   private readonly onChange: () => void;
-  private readonly live = new Map<string, Live>();
-  private timer = 0;
 
-  constructor(session: EvaSession, onChange: () => void) {
-    super("https://preview-comments.invalid");
-    this.session = session;
+  constructor(live: { token: string; cloud: string } | null, onChange: () => void) {
+    super(live?.cloud ?? "https://preview-comments.invalid");
+    this.token = live?.token ?? "";
     this.onChange = onChange;
+  }
+
+  private tokenArgs(args: Args | undefined): Args {
+    const rest = Object.fromEntries(
+      Object.entries(args ?? {}).filter(([key]) => !STAND_IN_ARGS.has(key)),
+    );
+    return { ...rest, token: this.token };
   }
 
   override watchQuery<Query extends FunctionReference<"query">>(
@@ -121,24 +74,17 @@ export class TokenConvexClient extends ConvexReactClient {
     ...argsAndOptions: ArgsAndOptions<Query, object>
   ): Watch<FunctionReturnType<Query>> {
     const name = getFunctionName(query);
-    const args: Args = argsAndOptions[0] ?? {};
-    const key = `${name}:${JSON.stringify(args)}`;
+    const twin = QUERIES[name];
+    if (!twin) return serverResult(LOADING);
+    const watch = super.watchQuery(twin, this.tokenArgs(argsAndOptions[0]));
     return {
-      onUpdate: (callback) => {
-        const entry = this.entry(key, name, args);
-        if (!entry) return () => {};
-        entry.listeners.add(callback);
-        this.startPolling();
-        return () => {
-          entry.listeners.delete(callback);
-          if (entry.listeners.size > 0) return;
-          this.live.delete(key);
-          if (this.live.size === 0) this.stopPolling();
-        };
-      },
-      localQueryResult: () =>
-        serverResult<FunctionReturnType<Query>>(this.live.get(key)?.value),
-      journal: () => undefined,
+      onUpdate: (callback) =>
+        watch.onUpdate(() => {
+          if (name === "previewComments:list") this.onChange();
+          callback();
+        }),
+      localQueryResult: () => serverResult(watch.localQueryResult() ?? undefined),
+      journal: () => watch.journal(),
     };
   }
 
@@ -146,23 +92,22 @@ export class TokenConvexClient extends ConvexReactClient {
     query: Query,
     ...args: OptionalRestArgs<Query>
   ): Promise<FunctionReturnType<Query>> {
-    const load = queryLoader(this.session, getFunctionName(query), args[0] ?? {});
-    if (!load) return Promise.reject(new Error("Not available on this page"));
-    return load().then((value) => serverResult<FunctionReturnType<Query>>(value));
+    const twin = QUERIES[getFunctionName(query)];
+    if (!twin) return Promise.reject(new Error("Not available on this page"));
+    return super
+      .query(twin, this.tokenArgs(args[0]))
+      .then((value: ServerValue) => serverResult(value ?? undefined));
   }
 
   override async mutation<Mutation extends FunctionReference<"mutation">>(
     mutation: Mutation,
     ...argsAndOptions: ArgsAndOptions<Mutation, object>
   ): Promise<FunctionReturnType<Mutation>> {
-    const result = await runMutation(
-      this.session,
-      getFunctionName(mutation),
-      argsAndOptions[0] ?? {},
-    );
-    void this.reloadAll();
+    const twin = MUTATIONS[getFunctionName(mutation)];
+    if (!twin) return serverResult(null);
+    const result: ServerValue = await super.mutation(twin, this.tokenArgs(argsAndOptions[0]));
     this.onChange();
-    return serverResult<FunctionReturnType<Mutation>>(result);
+    return serverResult(result);
   }
 
   override action<Action extends FunctionReference<"action">>(
@@ -172,55 +117,5 @@ export class TokenConvexClient extends ConvexReactClient {
     return Promise.reject(
       new Error(`${getFunctionName(action)} is not available on this page`),
     );
-  }
-
-  override connectionState(): ConnectionState {
-    return CONNECTED;
-  }
-
-  override subscribeToConnectionState(): () => void {
-    return () => {};
-  }
-
-  override async close(): Promise<void> {
-    this.stopPolling();
-    this.live.clear();
-  }
-
-  private entry(key: string, name: string, args: Args): Live | null {
-    const existing = this.live.get(key);
-    if (existing) return existing;
-    const load = queryLoader(this.session, name, args);
-    if (!load) return null;
-    const entry: Live = { value: undefined, json: "", listeners: new Set(), load };
-    this.live.set(key, entry);
-    void this.reload(entry);
-    return entry;
-  }
-
-  private async reload(entry: Live): Promise<void> {
-    const value = await entry.load().catch(() => null);
-    if (value === null) return;
-    const json = JSON.stringify(value);
-    if (json === entry.json) return;
-    entry.value = value;
-    entry.json = json;
-    for (const listener of entry.listeners) listener();
-  }
-
-  private reloadAll(): Promise<void[]> {
-    return Promise.all([...this.live.values()].map((entry) => this.reload(entry)));
-  }
-
-  private startPolling(): void {
-    if (this.timer) return;
-    this.timer = window.setInterval(() => {
-      if (!document.hidden) void this.reloadAll();
-    }, POLL_MS);
-  }
-
-  private stopPolling(): void {
-    window.clearInterval(this.timer);
-    this.timer = 0;
   }
 }

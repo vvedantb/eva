@@ -1,3 +1,4 @@
+import { inboxRank } from "./chatReads";
 import { Migrations } from "@convex-dev/migrations";
 import { components, internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
@@ -17,7 +18,7 @@ import {
   settleTaskPrs,
   taskRunPending,
 } from "./_agentTasks/settle";
-import { findOwnedSession } from "./_sessions/owner";
+import { findOwnedSession, sessionOwnerEntityId } from "./_sessions/owner";
 import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
@@ -34,8 +35,30 @@ export const dataMigrations = new Migrations<DataModel, typeof schema>(
   },
 );
 
+/** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
 
+export const rankInboxReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    if (row.inboxNested || row.inboxRank !== undefined) return;
+    const parent = await db.get(row.parentId);
+    await db.patch(row._id, { inboxRank: parent ? inboxRank(parent) : 0 });
+  },
+});
+
+export const indexNestedChatReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    const id = db.normalizeId("sessions", row.parentId);
+    const session = id ? await db.get(id) : null;
+    if (db.normalizeId("sessionChats", row.parentId) || (session && sessionOwnerEntityId(session))) {
+      await db.patch(row._id, { inboxNested: true });
+    }
+  },
+});
+
+/** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({
   table: "repoSkills",
   migrateOne: async (ctx, skill) => {
@@ -191,7 +214,7 @@ export const closeSpentBranchPrs = dataMigrations.define({
     if (!live && !(pr.primary && pr.state === "closed")) return;
     const taskId = pr.owner.taskId;
     if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
-    if (await taskRunPending(ctx.db, taskId)) return;
+    if (await taskRunPending(ctx, taskId)) return;
     const now = Date.now();
     if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
     await ctx.db.patch(pr._id, {

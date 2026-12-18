@@ -3,21 +3,21 @@ import type { OptimisticLocalStore } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
-import { inboxDoneTarget } from "@eva/shared/inbox";
+import { inboxDoneTarget, needsYouInboxRow } from "@eva/shared/inbox";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { undoToast } from "@/lib/utils/undoToast";
 
 export type InboxRow = FunctionReturnType<typeof api.inbox.list>[number];
-export type InboxListArgs = FunctionArgs<typeof api.inbox.list>;
+export type InboxListArgs = FunctionArgs<typeof api.needsYou.list>;
 
 function patchRows(
   localStore: OptimisticLocalStore,
   listArgs: InboxListArgs,
   keep: (row: InboxRow) => boolean,
 ): void {
-  patchLoadedQuery(localStore, api.inbox.list, listArgs, (rows) =>
-    rows.filter(keep),
-  );
+  patchLoadedQuery(localStore, api.inbox.list, { ...listArgs, section: "chats" }, rows => rows.filter(keep));
+  patchLoadedQuery(localStore, api.inbox.list, { ...listArgs, section: "alerts" }, rows => rows.filter(keep));
+  patchLoadedQuery(localStore, api.needsYou.list, listArgs, rows => rows.filter(row => keep(needsYouInboxRow(row))));
 }
 
 export function useInboxDone(listArgs: InboxListArgs) {

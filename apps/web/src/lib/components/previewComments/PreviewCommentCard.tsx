@@ -59,7 +59,7 @@ export function PreviewCommentCard({
       />
       <CommentImages comment={comment} />
       <DetachedNote detached={detached} />
-      <CommentReply comment={comment} />
+      <QueuedNote comment={comment} />
       <ResolvedNote comment={comment} />
       {comment.kind === "message" ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -75,18 +75,31 @@ export function PreviewCommentCard({
               : PREVIEW_COMMENTS_COPY.reply}
           </Button>
           <ResolveButton comment={comment} />
-          <Button
-            size="sm"
-            variant="secondary"
-            className="ml-auto h-7 px-2 text-xs"
-            onClick={() => onView(comment)}
-          >
-            {PREVIEW_COMMENTS_COPY.view}
-            <IconArrowUpRight className="size-3.5" aria-hidden />
-          </Button>
+          <ViewButton comment={comment} onView={onView} />
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Reveals the comment's element in the preview; in the list and the thread. */
+export function ViewButton({
+  comment,
+  onView,
+}: {
+  comment: PreviewComment;
+  onView: (comment: PreviewComment) => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="ml-auto h-7 px-2 text-xs"
+      onClick={() => onView(comment)}
+    >
+      {PREVIEW_COMMENTS_COPY.view}
+      <IconArrowUpRight className="size-3.5" aria-hidden />
+    </Button>
   );
 }
 
@@ -176,29 +189,11 @@ export function ResolveButton({
   );
 }
 
-export function CommentReply({ comment }: { comment: PreviewComment }) {
-  if (comment.kind === "queued") {
-    return (
-      <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
-        {PREVIEW_COMMENTS_COPY.queued}
-      </p>
-    );
-  }
-  const reply = comment.reply;
-  if (!reply || reply.status === "stopped" || reply.status === "failed") {
-    return null;
-  }
+function QueuedNote({ comment }: { comment: PreviewComment }) {
+  if (comment.kind !== "queued") return null;
   return (
-    <div className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-muted-foreground">
-      <p className="mb-0.5 font-medium text-foreground">Eva</p>
-      {reply.status === "working" ? (
-        <p className="flex items-center gap-1.5">
-          <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-          {PREVIEW_COMMENTS_COPY.working}
-        </p>
-      ) : (
-        <p className="line-clamp-3 break-words">{reply.excerpt}</p>
-      )}
-    </div>
+    <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
+      {PREVIEW_COMMENTS_COPY.queued}
+    </p>
   );
 }

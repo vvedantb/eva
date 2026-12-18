@@ -24,22 +24,32 @@ import {
   listProjectTasks,
   loadProjectFactsContext,
   projectTaskFacts,
+  settledTaskFacts,
   taskLabel,
 } from "./scheduler";
 
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
+  listed?: Doc<"agentTasks">[],
+  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
+  openIds?: Promise<ReadonlySet<string>>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
   coordinatorTurnOpen: boolean;
 }> {
   const [tasks, context] = await Promise.all([
-    listProjectTasks(db, project._id),
+    listed ?? listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map((task) => projectTaskFacts(db, context, task)),
+    tasks.map(async task => {
+      const stage = projectTaskStage(task);
+      if (openIds && task.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+        return settledTaskFacts(task, (await openIds).has(task._id));
+      }
+      return await projectTaskFacts(db, context, task, undefined, await sessionFor?.(task));
+    }),
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),

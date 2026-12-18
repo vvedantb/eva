@@ -103,5 +103,6 @@ export function useSandboxAnnotationSend(
     ),
     chatId: binding.entity?.chatId,
     repoId,
+    isExecuting,
   };
 }

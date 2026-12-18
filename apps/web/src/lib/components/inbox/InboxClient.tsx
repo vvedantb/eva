@@ -1,3 +1,4 @@
+import { inboxHooks } from "@eva/shared/inboxHooks";
 import { useEffect, useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
@@ -36,7 +37,7 @@ export function InboxClient({
   usePageTitleSync("Inbox");
   const listArgs = repoId === undefined ? {} : { repoId };
   const [history, setHistory] = useQueryState("history", inboxHistoryParser);
-  const inboxRows = useQuery(api.inbox.list, history ? "skip" : listArgs);
+  const inboxRows = useInboxRows(history ? "skip" : listArgs);
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
   const rows: InboxRow[] | undefined = history
     ? feed
@@ -205,3 +206,5 @@ function inboxKeyCommand(e: KeyboardEvent): InboxKeyCommand | undefined {
   }
   return INBOX_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
+
+const useInboxRows = inboxHooks(useQuery);

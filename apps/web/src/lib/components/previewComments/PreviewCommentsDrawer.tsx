@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Group, Panel, Separator, type Layout } from "react-resizable-panels";
 import { useLocalStorage } from "usehooks-ts";
@@ -30,7 +30,9 @@ import {
 } from "@eva/shared/previewComments";
 import {
   clampPreviewCommentsDrawerHeight,
+  clampPreviewCommentsDrawerOffset,
   clampPreviewCommentsDrawerWidth,
+  type PreviewCommentsDrawerOffset,
   PREVIEW_COMMENTS_DRAWER,
   previewCommentsDrawerMaxHeight,
   previewCommentsDrawerMaxWidth,
@@ -60,6 +62,8 @@ export interface PreviewCommentsDrawerSize {
   height: number;
   setWidth: (widthPx: number) => void;
   setHeight: (heightPx: number) => void;
+  offset: PreviewCommentsDrawerOffset;
+  setOffset: (offset: PreviewCommentsDrawerOffset) => void;
 }
 
 export function usePreviewCommentsDrawerSize(
@@ -73,11 +77,34 @@ export function usePreviewCommentsDrawerSize(
     PREVIEW_COMMENTS_DRAWER.heightStorageKey,
     0,
   );
+  const [storedX, setStoredX] = useLocalStorage<number>(
+    PREVIEW_COMMENTS_DRAWER.offsetXStorageKey,
+    0,
+  );
+  const [storedY, setStoredY] = useLocalStorage<number>(
+    PREVIEW_COMMENTS_DRAWER.offsetYStorageKey,
+    0,
+  );
   const boxWidth = box?.width ?? 0;
   const boxHeight = box?.height ?? 0;
+  const width = box ? clampPreviewCommentsDrawerWidth(storedWidth, boxWidth) : 0;
+  const height = box
+    ? clampPreviewCommentsDrawerHeight(storedHeight, boxHeight)
+    : 0;
   return {
-    width: box ? clampPreviewCommentsDrawerWidth(storedWidth, boxWidth) : 0,
-    height: box ? clampPreviewCommentsDrawerHeight(storedHeight, boxHeight) : 0,
+    width,
+    height,
+    offset: clampPreviewCommentsDrawerOffset(
+      { x: storedX, y: storedY },
+      boxWidth,
+      boxHeight,
+      width,
+      height,
+    ),
+    setOffset: (offset) => {
+      setStoredX(offset.x);
+      setStoredY(offset.y);
+    },
     setWidth: setStoredWidth,
     setHeight: (heightPx) =>
       setStoredHeight(storedPreviewCommentsDrawerHeight(heightPx, boxHeight)),
@@ -156,6 +183,19 @@ export function PreviewCommentsDrawer({
         )
       : undefined;
   const openThread = (id: string) => setView({ kind: "thread", id });
+  const listScrollTop = useRef(0);
+  const returnToThreadId = useRef<string | null>(null);
+  const restoreListScroll = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.scrollTop = listScrollTop.current;
+    const threadId = returnToThreadId.current;
+    returnToThreadId.current = null;
+    if (!threadId) return;
+    const card = [...node.querySelectorAll("[data-comment-id]")].find(
+      (element) => element.getAttribute("data-comment-id") === threadId,
+    );
+    card?.scrollIntoView({ block: "nearest" });
+  };
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const viewComment = (comment: PreviewComment) => {
     onView(comment);
@@ -164,6 +204,45 @@ export function PreviewCommentsDrawer({
     }
   };
 
+  const { offset } = size;
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    from: PreviewCommentsDrawerOffset;
+  } | null>(null);
+  const onDragStart = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !(event.target instanceof Element)) return;
+    const handle = event.target.closest("[data-drawer-drag]");
+    if (!handle || event.target.closest("button, a, input, textarea")) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      from: offset,
+    };
+  };
+  const onDragMove = (event: PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    size.setOffset(
+      clampPreviewCommentsDrawerOffset(
+        {
+          x: drag.from.x - (event.clientX - drag.startX),
+          y: drag.from.y + (event.clientY - drag.startY),
+        },
+        box.width,
+        box.height,
+        size.width,
+        size.height,
+      ),
+    );
+  };
+  const onDragEnd = (event: PointerEvent<HTMLElement>) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
   const groupWidth = box.width - DRAWER_INSET * 2;
   const onLayoutChanged = (layout: Layout) => {
     if (!resizedRef.current) return;
@@ -199,6 +278,7 @@ export function PreviewCommentsDrawer({
       style={{
         left: box.left + DRAWER_INSET,
         top: box.top + DRAWER_INSET,
+        transform: `translate(${-offset.x}px, ${offset.y}px)`,
         width: groupWidth,
         height: groupHeight,
         overflow: "visible",
@@ -218,7 +298,7 @@ export function PreviewCommentsDrawer({
         id={RIGHT_PANEL_ID}
         defaultSize={`${size.width}px`}
         minSize={`${previewCommentsDrawerMinWidth(box.width)}px`}
-        maxSize={`${previewCommentsDrawerMaxWidth(box.width)}px`}
+        maxSize={`${Math.min(previewCommentsDrawerMaxWidth(box.width), groupWidth - offset.x)}px`}
         groupResizeBehavior="preserve-pixel-size"
         className="flex flex-col"
         style={{ overflow: "visible" }}
@@ -233,13 +313,17 @@ export function PreviewCommentsDrawer({
         id={TOP_PANEL_ID}
         defaultSize={`${size.height}px`}
         minSize={`${previewCommentsDrawerMinHeight(box.height)}px`}
-        maxSize={`${previewCommentsDrawerMaxHeight(box.height)}px`}
+        maxSize={`${previewCommentsDrawerMaxHeight(box.height) - offset.y}px`}
         groupResizeBehavior="preserve-pixel-size"
         className="pointer-events-auto flex flex-col"
         style={{ overflow: "visible" }}
       >
     <div
       data-testid="preview-comments-drawer"
+      onPointerDown={onDragStart}
+      onPointerMove={onDragMove}
+      onPointerUp={onDragEnd}
+      onPointerCancel={onDragEnd}
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
@@ -255,7 +339,11 @@ export function PreviewCommentsDrawer({
           detached={detached.has(threadComment.id)}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
-          onBack={() => setView({ kind: "list" })}
+          onBack={() => {
+            returnToThreadId.current = threadComment.id;
+            setView({ kind: "list" });
+          }}
+          onView={viewComment}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
@@ -269,7 +357,10 @@ export function PreviewCommentsDrawer({
         />
       ) : (
         <>
-        <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
+        <div
+          data-drawer-drag
+          className="flex cursor-grab touch-none items-center justify-between gap-2 px-3 pt-2 pb-1 active:cursor-grabbing"
+        >
           <span className="text-sm font-medium">{PREVIEW_COMMENTS_COPY.title}</span>
           <div className="flex items-center gap-1">
             <Tooltip>
@@ -336,7 +427,13 @@ export function PreviewCommentsDrawer({
             </TabsList>
           </Tabs>
         </div>
-        <div className="scrollbar scroll-fade flex-1 overflow-y-auto p-3">
+        <div
+          ref={restoreListScroll}
+          onScroll={(event) => {
+            listScrollTop.current = event.currentTarget.scrollTop;
+          }}
+          className="scrollbar scroll-fade flex-1 overflow-y-auto p-3"
+        >
           {shown.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
               {status === "resolved"

@@ -76,6 +76,7 @@ export const resolveTarget = internalQuery({
 
 const wakeViewValidator = v.object({
   status: v.string(),
+  sessionId: v.optional(v.id("sessions")),
   sandboxId: v.optional(v.string()),
   repoId: v.id("githubRepos"),
   devPort: v.optional(v.number()),
@@ -85,8 +86,8 @@ const wakeViewValidator = v.object({
 type WakeView = Infer<typeof wakeViewValidator>;
 
 /**
- * What the wake page needs to show progress and hand off: status, the sandbox
- * to poll for readiness and the dev port. Null when the id is malformed, the
+ * What the wake page needs to show progress and hand off: status, the session
+ * whose startup steps it shows, the sandbox to poll for readiness and the dev port. Null when the id is malformed, the
  * entity is gone, or the caller may not see it. A task, project or project
  * preview without a session yet reads as closed.
  */
@@ -136,6 +137,7 @@ async function sessionWakeView(
   return {
     previewOrigin: access.origin,
     status: session.status,
+    sessionId: session._id,
     sandboxId: session.sandboxId,
     repoId: session.repoId,
     devPort: session.devPort,

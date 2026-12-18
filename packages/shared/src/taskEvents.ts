@@ -1,24 +1,40 @@
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { chatRowShownAt, type ShownAtRow } from "./chatRows";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "./taskMeta";
 
+/** One task event line of a chat (`messages.listTaskEvents`). */
 export type TaskEventRow = FunctionReturnType<typeof api.messages.listTaskEvents>[number];
 
 type TaskEventParentId = FunctionArgs<typeof api.messages.listTaskEvents>["parentId"];
 
+/** A chat's task event lines, oldest first. Undefined while loading. */
 export function useTaskEvents(parentId: TaskEventParentId | undefined): TaskEventRow[] | undefined {
   return useQuery(api.messages.listTaskEvents, parentId === undefined ? "skip" : { parentId });
 }
 
+/**
+ * Where `placeTaskEvents` puts a chat's event lines: `leading` above the
+ * first row, `afterRow` under each row (by id), and `breaksBefore` the rows
+ * right under a line, where a bubble run ends (`findBubbleGroups`).
+ */
 export type TaskEventPlacement<TEvent> = {
   leading: TEvent[];
   afterRow: Map<string, TEvent[]>;
   breaksBefore: Set<string>;
 };
 
+/**
+ * Where each task event line shows among the transcript rows on screen, by
+ * its `timestamp`: under the last row shown at or before it
+ * (`chatRowShownAt`), or above the first row. A line older than every loaded row shows only when nothing older
+ * is left to load (`hasOlder === false`), so it never sits above history that
+ * is still to come. Rows keep their own order; lines never move them. Rows come in transcript
+ * order (`orderChatRows`), events oldest first (`listTaskEvents`).
+ */
 export function placeTaskEvents<
-  TRow extends { _id: string; _creationTime: number },
+  TRow extends { _id: string } & ShownAtRow,
   TEvent extends { timestamp: number },
 >(
   rows: ReadonlyArray<TRow>,
@@ -31,8 +47,8 @@ export function placeTaskEvents<
   let next = 0;
   let anchor: TRow | undefined;
   for (const event of events) {
-    while (next < rows.length && (rows[next]?._creationTime ?? Infinity) <= event.timestamp) {
-      anchor = rows[next];
+    for (let row = rows[next]; row !== undefined && chatRowShownAt(row) <= event.timestamp; row = rows[next]) {
+      anchor = row;
       next += 1;
     }
     const below = rows[next];

@@ -4,7 +4,22 @@ import { parseArgs } from "node:util";
 
 export const runs = 20;
 const budgets = {
-  "route.navigation": [100, 220],
+  "stream.frame": [50, 50],
+  "stream.heapKiB": [4096, 4096],
+  "route.navigation": [50, 100],
+  "route.repository": [50, 100],
+  "route.project": [50, 100],
+  "route.session": [50, 100],
+  "route.inbox": [50, 100],
+  "route.pull": [50, 100],
+  "preview.cold": [350, 800],
+  "preview.warm": [150, 300],
+  "preview.parallel": [700, 1800],
+  "preview.heapKiB": [8192, 8192],
+  "preview.grant": [100, 250],
+  "preview.auth": [160, 350],
+  "proxy.largeAsset": [300, 750],
+  "devServer.graphReload": [350, 700],
   "workspace.localSetup": [3000, 3000],
   "devServer.firstRender": [3500, 3500],
   "devServer.hotReload": [300, 700],
@@ -33,7 +48,7 @@ budgets.heapGrowthKiB = [2048, 2048];
 for (const device of ["desktop", "mobile"]) {
   const multiplier = device === "mobile" ? 3 : 1;
   for (const [key, median] of Object.entries({
-    query: 100, sidebar: 150, chatOpen: 150, tabSwitch: 50, send: 50, stream: 25, search: 100,
+    query: 100, sidebar: 150, chatOpen: 100, palette: 100, typing: 50, largeDiff: 150, restore: 100, tabSwitch: 50, send: 50, stream: 25, search: 100,
   })) {
     budgets[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
@@ -43,53 +58,72 @@ for (const device of ["desktop", "mobile"]) {
   budgets[device + ".slowFrames"] = [1, 4];
 }
 
-export function checkMetric(samples, limits, base) {
+export function checkMetric(samples, limits, base, name = "") {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
   const sorted = [...samples].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
-  const regression = p95 !== null && base != null && median - base > Math.max(50, base * 0.5);
+  const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
+  const floor = name.startsWith("mcp.") ? 3 : 50;
+  const regression = base != null && (size
+    ? median > base * 1.05
+    : p95 !== null && median - base > Math.max(floor, base * 0.5));
   const fail = regression || median > limits[0] || (p95 !== null && p95 > limits[1]);
   return { median, p95, fail };
 }
 
 export function report(data, browser) {
-  const { values } = parseArgs({ options: {
-    baseline: { type: "string" }, output: { type: "string" },
-  } });
   if (process.env.EVA_BUNDLE_DIR) {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);
     }
   }
-  const previous = values.baseline && JSON.parse(readFileSync(values.baseline, "utf8"));
-  const metrics = {};
-  const rows = [
+  const measured = new Map();
+  for (const name of Object.keys(budgets)) {
+    const all = data.get(name);
+    const single = name.startsWith("bundle.") || ["stream.frame", "stream.heapKiB", "preview.heapKiB", "heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "workspace.localSetup", "devServer.firstRender"].includes(name);
+    if (all?.length !== (single ? 1 : runs + 1)) throw new Error("Missing samples for " + name);
+    const samples = single ? all : all.slice(1);
+    measured.set(name, samples);
+  }
+  writeReport(measured, budgets, [
     "### Eva startup benchmarks",
     "",
     "Local Chromium " + browser + ", 20 measured navigations after one warmup. Fixed auth and app fixtures. Milliseconds except KiB, bytes and counts (reads, streamRows and slowFrames).",
     "",
+  ], browser);
+}
+
+export function writeReport(data, limits, heading, browser) {
+  const { values } = parseArgs({ options: {
+    baseline: { type: "string" }, output: { type: "string" },
+  } });
+  const previous = values.baseline && JSON.parse(readFileSync(values.baseline, "utf8"));
+  const metrics = {};
+  const rows = [
+    ...heading,
     "| Metric | Median | p95 | Median change | Limits (median / p95) | Result |",
     "|---|---:|---:|---:|---:|---|",
   ];
-  for (const [name, [medianLimit, tailLimit]] of Object.entries(budgets)) {
-    const all = data.get(name);
-    const single = name.startsWith("bundle.") || ["heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "workspace.localSetup", "devServer.firstRender"].includes(name);
-    if (all?.length !== (single ? 1 : runs + 1)) throw new Error("Missing samples for " + name);
-    const samples = single ? all : all.slice(1);
+  for (const [name, [medianLimit, tailLimit]] of Object.entries(limits)) {
+    const samples = data.get(name);
+    if (!samples) throw new Error("Missing samples for " + name);
+    const single = samples.length === 1;
     const base = previous?.metrics[name]?.median;
-    const { median, p95, fail: overBudget } = checkMetric(samples, budgets[name], base);
-    const fail = overBudget || (name.startsWith("bundle.") && base != null && median - base > Math.max(10, base * 0.05));
+    const { median, p95, fail } = checkMetric(samples, limits[name], base, name);
     const delta = base == null ? "-" : (median - base).toFixed(2);
     if (fail) process.exitCode = 1;
     metrics[name] = { median, p95, samples };
     rows.push(["", name, median.toFixed(2), p95?.toFixed(2) ?? "-", delta,
       single ? medianLimit : medianLimit + " / " + tailLimit, fail ? "FAIL" : "pass", ""].join(" | ").trim());
   }
-  rows.push("", "A median increase over both 50 ms and 50% also fails. Bundle growth over both 10 KiB and 5% also fails. A dash for p95 indicates a single measurement.");
+  rows.push("", browser
+    ? "A median increase over both 50 ms and 50% also fails. Bundle growth over 5% also fails."
+    : "A median increase over 50% also fails if it exceeds 3 ms for MCP or 50 ms for builds. Catalog growth over 5% also fails.",
+  "A dash for p95 indicates a single measurement.");
   const markdown = rows.join("\n") + "\n";
   console.log(markdown);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);

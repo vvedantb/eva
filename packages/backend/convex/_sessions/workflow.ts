@@ -45,6 +45,8 @@ import {
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
+import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
+import { wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -223,6 +225,13 @@ export const sessionExecuteWorkflow = workflow.define({
       userId: args.userId,
     });
     const sessionId = data.sessionId;
+    const settleOwnerTask = async () => {
+      if (data.ownerTaskId === undefined) return;
+      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: data.ownerTaskId,
+        workflowId: step.workflowId,
+      });
+    };
 
     let sandboxId: string | null = null;
     let validatedSandboxId: string | null = null;
@@ -248,6 +257,7 @@ export const sessionExecuteWorkflow = workflow.define({
               : "Sandbox could not be restored from cold storage. Please retry.",
           activityLog: null,
         });
+        await settleOwnerTask();
         return;
       }
 
@@ -375,6 +385,7 @@ export const sessionExecuteWorkflow = workflow.define({
             error: "The turn no longer owns this chat. Please retry.",
             activityLog: null,
           });
+          await settleOwnerTask();
           return;
         }
         await step.runAction(internal.sandbox.launchOnExistingSandbox, {
@@ -411,6 +422,7 @@ export const sessionExecuteWorkflow = workflow.define({
               : "Failed to launch the agent on the sandbox. Please retry.",
           activityLog: null,
         });
+        await settleOwnerTask();
         return;
       }
     }
@@ -539,11 +551,7 @@ export const sessionExecuteWorkflow = workflow.define({
         alert: { chatId: args.chatId },
       });
     }
-    if (data.ownerTaskId !== undefined) {
-      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: data.ownerTaskId,
-      });
-    }
+    await settleOwnerTask();
   },
 });
 
@@ -844,6 +852,20 @@ async function notifyAnswerInThread(
   });
 }
 
+function silentWakeReply(
+  turn: Doc<"turns"> | null,
+  result: { success: boolean; result: string | null; pendingQuestion?: string },
+): string | undefined {
+  if (
+    !result.success ||
+    result.pendingQuestion !== undefined ||
+    !isCoordinatorWakePrompt(turn?.prompt)
+  ) {
+    return undefined;
+  }
+  return wakeTurnReply(result.result);
+}
+
 export const saveResult = internalMutation({
   args: {
     chatId: v.id("sessionChats"),
@@ -898,7 +920,7 @@ export const saveResult = internalMutation({
       content:
         designParsed !== null
           ? designParsed.summary || "Here are the design variations:"
-          : undefined,
+          : silentWakeReply(turn, args),
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;

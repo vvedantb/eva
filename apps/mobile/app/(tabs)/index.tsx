@@ -1,3 +1,4 @@
+import { inboxHooks } from "@eva/shared/inboxHooks";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { groupInboxRows, inboxDoneTarget, inboxHistoryRow } from "@eva/shared/inbox";
@@ -75,9 +76,11 @@ export default function InboxScreen() {
   );
 }
 
+const useInboxRows = inboxHooks(useQuery);
+
 function InboxSection() {
   const [history, setHistory] = useState(false);
-  const inboxRows = useQuery(api.inbox.list, history ? "skip" : {});
+  const inboxRows = useInboxRows(history ? "skip" : {});
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
   const rows: InboxRow[] | undefined = history ? feed?.map(inboxHistoryRow) : inboxRows;
   const repos = useQuery(api.githubRepos.list, {});

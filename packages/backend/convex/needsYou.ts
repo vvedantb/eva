@@ -86,11 +86,12 @@ export async function collectNeedsYou(
   db: DatabaseReader,
   userId: Id<"users">,
   repos: readonly Doc<"githubRepos">[],
+  unread = unreadNotifications(db, userId),
 ): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
   const [perRepo, sessions, asks] = await Promise.all([
     Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
     sessionRows(db, repos, userId),
-    notificationRows(db, userId, new Set(repos.map((repo) => repo._id))),
+    notificationRows(db, new Set(repos.map((repo) => repo._id)), unread),
   ]);
   return { live: [...perRepo.flat(), ...sessions], asks };
 }
@@ -110,31 +111,33 @@ async function repoRows(
 
 const NOTIFICATION_SCAN_LIMIT = 100;
 
+export function unreadNotifications(db: DatabaseReader, userId: Id<"users">) {
+  return db.query("notifications")
+    .withIndex("by_user_and_read", q => q.eq("userId", userId).eq("read", false))
+    .order("desc")
+    .take(NOTIFICATION_SCAN_LIMIT);
+}
+
 async function notificationRows(
   db: DatabaseReader,
-  userId: Id<"users">,
   repoIds: ReadonlySet<Id<"githubRepos">>,
+  notifications: Promise<Doc<"notifications">[]>,
 ): Promise<NeedsYouRow[]> {
-  const unread = (
-    await db
-      .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", userId).eq("read", false),
-      )
-      .order("desc")
-      .take(NOTIFICATION_SCAN_LIMIT)
-  ).filter(
+  const unread = (await notifications).filter(
     (row) =>
       isNeedsYouNotification(row) &&
       row.archivedAt === undefined &&
       row.repoId !== undefined &&
       repoIds.has(row.repoId),
   );
+  const sources = new Map<string, ReturnType<typeof chatSource>>();
   const rows = await Promise.all(
     unread.map(async (row): Promise<NeedsYouRow | null> => {
       const { chatTarget, repoId } = row;
       if (chatTarget === undefined || repoId === undefined) return null;
-      const source = await chatSource(db, chatTarget);
+      const pending = sources.get(chatTarget) ?? chatSource(db, chatTarget);
+      sources.set(chatTarget, pending);
+      const source = await pending;
       if (!source) return null;
       return {
         key: `notification:${row._id}`,
@@ -241,7 +244,7 @@ async function projectRows(
           let group: NeedsYouRow["group"] | undefined;
           if (ask || task.status === "todo") {
             context ??= loadProjectFactsContext(db, project, Date.now());
-            const facts = await projectTaskFacts(db, await context, task, ask ?? null);
+            const facts = await projectTaskFacts(db, await context, task, ask ?? null, undefined, true);
             group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
           } else if (stage === "in_review" && task.prState === "open" && !(await hasActiveTaskRun(db, task))) {
             group = "review";
@@ -290,27 +293,27 @@ async function quickTaskRows(
   const byStatus = (status: "code_review" | "business_review" | "todo") =>
     db
       .query("agentTasks")
-      .withIndex("by_repo_status_archived_and_creator", (q) =>
-        q
-          .eq("repoId", repo._id)
-          .eq("status", status)
-          .eq("archivedAt", undefined)
-          .eq("createdBy", userId),
+      .withIndex("by_creator_repo_project_archive_status", (q) =>
+        q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
+          .eq("archivedAt", undefined).eq("status", status),
       )
       .order("desc")
       .take(PER_KIND_LIMIT);
   const reviews = async () => {
-    const candidate = await db.query("agentTasks")
+    const open = await db.query("agentTasks")
       .withIndex("by_repo_creator_project_archive_pr", q =>
         q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
           .eq("archivedAt", undefined).eq("prState", "open"))
-      .first();
-    if (!candidate) return [];
+      .take(PER_KIND_LIMIT);
+    if (open.length < PER_KIND_LIMIT) {
+      const candidates = open.filter(task => !isSessionRecord(task));
+      return ["code_review", "business_review"].flatMap(status =>
+        candidates.filter(task => task.status === status).reverse());
+    }
     const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
-    return buckets.flat().filter(task => task.projectId === undefined && !isSessionRecord(task));
+    return buckets.flat().filter(task => !isSessionRecord(task));
   };
-  const [reviewTasks, todo] = await Promise.all([reviews(), byStatus("todo")]);
-  const todoTasks = todo.filter((task) => task.projectId === undefined);
+  const [reviewTasks, todoTasks] = await Promise.all([reviews(), byStatus("todo")]);
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
   );
@@ -371,7 +374,8 @@ async function sessionRows(
   const sessions = await db
     .query("sessions")
     .withIndex("by_user_and_pr_state", (q) =>
-      q.eq("userId", userId).eq("prState", "open"),
+      q.eq("userId", userId).eq("prState", "open").eq("owner.kind", "standalone")
+        .eq("deletedAt", undefined).eq("archive.archivedAt", undefined),
     )
     .order("desc")
     .take(LIST_LIMIT);

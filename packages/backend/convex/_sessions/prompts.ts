@@ -23,6 +23,7 @@ import { PEOPLE_MESSAGES_INSTRUCTION } from "./quietMessages";
 export interface ChatRuntimeFacts {
   ownerKey: string;
   inProject?: boolean;
+  runsServices: boolean;
   prUrl?: string;
   devCommand?: string;
   startupCommands?: readonly string[];
@@ -40,6 +41,21 @@ function commandList(commands: readonly string[] | undefined): string {
   if (commands === undefined || commands.length === 0) return "none";
   return commands.map((command) => `\`${command}\``).join(", ");
 }
+
+function devServerLines(
+  runtime: ChatRuntimeFacts,
+  consoleSession: string,
+  devPortText: string,
+): string {
+  return `- Dev server: \`${runtime.devCommand ?? "auto-detected"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
+- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
+`;
+}
+
+const PROJECT_PREVIEW_SECTION = `
+
+## App preview (project preview sandbox):
+Your sandbox never runs the app: it is too small, and a dev server here starves your own turn. Never start a dev server, background command or startup command in it. The app runs in the project preview sandbox: start it with eva MCP \`start_project_preview\`, run a command there with \`run_project_preview_command\`, read its logs with \`get_project_preview_logs\` and relaunch its background commands with \`restart_project_preview\`. When someone asks you to run, test or sign in to the app, use that sandbox.`;
 
 function buildChatRuntimeSection(
   runtime: ChatRuntimeFacts,
@@ -60,9 +76,7 @@ function buildChatRuntimeSection(
 
 ## This chat (from Eva):
 ${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
-- Dev server: \`${runtime.devCommand ?? "auto-detected"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
-- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
-- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
+${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
 }
 
@@ -154,7 +168,10 @@ export function buildEditPrompt({
   const baseBranch = repo.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const devPortText =
     devPort !== undefined ? String(devPort) : "its configured dev port";
-  const devServerSection = `
+  const devServerSection =
+    runtime?.runsServices === false
+      ? PROJECT_PREVIEW_SECTION
+      : `
 
 ## App dev server (managed by Eva):
 Eva runs the app dev server in the Preview Console (tmux) on port ${devPortText}, but it does not start it with the sandbox. It starts when the user opens the Preview tab or preview link, or when you call eva MCP \`start_dev_server\` or \`get_preview_url\`. You may start it at any time. When the user's message implies the running app (a UI change to check, a screenshot or recording, "show me", "test it", a bug to reproduce in the app), call \`start_dev_server\` at the start of your turn so it compiles while you work. Before you run, curl or browse the app, call \`start_dev_server\` (it does nothing if the server already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf http://localhost:${devPortText}\` for up to ~2 minutes before concluding anything. NEVER start your own dev server — a second instance has caused out-of-memory crashes on this VM. If the port still serves nothing after ~2 minutes, read \`get_dev_server_logs\` and say so in your reply.

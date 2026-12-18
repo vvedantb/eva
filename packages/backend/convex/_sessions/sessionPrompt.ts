@@ -21,8 +21,12 @@ import {
   buildSessionBranchName,
   resolveProjectBranchName,
 } from "../_git/branchNames";
-import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
-import { loadSessionTask, sessionOwner } from "./owner";
+import { sandboxOwnerKey } from "@eva/shared";
+import {
+  loadSessionTask,
+  sessionOwner,
+  sessionSandboxProfile,
+} from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
 import { peopleSaidBlock } from "./quietMessages";
 import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
@@ -205,10 +209,7 @@ async function ownerPromptContext(
         projectBlock && getAIModelProvider(args.model) === "claude"
           ? projectBlock.current
           : undefined,
-      prUrl:
-        owner.kind === "standalone"
-          ? session.prUrl
-          : taskPrUrl(task, project?.prUrl),
+      prUrl: owner.kind === "standalone" ? session.prUrl : task.prUrl,
       inProject: project !== null,
     };
   }
@@ -341,6 +342,7 @@ export async function buildSessionPrompt(
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
       inProject: owner.inProject,
+      runsServices: sessionSandboxProfile(sessionOwner(session)).runsServices,
       prUrl: owner.prUrl,
       devCommand: session.devCommand ?? repo.devCommand,
       startupCommands: repo.startupCommands,

@@ -44,6 +44,7 @@ const pinsSchema = z.array(
     text: z.string(),
     at: z.number(),
     canResolve: z.boolean(),
+    working: z.boolean(),
   }),
 );
 const pinsDetachedMessage = z.object({
@@ -124,6 +125,8 @@ export function usePreviewCommentPins({
                 text: comment.feedback,
                 at: comment.timestamp,
                 canResolve: comment.kind === "message",
+                working:
+                  comment.kind === "message" && comment.reply?.status === "working",
               },
             ]
           : [];

@@ -71,7 +71,7 @@ const MODEL_COORDINATOR_ONLY =
 const START_AT_COORDINATOR_ONLY =
   "startAt works only in a project coordinator chat. To start a quick task later, create it, then call schedule_task.";
 
-const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
+export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
   "ask_teammate",
 ]);

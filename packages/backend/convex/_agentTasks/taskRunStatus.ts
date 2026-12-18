@@ -25,7 +25,7 @@ function closedReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
     .order("desc");
 }
 
-async function hasOpenReplyTurn(
+export async function hasOpenReplyTurn(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {
@@ -84,9 +84,9 @@ export type TaskRunFailure = { at: number; error?: string };
 
 export async function taskRunFailure(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  task: Pick<Doc<"agentTasks">, "_id">,
 ): Promise<TaskRunFailure | null> {
-  const session = await findWorkSession(db, { kind: "task", task });
+  const session = await findWorkSession(db, task);
   if (!session) return null;
   const turn = await closedReplyTurns(db, session._id).first();
   if (turn?.taskRun === undefined || turn.state !== "error") return null;
@@ -124,12 +124,13 @@ export async function taskRunState(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
   withLatest: boolean,
+  knownSession?: Doc<"sessions"> | null,
 ): Promise<{
   latest: TaskRunOutcome | null;
   active: boolean;
   turnOpen: boolean;
 }> {
-  const session = await findWorkSession(db, { kind: "task", task });
+  const session = knownSession === undefined ? await findWorkSession(db, task) : knownSession;
   if (!session) return { latest: null, active: false, turnOpen: false };
   const [openTurns, latest] = await Promise.all([
     openReplyTurns(db, session._id),
@@ -144,8 +145,9 @@ export async function taskRunState(
 export async function taskTurnOpen(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
+  knownSession?: Doc<"sessions"> | null,
 ): Promise<boolean> {
-  const session = await findWorkSession(db, { kind: "task", task });
+  const session = knownSession === undefined ? await findWorkSession(db, task) : knownSession;
   if (!session) return false;
   return (await openReplyTurns(db, session._id)).length > 0;
 }

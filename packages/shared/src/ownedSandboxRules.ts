@@ -60,10 +60,3 @@ export function sandboxAutoWakeEligible({
     isBusy === false
   );
 }
-
-export function taskPrUrl(
-  task: { prUrl?: string },
-  projectPrUrl: string | undefined,
-): string | undefined {
-  return task.prUrl ?? projectPrUrl;
-}

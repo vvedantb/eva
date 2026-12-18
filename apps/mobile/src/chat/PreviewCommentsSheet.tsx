@@ -8,7 +8,7 @@ import {
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
@@ -16,8 +16,8 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
-import { type ReactNode, useEffect, useState } from "react";
-import { BackHandler, Text, useWindowDimensions, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BackHandler, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { AttachButton } from "@/chat/AttachButton";
 import { AttachmentChips } from "@/chat/ComposerFooter";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -25,6 +25,7 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { MessageMarkdown } from "@/chat/MentionChip";
+import { WorkingBubble } from "@/chat/TypingIndicator";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -44,7 +45,10 @@ function useSheetBodyFillingTallSheet() {
   return { maxHeight: height, style: { flexGrow: 1 } };
 }
 
+const JUMP_TO_END_AFTER_POINTS = 80;
+
 const THREAD_COPY = {
+  jumpToEnd: "Scroll to latest reply",
   title: "Replies",
   back: "Back to comments",
   previous: "Previous thread",
@@ -103,6 +107,7 @@ export function PreviewCommentsSheet({
             repoId={repoId}
             onBack={backToList}
             onStep={openThread}
+            onView={view}
             onOpenPage={onOpenPage}
           />
         ) : (
@@ -194,7 +199,13 @@ function CommentCard({
       <View className="-mb-2">
         <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
       </View>
-      <CommentReply comment={comment} />
+      {comment.kind === "queued" ? (
+        <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
+          <Text className="text-xs" style={{ color: theme.warning }}>
+            {PREVIEW_COMMENTS_COPY.queued}
+          </Text>
+        </View>
+      ) : null}
       {resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>
           Resolved by {resolved.byName} · {compactRelativeTime(resolved.at)}
@@ -224,15 +235,7 @@ function CommentCard({
           </Button>
           <View className="flex-1" />
           {onView ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              fullWidth={false}
-              leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
-              onPress={() => onView(comment)}
-            >
-              {PREVIEW_COMMENTS_COPY.view}
-            </Button>
+            <ViewCommentButton comment={comment} onView={onView} />
           ) : null}
         </View>
       ) : null}
@@ -240,28 +243,18 @@ function CommentCard({
   );
 }
 
-function CommentReply({ comment }: { comment: PreviewComment }) {
+function ViewCommentButton({ comment, onView }: { comment: PreviewComment; onView: (comment: PreviewComment) => void }) {
   const theme = EVA_THEME[useScheme()];
-  if (comment.kind === "queued") {
-    return (
-      <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
-        <Text className="text-xs" style={{ color: theme.warning }}>
-          {PREVIEW_COMMENTS_COPY.queued}
-        </Text>
-      </View>
-    );
-  }
-  const reply = comment.reply;
-  if (!reply || reply.status === "stopped" || reply.status === "failed") return null;
   return (
-    <View className="gap-0.5 rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
-      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
-        Eva
-      </Text>
-      <Text numberOfLines={3} className="text-xs" style={{ color: theme.mutedForeground }}>
-        {reply.status === "working" ? PREVIEW_COMMENTS_COPY.working : reply.excerpt}
-      </Text>
-    </View>
+    <Button
+      size="sm"
+      variant="secondary"
+      fullWidth={false}
+      leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
+      onPress={() => onView(comment)}
+    >
+      {PREVIEW_COMMENTS_COPY.view}
+    </Button>
   );
 }
 
@@ -271,6 +264,7 @@ function CommentThread({
   repoId,
   onBack,
   onStep,
+  onView,
   onOpenPage,
 }: {
   comment: PostedComment;
@@ -278,6 +272,7 @@ function CommentThread({
   repoId: Id<"githubRepos">;
   onBack: () => void;
   onStep: (id: Id<"messages">) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -288,6 +283,13 @@ function CommentThread({
   const sending = phase === "sending";
   const attachments = useAttachments();
   const fillBody = useSheetBodyFillingTallSheet();
+  const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void }>(null);
+  const sheetBodyRefProp = { ref: scroller };
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    setScrolledUp(contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_TO_END_AFTER_POINTS);
+  };
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
@@ -333,7 +335,7 @@ function CommentThread({
           </View>
         ) : null}
       </SheetHeader>
-      <SheetBody {...fillBody}>
+      <SheetBody {...fillBody} {...sheetBodyRefProp} onScroll={onScroll}>
         <View className="gap-4 pb-2">
           <View className="gap-2">
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
@@ -346,12 +348,30 @@ function CommentThread({
               images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
               onOpenPage={onOpenPage}
             />
+            {onView ? (
+              <View className="flex-row justify-end">
+                <ViewCommentButton comment={comment} onView={onView} />
+              </View>
+            ) : null}
           </View>
           {(replies ?? []).map((entry) => (
             <ThreadReplyRow key={entry.id} reply={entry} />
           ))}
         </View>
       </SheetBody>
+      {scrolledUp ? (
+        <View className="items-center py-1">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={THREAD_COPY.jumpToEnd}
+            onPress={() => scroller.current?.scrollToEnd({ animated: true })}
+            className="size-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: theme.secondary }}
+          >
+            <IconArrowDown size={16} color={theme.foreground} />
+          </Pressable>
+        </View>
+      ) : null}
       <PromptInput
         layout="inline"
         shape="pill"
@@ -386,7 +406,6 @@ function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string;
 }
 
 function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
-  const theme = EVA_THEME[useScheme()];
   return (
     <View className="gap-1">
       <PostHeader
@@ -404,9 +423,7 @@ function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
       />
       <View className="pl-8">
         {reply.working ? (
-          <Text className="text-sm" style={{ color: theme.mutedForeground }}>
-            {PREVIEW_COMMENTS_COPY.working}
-          </Text>
+          <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} />
         ) : (
           <>
             <MessageMarkdown content={reply.text} />

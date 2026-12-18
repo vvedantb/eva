@@ -9,7 +9,44 @@ export const PREVIEW_COMMENTS_DRAWER = {
   minHeightPx: 240,
   heightStorageKey: "eva-preview-comments-drawer-height",
   heightResizeLabel: "Resize comments height",
+  offsetXStorageKey: "eva-preview-comments-drawer-offset-x",
+  offsetYStorageKey: "eva-preview-comments-drawer-offset-y",
 } as const;
+
+/**
+ * How far the person dragged the drawer from its default top-right place, in
+ * CSS px: `x` to the left, `y` down. Both are 0 before any drag.
+ */
+export interface PreviewCommentsDrawerOffset {
+  x: number;
+  y: number;
+}
+
+/**
+ * A wanted drawer offset (stored or dragged), clamped so the whole drawer, at
+ * `drawerWidth` × `drawerHeight`, stays inside a preview `viewportWidth` ×
+ * `viewportHeight` with the inset on every side.
+ */
+export function clampPreviewCommentsDrawerOffset(
+  wanted: PreviewCommentsDrawerOffset,
+  viewportWidth: number,
+  viewportHeight: number,
+  drawerWidth: number,
+  drawerHeight: number,
+): PreviewCommentsDrawerOffset {
+  const inset = PREVIEW_COMMENTS_DRAWER.insetPx * 2;
+  const clampAxis = (wantedPx: number, viewportPx: number, drawerPx: number) =>
+    Math.round(
+      Math.min(
+        Math.max(0, viewportPx - inset - drawerPx),
+        Math.max(0, Number.isFinite(wantedPx) ? wantedPx : 0),
+      ),
+    );
+  return {
+    x: clampAxis(wanted.x, viewportWidth, drawerWidth),
+    y: clampAxis(wanted.y, viewportHeight, drawerHeight),
+  };
+}
 
 export function previewCommentsDrawerMaxWidth(viewportPx: number): number {
   return Math.min(
@@ -97,11 +134,30 @@ export function previewThreadPopoverBox(
   };
 }
 
+/**
+ * How far from the preview's right edge the toolbar keeps clear while the
+ * drawer is open: the drawer plus its inset.
+ */
 export function previewCommentsDrawerReserve(drawerPx: number): number {
   return drawerPx + PREVIEW_COMMENTS_DRAWER.insetPx;
 }
 
+/**
+ * The toolbar's reserve for a drawer `drawerPx` wide at `offset`: the drawer
+ * only covers the toolbar's corner while it sits against the right edge.
+ */
+export function previewCommentsToolbarReserve(
+  drawerPx: number,
+  offset: PreviewCommentsDrawerOffset,
+): number {
+  return offset.x === 0 ? previewCommentsDrawerReserve(drawerPx) : 0;
+}
+
 const TOP_Z = 2147483647;
+/**
+ * Stacking order of the injected overlays, lowest first. The toolbar is on
+ * top so the comments drawer never covers it.
+ */
 export const PREVIEW_OVERLAY_Z = {
   pins: TOP_Z - 4,
   hover: TOP_Z - 3,
@@ -126,3 +182,34 @@ export function previewPinSvg(): string {
 }
 
 export const PREVIEW_PIN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(previewPinSvg())}") ${PREVIEW_PIN.borderPx / 2} ${PREVIEW_PIN.borderPx / 2}, crosshair`;
+
+const PREVIEW_FONT_NAME = "Eva Inter";
+const INTER_WOFF2 = "https://fonts.gstatic.com/s/inter/v21/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa";
+
+const PREVIEW_FONT_FACE_CSS = [
+  ["25L7SUc", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"],
+  ["1ZL7", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
+]
+  .map(
+    ([file, range]) =>
+      `@font-face{font-family:"${PREVIEW_FONT_NAME}";font-style:normal;font-weight:100 900;font-display:swap;src:url(${INTER_WOFF2}${file}.woff2) format("woff2");unicode-range:${range};}`,
+  )
+  .join("");
+
+/** Puts Eva's own Inter first when a font stack starts with Inter. */
+export function withPreviewFont(fontFamily: string): string {
+  return fontFamily.replace(/^\s*["']?Inter["']?(?=\s*,|\s*$)/, `"${PREVIEW_FONT_NAME}", Inter`);
+}
+
+/**
+ * Declares Eva's Inter on the previewed page once, under its own family name: a
+ * shadow root cannot declare fonts, and the page may load or name a different
+ * Inter. Same files and ranges as the Google Fonts stylesheet Eva loads.
+ */
+export function ensurePreviewFontFace(): void {
+  if (document.querySelector("style[data-eva-font]")) return;
+  const style = document.createElement("style");
+  style.setAttribute("data-eva-font", "");
+  style.textContent = PREVIEW_FONT_FACE_CSS;
+  (document.head ?? document.documentElement).append(style);
+}

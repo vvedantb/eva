@@ -1,9 +1,10 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import type { TerminalTurnState } from "../_chat/turnLease";
+import { isStallError } from "../_chat/stallRetry";
 import { sessionOwnerTaskId } from "../_sessions/owner";
 import { isEntityArchived } from "../numId";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { CAPTURE_HOLD_MS, requestCoordinatorWake } from "./coordinatorWake";
 import { askFiledDuring } from "./reports";
 import { taskLabel } from "./scheduler";
 
@@ -36,6 +37,33 @@ function lastReplyText(reply: Doc<"messages"> | null): string {
     : text;
 }
 
+function turnEndWakeText(
+  label: string,
+  turn: Pick<Doc<"turns">, "error">,
+  state: "done" | "error",
+  reply: Doc<"messages"> | null,
+  { pr, ci }: PrSummary,
+): string {
+  const lastReply = lastReplyText(reply);
+  const where = `PR: ${pr}, CI: ${ci}.`;
+  if (state === "done") {
+    return `Task ${label} finished a turn. ${where} Last reply: ${lastReply}`;
+  }
+  const outcome = isStallError(turn.error)
+    ? "stalled"
+    : "finished a turn with an error";
+  const replyPart = lastReply === "(none)" ? "" : ` Last reply: ${lastReply}`;
+  return `Task ${label} ${outcome}. Error: ${turn.error ?? "no error text"} ${where}${replyPart}`;
+}
+
+/**
+ * A project task's chat turn ended (done or error): wake its coordinator in
+ * the batch window, with the task's PR and CI state and its reply. No wake
+ * for a Stop, for the coordinator's own chat or a task outside a project, or
+ * when the turn filed an ask (that ask woke the coordinator). Delivery drops
+ * the line when a failed or batch_done wake covers the task, and holds it
+ * until the sandbox reports the turn's captures (`forwardTaskMediaToCoordinator`).
+ */
 export async function requestTurnEndWake(
   ctx: MutationCtx,
   turn: Doc<"turns">,
@@ -51,12 +79,21 @@ export async function requestTurnEndWake(
     turn.placeholderMessageId !== undefined
       ? await ctx.db.get(turn.placeholderMessageId)
       : null;
-  const { pr, ci } = await taskPrSummary(ctx.db, task);
   await requestCoordinatorWake(ctx, {
     projectId: task.projectId,
     reason: "turn_end",
     taskId: task._id,
     key: `turn_end:${turn._id}`,
-    text: `Task ${taskLabel(task)} (${task._id}) finished a turn${state === "error" ? " with an error" : ""}. PR: ${pr}, CI: ${ci}. Last reply: ${lastReplyText(reply)}`,
+    text: turnEndWakeText(
+      `${taskLabel(task)} (${task._id})`,
+      turn,
+      state,
+      reply,
+      await taskPrSummary(ctx.db, task),
+    ),
+    captureHold: {
+      until: Date.now() + CAPTURE_HOLD_MS,
+      deliveryWaiting: false,
+    },
   });
 }

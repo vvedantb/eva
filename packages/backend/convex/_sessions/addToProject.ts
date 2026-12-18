@@ -1,3 +1,4 @@
+import { updateSessionInboxReads } from "./inboxReads";
 import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -180,6 +181,7 @@ export async function moveSessionIntoProject(
   else await createTaskRunSummary(ctx, taskId, session.repoId);
   await reopenProject(ctx, project._id);
   await ensureSubscribed(ctx, taskId, creator);
+  await updateSessionInboxReads(ctx, session._id, true);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },
     updatedAt: now,

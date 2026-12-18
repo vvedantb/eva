@@ -3,12 +3,16 @@ import { Button } from "@vvedantb/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { WAKE_EVA_LABEL } from "@/lib/components/sandbox/SleepControlTooltip";
 
+/** How a sandbox tab wakes Eva from its asleep state. */
 export interface SandboxWake {
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
-  label?: string;
 }
 
+/**
+ * Empty state every sandbox tab shows while the sandbox is asleep: the tab's
+ * icon, why it is empty, and the same "Wake up Eva" button on every tab.
+ */
 export function SandboxAsleepState({
   icon: Icon,
   label,
@@ -32,7 +36,7 @@ export function SandboxAsleepState({
           <IconPlayerPlay size={14} />
           {wake.isSandboxStarting
             ? "Starting..."
-            : (wake.label ?? WAKE_EVA_LABEL)}
+            : WAKE_EVA_LABEL}
         </Button>
       ) : null}
     </div>

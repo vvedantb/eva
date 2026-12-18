@@ -46,6 +46,7 @@ import type * as _agentTasks_workflowQueries from "../_agentTasks/workflowQuerie
 import type * as _arena_browserRun from "../_arena/browserRun.js";
 import type * as _auth_currentUser from "../_auth/currentUser.js";
 import type * as _auth_experimentalFlags from "../_auth/experimentalFlags.js";
+import type * as _auth_previewCommentsToken from "../_auth/previewCommentsToken.js";
 import type * as _auth_sandboxIdentity from "../_auth/sandboxIdentity.js";
 import type * as _automationEvents_axiomAlert from "../_automationEvents/axiomAlert.js";
 import type * as _automationEvents_dispatch from "../_automationEvents/dispatch.js";
@@ -264,7 +265,6 @@ import type * as _projects_projectAccount from "../_projects/projectAccount.js";
 import type * as _projects_projectBranch from "../_projects/projectBranch.js";
 import type * as _projects_projectBranchActions from "../_projects/projectBranchActions.js";
 import type * as _projects_queries from "../_projects/queries.js";
-import type * as _projects_quietReply from "../_projects/quietReply.js";
 import type * as _projects_replyParts from "../_projects/replyParts.js";
 import type * as _projects_reports from "../_projects/reports.js";
 import type * as _projects_routineRun from "../_projects/routineRun.js";
@@ -398,6 +398,7 @@ import type * as _sessions_finishedTaskSession from "../_sessions/finishedTaskSe
 import type * as _sessions_fork from "../_sessions/fork.js";
 import type * as _sessions_groupIntoProject from "../_sessions/groupIntoProject.js";
 import type * as _sessions_helpers from "../_sessions/helpers.js";
+import type * as _sessions_inboxReads from "../_sessions/inboxReads.js";
 import type * as _sessions_internal from "../_sessions/internal.js";
 import type * as _sessions_leaveProject from "../_sessions/leaveProject.js";
 import type * as _sessions_linkedRepoSteps from "../_sessions/linkedRepoSteps.js";
@@ -538,6 +539,7 @@ import type * as mcp_nodeActions from "../mcp/nodeActions.js";
 import type * as mcp_orchestratorDelivery from "../mcp/orchestratorDelivery.js";
 import type * as mcp_orchestratorTools from "../mcp/orchestratorTools.js";
 import type * as mcp_postgres from "../mcp/postgres.js";
+import type * as mcp_projectPreviewTarget from "../mcp/projectPreviewTarget.js";
 import type * as mcp_projectPreviewTools from "../mcp/projectPreviewTools.js";
 import type * as mcp_projectQueries from "../mcp/projectQueries.js";
 import type * as mcp_projectScope from "../mcp/projectScope.js";
@@ -691,6 +693,7 @@ declare const fullApi: ApiFromModules<{
   "_arena/browserRun": typeof _arena_browserRun;
   "_auth/currentUser": typeof _auth_currentUser;
   "_auth/experimentalFlags": typeof _auth_experimentalFlags;
+  "_auth/previewCommentsToken": typeof _auth_previewCommentsToken;
   "_auth/sandboxIdentity": typeof _auth_sandboxIdentity;
   "_automationEvents/axiomAlert": typeof _automationEvents_axiomAlert;
   "_automationEvents/dispatch": typeof _automationEvents_dispatch;
@@ -909,7 +912,6 @@ declare const fullApi: ApiFromModules<{
   "_projects/projectBranch": typeof _projects_projectBranch;
   "_projects/projectBranchActions": typeof _projects_projectBranchActions;
   "_projects/queries": typeof _projects_queries;
-  "_projects/quietReply": typeof _projects_quietReply;
   "_projects/replyParts": typeof _projects_replyParts;
   "_projects/reports": typeof _projects_reports;
   "_projects/routineRun": typeof _projects_routineRun;
@@ -1043,6 +1045,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/fork": typeof _sessions_fork;
   "_sessions/groupIntoProject": typeof _sessions_groupIntoProject;
   "_sessions/helpers": typeof _sessions_helpers;
+  "_sessions/inboxReads": typeof _sessions_inboxReads;
   "_sessions/internal": typeof _sessions_internal;
   "_sessions/leaveProject": typeof _sessions_leaveProject;
   "_sessions/linkedRepoSteps": typeof _sessions_linkedRepoSteps;
@@ -1183,6 +1186,7 @@ declare const fullApi: ApiFromModules<{
   "mcp/orchestratorDelivery": typeof mcp_orchestratorDelivery;
   "mcp/orchestratorTools": typeof mcp_orchestratorTools;
   "mcp/postgres": typeof mcp_postgres;
+  "mcp/projectPreviewTarget": typeof mcp_projectPreviewTarget;
   "mcp/projectPreviewTools": typeof mcp_projectPreviewTools;
   "mcp/projectQueries": typeof mcp_projectQueries;
   "mcp/projectScope": typeof mcp_projectScope;

@@ -27,7 +27,7 @@ function sessionPrompt(agentMemoryEnabled: boolean): string {
     rootDirectory: "",
     customInstructionsBlock: "",
     devPort: 5173,
-    runtime: { ownerKey: "session-1", agentMemoryEnabled },
+    runtime: { ownerKey: "session-1", runsServices: true, agentMemoryEnabled },
   });
 }
 

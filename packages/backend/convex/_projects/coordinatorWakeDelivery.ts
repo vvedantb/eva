@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { normalizeAIModel } from "../validators";
@@ -76,19 +77,10 @@ export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
 }
 
-function singleTaskIdOrUndefined(
-  taskIds: ReadonlyArray<Id<"agentTasks"> | undefined>,
-): Id<"agentTasks"> | undefined {
-  const [first] = taskIds;
-  return first !== undefined && taskIds.every((id) => id === first)
-    ? first
-    : undefined;
-}
-
 async function takeQueuedWakeLines(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
-): Promise<{ lines: string[]; taskIds: (Id<"agentTasks"> | undefined)[] }> {
+): Promise<string[]> {
   const queued = await ctx.db
     .query("queuedMessages")
     .withIndex("by_parent_and_reply_to_and_order", (q) =>
@@ -96,20 +88,50 @@ async function takeQueuedWakeLines(
     )
     .take(LIST_LIMIT);
   const carried: string[] = [];
-  const taskIds: (Id<"agentTasks"> | undefined)[] = [];
   for (const row of queued) {
     if (row.systemSender?.kind !== "projectUpdate") continue;
     const lines = wakeMessageLines(row.content);
     if (lines === null) continue;
     carried.push(...lines);
-    taskIds.push(row.systemSender.taskId);
     await ctx.db.delete(row._id);
   }
-  return { lines: carried, taskIds };
+  return carried;
 }
 
-export type WakeDelivery = "none" | "sent";
+export type WakeDelivery = "none" | "held" | "sent";
 
+async function holdForCaptures(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  rows: ReadonlyArray<Doc<"projectCoordinatorWakes">>,
+  now: number,
+): Promise<boolean> {
+  const held = rows.flatMap((row) =>
+    row.captureHold && row.captureHold.until > now
+      ? [{ row, until: row.captureHold.until }]
+      : [],
+  );
+  if (held.length === 0) return false;
+  for (const { row, until } of held) {
+    await ctx.db.patch(row._id, {
+      captureHold: { until, deliveryWaiting: true },
+    });
+  }
+  await ctx.scheduler.runAfter(
+    Math.max(...held.map(({ until }) => until)) - now,
+    internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes,
+    { projectId },
+  );
+  return true;
+}
+
+/**
+ * Delivers every undelivered wake-up of the project in one turn. Nothing to
+ * send means no turn; a turn end still waiting for its captures holds the
+ * whole delivery (`holdForCaptures`). Each turn logs one `coordinator_wake`
+ * line (project and reasons), so the turn rate is measured before any cap is
+ * set.
+ */
 export async function deliverPendingCoordinatorWakes(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -122,6 +144,7 @@ export async function deliverPendingCoordinatorWakes(
     for (const row of all) await ctx.db.patch(row._id, { sentAt: now });
     return "none";
   }
+  if (await holdForCaptures(ctx, projectId, all, now)) return "held";
   const covered = coveredTurnEnds(
     all,
     await pendingBatchTaskIds(ctx, projectId, all),
@@ -134,16 +157,10 @@ export async function deliverPendingCoordinatorWakes(
     context,
     userId: project.userId,
     content: coordinatorWakeMessage([
-      ...carried.lines,
+      ...carried,
       ...pending.map((row) => `- ${row.text}`),
     ]),
-    systemSender: {
-      kind: "projectUpdate",
-      taskId: singleTaskIdOrUndefined([
-        ...carried.taskIds,
-        ...pending.map((row) => row.taskId),
-      ]),
-    },
+    systemSender: { kind: "projectUpdate" },
     settings: {
       model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
       providerAccountId: context.chat.providerAccountId,

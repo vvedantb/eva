@@ -26,7 +26,6 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
-  hasMultiplePeople,
   findUpdateFolds,
   foldDividerRow,
   type TaskThread,
@@ -92,7 +91,6 @@ import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import {
   EvaReply,
-  EvaSenderRow,
   EvaTeammateBubble,
   markdownFillsRow,
   TEAMMATE_FOOTER_INSET,
@@ -275,7 +273,6 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
-  const multiplePeople = hasMultiplePeople(visible);
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
@@ -573,7 +570,6 @@ export default function ChatScreen() {
                 evaBubble={chat.project !== undefined}
                 hideOpenQuestion={message._id === openQuestionRowId}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
-                multiplePeople={multiplePeople}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
                 senderName={
                   fromTeammate && message.userId && !bubbleGroups.joinsPrevious.has(message._id)
@@ -939,7 +935,6 @@ function ChatMessageRow({
   evaBubble,
   hideOpenQuestion,
   joinsPrevious,
-  multiplePeople,
   joinsNext,
   senderName,
   teammate,
@@ -966,7 +961,6 @@ function ChatMessageRow({
   fromTeammate: boolean;
   evaBubble: boolean;
   joinsPrevious: boolean;
-  multiplePeople: boolean;
   joinsNext: boolean;
   senderName: string | undefined;
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
@@ -1021,7 +1015,7 @@ function ChatMessageRow({
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
-      <UserAttachments attachments={attachments} />
+      <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
         <>
           <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
@@ -1093,9 +1087,9 @@ function ChatMessageRow({
         style={fromTeammate || evaTeammate ? TEAMMATE_SIDE : undefined}
         menu={() => menuFor(message._id)}
       >
-        {senderName ? <TeammateName name={senderName} /> : null}
-        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
-        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
+        {senderName ? <TeammateName name={senderName} at={message.timestamp} /> : null}
+        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
@@ -1110,7 +1104,7 @@ function ChatMessageRow({
         ) : evaTyping ? (
           replyBody
         ) : evaReply ? (
-          <EvaReply fit={evaFits}>
+          <EvaReply fit={evaFits} joinsNext={joinsNext}>
             {message.replyQuote && !live ? (
               <ReplyQuote quote={message.replyQuote} rowIndex={quotedRowIndex} onShown={onShowQuoted} />
             ) : null}
@@ -1121,11 +1115,6 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
-        {comment && previewCommentAttachments(message).length > 0 ? (
-          <View className={`mt-1 max-w-full ${fromTeammate ? TEAMMATE_FOOTER_INSET : "items-end self-end"}`}>
-            <UserAttachments attachments={previewCommentAttachments(message)} />
-          </View>
-        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}

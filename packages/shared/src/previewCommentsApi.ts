@@ -4,6 +4,18 @@ import {
   type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 
+/**
+ * Eva's preview-comments API, for a direct sandbox link.
+ *
+ * The proxy keeps a token (and the Convex site URL it works against) in an
+ * HttpOnly cookie and hands them over at
+ * `/__eva_preview_proxy/eva-comments`. The comment UI subscribes to Convex
+ * with the token; the page script uses this HTTP API.
+ * With them the page can list, send and resolve comments for the one chat the
+ * token names. No token (an old session, a sandbox with no chat) means no
+ * Eva features: the toolbar then offers copy only.
+ */
+
 export interface EvaSession {
   token: string;
   site: string;
@@ -31,24 +43,12 @@ export interface EvaAttachment {
   contentType: string | null;
 }
 
-export interface EvaThreadReply {
-  id: string;
-  author: string;
-  eva: boolean;
-  text: string;
-  attachments: EvaAttachment[];
-  timestamp: number;
-  working: boolean;
-}
-
 export interface EvaCommentInput {
   feedback: string;
   context: object;
   snapshot: string | undefined;
   attachments: string[];
 }
-
-import type { PickerItem } from "@eva/shared/mentionPicker";
 
 const SESSION_PATH = "/__eva_preview_proxy/eva-comments";
 
@@ -77,14 +77,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
   }
 }
 
-export type PreviewCommentsOp =
-  | "list"
-  | "send"
-  | "upload"
-  | "resolve"
-  | "thread"
-  | "reply"
-  | "people";
+export type PreviewCommentsOp = "list" | "send" | "upload" | "resolve";
 
 export async function callPreviewCommentsApi(
   session: EvaSession,
@@ -104,15 +97,6 @@ export async function callPreviewCommentsApi(
     throw new Error(str(data, "error") || "Eva could not be reached");
   }
   return data;
-}
-
-export function objectsAt(value: unknown, key: string): object[] {
-  const raw =
-    typeof value === "object" && value !== null ? Reflect.get(value, key) : null;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (item: unknown): item is object => typeof item === "object" && item !== null,
-  );
 }
 
 function attachmentsOf(value: unknown): EvaAttachment[] {
@@ -202,44 +186,4 @@ export async function setCommentResolved(
   resolved: boolean,
 ): Promise<void> {
   await callPreviewCommentsApi(session, "resolve", { id, resolved });
-}
-
-export async function listThread(
-  session: EvaSession,
-  id: string,
-): Promise<EvaThreadReply[]> {
-  const data = await callPreviewCommentsApi(session, "thread", { id });
-  const raw = typeof data === "object" && data ? Reflect.get(data, "replies") : null;
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item: unknown) => ({
-    id: str(item, "id"),
-    author: str(item, "author") || "Someone",
-    eva: typeof item === "object" && item !== null && Reflect.get(item, "eva") === true,
-    text: str(item, "text"),
-    attachments: attachmentsOf(item),
-    timestamp: num(item, "timestamp"),
-    working:
-      typeof item === "object" && item !== null && Reflect.get(item, "working") === true,
-  }));
-}
-
-export async function sendReply(
-  session: EvaSession,
-  id: string,
-  content: string,
-  attachments: string[],
-): Promise<void> {
-  await callPreviewCommentsApi(session, "reply", { id, content, attachments });
-}
-
-export async function listPeople(session: EvaSession): Promise<PickerItem[]> {
-  const data = await callPreviewCommentsApi(session, "people", {});
-  const raw = typeof data === "object" && data ? Reflect.get(data, "people") : null;
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((item: unknown) => {
-    const id = str(item, "id");
-    const label = str(item, "label");
-    const badge = str(item, "badge");
-    return id && label ? [{ id, label, ...(badge ? { badge } : {}) }] : [];
-  });
 }

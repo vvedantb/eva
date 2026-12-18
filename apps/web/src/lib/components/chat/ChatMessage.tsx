@@ -90,6 +90,7 @@ import {
   EvaReplyFrame,
   EvaTeammateTurn,
   OWN_BUBBLE_CLASS,
+  type SenderModel,
   TeammateBubbleRow,
   TeammateName,
   TINTED_BUBBLE_CLASS,
@@ -98,34 +99,39 @@ import {
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
+function turnSenderModel(
+  model: string | undefined,
+  reasoningLevel: string | undefined,
+  account: string | undefined,
+): SenderModel | undefined {
+  const option = model ? findAIModelOption(model) : undefined;
+  if (!option) return undefined;
+  const label = [
+    formatModelDisplayLabel(option.provider, option.label),
+    reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return { label, account, provider: option.provider };
+}
+
 function MessageMetaLine({
   message,
   model,
-  reasoningLevel,
-  credentialSourceLabel,
 }: {
   message: ChatBodyMessage;
-  model?: string;
-  reasoningLevel?: string;
-  credentialSourceLabel?: string;
+  model: ReturnType<typeof turnSenderModel>;
 }) {
   const time = formatMessageMeta(
     message.timestamp,
     message.role === "assistant" ? message.finishedAt : undefined,
   );
-  const option = model ? findAIModelOption(model) : undefined;
-  const modelParts = option
-    ? [
-        formatModelDisplayLabel(option.provider, option.label),
-        reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
-        credentialSourceLabel,
-      ].filter((part) => part !== undefined)
-    : [];
+  const parts = model ? [model.label, model.account] : [];
   return (
     <>
-      {option ? <ProviderIcon provider={option.provider} size={12} /> : null}
+      {model ? <ProviderIcon provider={model.provider} size={12} /> : null}
       <span className="min-w-0 truncate">
-        {[...modelParts, time].join(" · ")}
+        {[...parts, time].filter((part) => part !== undefined).join(" · ")}
       </span>
     </>
   );
@@ -144,7 +150,6 @@ interface ChatMessageProps {
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  showEvaSender?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -187,7 +192,6 @@ export function ChatMessage({
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  showEvaSender = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -278,6 +282,14 @@ export function ChatMessage({
         (showScopeCheck && message.scopeCheck !== undefined),
     });
   const sideTurn = isOtherUser || evaTeammate;
+  const senderModel =
+    message.role === "assistant"
+      ? turnSenderModel(
+          turnModel,
+          turnReasoningLevel,
+          turnCredentialSourceLabel,
+        )
+      : undefined;
 
   return (
     <>
@@ -287,12 +299,7 @@ export function ChatMessage({
         rating={rating}
         meta={
           streaming ? undefined : (
-            <MessageMetaLine
-              message={message}
-              model={message.role === "assistant" ? turnModel : undefined}
-              reasoningLevel={turnReasoningLevel}
-              credentialSourceLabel={turnCredentialSourceLabel}
-            />
+            <MessageMetaLine message={message} model={senderModel} />
           )
         }
       >
@@ -339,6 +346,8 @@ export function ChatMessage({
                   showName={!joinsPrevious}
                   joinsNext={joinsNext}
                   capWidth={bubbleChat !== undefined}
+                  at={message.timestamp}
+                  model={senderModel}
                 >
                   <PlainReplyBody message={message} />
                 </EvaTeammateTurn>
@@ -348,8 +357,10 @@ export function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
-                  showEvaSender={showEvaSender}
+                  joinsPrevious={joinsPrevious}
+                  joinsNext={joinsNext}
                   turnModel={turnModel}
+                  senderModel={senderModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
@@ -372,7 +383,7 @@ export function ChatMessage({
                     ? "justify-end"
                     : cn(
                         "justify-start",
-                        (sideTurn || bubbleChat) && "pl-6",
+                        (sideTurn || bubbleChat) && "pl-8",
                       ),
               )}
             >
@@ -490,7 +501,7 @@ function UserTurn({
       )}
     >
       {isOtherUser && senderFirstName ? (
-        <TeammateName name={senderFirstName} pii />
+        <TeammateName name={senderFirstName} pii at={message.timestamp} />
       ) : null}
       <UserTurnBubble
         message={message}
@@ -501,16 +512,10 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {comment ? (
-        <UserMessageAttachments
-          attachments={previewCommentAttachments(message)}
-          className={cn("mt-1 mb-0", isOtherUser && "pl-6")}
-        />
-      ) : null}
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
-          className={isOtherUser ? "ml-6" : undefined}
+          className={isOtherUser ? "ml-8" : undefined}
         />
       ) : null}
       {belowContent ? (
@@ -545,6 +550,7 @@ function UserTurnBubble({
       <UserMessageBody message={message} repo={repo} />
     ) : (
       <>
+        <UserMessageAttachments attachments={previewCommentAttachments(message)} />
         <PreviewCommentPage
           messageId={message._id}
           pagePath={comment.pagePath}
@@ -554,7 +560,13 @@ function UserTurnBubble({
     );
   const content = isOtherUser ? (
     <TeammateBubbleRow
-      avatar={<UserMessageAvatar userId={message.userId} user={sender} />}
+      avatar={
+        <UserMessageAvatar
+          userId={message.userId}
+          user={sender}
+          size="chat"
+        />
+      }
       joinsNext={joinsNext}
     >
       {body}
@@ -578,8 +590,10 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
-  showEvaSender: boolean;
+  joinsPrevious: boolean;
+  joinsNext: boolean;
   turnModel?: string;
+  senderModel?: SenderModel;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
@@ -595,8 +609,10 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
-  showEvaSender,
+  joinsPrevious,
+  joinsNext,
   turnModel,
+  senderModel,
   streamingActivity,
   streamingContent,
   onOpenFile,
@@ -621,7 +637,9 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
-        showEvaSender={showEvaSender}
+        senderModel={senderModel}
+        joinsPrevious={joinsPrevious}
+        joinsNext={joinsNext}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -663,7 +681,9 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
-  showEvaSender,
+  joinsPrevious,
+  joinsNext,
+  senderModel,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -743,7 +763,14 @@ function AssistantTurnContent({
   );
 
   return bubble === "coordinator" ? (
-    <EvaReplyFrame showSender={showEvaSender === true}>{content}</EvaReplyFrame>
+    <EvaReplyFrame
+      showName={!joinsPrevious}
+      showAvatar={!joinsNext}
+      at={message.timestamp}
+      model={senderModel}
+    >
+      {content}
+    </EvaReplyFrame>
   ) : bubble ? (
     <div className="w-full min-w-0">
       <div className="min-w-0 w-fit max-w-full">{content}</div>

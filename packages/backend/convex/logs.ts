@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authQuery, hasRepoAccess } from "./functions";
+import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
 import {
   buildTaskProjectIdLookup,
   resolveLogProjectId,
@@ -194,18 +194,33 @@ export const getByProjectId = authQuery({
   },
 });
 
-export const listByRepo = authQuery({
+async function readLogsByReposSince(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+  startTime: number | undefined,
+) {
+  const allowed = await accessibleRepoIds(db, repoIds, userId);
+  const perRepo = await Promise.all(
+    allowed.map((repoId) => readLogsByRepoSince(db, repoId, startTime)),
+  );
+  return perRepo.flat().sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Lists log entries for one or more repos, optionally from a start time. */
+export const list = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: v.array(v.id("githubRepos")),
     startTime: v.optional(v.number()),
   },
   returns: v.array(logDtoValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-
-    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
+    const all = await readLogsByReposSince(
+      ctx.db,
+      ctx.userId,
+      args.repoIds,
+      args.startTime,
+    );
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
 
@@ -215,11 +230,11 @@ export const listByRepo = authQuery({
   },
 });
 
-/** Lists log entries grouped by project for a repo. Returns project metadata
- *  alongside an aggregated cost total so the UI can show per-project spending. */
+/** Lists log entries grouped by project for one or more repos. Returns project
+ *  metadata so the UI can show per-project spending. */
 export const listByProject = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: v.array(v.id("githubRepos")),
     startTime: v.optional(v.number()),
   },
   returns: v.array(
@@ -230,11 +245,12 @@ export const listByProject = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-
-    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
+    const all = await readLogsByReposSince(
+      ctx.db,
+      ctx.userId,
+      args.repoIds,
+      args.startTime,
+    );
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
 

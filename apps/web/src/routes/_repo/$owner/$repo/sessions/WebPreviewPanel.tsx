@@ -7,6 +7,7 @@ import {
   useMediaQuery,
 } from "@vvedantb/ui";
 import { useSessionStorage } from "usehooks-ts";
+import { PREVIEW_ASLEEP_LABEL, PREVIEW_WAITING_LABEL } from "@eva/shared";
 import { usePopOutPreview } from "@/lib/hooks/usePopOutPreview";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
@@ -59,6 +60,7 @@ import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext
 import { PreviewDeviceToolbar } from "./_components/PreviewDeviceToolbar";
 import { PreviewFloatingPlaceholder } from "./_components/PreviewFloatingPlaceholder";
 import { PreviewPanelNavBar } from "./_components/PreviewPanelNavBar";
+import { PreviewWorkingPill } from "./_components/PreviewWorkingPill";
 import { PreviewViewportFrame } from "./_components/PreviewViewportFrame";
 import {
   FILL_PREVIEW_VIEWPORT,
@@ -101,6 +103,8 @@ interface WebPreviewPanelProps {
   annotation?: PreviewAnnotationTarget;
   miniPlayer?: Omit<PreviewMiniPlayerSource, "sandboxId">;
   externalHrefForPath?: (path: string) => string;
+  evaWorking: boolean;
+  onStop?: () => void;
 }
 
 export function WebPreviewPanel({
@@ -124,6 +128,8 @@ export function WebPreviewPanel({
   annotation,
   miniPlayer,
   externalHrefForPath,
+  evaWorking,
+  onStop,
 }: WebPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selectMode, setSelectMode] = useState<PreviewSelectMode>("off");
@@ -298,11 +304,7 @@ export function WebPreviewPanel({
     return (
       <SandboxAsleepState
         icon={IconWorld}
-        label={
-          !isActive
-            ? "Wake Eva up to preview your app"
-            : "Waiting for sandbox..."
-        }
+        label={!isActive ? PREVIEW_ASLEEP_LABEL : PREVIEW_WAITING_LABEL}
         wake={!isActive ? { onStartSandbox, isSandboxStarting } : undefined}
       />
     );
@@ -390,6 +392,7 @@ export function WebPreviewPanel({
         contain={contain}
         onToggleContain={handleToggleContain}
         popOut={popOut}
+        onStop={onStop}
       />
       <PreviewToolCallExecutor
         parentId={toolCallParentId}
@@ -459,6 +462,7 @@ export function WebPreviewPanel({
               }
             />
           </PreviewViewportFrame>
+          <PreviewWorkingPill working={evaWorking} />
           {selectMode !== "off" ? (
             <div
               aria-hidden

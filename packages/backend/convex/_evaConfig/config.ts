@@ -21,6 +21,7 @@ const evaAppSchema = z
       .strict()
       .optional(),
     startup: commandListSchema,
+    sync: commandListSchema,
     background: commandListSchema,
     stop: commandListSchema,
     snapshot: snapshotCommandsSchema.optional(),
@@ -236,6 +237,7 @@ export function buildEvaConfigDraft(
           }
         : {}),
       startup: app.startupCommands ?? [],
+      sync: [],
       background: app.backgroundCommands ?? [],
       stop: app.stopCommands ?? [],
       ...(app.buildCommands?.length || app.seedCommands?.length
@@ -254,7 +256,7 @@ export function buildEvaConfigDraft(
       apps:
         entries.length > 0
           ? entries
-          : [{ path: "", startup: [], background: [], stop: [] }],
+          : [{ path: "", startup: [], sync: [], background: [], stop: [] }],
     },
     null,
     2,

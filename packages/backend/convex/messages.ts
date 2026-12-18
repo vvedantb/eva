@@ -582,7 +582,11 @@ async function turnReplyMessage(
   return await db.get(turn.placeholderMessageId);
 }
 
-/** Updates an exact message, else the turn's own reply, else the latest message. */
+/**
+ * Updates an exact message, else the turn's own reply, else the latest
+ * message. A call with no media is the sandbox's report that its capture
+ * harvest found nothing; it still settles a project task's turn-end wake.
+ */
 export const updateLastInternal = internalMutation({
   args: {
     parentId: parentIdValidator,
@@ -631,9 +635,9 @@ export const updateLastInternal = internalMutation({
       patch.mediaNames = { ...target.mediaNames, ...args.mediaNames };
     }
 
-    await ctx.db.patch(target._id, patch);
+    if (Object.keys(patch).length > 0) await ctx.db.patch(target._id, patch);
     await forwardTaskMediaToCoordinator(ctx, {
-      parentId: target.parentId,
+      reply: target,
       mediaStorageIds: incomingMediaStorageIds(args),
       mediaNames: args.mediaNames,
     });

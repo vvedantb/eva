@@ -97,6 +97,7 @@ export function PreviewCommentPopover({
         next={previewThreadStep(ids, comment.id, 1)}
         onBack={onExpand}
         onStep={onStep}
+        onView={undefined}
         onOpenPage={undefined}
         onClose={onClose}
       />

@@ -98,10 +98,13 @@ async function openChatTurnsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"turns">[]> {
-  return await db
-    .query("turns")
-    .withIndex("by_repo_open", (q) => q.eq("repoId", repoId).eq("open", true))
+  const turns = await db.query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
     .take(LIST_LIMIT);
+  if (turns.length < LIST_LIMIT) return turns;
+  return await readAllPages(cursor => pagedReader(db).query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
+    .paginate({ cursor, numItems: READ_PAGE_SIZE }));
 }
 
 async function idsOfTurns(

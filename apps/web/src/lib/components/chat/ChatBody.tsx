@@ -54,7 +54,6 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
-  hasMultiplePeople,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -357,7 +356,7 @@ function ChatBodyInner({
       ? { parentId: chatParentId }
       : "skip",
   );
-  const firstLoadedAt = displayMessages[0]?._creationTime;
+  const firstLoadedAt = messages[0]?._creationTime;
   const unloadedUserMessages =
     hasOlderHistory && userMessages && firstLoadedAt !== undefined
       ? userMessages
@@ -552,7 +551,6 @@ function ChatBodyInner({
     assistantBubbles,
     breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
-  const multiplePeople = hasMultiplePeople(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -830,7 +828,7 @@ function ChatBodyInner({
     transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
   const timing = useChatTiming(
     chatParentId, showTranscript || (!isLoadingMessages && !chatDataLoading && !messages.length),
-    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent,
+    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent, streamingActivity,
   );
   const rowsAnimateIn = useDeferredValue(
     !isLoadingMessages && !chatDataLoading,
@@ -962,7 +960,6 @@ function ChatBodyInner({
           repo={repo}
           joinsNext={joinsNext}
           joinsPrevious={joinsPrevious}
-          showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}

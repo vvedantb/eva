@@ -120,7 +120,7 @@ http.route({
     const memAvailableMb = params.get("memAvailableMb");
     if (memAvailableMb !== null) {
       console.log(
-        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"}`,
+        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"} memGuardKills=${params.get("memGuardKills") ?? "0"} memGuardVictim=${params.get("memGuardVictim") ?? "none"}`,
       );
     }
     const lease = await ctx.runMutation(internal.turns.heartbeat, {
@@ -134,9 +134,9 @@ http.route({
     });
     const name = params.get("timing");
     const value = Number(params.get("elapsed") ?? NaN);
-    if (lease.status === "renewed" && (name === "agentFirstDelta" || name === "agentFirstBlock")
+    if (lease.status === "renewed" && (name === "agentFirstDelta" || name === "agentFirstBlock" || name === "agentDeltaGap" || name === "toolDuration")
         && Number.isSafeInteger(value) && value >= 0 && value <= 86_400_000) {
-      await ctx.runMutation(internal.performanceMetrics.backend, { name, value });
+      await ctx.runMutation(internal.performanceMetrics.backend, { name, value }).catch(() => null);
     }
     return Response.json({ ok: true, lease });
   }),

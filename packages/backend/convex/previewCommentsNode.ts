@@ -10,8 +10,7 @@ import {
   parseAnnotationContext,
 } from "@eva/shared/previewAnnotationContext";
 import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
-import { peopleMentionItems } from "@eva/shared";
-import { verifyPreviewCommentsToken } from "./previewGrant";
+import { verifyPreviewCommentsToken } from "./_auth/previewCommentsToken";
 
 const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
 const SNAPSHOT_MAX_CHARS = 1_500_000;
@@ -27,12 +26,6 @@ const sendBody = z.object({
   attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
-const threadBody = z.object({ id: z.string() });
-const replyBody = z.object({
-  id: z.string(),
-  content: z.string().max(4_000),
-  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
-});
 
 interface HandleResult {
   status: number;
@@ -46,9 +39,6 @@ export const handle = internalAction({
       v.literal("send"),
       v.literal("upload"),
       v.literal("resolve"),
-      v.literal("thread"),
-      v.literal("reply"),
-      v.literal("people"),
     ),
     token: v.string(),
     body: v.string(),
@@ -70,17 +60,13 @@ export const handle = internalAction({
         );
         return { status: 200, json: JSON.stringify({ comments }) };
       }
+      await ctx.runQuery(internal.previewComments.requireAccessForUser, {
+        userId,
+        chatId,
+      });
       if (args.op === "upload") {
         const url = await ctx.storage.generateUploadUrl();
         return { status: 200, json: JSON.stringify({ url }) };
-      }
-      if (args.op === "people") {
-        const teammates = await ctx.runQuery(
-          internal.previewComments.peopleForUser,
-          { userId, chatId },
-        );
-        const people = peopleMentionItems(teammates);
-        return { status: 200, json: JSON.stringify({ people }) };
       }
       const raw: unknown = JSON.parse(args.body || "{}");
       if (args.op === "send") {
@@ -105,28 +91,10 @@ export const handle = internalAction({
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }
-      if (args.op === "thread") {
-        const body = threadBody.parse(raw);
-        const replies: unknown = await ctx.runQuery(
-          internal.previewComments.threadForUser,
-          { userId, chatId, id: body.id },
-        );
-        return { status: 200, json: JSON.stringify({ replies }) };
-      }
-      if (args.op === "reply") {
-        const body = replyBody.parse(raw);
-        await ctx.runMutation(internal.previewComments.replyForUser, {
-          userId,
-          chatId,
-          id: body.id,
-          content: body.content,
-          attachments: body.attachments ?? [],
-        });
-        return { status: 200, json: JSON.stringify({ ok: true }) };
-      }
       const body = resolveBody.parse(raw);
       await ctx.runMutation(internal.previewComments.setResolvedForUser, {
         userId,
+        chatId,
         id: body.id,
         resolved: body.resolved,
       });

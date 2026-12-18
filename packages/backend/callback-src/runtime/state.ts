@@ -173,6 +173,9 @@ type CallbackState = {
   claudeInitAt: number;
   activeAttemptStartedAt: number;
   firstAssistantEventAt: number;
+  pendingTiming: { name: "toolDuration" | "agentDeltaGap"; value: number } | null;
+  deltaAt: number;
+  sentToolDuration: boolean;
   firstRuntimeText: { name: "agentFirstDelta" | "agentFirstBlock"; value: number } | null;
   firstTextBlockAt: number;
   currentStreamedContent: string;
@@ -226,6 +229,9 @@ export const callbackState: CallbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  pendingTiming: null,
+  deltaAt: 0,
+  sentToolDuration: false,
   firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
@@ -299,6 +305,9 @@ export function assignRawLogStream(stream: WriteStream | null): void {
 
 export function resetDaemonTurnStreamingState(): void {
   callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -315,6 +324,9 @@ export function resetDaemonTurnStreamingState(): void {
 
 export function resetAttemptState(): void {
   callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -334,6 +346,9 @@ export function resetAttemptState(): void {
 
 export function resetStateForTests(): void {
   callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.accumulatedSteps.length = 0;
   callbackState.transientThinkingStep = null;
   callbackState.lastStepType = "";

@@ -3,6 +3,7 @@ import type { FilterBuilder, NamedTableInfo } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
+import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 
 export const sessionOwnerValidator = v.union(
   v.object({
@@ -99,21 +100,43 @@ export async function findEntitySession(
     : null;
 }
 
+/**
+ * The one rule for a read-only sandbox: a project coordinator's (plan
+ * decision 6) and a project preview's, which only pulls its branch. Every GitHub token such a sandbox gets is read-only
+ * (`mintSandboxGitToken`): the env token at create, the clone, the runner's
+ * refresh (its VM token carries `EVA_READ_ONLY_GIT_CLAIM`) and the credential
+ * helper (`sandboxGitCredentials.resolveCredentialRequest`).
+ */
 export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
   return owner.kind === "project" || owner.kind === "projectPreview";
 }
 
+/** How a session's sandbox boots, by its owner. */
 export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
+  ports: readonly number[] | undefined;
 }
 
+/**
+ * A project coordinator only reads code (plan decision 22): a small sandbox
+ * (`COORDINATOR_VCPUS`), no dependency install, and no dev server,
+ * background or startup commands, so it has no Preview. It publishes only the
+ * editor and desktop ports: a server started by hand stays unreachable, so
+ * nobody can enter data in it by mistake. Every other owner,
+ * a project preview included, gets the app's size and its services.
+ * Unknown owner: the default.
+ */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
   return owner?.kind === "project"
-    ? { vcpus: COORDINATOR_VCPUS, runsServices: false }
-    : { vcpus: undefined, runsServices: true };
+    ? {
+        vcpus: COORDINATOR_VCPUS,
+        runsServices: false,
+        ports: [EDITOR_PORT, DESKTOP_PORT],
+      }
+    : { vcpus: undefined, runsServices: true, ports: undefined };
 }
 
 export function sessionOwnerTaskId(

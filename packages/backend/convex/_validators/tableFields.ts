@@ -311,17 +311,29 @@ export const taskEventValidator = v.object({
   actorId: v.optional(v.id("users")),
 });
 
+/**
+ * A message between a project's coordinator and one of its tasks. `to_task`:
+ * the coordinator's message in the task's chat. `to_coordinator`: the task's
+ * report or question in the coordinator's chat. `_projects/exchange.ts` reads
+ * both directions as one read-only thread.
+ */
 export const coordinatorLinkValidator = v.object({
   projectId: v.id("projects"),
   taskId: v.id("agentTasks"),
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
 
+/**
+ * The copy, in the coordinator's own chat, of a message it sent to one task
+ * (`send_chat_message`). It shows on the "Messaged" line; the task gets the
+ * message itself as a `coordinatorLink` row.
+ */
 export const sentToTaskValidator = v.object({
   projectId: v.id("projects"),
   taskId: v.id("agentTasks"),
 });
 
+/** Who sent a message no person typed; the chat names it on the system line. */
 export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("ave") }),
   v.object({ kind: v.literal("agent"), name: v.string() }),
@@ -334,6 +346,7 @@ export const systemSenderValidator = v.union(
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
 
+/** The coordinator's MCP send to one task, as raw ids from the caller. */
 export const coordinatorTaskArgValidator = v.object({
   projectId: v.string(),
   taskId: v.string(),
@@ -835,10 +848,15 @@ export const projectFields = {
   timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
   preview: v.optional(projectPreviewSyncValidator),
+  previewStopped: v.optional(v.boolean()),
   taskModel: v.optional(aiModelValidator),
   maxOpusTasks: v.optional(v.number()),
 };
 
+/**
+ * Repo events an automation can react to (see `_automationEvents/events.ts`).
+ * `ci_failed` and `pr_feedback` only ever fire for PRs Eva opened.
+ */
 export const repoEventKindValidator = v.union(
   v.literal("ci_failed"),
   v.literal("pr_feedback"),
@@ -1109,6 +1127,8 @@ export const threadParticipantFields = {
 };
 
 export const chatReadFields = {
+  inboxNested: v.optional(v.literal(true)),
+  inboxRank: v.optional(v.number()),
   userId: v.id("users"),
   parentId: chatReadParentIdValidator,
   repoId: v.id("githubRepos"),
@@ -1549,6 +1569,9 @@ export const projectCoordinatorWakeFields = {
   text: v.string(),
   createdAt: v.number(),
   sentAt: v.optional(v.number()),
+  captureHold: v.optional(
+    v.object({ until: v.number(), deliveryWaiting: v.boolean() }),
+  ),
 };
 
 export const projectRoutineEventValidator = v.union(

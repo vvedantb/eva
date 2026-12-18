@@ -41,7 +41,8 @@ export function defineTool<Shape extends z.ZodRawShape>(def: {
   input: Shape;
   handler: (args: z.output<z.ZodObject<Shape>>) => Promise<CallToolResult>;
 }): EvaTool {
-  const schema = z.object(def.input);
+  let cached: z.ZodObject<Shape> | undefined;
+  const schema = () => (cached ??= z.object(def.input));
   const inputShape: z.ZodRawShape = def.input;
   return {
     name: def.name,
@@ -51,10 +52,10 @@ export function defineTool<Shape extends z.ZodRawShape>(def: {
     inputShape,
     registerFlat: (server) => {
       registerFlatTool(server, def.name, def.description, inputShape, def.alwaysLoad ?? false, (args) =>
-        def.handler(schema.parse(args)),
+        def.handler(schema().parse(args)),
       );
     },
-    invoke: (argsJson) => def.handler(schema.parse(JSON.parse(argsJson))),
+    invoke: (argsJson) => def.handler(schema().parse(JSON.parse(argsJson))),
   };
 }
 

@@ -15,6 +15,7 @@ import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { ensureWorkSession } from "../convex/_sessions/ownedSession";
 import { findWorkChat } from "../convex/_sessions/ownerState";
 import { handProjectTriageToEva } from "../convex/_migrations/handTriageToEva";
+import { STALL_ALERT_TEXT } from "../convex/_chat/stallRetry";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|project-scheduler";
@@ -430,6 +431,68 @@ describe("the coordinator's retry and wake-ups", () => {
   );
 
   test(
+    "a coordinator message that stalls is a failed run the coordinator may retry",
+    async () => {
+      const f = await fixture(1);
+      const [taskId] = f.tasks;
+      const chatId = await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(taskId);
+        if (!task) throw new Error("task missing");
+        const { mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+        await ctx.db.patch(taskId, { status: "in_progress" });
+        return mainChat._id;
+      });
+      await f.t.mutation(internal._sessions.execution.sendFromMcp, {
+        clerkUserId: CLERK_ID,
+        chatId,
+        message: "Also drop the muted preview text.",
+        model: "claude:opus",
+        sentViaOrchestrator: true,
+        coordinatorTask: { projectId: f.projectId, taskId },
+      });
+      const turnId = await f.t.run(async (ctx) => {
+        const queued = await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .unique();
+        if (!queued) throw new Error("message not queued");
+        await ctx.db.delete(queued._id);
+        const chat = await ctx.db.get(chatId);
+        if (!chat) throw new Error("chat missing");
+        const opened = await openSessionChatTurn(ctx, {
+          chatId,
+          sessionId: chat.sessionId,
+          streamingEntityId: String(chatId),
+          model: "claude:opus",
+          repoId: f.repoId,
+          taskRun: queued.taskRun,
+        });
+        const turn = await ctx.db.get(opened);
+        if (!turn) throw new Error("turn missing");
+        await closeTurn(ctx, turn, "error", { error: STALL_ALERT_TEXT });
+        return opened;
+      });
+      await schedule(f);
+
+      expect((await factsOf(f, taskId)).halted).toBe("failed");
+      const wakes = await f.t.run((ctx) =>
+        ctx.db.query("projectCoordinatorWakes").collect(),
+      );
+      const turnEnd = wakes.find((wake) => wake.key === `turn_end:${turnId}`);
+      expect(turnEnd?.text).toContain(`stalled. Error: ${STALL_ALERT_TEXT}`);
+      expect(turnEnd?.text).not.toContain("Last reply: (none)");
+
+      await f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
+        projectId: f.projectId,
+        taskId,
+        note: "Type-check one package at a time.",
+      });
+      expect((await taskDoc(f, taskId)).coordinatorRetries).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a batch whose tasks all ended wakes the coordinator once",
     async () => {
       const f = await fixture(2);
@@ -664,11 +727,16 @@ test(
     const f = await fixture(1);
     expect(
       sessionSandboxProfile({ kind: "project", projectId: f.projectId }),
-    ).toEqual({ vcpus: COORDINATOR_VCPUS, runsServices: false });
+    ).toEqual({
+      vcpus: COORDINATOR_VCPUS,
+      runsServices: false,
+      ports: [8080, 6080],
+    });
     expect(COORDINATOR_VCPUS).toBe(2);
     expect(sessionSandboxProfile({ kind: "task", taskId: f.tasks[0] })).toEqual({
       vcpus: undefined,
       runsServices: true,
+      ports: undefined,
     });
   },
   TIMEOUT_MS,
@@ -824,3 +892,24 @@ describe("people's tasks go to the coordinator", () => {
     TIMEOUT_MS,
   );
 });
+
+test("large project lists show turns on settled tasks and omit idle sandbox state", async () => {
+  const f = await fixture(55);
+  const active = f.tasks[0];
+  await f.t.run(async ctx => {
+    await Promise.all(f.tasks.map(id => ctx.db.patch(id, { status: "done" })));
+    const task = await ctx.db.get(active);
+    if (!task) throw new Error("Missing task");
+    const { session, mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+    await ctx.db.patch(session._id, { status: "active" });
+    await ctx.db.insert("turns", {
+      repoId: f.repoId, sessionId: session._id, entityId: mainChat._id,
+      streamingEntityId: String(mainChat._id), state: "staged", open: true, turnStartedAt: 1,
+      leaseExpiresAt: 100, leaseGeneration: 0, model: "claude:opus",
+    });
+  });
+  const rows = await f.asUser.query(api.agentTasks.listByProject, { projectId: f.projectId });
+  expect(rows.filter(row => row.facts?.turnOpen).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.isExecuting).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.sandboxStatus === "active").map(row => row._id)).toEqual([active]);
+}, 30000);

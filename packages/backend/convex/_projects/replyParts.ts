@@ -26,6 +26,14 @@ function isQuotablePersonMessage(
   );
 }
 
+/**
+ * Splits a finished coordinator reply by topic (`splitCoordinatorReply`):
+ * the turn's bubble keeps the first part, and each next part becomes its own
+ * assistant row, each with a quote of the person's message it answers. A
+ * thread turn, an automatic wake turn or a failed turn posts
+ * one bubble with no quote; only the `<reply>` tags come out. Runs in the
+ * same mutation that writes the reply, so no client sees the tags.
+ */
 export async function splitCoordinatorTurnReply(
   ctx: MutationCtx,
   params: {
@@ -45,7 +53,6 @@ export async function splitCoordinatorTurnReply(
   const quotable =
     turn.replyTo === undefined &&
     !isCoordinatorWakePrompt(turn.prompt) &&
-    reply.quietReply !== true &&
     reply.errorType === undefined;
   const quotedIds = quotable
     ? new Set(

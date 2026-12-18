@@ -39,7 +39,7 @@ import type {
   PreviewCommentsUiTarget,
 } from "@eva/shared/previewCommentsUi";
 import { loadCommentsUi, openPageWithDrawer, takeReopen } from "./commentsUi";
-import type { ToolbarTheme } from "./theme";
+import { setTheme as setOverlayTheme, type ToolbarTheme } from "./theme";
 import { mountToolbar, type Toolbar } from "./toolbar";
 import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
@@ -1550,17 +1550,42 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   const SNAPSHOT_MAX_WIDTH = 640;
   const SNAPSHOT_MAX_HEIGHT = 480;
   const SNAPSHOT_PADDING = 80;
+  const SNAPSHOT_ASPECT = 4 / 3;
+
+  function snapshotFocus(element: Element, rect: DOMRect): DOMRect {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const content = range.getBoundingClientRect();
+    if (content.width === 0 || content.height === 0) return rect;
+    const left = Math.max(rect.left, content.left);
+    const top = Math.max(rect.top, content.top);
+    const right = Math.min(rect.right, content.right);
+    const bottom = Math.min(rect.bottom, content.bottom);
+    return right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : rect;
+  }
+
+  function snapshotCrop(focus: DOMRect): { left: number; top: number; width: number; height: number } {
+    let width = focus.width + SNAPSHOT_PADDING * 2;
+    let height = focus.height + SNAPSHOT_PADDING * 2;
+    if (width > height * SNAPSHOT_ASPECT) height = width / SNAPSHOT_ASPECT;
+    else if (height > width * SNAPSHOT_ASPECT) width = height / SNAPSHOT_ASPECT;
+    width = Math.max(1, Math.min(width, window.innerWidth));
+    height = Math.max(1, Math.min(height, window.innerHeight));
+    const centreX = focus.left + focus.width / 2;
+    const centreY = focus.top + focus.height / 2;
+    return {
+      left: Math.min(Math.max(0, centreX - width / 2), window.innerWidth - width),
+      top: Math.min(Math.max(0, centreY - height / 2), window.innerHeight - height),
+      width,
+      height,
+    };
+  }
 
   function captureSelectionSnapshot(element: Element): Promise<string> {
     const rect = element.getBoundingClientRect();
+    const { left, top, width, height } = snapshotCrop(snapshotFocus(element, rect));
     return captureViewportCanvas().then((canvas) => {
       const scale = canvas.width / window.innerWidth;
-      const left = Math.max(0, rect.left - SNAPSHOT_PADDING);
-      const top = Math.max(0, rect.top - SNAPSHOT_PADDING);
-      const width =
-        Math.max(1, Math.min(window.innerWidth, rect.right + SNAPSHOT_PADDING) - left);
-      const height =
-        Math.max(1, Math.min(window.innerHeight, rect.bottom + SNAPSHOT_PADDING) - top);
       const ratio = Math.min(
         1,
         SNAPSHOT_MAX_WIDTH / width,
@@ -1623,6 +1648,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         text: read("text") ?? "",
         at: typeof at === "number" ? at : Date.now(),
         canResolve: Reflect.get(value, "canResolve") === true,
+        working: Reflect.get(value, "working") === true,
       },
     ];
   }
@@ -1647,23 +1673,11 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       activeText: read("activeText"),
       badgeBg: read("badgeBg"),
       badgeText: read("badgeText"),
-      disc: read("disc"),
       destructive: read("destructive"),
-      border: read("border"),
       primary: read("primary"),
-      primaryText: read("primaryText"),
-      field: read("field"),
       popover: read("popover"),
-      muted: read("muted"),
-      warning: read("warning"),
-      inputBorder: read("inputBorder"),
-      focusBorder: read("focusBorder"),
-      secondaryText: read("secondaryText"),
       avatarBg: read("avatarBg"),
       avatarText: read("avatarText"),
-      tabTrack: read("tabTrack"),
-      tabPill: read("tabPill"),
-      inputBackground: read("inputBackground"),
       colorScheme: read("colorScheme") === "dark" ? "dark" : "light",
     };
     return Object.values(theme).some((entry) => entry === "") ? null : theme;
@@ -1814,7 +1828,10 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
     if (type === ("eva-preview-toolbar-state" satisfies InboundType)) {
       const theme = parseToolbarTheme(Reflect.get(data, "theme"));
-      if (theme) toolbar?.setTheme(theme);
+      if (theme) {
+        setOverlayTheme(theme);
+        toolbar?.setTheme(theme);
+      }
       const count = Reflect.get(data, "commentCount");
       const selectEnabled = Reflect.get(data, "selectEnabled") === true;
       selectShortcut =
@@ -2021,6 +2038,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 text: comment.feedback,
                 at: comment.timestamp,
                 canResolve: comment.kind === "message",
+                working: comment.reply?.status === "working",
               },
             ]
           : [],

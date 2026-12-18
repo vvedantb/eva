@@ -6,7 +6,7 @@ import {
   type PreviewCommentAnchor,
 } from "@eva/shared/previewComments";
 import { userInitials } from "@eva/shared/userInitials";
-import { applyTheme, getTheme } from "./theme";
+import { applyTheme, getTheme, onThemeChange } from "./theme";
 
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 
@@ -28,6 +28,7 @@ export interface PinInput {
   text: string;
   at: number;
   canResolve: boolean;
+  working: boolean;
 }
 
 export interface RevealTarget {
@@ -49,6 +50,7 @@ const REVEAL_POINT_AFTER_MS = 1_500;
 const RING_MS = 1_600;
 const PEEK_WIDTH_PX = 240;
 const GAP_PX = 8;
+const STACK_GAP_PX = 4;
 const PEEK_HIDE_MS = 150;
 const MORE =
   '<svg viewBox="0 0 24 24"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg>';
@@ -61,6 +63,8 @@ const STYLES = `
 .drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: ${PREVIEW_PIN.borderPx}px solid ${PREVIEW_PIN.border}; border-radius: 0 999px 999px 999px; background: ${PREVIEW_PIN.fill}; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
 .avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
 .pin.loose .drop { opacity: 0.7; }
+.pin.working .drop::after { content: ''; position: absolute; inset: -8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9' stroke='%23000' stroke-opacity='.55' stroke-width='4.5'/%3E%3Cpath d='M12 3a9 9 0 1 0 9 9' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: eva-pin-spin 1s linear infinite; }
+@keyframes eva-pin-spin { to { transform: rotate(360deg); } }
 .pin.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
 .ring { position: fixed; top: 0; left: 0; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 6px; pointer-events: none; animation: eva-ring ${RING_MS}ms ease-out forwards; }
 @keyframes eva-pin-pulse { 50% { scale: 1.35; } }
@@ -74,10 +78,11 @@ const STYLES = `
 .peek button:hover { background: var(--hover-bg); color: var(--hover-text); }
 .peek svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .peek p { margin: 2px 0 0 26px; max-height: 36px; overflow: hidden; font-size: 13px; line-height: 18px; }
-@media (prefers-reduced-motion: reduce) { .pin.pulse { animation: none; } .ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pin.working .drop::after { animation: none; } .pin.pulse { animation: none; } .ring { animation: none; } }
 `;
 
 function drawPin(button: HTMLButtonElement, pin: PinInput): void {
+  button.classList.toggle("working", pin.working);
   const drawn = `${pin.messages}|${pin.label}`;
   if (button.dataset.drawn === drawn) return;
   button.dataset.drawn = drawn;
@@ -123,6 +128,20 @@ function contentRight(element: Element, rect: DOMRect): number {
   return content.width === 0 ? rect.right : Math.min(content.right, rect.right);
 }
 
+/**
+ * Comment pins on the live page, for the comments on the current path. Each pin is a teardrop whose
+ * point marks the top-right corner of its element's content, not its box: a full-width block's box
+ * edge sits under the comments drawer. It shows the thread's message count, with the author's
+ * initials avatar behind its right side. Pins that would cover each other sit side by side. It follows the element through window and inner scrolling, and hides while a
+ * scroll area clips the element. `resolvePreviewAnchor` finds the element; when it
+ * finds none, the pin stands faded at the saved click point (or is not drawn
+ * without one), and `onDetached` reports it so the drawer marks the comment
+ * not found. `reveal` (a comment's View) scrolls its element to the middle,
+ * rings it and pulses its pin, waiting up to 6 s for the element after a page
+ * load; a comment with no element scrolls to its saved point instead.
+ * Hovering a pin with a mouse shows a small card (author, time, text, Resolve
+ * and Open icons); a click or tap opens the comment's thread beside the pin (`onOpen`).
+ */
 export function mountPins({
   onOpen,
   onResolve,
@@ -142,6 +161,7 @@ export function mountPins({
   peek.className = "peek";
   peek.hidden = true;
   shadow.appendChild(peek);
+  onThemeChange(() => applyTheme(host, getTheme()));
   let peekId = "";
   let hideTimer = 0;
 
@@ -289,6 +309,7 @@ export function mountPins({
     tryReveal();
     const detached: string[] = [];
     const here = previewPagePathname(window.location.pathname);
+    const placed: { x: number; y: number; width: number }[] = [];
     for (const pin of inputs) {
       const button = buttons.get(pin.id);
       if (!button) continue;
@@ -305,7 +326,16 @@ export function mountPins({
         button.style.display = "none";
         continue;
       }
-      const transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+      const width = button.offsetWidth;
+      let x = at.x;
+      for (const other of placed) {
+        const sameRow = Math.abs(other.y - at.y) < SIZE_PX;
+        if (sameRow && x < other.x + other.width + STACK_GAP_PX && x + width > other.x) {
+          x = other.x + other.width + STACK_GAP_PX;
+        }
+      }
+      placed.push({ x, y: at.y, width });
+      const transform = `translate(${Math.round(x)}px, ${Math.round(at.y)}px)`;
       button.style.setProperty("--at", transform);
       button.style.transform = transform;
     }

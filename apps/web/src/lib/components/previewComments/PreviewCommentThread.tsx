@@ -10,7 +10,12 @@ import {
   PREVIEW_COMMENTS_COPY,
   previewAuthorInitials,
 } from "@eva/shared/previewComments";
-import { Button } from "@vvedantb/ui";
+import {
+  Button,
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconArrowLeft,
@@ -19,15 +24,16 @@ import {
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
+import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import {
   CommentAttachments,
   CommentImages,
-  CommentReply,
   DetachedNote,
   ResolveButton,
   ResolvedNote,
+  ViewButton,
   type PreviewComment,
 } from "./PreviewCommentCard";
 
@@ -41,6 +47,7 @@ export function PreviewCommentThread({
   next,
   onBack,
   onStep,
+  onView,
   onOpenPage,
   onClose,
 }: {
@@ -51,6 +58,7 @@ export function PreviewCommentThread({
   next: string | null;
   onBack: () => void;
   onStep: (id: string) => void;
+  onView: ((comment: PreviewComment) => void) | undefined;
   onOpenPage: ((comment: MessageComment) => void) | undefined;
   onClose: () => void;
 }) {
@@ -59,7 +67,10 @@ export function PreviewCommentThread({
   useThreadReadState({ rootId: comment.id, active: true });
   return (
     <>
-      <div className="flex items-center gap-1 px-3 pt-2 pb-1">
+      <div
+        data-drawer-drag
+        className="flex cursor-grab touch-none items-center gap-1 px-3 pt-2 pb-1 active:cursor-grabbing"
+      >
         <Button
           size="sm"
           variant="ghost"
@@ -70,6 +81,7 @@ export function PreviewCommentThread({
           {PREVIEW_COMMENTS_COPY.back}
         </Button>
         <div className="ml-auto flex items-center gap-1">
+          <ResolveButton comment={comment} />
           <Button
             size="icon-sm"
             variant="ghost"
@@ -101,7 +113,11 @@ export function PreviewCommentThread({
           </Button>
         </div>
       </div>
-      <div className="scrollbar scroll-fade flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <Conversation className="min-h-0 flex-1" initial={false} resize="instant">
+        <ConversationContent
+          className="gap-3 p-3"
+          scrollClassName="scrollbar scroll-fade"
+        >
         <div>
           <PostHeader
             avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
@@ -118,11 +134,12 @@ export function PreviewCommentThread({
             comment={comment}
             onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
           />
-          <CommentReply comment={comment} />
           <ResolvedNote comment={comment} />
-          <div className="mt-1.5 -ml-2 flex">
-            <ResolveButton comment={comment} />
-          </div>
+          {onView ? (
+            <div className="mt-1.5 flex">
+              <ViewButton comment={comment} onView={onView} />
+            </div>
+          ) : null}
         </div>
         {replies?.map((post) => (
           <div key={post.id}>
@@ -138,10 +155,10 @@ export function PreviewCommentThread({
               at={post.timestamp}
             />
             {post.working ? (
-              <p className="mt-1 flex items-center gap-1.5 pl-7 text-xs text-muted-foreground">
-                <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-                {PREVIEW_COMMENTS_COPY.working}
-              </p>
+              <WorkingBubble
+                label={PREVIEW_COMMENTS_COPY.working}
+                className="mt-1 ml-7"
+              />
             ) : (
               <>
                 <MentionText
@@ -156,7 +173,9 @@ export function PreviewCommentThread({
             )}
           </div>
         ))}
-      </div>
+        </ConversationContent>
+        <ConversationScrollButton resetKey={comment.id} />
+      </Conversation>
       <div className="p-3 pt-0">
         <ReplyComposer
           key={comment.id}

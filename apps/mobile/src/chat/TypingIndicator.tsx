@@ -1,3 +1,4 @@
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   BOT_TYPER_ID,
@@ -6,20 +7,39 @@ import {
   type TypingUser,
 } from "@eva/shared/typingPresence";
 import { Text, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const DOT_FADE = { duration: 420 };
-const AVATAR = 24;
+const AVATAR = CHAT_AVATAR_SIZE + 4;
 
 function TypingDot({ index, color }: { index: number; color: string }) {
   const opacity = useSharedValue(0.35);
+  const reduceMotion = useReducedMotion();
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const start = () =>
+    !reduceMotion &&
     opacity.set(withDelay(index * 200, withRepeat(withSequence(withTiming(1, DOT_FADE), withTiming(0.35, DOT_FADE)), -1)));
   return <Animated.View onLayout={start} style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, style]} />;
+}
+
+/** Eva's three-dot bubble in a preview comment thread or card; screen readers hear `label`. */
+export function WorkingBubble({ label, background }: { label: string; background?: string }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      className="flex-row items-center gap-1 self-start rounded-full px-3 py-2.5"
+      style={{ backgroundColor: background ?? theme.secondary }}
+    >
+      {[0, 1, 2].map((index) => (
+        <TypingDot key={index} index={index} color={theme.mutedForeground} />
+      ))}
+    </View>
+  );
 }
 
 function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
@@ -37,7 +57,7 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? <IconEva title="Eva" size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
+      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={CHAT_AVATAR_SIZE} />}
     </View>
   );
 }

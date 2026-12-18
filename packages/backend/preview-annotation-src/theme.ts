@@ -1,4 +1,5 @@
 import type { PreviewToolbarTheme } from "@eva/shared/previewFrameMessages";
+import { ensurePreviewFontFace, withPreviewFont } from "@eva/shared/previewOverlay";
 import { DARK_THEME, LIGHT_THEME } from "./themeFallback.generated";
 
 export type ToolbarTheme = PreviewToolbarTheme;
@@ -13,13 +14,23 @@ export function getTheme(): ToolbarTheme {
     : LIGHT_THEME;
 }
 
+const listeners = new Set<() => void>();
+
+/** Runs `listener` whenever Eva sends a new theme, so open surfaces repaint. */
+export function onThemeChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function setTheme(theme: ToolbarTheme): void {
   current = theme;
+  for (const listener of listeners) listener();
 }
 
 export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
+  ensurePreviewFontFace();
   const vars: Record<string, string> = {
-    "--font": theme.fontFamily,
+    "--font": withPreviewFont(theme.fontFamily),
     "--surface": theme.surface,
     "--surface-text": theme.surfaceText,
     "--bar-shadow": theme.barShadow,
@@ -32,23 +43,11 @@ export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
     "--active-text": theme.activeText,
     "--badge-bg": theme.badgeBg,
     "--badge-text": theme.badgeText,
-    "--disc": theme.disc,
     "--destructive": theme.destructive,
-    "--border": theme.border,
     "--primary": theme.primary,
-    "--primary-text": theme.primaryText,
-    "--field": theme.field,
     "--popover": theme.popover,
-    "--muted": theme.muted,
-    "--warning": theme.warning,
-    "--input-border": theme.inputBorder,
-    "--focus-border": theme.focusBorder,
-    "--secondary-text": theme.secondaryText,
     "--avatar-bg": theme.avatarBg,
     "--avatar-text": theme.avatarText,
-    "--tab-track": theme.tabTrack,
-    "--tab-pill": theme.tabPill,
-    "--input-bg": theme.inputBackground,
   };
   for (const [name, value] of Object.entries(vars)) {
     host.style.setProperty(name, value);

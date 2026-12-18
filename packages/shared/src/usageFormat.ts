@@ -23,6 +23,11 @@ export function formatCost(costUsd: number): string {
   return usdWhole.format(costUsd);
 }
 
+/** Spend divided by PRs merged in the same range and apps, or "—" when none merged. */
+export function formatCostPerMergedPr(costUsd: number, prsMerged: number): string {
+  return prsMerged > 0 ? formatCost(costUsd / prsMerged) : "—";
+}
+
 export function formatTokens(count: number): string {
   if (count === 0) return "0";
   if (count >= 1e12) return `${(count / 1e12).toFixed(1)}T`;

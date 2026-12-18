@@ -26,7 +26,9 @@ export { createFromTasks } from "./_projects/development";
 
 export {
   getPreview,
+  tasksWorking,
   startPreview,
+  stopPreview,
   getPreviewUrl,
 } from "./_projects/preview";
 

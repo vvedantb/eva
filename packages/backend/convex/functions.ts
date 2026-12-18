@@ -51,6 +51,19 @@ export async function hasRepoAccess(
   return repo ? await userCanAccessRepo(db, repo, userId) : false;
 }
 
+/** The distinct ids in `repoIds` the user may access, in order. */
+export async function accessibleRepoIds(
+  db: GenericDatabaseReader<DataModel>,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+  userId: Id<"users">,
+): Promise<Id<"githubRepos">[]> {
+  const unique = [...new Set(repoIds)];
+  const allowed = await Promise.all(
+    unique.map((repoId) => hasRepoAccess(db, repoId, userId)),
+  );
+  return unique.filter((_, i) => allowed[i]);
+}
+
 export async function getRepoWithAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -176,7 +189,7 @@ export async function listProjectTasksForUser(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
   userId: Id<"users">,
-  archived = false,
+  archived: boolean | "all" = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
     await readAllPages((cursor) =>
@@ -187,14 +200,17 @@ export async function listProjectTasksForUser(
     )
   ).filter(
     (task) =>
-      isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),
+      (archived === "all" || isEntityArchived(task) === archived) && isTaskVisibleTo(task, userId),
   );
-  return Promise.all(
-    tasks.map(async (task) => ({
-      task,
-      canAccess: await hasTaskAccess(db, task, userId),
-    })),
-  );
+  const access = new Map<Id<"githubRepos"> | undefined, Promise<boolean>>();
+  return Promise.all(tasks.map(async task => {
+    let allowed = access.get(task.repoId);
+    if (!allowed) {
+      allowed = hasTaskAccess(db, task, userId);
+      access.set(task.repoId, allowed);
+    }
+    return { task, canAccess: await allowed };
+  }));
 }
 
 export async function getTaskWithAccess(

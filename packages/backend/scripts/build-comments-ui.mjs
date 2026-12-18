@@ -1,21 +1,65 @@
-import * as esbuild from "esbuild";
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { stat } from "node:fs/promises";
 import { createRequire } from "module";
-import { dirname, extname, join } from "path";
-import { fileURLToPath } from "url";
+import { dirname, extname, join, resolve } from "path";
+import { fileURLToPath, pathToFileURL } from "url";
 import { gzipSync } from "zlib";
 
 const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const webRoot = join(backendRoot, "../../apps/web");
 const entry = join(webRoot, "src/previewCommentsEmbed/main.tsx");
 const portalTarget = join(webRoot, "src/previewCommentsEmbed/radixPortal.ts");
-const outJs = join(backendRoot, "preview-annotation-src/.build/comments-ui.js");
-const outTs = join(backendRoot, "convex/_sandbox_runtime/previewCommentsUi.generated.ts");
+const outputRoot = process.env.EVA_BENCH_BUILD_DIR || backendRoot;
+const outJs = join(outputRoot, "preview-annotation-src/.build/comments-ui.js");
+const outTs = join(outputRoot, "convex/_sandbox_runtime/previewCommentsUi.generated.ts");
 
+const cacheFile = join(dirname(outJs), "comments-ui.inputs");
+const root = resolve(backendRoot, "../..");
+const self = fileURLToPath(import.meta.url);
+
+async function fingerprint(paths, startedAt) {
+  const hash = createHash("sha256").update(process.version).update(backendRoot);
+  const files = await Promise.all(paths.map(path => stat(path)));
+  for (const [index, info] of files.entries()) {
+    if (startedAt && Math.max(info.mtimeMs, info.ctimeMs) >= startedAt && paths[index] !== outJs && paths[index] !== outTs) return;
+    hash.update(JSON.stringify([paths[index], info.size, info.mtimeMs, info.ctimeMs]));
+  }
+  return hash.digest("hex");
+}
+
+async function unchanged() {
+  try {
+    const [digest, ...paths] = readFileSync(cacheFile, "utf8").split("\n");
+    return paths.includes(outJs) && paths.includes(outTs) && paths.includes(self) && await fingerprint(paths) === digest;
+  } catch {
+    return false;
+  }
+}
+
+const startedAt = Date.now();
+if (process.argv.length === 2 && await unchanged()) {
+  console.log("comments-ui: unchanged");
+  process.exit(0);
+}
+
+const esbuild = await import("esbuild");
+const dependencies = new Set([
+  self, entry, portalTarget, join(root, "pnpm-lock.yaml"), join(root, "package.json"),
+  join(backendRoot, "package.json"), join(root, "packages/shared/package.json"),
+  join(webRoot, "package.json"), join(webRoot, "tsconfig.json"), join(webRoot, "src/globals.css"),
+  join(webRoot, "tailwind.config.js"),
+]);
+for (const relative of ["node_modules/.modules.yaml", "node_modules/.pnpm/lock.yaml", "tsconfig.json", "packages/shared/tsconfig.json"]) {
+  const path = join(root, relative);
+  if (existsSync(path)) dependencies.add(path);
+}
 const fromVite = createRequire(createRequire(join(webRoot, "package.json")).resolve("@tailwindcss/vite"));
 const fromNode = createRequire(fromVite.resolve("@tailwindcss/node"));
-const { compile, optimize } = await import(fromVite.resolve("@tailwindcss/node"));
-const { Scanner } = await import(fromNode.resolve("@tailwindcss/oxide"));
+const tailwind = Promise.all([
+  import(pathToFileURL(fromVite.resolve("@tailwindcss/node"))),
+  import(pathToFileURL(fromNode.resolve("@tailwindcss/oxide"))),
+]);
 const fromKit = createRequire(createRequire(join(webRoot, "package.json")).resolve("@vvedantb/ui"));
 
 const BANNED = ["@tanstack/react-router", "@clerk/", "shiki", "mermaid", "katex", "streamdown", "@pierre/diffs"];
@@ -48,18 +92,61 @@ const PURE = /\/packages\/(backend|shared)\/|\/node_modules\/(\.pnpm\/[^/]+\/nod
 const appResolution = {
   name: "app-resolution",
   setup(build) {
-    build.onResolve({ filter: /.*/ }, async (args) => {
-      if (args.pluginData === "app-resolution" || args.namespace !== "file") return undefined;
-      const deduped = DEDUPE.some((name) => args.path === name || args.path.startsWith(`${name}/`));
-      const resolved = await build.resolve(args.path, {
+    const cache = new Map();
+    const filter = new RegExp("^(" + [...DEDUPE, "@eva/(backend|shared)", "ai", "@ai-sdk/[^/]+", "zod"].join("|") + ")(/|$)|^\\.\\.?/");
+    build.onResolve({ filter }, async args => {
+      if (args.pluginData === "app-resolution" || args.namespace !== "file") return;
+      if (args.path.startsWith(".") && !PURE.test(args.importer.replaceAll("\\", "/"))) return;
+      const deduped = DEDUPE.some(name => args.path === name || args.path.startsWith(name + "/"));
+      const key = args.kind + ":" + args.path;
+      const pending = (deduped && cache.get(key)) || build.resolve(args.path, {
         kind: args.kind,
         importer: args.importer,
         resolveDir: deduped ? webRoot : args.resolveDir,
         pluginData: "app-resolution",
       });
-      if (resolved.errors.length > 0) return undefined;
-      return { ...resolved, sideEffects: PURE.test(resolved.path) ? false : resolved.sideEffects };
+      if (deduped) cache.set(key, pending);
+      const resolved = await pending;
+      if (resolved.errors.length) return;
+      if (PURE.test(resolved.path.replaceAll("\\", "/"))) return { ...resolved, sideEffects: false };
+      if (deduped) return resolved;
     });
+  },
+};
+
+const tabler = {
+  name: "named-tabler-icons",
+  setup(build) {
+    const barrels = new Map();
+    build.onResolve({ filter: /^@tabler\/icons-react$/ }, async args => {
+      if (args.pluginData === "icons" || args.namespace !== "file" || !args.importer) return;
+      const text = readFileSync(args.importer, "utf8");
+      const imports = [...text.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']@tabler\/icons-react["']/g)];
+      if (!imports.length || imports.length !== text.split(args.path).length - 1) return;
+      const names = imports.flatMap(match => match[1].split(",")
+        .map(item => item.trim().split(/\s+/)[0]).filter(name => name && name !== "type"));
+      const entry = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, pluginData: "icons" });
+      if (entry.errors.length || !entry.path.endsWith(".mjs")) return;
+      if (!barrels.has(entry.path)) {
+        dependencies.add(entry.path);
+        const lines = new Map();
+        for (const line of readFileSync(entry.path, "utf8").split("\n")) {
+          if (!line.startsWith("export { default as ")) continue;
+          for (const match of line.matchAll(/default as (\w+)/g)) lines.set(match[1], line);
+        }
+        barrels.set(entry.path, lines);
+      }
+      const lines = barrels.get(entry.path);
+      if (!names.length || !names.every(name => lines.has(name))) return;
+      const contents = [...new Set(names.map(name => lines.get(name)))].join("\n");
+      return {
+        path: entry.path + ":" + names.join(","),
+        namespace: "icons",
+        sideEffects: false,
+        pluginData: { contents, resolveDir: dirname(entry.path) },
+      };
+    });
+    build.onLoad({ filter: /.*/, namespace: "icons" }, args => args.pluginData);
   },
 };
 
@@ -77,31 +164,63 @@ const embedCss = {
   },
 };
 
-const result = await esbuild.build({
-  entryPoints: [entry],
-  absWorkingDir: webRoot,
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  minify: true,
-  write: false,
-  metafile: true,
-  legalComments: "none",
-  external: ["fs"],
-  jsx: "automatic",
-  tsconfig: join(webRoot, "tsconfig.json"),
-  define: {
-    "process.env.NODE_ENV": '"production"',
-    "import.meta.env.DEV": "false",
-    "import.meta.env.PROD": "true",
-    "import.meta.env.MODE": '"production"',
-  },
-  loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-  plugins: [embedCss, radixPortal, appResolution],
-  logLevel: "warning",
-});
+const optionalPackages = [
+  "react-day-picker", "date-fns", "media-chrome", "ai", "zod", "@modelcontextprotocol/sdk",
+  ...BANNED.map(name => name.endsWith("/") ? name + "*" : name),
+];
 
+function bundle(external) {
+  return esbuild.build({
+    entryPoints: [entry],
+    absWorkingDir: webRoot,
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    minify: true,
+    write: false,
+    metafile: true,
+    legalComments: "none",
+    external: ["fs", ...external],
+    jsx: "automatic",
+    tsconfig: join(webRoot, "tsconfig.json"),
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env.DEV": "false",
+      "import.meta.env.PROD": "true",
+      "import.meta.env.MODE": '"production"',
+    },
+    loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
+    plugins: [embedCss, radixPortal, tabler, appResolution],
+    logLevel: "warning",
+  });
+}
+
+const globals = readFileSync(join(webRoot, "src/globals.css"), "utf8");
+async function compileCss(cssImports) {
+  const [{ compile }] = await tailwind;
+  const cssInput = [
+    globals
+      .replace('@import "tailwindcss";', '@import "tailwindcss" source(none);')
+      .replace(/^@source .*$/gm, ""),
+    `@import ${JSON.stringify(fromKit.resolve("sonner/dist/styles.css").replaceAll("\\", "/"))};`,
+    ...cssImports.map((path) => `@import ${JSON.stringify(join(webRoot, path).replaceAll("\\", "/"))};`),
+  ].join("\n");
+
+  return compile(cssInput, {
+    base: join(webRoot, "src"),
+    onDependency: path => dependencies.add(path),
+  });
+}
+
+const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages), compileCss([])]);
+const needsFullGraph = Object.values(fast.metafile.outputs).some(output =>
+  output.imports.some(item => item.external && item.path !== "fs"),
+);
+const result = needsFullGraph ? await bundle([]) : fast;
+if (process.env.EVA_BENCH_BUILD_DIR) {
+  console.log("comments-ui: inputs", Object.keys(result.metafile.inputs).length);
+}
 const output = Object.values(result.metafile.outputs)[0];
 const inputs = Object.entries(output.inputs)
   .filter(([, input]) => input.bytesInOutput > 0)
@@ -135,19 +254,8 @@ const sources = inputs
   .filter((path) => /\.(m?js|tsx?|jsx)$/.test(path) && !path.includes(":"))
   .map((path) => join(webRoot, path));
 
-const globals = readFileSync(join(webRoot, "src/globals.css"), "utf8");
-const cssInput = [
-  globals
-    .replace('@import "tailwindcss";', '@import "tailwindcss" source(none);')
-    .replace(/^@source .*$/gm, ""),
-  `@import ${JSON.stringify(fromKit.resolve("sonner/dist/styles.css"))};`,
-  ...cssImports.map((path) => `@import ${JSON.stringify(join(webRoot, path))};`),
-].join("\n");
-
-const compiler = await compile(cssInput, {
-  base: join(webRoot, "src"),
-  onDependency: () => {},
-});
+const [{ optimize }, { Scanner }] = await tailwind;
+const compiler = cssImports.length ? await compileCss(cssImports) : baseCompiler;
 const scanner = new Scanner({ sources: [] });
 const candidates = scanner.scanFiles(
   sources.map((file) => ({ content: readFileSync(file, "utf8"), extension: extname(file).slice(1) })),
@@ -173,7 +281,7 @@ function toShadowSelectors(text) {
       out += isAt
         ? prelude
         : prelude
-            .replace(/:root\b/g, ":host")
+            .replace(/:root\b/g, ".eva-root")
             .replace(/(^|[\s,>+~(])(html|body)(?![\w-])/g, "$1.eva-root");
       out += char;
       stack.push(isAt ? "at" : "style");
@@ -208,14 +316,6 @@ function unwrapPropertyFallback(text) {
 const js = result.outputFiles[0].text.replace(JSON.stringify(CSS_PLACEHOLDER), JSON.stringify(css));
 if (js === result.outputFiles[0].text) throw new Error("The comments UI CSS placeholder was not found");
 
-mkdirSync(dirname(outJs), { recursive: true });
-writeFileSync(outJs, js);
-writeFileSync(
-  outTs,
-  "// Generated by packages/backend/scripts/build-comments-ui.mjs. Do not edit.\n" +
-    `export const PREVIEW_COMMENTS_UI_SCRIPT = ${JSON.stringify(js)};\n`,
-);
-
 const gzipKib = gzipSync(js).length / 1024;
 console.log(
   `comments-ui: ${(js.length / 1024).toFixed(0)} KiB, ${gzipKib.toFixed(0)} KiB gzip (css ${(css.length / 1024).toFixed(0)} KiB), ${inputs.length} modules`,
@@ -224,6 +324,21 @@ if (gzipKib > MAX_GZIP_KIB) {
   console.error(`comments-ui is over its ${MAX_GZIP_KIB} KiB gzip budget`);
   process.exit(1);
 }
+
+mkdirSync(dirname(outJs), { recursive: true });
+writeFileSync(outJs, js);
+writeFileSync(
+  outTs,
+  "// Generated by packages/backend/scripts/build-comments-ui.mjs. Do not edit.\n" +
+    `export const PREVIEW_COMMENTS_UI_SCRIPT = ${JSON.stringify(js)};\n`,
+);
+
+for (const path of Object.keys(result.metafile.inputs)) {
+  if (!path.includes(":")) dependencies.add(resolve(webRoot, path));
+}
+const paths = [...dependencies, outJs, outTs];
+const digest = await fingerprint(paths, startedAt);
+if (digest) writeFileSync(cacheFile, [digest, ...paths].join("\n"));
 
 if (process.argv.includes("--analyze")) {
   const byPackage = new Map();

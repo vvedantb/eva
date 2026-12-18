@@ -15,7 +15,7 @@ import { listProjectTasks } from "../_projects/scheduler";
 import { loadProjectTaskRows } from "../_projects/taskTable";
 import { projectTaskRowValidator } from "../_validators/projectTasks";
 import { upsertProjectSummary } from "../_projects/summary";
-import { taskRunPending as chatTurnOrQueuePending } from "../_agentTasks/settle";
+import { chatTurnOrQueuePending } from "../_agentTasks/settle";
 import { listOwnerPullRequests } from "../_pullRequests/store";
 import {
   openChatEntityIdsFor,

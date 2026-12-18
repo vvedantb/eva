@@ -99,6 +99,7 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
+  ownedByTask?: boolean;
 }
 
 export interface EntityLocation {

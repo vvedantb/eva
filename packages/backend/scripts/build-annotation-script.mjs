@@ -3,16 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { createRequire } from "module";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { spawnSync } from "child_process";
+import { checkBuildTypes } from "./check-build-types.mjs";
 
 const require = createRequire(import.meta.url);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const backendRoot = join(__dirname, "..");
 const entry = join(backendRoot, "preview-annotation-src/index.ts");
-const outJs = join(backendRoot, "preview-annotation-src/.build/bundle.js");
+const outputRoot = process.env.EVA_BENCH_BUILD_DIR || backendRoot;
+const outJs = join(outputRoot, "preview-annotation-src/.build/bundle.js");
 const outTs = join(
-  backendRoot,
+  outputRoot,
   "convex/_sandbox_runtime/previewAnnotationScript.generated.ts",
 );
 const annotationTsconfig = join(
@@ -20,17 +21,7 @@ const annotationTsconfig = join(
   "preview-annotation-src/tsconfig.json",
 );
 
-const typecheck = spawnSync(
-  process.platform === "win32" ? "npx.cmd" : "npx",
-  ["tsc", "--noEmit", "-p", annotationTsconfig],
-  { cwd: backendRoot, encoding: "utf8", shell: process.platform === "win32" },
-);
-if (typecheck.status !== 0) {
-  if (typecheck.stdout) process.stderr.write(typecheck.stdout);
-  if (typecheck.stderr) process.stderr.write(typecheck.stderr);
-  console.error("preview-annotation-src typecheck failed; refusing to bundle");
-  process.exit(typecheck.status ?? 1);
-}
+checkBuildTypes(annotationTsconfig);
 
 mkdirSync(dirname(outJs), { recursive: true });
 
@@ -69,19 +60,18 @@ const inline = async (contents) => (await esbuild.build({
   format: "iife",
 })).outputFiles[0].text.trim();
 
-writeFileSync(outJs, await inline('import {installPreviewHooks} from "./early"; import {evaPreviewAnnotationScript} from "./index"; evaPreviewAnnotationScript(installPreviewHooks());'));
-const bootstrap = await inline([
-  'import {installPreviewHooks} from "./early";',
-  'const hooks = installPreviewHooks();',
-  'import(new URL("__EVA_ANNOTATIONS_URL__", window.location.origin).href)',
-  '  .then(m => m.evaPreviewAnnotationScript(hooks))',
-  '  .catch(error => console.error("[eva] preview annotation script failed to start", error));',
-].join("\n"));
-const bundled = (await esbuild.build({
-  ...options,
-  entryPoints: [entry],
-  format: "esm",
-})).outputFiles[0].text.trim();
+const [standalone, bootstrap, moduleBuild] = await Promise.all([
+  inline('import {installPreviewHooks} from "./early"; import {evaPreviewAnnotationScript} from "./index"; evaPreviewAnnotationScript(installPreviewHooks());'),
+  inline([
+    'import {installPreviewHooks} from "./early";',
+    'const hooks = installPreviewHooks();',
+    'import(new URL("__EVA_ANNOTATIONS_URL__", window.location.origin).href)',
+    '  .then(m => m.evaPreviewAnnotationScript(hooks))',
+    '  .catch(error => console.error("[eva] preview annotation script failed to start", error));',
+  ].join("\n")),
+  esbuild.build({ ...options, entryPoints: [entry], format: "esm" }),
+]);
+const bundled = moduleBuild.outputFiles[0].text.trim();
 
 const helper = bundled.match(/\b(__name|__defProp|__spreadValues|__async)\b/);
 if (helper) {
@@ -111,6 +101,7 @@ if (!bundled.includes("/__eva_preview_proxy/html2canvas.js")) {
   process.exit(1);
 }
 
+writeFileSync(outJs, standalone);
 const escaped = bundled
   .replace(/\\/g, "\\\\")
   .replace(/`/g, "\\`")
@@ -135,7 +126,7 @@ const html2canvasEscaped = html2canvasSrc
   .replace(/`/g, "\\`")
   .replace(/\$/g, "\\$");
 const outHtml2Canvas = join(
-  backendRoot,
+  outputRoot,
   "convex/_sandbox_runtime/html2canvasScript.generated.ts",
 );
 writeFileSync(

@@ -6,7 +6,6 @@ import {
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
-  hasMultiplePeople,
   messageAttachments,
   previewCommentAttachments,
   threadAnswerContent,
@@ -37,10 +36,8 @@ import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
 import {
   EvaReply,
-  EvaSenderRow,
   EvaTeammateBubble,
   markdownFillsRow,
-  TEAMMATE_FOOTER_INSET,
   TEAMMATE_SIDE,
   TeammateBubble,
   TeammateName,
@@ -139,7 +136,6 @@ export default function ReplyThreadScreen() {
       .finally(() => setSending(false));
   };
 
-  const multiplePeople = hasMultiplePeople([thread.root, ...thread.replies]);
   const openPreviewPage = chatPreviewOpener(chat);
   const replyBubble = (message: ThreadMessage) => {
     if (message.role === "assistant") {
@@ -156,7 +152,7 @@ export default function ReplyThreadScreen() {
       if (!typing && isPlainTextReply({ content: message.content, activityLog: message.activityLog, errorType: message.errorType })) {
         return (
           <View className="gap-0.5" style={TEAMMATE_SIDE}>
-            <TeammateName name={EVA_TEAMMATE_NAME} />
+            <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} />
             <EvaTeammateBubble joinsNext={false} fill={markdownFillsRow(message.content)}>
               {reply}
             </EvaTeammateBubble>
@@ -165,7 +161,7 @@ export default function ReplyThreadScreen() {
       }
       return (
         <View className="gap-1">
-          {multiplePeople && !typing ? <EvaSenderRow /> : null}
+          {!typing ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
           {typing ? (
             <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
           ) : (
@@ -176,18 +172,10 @@ export default function ReplyThreadScreen() {
     }
     const mine = message.userId !== undefined && message.userId === me;
     const comment = previewCommentDisplay(message);
-    const meta = comment && previewCommentAttachments(message).length > 0 ? (
-      <View className={`mt-1 max-w-full ${mine ? "items-end self-end" : TEAMMATE_FOOTER_INSET}`}>
-        <UserAttachments attachments={previewCommentAttachments(message)} />
-      </View>
-    ) : null;
     const text = (
       <>
-        {comment ? (
-          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} />
-        ) : (
-          <UserAttachments attachments={messageAttachments(message)} />
-        )}
+        <UserAttachments attachments={comment ? previewCommentAttachments(message) : messageAttachments(message)} />
+        {comment ? <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} /> : null}
         <UserMessageText content={comment?.text ?? message.content} />
       </>
     );
@@ -195,18 +183,16 @@ export default function ReplyThreadScreen() {
       return (
         <View className="self-end" style={{ maxWidth: "95%" }}>
           <MessageContent bubble="tint">{text}</MessageContent>
-          {meta}
         </View>
       );
     }
     const sender = users?.find((user) => user._id === message.userId);
     return (
       <View style={TEAMMATE_SIDE}>
-        {sender?.firstName ? <TeammateName name={sender.firstName} /> : null}
+        {sender?.firstName ? <TeammateName name={sender.firstName} at={message.timestamp} /> : null}
         <TeammateBubble sender={sender} joinsNext={false}>
           {text}
         </TeammateBubble>
-        {meta}
       </View>
     );
   };

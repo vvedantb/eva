@@ -20,6 +20,9 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { canonicalPrUrl } from "./sessionRef";
 import type { ChatDetails } from "./chatSelfQueries";
+import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
+import { previewConsoleSessionName } from "../_pty/consoleSessionName";
+import { sandboxOwnerKey } from "@eva/shared";
 
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 2000;
@@ -133,6 +136,41 @@ export function chatSelfTools(
     return { target, details };
   }
 
+  async function resolveServiceChat(ref: EntityRef) {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat || chat.target.kind !== "project") return chat;
+    return toolErrorResult(
+      "A project's coordinator sandbox never runs the app. Its app runs in the project preview sandbox: use start_project_preview, restart_project_preview or run_project_preview_command, or call start_sandbox for the project.",
+    );
+  }
+
+  async function resolveAppChat(
+    ref: EntityRef,
+  ): ReturnType<typeof resolveChatDetails> {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat || chat.target.kind !== "project") return chat;
+    const view = await ctx.runQuery(
+      internal._projects.preview.coordinatorPreview,
+      { projectId: chat.target.targetId },
+    );
+    const sandbox = view?.sandbox ?? null;
+    const target = applyProjectPreviewSandbox(chat.target, sandbox);
+    if (!sandbox) return { target, details: chat.details };
+    const ownerKey = sandboxOwnerKey({
+      kind: "session",
+      sessionId: sandbox.sessionId,
+    });
+    return {
+      target,
+      details: {
+        ...chat.details,
+        ownerKey,
+        consoleTmuxSession: previewConsoleSessionName(ownerKey),
+        devPort: sandbox.devPort ?? chat.details.devPort,
+      },
+    };
+  }
+
   async function resolveEnvVarTarget(
     ref: EntityRef,
   ): Promise<
@@ -218,7 +256,7 @@ Name no chat and it answers for your own. Use it before guessing at ports, branc
       name: "get_dev_server_logs",
       description: `The last lines of the chat's Preview Console — the tmux pane Eva runs the app dev server in — plus whether anything is listening on the app port. Use it when the preview is blank, erroring or stuck compiling, before deciding to restart.
 
-Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up.`,
+Name no chat and it reads your own. A project reads its project preview sandbox, where its app runs. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up (restart_project_preview for a project).`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -233,7 +271,7 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ),
       },
       handler: async ({ lines, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveAppChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
         const summary = {
@@ -286,7 +324,7 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ...(result.consoleSessionExists
             ? {}
             : {
-                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use start_dev_server to start it.",
+                note: `The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use ${target.kind === "project" ? "restart_project_preview" : "start_dev_server"} to start it.`,
               }),
         });
       },
@@ -310,7 +348,7 @@ Name no chat and it starts your own. A server that already listens is left alone
           ),
       },
       handler: async ({ restart, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -643,7 +681,7 @@ Name no chat and it relaunches your own. Refused unless the sandbox is active an
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -695,7 +733,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 

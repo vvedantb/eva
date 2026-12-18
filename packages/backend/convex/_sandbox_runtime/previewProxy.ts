@@ -32,7 +32,22 @@ export const VERCEL_DESKTOP_INTERNAL_PORT = 16080;
 export const VERCEL_EDITOR_INTERNAL_PORT = 18080;
 const HEALTH_PATH = "/__eva_preview_proxy/health";
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v56";
+/**
+ * Changes with the proxy code and every script it serves, so the next preview
+ * load relaunches a proxy that an older deploy started. A hand-bumped version
+ * was missed once (#2139) and left new-tab comments broken on running sandboxes.
+ */
+export const SCRIPT_VERSION = createHash("sha256")
+  .update(
+    [
+      PROXY_HASH,
+      PREVIEW_ANNOTATION_BOOTSTRAP,
+      PREVIEW_ANNOTATION_SCRIPT,
+      PREVIEW_HTML2CANVAS_SCRIPT,
+    ].join("\0"),
+  )
+  .digest("hex")
+  .slice(0, 16);
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -489,10 +504,12 @@ function authorize(clientReq, clientRes) {
   // browser-facing URL. Eva mints a fresh one on every preview load, so a GET
   // that already has a session still 302s to the clean URL; otherwise the
   // iframe (and any link the app builds from location) keeps the token.
+  // A valid grant on a GET re-sets both cookies even over a live session, so
+  // reloading the link replaces a stale or missing comments token.
   const grant = parsed ? parsed.searchParams.get(GRANT_PARAM) : null;
   if (grant && parsed) {
     const verified = verifyGrant(grant);
-    const claims = hasSession ? null : verified;
+    const claims = hasSession && !isGet ? null : verified;
     if (claims || (hasSession && isGet)) {
       parsed.searchParams.delete(GRANT_PARAM);
       const headers = {
@@ -512,7 +529,10 @@ function authorize(clientReq, clientRes) {
           String(SESSION_TTL_SECONDS);
         const setCookies = [SESSION_COOKIE + "=" + token + cookieAttrs];
         // Only a verified grant reaches here, so these claims came from Eva.
-        if (typeof claims.ct === "string" && typeof claims.site === "string") {
+        if (
+          typeof claims.ct === "string" &&
+          typeof claims.site === "string"
+        ) {
           setCookies.push(
             COMMENTS_COOKIE + "=" +
               bufToB64url(

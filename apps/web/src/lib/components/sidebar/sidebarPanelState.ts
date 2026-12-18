@@ -146,12 +146,12 @@ function getGlobalPanelFlags({
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath =
     isGlobalSessionsLanding ||
-    railViewAt("sessions", pathname) !== "list" ||
+    railViewAt("sessions", pathname) !== null ||
     isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
   const showGlobalProjectsPanel =
     isLandingPath(pathname, "/projects") ||
-    railViewAt("projects", pathname) !== "list" ||
+    railViewAt("projects", pathname) !== null ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");

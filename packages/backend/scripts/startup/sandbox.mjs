@@ -17,6 +17,9 @@ export async function sandboxBench(server, preview, browser, sample) {
     const workspaceStart = performance.now();
     await writeFile(join(root, "index.html"), html);
     await writeFile(file, source(-1));
+    const modules = Array.from({ length: 150 }, (_, i) => "chunk" + i + ".js");
+    await Promise.all(modules.map((path, i) => writeFile(join(root, path), source(i))));
+    await writeFile(join(root, "graph.js"), modules.map(path => 'import "./' + path + '";').join("\n"));
     await writeFile(join(root, "entry.js"), [
       'import value from "./value.js";',
       'const show = x => document.body.textContent = "revision " + x;',
@@ -62,6 +65,17 @@ export async function sandboxBench(server, preview, browser, sample) {
       const status = performance.now();
       git("status", "--porcelain", "--untracked-files=no");
       sample("git.status", performance.now() - status);
+    }
+    await page.evaluate(path => import(path), "/live/graph.js");
+    const loaded = await page.evaluate(() => performance.getEntriesByType("resource").filter(entry => entry.name.includes("/live/chunk")).length);
+    if (loaded < modules.length) throw new Error("Vite graph did not load");
+    for (let i = 0; i <= runs; i++) {
+      await wait(100);
+      const edit = performance.now();
+      const revision = runs + i + 1;
+      await writeFile(file, 'import "./graph.js";\n' + source(revision));
+      await page.waitForFunction(value => document.body.textContent === "revision " + value, revision);
+      sample("devServer.graphReload", performance.now() - edit);
     }
     if (await page.evaluate(() => performance.timeOrigin) !== first) throw new Error("HMR reloaded the page");
     await page.close();
