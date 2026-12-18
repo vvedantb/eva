@@ -837,6 +837,41 @@ export async function sendSessionChatMessage(
   return "queued";
 }
 
+/**
+ * Starts an Eva turn on a person's message that was posted quietly, as if it
+ * had `@Eva` (`_replyTriage/`). The row stops being quiet and is the turn's
+ * message, so the chat shows no second bubble (`shownAsSent`). `userId`:
+ * who asked, the author or the person who tapped "Ask Eva".
+ */
+export async function wakeEvaOnQuietMessage(
+  ctx: MutationCtx,
+  params: {
+    context: SessionChatContext;
+    row: Doc<"messages">;
+    userId: Id<"users">;
+  },
+): Promise<void> {
+  const { chat, session } = params.context;
+  await ctx.db.patch(params.row._id, { quiet: undefined });
+  const revived = await reviveCoordinatorSession(ctx, session);
+  await reopenDoneSession(ctx, revived);
+  const queuedId = await enqueueChatMessage(ctx, {
+    context: params.context,
+    userId: params.userId,
+    content: params.row.content,
+    settings: stickyTurnSettings(
+      chat,
+      normalizeAIModel(chat.lastModel),
+      params.row.attachmentStorageIds,
+    ),
+  });
+  await ctx.db.patch(queuedId, {
+    shownAsSent: true,
+    sentMessageIds: [params.row._id],
+  });
+  await drainChatQueueQuietly(ctx, chat._id);
+}
+
 /** A turn on the chat's sticky model, traits and account. */
 export function stickyTurnSettings(
   chat: Doc<"sessionChats">,

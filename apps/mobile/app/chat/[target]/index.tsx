@@ -84,6 +84,8 @@ import { ForwardedAttachments, ForwardedTaskMedia, SystemLines, TaskThreadLine }
 import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
+import { AskEvaChip } from "@/chat/AskEvaChip";
+import { offersAskEva } from "@eva/shared/replyTriage";
 import { useChatTeammates } from "@/chat/useChatTeammates";
 import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { chatPreviewOpener } from "@/chat/chatPreview";
@@ -1131,6 +1133,11 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
+        {offersAskEva(message) ? (
+          <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : "self-end"}>
+            <AskEvaChip messageId={message._id} />
+          </View>
+        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}

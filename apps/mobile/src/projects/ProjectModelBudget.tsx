@@ -2,7 +2,8 @@ import { api, findAIModelOption, getVisibleAIModelOptions, type AIModel, type Id
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MAX_OPUS_TASK_CHOICES } from "@eva/shared/projectStatus";
 import { MODEL_BUDGET_LABELS } from "@eva/shared/projectView";
-import { IconStack2 } from "@tabler/icons-react-native";
+import { REPLY_TRIAGE_LABELS, REPLY_TRIAGE_SETTINGS } from "@eva/shared/replyTriage";
+import { IconMessages, IconStack2 } from "@tabler/icons-react-native";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -12,12 +13,13 @@ import { FooterSheet } from "@/chat/ComposerFooter";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
 import { useScheme } from "@/ui/theme";
 
-type Sheet = "coordinatorModel" | "taskModel" | "maxOpusTasks";
+type Sheet = "coordinatorModel" | "taskModel" | "maxOpusTasks" | "replyTriage";
 
 /**
  * The web project fields' model budget (`ProjectModelBudgetFields`) as field
  * rows: Eva's model, the model a child task starts on when Eva names none,
- * and how many Opus tasks run at once. Each row opens a bottom sheet and
+ * how many Opus tasks run at once, and whether Jev decides when Eva answers
+ * a group chat without `@Eva` (prototype). Each row opens a bottom sheet and
  * writes `projects.setModelBudget`. An archived project reads only.
  */
 export function ProjectModelBudget({
@@ -37,6 +39,7 @@ export function ProjectModelBudget({
 
   const coordinator = findAIModelOption(budget.coordinatorModel);
   const task = findAIModelOption(budget.taskModel);
+  const triage = budget.replyTriage ? "on" : "off";
   const openSheet = (next: Sheet) => (readOnly ? undefined : () => setSheet(next));
   const save = (fields: Omit<Parameters<typeof setBudget>[0], "id">) => {
     setSheet(null);
@@ -64,6 +67,12 @@ export function ProjectModelBudget({
           icon={<IconStack2 size={16} color={muted} />}
           value={`${MODEL_BUDGET_LABELS.maxOpusTasks} · ${budget.maxOpusTasks}`}
           onPress={openSheet("maxOpusTasks")}
+        />
+        <FieldRow
+          label={REPLY_TRIAGE_LABELS.field}
+          icon={<IconMessages size={16} color={muted} />}
+          value={`${REPLY_TRIAGE_LABELS.field} · ${REPLY_TRIAGE_LABELS[triage]}`}
+          onPress={openSheet("replyTriage")}
         />
       </FieldGroup>
       <ModelSheet
@@ -93,6 +102,16 @@ export function ProjectModelBudget({
             title={String(choice)}
             active={budget.maxOpusTasks === choice}
             onPress={() => save({ maxOpusTasks: choice })}
+          />
+        ))}
+      </FooterSheet>
+      <FooterSheet open={sheet === "replyTriage"} onOpenChange={sheetOpener("replyTriage")} title={REPLY_TRIAGE_LABELS.field}>
+        {REPLY_TRIAGE_SETTINGS.map((setting) => (
+          <SheetRow
+            key={setting}
+            title={REPLY_TRIAGE_LABELS[setting]}
+            active={triage === setting}
+            onPress={() => save({ replyTriage: setting === "on" })}
           />
         ))}
       </FooterSheet>

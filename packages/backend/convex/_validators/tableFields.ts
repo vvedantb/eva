@@ -990,6 +990,11 @@ export const projectFields = {
   taskModel: v.optional(aiModelValidator),
   /** How many Opus child tasks the scheduler runs at once (`projectMaxOpusTasks`). */
   maxOpusTasks: v.optional(v.number()),
+  /**
+   * Prototype, off by default: in a group chat, Jev reads a message without
+   * `@Eva` and decides whether Eva answers (`_replyTriage/`).
+   */
+  replyTriage: v.optional(v.literal(true)),
 };
 
 /**
@@ -1167,6 +1172,46 @@ export const storedPreviewAnnotationValidator = v.object({
   resolvedBy: v.optional(v.id("users")),
 });
 
+/** What the newest message is, as Jev reads it (`_replyTriage/judge.ts`). */
+export const replyTriageKindValidator = v.union(
+  v.literal("task"),
+  v.literal("question"),
+  v.literal("thoughts"),
+  v.literal("people"),
+  v.literal("other"),
+);
+
+const replyTriageJudgement = {
+  kind: replyTriageKindValidator,
+  /** Jev's confidence in its verdict, 0 to 1; null when it reported none. */
+  confidence: v.union(v.number(), v.null()),
+  inputTokens: v.union(v.number(), v.null()),
+  outputTokens: v.union(v.number(), v.null()),
+};
+
+/**
+ * Jev's reply triage of a quiet person message in a group project chat
+ * (`_replyTriage/`). `pending` waits out the debounce; `superseded` means a
+ * newer message took the call; `reply` woke Eva; `offer` shows "Ask Eva"
+ * until someone taps it (`asked`); `ignore` stays quiet; `failed` stays
+ * quiet too.
+ */
+export const replyTriageValidator = v.union(
+  v.object({ state: v.literal("pending"), at: v.number() }),
+  v.object({ state: v.literal("superseded") }),
+  v.object({ state: v.literal("failed"), error: v.string() }),
+  v.object({ state: v.literal("reply"), ...replyTriageJudgement }),
+  v.object({ state: v.literal("offer"), ...replyTriageJudgement }),
+  v.object({
+    state: v.literal("asked"),
+    ...replyTriageJudgement,
+    askedBy: v.id("users"),
+    askedAt: v.number(),
+  }),
+  v.object({ state: v.literal("ignore"), ...replyTriageJudgement }),
+);
+export type ReplyTriage = Infer<typeof replyTriageValidator>;
+
 export const messageFields = {
   role: roleValidator,
   content: v.string(),
@@ -1205,6 +1250,8 @@ export const messageFields = {
   quietReply: v.optional(v.literal(true)),
   /** A person's message that `@`-mentions only teammates: it started no Eva turn (`_sessions/quietMessages.ts`). */
   quiet: v.optional(v.literal(true)),
+  /** Jev's call on whether Eva answers this quiet message (`replyTriageValidator`). */
+  replyTriage: v.optional(replyTriageValidator),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),

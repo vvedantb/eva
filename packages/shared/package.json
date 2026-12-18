@@ -102,6 +102,7 @@
     "./chatTeammates": "./src/chatTeammates.ts",
     "./coordinatorExchange": "./src/coordinatorExchange.ts",
     "./projectView": "./src/projectView.ts",
+    "./replyTriage": "./src/replyTriage.ts",
     "./queuedMessageMutations": "./src/queuedMessageMutations.ts",
     "./publishRecovery": "./src/publishRecovery.ts",
     "./sessionPlan": "./src/sessionPlan.ts",

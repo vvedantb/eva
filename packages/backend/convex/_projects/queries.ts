@@ -216,6 +216,7 @@ export const getModelBudget = authQuery({
       coordinatorModel: aiModelValidator,
       taskModel: aiModelValidator,
       maxOpusTasks: v.number(),
+      replyTriage: v.boolean(),
     }),
     v.null(),
   ),
@@ -231,6 +232,7 @@ export const getModelBudget = authQuery({
       coordinatorModel: normalizeAIModel(coordinatorModel),
       taskModel: projectTaskModel(project),
       maxOpusTasks: projectMaxOpusTasks(project),
+      replyTriage: project.replyTriage === true,
     };
   },
 });

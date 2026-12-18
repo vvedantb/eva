@@ -7,7 +7,9 @@ import {
 } from "@eva/shared";
 import { previewCommentRoute } from "@eva/shared/previewComments";
 import { renderChatPost } from "@eva/shared/threadPrompt";
+import { internal } from "../_generated/api";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { TRIAGE_DEBOUNCE_MS } from "../_replyTriage/judge";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
@@ -66,7 +68,9 @@ export async function existingChatSurface(
  * comment that does not mention Eva (`previewCommentRoute`): it starts no
  * turn and the next woken turn sees it (`peopleSaidBlock`). `mentionedIds`
  * is what `notifyChatMentions` notified, so a non-member or a self mention
- * counts as none. Returns whether the row was stored.
+ * counts as none. Returns whether the row was stored. With the project's
+ * `replyTriage` on, a group chat message that names no teammate is also
+ * scheduled for Jev reply triage (`_replyTriage/`).
  */
 export async function postQuietPersonMessage(
   ctx: MutationCtx,
@@ -77,27 +81,64 @@ export async function postQuietPersonMessage(
     row: Pick<Doc<"messages">, "content" | "attachmentStorageIds" | "annotation">;
   },
 ): Promise<boolean> {
-  const route = params.row.annotation
-    ? previewCommentRoute(params.row.content)
-    : chatMessageRoute({
-        surface: await existingChatSurface(ctx, params.context, params.userId),
-        mentionsEva: mentionsEva(params.row.content),
-        mentionedPeople: params.mentionedIds.length,
-      });
+  const surface = params.row.annotation
+    ? null
+    : await existingChatSurface(ctx, params.context, params.userId);
+  const route =
+    surface === null
+      ? previewCommentRoute(params.row.content)
+      : chatMessageRoute({
+          surface,
+          mentionsEva: mentionsEva(params.row.content),
+          mentionedPeople: params.mentionedIds.length,
+        });
   if (route !== "quiet") return false;
-  await ctx.db.insert("messages", {
+  const now = Date.now();
+  const triage =
+    surface !== null &&
+    (await takesReplyTriage(ctx, {
+      surface,
+      session: params.context.session,
+      mentionedPeople: params.mentionedIds.length,
+    }));
+  const messageId = await ctx.db.insert("messages", {
     parentId: params.context.chat._id,
     role: "user",
     ...params.row,
-    timestamp: Date.now(),
+    timestamp: now,
     userId: params.userId,
     quiet: true,
+    ...(triage ? { replyTriage: { state: "pending" as const, at: now } } : {}),
   });
+  if (triage) {
+    await ctx.scheduler.runAfter(
+      TRIAGE_DEBOUNCE_MS,
+      internal._replyTriage.run.triage,
+      { messageId },
+    );
+  }
   await recordChatPoster(ctx, params.context.chat._id, {
     role: "user",
     userId: params.userId,
   });
   return true;
+}
+
+async function takesReplyTriage(
+  ctx: QueryCtx,
+  params: {
+    surface: ChatSurface;
+    session: Doc<"sessions">;
+    mentionedPeople: number;
+  },
+): Promise<boolean> {
+  if (params.surface.kind !== "project" || params.surface.stage !== "group") {
+    return false;
+  }
+  if (params.mentionedPeople > 0) return false;
+  if (params.session.owner.kind !== "project") return false;
+  const project = await ctx.db.get(params.session.owner.projectId);
+  return project?.replyTriage === true;
 }
 
 async function turnAnchors(

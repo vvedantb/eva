@@ -77,6 +77,8 @@ import {
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import { ChatUiPanelTabs } from "@/lib/components/chat/generativeUi/ChatUiPanelTabs";
 import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip";
+import { AskEvaChip } from "@/lib/components/chat/_components/AskEvaChip";
+import { offersAskEva } from "@eva/shared/replyTriage";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
@@ -520,6 +522,12 @@ function UserTurn({
         <HandoffModelChip
           model={message.model}
           className={isOtherUser ? "ml-6" : undefined}
+        />
+      ) : null}
+      {offersAskEva(message) ? (
+        <AskEvaChip
+          messageId={message._id}
+          className={cn("mt-1", isOtherUser && "ml-6")}
         />
       ) : null}
       {belowContent ? (
