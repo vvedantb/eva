@@ -4,6 +4,7 @@ export type RepoPathFields = { owner: string; name: string; rootDirectory?: stri
 
 export const REPO_SECTIONS: ReadonlySet<string> = new Set([
   "projects",
+  "documents",
   "docs",
   "reviews",
   "sessions",
@@ -44,6 +45,7 @@ const LINKABLE_SECTIONS = ["sessions", "quick-tasks", "projects", "docs"] as con
 export type EvaLinkSection = (typeof LINKABLE_SECTIONS)[number];
 
 function linkableSection(segment: string | undefined): EvaLinkSection | null {
+  if (segment === "documents") return "docs";
   return LINKABLE_SECTIONS.find((section) => section === segment) ?? null;
 }
 

@@ -88,7 +88,7 @@ export function RailSectionSidebar({
                 open: isGroupOpen(repo),
                 onOpenChange: (open: boolean) => setGroupOpen(repo._id, open),
               };
-              return section === "docs" ? (
+              return section === "documents" ? (
                 <DocsRepoGroup key={repo._id} {...groupProps} />
               ) : (
                 <TestingArenaRepoGroup key={repo._id} {...groupProps} />

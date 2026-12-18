@@ -23,7 +23,7 @@ interface RailSectionTile {
 
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
   { group: "main", section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
-  { group: "main", section: "docs", label: "Documents", icon: DocumentIcon, inSimpleView: true },
+  { group: "main", section: "documents", label: "Documents", icon: DocumentIcon, inSimpleView: true },
   { group: "main", section: "reviews", label: "Reviews", icon: ReviewIcon, inSimpleView: false },
   {
     group: "main",

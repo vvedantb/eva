@@ -14,6 +14,7 @@ import {
   DEFAULT_PROJECT_LIST_SETTINGS,
   filterProjectsOwnedBy,
   PROJECT_APP_SORT_LABELS,
+  DEFAULT_PROJECT_LIST_GROUPING,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
   PROJECT_LIST_HIDDEN_STAGES,
@@ -51,7 +52,11 @@ export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
 export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
-const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
+const projectsGrouping = persistedStore<ProjectListGrouping>(
+  "projectsGroupByV2",
+  DEFAULT_PROJECT_LIST_GROUPING,
+  jsonParser(z.enum(PROJECT_LIST_GROUPINGS)),
+);
 
 const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
 

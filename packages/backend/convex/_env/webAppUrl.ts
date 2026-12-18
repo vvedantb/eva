@@ -56,7 +56,7 @@ export function buildEvaDocUrl(
     | "user-flows" = "content",
   rootDirectory?: string,
 ): string {
-  return `${repoUrl(repoOwner, repoName, rootDirectory)}/docs/${docNumId}/${docTab}`;
+  return `${repoUrl(repoOwner, repoName, rootDirectory)}/documents/${docNumId}/${docTab}`;
 }
 
 export function buildEvaArenaUrl(

@@ -1,6 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { api } from "@eva/backend";
-import { projectSandboxDisplayStatus, repoDisplayLabel, showsSandboxStatusDot } from "@eva/shared";
+import { projectSandboxDisplayStatus, repoDisplayLabel, sectionRows, showsSandboxStatusDot } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
@@ -8,6 +8,7 @@ import {
   PROJECT_STAGES,
   projectActivityAt,
   projectListLeadingMark,
+  projectListSection,
   projectListStage,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
@@ -30,6 +31,7 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
 import { RowTime } from "@/ui/RowTime";
+import { SectionLabel } from "@/ui/SectionLabel";
 import { useScheme } from "@/ui/theme";
 
 export type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
@@ -37,7 +39,8 @@ export type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatus
 type Row = { project: ProjectListRow; repo: App };
 type Section =
   | { key: string; kind: "app"; repo: App; label: string; open: boolean; data: Row[] }
-  | { key: ProjectStage; kind: "stage"; stage: ProjectStage; count: number; open: boolean; data: Row[] };
+  | { key: ProjectStage; kind: "stage"; stage: ProjectStage; count: number; open: boolean; data: Row[] }
+  | { key: string; kind: "status"; label: string | undefined; data: Row[] };
 
 const closedProjectGroups = persistedIdSet("projectGroupsClosed");
 
@@ -70,7 +73,11 @@ export function ProjectsAppList({
   const rows = rowsOf(projects);
 
   const groups: Section[] =
-    grouping === "app"
+    grouping === "status"
+      ? sectionRows(rows, (row) => projectListSection(row.project, statuses.get(row.project._id)), simpleSandboxControls).map(
+          (section): Section => ({ key: section.key, kind: "status", label: section.label, data: section.rows }),
+        )
+    : grouping === "app"
       ? apps.flatMap((repo): Section[] => {
           const data = rows.filter((row) => row.repo._id === repo._id);
           if (data.length === 0) return [];
@@ -131,6 +138,8 @@ function ProjectSectionHeader({
 }) {
   const scheme = useScheme();
   switch (section.kind) {
+    case "status":
+      return section.label === undefined ? null : <SectionLabel label={section.label} />;
     case "app":
       return <AppGroupHeader repo={section.repo} label={section.label} open={section.open} onToggle={onToggle} />;
     case "stage": {

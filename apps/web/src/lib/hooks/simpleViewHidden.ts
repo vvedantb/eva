@@ -55,7 +55,7 @@ export function isSimpleViewHiddenGlobalSettingsPath(
   );
 }
 
-const SIMPLE_VIEW_HIDDEN_TEAM_TABS = new Set(["codebases", "env"]);
+const SIMPLE_VIEW_HIDDEN_TEAM_TABS = new Set(["codebases", "secrets"]);
 
 export function isSimpleViewHiddenTeamTab(tab: string): boolean {
   return SIMPLE_VIEW_HIDDEN_TEAM_TABS.has(tab);

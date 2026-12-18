@@ -11,6 +11,7 @@ const SECTIONS: Record<string, AppLinkTarget["kind"]> = {
   "quick-tasks": "task",
   projects: "project",
   sessions: "session",
+  documents: "doc",
   docs: "doc",
   reviews: "review",
 };

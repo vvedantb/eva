@@ -3,8 +3,7 @@ import {
   entityHref,
   prStateLabel,
   prStateTone,
-  flatSessionRows,
-  NEEDS_YOU_LABEL,
+  sessionListSections,
   repoDisplayLabel,
   sessionActivityAt,
   sortSessionsForSidebar,
@@ -15,6 +14,7 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { IconDots, IconGitPullRequest, IconPencil } from "@tabler/icons-react-native";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
@@ -63,17 +63,17 @@ const PR_TONE_COLOUR: Record<PrStateTone, keyof (typeof EVA_THEME)["light"]> = {
 
 /**
  * One section of the Sessions list: an app (its rows, the ones drawn now
- * (`data`) and its fold state), or, ungrouped, Needs you and the rest, each
- * always open and drawn in full.
+ * (`data`) and its fold state), or a status section (`sessionListSections`),
+ * always open and drawn in full, unlabelled for the merged Awake and Asleep
+ * rows when the sandbox is hidden.
  */
 export type SessionGroupSection = {
   key: string;
-  label: string;
   rows: SessionRow[];
   data: SessionRow[];
   open: boolean;
   expanded: boolean;
-} & ({ kind: "app"; entry: SessionEntry } | { kind: "needs_you" } | { kind: "rest" });
+} & ({ kind: "app"; entry: SessionEntry; label: string } | { kind: "status"; label: string | undefined });
 
 function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
   return sortSessionsForSidebar(entry.sessions ?? [], order).map((session) => ({
@@ -88,8 +88,9 @@ function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
  * row); apps start open (the web opens only the URL's app; this tab has
  * none), and an app with no rows in this list mode is left out (the web
  * draws its empty copy in the group); each shows "Visible threads" rows
- * (three by default), and "Show more" shows the rest. Ungrouped
- * (`flatSessionRows`): Needs you while it has rows, then every other row.
+ * (three by default), and "Show more" shows the rest. By status
+ * (`sessionListSections`): Needs you, Working, Awake and Asleep, each only
+ * when it has rows.
  */
 export function useSessionGroups(
   entries: SessionEntry[] | undefined,
@@ -99,6 +100,7 @@ export function useSessionGroups(
     groupBy,
   }: { sessionSortOrder: SessionSortOrder; sessionPreviewCount: number; groupBy: SessionListGrouping },
 ) {
+  const sandboxHidden = useSimpleViewPart("sandboxControls");
   const [toggled, toggleClosed] = closedSessionGroups.useSet("all");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const fold = (key: string, rows: SessionRow[], open: boolean) => {
@@ -112,15 +114,17 @@ export function useSessionGroups(
     };
   };
   const all = entries ?? [];
-  const flat = groupBy === "none" ? flatSessionRows(all, sessionSortOrder) : undefined;
-  const whole = (key: string, rows: SessionRow[]) => ({ key, rows, data: rows, open: true, expanded: false });
-  const sections: SessionGroupSection[] = flat
-    ? [
-        ...(flat.needsYou.length > 0
-          ? [{ ...whole("needs_you", flat.needsYou), kind: "needs_you" as const, label: NEEDS_YOU_LABEL }]
-          : []),
-        { ...whole("rest", flat.rest), kind: "rest" as const, label: "" },
-      ]
+  const sections: SessionGroupSection[] =
+    groupBy === "status"
+      ? sessionListSections(all, sessionSortOrder, sandboxHidden).map((section) => ({
+          key: section.key,
+          rows: section.rows,
+          data: section.rows,
+          open: true,
+          expanded: false,
+          kind: "status",
+          label: section.label,
+        }))
     : all.flatMap((entry) => {
         const rows = entryRows(entry, sessionSortOrder);
         if (rows.length === 0) return [];
