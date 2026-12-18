@@ -53,6 +53,7 @@ export const projectPreviewViewValidator = v.object({
     v.object({
       sessionId: v.id("sessions"),
       repoId: v.id("githubRepos"),
+      status: v.string(),
       sandboxId: v.union(v.string(), v.null()),
       devPort: v.union(v.number(), v.null()),
     }),
@@ -75,6 +76,7 @@ async function previewView(
     sandbox: session && {
       sessionId: session._id,
       repoId: session.repoId,
+      status: session.status,
       sandboxId: session.sandboxId ?? null,
       devPort: session.devPort ?? null,
     },
