@@ -163,31 +163,60 @@ const embedCss = {
   },
 };
 
-const result = await esbuild.build({
-  entryPoints: [entry],
-  absWorkingDir: webRoot,
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  minify: true,
-  write: false,
-  metafile: true,
-  legalComments: "none",
-  external: ["fs"],
-  jsx: "automatic",
-  tsconfig: join(webRoot, "tsconfig.json"),
-  define: {
-    "process.env.NODE_ENV": '"production"',
-    "import.meta.env.DEV": "false",
-    "import.meta.env.PROD": "true",
-    "import.meta.env.MODE": '"production"',
-  },
-  loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-  plugins: [embedCss, radixPortal, tabler, appResolution],
-  logLevel: "warning",
-});
+const optionalPackages = [
+  "react-day-picker", "date-fns", "media-chrome", "ai", "zod", "@modelcontextprotocol/sdk",
+  ...BANNED.map(name => name.endsWith("/") ? name + "*" : name),
+];
 
+function bundle(external) {
+  return esbuild.build({
+    entryPoints: [entry],
+    absWorkingDir: webRoot,
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    minify: true,
+    write: false,
+    metafile: true,
+    legalComments: "none",
+    external: ["fs", ...external],
+    jsx: "automatic",
+    tsconfig: join(webRoot, "tsconfig.json"),
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env.DEV": "false",
+      "import.meta.env.PROD": "true",
+      "import.meta.env.MODE": '"production"',
+    },
+    loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
+    plugins: [embedCss, radixPortal, tabler, appResolution],
+    logLevel: "warning",
+  });
+}
+
+const globals = readFileSync(join(webRoot, "src/globals.css"), "utf8");
+async function compileCss(cssImports) {
+  const [{ compile }] = await tailwind;
+  const cssInput = [
+    globals
+      .replace('@import "tailwindcss";', '@import "tailwindcss" source(none);')
+      .replace(/^@source .*$/gm, ""),
+    `@import ${JSON.stringify(fromKit.resolve("sonner/dist/styles.css").replaceAll("\\", "/"))};`,
+    ...cssImports.map((path) => `@import ${JSON.stringify(join(webRoot, path).replaceAll("\\", "/"))};`),
+  ].join("\n");
+
+  return compile(cssInput, {
+    base: join(webRoot, "src"),
+    onDependency: path => dependencies.add(path),
+  });
+}
+
+const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages), compileCss([])]);
+const needsFullGraph = Object.values(fast.metafile.outputs).some(output =>
+  output.imports.some(item => item.external && item.path !== "fs"),
+);
+const result = needsFullGraph ? await bundle([]) : fast;
 const output = Object.values(result.metafile.outputs)[0];
 const inputs = Object.entries(output.inputs)
   .filter(([, input]) => input.bytesInOutput > 0)
@@ -221,20 +250,8 @@ const sources = inputs
   .filter((path) => /\.(m?js|tsx?|jsx)$/.test(path) && !path.includes(":"))
   .map((path) => join(webRoot, path));
 
-const globals = readFileSync(join(webRoot, "src/globals.css"), "utf8");
-const cssInput = [
-  globals
-    .replace('@import "tailwindcss";', '@import "tailwindcss" source(none);')
-    .replace(/^@source .*$/gm, ""),
-  `@import ${JSON.stringify(fromKit.resolve("sonner/dist/styles.css").replaceAll("\\", "/"))};`,
-  ...cssImports.map((path) => `@import ${JSON.stringify(join(webRoot, path).replaceAll("\\", "/"))};`),
-].join("\n");
-
-const [{ compile, optimize }, { Scanner }] = await tailwind;
-const compiler = await compile(cssInput, {
-  base: join(webRoot, "src"),
-  onDependency: path => dependencies.add(path),
-});
+const [{ optimize }, { Scanner }] = await tailwind;
+const compiler = cssImports.length ? await compileCss(cssImports) : baseCompiler;
 const scanner = new Scanner({ sources: [] });
 const candidates = scanner.scanFiles(
   sources.map((file) => ({ content: readFileSync(file, "utf8"), extension: extname(file).slice(1) })),
