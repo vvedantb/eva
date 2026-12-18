@@ -12,6 +12,7 @@ import {
   withPreviewFont,
 } from "@eva/shared/previewOverlay";
 import {
+  PREVIEW_COMMENTS_CLOUD_GLOBAL,
   PREVIEW_COMMENTS_UI_GLOBAL,
   type PreviewCommentsUiModule,
 } from "@eva/shared/previewCommentsUi";
@@ -70,7 +71,10 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     );
   };
   window.addEventListener("resize", reportDrawerWidth);
-  const client = new TokenConvexClient(session, host.onCommentsChanged);
+  const cloud: unknown = Reflect.get(window, PREVIEW_COMMENTS_CLOUD_GLOBAL);
+  const live =
+    session && typeof cloud === "string" ? { token: session.token, cloud } : null;
+  const client = new TokenConvexClient(live, host.onCommentsChanged);
   let cardKey = 0;
   createRoot(root).render(
     <ConvexProvider client={client}>
@@ -78,7 +82,7 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
         <PortalTargetProvider target={root}>
           <LazyMotion features={domAnimation}>
             <TooltipProvider>
-              <EmbedRoot store={store} host={host} hasSession={session !== null} />
+              <EmbedRoot store={store} host={host} hasSession={live !== null} />
               <EmbedToaster />
             </TooltipProvider>
           </LazyMotion>
