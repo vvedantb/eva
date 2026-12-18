@@ -387,7 +387,7 @@ export function ChatMessage({
                     ? "justify-end"
                     : cn(
                         "justify-start",
-                        (sideTurn || bubbleChat) && "pl-6",
+                        (sideTurn || bubbleChat) && "pl-7",
                       ),
               )}
             >
@@ -519,7 +519,7 @@ function UserTurn({
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
           model={message.model}
-          className={isOtherUser ? "ml-6" : undefined}
+          className={isOtherUser ? "ml-7" : undefined}
         />
       ) : null}
       {belowContent ? (

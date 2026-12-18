@@ -7,7 +7,7 @@ export function UserMessageAvatar({
   userId,
   user,
   size = "sm",
-  className = "h-4 w-4",
+  className = "size-5",
 }: {
   userId?: Id<"users">;
   user?: UserInitialsFields;
