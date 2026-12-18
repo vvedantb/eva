@@ -14,7 +14,44 @@ export const PREVIEW_COMMENTS_DRAWER = {
   minHeightPx: 240,
   heightStorageKey: "eva-preview-comments-drawer-height",
   heightResizeLabel: "Resize comments height",
+  offsetXStorageKey: "eva-preview-comments-drawer-offset-x",
+  offsetYStorageKey: "eva-preview-comments-drawer-offset-y",
 } as const;
+
+/**
+ * How far the person dragged the drawer from its default top-right place, in
+ * CSS px: `x` to the left, `y` down. Both are 0 before any drag.
+ */
+export interface PreviewCommentsDrawerOffset {
+  x: number;
+  y: number;
+}
+
+/**
+ * A wanted drawer offset (stored or dragged), clamped so the whole drawer, at
+ * `drawerWidth` × `drawerHeight`, stays inside a preview `viewportWidth` ×
+ * `viewportHeight` with the inset on every side.
+ */
+export function clampPreviewCommentsDrawerOffset(
+  wanted: PreviewCommentsDrawerOffset,
+  viewportWidth: number,
+  viewportHeight: number,
+  drawerWidth: number,
+  drawerHeight: number,
+): PreviewCommentsDrawerOffset {
+  const inset = PREVIEW_COMMENTS_DRAWER.insetPx * 2;
+  const clampAxis = (wantedPx: number, viewportPx: number, drawerPx: number) =>
+    Math.round(
+      Math.min(
+        Math.max(0, viewportPx - inset - drawerPx),
+        Math.max(0, Number.isFinite(wantedPx) ? wantedPx : 0),
+      ),
+    );
+  return {
+    x: clampAxis(wanted.x, viewportWidth, drawerWidth),
+    y: clampAxis(wanted.y, viewportHeight, drawerHeight),
+  };
+}
 
 /** The widest the drawer may be over a preview `viewportPx` wide. */
 export function previewCommentsDrawerMaxWidth(viewportPx: number): number {
@@ -120,6 +157,17 @@ export function previewThreadPopoverBox(
  */
 export function previewCommentsDrawerReserve(drawerPx: number): number {
   return drawerPx + PREVIEW_COMMENTS_DRAWER.insetPx;
+}
+
+/**
+ * The toolbar's reserve for a drawer `drawerPx` wide at `offset`: the drawer
+ * only covers the toolbar's corner while it sits against the right edge.
+ */
+export function previewCommentsToolbarReserve(
+  drawerPx: number,
+  offset: PreviewCommentsDrawerOffset,
+): number {
+  return offset.x === 0 ? previewCommentsDrawerReserve(drawerPx) : 0;
 }
 
 const TOP_Z = 2147483647;

@@ -3,7 +3,10 @@ import { AnimatePresence } from "motion/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { parsePreviewCommentAnchor } from "@eva/shared/previewComments";
-import { clampPreviewCommentsDrawerWidth } from "@eva/shared/previewOverlay";
+import {
+  clampPreviewCommentsDrawerWidth,
+  type PreviewCommentsDrawerOffset,
+} from "@eva/shared/previewOverlay";
 import { PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY } from "@eva/shared/previewFrameMessages";
 import type { PreviewCommentsUiHost } from "@eva/shared/previewCommentsUi";
 import type { PromptInputMessage } from "@vvedantb/ui";
@@ -64,11 +67,20 @@ export function EmbedRoot({
       hasSession && overlay.kind !== "closed" ? { chatId: TOKEN_CHAT } : "skip",
     ) ?? [];
   const storedSize = usePreviewCommentsDrawerSize(box);
+  const reportWidth = (widthPx: number, offset: PreviewCommentsDrawerOffset) =>
+    host.onDrawerWidth(offset.x === 0 ? widthPx : 0);
   const size = {
     ...storedSize,
     setWidth: (widthPx: number) => {
       storedSize.setWidth(widthPx);
-      host.onDrawerWidth(clampPreviewCommentsDrawerWidth(widthPx, box.width));
+      reportWidth(
+        clampPreviewCommentsDrawerWidth(widthPx, box.width),
+        storedSize.offset,
+      );
+    },
+    setOffset: (offset: PreviewCommentsDrawerOffset) => {
+      storedSize.setOffset(offset);
+      reportWidth(storedSize.width, offset);
     },
   };
 
@@ -117,7 +129,7 @@ export function EmbedRoot({
           }
           onExpand={() => {
             store.set({ overlay: { kind: "drawer", focus: null } });
-            host.onDrawerWidth(storedSize.width);
+            reportWidth(storedSize.width, storedSize.offset);
           }}
           onClose={() => store.set({ overlay: { kind: "closed" } })}
         />

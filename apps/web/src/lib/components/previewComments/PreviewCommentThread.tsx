@@ -65,7 +65,10 @@ export function PreviewCommentThread({
   useThreadReadState({ rootId: comment.id, active: true });
   return (
     <>
-      <div className="flex items-center gap-1 px-3 pt-2 pb-1">
+      <div
+        data-drawer-drag
+        className="flex cursor-grab touch-none items-center gap-1 px-3 pt-2 pb-1 active:cursor-grabbing"
+      >
         <Button
           size="sm"
           variant="ghost"
