@@ -1,5 +1,10 @@
 import type { Doc } from "@eva/backend";
 import dayjs from "./utils/dayjs";
+import { listSection, type ListSection } from "./listSections";
+import {
+  projectSandboxDisplayStatus,
+  type SandboxStatus,
+} from "./sandboxStatus";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
@@ -571,14 +576,32 @@ export function projectTaskStatusSections<
   });
 }
 
-export const PROJECT_LIST_GROUPINGS = ["app", "stage"] as const;
+export const PROJECT_LIST_GROUPINGS = ["status", "app", "stage"] as const;
 export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
+export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "status";
 
 export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
   {
+    status: "Status",
     app: "App",
     stage: "Stage",
   };
+
+/**
+ * A project row's section (`listSection`): its coordinator's question or
+ * turn (`projectListLeadingMark`), else its sandbox.
+ */
+export function projectListSection(
+  project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
+  status: Pick<ProjectListStatus, "running"> | undefined,
+): ListSection {
+  const mark = projectListLeadingMark(project, status);
+  return listSection({
+    awaitingAnswer: mark === "awaiting_answer",
+    working: mark === "running",
+    sandbox: projectSandboxDisplayStatus(project),
+  });
+}
 
 export function isProjectListGrouping(
   value: string,

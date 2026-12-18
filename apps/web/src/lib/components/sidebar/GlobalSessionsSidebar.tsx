@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
-import { GlobalSessionFlatList } from "@/lib/components/sidebar/_components/GlobalSessionFlatList";
+import { GlobalSessionStatusList } from "@/lib/components/sidebar/_components/GlobalSessionStatusList";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   filterSessionsStartedBy,
@@ -41,9 +41,9 @@ function listedSessions(
 }
 
 /**
- * Cross-repo Sessions list for the rail entry point: started work in one
- * list with Needs you on top (or every accessible app as a collapsible group,
- * from the options menu). Done sessions leave the list; To do lives on the
+ * Cross-repo Sessions list for the rail entry point: started work in status
+ * sections (or every accessible app as a collapsible group, from the options
+ * menu). Done sessions leave the list; To do lives on the
  * Board only.
  */
 export function GlobalSessionsSidebar({
@@ -130,8 +130,8 @@ export function GlobalSessionsSidebar({
           </div>
         ) : (
           <div className="space-y-2">
-            {settings.groupBy === "none" ? (
-              <GlobalSessionFlatList
+            {settings.groupBy === "status" ? (
+              <GlobalSessionStatusList
                 entries={orderedEntries}
                 pathname={pathname}
                 onNavigate={onNavigate}

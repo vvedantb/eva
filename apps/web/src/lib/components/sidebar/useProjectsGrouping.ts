@@ -1,5 +1,6 @@
 import { useLocalStorage } from "usehooks-ts";
 import {
+  DEFAULT_PROJECT_LIST_GROUPING,
   isProjectListGrouping,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
@@ -9,8 +10,11 @@ export function useProjectsGrouping(): [
   (grouping: ProjectListGrouping) => void,
 ] {
   const [stored, setStored] = useLocalStorage<string>(
-    "eva:projects-group-by",
-    "app",
+    "eva:projects-group-by:v2",
+    DEFAULT_PROJECT_LIST_GROUPING,
   );
-  return [isProjectListGrouping(stored) ? stored : "app", setStored];
+  return [
+    isProjectListGrouping(stored) ? stored : DEFAULT_PROJECT_LIST_GROUPING,
+    setStored,
+  ];
 }

@@ -57,7 +57,7 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
   showAll: false,
-  groupBy: "none",
+  groupBy: "status",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -91,7 +91,7 @@ export function isSessionLayout(value: string): value is SessionLayout {
 /**
  * Normalises stored prefs. Builds a fresh object so stale keys from older
  * versions (for example `listMode`, or `grouping`, which `groupBy` replaced so
- * the ungrouped default reaches every device) drop out.
+ * the status default reaches every device) drop out.
  */
 export function parseSessionsSidebarSettings(
   raw: SessionsSidebarSettings,
