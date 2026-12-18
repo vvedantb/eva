@@ -1,6 +1,7 @@
 ---
 name: eva-tweet
 description: Write launch/announcement tweets in Vedant's style — terse dev-tool shipping posts built from a one-line hook, an optional positioning line, an arrow bullet list of capabilities, and a punchy close. Use whenever drafting or editing a tweet, X post, thread, or launch/changelog post announcing a feature, release, version bump, or experiment — even if he doesn't say "in my voice".
+disable-model-invocation: true
 ---
 
 # Vedant's tweet voice

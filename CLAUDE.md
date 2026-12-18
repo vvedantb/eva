@@ -15,7 +15,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Think first; simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
 - Plans cover every step and unresolved question, in few words; use `grill-me` / AskUserQuestion to interview until shared understanding.
 - Explain changes when done. Check web/docs when needed.
-- Communicate in ASD-STE100 Simplified Technical English, about 80%: short one-idea sentences, active voice, literal words; keep technical terms and reasons.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
 - No `unknown` parameters or `isRecord(object: unknown)`: parse external data at the boundary with Zod; when types get hard, rethink the design.
