@@ -83,6 +83,7 @@ import {
   VERCEL_DEFAULT_EXPOSED_PORTS,
 } from "../_sandbox/vercelProvider";
 import { buildSandboxLabels } from "../_sandbox/tags";
+import type { SessionSandboxProfile } from "../_sessions/owner";
 import { errorMessage } from "@vvedantb/server";
 import { sleep } from "../_shared/async";
 
@@ -420,7 +421,7 @@ async function createSandbox(
   onSandboxAcquired?: (sandbox: SandboxHandle) => Promise<void>,
   forkFrom?: string,
   driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
-  vcpus?: number,
+  profile?: SessionSandboxProfile,
 ): Promise<SandboxHandle> {
   const repoId = sandboxEnvVars.REPO_ID;
   const driveMountMode: SandboxMount["mode"] =
@@ -442,7 +443,7 @@ async function createSandbox(
     const sandbox = await client.create({
       snapshot: snapshotName,
       ...(forkFrom ? { forkFrom } : {}),
-      ports: [...VERCEL_DEFAULT_EXPOSED_PORTS],
+      ports: [...(profile?.ports ?? VERCEL_DEFAULT_EXPOSED_PORTS)],
       envVars: {
         VNC_RESOLUTION: "1920x1080",
         ...sandboxEnvVars,
@@ -459,7 +460,7 @@ async function createSandbox(
         }),
       },
       readyTimeoutSeconds: timeoutSeconds,
-      ...(vcpus !== undefined ? { vcpus } : {}),
+      ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
       mounts: repoId
         ? [
             {
@@ -1667,7 +1668,7 @@ export async function createSandboxAndPrepareRepo(
   forkFrom?: string,
   driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
   deferDocker = false,
-  vcpus?: number,
+  profile?: SessionSandboxProfile,
   gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<PreparedSandbox> {
   let sandbox: SandboxHandle | undefined;
@@ -1692,7 +1693,7 @@ export async function createSandboxAndPrepareRepo(
             onSandboxAcquired,
             forkFrom,
             driveCacheRole,
-            vcpus,
+            profile,
           );
         } catch (err) {
           if (!forkFrom && effectiveSnapshot && isSnapshotUnusableError(err)) {
@@ -1713,7 +1714,7 @@ export async function createSandboxAndPrepareRepo(
               onSandboxAcquired,
               undefined,
               driveCacheRole,
-              vcpus,
+              profile,
             );
           } else {
             throw err;

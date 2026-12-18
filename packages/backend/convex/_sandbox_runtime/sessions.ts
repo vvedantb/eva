@@ -992,7 +992,7 @@ async function prepareSessionSandboxInternal(
         forkFrom,
         undefined,
         true,
-        profile.vcpus,
+        profile,
         readOnly
           ? {
               kind: "read",
