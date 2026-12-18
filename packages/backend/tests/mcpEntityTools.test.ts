@@ -7,6 +7,7 @@ import { findOpenTurn } from "../convex/_chat/turnStore";
 import { decideSandboxStartPlan } from "../convex/mcp/orchestratorDelivery";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
@@ -497,5 +498,37 @@ describe("get_preview_url can find the running app behind a chat", () => {
     const project = await resolve(f, "project", f.projectId);
     expect(project?.sandboxStatus).toBe("closed");
     expect(project?.sandboxId).toBeUndefined();
+  });
+});
+
+describe("applyProjectPreviewSandbox", () => {
+  const base = {
+    kind: "project" as const,
+    targetId: "p1",
+    title: "t",
+    status: "in_progress",
+    repoId: "r1" as never,
+    repoOwner: "o",
+    repoName: "n",
+    sandboxStatus: "active",
+    sandboxId: "coordinator-sandbox",
+    devPort: 3000,
+  };
+
+  test("uses the preview session sandbox, not the coordinator's", () => {
+    const out = applyProjectPreviewSandbox(base, {
+      status: "active",
+      sandboxId: "preview-sandbox",
+      devPort: 5173,
+    });
+    expect(out.sandboxId).toBe("preview-sandbox");
+    expect(out.devPort).toBe(5173);
+    expect(out.sandboxStatus).toBe("active");
+  });
+
+  test("no preview session means no sandbox", () => {
+    const out = applyProjectPreviewSandbox(base, null);
+    expect(out.sandboxId).toBeUndefined();
+    expect(out.sandboxStatus).toBe("closed");
   });
 });

@@ -20,6 +20,7 @@ import {
   queueParentId,
   type McpCredentials,
 } from "./toolShared";
+import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
 import { defineTool, type EvaTool } from "./registry";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
@@ -41,6 +42,24 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
     }
   }
   return url.toString();
+}
+
+/**
+ * A project's Preview tab shows its hidden `projectPreview` session, not the
+ * coordinator's own chat session that `resolveChatTargetForUser` reads.
+ * Swap in the preview session's sandbox, status and port so the tool and the
+ * tab name the same host.
+ */
+async function withProjectPreviewSandbox(
+  ctx: ActionCtx,
+  target: EntityTarget,
+): Promise<EntityTarget> {
+  if (target.kind !== "project") return target;
+  const view = await ctx.runQuery(
+    internal._projects.preview.coordinatorPreview,
+    { projectId: target.targetId },
+  );
+  return applyProjectPreviewSandbox(target, view?.sandbox ?? null);
 }
 
 function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
@@ -256,7 +275,7 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
         const chatRef = withSelfDefault(ref, credentials);
         const resolved = await resolveEntityTarget(chatRef, userId, "read");
         if ("content" in resolved) return resolved;
-        const { target } = resolved;
+        const target = await withProjectPreviewSandbox(ctx, resolved.target);
         const wakeUrl = wakePreviewUrl(target, idlePause.mode, path);
         const summary = {
           ...entitySummary(target),
