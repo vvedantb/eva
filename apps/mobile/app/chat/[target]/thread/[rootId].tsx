@@ -157,7 +157,7 @@ export default function ReplyThreadScreen() {
       if (!typing && isPlainTextReply({ content: message.content, activityLog: message.activityLog, errorType: message.errorType })) {
         return (
           <View className="gap-0.5" style={TEAMMATE_SIDE}>
-            <TeammateName name={EVA_TEAMMATE_NAME} />
+            <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} />
             <EvaTeammateBubble joinsNext={false} fill={markdownFillsRow(message.content)}>
               {reply}
             </EvaTeammateBubble>
@@ -166,7 +166,7 @@ export default function ReplyThreadScreen() {
       }
       return (
         <View className="gap-1">
-          {!typing ? <TeammateName name={EVA_TEAMMATE_NAME} /> : null}
+          {!typing ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
           {typing ? (
             <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
           ) : (
@@ -194,7 +194,7 @@ export default function ReplyThreadScreen() {
     const sender = users?.find((user) => user._id === message.userId);
     return (
       <View style={TEAMMATE_SIDE}>
-        {sender?.firstName ? <TeammateName name={sender.firstName} /> : null}
+        {sender?.firstName ? <TeammateName name={sender.firstName} at={message.timestamp} /> : null}
         <TeammateBubble sender={sender} joinsNext={false}>
           {text}
         </TeammateBubble>

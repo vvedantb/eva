@@ -742,7 +742,11 @@ function AssistantTurnContent({
   );
 
   return bubble === "coordinator" ? (
-    <EvaReplyFrame showName={!joinsPrevious} showAvatar={!joinsNext}>
+    <EvaReplyFrame
+      showName={!joinsPrevious}
+      showAvatar={!joinsNext}
+      at={message.timestamp}
+    >
       {content}
     </EvaReplyFrame>
   ) : bubble ? (
