@@ -45,8 +45,7 @@ function useSheetBodyFillingTallSheet() {
   return { maxHeight: height, style: { flexGrow: 1 } };
 }
 
-/** Distance from the end of the thread, in points, past which the jump button shows. */
-const JUMP_TO_END_AFTER = 80;
+const JUMP_TO_END_AFTER_POINTS = 80;
 
 const THREAD_COPY = {
   jumpToEnd: "Scroll to latest reply",
@@ -325,12 +324,11 @@ function CommentThread({
   const attachments = useAttachments();
   const fillBody = useSheetBodyFillingTallSheet();
   const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void }>(null);
-  // `SheetBody` types no `ref`, but it spreads its props onto the sheet's scroll view, which takes one.
-  const scrollerRef = { ref: scroller };
+  const sheetBodyRefProp = { ref: scroller };
   const [scrolledUp, setScrolledUp] = useState(false);
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    setScrolledUp(contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_TO_END_AFTER);
+    setScrolledUp(contentSize.height - layoutMeasurement.height - contentOffset.y > JUMP_TO_END_AFTER_POINTS);
   };
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -377,7 +375,7 @@ function CommentThread({
           </View>
         ) : null}
       </SheetHeader>
-      <SheetBody {...fillBody} {...scrollerRef} onScroll={onScroll}>
+      <SheetBody {...fillBody} {...sheetBodyRefProp} onScroll={onScroll}>
         <View className="gap-4 pb-2">
           <View className="gap-2">
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
