@@ -1,7 +1,7 @@
-export type ChatOwnerKind = "standalone" | "session" | "task" | "project";
+export type ChatOwnerKind = "standalone" | "session" | "task" | "project" | "ave";
 
 export function sendsInstantly(ownerKind: ChatOwnerKind): boolean {
-  return ownerKind === "project";
+  return ownerKind === "project" || ownerKind === "ave";
 }
 
 export function composerBeamActive(

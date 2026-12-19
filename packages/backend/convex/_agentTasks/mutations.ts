@@ -76,7 +76,7 @@ import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import {
   scheduleTaskExecution,
   startTaskExecution,
-  taskSubmission,
+  type TaskSubmission,
 } from "./execution";
 
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
@@ -368,7 +368,7 @@ export const unarchive = authMutation({
   },
 });
 
-const newTaskFields = {
+export const newTaskFields = {
   repoId: v.id("githubRepos"),
   baseBranch: v.optional(v.string()),
   model: v.optional(aiModelValidator),
@@ -382,7 +382,7 @@ const newTaskFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
 
-type NewTodoTask = ObjectType<typeof newTaskFields> & {
+export type NewTodoTask = ObjectType<typeof newTaskFields> & {
   title?: string;
   description?: string;
   phaseLabel?: string;
@@ -473,28 +473,21 @@ export async function createTodoTask(
   return taskId;
 }
 
-export const createQuickTask = authMutation({
-  args: {
-    ...newTaskFields,
-    description: v.string(),
-    run: v.optional(v.boolean()),
-    scheduledAt: v.optional(v.number()),
-  },
-  returns: v.id("agentTasks"),
-  handler: async (ctx, args) => {
-    const { run, scheduledAt, ...fields } = args;
-    const submission = taskSubmission(run, scheduledAt);
-    const taskId = await createTodoTask(ctx, fields, {
-      start: submission.kind === "run",
-    });
-    if (submission.kind === "schedule") {
-      await scheduleTaskExecution(ctx, taskId, submission.at);
-    } else if (submission.kind === "run" && args.projectId === undefined) {
-      await startTaskExecution(ctx, taskId);
-    }
-    return taskId;
-  },
-});
+export async function createFormTask(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  fields: NewTodoTask,
+  submission: TaskSubmission,
+): Promise<Id<"agentTasks">> {
+  const taskId = await createTodoTask(ctx, fields, {
+    start: submission.kind === "run",
+  });
+  if (submission.kind === "schedule") {
+    await scheduleTaskExecution(ctx, taskId, submission.at);
+  } else if (submission.kind === "run" && fields.projectId === undefined) {
+    await startTaskExecution(ctx, taskId);
+  }
+  return taskId;
+}
 
 export const createAgentTask = internalMutation({
   args: {

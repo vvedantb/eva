@@ -81,6 +81,27 @@ interface RepoCredentials {
   deployKey: string;
 }
 
+/** The only tools Manager Ave's sandbox agent sees. */
+export const AVE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "list_repos",
+  "list_agents",
+  "list_entities",
+  "get_agent_state",
+  "send_agent_message",
+  "create_session",
+  "create_task",
+  "create_and_run_task",
+  "create_tasks_batch",
+  "create_project",
+  "stop_agent",
+  "cancel_queued_message",
+  "list_pending_questions",
+  "answer_pending_question",
+  "watch_agent",
+  "unwatch_agent",
+  "get_preview_url",
+]);
+
 export function buildTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -647,7 +668,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     .datetime({ offset: true })
     .optional()
     .describe(
-      'Project coordinator only: start this task at this time instead of at once, as an ISO 8601 time with the person\'s offset, e.g. "2026-12-12T09:00:00+01:00". Must be in the future.',
+      'Project coordinator only: start this task at this time instead of at once ("in 2 days", "Friday at 9"), as an ISO 8601 time with the offset of the person\'s time zone from the turn header, e.g. "2026-12-12T09:00:00+01:00". Must be in the future. Reply with the date and time it starts. The task starts when the code may have changed: write its brief so it stands alone and checks the current state first ("If the flag is already gone, report that and stop.").',
     );
 
   const linkedRepoNamesArg = z
@@ -2022,6 +2043,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   if (isAve) {
     tools.push(...orchestratorTools(credentials, ctx));
     tools.push(...orchestratorQuestionTools(credentials, ctx));
+    return tools.filter((tool) => AVE_TOOL_NAMES.has(tool.name));
   }
 
   return applyProjectToolPolicy(tools, caller);

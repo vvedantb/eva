@@ -250,10 +250,11 @@ describe("who starts project tasks", () => {
         "in_progress",
       ]);
 
-      const personTaskId = await f.asUser.mutation(api.agentTasks.createQuickTask, {
+      const { taskId: personTaskId } = await f.asUser.mutation(api.agentTasks.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: f.repoId,
         projectId: f.projectId,
-        description: "The button is hard to find",
+        prompt: "The button is hard to find",
       });
       await schedule(f);
       expect((await taskDoc(f, personTaskId)).status).toBe("todo");
@@ -731,24 +732,29 @@ test(
       vcpus: COORDINATOR_VCPUS,
       runsServices: false,
       ports: [8080, 6080],
+      repoEnv: true,
     });
     expect(COORDINATOR_VCPUS).toBe(2);
     expect(sessionSandboxProfile({ kind: "task", taskId: f.tasks[0] })).toEqual({
       vcpus: undefined,
       runsServices: true,
       ports: undefined,
+      repoEnv: true,
     });
   },
   TIMEOUT_MS,
 );
 
 describe("people's tasks go to the coordinator", () => {
-  const personTask = (f: Fixture, title: string) =>
-    f.asUser.mutation(api.agentTasks.createQuickTask, {
-      repoId: f.repoId,
-      projectId: f.projectId,
-      description: title,
-    });
+  const personTask = async (f: Fixture, title: string) =>
+    (
+      await f.asUser.mutation(api.agentTasks.submitNewWork, {
+        submit: { kind: "save" } as const,
+        repoId: f.repoId,
+        projectId: f.projectId,
+        prompt: title,
+      })
+    ).taskId;
 
   const wakes = (f: Fixture) =>
     f.t.run((ctx) => ctx.db.query("projectCoordinatorWakes").collect());

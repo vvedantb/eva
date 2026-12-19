@@ -589,30 +589,52 @@ describe("mobile api", () => {
   );
 
   test(
+    "the New dialog's Run now starts a session that keeps its chips and drops the loaded draft",
+    async () => {
+      const { t, ids, asUser } = await fixture();
+      const draftId = await asUser.mutation(api.agentTasks.saveDraft, { repoId: ids.repoId, description: "Half an idea" });
+      const ran = await asUser.mutation(api.agentTasks.submitNewWork, {
+        repoId: ids.repoId,
+        draftId,
+        prompt: "Fix the footer",
+        priority: "high",
+        tags: ["frontend"],
+        submit: { kind: "run" },
+      });
+      const started = ran.session;
+      if (!started) throw new Error("no session");
+      const session = await t.run((ctx) => ctx.db.get(started.id));
+      expect(session?.numId).toBe(started.numId);
+      expect(session?.owner).toEqual({ kind: "standalone", taskId: ran.taskId });
+      expect(await t.run((ctx) => ctx.db.get(ran.taskId))).toMatchObject({ priority: "high", tags: ["frontend"] });
+      expect(await t.run((ctx) => ctx.db.get(draftId))).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a failed schedule rolls back both creation and draft activation before retry",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const input = { repoId: ids.repoId, description: "Schedule once" };
+      const input = { repoId: ids.repoId, prompt: "Schedule once" };
       const expired = Date.now() - 100;
       const scheduledAt = Date.now() + 60_000;
-      await expect(asUser.mutation(api.agentTasks.createQuickTask, {
-        ...input, scheduledAt: expired,
+      const schedule = (at: number) => ({ kind: "schedule", at }) as const;
+      await expect(asUser.mutation(api.agentTasks.submitNewWork, {
+        ...input, submit: schedule(expired),
       })).rejects.toThrow("Scheduled time must be in the future");
-      await expect(asUser.mutation(api.agentTasks.createQuickTask, {
-        ...input, scheduledAt, run: true,
-      })).rejects.toThrow("cannot run now");
-      const created = await asUser.mutation(api.agentTasks.createQuickTask, {
-        ...input, scheduledAt,
+      const { taskId: created } = await asUser.mutation(api.agentTasks.submitNewWork, {
+        ...input, submit: schedule(scheduledAt),
       });
       const rows = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
-      expect(rows.filter((task) => task.title === input.description)).toHaveLength(1);
-      const draft = await asUser.mutation(api.agentTasks.saveDraft, input);
-      const activation = { id: draft, description: input.description };
-      await expect(asUser.mutation(api.agentTasks.activateDraft, {
-        ...activation, scheduledAt: expired,
+      expect(rows.filter((task) => task.title === input.prompt)).toHaveLength(1);
+      const draft = await asUser.mutation(api.agentTasks.saveDraft, { repoId: ids.repoId, description: input.prompt });
+      const activation = { ...input, draftId: draft };
+      await expect(asUser.mutation(api.agentTasks.submitNewWork, {
+        ...activation, submit: schedule(expired),
       })).rejects.toThrow("Scheduled time must be in the future");
       expect(await t.run((ctx) => ctx.db.get(draft))).toMatchObject({ status: "draft" });
-      await asUser.mutation(api.agentTasks.activateDraft, { ...activation, scheduledAt });
+      await asUser.mutation(api.agentTasks.submitNewWork, { ...activation, submit: schedule(scheduledAt) });
       for (const id of [created, draft]) {
         expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
           status: "todo",
@@ -627,9 +649,10 @@ describe("mobile api", () => {
     "the Quick Tasks screen files a task in To Do without a run, lists it first and opens it as a chat",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const taskId = await asUser.mutation(api.agentTasks.createQuickTask, {
+      const { taskId } = await asUser.mutation(api.agentTasks.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: ids.repoId,
-        description: "Fix the footer\nIt overlaps the tab bar",
+        prompt: "Fix the footer\nIt overlaps the tab bar",
         baseBranch: "staging",
         model: "claude:opus",
         reasoningLevel: "low",
@@ -649,9 +672,10 @@ describe("mobile api", () => {
         model: "claude:opus",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.agentTasks.createQuickTask, {
+      await asUser.mutation(api.agentTasks.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: ids.repoId,
-        description: "Billing step",
+        prompt: "Billing step",
         projectId: ids.projectId,
       });
       const listed = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
@@ -673,7 +697,7 @@ describe("mobile api", () => {
     "Run All on the Quick Tasks list starts the user's own To Do tasks with the web startExecution and skips a teammate's",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const mine = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "Fix the footer" });
+      const { taskId: mine } = await asUser.mutation(api.agentTasks.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "Fix the footer" });
       const theirs = await t.run(async (ctx) => {
         const teammate = await ctx.db.insert("users", {});
         return await ctx.db.insert("agentTasks", {
@@ -719,7 +743,7 @@ describe("mobile api", () => {
       expect(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()).map((task) => task.title)).not.toContain(
         "Half an idea, v2",
       );
-      await asUser.mutation(api.agentTasks.activateDraft, { id: draftId, description: "Whole idea", tags: ["ui"] });
+      await asUser.mutation(api.agentTasks.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, draftId, prompt: "Whole idea", tags: ["ui"] });
       expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ status: "todo", title: "Whole idea" });
       expect(await asUser.query(api.agentTasks.listDrafts, { repoId: ids.repoId })).toEqual([]);
     },
@@ -873,8 +897,8 @@ describe("mobile api", () => {
     "a generated title replaces only the first-line title: a rename made first stays",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const kept = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "fix footer overlap" });
-      const renamed = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "fix header overlap" });
+      const { taskId: kept } = await asUser.mutation(api.agentTasks.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "fix footer overlap" });
+      const { taskId: renamed } = await asUser.mutation(api.agentTasks.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "fix header overlap" });
       await asUser.mutation(api.agentTasks.update, { id: renamed, title: "Header spacing" });
       const project = await asUser.mutation(api.projects.create, { repoId: ids.repoId, rawInput: "offline drafts" });
       await asUser.mutation(api.projects.update, { id: project, title: "Drafts offline" });

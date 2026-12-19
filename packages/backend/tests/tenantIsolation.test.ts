@@ -204,9 +204,10 @@ describe("tasks cannot cross into another tenant", () => {
         }),
       ).rejects.toThrow("Not authorized");
       await expect(
-        f.owner.mutation(api.agentTasks.createQuickTask, {
+        f.owner.mutation(api.agentTasks.submitNewWork, {
+          submit: { kind: "save" } as const,
           repoId: f.repoId,
-          description: "Inject",
+          prompt: "Inject",
           projectId: f.strangerProjectId,
         }),
       ).rejects.toThrow("Not authorized");

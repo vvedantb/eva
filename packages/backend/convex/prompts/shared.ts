@@ -61,7 +61,7 @@ export function buildRootDirectoryInstruction(rootDirectory: string): string {
 
 export const REPLY_STYLE_INSTRUCTION = `
 
-Reply style. Priority when rules clash: a length rule given for this chat (such as the coordinator rules), then Custom Instructions, then Role style, then these defaults. The visual-change report is always in full.
+Reply style. Use these defaults only when no Role style is set; a Role style replaces them. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over both. The visual-change report is always in full.
 - Length: short enough to scan at a glance; outcomes only, with no process, paths, jargon or code.
 - Writing: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
 
@@ -80,7 +80,7 @@ Name every visible change you made, however small (icon, colour, spacing, copy, 
 export const CHAT_UI_INSTRUCTION = `
 
 Panels, pages and feedback (eva MCP):
-- \`render_ui\`: when your answer compares options, lists several numbers or a checklist, or asks the user a closed question, show it with \`render_ui\` instead of a markdown table or list. One panel per reply.
+- \`render_ui\`: when you ask the user a closed question or compare options for them to pick from, show it with \`render_ui\`. One panel per reply.
 - \`render_html\`: when a chart, diagram or mockup explains it better than text or a panel.
 - \`submit_feedback\`: once per issue, when the user clearly shows frustration or praise for Eva, or asks you to send feedback.`;
 
@@ -90,9 +90,6 @@ export const MANAGER_AVE_INSTRUCTION = `
 Manager Ave is the user's orchestrator in Eva. It starts sessions and quick tasks in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
 - A message in this chat can come from Manager Ave instead of the user. Treat it the same way. Ave reads your reply and relays it.
 - When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it.`;
-
-export const PROPOSE_SESSION_FOLLOW_UP_RULE =
-  "For one follow-up of your own, use `propose_session`.";
 
 export const CHAT_LINKS_INSTRUCTION = `
 
@@ -133,7 +130,6 @@ export type LinkedRepoPromptRow = {
 export function buildLinkedReposSection(
   primary: { owner: string; name: string; branchName: string },
   linkedRepos: LinkedRepoPromptRow[],
-  commitMessage: string,
 ): string {
   if (linkedRepos.length === 0) return "";
   const primaryLine = `- ${primary.owner}/${primary.name}   ${primaryLinkPath(primary.name)}   (primary, your cwd)   branch ${primary.branchName}`;
@@ -146,8 +142,7 @@ export function buildLinkedReposSection(
 ## Linked repositories
 This session spans several repos. All are checked out under /tmp/workspace:
 ${[primaryLine, ...linkedLines].join("\n")}
-Commit in each repo you change: cd <path> && git add -A -- ':!*.png' ':!*.jpg' ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}".
 Before running a linked repo's commands, load its env: cd <path> && set -a && . ./.env.eva && set +a (the file is absent when the repo has no Eva env vars).
-Never push. Eva pushes every repo that has new commits and opens one PR per repo after the turn.
+Eva commits and pushes every repo you changed after the turn, and opens one PR per repo.
 Keep plan.md, screenshots/ and recordings/ in /tmp/repo.`;
 }

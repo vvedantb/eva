@@ -23,7 +23,10 @@ function liveSessionTaskStatus(prState: Doc<"sessions">["prState"]): TaskStatus 
 
 export async function insertSessionTask(
   ctx: MutationCtx,
-  fields: Pick<Doc<"agentTasks">, "title" | "createdBy" | "baseBranch" | "status"> & {
+  fields: Pick<
+    Doc<"agentTasks">,
+    "title" | "createdBy" | "baseBranch" | "status" | "priority" | "tags"
+  > & {
     repoId: Id<"githubRepos">;
   },
 ): Promise<Id<"agentTasks">> {

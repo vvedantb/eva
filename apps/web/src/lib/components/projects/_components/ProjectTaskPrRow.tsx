@@ -1,3 +1,4 @@
+import { prStateLabel } from "@eva/shared";
 import {
   projectPullRequestLine,
   projectPullRequestTitle,
@@ -9,7 +10,7 @@ import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
   FLAT_ROW_CLASS,
   FLAT_ROW_CONTENT_CLASS,
-  ProjectFlatRowBody,
+  ProjectInlineRowBody,
 } from "./ProjectTaskRow";
 
 export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
@@ -17,11 +18,11 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   return (
     <ListRow
       link={<a href={pr.prUrl} target="_blank" rel="noreferrer" />}
-      aria-label={`Open the PR ${title}`}
+      aria-label={`Open the PR ${title}, ${prStateLabel(pr.state).toLowerCase()}`}
       className={FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
-      <ProjectFlatRowBody
+      <ProjectInlineRowBody
         icon={
           <IconGitPullRequest
             size={14}
@@ -30,7 +31,7 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
           />
         }
         title={title}
-        line={projectPullRequestLine(pr)}
+        meta={projectPullRequestLine(pr)}
       />
     </ListRow>
   );

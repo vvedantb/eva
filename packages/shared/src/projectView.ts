@@ -5,7 +5,7 @@ import {
   projectSandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-import { prStateLabel, type PrState } from "./prState";
+import type { PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
@@ -348,6 +348,13 @@ function projectTaskReason(
     : PROJECT_TASK_DISPLAY_STATUS_LABELS.blocked;
 }
 
+function projectTaskNumberLabel(
+  row: Pick<SummarizableProjectTaskRow, "taskNumber" | "numId">,
+): string | undefined {
+  const num = row.taskNumber ?? row.numId;
+  return num !== undefined ? `#${num}` : undefined;
+}
+
 export function projectTaskSummaryLine(
   row: SummarizableProjectTaskRow,
   view: ProjectTaskView,
@@ -361,8 +368,7 @@ export function projectTaskSummaryLine(
 ): string {
   const reports = extra.notes?.reports.length ?? 0;
   return [
-    row.taskNumber !== undefined ? `#${row.taskNumber}` : undefined,
-    row.numId !== undefined ? `#${row.numId}` : undefined,
+    projectTaskNumberLabel(row),
     extra.open === true ? "Open" : undefined,
     projectTaskReason(row, view, {
       ask: extra.notes?.ask,
@@ -491,7 +497,6 @@ export function projectTaskFacts<
 export function projectPullRequestLine(pr: ProjectPullRequest): string {
   return [
     prShortLabel(pr.prUrl),
-    prStateLabel(pr.state),
     pr.repoName || undefined,
     pr.taskNumId !== undefined ? `via #${pr.taskNumId}` : undefined,
   ]

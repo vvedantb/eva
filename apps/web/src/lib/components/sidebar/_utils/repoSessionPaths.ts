@@ -21,10 +21,6 @@ export function repoBasePaths(repo: RepoPathParts): string[] {
   return slash === internal ? [slash] : [slash, internal];
 }
 
-export function repoSessionsIndexPath(repo: RepoPathParts): string {
-  return `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/sessions`;
-}
-
 export function repoMatchesPath(repo: RepoPathParts, pathname: string): boolean {
   return repoSubPathMatches(repo, pathname, "");
 }

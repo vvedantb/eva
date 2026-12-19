@@ -2,11 +2,12 @@ import { cn, Badge, ListRow } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import type { Id } from "@eva/backend";
 import { tokenizedToDisplayText } from "@eva/shared";
-import { useNavigate } from "@tanstack/react-router";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 
 interface QuickTaskDraftRowProps {
   id: Id<"agentTasks">;
+  repoId: Id<"githubRepos"> | undefined;
   title: string;
   description?: string;
 }
@@ -15,19 +16,18 @@ const draftStyle = statusConfig.draft;
 
 export function QuickTaskDraftRow({
   id,
+  repoId,
   title,
   description,
 }: QuickTaskDraftRowProps) {
   const snippet = description ? tokenizedToDisplayText(description) : "";
   const label = title || "Untitled";
   const Icon = draftStyle.icon;
-  const navigate = useNavigate();
+  const newWork = useNewWork();
   return (
     <ListRow
       accentClassName={draftStyle.bar}
-      onClick={() =>
-        void navigate({ to: ".", search: (prev) => ({ ...prev, draft: id }) })
-      }
+      onClick={() => newWork.open({ repoId, draftId: id })}
       aria-label={`Draft: ${label}`}
       contentClassName="flex flex-col gap-1.5 px-2.5 py-2 pl-3 sm:px-3 sm:py-2.5 sm:pl-3.5"
     >

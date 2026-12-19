@@ -23,6 +23,7 @@ import {
 } from "../githubAuth";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
+import { aveSandboxEnv } from "../_ave/sandboxEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
 import type {
   SandboxClient,
@@ -373,17 +374,28 @@ export async function installRuntimeEnv(
   );
 }
 
+async function sandboxGetsRepoEnv(
+  ctx: ActionCtx,
+  sandboxId: string,
+): Promise<boolean> {
+  return !(await ctx.runQuery(internal._ave.session.isAveSandbox, { sandboxId }));
+}
+
 export async function restoreRuntimeCredentials(
   ctx: ActionCtx,
   sandbox: SandboxHandle,
   repoId: Id<"githubRepos">,
 ) {
-  const [repo, { sandboxEnvVars }] = await Promise.all([
+  const [repo, { sandboxEnvVars }, repoEnv] = await Promise.all([
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveSandboxCredentials(ctx, repoId),
+    sandboxGetsRepoEnv(ctx, sandbox.id),
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
-  await installRuntimeEnv(sandbox, repo.installationId, { ...sandboxEnvVars, REPO_ID: repoId });
+  await installRuntimeEnv(sandbox, repo.installationId, {
+    ...(repoEnv ? sandboxEnvVars : aveSandboxEnv(sandboxEnvVars)),
+    REPO_ID: repoId,
+  });
   await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
 }
 
@@ -1329,6 +1341,19 @@ export async function writeBranchPublishPolicy(
   );
 }
 
+export async function commitWorkingTree(
+  sandbox: SandboxHandle,
+  workspaceDir: string,
+  message: string,
+): Promise<void> {
+  const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
+  await execGitCommand(
+    sandbox,
+    `cd ${workspaceDir} && git add -A ${pathspecs} && (git diff --cached --quiet || git commit -q -m ${quote([message])})`,
+    30,
+  );
+}
+
 export async function commitAndPushCheckedOutBranch(
   sandbox: SandboxHandle,
   owner: string,
@@ -1348,16 +1373,12 @@ export async function commitAndPushCheckedOutBranch(
         : `Eva only pushes eva/ branches. The sandbox is on ${branch}.`,
     );
   }
-  const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
-  await execGitCommand(
-    sandbox,
-    `cd ${workspaceDir} && git add -A ${pathspecs} && (git diff --cached --quiet || git commit -q -m ${quote(["task: commit work from the sandbox"])})`,
-    30,
-  );
+  await commitWorkingTree(sandbox, workspaceDir, "task: commit work from the sandbox");
   await pushBranchToOrigin(sandbox, owner, name, branch, {
     timeoutSeconds: 90,
     retryAttempts: 3,
   });
+  const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
   const [uncommitted = "", unpushed = ""] = (
     await execGitCommand(
       sandbox,
@@ -1762,7 +1783,13 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
+      await installRuntimeEnv(
+        sandbox,
+        installationId,
+        (await sandboxGetsRepoEnv(ctx, sandbox.id))
+          ? sandboxEnvVars
+          : aveSandboxEnv(sandboxEnvVars),
+      );
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,

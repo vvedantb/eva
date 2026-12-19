@@ -16,6 +16,7 @@ export const sessionOwnerValidator = v.union(
     kind: v.literal("projectPreview"),
     projectId: v.id("projects"),
   }),
+  v.object({ kind: v.literal("ave"), threadId: v.id("aveThreads") }),
 );
 
 export type SessionOwner = Infer<typeof sessionOwnerValidator>;
@@ -108,7 +109,11 @@ export async function findEntitySession(
  * helper (`sandboxGitCredentials.resolveCredentialRequest`).
  */
 export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
-  return owner.kind === "project" || owner.kind === "projectPreview";
+  return (
+    owner.kind === "project" ||
+    owner.kind === "projectPreview" ||
+    owner.kind === "ave"
+  );
 }
 
 /** How a session's sandbox boots, by its owner. */
@@ -116,27 +121,46 @@ export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
   ports: readonly number[] | undefined;
+  repoEnv: boolean;
 }
 
 /**
- * A project coordinator only reads code (plan decision 22): a small sandbox
+ * A project coordinator only reads code (plan decision 22), and Manager Ave
+ * only orchestrates: a small sandbox
  * (`COORDINATOR_VCPUS`), no dependency install, and no dev server,
  * background or startup commands, so it has no Preview. It publishes only the
  * editor and desktop ports: a server started by hand stays unreachable, so
  * nobody can enter data in it by mistake. Every other owner,
  * a project preview included, gets the app's size and its services.
- * Unknown owner: the default.
+ * Manager Ave's sandbox also gets none of the Ave repo's env vars: its users
+ * need no access to that repo. Unknown owner: the default.
  */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
-  return owner?.kind === "project"
+  return owner?.kind === "project" || owner?.kind === "ave"
     ? {
         vcpus: COORDINATOR_VCPUS,
         runsServices: false,
         ports: [EDITOR_PORT, DESKTOP_PORT],
+        repoEnv: owner.kind !== "ave",
       }
-    : { vcpus: undefined, runsServices: true, ports: undefined };
+    : { vcpus: undefined, runsServices: true, ports: undefined, repoEnv: true };
+}
+
+/**
+ * Who may run a session's sandbox and its MCP tools: anyone with access to
+ * its repo, and a user in their own Manager Ave session.
+ */
+export function canUseSessionSandbox(
+  session: Pick<Doc<"sessions">, "owner" | "userId">,
+  userId: Id<"users">,
+  repoAccess: () => Promise<boolean>,
+): Promise<boolean> {
+  if (session.owner.kind === "ave" && session.userId === userId) {
+    return Promise.resolve(true);
+  }
+  return repoAccess();
 }
 
 export function sessionOwnerTaskId(

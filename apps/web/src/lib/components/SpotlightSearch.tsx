@@ -1,3 +1,4 @@
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { begin } from "@/lib/rum";
 import { useSearchTiming } from "@/lib/hooks/usePerformance";
 import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
@@ -45,6 +46,7 @@ export function SpotlightSearch() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const navigate = useNavigate();
+  const newWork = useNewWork();
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
@@ -82,6 +84,7 @@ export function SpotlightSearch() {
   const actions = filterSpotlightActions(
     buildSpotlightActions({
       navigate: (href) => navigate({ to: href }),
+      openNewWork: () => newWork.open(),
       toggleSidebar: () => setCollapsed(!collapsed),
       setTheme,
       openShortcutsCheatsheet,

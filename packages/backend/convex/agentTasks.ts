@@ -19,10 +19,11 @@ export {
   unarchive,
   addAttachments,
   removeAttachment,
-  createQuickTask,
   createQuickTasksBatch,
   assignToProject,
 } from "./_agentTasks/mutations";
+
+export { submitNewWork } from "./_agentTasks/newWork";
 
 export { getRunFacts, getTaskIdsWithFailedRun } from "./_agentTasks/runFacts";
 
@@ -37,7 +38,6 @@ export {
   listDrafts,
   countDrafts,
   saveDraft,
-  activateDraft,
   deleteDraft,
 } from "./_agentTasks/drafts";
 

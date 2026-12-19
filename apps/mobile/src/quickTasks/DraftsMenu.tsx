@@ -14,7 +14,7 @@ import { useScheme } from "@/ui/theme";
 export type QuickTaskDraft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
 
 export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId">) {
-  return { pathname: "/session/prompt", params: { repoId: draft.repoId, draftId: draft._id } };
+  return { pathname: "/session/new", params: { repoId: draft.repoId, draftId: draft._id } };
 }
 
 export function DraftsMenu({

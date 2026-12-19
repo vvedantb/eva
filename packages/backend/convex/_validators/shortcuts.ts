@@ -58,8 +58,8 @@ export const SHORTCUT_DEFS = {
     slots: 9,
   },
   newQuickTask: {
-    name: "New quick task",
-    description: "Open the new quick task dialog.",
+    name: "New",
+    description: "Open the New dialog.",
     group: "Navigation",
     defaultHotkey: "Alt+N",
   },
@@ -84,9 +84,15 @@ export const SHORTCUT_DEFS = {
   },
   submitComposerForm: {
     name: "Submit form",
-    description: "Submit the quick task and new project dialogs.",
+    description: "Run now in the New dialog, or create in the new project dialog.",
     group: "Chat",
     defaultHotkey: "Mod+Enter",
+  },
+  saveNewWorkToBoard: {
+    name: "Save to board",
+    description: "Save the New dialog's work to the board without running it.",
+    group: "Chat",
+    defaultHotkey: "Mod+Shift+Enter",
   },
   toggleBrowserTab: {
     name: "Toggle Browser tab",

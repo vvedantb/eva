@@ -123,7 +123,7 @@ export function usePullRequestsSheet() {
               act(() =>
                 router.push({
                   pathname: "/session/new",
-                  params: { repo: picked.repoId, stackOn: String(picked.prNumber), stackBase: headBranch },
+                  params: { repoId: picked.repoId, stackOn: String(picked.prNumber), stackBase: headBranch },
                 }),
               )
             }

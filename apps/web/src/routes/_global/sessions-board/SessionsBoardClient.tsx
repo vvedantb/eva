@@ -3,7 +3,6 @@ import { m, AnimatePresence } from "motion/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { parseAsString, useQueryState } from "nuqs";
 import {
   CenteredSpinner,
   tokenTransition,
@@ -22,7 +21,8 @@ import {
 import { AppFilter } from "@/lib/components/AppFilter";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { QuickTaskModal, ImportLinearModal } from "@/lib/components/quick-tasks";
+import { ImportLinearModal } from "@/lib/components/quick-tasks";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { QuickTasksKanbanBoard } from "@/lib/components/quick-tasks/QuickTasksKanbanBoard";
 import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
@@ -31,7 +31,6 @@ import { useBulkRunTasks } from "@/lib/components/quick-tasks/RunTasksModal";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { repoHref } from "@/lib/utils/repoUrl";
@@ -48,7 +47,6 @@ import {
 } from "@/lib/components/quick-tasks/boardFilters";
 
 type Draft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Selection = ReturnType<typeof useListSelection<Task["_id"]>>;
 
 function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode }) {
@@ -70,29 +68,14 @@ export function SessionsBoardClient() {
     "quick-task-drafts",
     repoIds,
   );
-  const projects = usePerAppRows<Project>(
-    api.projects.list,
-    "projects",
-    repoIds,
-  );
   const users = useQuery(api.users.listAll);
-  const [draftParam, setDraftParam] = useQueryState("draft", parseAsString);
-  const initialDraft = draftParam
-    ? drafts?.find((draft) => draft._id === draftParam)
-    : undefined;
-  const [isCreating, setIsCreating] = useState(false);
+  const newWork = useNewWork();
   const [isImporting, setIsImporting] = useState(false);
-  const [newTaskAppId, setNewTaskAppId] = useState<string | null>(null);
   const appById = new Map<string, RepoWithLogo>(
     (repos ?? []).map((repo) => [repo._id, repo]),
   );
   const appOf = (repoId: string | undefined) =>
     repoId === undefined ? undefined : appById.get(repoId);
-  const newTaskApp =
-    appOf(initialDraft?.repoId) ??
-    (newTaskAppId ? appById.get(newTaskAppId) : undefined) ??
-    appFilter.selected ??
-    repos?.[0];
   const selection = useListSelection((tasks ?? []).map((task) => task._id));
   const [filters, setParams] = useQuickTaskFilters();
   const { q, user } = filters;
@@ -153,16 +136,6 @@ export function SessionsBoardClient() {
   }));
   const clearAllFilters = () => setParams(clearedQuickTaskFilters());
 
-  useShortcut("newQuickTask", (e) => {
-    e.preventDefault();
-    setIsCreating(true);
-  });
-
-  const closeNewTask = () => {
-    setIsCreating(false);
-    if (draftParam !== null) void setDraftParam(null);
-  };
-
   return (
     <>
       <PageWrapper
@@ -184,7 +157,6 @@ export function SessionsBoardClient() {
             pending={tasks === undefined || drafts === undefined}
             isSelecting={selection.isSelecting}
             onStartSelecting={appFilter.selected ? selection.enter : undefined}
-            onCreateTask={() => setIsCreating(true)}
             onImport={appFilter.selected ? () => setIsImporting(true) : undefined}
             users={users}
             userFilter={user}
@@ -238,7 +210,14 @@ export function SessionsBoardClient() {
                     <Button
                       size="sm"
                       onClick={
-                        hasAnyTasks ? clearAllFilters : () => setIsCreating(true)
+                        hasAnyTasks
+                          ? clearAllFilters
+                          : () =>
+                              newWork.open(
+                                appFilter.selected
+                                  ? { repoId: appFilter.selected._id }
+                                  : {},
+                              )
                       }
                       className="mt-6"
                     >
@@ -277,31 +256,6 @@ export function SessionsBoardClient() {
           ) : null}
         </div>
       </PageWrapper>
-      {(isCreating || initialDraft !== undefined) && newTaskApp ? (
-        <AppRepoScope app={newTaskApp}>
-          <QuickTaskModal
-            key={initialDraft?._id ?? "new"}
-            isOpen
-            initialDraft={initialDraft}
-            onClose={closeNewTask}
-            projects={(projects ?? []).filter(
-              (project) => project.repoId === newTaskApp._id,
-            )}
-            allTags={allTags}
-            appPicker={
-              (repos?.length ?? 0) > 1 && initialDraft === undefined ? (
-                <AppFilter
-                  allowAll={false}
-                  value={newTaskApp._id}
-                  onChange={setNewTaskAppId}
-                  repos={repos ?? []}
-                  className="h-7"
-                />
-              ) : undefined
-            }
-          />
-        </AppRepoScope>
-      ) : null}
       {isImporting && appFilter.selected ? (
         <AppScope app={appFilter.selected}>
           <ImportLinearModal isOpen onClose={() => setIsImporting(false)} />

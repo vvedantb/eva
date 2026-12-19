@@ -7,6 +7,7 @@ import { buildEvaGrabProofContent } from "./evaGrabProof";
 import { buildEvaResolveConflictsContent } from "./evaResolveConflicts";
 import { buildEvaSetupContent } from "./evaSetup";
 import { buildEvaTaskBriefContent } from "./evaTaskBrief";
+import { buildEvaExtractPrContent } from "./evaExtractPr";
 
 export const SYSTEM_SKILL_NAMES = [
   "eva-capture",
@@ -18,6 +19,7 @@ export const SYSTEM_SKILL_NAMES = [
   "eva-resolve-conflicts",
   "eva-setup",
   "eva-task-brief",
+  "eva-extract-pr",
 ] as const;
 
 export type SystemSkillName = (typeof SYSTEM_SKILL_NAMES)[number];
@@ -98,6 +100,13 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
     description:
       "Write a complete task brief: goal, acceptance, agreed facts, verified names, environment, stop rules, report rule and model hint. Use before you create a task or message one as a project coordinator.",
     buildContent: buildEvaTaskBriefContent,
+    alwaysInstalled: true,
+  },
+  "eva-extract-pr": {
+    name: "eva-extract-pr",
+    description:
+      "Ship this chat's work as a separate PR that merges on its own, from a squashed side branch Eva links to this chat. Use when the user asks to split, duplicate or extract this chat's work into its own PR.",
+    buildContent: buildEvaExtractPrContent,
     alwaysInstalled: true,
   },
 };

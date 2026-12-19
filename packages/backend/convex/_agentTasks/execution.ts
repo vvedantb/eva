@@ -54,16 +54,17 @@ export const startExecution = authMutation({
   },
 });
 
-type Submission =
-  | { kind: "save" }
-  | { kind: "run" }
-  | { kind: "schedule"; at: number };
+/**
+ * What a new task's form asks for: file it ("Save to board"), start it now,
+ * or schedule its first run.
+ */
+export const taskSubmissionValidator = v.union(
+  v.object({ kind: v.literal("save") }),
+  v.object({ kind: v.literal("run") }),
+  v.object({ kind: v.literal("schedule"), at: v.number() }),
+);
 
-export function taskSubmission(run?: boolean, scheduledAt?: number): Submission {
-  if (scheduledAt === undefined) return run ? { kind: "run" } : { kind: "save" };
-  if (run) throw new Error("A task cannot run now and be scheduled");
-  return { kind: "schedule", at: scheduledAt };
-}
+export type TaskSubmission = Infer<typeof taskSubmissionValidator>;
 
 export async function scheduleTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },

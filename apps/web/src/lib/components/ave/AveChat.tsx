@@ -1,5 +1,6 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
+import { AVE_COPY } from "@eva/shared/ave";
 import { ChatBody } from "@/lib/components/chat/ChatBody";
 import { useAveChat } from "@/lib/components/ave/useAveChat";
 import { AVE_SURFACE_ATTR } from "@/lib/components/ave/pageSelection";
@@ -21,7 +22,7 @@ export function AveChat({
       fallback={(retry) => (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <IconAlertTriangle className="size-8 text-muted-foreground/60" />
-          <p className="text-sm font-medium">Manager Ave could not load</p>
+          <p className="text-sm font-medium">{AVE_COPY.loadError}</p>
           <Button size="sm" variant="outline" onClick={retry}>
             Try again
           </Button>
@@ -55,10 +56,16 @@ function AveChatBody({
         streamingActivity={chat.streamingActivity}
         streamingContent={chat.streamingContent}
         isExecuting={chat.isExecuting}
-        isInputDisabled={false}
-        placeholder="Ask Manager Ave to start or check on agents..."
-        emptyStateTitle="What should your agents work on?"
-        emptyStateDescription="Manager Ave starts sessions and quick tasks across your codebases, then reports back here."
+        isInputDisabled={!chat.isConfigured}
+        placeholder={AVE_COPY.placeholder}
+        emptyStateTitle={
+          chat.isConfigured ? AVE_COPY.emptyTitle : AVE_COPY.notSetUpTitle
+        }
+        emptyStateDescription={
+          chat.isConfigured
+            ? AVE_COPY.emptyDescription
+            : AVE_COPY.notSetUpDescription
+        }
         onSend={chat.send}
         onCancel={chat.cancel}
         localDraft={chat.localDraft}

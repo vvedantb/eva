@@ -382,6 +382,8 @@ export const coordinatorContextValidator = v.object({
   rulesHash: v.optional(v.string()),
   briefHash: v.optional(v.string()),
   repoPromptHash: v.optional(v.string()),
+  instructionsHash: v.optional(v.string()),
+  taskBriefHash: v.optional(v.string()),
 });
 
 export const pendingTurnFields = {
@@ -1065,33 +1067,13 @@ export const messageFields = {
   ),
 };
 
+/** One person's Manager Ave chat: its session (`owner.kind` "ave") runs in the sandbox. */
 export const aveThreadFields = {
   userId: v.id("users"),
-  status: v.union(v.literal("idle"), v.literal("running")),
-  runId: v.optional(v.string()),
-  runStartedAt: v.optional(v.number()),
-  runMessageId: v.optional(v.id("aveMessages")),
-  rerunRequested: v.optional(v.boolean()),
-  cancelRequested: v.optional(v.boolean()),
+  sessionId: v.optional(v.id("sessions")),
   readAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
   updatedAt: v.number(),
-};
-
-export const aveMessageFields = {
-  threadId: v.id("aveThreads"),
-  role: roleValidator,
-  content: v.string(),
-  timestamp: v.number(),
-  finishedAt: v.optional(v.number()),
-  activityLog: v.optional(v.string()),
-  userId: v.optional(v.id("users")),
-  clientId: v.optional(v.string()),
-  isSystemAlert: v.optional(v.boolean()),
-  errorDetail: v.optional(v.string()),
-  orchestratorNotification: v.optional(v.boolean()),
-  modelMessages: v.optional(v.string()),
-  pageContext: v.optional(avePageContextValidator),
 };
 
 export const queuedMessageFields = {
@@ -1181,6 +1163,7 @@ export const appSettingsFields = {
   sandboxIdlePauseMode: v.optional(sandboxIdlePauseModeValidator),
   sandboxIdleAfterAgentMinutes: v.optional(v.number()),
   sandboxIdleAfterInteractionMinutes: v.optional(v.number()),
+  aveSandboxRepoId: v.optional(v.id("githubRepos")),
 };
 
 export const sandboxActivitySourceValidator = v.union(

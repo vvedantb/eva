@@ -1,6 +1,6 @@
 import { taskCompletionContext } from "@eva/shared/inlineSuggestion";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -58,6 +58,8 @@ import {
   IconInfoCircle,
   IconMicrophone,
   IconPlayerStop,
+  IconStack2,
+  IconDots,
 } from "@tabler/icons-react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
@@ -74,24 +76,35 @@ import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
-import { ProjectPicker } from "./_components/ProjectPicker";
-import { TaskFilesSection } from "./_components/TaskFilesSection";
-import { useTaskAttachments } from "./useTaskAttachments";
-import { QUICK_TASK_OPTION_BADGE_CLASS } from "./_utils/optionBadge";
-import { ScheduleChip } from "./_components/ScheduleChip";
-import { newTaskSubmitLabels } from "@eva/shared/newWork";
+import { ProjectPicker } from "@/lib/components/quick-tasks/_components/ProjectPicker";
+import {
+  AttachFilesChip,
+  TaskFilesSection,
+} from "@/lib/components/quick-tasks/_components/TaskFilesSection";
+import { useTaskAttachments } from "@/lib/components/quick-tasks/useTaskAttachments";
+import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
+import { ScheduleChip } from "@/lib/components/quick-tasks/_components/ScheduleChip";
+import {
+  newWorkButtons,
+  newWorkMoreChips,
+  type NewWorkSubmit,
+} from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,
+  TASK_TAGS,
   toRunTraitArgs,
 } from "@eva/shared";
+import { useNavigate } from "@tanstack/react-router";
+import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
+import { EvaAurora } from "@/lib/components/EvaAurora";
 import {
   catchMutationError,
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
 >[number];
@@ -100,13 +113,13 @@ function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
   return items.length > 0 ? items : undefined;
 }
 
-interface QuickTaskModalProps {
-  isOpen: boolean;
+export type { QuickTaskDraft };
+
+interface NewWorkFormProps {
   onClose: () => void;
-  projects?: Project[];
-  allTags?: string[];
+  onSwitchRepo: (repoId: Id<"githubRepos">) => void;
   initialDraft?: QuickTaskDraft;
-  appPicker?: ReactNode;
+  stack: { prNumber: number; headRef: string } | null;
 }
 
 type Repo = ReturnType<typeof useRepo>["repo"];
@@ -329,7 +342,7 @@ function TagsPicker({
   toggleTag,
   addCustomTag,
 }: {
-  allTags: string[] | undefined;
+  allTags: readonly string[];
   selectedTags: string[];
   tagSearch: string;
   setTagSearch: (value: string) => void;
@@ -382,7 +395,7 @@ function TagsPicker({
               <CommandGroup>
                 {(() => {
                   const selected = new Set(selectedTags);
-                  return (allTags ?? []).map((tag) => (
+                  return allTags.map((tag) => (
                     <CommandItem
                       key={tag}
                       value={tag}
@@ -541,21 +554,30 @@ function DraftsMenu({
   );
 }
 
-export function QuickTaskModal({
-  isOpen,
+/**
+ * The New dialog's form, web: one prompt and one chip row for every new piece
+ * of work. "Run now" starts a session and opens its chat; "Save to board"
+ * files a task; a schedule runs it later (`agentTasks.submitNewWork`).
+ * Closing with text keeps it as a draft.
+ */
+export function NewWorkForm({
   onClose,
-  projects,
-  allTags,
+  onSwitchRepo,
   initialDraft,
-  appPicker,
-}: QuickTaskModalProps) {
-  const { repo } = useRepo();
+  stack,
+}: NewWorkFormProps) {
+  const { repo, basePath } = useRepo();
+  const navigate = useNavigate();
   const simpleModelPicker = useSimpleViewPart("modelPicker");
   const {
     baseBranch,
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
-  } = useBaseBranchState(initialDraft?.baseBranch);
+  } = useBaseBranchState(initialDraft?.baseBranch ?? stack?.headRef);
+  const stackOnPrNumber =
+    stack !== null && baseBranch === stack.headRef ? stack.prNumber : null;
+  const codebases = useCodebasesSelection();
+  const projects = useQuery(api.projects.list, { repoId: repo._id });
   const [description, setDescription] = useState(() =>
     initialDraft ? tokenizedToEditable(draftPrompt(initialDraft)).displayText : "",
   );
@@ -573,7 +595,9 @@ export function QuickTaskModal({
     initialDraft?.tags ?? [],
   );
   const [tagSearch, setTagSearch] = useState("");
-  const [priority, setPriority] = useState<Priority | undefined>(undefined);
+  const [priority, setPriority] = useState<Priority | undefined>(
+    initialDraft?.priority,
+  );
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [formRepoId, setFormRepoId] = useState(repo._id);
@@ -582,7 +606,6 @@ export function QuickTaskModal({
     setSelectedProjectId(undefined);
     setActiveDraftId(null);
   }
-
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
@@ -600,11 +623,23 @@ export function QuickTaskModal({
 
   const initialDescMaps = initialDescriptionMaps(initialDraft);
 
-  const createQuickTask = useMutation(api.agentTasks.createQuickTask);
+  const submitNewWork = useMutation(api.agentTasks.submitNewWork);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
-  const activateDraft = useMutation(api.agentTasks.activateDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const submitLabels = newTaskSubmitLabels(scheduledAt);
+  const buttons = newWorkButtons({
+    scheduledAt,
+    stacksOnPr: stackOnPrNumber !== null,
+  });
+  const [moreExpanded, setMoreExpanded] = useState(false);
+  const moreChips = newWorkMoreChips({
+    expanded: moreExpanded,
+    set: {
+      priority: priority !== undefined,
+      tags: selectedTags.length > 0,
+      project: selectedProjectId !== undefined,
+      schedule: scheduledAt !== null,
+    },
+  });
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -653,6 +688,7 @@ export function QuickTaskModal({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
+    setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();
     readiness.reset();
@@ -676,64 +712,60 @@ export function QuickTaskModal({
     onClose();
   };
 
-  const handleSubmit = async (run: boolean) => {
+  const handleSubmit = async (submit: NewWorkSubmit) => {
     if (!canSubmit) return;
 
-    const taskDescription = getDescription();
-    const taskBaseBranch = branchLockedToProject ? undefined : baseBranch;
-    const taskAccountId = resolveAccountId(providerAccountId) ?? null;
-    const taskTags = undefinedIfEmpty(selectedTags);
-    const taskTraits = toRunTraitArgs(traits);
+    const linkedCodebases =
+      codebases.linkedRepoIds.length > 0
+        ? {
+            linkedRepoIds: codebases.linkedRepoIds,
+            repoGroupId: codebases.repoGroupId ?? undefined,
+            installDependencies: codebases.installDependencies,
+          }
+        : {};
+    const fields = {
+      repoId: repo._id,
+      draftId: activeDraftId ?? undefined,
+      prompt: getDescription(),
+      baseBranch: branchLockedToProject ? undefined : baseBranch,
+      model,
+      providerAccountId: resolveAccountId(providerAccountId) ?? null,
+      ...toRunTraitArgs(traits),
+      projectId: selectedProjectId,
+      tags: undefinedIfEmpty(selectedTags),
+      priority,
+      ...linkedCodebases,
+      ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+      submit,
+    };
+    const errorMessage =
+      submit.kind === "schedule"
+        ? "Couldn't schedule task. Check the time and try again."
+        : submit.kind === "run"
+          ? "Couldn't start"
+          : "Couldn't create task";
+    const sessionHref = (numId: number) =>
+      toInternalRepoHref(`${basePath}/sessions/${numId}`);
     setIsLoading(true);
-    const submit = run ? { run: true } : { scheduledAt: scheduledAt ?? undefined };
-    const errorMessage = submit.scheduledAt !== undefined
-      ? "Couldn't schedule task. Check the time and try again."
-      : "Couldn't create task";
+    let result: Awaited<ReturnType<typeof submitNewWork>>;
     try {
       const attachmentStorageIds = await attachments.upload();
-      const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
-      if (activeDraftId) {
-        await catchMutationError(
-          activateDraft({
-            id: activeDraftId,
-            description: taskDescription,
-            baseBranch: taskBaseBranch,
-            model,
-            providerAccountId: taskAccountId,
-            ...taskTraits,
-            tags: taskTags,
-            attachmentStorageIds: taskAttachmentIds,
-            ...submit,
-          }),
-          errorMessage,
-          "task-create",
-        );
-      } else {
-        await catchMutationError(
-          createQuickTask({
-            repoId: repo._id,
-            description: taskDescription,
-            baseBranch: taskBaseBranch,
-            model,
-            providerAccountId: taskAccountId,
-            ...taskTraits,
-            projectId: selectedProjectId,
-            tags: taskTags,
-            priority,
-            attachmentStorageIds: taskAttachmentIds,
-            ...submit,
-          }),
-          errorMessage,
-          "task-create",
-        );
-      }
-      resetForm();
-      onClose();
+      result = await catchMutationError(
+        submitNewWork({
+          ...fields,
+          attachmentStorageIds: undefinedIfEmpty(attachmentStorageIds),
+        }),
+        errorMessage,
+        "task-create",
+      );
     } catch {
       setIsLoading(false);
       return;
     }
     setIsLoading(false);
+    resetForm();
+    onClose();
+    if (result.session) await navigate({ to: sessionHref(result.session.numId) });
   };
 
   const loadDraft = (draft: QuickTaskDraft) => {
@@ -742,6 +774,7 @@ export function QuickTaskModal({
     setActiveDraftId(draft._id);
     setSelectedProjectId(draft.projectId);
     setSelectedTags(draft.tags ?? []);
+    setPriority(draft.priority);
     readiness.reset();
   };
 
@@ -777,30 +810,31 @@ export function QuickTaskModal({
 
   const canSubmit = !isLoading && !!description.trim() && !!displayBaseBranch;
 
-  useShortcut(
-    "submitComposerForm",
-    (e) => {
-      e.preventDefault();
-      void handleSubmit(false);
-    },
-    { enabled: isOpen },
-  );
+  useShortcut("submitComposerForm", (e) => {
+    e.preventDefault();
+    void handleSubmit(buttons.primary.submit);
+  });
+  useShortcut("saveNewWorkToBoard", (e) => {
+    e.preventDefault();
+    if (buttons.save) void handleSubmit(buttons.save.submit);
+  });
 
   return (
     <>
       <Dialog
-        open={isOpen}
+        open
         onOpenChange={(v) => {
           if (!v) handleClose();
         }}
       >
         <DialogContent
-          className="max-w-3xl gap-0 p-0"
+          className="isolate max-w-3xl gap-0 overflow-hidden p-0"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             editorRef.current?.focus();
           }}
         >
+          <EvaAurora className="opacity-60" />
           <div
             className={`pt-5 transition-colors duration-[var(--motion-fast)] ${
               isDragOver ? "bg-primary/5" : ""
@@ -825,7 +859,7 @@ export function QuickTaskModal({
               attachments.add(dropped);
             }}
           >
-            <div className="scrollbar px-5 min-h-[160px] max-h-[50dvh] overflow-y-auto">
+            <div className="scrollbar px-5 max-h-[50dvh] overflow-y-auto">
               <DescriptionMentionEditor
                 ref={editorRef}
                 value={description}
@@ -833,9 +867,9 @@ export function QuickTaskModal({
                   setDescription(next);
                   readiness.noteChange(next);
                 }}
-                placeholder="Describe the task… # for data, / for skills."
-                ariaLabel="Describe the task"
-                minHeight="min-h-[160px]"
+                placeholder="Describe the work… # for data, / for skills."
+                ariaLabel="Describe the work"
+                minHeight="min-h-[72px]"
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
                 initialTokenMap={initialDescMaps.tokenMap}
                 completionContext={taskCompletionContext(repo)}
@@ -858,7 +892,6 @@ export function QuickTaskModal({
 
             <TaskFilesSection
               attachments={attachments.attachments}
-              onAdd={attachments.add}
               onRemove={attachments.remove}
               onReplace={attachments.replace}
               draftTaskId={activeDraftId}
@@ -876,12 +909,8 @@ export function QuickTaskModal({
                 onWarm={warmDictation}
               />
             ) : null}
-            {appPicker}
-            <PriorityPicker
-              value={priority}
-              onChange={setPriority}
-              className={QUICK_TASK_OPTION_BADGE_CLASS}
-            />
+            <AttachFilesChip onAdd={attachments.add} />
+            <CodebasesPicker onSwitchRepo={onSwitchRepo} />
 
             {simpleModelPicker ? null : (
               <ModelSelectWithTraits
@@ -914,24 +943,55 @@ export function QuickTaskModal({
               baseBranch={baseBranch}
               setBaseBranch={setBaseBranch}
             />
-            <TagsPicker
-              allTags={allTags}
-              selectedTags={selectedTags}
-              tagSearch={tagSearch}
-              setTagSearch={setTagSearch}
-              toggleTag={toggleTag}
-              addCustomTag={addCustomTag}
-            />
-
-            <ProjectPicker
-              projects={projects}
-              selectedProjectId={selectedProjectId}
-              setSelectedProjectId={setSelectedProjectId}
-              open={projectPickerOpen}
-              setOpen={setProjectPickerOpen}
-              onCreateProject={() => setIsCreatingProject(true)}
-            />
-            <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
+            {moreChips.shown.priority ? (
+              <PriorityPicker
+                value={priority}
+                onChange={setPriority}
+                className={QUICK_TASK_OPTION_BADGE_CLASS}
+              />
+            ) : null}
+            {moreChips.shown.tags ? (
+              <TagsPicker
+                allTags={TASK_TAGS}
+                selectedTags={selectedTags}
+                tagSearch={tagSearch}
+                setTagSearch={setTagSearch}
+                toggleTag={toggleTag}
+                addCustomTag={addCustomTag}
+              />
+            ) : null}
+            {moreChips.shown.project ? (
+              <ProjectPicker
+                projects={projects}
+                selectedProjectId={selectedProjectId}
+                setSelectedProjectId={setSelectedProjectId}
+                open={projectPickerOpen}
+                setOpen={setProjectPickerOpen}
+                onCreateProject={() => setIsCreatingProject(true)}
+              />
+            ) : null}
+            {moreChips.shown.schedule ? (
+              <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
+            ) : null}
+            {moreChips.showMore ? (
+              <button
+                type="button"
+                className={QUICK_TASK_OPTION_BADGE_CLASS}
+                aria-label="More options: priority, tags, project, schedule"
+                onClick={() => setMoreExpanded(true)}
+              >
+                <IconDots size={14} />
+                More
+              </button>
+            ) : null}
+            {stackOnPrNumber === null ? null : (
+              <span className={QUICK_TASK_OPTION_BADGE_CLASS}>
+                <IconStack2 size={14} aria-hidden />
+                <span className="text-foreground">
+                  Stacks on #{stackOnPrNumber}
+                </span>
+              </span>
+            )}
           </div>
 
           <DialogFooter className="flex-col-reverse gap-2 px-5 py-3 sm:flex-row sm:justify-between">
@@ -946,21 +1006,27 @@ export function QuickTaskModal({
               />
             </div>
             <div className="flex items-center gap-2">
-              {submitLabels.showRun ? (
+              {buttons.save === null ? null : (
                 <Button
                   variant="secondary"
-                  onClick={() => void handleSubmit(true)}
+                  onClick={() => {
+                    if (buttons.save) void handleSubmit(buttons.save.submit);
+                  }}
                   disabled={!canSubmit}
                 >
-                  Save and Run
+                  {buttons.save.label}
+                  <ShortcutKbd
+                    id="saveNewWorkToBoard"
+                    className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"
+                  />
                 </Button>
-              ) : null}
+              )}
               <Button
-                onClick={() => void handleSubmit(false)}
+                onClick={() => void handleSubmit(buttons.primary.submit)}
                 disabled={!canSubmit}
               >
                 {isLoading && <Spinner size="sm" />}
-                {submitLabels.save}
+                {buttons.primary.label}
                 <ShortcutKbd
                   id="submitComposerForm"
                   className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"

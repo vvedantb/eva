@@ -8,6 +8,8 @@ export type HeldContext = {
   rulesHash?: string;
   briefHash?: string;
   repoPromptHash?: string;
+  instructionsHash?: string;
+  taskBriefHash?: string;
 };
 
 export const SUMMARY_UNCHANGED_LINE =

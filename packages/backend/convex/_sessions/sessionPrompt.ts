@@ -1,3 +1,4 @@
+import { buildAveTurnPrompt } from "../_ave/prompt";
 import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
@@ -33,6 +34,7 @@ import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
 import {
   childContextBlocks,
   coordinatorContextBlocks,
+  fingerprint,
   heldContext,
   type HeldContext,
 } from "./coordinatorContext";
@@ -65,19 +67,24 @@ function withTaskContext(
 ${message}`;
 }
 
+export const TASK_BRIEF_HELD_LINE =
+  "Task description unchanged since your last turn: use the copy earlier in this conversation. It comes back in full after a context compaction.";
+
 export function taskOwnerPrompt(
   task: TaskContextFields,
   message: string,
-): { message: string } {
-  const briefInMessage =
-    task.description !== undefined &&
-    task.description.trim() !== "" &&
-    message.includes(task.description);
+  held?: HeldContext,
+): { message: string; taskBriefHash: string } {
+  const brief = task.description?.trim() ?? "";
+  const taskBriefHash = fingerprint(brief);
+  const briefInMessage = brief !== "" && message.includes(brief);
+  const briefHeld = brief !== "" && held?.taskBriefHash === taskBriefHash;
   return {
     message: withTaskContext(
-      briefInMessage ? { ...task, description: undefined } : task,
-      message,
+      briefInMessage || briefHeld ? { ...task, description: undefined } : task,
+      briefHeld && !briefInMessage ? `${TASK_BRIEF_HELD_LINE}\n\n${message}` : message,
     ),
+    taskBriefHash,
   };
 }
 
@@ -123,7 +130,7 @@ function childTaskRules(prBase: string): string {
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE}
 - When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge into ${prBase}. End the turn early only to send an ask. Without that instruction, do not merge: the coordinator asks the person first.
-- If ${prBase} moved and your branch conflicts, rebase and fix the conflicts yourself.
+- If ${prBase} moved and your branch conflicts, merge origin/${prBase} into your branch and fix the conflicts yourself. Do not rebase: Eva would have to force-push.
 - A message after your PR merged reopens this task: it starts from the latest ${prBase} on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
 }
@@ -178,19 +185,19 @@ async function ownerPromptContext(
   inProject: boolean;
   repoPromptHeld?: boolean;
   coordinatorContext?: HeldContext;
+  held?: HeldContext;
 }> {
   const { session, message } = args;
+  const held = args.resendContext
+    ? undefined
+    : await heldContext(ctx, args.chat, args.model);
   const owner = sessionOwner(session);
   const loaded = await loadSessionTask(ctx.db, session);
   const task =
     owner.kind === "task" || loaded?.description !== undefined ? loaded : null;
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
-    const turn = taskOwnerPrompt(task, message);
-    const held =
-      project && !args.resendContext
-        ? await heldContext(ctx, args.chat, args.model)
-        : undefined;
+    const turn = taskOwnerPrompt(task, message, held);
     const projectBlock = project
       ? await childTaskProjectBlock(
           ctx,
@@ -206,20 +213,18 @@ async function ownerPromptContext(
         : turn.message,
       repoPromptHeld: projectBlock?.repoPromptHeld,
       coordinatorContext:
-        projectBlock && getAIModelProvider(args.model) === "claude"
-          ? projectBlock.current
+        getAIModelProvider(args.model) === "claude"
+          ? { ...projectBlock?.current, taskBriefHash: turn.taskBriefHash }
           : undefined,
       prUrl: owner.kind === "standalone" ? session.prUrl : task.prUrl,
       inProject: project !== null,
+      held,
     };
   }
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (project) {
     const timeZone = project.timeZone ?? "UTC";
-    const held = args.resendContext
-      ? undefined
-      : await heldContext(ctx, args.chat, args.model);
     const context = coordinatorContextBlocks(
       {
         summary: await projectBriefBlock(ctx, project),
@@ -250,9 +255,10 @@ async function ownerPromptContext(
       inProject: true,
       coordinatorContext:
         getAIModelProvider(args.model) === "claude" ? context.current : undefined,
+      held,
     };
   }
-  return { message, prUrl: session.prUrl, inProject: false };
+  return { message, prUrl: session.prUrl, inProject: false, held };
 }
 
 export async function buildSessionPrompt(
@@ -287,6 +293,24 @@ export async function buildSessionPrompt(
 
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
+  if (sessionOwner(session).kind === "ave") {
+    return {
+      prompt: buildAveTurnPrompt({
+        now: new Date(),
+        user: {
+          name:
+            user?.fullName ??
+            ([user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
+              undefined),
+          isAdmin: user?.isAdmin === true,
+        },
+        role: user?.role ?? undefined,
+        customInstructions: user?.customInstructions ?? undefined,
+        message: prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage,
+      }),
+      branchName,
+    };
+  }
 
   const [readableRepos, linkedRepoRows, owner, history, peopleSaid] =
     await Promise.all([
@@ -316,6 +340,11 @@ export async function buildSessionPrompt(
     chat.provider,
   );
   const followUp = handoff.kind === "none" && hasDeliveredTurn(history);
+  const instructionsHash = fingerprint(
+    `${customInstructionsBlock}\n${repo.systemPrompt ?? ""}\n${rootDirectory}`,
+  );
+  const instructionsHeld =
+    followUp && owner.held?.instructionsHash === instructionsHash;
   const linkedRepos = linkedRepoRows.map((row) => ({
     owner: row.owner,
     name: row.name,
@@ -338,6 +367,7 @@ export async function buildSessionPrompt(
     readableRepos,
     linkedRepos,
     followUp,
+    instructionsHeld,
     staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
@@ -360,5 +390,12 @@ export async function buildSessionPrompt(
     prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
-  return { prompt, branchName, coordinatorContext: owner.coordinatorContext };
+  return {
+    prompt,
+    branchName,
+    coordinatorContext:
+      getAIModelProvider(args.model) === "claude"
+        ? { ...owner.coordinatorContext, instructionsHash }
+        : owner.coordinatorContext,
+  };
 }
