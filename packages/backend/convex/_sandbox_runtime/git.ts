@@ -374,7 +374,7 @@ export async function installRuntimeEnv(
   );
 }
 
-async function sandboxGetsRepoEnv(
+async function sandboxHoldsRepo(
   ctx: ActionCtx,
   sandboxId: string,
 ): Promise<boolean> {
@@ -386,14 +386,22 @@ export async function restoreRuntimeCredentials(
   sandbox: SandboxHandle,
   repoId: Id<"githubRepos">,
 ) {
-  const [repo, { sandboxEnvVars }, repoEnv] = await Promise.all([
+  const [repo, { sandboxEnvVars }, holdsRepo] = await Promise.all([
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveSandboxCredentials(ctx, repoId),
-    sandboxGetsRepoEnv(ctx, sandbox.id),
+    sandboxHoldsRepo(ctx, sandbox.id),
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
+  if (!holdsRepo) {
+    await installRuntimeEnv(
+      sandbox,
+      repo.installationId,
+      aveSandboxEnv(sandboxEnvVars),
+    );
+    return;
+  }
   await installRuntimeEnv(sandbox, repo.installationId, {
-    ...(repoEnv ? sandboxEnvVars : aveSandboxEnv(sandboxEnvVars)),
+    ...sandboxEnvVars,
     REPO_ID: repoId,
   });
   await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
@@ -464,9 +472,16 @@ async function createSandbox(
       `createSandbox: created id=${sandbox.id}, cpu=${sandbox.cpu}, memory=${sandbox.memory}, disk=${sandbox.disk}`,
     );
     try {
-      const { token } = await mintSandboxGitToken(installationId, gitAccess);
+      const env =
+        gitAccess.kind === "none"
+          ? sandboxEnvVars
+          : {
+              ...sandboxEnvVars,
+              GITHUB_TOKEN: (await mintSandboxGitToken(installationId, gitAccess))
+                .token,
+            };
       await runLoggedGitStep("createSandbox.writeEvaEnv", sandbox.id, () =>
-        installRuntimeEnv(sandbox, installationId, { ...sandboxEnvVars, GITHUB_TOKEN: token }),
+        installRuntimeEnv(sandbox, installationId, env),
       );
       if (onSandboxAcquired) {
         await onSandboxAcquired(sandbox);
@@ -996,6 +1011,21 @@ export async function cloneRepoInto(
         REPO_CLONE_TIMEOUT_SECONDS,
       ),
     { delayStepMs: 2000 },
+  );
+}
+
+async function initEmptyWorkspace(sandbox: SandboxHandle): Promise<void> {
+  const dir = quote([WORKSPACE_DIR]);
+  await execHandle(
+    sandbox,
+    [
+      `rm -rf ${quote([LEGACY_WORKSPACE_DIR])} ${dir}`,
+      `mkdir -p ${dir}`,
+      `cd ${dir}`,
+      "git init -q",
+      'git -c user.name=Eva -c user.email=eva@localhost commit -q --allow-empty -m "Empty workspace"',
+    ].join(" && "),
+    30,
   );
 }
 
@@ -1573,7 +1603,8 @@ export async function createSandboxAndPrepareRepo(
 ): Promise<PreparedSandbox> {
   let sandbox: SandboxHandle | undefined;
   try {
-    const scopedAccess: SandboxGitAccess = gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } };
+    const scopedAccess: SandboxGitAccess =
+      gitAccess.kind === "write" ? { kind: "write", repo: { name } } : gitAccess;
     const details = `${owner}/${name}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
     return await runLoggedGitStep(
       "createSandboxAndPrepareRepo",
@@ -1627,6 +1658,10 @@ export async function createSandboxAndPrepareRepo(
           () => bootstrapVercelDocker(createdSandbox),
         );
         if (!deferDocker) await dockerReady;
+        if (gitAccess.kind === "none") {
+          await initEmptyWorkspace(sandbox);
+          return { sandbox, usedSnapshot: false, dockerReady };
+        }
         if (effectiveSnapshot || forkFrom) {
           await Promise.all([
             normalizeSnapshotWorktree(sandbox),
@@ -1783,13 +1818,15 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      await installRuntimeEnv(
-        sandbox,
-        installationId,
-        (await sandboxGetsRepoEnv(ctx, sandbox.id))
-          ? sandboxEnvVars
-          : aveSandboxEnv(sandboxEnvVars),
-      );
+      if (!(await sandboxHoldsRepo(ctx, sandbox.id))) {
+        await installRuntimeEnv(
+          sandbox,
+          installationId,
+          aveSandboxEnv(sandboxEnvVars),
+        );
+        return sandbox;
+      }
+      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,

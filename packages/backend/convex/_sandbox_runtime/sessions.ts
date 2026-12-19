@@ -885,7 +885,7 @@ async function prepareSessionSandboxInternal(
         branch: args.branchName,
       }),
   );
-  const { sandboxEnvVars, snapshotName } = profile.repoEnv
+  const { sandboxEnvVars, snapshotName } = profile.holdsRepo
     ? resolvedContext
     : {
         sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
@@ -977,12 +977,14 @@ async function prepareSessionSandboxInternal(
         undefined,
         true,
         profile,
-        readOnly
-          ? {
-              kind: "read",
-              repo: { githubId: repo?.githubId, name: args.repoName },
-            }
-          : SANDBOX_GIT_WRITE,
+        !profile.holdsRepo
+          ? { kind: "none" }
+          : readOnly
+            ? {
+                kind: "read",
+                repo: { githubId: repo?.githubId, name: args.repoName },
+              }
+            : SANDBOX_GIT_WRITE,
       ),
   );
   const prepared = forkFrom
@@ -1023,19 +1025,21 @@ async function prepareSessionSandboxInternal(
       "Syncing repository refs...",
     );
     const syncingAt = Date.now();
-    await runLoggedSessionStep(
-      "newSessionSandbox.syncSessionRefsForRestore",
-      sandboxDetails,
-      () =>
-        syncSessionRefsForRestore(
-          handle,
-          args.repoOwner,
-          args.repoName,
-          args.branchName,
-          args.baseBranch,
-          { refreshBase: true },
-        ),
-    );
+    if (profile.holdsRepo) {
+      await runLoggedSessionStep(
+        "newSessionSandbox.syncSessionRefsForRestore",
+        sandboxDetails,
+        () =>
+          syncSessionRefsForRestore(
+            handle,
+            args.repoOwner,
+            args.repoName,
+            args.branchName,
+            args.baseBranch,
+            { refreshBase: true },
+          ),
+      );
+    }
     completedSteps.push({
       type: "tool",
       label: "Syncing repository refs...",
