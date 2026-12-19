@@ -10,6 +10,8 @@ import {
 } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { IconGitPullRequest, IconPencil } from "@tabler/icons-react";
+import { AppLogo } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
@@ -35,6 +37,8 @@ interface ReviewsSidebarRowProps {
     authorLogin: string | null;
     updatedAt: string;
   };
+  app: RepoWithLogo;
+  appLabel: string;
   href: string;
   githubUrl: string;
   isActive: boolean;
@@ -45,6 +49,8 @@ interface ReviewsSidebarRowProps {
 
 export function ReviewsSidebarRow({
   pr,
+  app,
+  appLabel,
   href,
   githubUrl,
   isActive,
@@ -67,7 +73,7 @@ export function ReviewsSidebarRow({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <SharedLayoutNavSurface
-            itemId={String(pr.number)}
+            itemId={`${app._id}-${pr.number}`}
             isActive={isActive}
           >
             <Link
@@ -90,14 +96,7 @@ export function ReviewsSidebarRow({
             >
               <span className="flex w-full min-w-0 items-center gap-2">
                 <span className={SESSIONS_LEADING_SLOT}>
-                  <IconGitPullRequest
-                    size={14}
-                    className={
-                      pr.draft || pr.state !== "open"
-                        ? "text-muted-foreground"
-                        : "text-emerald-600 dark:text-emerald-400"
-                    }
-                  />
+                  <AppLogo repo={app} size={14} />
                 </span>
                 <span className="truncate text-sm font-medium">{pr.title}</span>
               </span>
@@ -107,7 +106,18 @@ export function ReviewsSidebarRow({
                   SESSIONS_TEXT_INDENT,
                 )}
               >
-                <span className="shrink-0">#{pr.number}</span>
+                <span className="max-w-[45%] shrink-0 truncate">{appLabel}</span>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <IconGitPullRequest
+                    size={12}
+                    className={
+                      pr.draft || pr.state !== "open"
+                        ? "text-muted-foreground"
+                        : "text-success"
+                    }
+                  />
+                  #{pr.number}
+                </span>
                 {pr.authorLogin ? (
                   <span className="truncate">{pr.authorLogin}</span>
                 ) : null}

@@ -18,6 +18,7 @@ export function NewDocumentDialog({
   busy = false,
   extra,
   alternate,
+  appPicker,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -26,6 +27,7 @@ export function NewDocumentDialog({
   busy?: boolean;
   extra?: ReactNode;
   alternate?: ReactNode;
+  appPicker?: ReactNode;
 }) {
   const [title, setTitle] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -67,6 +69,7 @@ export function NewDocumentDialog({
             />
             {extra}
             <DialogFooter>
+              {appPicker ? <div className="mr-auto">{appPicker}</div> : null}
               <Button
                 variant="ghost"
                 onClick={() => {

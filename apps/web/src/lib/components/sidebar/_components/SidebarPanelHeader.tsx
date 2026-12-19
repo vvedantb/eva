@@ -7,6 +7,7 @@ import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPi
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
 import {
   getFlatPanelTitle,
+  pinnedSection,
   type SidebarPanelFlags,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
@@ -48,9 +49,7 @@ function FlatPanelHeaderContent({
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-base font-medium text-sidebar-primary",
-          flags.showGlobalSessionsPanel || flags.showGlobalProjectsPanel
-            ? "pl-0.5"
-            : "pl-2",
+          pinnedSection(flags) !== null ? "pl-0.5" : "pl-2",
         )}
       >
         {getFlatPanelTitle(flags)}
