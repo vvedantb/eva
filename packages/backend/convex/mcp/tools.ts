@@ -647,7 +647,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     .datetime({ offset: true })
     .optional()
     .describe(
-      'Project coordinator only: start this task at this time instead of at once, as an ISO 8601 time with the person\'s offset, e.g. "2026-12-12T09:00:00+01:00". Must be in the future.',
+      'Project coordinator only: start this task at this time instead of at once ("in 2 days", "Friday at 9"), as an ISO 8601 time with the offset of the person\'s time zone from the turn header, e.g. "2026-12-12T09:00:00+01:00". Must be in the future. Reply with the date and time it starts. The task starts when the code may have changed: write its brief so it stands alone and checks the current state first ("If the flag is already gone, report that and stop.").',
     );
 
   const linkedRepoNamesArg = z
