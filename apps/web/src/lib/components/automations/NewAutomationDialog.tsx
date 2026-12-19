@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import {
   Button,
   Dialog,
@@ -50,14 +50,18 @@ export function NewAutomationDialog({
     repos?.[0];
   if (app === undefined) return null;
 
+  const createdSegment = async (id: Id<"automations">) => {
+    const created = await convex.query(api.automations.get, { id });
+    return created ? entityPathSegment(created) : null;
+  };
+
   const handleCreate = async () => {
     const trimmed = title.trim();
     if (!trimmed) return;
     setIsCreating(true);
     try {
       const id = await createAutomation({ repoId: app._id, title: trimmed });
-      const created = await convex.query(api.automations.get, { id });
-      const segment = created ? entityPathSegment(created) : null;
+      const segment = await createdSegment(id);
       if (!segment) {
         setIsCreating(false);
         return;

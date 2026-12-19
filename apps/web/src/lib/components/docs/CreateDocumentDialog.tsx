@@ -132,14 +132,14 @@ export function CreateDocumentDialog({
           ) : undefined
         }
         extra={
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-control border border-border bg-surface-secondary/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
+          <Button
+            variant="secondary"
+            className="w-full justify-start"
             onClick={() => setMode({ kind: "upload", pasted: "", busy: false })}
           >
             <IconUpload size={14} />
             Upload PRD instead
-          </button>
+          </Button>
         }
         alternate={
           mode.kind === "upload" ? (

@@ -92,6 +92,7 @@ export function GlobalAutomationsSidebar({
           if (!segment) return null;
           const { app } = automation;
           const isSelected = automationMatchesPath(app, segment, pathname);
+          const href: string = `${repoBasePaths(app)[0]}/automations/${segment}`;
           return (
             <m.div key={automation._id} {...sidebarRowPresence}>
               <SharedLayoutNavSurface
@@ -106,7 +107,7 @@ export function GlobalAutomationsSidebar({
                   userId={automation.createdBy}
                 >
                   <Link
-                    to={`${repoBasePaths(app)[0]}/automations/${segment}`}
+                    to={href}
                     onClick={onNavigate}
                     className={sidebarNavLinkClass(isSelected)}
                   >
