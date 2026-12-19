@@ -2,6 +2,7 @@ import {
   sectionRows,
   sessionListSection,
   type ListSectionGroup,
+  type UnreadOf,
 } from "./listSections";
 import type { SandboxStatus } from "./sandboxStatus";
 
@@ -166,8 +167,8 @@ export function isSessionListGrouping(
 /**
  * The Sessions list grouped by status: every app's rows, each session once (a
  * linked-in row shows under the first app that lists it), sorted by `order`,
- * then split by `sectionRows`. A session leaves only when someone marks it
- * done.
+ * then split by `sectionRows` (`unreadOf` decides the Unread section). A
+ * session leaves only when someone marks it done.
  */
 export function sessionListSections<
   S extends ListedSession & {
@@ -176,12 +177,14 @@ export function sessionListSections<
     isExecuting?: boolean;
     status: SandboxStatus;
     sandboxError?: string;
+    hasUnread: boolean;
   },
   R,
 >(
   entries: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
   order: SessionSortOrder,
   sandboxHidden: boolean,
+  unreadOf: UnreadOf,
 ): Array<ListSectionGroup<{ session: S; repo: R }>> {
   const repoOf = new Map<string, R>();
   const sessions: S[] = [];
@@ -196,5 +199,5 @@ export function sessionListSections<
     const repo = repoOf.get(session._id);
     return repo === undefined ? [] : [{ session, repo }];
   });
-  return sectionRows(rows, (row) => sessionListSection(row.session), sandboxHidden);
+  return sectionRows(rows, (row) => sessionListSection(row.session, unreadOf(row.session)), sandboxHidden);
 }

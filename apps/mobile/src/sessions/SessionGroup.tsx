@@ -3,6 +3,7 @@ import {
   entityHref,
   prStateLabel,
   prStateTone,
+  liveUnread,
   sessionListSections,
   repoDisplayLabel,
   sessionActivityAt,
@@ -89,8 +90,8 @@ function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
  * none), and an app with no rows in this list mode is left out (the web
  * draws its empty copy in the group); each shows "Visible threads" rows
  * (three by default), and "Show more" shows the rest. By status
- * (`sessionListSections`): Needs you, Working, Awake and Asleep, each only
- * when it has rows.
+ * (`sessionListSections`): Needs you, Unread, Working, Awake and Asleep, each
+ * only when it has rows.
  */
 export function useSessionGroups(
   entries: SessionEntry[] | undefined,
@@ -116,7 +117,7 @@ export function useSessionGroups(
   const all = entries ?? [];
   const sections: SessionGroupSection[] =
     groupBy === "status"
-      ? sessionListSections(all, sessionSortOrder, sandboxHidden).map((section) => ({
+      ? sessionListSections(all, sessionSortOrder, sandboxHidden, liveUnread).map((section) => ({
           key: section.key,
           rows: section.rows,
           data: section.rows,
