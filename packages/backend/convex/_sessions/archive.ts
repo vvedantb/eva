@@ -88,7 +88,7 @@ export async function clearDeletedSessionSandbox(
 /**
  * A repo's standalone work sessions, live or archived (the Sessions list),
  * newest first when `newest` is set. Rows outside any project include
- * coordinator, preview and Ave sessions, which are skipped.
+ * coordinator, preview and Ave sessions and saved Drafts, which are skipped.
  */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
@@ -108,12 +108,14 @@ export async function listRepoSessionsByArchive(
           ? notDeleted.gte("archive.archivedAt", 0)
           : notDeleted.eq("archive.archivedAt", undefined);
       });
+  const listed = (session: Doc<"sessions">) =>
+    isStandaloneWork(session) && session.workStatus !== "draft";
   if (newest === undefined) {
-    return (await query(db).collect()).filter(isStandaloneWork);
+    return (await query(db).collect()).filter(listed);
   }
   const rows: Doc<"sessions">[] = [];
   for await (const session of query(db).order("desc")) {
-    if (!isStandaloneWork(session)) continue;
+    if (!listed(session)) continue;
     rows.push(session);
     if (rows.length >= newest) break;
   }
