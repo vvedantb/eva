@@ -6,7 +6,6 @@ import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusList } from "@/lib/components/sidebar/_components/GlobalSessionStatusList";
-import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   filterSessionsStartedBy,
   SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -112,13 +111,6 @@ export function GlobalSessionsSidebar({
   return (
     <>
       <div className="flex-1 px-0 pb-1">
-        <div className="pb-2 pt-1">
-          <RailViewNav
-            section="sessions"
-            pathname={pathname}
-            onNavigate={onNavigate}
-          />
-        </div>
         {orderedEntries === undefined ? (
           <CenteredSpinner label="Loading sessions" className="min-h-48" />
         ) : orderedEntries.length === 0 ? (

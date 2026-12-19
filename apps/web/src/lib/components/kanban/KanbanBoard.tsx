@@ -180,7 +180,7 @@ export function KanbanBoard<T extends BaseTask>({
           className={cn(
             "flex w-full min-w-0 items-stretch gap-2 pb-1 sm:gap-3",
             fillHeight &&
-              "h-full min-h-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:snap-none",
+              "h-full min-h-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x-end snap-x snap-mandatory sm:snap-none",
           )}
         >
           <AnimatePresence initial={false}>
