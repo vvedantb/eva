@@ -298,7 +298,7 @@ function routineTools(
   return [
     defineTool({
       name: "create_routine",
-      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words.`,
+      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. Use it, not a task, when the person asks for something that repeats ("every weekday at 9…", "whenever a PR merges…"). Add a gate when the routine only matters if something is wrong. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words ("Weekdays 09:00").`,
       mutating: true,
       input: {
         title: z.string().min(1).describe('A short name, e.g. "Nudge stuck tasks".'),

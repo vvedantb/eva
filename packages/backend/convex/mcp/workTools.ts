@@ -256,7 +256,7 @@ In a project coordinator chat, name the task by taskNumber; only this project's 
   tools.push(
     defineTool({
       name: "cancel_scheduled_task",
-      description: `Cancel a task's scheduled run before it starts. A quick task stays in todo; a project task is cancelled. Does not stop a run already in progress (use stop_agent). Rejected when the task is not scheduled.
+      description: `Cancel a task's scheduled run before it starts. A quick task stays in todo; a project task is cancelled. To run it now instead, use start_task. Does not stop a run already in progress (use stop_agent). Rejected when the task is not scheduled.
 
 In a project coordinator chat, name the task by taskNumber; only this project's tasks.`,
       mutating: true,
