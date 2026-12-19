@@ -6,6 +6,7 @@ import {
   projectPullRequestsNewestFirst,
   projectPullRequestTitle,
   projectTaskPromptAction,
+  projectTaskRowLine,
   projectTaskSummaryLine,
   projectTaskView,
   type ProjectTaskView,
@@ -61,6 +62,26 @@ describe("projectTaskSummaryLine", () => {
     expect(
       projectTaskSummaryLine(task({ ...row, numId: 1237 }), view("idle"), none),
     ).toBe("#1237 · Waiting for a free slot");
+  });
+
+  it("keeps only the number, and a second line only for an action reason", () => {
+    const line = (
+      row: SummarizableProjectTaskRow,
+      rowView: ProjectTaskView,
+      extra: Partial<Parameters<typeof projectTaskRowLine>[2]> = {},
+    ) => {
+      const { number, actionReason } = projectTaskRowLine(row, rowView, { ...none, ...extra });
+      return [number, actionReason];
+    };
+    const draft = { taskNumber: 61, numId: 1237, status: "business_review" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
+    expect(line(draft, view("idle"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, status: "todo" }, { ...view("idle"), withCoordinator: true } as ProjectTaskView, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
+    expect(line(draft, view("working"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, status: "done", prUrl: "https://github.com/acme/web/pull/1788", prState: "open" }, view("blocked", "review"))).toEqual(["#61", "Needs you: review PR #1788"]);
+    expect(line(draft, view("blocked", "failed"))).toEqual(["#61", "Failed twice"]);
+    expect(line(draft, view("working"), { failed: true })).toEqual(["#61", "Run failed, Eva will retry"]);
+    expect(line(draft, view("blocked", "question"), { notes: { ask: "Which DB?", reports: [] } })).toEqual(["#61", "Asks: Which DB?"]);
+    expect(projectTaskRowLine(draft, view("idle"), none).full).toBe("#61 · Waiting for a free slot · Phase 61");
   });
 
   it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {

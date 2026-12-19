@@ -355,35 +355,67 @@ function projectTaskNumberLabel(
   return num !== undefined ? `#${num}` : undefined;
 }
 
+interface ProjectTaskLineExtra {
+  notes: ProjectTaskNotes | undefined;
+  failed: boolean;
+  otherRepoLabel: string | undefined;
+  numIdOf?: (taskId: string) => number | undefined;
+  open?: boolean;
+}
+
+function projectTaskReasonFor(
+  row: SummarizableProjectTaskRow,
+  view: ProjectTaskView,
+  extra: ProjectTaskLineExtra,
+): string {
+  return projectTaskReason(row, view, {
+    ask: extra.notes?.ask,
+    failed: extra.failed,
+    mergedIntoNumId:
+      row.mergedIntoTaskId !== undefined
+        ? extra.numIdOf?.(row.mergedIntoTaskId)
+        : undefined,
+  });
+}
+
 export function projectTaskSummaryLine(
   row: SummarizableProjectTaskRow,
   view: ProjectTaskView,
-  extra: {
-    notes: ProjectTaskNotes | undefined;
-    failed: boolean;
-    otherRepoLabel: string | undefined;
-    numIdOf?: (taskId: string) => number | undefined;
-    open?: boolean;
-  },
+  extra: ProjectTaskLineExtra,
 ): string {
   const reports = extra.notes?.reports.length ?? 0;
   return [
     projectTaskNumberLabel(row),
     extra.open === true ? "Open" : undefined,
-    projectTaskReason(row, view, {
-      ask: extra.notes?.ask,
-      failed: extra.failed,
-      mergedIntoNumId:
-        row.mergedIntoTaskId !== undefined
-          ? extra.numIdOf?.(row.mergedIntoTaskId)
-          : undefined,
-    }),
+    projectTaskReasonFor(row, view, extra),
     extra.otherRepoLabel,
     row.phaseLabel,
     reports === 0 ? undefined : reports === 1 ? "1 report" : `${reports} reports`,
   ]
     .filter((part) => part !== undefined && part !== "")
     .join(" · ");
+}
+
+export interface ProjectTaskRowLine {
+  number: string | undefined;
+  actionReason: string | undefined;
+  full: string;
+}
+
+export function projectTaskRowLine(
+  row: SummarizableProjectTaskRow,
+  view: ProjectTaskView,
+  extra: ProjectTaskLineExtra,
+): ProjectTaskRowLine {
+  const needsAction =
+    view.displayStatus === "blocked" ||
+    (view.displayStatus === "working" &&
+      (extra.failed || extra.notes?.ask !== undefined));
+  return {
+    number: projectTaskNumberLabel(row),
+    actionReason: needsAction ? projectTaskReasonFor(row, view, extra) : undefined,
+    full: projectTaskSummaryLine(row, view, extra),
+  };
 }
 
 export interface ProjectPullRequest {
