@@ -26,6 +26,9 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
+import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { z } from "zod";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 
@@ -35,13 +38,37 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   project: IconLayoutKanban,
 };
 
+/** Whether the list includes documents a session, quick task or project wrote; on by default, as the web's Documents. */
+const showChatDocsStore = persistedStore<boolean>("docs-show-chat-docs", true, jsonParser(z.boolean()));
+
+export function DocsOptionsButton() {
+  const showChatDocs = showChatDocsStore.useValue("docs");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <SessionsOptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
+      <MenuSheet open={open} onOpenChange={setOpen} title="Options">
+        <SheetRow
+          icon={IconMessage}
+          title="Show chat documents"
+          multiple
+          active={showChatDocs}
+          onPress={() => showChatDocsStore.set("docs", !showChatDocs)}
+        />
+      </MenuSheet>
+    </>
+  );
+}
+
 /**
  * Every app's documents in one list, most recently updated first, each row
- * led by its app's logo, as the web's Documents rail. PR recaps stay hidden.
+ * led by its app's logo, as the web's Documents rail. PR recaps stay hidden;
+ * chat documents show while "Show chat documents" is on.
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
   const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
+  const showChatDocs = showChatDocsStore.useValue("docs");
   const actions = useDocActions();
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -53,6 +80,7 @@ export function DocsSection() {
   const seen = new Set<string>();
   const rows = docs
     .filter((doc) => doc.kind !== "pr-recap")
+    .filter((doc) => showChatDocs || !doc.source)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((doc) => {
       const app = repoById.get(doc.repoId);

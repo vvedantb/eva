@@ -36,7 +36,8 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
 type PostedComment = Extract<PreviewComment, { kind: "message" }>;
 type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number];
 
-type SheetScreen = { kind: "list" } | { kind: "thread"; id: Id<"messages"> };
+/** The list keeps the scroll offset it had when a thread opened, so Back returns to the same place, as the web. */
+type SheetScreen = { kind: "list"; restoreY: number } | { kind: "thread"; id: Id<"messages">; listY: number };
 
 const SHEET_HEIGHT_SHARE = 0.85;
 
@@ -72,11 +73,14 @@ export function PreviewCommentsSheet({
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const [screen, setScreen] = useState<SheetScreen>({ kind: "list" });
+  const [screen, setScreen] = useState<SheetScreen>({ kind: "list", restoreY: 0 });
+  const listY = useRef(0);
+  const listScroller = useRef<{ scrollTo: (options: { y: number; animated: boolean }) => void }>(null);
+  const listBodyRefProp = { ref: listScroller };
   const [shownOpen, setShownOpen] = useState(open);
   if (open !== shownOpen) {
     setShownOpen(open);
-    if (open) setScreen({ kind: "list" });
+    if (open) setScreen({ kind: "list", restoreY: 0 });
   }
   const resolvedCount = comments.filter(isPreviewCommentResolved).length;
   const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
@@ -92,8 +96,9 @@ export function PreviewCommentsSheet({
       onOpenChange(false);
       onOpenPage(comment.pagePath);
     });
-  const openThread = (id: Id<"messages">) => setScreen({ kind: "thread", id });
-  const backToList = () => setScreen({ kind: "list" });
+  const openThread = (id: Id<"messages">) =>
+    setScreen((current) => ({ kind: "thread", id, listY: current.kind === "list" ? listY.current : current.listY }));
+  const backToList = () => setScreen((current) => ({ kind: "list", restoreY: current.kind === "thread" ? current.listY : 0 }));
   const { height: windowHeight } = useWindowDimensions();
   const fillBody = useSheetBodyFillingTallSheet();
   return (
@@ -123,7 +128,21 @@ export function PreviewCommentsSheet({
               ]}
               onChange={setStatus}
             />
-            <SheetBody {...fillBody}>
+            <SheetBody
+              {...fillBody}
+              {...listBodyRefProp}
+              onScroll={({ nativeEvent }) => {
+                listY.current = nativeEvent.contentOffset.y;
+              }}
+              onLayout={() => {
+                if (screen.kind === "list" && screen.restoreY === 0) listY.current = 0;
+              }}
+              onContentSizeChange={() => {
+                if (screen.kind !== "list" || screen.restoreY === 0) return;
+                listScroller.current?.scrollTo({ y: screen.restoreY, animated: false });
+                setScreen({ kind: "list", restoreY: 0 });
+              }}
+            >
               {shown.length === 0 ? (
                 <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
               ) : (
@@ -174,14 +193,7 @@ function CommentCard({
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const setResolved = useMutation(api.previewComments.setResolved);
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
-  const toggle = () => {
-    if (comment.kind !== "message") return;
-    setResolved({ id: comment.id, resolved: !resolved }).catch(() =>
-      toast.error(resolved ? PREVIEW_COMMENTS_COPY.reopenFailed : PREVIEW_COMMENTS_COPY.resolveFailed, { id: "preview-comment-resolve" }),
-    );
-  };
   return (
     <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
       <View className="flex-row items-center gap-1.5">
@@ -224,15 +236,7 @@ function CommentCard({
           >
             {comment.replies > 0 ? THREAD_COPY.viewReplies(comment.replies) : PREVIEW_COMMENTS_COPY.reply}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            fullWidth={false}
-            leftIcon={resolved ? <IconArrowBackUp size={14} color={theme.foreground} /> : <IconCheck size={14} color={theme.foreground} />}
-            onPress={toggle}
-          >
-            {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
-          </Button>
+          <ResolveButton comment={comment} />
           <View className="flex-1" />
           {onView ? (
             <ViewCommentButton comment={comment} onView={onView} />
@@ -240,6 +244,28 @@ function CommentCard({
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** Resolves or reopens a posted comment; on its card and in its thread header, as the web. */
+function ResolveButton({ comment }: { comment: PostedComment }) {
+  const theme = EVA_THEME[useScheme()];
+  const setResolved = useMutation(api.previewComments.setResolved);
+  const resolved = comment.resolved !== undefined;
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      fullWidth={false}
+      leftIcon={resolved ? <IconArrowBackUp size={14} color={theme.foreground} /> : <IconCheck size={14} color={theme.foreground} />}
+      onPress={() =>
+        setResolved({ id: comment.id, resolved: !resolved }).catch(() =>
+          toast.error(resolved ? PREVIEW_COMMENTS_COPY.reopenFailed : PREVIEW_COMMENTS_COPY.resolveFailed, { id: "preview-comment-resolve" }),
+        )
+      }
+    >
+      {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
+    </Button>
   );
 }
 
@@ -325,6 +351,7 @@ function CommentThread({
           <IconChevronLeft size={20} color={theme.foreground} />
         </HeaderIconButton>
         <SheetTitle className="min-w-0 flex-1">{THREAD_COPY.title}</SheetTitle>
+        <ResolveButton comment={comment} />
         {threads.length > 1 && index >= 0 ? (
           <View className="flex-row items-center">
             <StepButton direction="previous" label={THREAD_COPY.previous} disabled={!previous} onPress={() => previous && onStep(previous.id)} />

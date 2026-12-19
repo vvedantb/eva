@@ -1066,6 +1066,7 @@ function ChatMessageRow({
     !message.media?.length &&
     !tabbed &&
     !markdownFillsRow(message.content);
+  const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
@@ -1089,8 +1090,10 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} at={message.timestamp} /> : null}
-        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
-        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
+        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} model={evaModel} /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? (
+          <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} model={evaModel} />
+        ) : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}

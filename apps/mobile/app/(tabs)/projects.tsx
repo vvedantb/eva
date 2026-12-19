@@ -8,7 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { DocsSection } from "@/docs/DocsSection";
+import { DocsOptionsButton, DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
 import {
   ProjectsOptionsButton,
@@ -70,12 +70,15 @@ export default function ProjectsScreen() {
                 </HeaderIconButton>
               </>
             ) : section.id === "docs" ? (
-              <HeaderIconButton
+              <>
+                <DocsOptionsButton />
+                <HeaderIconButton
                 label="New document"
-                onPress={() => router.push("/doc/new")}
-              >
-                <IconPlus size={18} color={foreground} />
-              </HeaderIconButton>
+                  onPress={() => router.push("/doc/new")}
+                >
+                  <IconPlus size={18} color={foreground} />
+                </HeaderIconButton>
+              </>
             ) : section.id === "automations" ? (
               <HeaderIconButton label="New automation" onPress={newAutomation.open}>
                 <IconPlus size={18} color={foreground} />

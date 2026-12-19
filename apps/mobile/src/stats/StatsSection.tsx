@@ -1,9 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { formatDurationCompactMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import dayjs from "@eva/shared/dates";
+import { CHART_SERIES_COLORS, runTypeSeries } from "@eva/shared/statsCharts";
 import {
   DAY_MS,
   HOUR_MS,
+  getBucketSize,
   getPreviousStartTime,
   getStartTime,
   HOURS_SAVED_PER_TASK,
@@ -34,6 +37,7 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
+import { StatsLineChart } from "./StatsLineChart";
 import { RunsList } from "./RunsList";
 import { UsageOverview } from "./UsageOverview";
 
@@ -56,9 +60,9 @@ const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
 /**
  * The web Stats page (`StatsClient`) for every app or one: the range (24h to
  * All; 30 days first, as the web) and the web's tabs. Impact: the KPIs with
- * their change against the window before, Estimated Hours Saved, Session to
- * PR and Top contributors; the web's charts are not drawn on the phone.
- * Usage: spend and tokens (`UsageOverview`). Runs: groups by project and
+ * their change against the window before, Estimated Hours Saved, Runs over
+ * time, Session to PR and Top contributors; the web's other charts are not
+ * drawn on the phone. Usage: spend, tokens and cache hit rate (`UsageOverview`). Runs: groups by project and
  * by type, each opening its runs a page at a time (`RunsList`).
  */
 export function StatsSection() {
@@ -140,7 +144,14 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
   const startTime = getStartTime(range, now);
   const stats = useQuery(api.analytics.getImpactStats, { repoIds, startTime, previousStartTime: getPreviousStartTime(range, now) });
   const leaderboard = useQuery(api.analytics.getLeaderboard, { repoIds, startTime });
-  if (stats === undefined || leaderboard === undefined) return <CenteredSpinner label="Loading stats" />;
+  const timeline = useQuery(api.analytics.getActivityTimeline, {
+    repoIds,
+    startTime: startTime ?? now - 90 * DAY_MS,
+    endTime: now,
+    bucketSizeMs: getBucketSize(range),
+  });
+  if (stats === undefined || leaderboard === undefined || timeline === undefined) return <CenteredSpinner label="Loading stats" />;
+  const runSeries = runTypeSeries(timeline);
   return (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 12 }}>
           <View className="flex-row flex-wrap gap-3">
@@ -188,6 +199,24 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
             trend={null}
             wide
           />
+          <Card title="Runs over time">
+            {runSeries.length === 0 ? (
+              <Text className="font-instrument-sans py-6 text-center text-sm" style={{ color: theme.mutedForeground }}>
+                No runs yet
+              </Text>
+            ) : (
+              <StatsLineChart
+                series={runSeries.map((entry) => ({
+                  label: entry.label,
+                  color: entry.colorIndex === null ? theme.mutedForeground : (CHART_SERIES_COLORS[entry.colorIndex] ?? theme.mutedForeground),
+                  data: entry.data,
+                }))}
+                labels={timeline.map((bucket) => dayjs(bucket.date).format("D MMM"))}
+                stacked
+                legend
+              />
+            )}
+          </Card>
           <Card title="Session to PR">
             <Bar label="Sessions Created" value={stats.totalSessions} share={1} />
             <Bar label="PRs Opened" value={stats.sessionsWithPr} share={stats.totalSessions > 0 ? stats.sessionsWithPr / stats.totalSessions : 0} />
