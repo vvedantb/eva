@@ -2,16 +2,18 @@ import { sandboxDisplayStatus, type SandboxDisplayStatus, type SandboxStatus } f
 
 /**
  * The sections of the Sessions and Projects lists (web sidebar, phone) when
- * grouped by status, in order. A row sits in the first that fits: Eva waits
- * for its answer, Eva runs a turn, its sandbox is on (or waking), else its
- * sandbox is off (asleep, going to sleep, or a failed wake, which keeps its
- * red dot).
+ * grouped by status, in display order. A row sits in the first that fits, in
+ * this order: Eva waits for its answer, Eva runs a turn, it has news you have
+ * not read, its sandbox is on (or waking), else its sandbox is off (asleep,
+ * going to sleep, or a failed wake, which keeps its red dot). Unread shows
+ * above Working: finished work waits on you, a running turn does not.
  */
-export const LIST_SECTIONS = ["needs_you", "working", "awake", "asleep"] as const;
+export const LIST_SECTIONS = ["needs_you", "unread", "working", "awake", "asleep"] as const;
 export type ListSection = (typeof LIST_SECTIONS)[number];
 
 export const LIST_SECTION_LABELS: Record<ListSection, string> = {
   needs_you: "Needs you",
+  unread: "Unread",
   working: "Working",
   awake: "Awake",
   asleep: "Asleep",
@@ -20,23 +22,38 @@ export const LIST_SECTION_LABELS: Record<ListSection, string> = {
 export function listSection(row: {
   awaitingAnswer: boolean;
   working: boolean;
+  unread: boolean;
   sandbox: SandboxDisplayStatus;
 }): ListSection {
   if (row.awaitingAnswer) return "needs_you";
   if (row.working) return "working";
+  if (row.unread) return "unread";
   return row.sandbox === "active" || row.sandbox === "starting" ? "awake" : "asleep";
 }
 
+/**
+ * Whether a row counts as unread for its section. Lists beside the open chat
+ * (web sidebar) pin the open chat's state from when it opened, so opening it
+ * does not move its row; the phone list is hidden then and uses `liveUnread`.
+ */
+export type UnreadOf = (row: { _id: string; hasUnread: boolean }) => boolean;
+
+export const liveUnread: UnreadOf = (row) => row.hasUnread;
+
 /** A session row's section (`listSection`). */
-export function sessionListSection(session: {
-  isAwaitingAnswer?: boolean;
-  isExecuting?: boolean;
-  status: SandboxStatus;
-  sandboxError?: string;
-}): ListSection {
+export function sessionListSection(
+  session: {
+    isAwaitingAnswer?: boolean;
+    isExecuting?: boolean;
+    status: SandboxStatus;
+    sandboxError?: string;
+  },
+  unread: boolean,
+): ListSection {
   return listSection({
     awaitingAnswer: session.isAwaitingAnswer === true,
     working: session.isExecuting === true,
+    unread,
     sandbox: sandboxDisplayStatus(session),
   });
 }

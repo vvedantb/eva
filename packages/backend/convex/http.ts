@@ -39,6 +39,7 @@ import { parseAxiomAlert } from "./_automationEvents/axiomAlert";
 import { AXIOM_ALERT_PATH_PREFIX } from "./_automations/alertWebhook";
 import { prWatchUrls } from "./_pullRequests/watchEvaluate";
 import { hmacSha256Hex } from "./_shared/hmac";
+import { isLogoSourcePath } from "./_githubRepos/logo";
 import {
   CHANGELOG_EMAIL_RATINGS,
   CHANGELOG_ITEM_VOTES,
@@ -418,33 +419,19 @@ const pushWebhookSchema = z.object({
 const SKILLS_ROOT_PREFIXES = [".agents/skills", ".claude/skills"];
 const EVA_CONFIG_ROOT_PREFIXES = [".eva"];
 
-function pushTouchesRoots(
-  commits: Array<{
-    added: string[];
-    modified: string[];
-    removed: string[];
-  }>,
-  prefixes: ReadonlyArray<string>,
+type PushCommit = { added: string[]; modified: string[]; removed: string[] };
+
+function pushMayTouch(
+  commits: ReadonlyArray<PushCommit>,
+  matches: (path: string) => boolean,
 ): boolean {
-  if (commits.length === 0) return true;
-  let sawAnyPath = false;
-  for (const commit of commits) {
-    for (const path of [
-      ...commit.added,
-      ...commit.modified,
-      ...commit.removed,
-    ]) {
-      sawAnyPath = true;
-      if (
-        prefixes.some(
-          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-        )
-      ) {
-        return true;
-      }
-    }
-  }
-  return !sawAnyPath;
+  const paths = commits.flatMap((c) => [...c.added, ...c.modified, ...c.removed]);
+  return paths.length === 0 || paths.some(matches);
+}
+
+function underRoots(prefixes: ReadonlyArray<string>) {
+  return (path: string) =>
+    prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 const MAX_ALERT_BODY_BYTES = 256 * 1024;
@@ -640,14 +627,15 @@ http.route({
             owner: parsed.data.repository.owner.login,
             name: parsed.data.repository.name,
             branch,
-            touchedSkillsPath: pushTouchesRoots(
+            touchedSkillsPath: pushMayTouch(
               parsed.data.commits,
-              SKILLS_ROOT_PREFIXES,
+              underRoots(SKILLS_ROOT_PREFIXES),
             ),
-            touchedEvaConfig: pushTouchesRoots(
+            touchedEvaConfig: pushMayTouch(
               parsed.data.commits,
-              EVA_CONFIG_ROOT_PREFIXES,
+              underRoots(EVA_CONFIG_ROOT_PREFIXES),
             ),
+            touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
           },
         );
         if (parsed.data.deleted !== true) {

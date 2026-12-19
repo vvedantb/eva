@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { GenericDatabaseReader, StorageReader } from "convex/server";
 import { internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { resolveLogoUrl } from "./_githubRepos/logo";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import {
   authMutation,
@@ -100,9 +101,7 @@ async function toRepoSummary(storage: StorageReader, repo: Doc<"githubRepos">) {
     name: repo.name,
     rootDirectory: repo.rootDirectory,
     label: repo.label,
-    logoUrl: repo.logoStorageId
-      ? await storage.getUrl(repo.logoStorageId)
-      : undefined,
+    logoUrl: await resolveLogoUrl(storage, repo),
   };
 }
 

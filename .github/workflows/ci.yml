@@ -50,17 +50,11 @@ jobs:
         with:
           bun-version: "1.4.4"
       - run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Get results for the base commit if available
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          name="eva-startup-$BASE_SHA"
-          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id')
-          if [ -n "$run_id" ]; then
-            gh run download "$run_id" --name "$name" --dir "$RUNNER_TEMP/previous"
-          fi
-        continue-on-error: true
+      - name: Restore base benchmark
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/previous
+          key: eva-startup-${{ github.event.pull_request.base.sha || github.event.before }}
       - run: node --test packages/backend/scripts/startup/report.test.mjs
       - name: Exercise 10k tasks and 100k messages
         run: pnpm bench:scale
@@ -93,15 +87,16 @@ jobs:
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
         run: pnpm bench:remote
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Stage benchmark results
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          cp "$RUNNER_TEMP/startup.json" "$RUNNER_TEMP/backend.json" "$RUNNER_TEMP/previous/"
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
         with:
-          name: eva-startup-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/startup.json
-            ${{ runner.temp }}/backend.json
-          retention-days: 30
-          overwrite: true
+          path: ${{ runner.temp }}/previous
+          key: eva-startup-${{ github.sha }}
 
   check:
     uses: ./.github/workflows/ci-app.yml
@@ -153,9 +148,9 @@ jobs:
         # sourceEncoding scans every git-tracked text file for control bytes. It
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
-        cd packages/backend && bun test tests/sourceEncoding.test.ts
-        cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts
-        cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sourceEncoding.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts; fi
         # The schema-gate node test is not bun test and reads the schema from
         # disk, so --changed cannot select it. On a PR it and the check below
         # skip when no schema, migration or schema-gate script file changed.
@@ -186,7 +181,7 @@ jobs:
     timeout-minutes: 10
     env:
       HUSKY: "0"
-      BASE_REF: origin/${{ github.base_ref || 'main' }}
+      BASE_REF: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
     steps:
       - name: "Linux CI: sysctl"
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
@@ -230,7 +225,7 @@ jobs:
         if: steps.backend.outputs.changed == 'true'
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
             pnpm-store-${{ runner.os }}-${{ runner.arch }}-
@@ -278,6 +273,7 @@ jobs:
       # no per-app part, so any dependency bump in the repo would ship an APK. A real
       # mobile dependency change edits apps/mobile/package.json.
       pathspecs: |
+        :(glob)scripts/mobile-icons.cjs
         :(glob)apps/mobile/**
         :(exclude,glob)apps/mobile/**/*.md
         :(exclude,glob)apps/mobile/.env.example
@@ -289,6 +285,7 @@ jobs:
         :(exclude,glob)packages/backend/convex/**/*.test.ts
         :(glob)pnpm-workspace.yaml
         :(glob)patches/**
+        :(glob)scripts/android-release.config.json
         :(glob)scripts/build-android-release.sh
         :(glob)scripts/check-clerk-native-api.sh
       # A boat.dev runner. It has no Android SDK: release-android-apk.yml installs

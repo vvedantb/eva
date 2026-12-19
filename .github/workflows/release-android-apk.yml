@@ -807,6 +807,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.paths.outputs.should_release == 'true'
 
+      - name: Set up ccache
+        if: steps.paths.outputs.should_release == 'true'
+        id: ccache
+        run: |
+          if ! command -v ccache > /dev/null; then
+            if command -v sudo > /dev/null; then sudo_cmd=(sudo -n); else sudo_cmd=(); fi
+            "${sudo_cmd[@]}" apt-get update -qq && "${sudo_cmd[@]}" apt-get install -y -qq ccache \
+              || echo "::warning::Could not install ccache. Native code builds without it."
+          fi
+          if command -v ccache > /dev/null; then
+            dir="$RUNNER_TEMP/ccache"
+            mkdir -p "$dir"
+            {
+              echo "CCACHE_DIR=$dir"
+              echo "CCACHE_EXEC=$(command -v ccache)"
+              echo "CCACHE_MAXSIZE=2G"
+              echo "CCACHE_COMPRESS=1"
+            } >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$dir" >> "$GITHUB_OUTPUT"
+            ccache --version | head -n 1
+          fi
+
+      - name: Cache ccache
+        if: steps.paths.outputs.should_release == 'true' && steps.ccache.outputs.enabled == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.ccache.outputs.dir }}
+          key: android-ccache-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            android-ccache-${{ inputs.app_name }}-${{ runner.os }}-
+
       - name: Cache the Metro bundler
         if: steps.paths.outputs.should_release == 'true'
         uses: actions/cache@v4
@@ -870,7 +902,9 @@ jobs:
           done <<<"$BUILD_ENV"$'\n'"$BUILD_ENV_SECRETS"
           unset BUILD_ENV BUILD_ENV_SECRETS line
 
+          start=$SECONDS
           bash "$BUILD_SCRIPT"
+          echo "Signed APK build took $((SECONDS - start)) seconds." >> "$GITHUB_STEP_SUMMARY"
 
       # The publish step trusts these values, and V Store's catalog sync
       # trusts the tag, asset names and release.json. Check them against the
@@ -940,6 +974,7 @@ jobs:
           fi
           [ -z "$failed" ] || exit 1
 
+          python3 scripts/bench-apk.py "$APP_NAME" "$APK"
           echo "Checked $expected_apk: versionName $VERSION_NAME, versionCode $VERSION_CODE, SHA-256 $actual_sha256"
           {
             echo "version_name=$VERSION_NAME"

@@ -18,7 +18,7 @@ export default function TabsSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Tabs" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Tabs" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

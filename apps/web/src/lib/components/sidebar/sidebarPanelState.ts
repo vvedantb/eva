@@ -1,6 +1,7 @@
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
+import type { RailViewSection } from "@eva/shared/railView";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import { railViewAt } from "@/lib/components/sidebar/railViewPaths";
@@ -32,10 +33,6 @@ export function repoSectionSegment(pathname: string): string | undefined {
 
 export function isAppSettingsPath(pathname: string): boolean {
   return repoSectionSegment(pathname) === "settings";
-}
-
-export function isSettingsPath(pathname: string): boolean {
-  return isGlobalSettingsPath(pathname) || isAppSettingsPath(pathname);
 }
 
 export interface SidebarRepoRoute {
@@ -110,6 +107,8 @@ interface SidebarPanelInput {
   useChromeSessionTabs: boolean;
 }
 
+export type SettingsPanelKind = "app" | "user";
+
 export interface SidebarPanelFlags {
   railSection: RailSection | null;
   isGlobalSessionsLanding: boolean;
@@ -118,7 +117,7 @@ export interface SidebarPanelFlags {
   showGlobalProjectsPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
-  showSettingsPanel: boolean;
+  settingsPanel: SettingsPanelKind | null;
   showSidePanel: boolean;
   isFlatPanel: boolean;
   isSourceListHeader: boolean;
@@ -133,6 +132,12 @@ function isGlobalSettingsPanelPath(pathname: string): boolean {
     (import.meta.env.DEV &&
       (pathname === "/testing" || pathname.startsWith("/testing/")))
   );
+}
+
+function settingsPanelKind(pathname: string): SettingsPanelKind | null {
+  if (isAppSettingsPath(pathname)) return "app";
+  if (isGlobalSettingsPanelPath(pathname)) return "user";
+  return null;
 }
 
 function getGlobalPanelFlags({
@@ -169,9 +174,19 @@ function getGlobalPanelFlags({
     showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
-    showSettingsPanel:
-      isGlobalSettingsPanelPath(pathname) || isAppSettingsPath(pathname),
+    settingsPanel: settingsPanelKind(pathname),
   };
+}
+
+/** Panels with a pinned "New" button above the scrolling list. */
+export type PinnedSection = RailViewSection | "documents" | "automations";
+
+export function pinnedSection(flags: SidebarPanelFlags): PinnedSection | null {
+  if (flags.showGlobalSessionsPanel) return "sessions";
+  if (flags.showGlobalProjectsPanel) return "projects";
+  if (flags.showGlobalAutomationsPanel) return "automations";
+  if (flags.railSection === "documents") return "documents";
+  return null;
 }
 
 export function getSidebarPanelFlags(
@@ -184,7 +199,7 @@ export function getSidebarPanelFlags(
     showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
-    showSettingsPanel,
+    settingsPanel,
   } = globalFlags;
   const isFlatPanel =
     railSection !== null ||
@@ -192,7 +207,7 @@ export function getSidebarPanelFlags(
     showGlobalProjectsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
-    showSettingsPanel;
+    settingsPanel !== null;
   return {
     ...globalFlags,
     showSidePanel: isFlatPanel,
@@ -209,7 +224,9 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
       ? "Projects"
       : flags.showGlobalAutomationsPanel
       ? "Automations"
-      : flags.showSettingsPanel
+      : flags.settingsPanel === "app"
+        ? "App settings"
+        : flags.settingsPanel === "user"
         ? "Settings"
         : "Home";
 }
@@ -222,8 +239,8 @@ export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
       ? "global-projects"
       : flags.showGlobalAutomationsPanel
       ? "global-automations"
-      : flags.showSettingsPanel
-        ? "settings"
+      : flags.settingsPanel !== null
+        ? `settings-${flags.settingsPanel}`
         : flags.showHomePanel
           ? "home"
           : "main";

@@ -16,4 +16,8 @@ export function useAuth() {
 }
 export const useStableAuth = useAuth;
 export function RedirectToSignIn() { throw new Error("Unexpected sign-in"); }
-export function ClerkProvider({ children }) { return children; }
+export function lazyClerkUI() { return class FixtureUI {}; }
+export function ClerkProvider({ children, ui }) {
+  if (typeof ui?.ClerkUI !== "function") throw new Error("Missing deferred Clerk UI");
+  return children;
+}

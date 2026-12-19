@@ -36,7 +36,7 @@ export default function RepositorySettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Repository" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Repository" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

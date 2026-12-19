@@ -30,6 +30,7 @@ import {
 } from "@/lib/components/tasks/_components/DescriptionMentionEditor";
 import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
 import type { Priority } from "@/lib/components/priority/priorityMeta";
+import { EvaAurora } from "@/lib/components/EvaAurora";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
@@ -137,12 +138,13 @@ export function NewProjectModal({
       }}
     >
       <DialogContent
-        className="max-w-2xl gap-0 p-0"
+        className="isolate max-w-2xl gap-0 overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           editorRef.current?.focus();
         }}
       >
+        <EvaAurora className="opacity-60" />
         <div className="scrollbar px-5 pt-5 min-h-[160px] max-h-[50dvh] overflow-y-auto">
           <DescriptionMentionEditor
             ref={editorRef}

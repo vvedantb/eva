@@ -18,6 +18,7 @@ import {
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
 import { filterActiveEntities } from "../numId";
+import { resolveLogoUrl } from "./logo";
 import { isSessionArchived } from "../_sessions/archive";
 import { isStandaloneSession } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
@@ -36,9 +37,7 @@ async function attachLogoUrls(
   return await Promise.all(
     repos.map(async (repo) => ({
       ...repo,
-      logoUrl: repo.logoStorageId
-        ? await storage.getUrl(repo.logoStorageId)
-        : undefined,
+      logoUrl: await resolveLogoUrl(storage, repo),
     })),
   );
 }
@@ -94,8 +93,7 @@ export const getLogoUrl = authQuery({
     const repo = await ctx.db.get(args.repoId);
     if (!repo) return null;
     if (!(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return null;
-    if (!repo.logoStorageId) return null;
-    return await ctx.storage.getUrl(repo.logoStorageId);
+    return await resolveLogoUrl(ctx.storage, repo);
   },
 });
 

@@ -4,7 +4,10 @@ import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
 import { SidebarPanelPinned } from "@/lib/components/sidebar/_components/SidebarPanelPinned";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
-import { type SidebarPanelFlags } from "@/lib/components/sidebar/sidebarPanelState";
+import {
+  pinnedSection,
+  type SidebarPanelFlags,
+} from "@/lib/components/sidebar/sidebarPanelState";
 
 interface SidebarPanelProps {
   panelKey: string;
@@ -23,6 +26,7 @@ export function SidebarPanel({
 }: SidebarPanelProps) {
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel, railSection } =
     flags;
+  const pinned = pinnedSection(flags);
   const isGroupedPanel =
     showGlobalSessionsPanel ||
     showGlobalAutomationsPanel ||
@@ -30,9 +34,9 @@ export function SidebarPanel({
   return (
     <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
       <SidebarPanelHeader panelKey={panelKey} flags={flags} onClose={onNavigate} />
-      {showGlobalSessionsPanel || flags.showGlobalProjectsPanel ? (
+      {pinned !== null ? (
         <SidebarPanelPinned
-          section={showGlobalSessionsPanel ? "sessions" : "projects"}
+          section={pinned}
           pathname={pathname}
           onNavigate={onNavigate}
         />

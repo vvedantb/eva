@@ -1,12 +1,14 @@
 import { m } from "motion/react";
 import { IconX } from "@tabler/icons-react";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
+import { DocsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
 import { ProjectsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/ProjectsSidebarOptionsMenu";
 import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
 import {
   getFlatPanelTitle,
+  pinnedSection,
   type SidebarPanelFlags,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
@@ -48,7 +50,7 @@ function FlatPanelHeaderContent({
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-base font-medium text-sidebar-primary",
-          flags.showGlobalSessionsPanel ? "pl-0.5" : "pl-2",
+          pinnedSection(flags) !== null ? "pl-0.5" : "pl-2",
         )}
       >
         {getFlatPanelTitle(flags)}
@@ -56,6 +58,10 @@ function FlatPanelHeaderContent({
       <div className="flex shrink-0 items-center gap-0.5">
         {flags.showGlobalSessionsPanel ? <SessionsSidebarOptionsMenu /> : null}
         {flags.showGlobalProjectsPanel ? <ProjectsSidebarOptionsMenu /> : null}
+        {flags.railSection === "documents" ||
+        flags.railSection === "testing-arena" ? (
+          <DocsSidebarOptionsMenu section={flags.railSection} />
+        ) : null}
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}

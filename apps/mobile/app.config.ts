@@ -83,6 +83,7 @@ export default (_context: ConfigContext): ExpoConfig => ({
     ],
     "./plugins/withReleaseSigning.js",
     "./plugins/withDisableViewPreallocation.js",
+    "./plugins/withEnglishOnlyResources.js",
   ],
   experiments: {
     typedRoutes: false,

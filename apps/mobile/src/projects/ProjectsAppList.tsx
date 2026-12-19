@@ -74,7 +74,7 @@ export function ProjectsAppList({
 
   const groups: Section[] =
     grouping === "status"
-      ? sectionRows(rows, (row) => projectListSection(row.project, statuses.get(row.project._id)), simpleSandboxControls).map(
+      ? sectionRows(rows, (row) => projectListSection(row.project, statuses.get(row.project._id), row.project.hasUnread), simpleSandboxControls).map(
           (section): Section => ({ key: section.key, kind: "status", label: section.label, data: section.rows }),
         )
     : grouping === "app"
