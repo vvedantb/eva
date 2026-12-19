@@ -421,8 +421,7 @@ const EVA_CONFIG_ROOT_PREFIXES = [".eva"];
 
 type PushCommit = { added: string[]; modified: string[]; removed: string[] };
 
-/** True when any pushed path matches, or when GitHub sent no paths (e.g. some force-pushes). */
-function pushTouches(
+function pushMayTouch(
   commits: ReadonlyArray<PushCommit>,
   matches: (path: string) => boolean,
 ): boolean {
@@ -628,15 +627,15 @@ http.route({
             owner: parsed.data.repository.owner.login,
             name: parsed.data.repository.name,
             branch,
-            touchedSkillsPath: pushTouches(
+            touchedSkillsPath: pushMayTouch(
               parsed.data.commits,
               underRoots(SKILLS_ROOT_PREFIXES),
             ),
-            touchedEvaConfig: pushTouches(
+            touchedEvaConfig: pushMayTouch(
               parsed.data.commits,
               underRoots(EVA_CONFIG_ROOT_PREFIXES),
             ),
-            touchedLogo: pushTouches(parsed.data.commits, isLogoSourcePath),
+            touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
           },
         );
         if (parsed.data.deleted !== true) {

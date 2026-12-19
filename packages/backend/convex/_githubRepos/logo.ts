@@ -8,11 +8,6 @@ import { internal } from "../_generated/api";
 import { authMutation, getRepoWithAccess } from "../functions";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
-/**
- * An app's logo is its codebase's favicon, synced from the base branch into
- * `githubRepos.logoStorageId`. There is no manual upload.
- */
-
 const ICON_PATHS = [
   "public/favicon.svg",
   "public/favicon.png",
@@ -64,7 +59,6 @@ function joinPath(root: string | undefined, path: string): string {
   return root ? `${root}/${path}` : path;
 }
 
-/** Icon `href`s declared by `<link rel="icon">` in an `index.html`. */
 function declaredIconHrefs(indexHtml: string): string[] {
   const hrefs: string[] = [];
   for (const [tag] of indexHtml.matchAll(/<link\b[^>]*>/gi)) {

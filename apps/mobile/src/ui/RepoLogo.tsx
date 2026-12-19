@@ -18,11 +18,7 @@ export function RepoLogo({ logoUrl, ...props }: RepoLogoProps) {
   return <LoadedRepoLogo key={logoUrl} logoUrl={logoUrl} {...props} />;
 }
 
-/**
- * Logos are codebase favicons, often SVG, which `Image` cannot decode. Try
- * `Image` first (PNG, ICO, JPEG), then `SvgUri`, then the fallback.
- */
-type Renderer = "image" | "svg" | "failed";
+type Renderer = "image" | "svgAfterImageFailed" | "failed";
 
 function LoadedRepoLogo({ logoUrl, size, bordered = true, fallback = null }: RepoLogoProps & { logoUrl: string }) {
   const scheme = useScheme();
@@ -35,7 +31,7 @@ function LoadedRepoLogo({ logoUrl, size, bordered = true, fallback = null }: Rep
     borderWidth: bordered ? 1 : 0,
     borderColor: EVA_THEME[scheme].border,
   };
-  if (renderer === "svg") {
+  if (renderer === "svgAfterImageFailed") {
     return (
       <View style={[frame, { overflow: "hidden" }]}>
         <SvgUri uri={logoUrl} width="100%" height="100%" onError={() => setRenderer("failed")} />
@@ -48,7 +44,7 @@ function LoadedRepoLogo({ logoUrl, size, bordered = true, fallback = null }: Rep
       accessibilityIgnoresInvertColors
       resizeMode="cover"
       style={frame}
-      onError={() => setRenderer("svg")}
+      onError={() => setRenderer("svgAfterImageFailed")}
     />
   );
 }
