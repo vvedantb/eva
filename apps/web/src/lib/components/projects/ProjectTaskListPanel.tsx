@@ -205,7 +205,7 @@ export function ProjectTaskListPanel({
       ref={(node) => {
         setScrollParent(node);
       }}
-      className="h-full overflow-y-auto scrollbar scroll-fade"
+      className="h-full overflow-y-auto scrollbar scroll-fade-end"
     >
       <Accordion
         type="multiple"

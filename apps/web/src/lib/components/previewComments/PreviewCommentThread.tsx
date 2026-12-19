@@ -116,7 +116,7 @@ export function PreviewCommentThread({
       <Conversation className="min-h-0 flex-1" initial={false} resize="instant">
         <ConversationContent
           className="gap-3 p-3"
-          scrollClassName="scrollbar scroll-fade"
+          scrollClassName="scrollbar scroll-fade-end"
         >
         <div>
           <PostHeader

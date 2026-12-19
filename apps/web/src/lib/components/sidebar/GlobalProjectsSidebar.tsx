@@ -50,7 +50,6 @@ import {
   SidebarListHoverCard,
 } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
-import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import {
   RepoSectionGroup,
   RepoSectionGroupAction,
@@ -106,13 +105,6 @@ export function GlobalProjectsSidebar({
 
   return (
     <div className="flex-1 px-0 pb-1">
-      <div className="pb-2 pt-1">
-        <RailViewNav
-          section="projects"
-          pathname={pathname}
-          onNavigate={onNavigate}
-        />
-      </div>
       {repos === undefined ? (
         <CenteredSpinner label="Loading projects" className="min-h-48" />
       ) : repos.length === 0 ? (
