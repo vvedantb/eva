@@ -48,6 +48,28 @@ export function ProjectFlatRowBody({
   );
 }
 
+export function ProjectInlineRowBody({
+  icon,
+  title,
+  meta,
+}: {
+  icon: ReactNode;
+  title: string;
+  meta: string;
+}) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="flex h-5 shrink-0 items-center">{icon}</span>
+      <span className="min-w-0 truncate text-2sm font-medium leading-5 text-foreground">
+        {title}
+      </span>
+      <span className="shrink-0 whitespace-nowrap text-xs leading-5 text-muted-foreground">
+        {meta}
+      </span>
+    </div>
+  );
+}
+
 export function RowAge({
   at,
   className,

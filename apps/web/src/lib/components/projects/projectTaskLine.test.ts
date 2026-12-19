@@ -121,14 +121,14 @@ describe("project task PRs and counts", () => {
       { prUrl: "https://github.com/acme/api/pull/7", state: "draft" as const, title: "API", repoName: "api", taskTitle: "Sync", taskNumId: 4, createdAt: 2 },
     ]);
     expect(prs.map((pr) => projectPullRequestLine(pr))).toEqual([
-      "#1803 · Open · via #18",
-      "#7 · Draft · api · via #4",
-      "#1800 · Merged · via #18",
+      "#1803 · via #18",
+      "#7 · api · via #4",
+      "#1800 · via #18",
     ]);
     expect(prs.map((pr) => projectPullRequestTitle(pr))).toEqual(["Fast CI", "API", "First"]);
     expect(
       projectPullRequestLine({ prUrl: "https://gitlab.com/a/-/merge_requests/12", state: "open", taskTitle: "x", createdAt: 0 }),
-    ).toBe("12 · Open");
+    ).toBe("12");
   });
 
   it("counts the non-empty statuses in list order", () => {

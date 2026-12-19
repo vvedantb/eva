@@ -5,7 +5,7 @@ import {
   projectSandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-import { prStateLabel, type PrState } from "./prState";
+import type { PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
@@ -491,7 +491,6 @@ export function projectTaskFacts<
 export function projectPullRequestLine(pr: ProjectPullRequest): string {
   return [
     prShortLabel(pr.prUrl),
-    prStateLabel(pr.state),
     pr.repoName || undefined,
     pr.taskNumId !== undefined ? `via #${pr.taskNumId}` : undefined,
   ]

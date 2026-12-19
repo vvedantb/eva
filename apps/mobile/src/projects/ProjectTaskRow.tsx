@@ -1,3 +1,4 @@
+import { prStateLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   projectPullRequestLine,
@@ -24,6 +25,7 @@ function FlatRow({
   icon,
   title,
   line,
+  inline = false,
   trailing,
   accessibilityLabel,
   accessibilityHint,
@@ -33,6 +35,7 @@ function FlatRow({
   icon: ReactNode;
   title: string;
   line: string;
+  inline?: boolean;
   trailing?: ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -51,14 +54,25 @@ function FlatRow({
       longPressLabel="Task actions"
     >
       <View className="h-5 justify-center">{icon}</View>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
-          {title}
-        </Text>
-        <Text numberOfLines={1} className="font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
-          {line}
-        </Text>
-      </View>
+      {inline ? (
+        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+          <Text numberOfLines={1} className="min-w-0 shrink font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
+            {title}
+          </Text>
+          <Text className="shrink-0 font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
+            {line}
+          </Text>
+        </View>
+      ) : (
+        <View className="min-w-0 flex-1">
+          <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
+            {title}
+          </Text>
+          <Text numberOfLines={1} className="font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
+            {line}
+          </Text>
+        </View>
+      )}
       {trailing}
     </SurfaceRow>
   );
@@ -118,7 +132,8 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
       icon={<PrIcon state={pr.state} scheme={scheme} />}
       title={title}
       line={projectPullRequestLine(pr)}
-      accessibilityLabel={`Open the PR ${title}`}
+      inline
+      accessibilityLabel={`Open the PR ${title}, ${prStateLabel(pr.state).toLowerCase()}`}
       onPress={() => void openExternalUrl(pr.prUrl)}
     />
   );
