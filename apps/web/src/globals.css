@@ -11,44 +11,6 @@
 @import "@vvedantb/ui/tokens/css/scroll-fade.css";
 @import "@vvedantb/ui/tokens/css/scrollbar.css";
 
-/* The app's only scroll fades: the package's `.scroll-fade` / `.scroll-fade-x`
- * with the trailing edge alone, so headers, controls and first rows never dim
- * after a small scroll. `eva/no-leading-scroll-fade` bans the two-sided
- * classes. Reuses the package's registered properties and keyframes. */
-@layer utilities {
-  @supports (animation-timeline: scroll()) {
-    .scroll-fade-end {
-      mask-image: linear-gradient(
-        to bottom,
-        #000 calc(100% - var(--scroll-fade-bottom) * var(--scroll-fade-gate)),
-        transparent 100%
-      );
-      animation:
-        scroll-fade-bottom 1ms linear both,
-        scroll-fade-gate 1ms linear none;
-      animation-timeline: scroll(self y), scroll(self y);
-      animation-range:
-        calc(100% - 1.5rem) 100%,
-        0% calc(100% + 1px);
-    }
-
-    .scroll-fade-x-end {
-      mask-image: linear-gradient(
-        to right,
-        #000 calc(100% - var(--scroll-fade-right) * var(--scroll-fade-gate)),
-        transparent 100%
-      );
-      animation:
-        scroll-fade-right 1ms linear both,
-        scroll-fade-gate 1ms linear none;
-      animation-timeline: scroll(self x), scroll(self x);
-      animation-range:
-        calc(100% - 1.5rem) 100%,
-        0% calc(100% + 1px);
-    }
-  }
-}
-
 @theme inline {
   --color-mention: var(--mention);
   --color-mention-foreground: var(--mention-foreground);
