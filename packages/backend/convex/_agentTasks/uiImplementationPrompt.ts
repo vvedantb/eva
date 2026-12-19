@@ -28,8 +28,8 @@ export function buildImplementationSteps(
 
   return `${locateBlock}${readStep}. Read the files you plan to modify before editing them — understand existing code first
 ${implementStep}. Implement changes by editing source code files
-${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. Commit only when it passes, because type errors break the deploy.
-${commitStep}. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "${commitMessage}"
+${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. If errors remain, commit anyway and list them in your summary.
+${commitStep}. Commit with message "${commitMessage}"
 The task description wins over these steps (for example "no commits"): skip the matching step.`;
 }
 

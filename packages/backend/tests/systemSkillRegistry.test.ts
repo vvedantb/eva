@@ -70,7 +70,6 @@ describe("eva-capture content", () => {
   it("hydrates the repo's dev server and app directory", () => {
     expect(content).toContain("acme/web");
     expect(content).toContain("http://localhost:4321");
-    expect(content).toContain("pnpm run start");
     expect(content).toContain("/tmp/repo/apps/site");
     expect(content).toContain("pnpm convex dev");
   });
@@ -81,14 +80,13 @@ describe("eva-capture content", () => {
     expect(content).toContain("/tmp/checks/");
   });
 
-  it("falls back to port 3000 and the default dev command", () => {
+  it("falls back to port 3000", () => {
     const bare = SYSTEM_SKILLS["eva-capture"].buildContent({
       owner: "acme",
       name: "web",
       baseBranch: "main",
     });
     expect(bare).toContain("http://localhost:3000");
-    expect(bare).toContain("pnpm run dev");
     expect(bare).not.toContain("App directory");
   });
 });

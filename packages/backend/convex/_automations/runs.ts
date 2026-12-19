@@ -16,7 +16,7 @@ import {
   gatherAccessibleRepos,
   resolveSandboxRepoId,
 } from "../_githubRepos/helpers";
-import { automationAction } from "./systemAutomations";
+import { automationAction, getSystemAutomation } from "./systemAutomations";
 import { queueRunEmail } from "./email";
 import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
@@ -136,18 +136,26 @@ export const getAutomationData = internalQuery({
       rootDirectory: v.string(),
       defaultBaseBranch: v.optional(v.string()),
       sandboxRepoId: v.id("githubRepos"),
+      commitOptional: v.boolean(),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
+    const [repo, automation] = await Promise.all([
+      ctx.db.get(args.repoId),
+      ctx.db.get(args.automationId),
+    ]);
     if (!repo) return null;
+    const systemKey = automation?.systemKey;
     return {
       repoOwner: repo.owner,
       repoName: repo.name,
       rootDirectory: repo.rootDirectory ?? "",
       defaultBaseBranch: repo.defaultBaseBranch,
       sandboxRepoId: await resolveSandboxRepoId(ctx.db, args.repoId),
+      commitOptional:
+        systemKey !== undefined &&
+        getSystemAutomation(systemKey)?.commitOptional === true,
     };
   },
 });

@@ -27,7 +27,7 @@ export const repoRefArgs = {
     .string()
     .optional()
     .describe(
-      "Repo ID from list_repos, specifying which repo's database to query. Provide this or repoName.",
+      "Repo id from list_repos. Or pass repoName.",
     ),
   repoName: z
     .string()

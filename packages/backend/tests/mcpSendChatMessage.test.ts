@@ -369,7 +369,6 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
     const threadId = await f.t.run(async (ctx) =>
       ctx.db.insert("aveThreads", {
         userId: f.ownerUserId,
-        status: "idle",
         updatedAt: 1,
       }),
     );
@@ -390,7 +389,6 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
     await f.t.run(async (ctx) => {
       await ctx.db.insert("aveThreads", {
         userId: f.ownerUserId,
-        status: "idle",
         archivedAt: 1,
         updatedAt: 1,
       });

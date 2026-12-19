@@ -102,7 +102,7 @@ export const automationExecutionWorkflow = workflow.define({
             ? "Read,Bash,Glob,Grep"
             : "Read,Write,Edit,Bash,Glob,Grep",
           runId: String(args.runId),
-          requireTaskCommit: !isReadOnly,
+          requireTaskCommit: !isReadOnly && !data.commitOptional,
           providerAccountId: args.providerAccountId,
           reasoningLevel: args.reasoningLevel,
           thinkingEnabled: args.thinkingEnabled,

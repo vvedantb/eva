@@ -18,8 +18,6 @@ import {
 } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import type { MentionScope } from "../_mentions/resolveDocMentions";
-import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
-import { buildLinkedReposSection } from "../prompts";
 
 export async function resolveTextForPrompt(
   ctx: QueryCtx,
@@ -42,64 +40,26 @@ export async function buildTaskRunPrompt(
     task: Doc<"agentTasks">;
     repo: Doc<"githubRepos">;
     mode: Infer<typeof runModeValidator>;
-    branchName: string;
-    projectContext?: { title: string; description?: string };
-    linkedRepoRows: ReadonlyArray<Doc<"sessionRepos">>;
   },
-): Promise<{ prompt: string; resolvedTaskDescription: string | undefined }> {
-  const { task, repo, branchName } = p;
-  const rootDirectory = repo.rootDirectory ?? "";
-  const resolvedTaskDescription = await resolveTextForPrompt(
-    ctx,
-    task.description ?? undefined,
-    { repoId: repo._id, userId: task.createdBy },
-  );
+): Promise<string> {
+  const { task, repo } = p;
   if (p.mode === "resolve_conflicts") {
-    return {
-      prompt: buildConflictResolutionPrompt(
-        branchName,
-        await loadTaskBaseBranch(ctx.db, task, repo),
-        rootDirectory,
-        repo.owner,
-        repo.name,
-        repo.systemPrompt,
-      ),
-      resolvedTaskDescription,
-    };
-  }
-  const readableRepos = await listReadableSiblingRepos(
-    ctx.db,
-    task.createdBy,
-    repo._id,
-  );
-  const prompt =
-    buildImplementationPrompt(
-      {
-        title: task.title,
-        description: resolvedTaskDescription,
-        taskNumber: task.taskNumber,
-      },
-      branchName,
-      task.projectId === undefined,
-      rootDirectory,
-      repo.owner,
-      repo.name,
-      p.projectContext,
-      repo.systemPrompt,
-      readableRepos,
-      repo.agentMemoryEnabled === true,
-    ) +
-    buildLinkedReposSection(
-      { owner: repo.owner, name: repo.name, branchName },
-      p.linkedRepoRows.map((row) => ({
-        owner: row.owner,
-        name: row.name,
-        path: row.path,
-        branchName: row.branchName,
-        baseBranch: row.baseBranch,
-      })),
+    return buildConflictResolutionPrompt(
+      await loadTaskBaseBranch(ctx.db, task, repo),
     );
-  return { prompt, resolvedTaskDescription };
+  }
+  return buildImplementationPrompt({
+    task: {
+      title: task.title,
+      description: await resolveTextForPrompt(ctx, task.description, {
+        repoId: repo._id,
+        userId: task.createdBy,
+      }),
+      taskNumber: task.taskNumber,
+    },
+    isQuickTask: task.projectId === undefined,
+    rootDirectory: repo.rootDirectory ?? "",
+  });
 }
 
 export const getTaskPrCreationData = internalQuery({

@@ -34,7 +34,7 @@ Answer the user's question:
 If the question is ambiguous, ask one clarifying question instead of covering every interpretation.
 
 ## Rules
-- Do not edit source files, write \`plan.md\`, or create design variations. Those are \`eva-plan\` and \`eva-design\`.
+- Do not edit source files, write a plan, or create design variations. Those are \`eva-plan\` and \`eva-design\`.
 - Do not implement, refactor, or "while I'm here" fixes.
 - No build, lint, or test runs unless the user asks.
 - Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.

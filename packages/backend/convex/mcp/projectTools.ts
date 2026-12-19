@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import {
   guarded,
   mcpGetContext,
+  confirmedDeleteArg,
   mcpTaskModelArg,
   type McpCredentials,
 } from "./toolShared";
@@ -218,7 +219,7 @@ export function projectTools(
       name: "report_to_coordinator",
       description: `Send a message up to this project's coordinator (project tasks only). Both kinds show on your task's row in the coordinator chat.
 - ${REPORT_KIND_RULE}
-- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Do not commit partial work after an ask. Only one ask can be open at a time.`,
+- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Only one ask can be open at a time.`,
       mutating: true,
       alwaysLoad: true,
       input: {
@@ -362,15 +363,15 @@ function routineTools(
       name: "delete_routine",
       description: `Delete a project routine (coordinator only).`,
       mutating: true,
-      input: { routineId: routineIdInput },
-      handler: async (input) =>
+      input: { routineId: routineIdInput, confirmed: confirmedDeleteArg },
+      handler: async ({ routineId }) =>
         guarded(async () => {
           const who = await coordinator();
           await ctx.runMutation(
             internal._projects.routines.deleteRoutineAsCoordinator,
-            { ...who, ...input },
+            { ...who, routineId },
           );
-          return toolJsonResult({ routineId: input.routineId, status: "deleted" });
+          return toolJsonResult({ routineId, status: "deleted" });
         }),
     }),
     defineTool({

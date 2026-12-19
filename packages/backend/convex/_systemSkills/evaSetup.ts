@@ -79,8 +79,8 @@ Call \`list_env_vars\` on the \`eva\` MCP server. For each variable the commands
 
 ## 6. Prove it works
 
-1. Run the background commands, then the startup commands, in this sandbox.
-2. Check the dev server port answers (\`curl -sf http://localhost:<port>\`). If Eva's Preview already runs a dev server, use it; never start a second one on the same port. Otherwise start the dev command once in the background.
+1. Do not re-run commands Eva already runs (\`get_chat_context\` lists them). Run only new or changed background and startup commands, once.
+2. Call eva MCP \`start_dev_server\`, then check the port answers (\`curl -sf http://localhost:<port>\`). If it still serves nothing after about 2 minutes, read \`get_dev_server_logs\` and report it. Never start a dev server yourself.
 3. Fix the file until both work. Report any command you could not make work.
 
 ## 7. Commit

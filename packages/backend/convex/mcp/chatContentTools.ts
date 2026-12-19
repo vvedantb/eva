@@ -52,7 +52,7 @@ export function chatContentTools(
       name: "delete_artifact",
       description: `Delete a saved Eva artifact: its hosted HTML and its row. This cannot be undone, and the artifact's viewUrl stops working for everyone on the team.
 
-Ask the user in chat before calling, and pass confirmed: true only after they say yes. Any member of the artifact's team may delete it. The reply echoes the id with status "deleted".`,
+Any member of the artifact's team may delete it. The reply echoes the id with status "deleted".`,
       mutating: true,
       input: {
         artifactId: z
@@ -89,7 +89,7 @@ Ask the user in chat before calling, and pass confirmed: true only after they sa
       name: "delete_eva_doc",
       description: `Delete an Eva design document (PRD). It disappears from the repo's Documents list and from any chat's Documents tab.
 
-Ask the user in chat before calling, and pass confirmed: true only after they say yes. You need access to the doc's repo. The reply echoes the id with status "deleted".`,
+You need access to the doc's repo. The reply echoes the id with status "deleted".`,
       mutating: true,
       input: {
         docId: z

@@ -23,7 +23,9 @@ export function mcpModelArg(usage: string) {
     })
     .transform(normalizeAIModel)
     .optional()
-    .describe(`Model: ${MCP_MODEL_CHOICES}. ${usage}`);
+    .describe(
+      `Model: "opus", "sonnet", "haiku", "fable" or an Eva model id; an unknown value lists them all. ${usage}`,
+    );
 }
 
 export const mcpTaskModelArg = mcpModelArg(

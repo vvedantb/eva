@@ -1,4 +1,7 @@
-import { buildRootDirectoryInstruction } from "../prompts/shared";
+import {
+  buildReadOnlyRootDirectoryInstruction,
+  buildRootDirectoryInstruction,
+} from "../prompts/shared";
 import { READ_ONLY_DELIVERABLE_MARKER } from "./deliverable";
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
@@ -17,7 +20,7 @@ export function buildAutomationPrompt(
 ## Steps:
 1. Read the files you plan to modify before editing them — understand existing code first
 2. Implement changes by editing source code files
-3. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the output, fix every issue, and re-run (max 3 attempts). Skip a full build — it exceeds sandbox memory and time limits.
+3. Run \`${typecheckCommand}\` and fix every error it reports, up to 3 attempts.
 4. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "automation: ${title.replace(/"/g, '\\"')}"
 5. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
@@ -25,11 +28,11 @@ export function buildAutomationPrompt(
 After committing, output 3–5 short bullet lines (plain text, each starting with "- "). Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
 
 ## Rules:
-- Create no .md plan files. Run no lint, test or dev servers other than the typecheck (when the repo has one), because they slow the run.
+- Create no .md plan files. Run no build, lint, test or dev server other than the typecheck (when the repo has one): they slow the run, and a full build runs out of sandbox memory.
 - Do not use agent-browser, screenshots or recordings.
 - Run no git push, and do not create, merge or close pull requests: Eva publishes the branch.
 - Install with the package manager that matches the lockfile.
-- Prefix shell commands with timeouts: \`timeout 120 <install command>\`, \`timeout 30 gh ...\`
+- Prefix shell commands with timeouts: \`timeout 120 <install command>\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
 - Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
@@ -48,8 +51,7 @@ export function buildReadOnlyPrompt(
 ## Steps:
 1. Read and analyze the codebase to answer the prompt
 2. You may run read-only commands (e.g. grep, find, cat, ls, git log, git diff, npm test) to gather information
-3. Do all reasoning silently — use tools and file reads, not user-visible narration
-4. Output the final deliverable after the marker below (see Deliverable section)
+3. Output the final deliverable after the marker below (see Deliverable section)
 
 ## Deliverable
 Your answer to the Prompt must appear on its own line immediately after this marker. Eva stores and emails only the text after the marker and discards everything before it.
@@ -66,7 +68,7 @@ Deliverable rules:
 - Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
 - Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
-${buildRootDirectoryInstruction(rootDirectory)}`;
+${buildReadOnlyRootDirectoryInstruction(rootDirectory)}`;
 }
 
 export function buildActionableReportPrompt(
@@ -116,5 +118,5 @@ You may include narrative text before the JSON block for context, but the JSON b
 - Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
 - Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
-${buildRootDirectoryInstruction(rootDirectory)}`;
+${buildReadOnlyRootDirectoryInstruction(rootDirectory)}`;
 }

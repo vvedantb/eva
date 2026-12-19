@@ -10,6 +10,7 @@ Ship this chat's work as a separate PR that merges on its own.
 Never push this branch's commits to another ref: identical SHAs make GitHub auto-merge this chat's PR too. Squash onto a fresh side branch instead. Name it after this chat's branch, so Eva links the new PR to this chat.
 
 \`\`\`bash
+git add -A -- ':!*.png' ':!recordings/' ':!screenshots/' ':!plan.md' && git commit -m "<summary>" || echo "nothing to commit"
 CHAT_BRANCH=$(git branch --show-current)
 SIDE="$CHAT_BRANCH-<short-slug>"
 git fetch origin

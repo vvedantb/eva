@@ -61,13 +61,13 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
   "eva-plan": {
     name: "eva-plan",
     description:
-      "Write or revise an implementation plan (PRD) for this session in plan.md, exploring the codebase first and implementing nothing. Use when the user asks to plan, scope, or spec work before it is built, or to revise the existing plan.",
+      "Write or revise an implementation plan (PRD) for this chat, exploring the codebase first and implementing nothing. Use when the user asks to plan, scope, or spec work before it is built, or to revise the existing plan.",
     buildContent: buildEvaPlanContent,
   },
   "eva-design": {
     name: "eva-design",
     description:
-      "Generate N design variations of a UI behind the app's /design-preview harness and report them so Eva can show them side by side. Use when the user asks for design options, variations, mockups, or a few directions for a screen.",
+      "Generate N design variations of a UI behind the app's /design-preview harness and report them so Eva can show them side by side. Use when the user asks for design options, variations, mockups, or a few directions for a screen. Sessions only.",
     buildContent: buildEvaDesignContent,
   },
   "eva-ask": {
@@ -79,7 +79,7 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
   "eva-grab-proof": {
     name: "eva-grab-proof",
     description:
-      "Grab a screenshot of the current work as proof. Seed mock data if needed, then clean it up.",
+      "Grab a screenshot of the current work as proof, seeding mock data if needed and deleting it after. Use when the user asks for proof or a screenshot of the current work.",
     buildContent: buildEvaGrabProofContent,
   },
   "eva-resolve-conflicts": {

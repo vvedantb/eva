@@ -78,7 +78,7 @@ When extracting shared logic:
 3. Extract **only** repeated, non-domain chunks to service
 4. Replace one caller → verify → replace remaining callers
 5. Keep domain policy in actions (auth, status transitions, error classification)
-6. Run verification: typecheck, lint, confirm all flows still work
+6. Run the typecheck and confirm all flows still work
 
 ## Anti-Patterns
 

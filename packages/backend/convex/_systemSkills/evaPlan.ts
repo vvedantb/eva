@@ -2,28 +2,25 @@ import type { SystemSkillHydration } from "./registry";
 
 export function buildEvaPlanContent(hydration: SystemSkillHydration): string {
   const rootDirectoryLine = hydration.rootDirectory
-    ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\` — plan changes there unless the user says otherwise, but always keep \`plan.md\` at the checkout root.`
+    ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\`. Plan changes there unless the user says otherwise.`
     : "";
 
   return `# eva-plan
 
-Write or revise the implementation plan for this session. Explore first, then leave the plan in \`plan.md\`. Do not implement it in this turn.
+Write or revise the implementation plan for this chat. Explore first, then publish the plan. Do not implement it in this turn.
 
 ## This repo
 - Repo: ${hydration.owner}/${hydration.name}
-- Base branch: \`${hydration.baseBranch}\`
-- Plan file: \`/tmp/repo/plan.md\` (repo checkout root)${rootDirectoryLine}
+- Base branch: \`${hydration.baseBranch}\`${rootDirectoryLine}
 
-## Step 1 — Read the current plan
-1. \`cat /tmp/repo/plan.md 2>/dev/null || echo "no plan yet"\`
-
-If that shows an existing plan, REVISE it. Keep the parts that still hold, and change only what the user's message asks for. Do not rewrite it from scratch unless the user asks for a fresh plan — the plan accumulates across turns and rewriting it loses agreed decisions.
+## Step 1 — Start from the current plan
+If an earlier turn in this chat wrote a plan, REVISE it. Keep the parts that still hold, and change only what the user's message asks for. Do not rewrite it from scratch unless the user asks for a fresh plan: rewriting loses agreed decisions.
 
 ## Step 2 — Explore the codebase
 Use Glob, Grep, and Read to find the files the work actually touches. Read them rather than guessing from names. Check how similar features are already built in this repo and follow those conventions in the plan.
 
 ## Step 3 — Write the plan
-Write the plan to \`/tmp/repo/plan.md\` covering:
+Cover:
 
 - **Goal** — what the user wants, in one or two sentences.
 - **Approach** — the design, and why it beats the obvious alternatives.
@@ -33,13 +30,14 @@ Write the plan to \`/tmp/repo/plan.md\` covering:
 
 Prefer the simplest approach that works. Name assumptions instead of hiding them. Ask the user about anything genuinely ambiguous rather than picking silently.
 
-## Step 4 — Report
-Reply with a short summary of what the plan says and what changed since the last revision. Do not paste the whole plan into chat.
+## Step 4 — Publish and report
+- Session: call eva MCP \`update_plan\` with the full plan. It replaces the Plan tab.
+- Quick task or project: they have no Plan tab. Post the plan in chat, or in an Eva doc (\`create_eva_doc\`) when it is long.
+
+Then reply with a short summary of the plan and what changed since the last revision.
 
 ## Rules
-- Write \`plan.md\` only. Do not edit source files or implement the plan in this turn.
-- Do NOT commit or push \`plan.md\` — Eva reads it from the working tree.
+- Do not edit source files or implement the plan in this turn. Write no plan file in the repo.
 - No build, lint, or test runs unless the user asks.
-- Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.
 `;
 }
