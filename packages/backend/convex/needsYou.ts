@@ -457,7 +457,7 @@ async function questionRows(
           href: entityHref("session", repo, session.numId),
         };
       }
-      if (owner.kind === "projectPreview") return null;
+      if (owner.kind === "projectPreview" || owner.kind === "ave") return null;
       if (owner.kind === "project") {
         const project = await db.get(owner.projectId);
         if (!project) return null;

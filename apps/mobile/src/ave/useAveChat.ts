@@ -12,8 +12,8 @@ import { browserTimeZone } from "@eva/shared/timeZone";
 
 export type AveMessage = Pick<
   FunctionReturnType<typeof api.ave.listMessages>[number],
-  "role" | "content" | "timestamp" | "clientId" | "activityLog" | "finishedAt" | "userId" | "isSystemAlert" | "orchestratorNotification" | "errorDetail"
-> & { _id: string; _creationTime: number };
+  "role" | "content" | "timestamp" | "activityLog" | "finishedAt" | "userId" | "isSystemAlert" | "systemSender" | "errorDetail"
+> & { _id: string; _creationTime: number; pendingId?: string };
 
 const aveDraft = persistedStore<string>("aveDraft", "", jsonParser(z.string()));
 
@@ -22,34 +22,31 @@ export function useAveChat() {
   const serverMessages = useQuery(api.ave.listMessages, {});
   const sendMessage = useMutation(api.ave.send);
   const cancelRun = useMutation(api.ave.cancel);
+  const resetChat = useMutation(api.ave.reset);
+  const configured = useQuery(api.ave.isConfigured, {});
   const [pendingSends, setPendingSends] = useState<AveMessage[]>([]);
   const draft = aveDraft.useValue("");
   const isExecuting = thread?.status === "running";
 
   const settled: AveMessage[] = serverMessages ?? [];
-  const echoed = new Set(settled.flatMap((message) => (message.clientId === undefined ? [] : [message.clientId])));
-  const withPending = [
-    ...settled,
-    ...pendingSends.filter((message) => message.clientId === undefined || !echoed.has(message.clientId)),
-  ];
+  const withPending = [...settled, ...pendingSends];
   const { transcript, followUps } = splitAveFollowUps(withPending, isExecuting);
   const liveReplyId = isExecuting ? findStreamingTargetMessage(transcript)?._id : undefined;
 
-  const dropPending = (clientId: string) =>
-    setPendingSends((current) => current.filter((message) => message.clientId !== clientId));
+  const dropPending = (pendingId: string) =>
+    setPendingSends((current) => current.filter((message) => message.pendingId !== pendingId));
 
   const send = async (content: string) => {
-    const clientId = randomUUID();
+    const pendingId = randomUUID();
     const now = Date.now();
     setPendingSends((current) => [
       ...current,
-      { _id: `ave-pending-${clientId}`, _creationTime: now, role: "user", content, timestamp: now, clientId },
+      { _id: `ave-pending-${pendingId}`, _creationTime: now, role: "user", content, timestamp: now, pendingId },
     ]);
     aveDraft.set("", "");
     try {
       await sendMessage({
         content,
-        clientId,
         pageContext: {
           path: "/ave",
           title: AVE_COPY.title,
@@ -59,10 +56,14 @@ export function useAveChat() {
     } catch (error) {
       aveDraft.set("", content);
       toast.error(AVE_COPY.sendError, { id: "ave-send" });
-      dropPending(clientId);
+      dropPending(pendingId);
       throw error;
     }
-    dropPending(clientId);
+    dropPending(pendingId);
+  };
+
+  const reset = () => {
+    resetChat({}).catch(() => toast.error(AVE_COPY.newChatError, { id: "ave-reset" }));
   };
 
   const cancel = () => {
@@ -75,9 +76,11 @@ export function useAveChat() {
     followUps,
     isLoading: serverMessages === undefined,
     isExecuting,
+    isConfigured: configured !== false,
     liveReplyId,
     send,
     cancel,
+    reset,
     draft,
     setDraft: (next: string) => aveDraft.set("", next),
   };

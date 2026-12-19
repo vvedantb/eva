@@ -16,6 +16,7 @@ export const sessionOwnerValidator = v.union(
     kind: v.literal("projectPreview"),
     projectId: v.id("projects"),
   }),
+  v.object({ kind: v.literal("ave"), threadId: v.id("aveThreads") }),
 );
 
 export type SessionOwner = Infer<typeof sessionOwnerValidator>;
@@ -108,7 +109,11 @@ export async function findEntitySession(
  * helper (`sandboxGitCredentials.resolveCredentialRequest`).
  */
 export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
-  return owner.kind === "project" || owner.kind === "projectPreview";
+  return (
+    owner.kind === "project" ||
+    owner.kind === "projectPreview" ||
+    owner.kind === "ave"
+  );
 }
 
 /** How a session's sandbox boots, by its owner. */
@@ -119,7 +124,8 @@ export interface SessionSandboxProfile {
 }
 
 /**
- * A project coordinator only reads code (plan decision 22): a small sandbox
+ * A project coordinator only reads code (plan decision 22), and Manager Ave
+ * only orchestrates: a small sandbox
  * (`COORDINATOR_VCPUS`), no dependency install, and no dev server,
  * background or startup commands, so it has no Preview. It publishes only the
  * editor and desktop ports: a server started by hand stays unreachable, so
@@ -130,7 +136,7 @@ export interface SessionSandboxProfile {
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
-  return owner?.kind === "project"
+  return owner?.kind === "project" || owner?.kind === "ave"
     ? {
         vcpus: COORDINATOR_VCPUS,
         runsServices: false,

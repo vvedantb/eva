@@ -1484,18 +1484,20 @@ export const handleMcpRequest = internalAction({
             ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
             : null,
         ]);
+        const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
           clerkUserId,
-          scopedRepoId,
+          scopedRepoId: aveThreadId === undefined ? scopedRepoId : undefined,
           entityId,
           entityKind,
           chatId,
           ...(client !== undefined ? { client } : {}),
-          ...(owner !== null ? { owner } : {}),
+          ...(aveThreadId !== undefined ? { aveThreadId } : {}),
+          ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
         };
         let supabase: EvaTool[] = [];
         try {
-          if (discover) supabase = await supabaseTools(credentials, ctx);
+          if (discover && aveThreadId === undefined) supabase = await supabaseTools(credentials, ctx);
         } catch (err) {
           console.error(
             "[MCP][handleMcpRequest] supabase tools registration failed (continuing):",

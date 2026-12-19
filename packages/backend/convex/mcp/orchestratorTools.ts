@@ -11,6 +11,7 @@ import {
   repoRefLabel,
   resolveAveThreadId,
   mcpAccountArg,
+  mcpCallAsUser,
   mcpModelArg,
   mcpCallerSender,
   type McpCredentials,
@@ -369,6 +370,89 @@ export function fleetTools(
             created.numId,
           ),
           linkedRepos: created.linkedRepos,
+          status: "created",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "create_project",
+      description:
+        "Start a project in a repo you can access for multi-part work. Its coordinator reads the brief, plans the work, splits it into quick tasks and runs them. Manager Ave is notified when the coordinator finishes a turn. Talk to the coordinator afterwards with send_agent_message (kind \"project\").",
+      mutating: true,
+      input: {
+        repoName: z
+          .string()
+          .describe(
+            'Repo for the project (e.g. "eva" or "vvedantb/eva"). Resolved against your connected repos.',
+          ),
+        app: z.string().optional().describe(APP_PARAM_DESCRIPTION),
+        brief: z
+          .string()
+          .describe(
+            "The full brief for the coordinator: goal, every item to build, constraints and what done means. The coordinator starts with none of this conversation. A title is generated from it.",
+          ),
+        baseBranch: z
+          .string()
+          .optional()
+          .describe(
+            "Branch to base work off of. If omitted, uses the repo's default base branch.",
+          ),
+      },
+      handler: async ({ repoName, app, brief, baseBranch }) => {
+        const threadId = await resolveWatchThreadId();
+        if (typeof threadId !== "string") return threadId;
+        const { userId } = await mcpGetContext(ctx, clerkUserId);
+        const matched = matchRepoByName(
+          await mcpListUserRepos(ctx, userId),
+          repoName,
+          app,
+        );
+        if ("content" in matched) return matched;
+        const { repo } = matched;
+        const projectId = await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: "_projects/mutations:create",
+            args: {
+              repoId: repo.id,
+              rawInput: brief,
+              run: true,
+              ...(baseBranch !== undefined ? { baseBranch } : {}),
+            },
+          },
+          z.string(),
+        );
+        await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+          clerkUserId,
+          kind: "project",
+          id: projectId,
+          aveThreadId: threadId,
+        });
+        const numId = await ctx.runQuery(
+          internal.mcp.projectQueries.projectNumId,
+          { projectId },
+        );
+        return toolJsonResult({
+          projectId,
+          numId,
+          repo: repoRefLabel(repo),
+          path:
+            numId === null
+              ? undefined
+              : entityHref(
+                  "project",
+                  {
+                    owner: repo.owner,
+                    name: repo.name,
+                    rootDirectory: repo.rootDirectory ?? undefined,
+                  },
+                  numId,
+                ),
           status: "created",
         });
       },
