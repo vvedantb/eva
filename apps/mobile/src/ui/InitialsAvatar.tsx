@@ -1,19 +1,26 @@
 import { userDisplayName, userInitials } from "@eva/shared";
-import { avatarTone, avatarToneStyle, NEUTRAL_AVATAR_TONE } from "@eva/shared/avatarTone";
+import { AVATAR_TEXT_EMBOSS, avatarTone, avatarToneStyle, NEUTRAL_AVATAR_TONE } from "@eva/shared/avatarTone";
 import { Text, View } from "react-native";
 import Svg, { Circle, Ellipse } from "react-native-svg";
 
 const SIZES = {
-  16: { box: "size-4", text: { fontSize: 7, lineHeight: 9 } },
-  20: { box: "size-5", text: { fontSize: 8.5, lineHeight: 11 } },
-  24: { box: "size-6", text: { fontSize: 10, lineHeight: 12 } },
+  16: { box: "size-4", oneLetter: true, text: { fontSize: 8, lineHeight: 10 } },
+  20: { box: "size-5", oneLetter: true, text: { fontSize: 9, lineHeight: 12 } },
+  24: { box: "size-6", oneLetter: false, text: { fontSize: 10, lineHeight: 12 } },
+};
+
+const TEXT_EMBOSS = {
+  textShadowColor: AVATAR_TEXT_EMBOSS.color,
+  textShadowOffset: { width: 0, height: AVATAR_TEXT_EMBOSS.offsetY },
+  textShadowRadius: 0,
 };
 
 /** Tinted, glossy initials disc; no user shows a neutral person glyph. */
 export function InitialsAvatar({ user, size }: { user: Parameters<typeof userInitials>[0] | undefined; size: keyof typeof SIZES }) {
   const tone = user ? avatarTone(userDisplayName(user) || (user.email ?? "")) : NEUTRAL_AVATAR_TONE;
   const { backgroundImage, boxShadow, color } = avatarToneStyle(tone);
-  const { box, text } = SIZES[size];
+  const { box, oneLetter, text } = SIZES[size];
+  const initials = user ? userInitials(user) : "";
   return (
     <View
       className={`${box} shrink-0 items-center justify-center overflow-hidden rounded-full`}
@@ -21,9 +28,10 @@ export function InitialsAvatar({ user, size }: { user: Parameters<typeof userIni
       aria-hidden
     >
       {user ? (
-        <Text style={{ ...text, fontWeight: "500", color }}>{userInitials(user)}</Text>
+        <Text style={{ ...text, ...TEXT_EMBOSS, fontWeight: "500", color }}>{oneLetter ? Array.from(initials)[0] : initials}</Text>
       ) : (
         <Svg viewBox="0 0 24 24" width={size} height={size} fill={color}>
+          <Circle cx={12} cy={9.9} r={4.4} fill="rgba(255,255,255,0.7)" />
           <Circle cx={12} cy={9} r={4.25} />
           <Ellipse cx={12} cy={24} rx={8} ry={6.5} />
         </Svg>

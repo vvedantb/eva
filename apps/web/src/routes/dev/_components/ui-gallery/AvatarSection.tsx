@@ -1,4 +1,8 @@
-import { InitialsAvatar, UserInitials } from "@eva/shared/user-initials";
+import {
+  InitialsAvatar,
+  OverflowAvatar,
+  UserInitials,
+} from "@eva/shared/user-initials";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const TONE_SAMPLES = [
@@ -59,7 +63,7 @@ export function AvatarSection() {
         </GalleryItem>
       </GalleryGroup>
       <GalleryGroup title="Facepile (doc presence)">
-        <GalleryItem label="5 people">
+        <GalleryItem label="5 people + overflow">
           <div className="flex items-center -space-x-1.5">
             {TONE_SAMPLES.slice(0, 5).map((name) => (
               <InitialsAvatar
@@ -69,6 +73,11 @@ export function AvatarSection() {
                 className="border-2 border-background"
               />
             ))}
+            <OverflowAvatar
+              count={3}
+              size="md"
+              className="border-2 border-background"
+            />
           </div>
         </GalleryItem>
       </GalleryGroup>

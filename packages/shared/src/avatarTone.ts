@@ -31,11 +31,40 @@ export function avatarTone(name: string): AvatarTone {
   return TONES[Math.abs(hash) % TONES.length] ?? NEUTRAL_AVATAR_TONE;
 }
 
-/** CSS background and shadows for a tone; web and phone both accept these strings. */
+/** CSS background, glass edge and embossed text for a tone; web and phone both accept these strings. */
 export function avatarToneStyle(tone: AvatarTone) {
   return {
     backgroundImage: `linear-gradient(to bottom, ${tone.top}, ${tone.bottom})`,
-    boxShadow: `inset 0 0 0 1px ${tone.edge}, inset 0 1.5px 1px -0.5px rgb(255 255 255 / 0.55), 0 2px 6px -1px ${tone.bottom}99`,
+    boxShadow: [
+      `inset 0 0 0 1px ${tone.edge}b3`,
+      "inset 0 0 0 2px rgb(255 255 255 / 0.22)",
+      "inset 0 2px 1px -1px rgb(255 255 255 / 0.5)",
+      `0 2px 6px -1px ${tone.bottom}99`,
+    ].join(", "),
     color: tone.text,
   };
 }
+
+export const AVATAR_TEXT_EMBOSS = {
+  color: "rgb(255 255 255 / 0.4)",
+  offsetY: 0.5,
+};
+
+export type Presence =
+  | { kind: "online" }
+  | { kind: "away"; lastSeenAt: number }
+  | { kind: "offline" };
+
+export const PRESENCE_ONLINE_MS = 120_000;
+
+export function presenceOf(lastSeenAt: number | null | undefined, now: number): Presence {
+  if (!lastSeenAt) return { kind: "offline" };
+  if (now - lastSeenAt < PRESENCE_ONLINE_MS) return { kind: "online" };
+  return { kind: "away", lastSeenAt };
+}
+
+export const PRESENCE_DOT_COLOR: Record<Presence["kind"], string> = {
+  online: "#13976A",
+  away: "#E8890C",
+  offline: "#8E9097",
+};

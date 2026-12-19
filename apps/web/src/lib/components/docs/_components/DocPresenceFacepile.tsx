@@ -2,7 +2,7 @@ import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
-import { InitialsAvatar } from "@eva/shared/user-initials";
+import { InitialsAvatar, OverflowAvatar } from "@eva/shared/user-initials";
 import { tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
@@ -36,9 +36,11 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
               <UserAvatar key={p.userId} name={p.name} />
             ))}
             {others.length > 5 && (
-              <span className="ml-1.5 text-xs text-muted-foreground">
-                +{others.length - 5}
-              </span>
+              <OverflowAvatar
+                count={others.length - 5}
+                size="md"
+                className="border-2 border-background"
+              />
             )}
           </m.div>
         )}

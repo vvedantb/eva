@@ -16,17 +16,20 @@ import type { ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
 import {
+  AVATAR_TEXT_EMBOSS,
   avatarTone,
   avatarToneStyle,
   NEUTRAL_AVATAR_TONE,
+  PRESENCE_DOT_COLOR,
+  presenceOf,
+  type AvatarTone,
+  type Presence,
 } from "../avatarTone";
 import {
   userDisplayName,
   userInitials,
   type UserInitialsFields,
 } from "./userInitials";
-
-const ONLINE_THRESHOLD_MS = 120_000;
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
@@ -40,18 +43,19 @@ const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
   chat: "text-[10px]",
 };
 
-/** Tinted, glossy initials disc; no user shows a neutral person glyph. */
-export function InitialsAvatar({
-  user,
-  size = "sm",
+const TEXT_SHADOW = `0 ${AVATAR_TEXT_EMBOSS.offsetY}px 0 ${AVATAR_TEXT_EMBOSS.color}`;
+
+function AvatarDisc({
+  tone,
+  size,
   className,
+  children,
 }: {
-  user: UserInitialsFields | undefined;
-  size?: AvatarSize;
+  tone: AvatarTone;
+  size: AvatarSize;
   className?: string;
+  children: ReactNode;
 }) {
-  const name = user ? userDisplayName(user) || (user.email ?? "") : "";
-  const tone = user ? avatarTone(name) : NEUTRAL_AVATAR_TONE;
   return (
     <span
       aria-hidden
@@ -62,19 +66,67 @@ export function InitialsAvatar({
       )}
       style={{
         ...avatarToneStyle(tone),
+        textShadow: TEXT_SHADOW,
         ...(size === "chat"
           ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
           : undefined),
       }}
     >
-      {user ? userInitials(user) : <PersonGlyph />}
+      {children}
     </span>
+  );
+}
+
+/** Tinted, glossy initials disc; no user shows a neutral person glyph. */
+export function InitialsAvatar({
+  user,
+  size = "sm",
+  className,
+}: {
+  user: UserInitialsFields | undefined;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  if (!user) {
+    return (
+      <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
+        <PersonGlyph />
+      </AvatarDisc>
+    );
+  }
+  const initials = userInitials(user);
+  return (
+    <AvatarDisc
+      tone={avatarTone(userDisplayName(user) || (user.email ?? ""))}
+      size={size}
+      className={className}
+    >
+      {size === "sm" ? Array.from(initials)[0] : initials}
+    </AvatarDisc>
+  );
+}
+
+/** Neutral "+N" disc that ends a facepile. */
+export function OverflowAvatar({
+  count,
+  size = "sm",
+  className,
+}: {
+  count: number;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  return (
+    <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
+      +{count}
+    </AvatarDisc>
   );
 }
 
 function PersonGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="size-full" fill="currentColor">
+      <circle cx="12" cy="9.9" r="4.4" fill="rgb(255 255 255 / 0.7)" />
       <circle cx="12" cy="9" r="4.25" />
       <ellipse cx="12" cy="24" rx="8" ry="6.5" />
     </svg>
@@ -108,17 +160,11 @@ export function UserInitials({
   if (!user) return null;
 
   const name = userDisplayName(user);
-  const online =
-    !!user.lastSeenAt && Date.now() - user.lastSeenAt < ONLINE_THRESHOLD_MS;
-  const presenceSuffix = online
-    ? " · Online"
-    : user.lastSeenAt
-      ? ` · Active ${compactRelativeTime(user.lastSeenAt)}`
-      : "";
+  const presence = presenceOf(user.lastSeenAt, Date.now());
   const tooltip = (
     <>
       <span data-pii>{name}</span>
-      {presenceSuffix}
+      {presence.kind === "offline" ? "" : ` · ${presenceLabel(presence)}`}
     </>
   );
   const dotSize =
@@ -131,15 +177,15 @@ export function UserInitials({
           : "h-2 w-2";
 
   const avatar = (
-    <div className="relative flex items-center justify-center rounded-full">
+    <div className="relative flex w-fit shrink-0 items-center justify-center rounded-full">
       <InitialsAvatar user={user} size={size} />
-      {!hideLastSeen && user.lastSeenAt && (
+      {!hideLastSeen && (
         <span
           className={cn(
             "absolute bottom-0 right-0 block rounded-full border-2 border-background",
             dotSize,
-            online ? "bg-success" : "bg-warning",
           )}
+          style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
         />
       )}
     </div>
@@ -187,18 +233,12 @@ function getDisplayName(user: UserProfile): string {
   return "Unknown";
 }
 
-function getPresence(lastSeenAt?: number | null): {
-  label: string;
-  online: boolean;
-} {
-  if (!lastSeenAt) {
-    return { label: "Offline", online: false };
+function presenceLabel(presence: Presence): string {
+  if (presence.kind === "online") return "Online";
+  if (presence.kind === "away") {
+    return `Active ${compactRelativeTime(presence.lastSeenAt)}`;
   }
-  const online = Date.now() - lastSeenAt < ONLINE_THRESHOLD_MS;
-  if (online) {
-    return { label: "Online", online: true };
-  }
-  return { label: `Active ${compactRelativeTime(lastSeenAt)}`, online: false };
+  return "Offline";
 }
 
 function MailIcon({ className }: { className?: string }) {
@@ -255,7 +295,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
 
   const name = getDisplayName(user);
   const roleLabel = getRoleLabel(user.role);
-  const presence = getPresence(user.lastSeenAt);
+  const presence = presenceOf(user.lastSeenAt, Date.now());
 
   return (
     <ProfileCardShell>
@@ -313,18 +353,18 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
               aria-hidden
             >
               <span
-                className={
-                  "size-1.5 rounded-full " +
-                  (presence.online ? "bg-success" : "bg-muted-foreground/40")
-                }
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
               />
             </span>
             <span
               className={
-                presence.online ? "text-foreground" : "text-muted-foreground"
+                presence.kind === "online"
+                  ? "text-foreground"
+                  : "text-muted-foreground"
               }
             >
-              {presence.label}
+              {presenceLabel(presence)}
             </span>
           </div>
         </div>
