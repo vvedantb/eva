@@ -2,9 +2,8 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useQueryState } from "nuqs";
 import { CenteredSpinner } from "@vvedantb/ui";
-import { DocsRepoGroup } from "@/lib/components/sidebar/DocsRepoGroup";
+import { DocsSidebarList } from "@/lib/components/sidebar/DocsSidebarList";
 import { ReviewsRepoGroup } from "@/lib/components/sidebar/ReviewsRepoGroup";
-import { TestingArenaRepoGroup } from "@/lib/components/sidebar/TestingArenaRepoGroup";
 import { ReviewsListStateTabs } from "@/lib/components/sidebar/_components/ReviewsListStateTabs";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
@@ -56,45 +55,39 @@ export function RailSectionSidebar({
   return (
     <div className="flex-1">
       {section === "reviews" ? (
-        <div className="pb-2 pt-1">
-          <ReviewsListStateTabs
-            state={listState}
-            onChange={(next) => {
-              void setListState(next);
-            }}
-          />
-        </div>
-      ) : null}
-      <div className="space-y-2">
-        {section === "reviews"
-          ? groupByGithubRepo(repos).map((apps) => (
-              <ReviewsRepoGroup
-                key={apps[0]._id}
-                apps={apps}
-                pathname={pathname}
-                onNavigate={onNavigate}
-                listState={listState}
-                open={apps.some(isGroupOpen)}
-                onOpenChange={(open) => {
-                  for (const app of apps) setGroupOpen(app._id, open);
-                }}
-              />
-            ))
-          : repos.map((repo) => {
-              const groupProps = {
-                repo,
-                pathname,
-                onNavigate,
-                open: isGroupOpen(repo),
-                onOpenChange: (open: boolean) => setGroupOpen(repo._id, open),
-              };
-              return section === "documents" ? (
-                <DocsRepoGroup key={repo._id} {...groupProps} />
-              ) : (
-                <TestingArenaRepoGroup key={repo._id} {...groupProps} />
-              );
-            })}
-      </div>
+        <>
+          <div className="pb-2 pt-1">
+            <ReviewsListStateTabs
+              state={listState}
+              onChange={(next) => {
+                void setListState(next);
+              }}
+            />
+          </div>
+          <div className="space-y-2">
+          {groupByGithubRepo(repos).map((apps) => (
+            <ReviewsRepoGroup
+              key={apps[0]._id}
+              apps={apps}
+              pathname={pathname}
+              onNavigate={onNavigate}
+              listState={listState}
+              open={apps.some(isGroupOpen)}
+              onOpenChange={(open) => {
+                for (const app of apps) setGroupOpen(app._id, open);
+              }}
+            />
+          ))}
+          </div>
+        </>
+      ) : (
+        <DocsSidebarList
+          section={section}
+          repos={repos}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 }

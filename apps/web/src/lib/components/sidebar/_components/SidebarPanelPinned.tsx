@@ -1,21 +1,23 @@
 import { useState } from "react";
 import { Button } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
-import type { RailViewSection } from "@eva/shared/railView";
+import { CreateDocumentDialog } from "@/lib/components/docs/CreateDocumentDialog";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
+import type { PinnedSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 /**
- * The top of the Sessions and Projects panels ("New", Board, Timeline), kept
- * outside the scroll area so they stay in view while the list scrolls.
+ * The top of the Sessions, Projects and Documents panels ("New", and Board and
+ * Timeline where the section has them), kept outside the scroll area so they
+ * stay in view while the list scrolls.
  */
 export function SidebarPanelPinned({
   section,
   pathname,
   onNavigate,
 }: {
-  section: RailViewSection;
+  section: PinnedSection;
   pathname: string;
   onNavigate: () => void;
 }) {
@@ -23,14 +25,18 @@ export function SidebarPanelPinned({
     <div className="space-y-1 px-2 pb-1 pt-2.5">
       {section === "sessions" ? (
         <NewSessionButton onNavigate={onNavigate} />
-      ) : (
+      ) : section === "projects" ? (
         <NewProjectButton />
+      ) : (
+        <NewDocumentButton onNavigate={onNavigate} />
       )}
-      <RailViewNav
-        section={section}
-        pathname={pathname}
-        onNavigate={onNavigate}
-      />
+      {section === "documents" ? null : (
+        <RailViewNav
+          section={section}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 }
@@ -54,6 +60,21 @@ function NewProjectButton() {
       <SidebarNewButton onClick={() => setIsCreating(true)} />
       {isCreating ? (
         <NewProjectDialog onClose={() => setIsCreating(false)} />
+      ) : null}
+    </>
+  );
+}
+
+function NewDocumentButton({ onNavigate }: { onNavigate: () => void }) {
+  const [isCreating, setIsCreating] = useState(false);
+  return (
+    <>
+      <SidebarNewButton onClick={() => setIsCreating(true)} />
+      {isCreating ? (
+        <CreateDocumentDialog
+          onClose={() => setIsCreating(false)}
+          onNavigate={onNavigate}
+        />
       ) : null}
     </>
   );
