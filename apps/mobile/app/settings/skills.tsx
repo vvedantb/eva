@@ -35,7 +35,7 @@ export default function SkillsSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Skills" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Skills" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

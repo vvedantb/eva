@@ -64,3 +64,5 @@ export const GLOBAL_SETTINGS_TESTING = {
   href: "/testing",
   icon: IconCode,
 } as const;
+
+export const USER_SETTINGS_HREF = GLOBAL_SETTINGS_NAV[0].href;

@@ -13,7 +13,7 @@ import { clearAppBadge, getPushToken } from "@/push/push";
 import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { PlanUsageRow } from "@/chat/UsageSheet";
-import { APP_SETTINGS_PAGES, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
+import { APP_SETTINGS_ENTRY, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
 import { UnreadIcon } from "@/settings/UnreadIcon";
 
 export default function SettingsScreen() {
@@ -60,10 +60,12 @@ export default function SettingsScreen() {
               <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
             ))}
           </SettingsSection>
-          <SettingsSection title="App" bodyVariant="list">
-            {APP_SETTINGS_PAGES.map((page) => (
-              <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
-            ))}
+          <SettingsSection title={null} bodyVariant="list">
+            <SubmenuRow
+              icon={APP_SETTINGS_ENTRY.icon}
+              title={APP_SETTINGS_ENTRY.title}
+              onPress={() => router.push(APP_SETTINGS_ENTRY.href)}
+            />
           </SettingsSection>
           <SettingsSection title={null} bodyVariant="list">
             <SubmenuRow

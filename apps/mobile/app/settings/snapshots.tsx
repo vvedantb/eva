@@ -37,7 +37,7 @@ export default function SnapshotsSettingsScreen() {
   const app = useQuery(api.githubRepos.get, repo ? { id: repo._id } : "skip");
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Snapshots" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Snapshots" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

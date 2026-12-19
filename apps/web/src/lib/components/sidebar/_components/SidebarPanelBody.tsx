@@ -78,7 +78,7 @@ export function SidebarPanelBody({
           />
         ) : flags.showHomePanel ? (
           <HomeSidebar pathname={pathname} onNavigate={onNavigate} />
-        ) : flags.showSettingsPanel ? (
+        ) : flags.settingsPanel !== null ? (
           <SettingsPanel pathname={pathname} onNavigate={onNavigate} />
         ) : null}
       </Suspense>
