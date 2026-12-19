@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 export const bundleLimits = {
   "bundle.appGzipKiB": 600,
   "bundle.handoffGzipKiB": 200,
-  "bundle.allJsKiB": 28000,
+  "bundle.allJsKiB": 20000,
 };
 
 export function measureBundles(dir) {
