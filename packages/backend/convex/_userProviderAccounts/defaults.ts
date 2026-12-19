@@ -5,13 +5,6 @@ import { getAIModelProvider } from "../validators";
 import { isAccountUsableBy } from "./sharing";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
-/**
- * The creator default for `model` (`defaultAccountForProvider`, the one rule
- * the web and phone pickers also use): `userId`'s own account for the
- * model's provider, most recently updated first, or undefined for Team when
- * none match. A teammate's shared account bills its owner, so it is an
- * explicit pick only.
- */
 export async function resolveDefaultProviderAccountId(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -29,11 +22,6 @@ export async function resolveDefaultProviderAccountId(
   return defaultAccountForProvider(own, getAIModelProvider(model)) ?? undefined;
 }
 
-/**
- * Validates that `providerAccountId` is either unset or usable by
- * `ownerUserId` — owned by them, or shared with them by a teammate. Returns the
- * id to store, or undefined for Team.
- */
 export async function assertProviderAccountUsableBy(
   db: GenericDatabaseReader<DataModel>,
   providerAccountId: Id<"userProviderAccounts"> | null | undefined,
@@ -70,13 +58,6 @@ async function reconcileUsableAccountForModel(
   );
 }
 
-/**
- * Resolves the account a chat turn should run on. Project and task chat are
- * owner-sticky: only the owner may point the turn at a different account.
- * Session chat lets anyone with access pick from the owner's pool. Both then
- * reconcile the provider, so switching model provider never throws — an
- * automatic reconcile is not a collaborator changing the billed account.
- */
 export async function resolveTurnProviderAccountId(
   db: GenericDatabaseReader<DataModel>,
   args:
@@ -134,10 +115,6 @@ export async function resolveTurnProviderAccountId(
   );
 }
 
-/**
- * When the model provider changes, keep the current account only if it still
- * matches; otherwise fall back to the owner's default for the new provider.
- */
 export async function reconcileProviderAccountForModel(
   db: GenericDatabaseReader<DataModel>,
   ownerUserId: Id<"users">,
@@ -157,7 +134,6 @@ export async function reconcileProviderAccountForModel(
   return await resolveDefaultProviderAccountId(db, ownerUserId, model);
 }
 
-/** Display name for credential badges: first name, then full name. */
 export async function resolveUserDisplayFirstName(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,

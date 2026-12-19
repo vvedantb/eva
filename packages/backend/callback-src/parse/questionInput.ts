@@ -25,11 +25,6 @@ function parseQuestionOptions(
   return options;
 }
 
-/**
- * Validates an AskUserQuestion `input.questions` array into step questions.
- * Malformed questions and options are dropped silently. Shared by the tool-call
- * parser and the PRIOR_STEPS reader so both accept exactly the same shape.
- */
 export function parseQuestionInput(
   input: JsonObject,
 ): StepQuestion[] | undefined {

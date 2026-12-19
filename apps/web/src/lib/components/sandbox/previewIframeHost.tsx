@@ -20,17 +20,12 @@ interface PreviewInfo {
   port: number;
 }
 
-/**
- * Per sandbox:port resolution state, kept so a remounting useSandboxPreview
- * can seed itself and skip the loading overlay + iframe remount entirely.
- */
 export interface PreviewMeta {
   previewInfo: PreviewInfo;
   strippedTarget: string;
   epoch: number;
 }
 
-/** Viewport-relative box the host paints a hosted iframe into. */
 export interface Rect {
   top: number;
   left: number;
@@ -57,14 +52,6 @@ interface HostEntry {
 }
 const MAX_IFRAMES = 3;
 
-/**
- * A mini-player drag or resize in flight, as offsets from the anchor's rect at
- * press. Moving a window changes neither its size nor any scroll position, so
- * nothing would tell the host to re-measure; and measuring after the fact
- * paints the iframe a frame behind the window it sits in. The window publishes
- * the offsets it is applying instead, and the overlay takes them in the same
- * commit.
- */
 export interface PreviewGesture {
   key: string;
   dx: number;
@@ -95,11 +82,6 @@ export function setPreviewGesture(next: PreviewGesture): void {
   notify();
 }
 
-/**
- * Ends the gesture on the next frame, once the released window has committed
- * its final position: the offsets are dropped and the anchors re-measured in
- * one notify, so no frame paints at the pre-gesture rect.
- */
 export function endPreviewGesture(): void {
   if (gesture === null) return;
   requestAnimationFrame(() => {
@@ -150,7 +132,6 @@ function isSteppedAside(anchor: HTMLElement | null): boolean {
   return false;
 }
 
-/** The rect to paint at: the measured anchor, plus any live gesture offsets. */
 export function overlayRect(
   entry: { key: string; rect: Rect | null },
   live: PreviewGesture | null,
@@ -389,7 +370,6 @@ export function setPreviewMeta(group: string, meta: PreviewMeta): void {
   metaByGroup.set(group, meta);
 }
 
-/** Sandbox stopped: every port's cached documents are dead weight — free them. */
 export function dropPreviewGroup(sandboxId: string): void {
   dropPreviewMiniPlayerForSandbox(sandboxId);
   const prefix = `${sandboxId}:`;
@@ -408,7 +388,6 @@ export function dropPreviewGroup(sandboxId: string): void {
   if (changed) notify();
 }
 
-/** Live iframe element for a placeholder key (null until the host mounts it). */
 export function usePreviewIframeElement(key: string): HTMLIFrameElement | null {
   return useSyncExternalStore(
     subscribe,
@@ -428,11 +407,6 @@ export function useFullscreenElement(): Element | null {
   );
 }
 
-/**
- * The root-mounted overlay that owns every preview iframe. z-40 keeps the
- * iframes above routed content (their rect never covers anything but the
- * placeholder) while Radix portals (z-50) still stack above them.
- */
 export function PreviewIframeHost() {
   const hosted = useSyncExternalStore(subscribe, getSnapshot);
   const live = useSyncExternalStore(subscribe, getPreviewGesture);
@@ -514,16 +488,6 @@ interface PreviewAnchorProps {
   onElement?: (el: HTMLIFrameElement | null) => void;
 }
 
-/**
- * The measured placeholder the host overlays its iframe on. Context-free so
- * the mini-player can host the same entry without a WebPreview provider.
- *
- * The anchor div is keyed by everything the host reads at attach time, so a
- * change remounts it and re-runs the ref callback — an explicit update
- * channel that does not depend on closure identity. A keyed remount is a
- * detach + attach in one commit, which the mini-player store treats as no
- * detach at all.
- */
 export function PreviewAnchor({
   entryKey,
   group,
@@ -572,12 +536,6 @@ interface PersistentPreviewBodyProps extends Omit<
   loading?: React.ReactNode;
 }
 
-/**
- * Drop-in replacement for WebPreviewBody: renders the pane's
- * {@link PreviewAnchor} and wires the hosted iframe element into the
- * enclosing WebPreview's iframeRef so nav/history/annotation consumers keep
- * working.
- */
 export function PersistentPreviewBody({
   src,
   covered,

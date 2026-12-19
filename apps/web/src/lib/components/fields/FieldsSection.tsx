@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
 
-/** One type size for every label, value and control in a fields column. */
 export const FIELD_TEXT_CLASS = "text-sm";
 
-/** Ghost `SelectTrigger` for a field row — full width, no border, hover fill. */
 export const FIELD_TRIGGER_CLASS =
   "h-10 border-0 shadow-none bg-transparent px-2 focus:ring-0 focus:ring-offset-0 hover:bg-surface-secondary/60 rounded-lg text-sm [&>svg:last-child]:hidden";
 
-/** Row wrapper for fields that are not a Select (toggles, read-only values). */
 export const FIELD_ROW_CLASS =
   "flex items-center min-h-10 rounded-lg px-2 transition-colors hover:bg-surface-secondary/50";
 

@@ -106,7 +106,6 @@ function EventSwitches({
   );
 }
 
-/** The label that fires an issue trigger. Saves on blur. */
 export function IssueLabelField({
   trigger,
   onChange,

@@ -15,12 +15,6 @@ import { IMPROVE_CODE_STRUCTURE_PROMPT } from "./prompts/improveCodeStructure";
 import { MEMORY_DREAMING_PROMPT } from "./prompts/memoryDreaming";
 import { THERMO_NUCLEAR_CODE_REVIEW_PROMPT } from "./prompts/thermoNuclearCodeReview";
 
-/**
- * A system automation shipped with eva. The definition lives in code, so
- * changing an entry here updates every repo that has it installed. The schedule
- * is the exception: it is seeded from the catalog at install time and is then
- * the user's to change, like any other automation.
- */
 export interface SystemAutomationDefinition {
   key: string;
   title: string;
@@ -31,23 +25,15 @@ export interface SystemAutomationDefinition {
   action: AutomationAction;
   readOnly: boolean;
   actionsEnabled: boolean;
+  commitOptional?: true;
 }
 
 export type AutomationAction = "run" | "route_to_pr_chat" | "create_task";
 
 const CRON: AutomationTrigger = { kind: "cron" };
 
-/**
- * Stable key of the daily standup install. The Today page and its sidebar tab
- * key off this, so it must never change once installs exist.
- */
 export const DAILY_STANDUP_KEY = "daily-standup";
 
-/**
- * Default schedules stagger across the small hours rather than all landing on
- * 03:00: the code-touching entries each run a full agent session, and a repo
- * with several installed would otherwise start them all at once.
- */
 export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
   {
     key: DAILY_STANDUP_KEY,
@@ -176,6 +162,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MENTION_RESPONDER_PROMPT,
     defaultCronSchedule: "",
     readOnly: false,
+    commitOptional: true,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["mentioned"] },
     action: "run",
@@ -188,20 +175,19 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MEMORY_DREAMING_PROMPT,
     defaultCronSchedule: "30 5 * * 0",
     readOnly: false,
+    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
   },
 ];
 
-/** Looks up a catalog entry; undefined once an entry is removed from the code. */
 export function getSystemAutomation(
   key: string,
 ): SystemAutomationDefinition | undefined {
   return SYSTEM_AUTOMATIONS.find((entry) => entry.key === key);
 }
 
-/** The trigger a row runs on, catalog overlay included. */
 export function automationTrigger(
   doc: Pick<Doc<"automations">, "systemKey" | "trigger">,
 ): AutomationTrigger {
@@ -211,10 +197,6 @@ export function automationTrigger(
   return overlayTrigger(entry.trigger, doc.trigger);
 }
 
-/**
- * The cron spec to register for a row, or null when nothing should be
- * scheduled (disabled, no schedule, or triggered by an event instead).
- */
 export function automationCronspec(
   doc: Pick<
     Doc<"automations">,
@@ -225,21 +207,11 @@ export function automationCronspec(
   return automationTrigger(doc).kind === "cron" ? doc.cronSchedule : null;
 }
 
-/** User automations can only `run`; the other actions are catalog presets. */
 export function automationAction(doc: Doc<"automations">): AutomationAction {
   if (doc.systemKey === undefined) return "run";
   return getSystemAutomation(doc.systemKey)?.action ?? "run";
 }
 
-/**
- * Overlays the code-defined definition onto an install row. A read-only view:
- * the returned doc must never be written back. Non-system rows, and installs
- * whose key no longer exists in the catalog, pass through unchanged (the latter
- * keep their stored fallback title and stay non-runnable via an empty prompt).
- *
- * `cronSchedule` is deliberately not overlaid — it belongs to the install, as
- * does an event trigger's `label`.
- */
 export function resolveAutomationDoc(
   doc: Doc<"automations">,
 ): Doc<"automations"> {

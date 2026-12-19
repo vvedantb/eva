@@ -15,10 +15,6 @@ function selectionIsInEditable(node: Node | null): boolean {
   return element.closest("textarea, input, [contenteditable='true']") !== null;
 }
 
-/**
- * Reads the current document selection if both ends sit in the same
- * assistant reply marked with `data-assistant-cite-source`.
- */
 export function captureAssistantCitationSelection(
   selection: Selection | null,
 ): { messageId: string; text: string } | null {

@@ -19,12 +19,6 @@ const MODES: ReadonlyArray<{ value: Mode; label: string }> = [
   { value: "edit", label: "Edit" },
 ];
 
-/**
- * A run's email, as the web `RunEmailPanel`: a draft is reviewed here (a
- * preview as recipients get it, or the subject and markdown body to edit,
- * saved when editing ends), then sent or discarded. A sent or discarded
- * email is one line.
- */
 export function RunEmail({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailDoc }) {
   const theme = EVA_THEME[useScheme()];
   if (email.status !== "draft") {

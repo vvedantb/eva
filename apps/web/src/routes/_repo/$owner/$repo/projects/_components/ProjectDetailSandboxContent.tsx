@@ -8,7 +8,10 @@ import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
-import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
+import {
+  PROJECT_PREVIEW_PANEL_TAB,
+  type ProjectSandboxTab,
+} from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectChatTaskLinks,
   type ProjectTaskTabRows,
@@ -49,7 +52,6 @@ interface ProjectDetailSandboxContentProps {
   chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
-  openAgentsTab: () => void;
   openDocument: (docId: string) => void;
 }
 
@@ -70,7 +72,6 @@ export function ProjectDetailSandboxContent({
   chatTabs,
   openFile,
   openDiffs,
-  openAgentsTab,
   openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
@@ -128,7 +129,6 @@ export function ProjectDetailSandboxContent({
         canStart: !isArchived,
         isBusy: chatTurnOpen,
       })}
-      isArchived={isArchived}
       previewCanStart={projectPreviewCanStart(project)}
       collapsed={collapsed}
       onToggle={onToggle}
@@ -152,7 +152,6 @@ export function ProjectDetailSandboxContent({
       sandboxStartupActivity={sandboxStartupActivity}
       onOpenFile={openFile}
       onViewDiff={openDiffs}
-      onOpenAgentsTab={openAgentsTab}
       onOpenDocument={openDocument}
       onThreadOpen={taskTabs.openThread}
       isArchived={isArchived}
@@ -191,9 +190,12 @@ export function ProjectDetailSandboxContent({
             <ProjectTaskChat
               taskId={row._id}
               onShowReview={() => taskTabs.showTab("task-review")}
-              onShowAgents={() => taskTabs.showTab("task-agents")}
               onOpenFile={taskTabs.openFile}
               onThreadOpen={taskTabs.openThread}
+              onShowPreview={(taken) => {
+                if (taken) taskTabs.revealPanel();
+                else taskTabs.showTab("task-preview");
+              }}
               headerLeft={chatTabs}
             />
           </div>
@@ -226,6 +228,10 @@ export function ProjectDetailSandboxContent({
     <SandboxSurfaceProviders
       onOpenFile={openFile}
       onOpenDiffsTab={() => openDiffs()}
+      onShowPreview={(taken) => {
+        if (taken) taskTabs.revealPanel();
+        else taskTabs.showTab(PROJECT_PREVIEW_PANEL_TAB);
+      }}
     >
       {owner ? (
         <SandboxWorkspace

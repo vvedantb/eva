@@ -10,11 +10,6 @@ import {
 import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-/**
- * Adds picked or pasted files to an existing task: same rules as the create
- * modal, uploaded at once and attached to the task (no local draft to hold).
- * The task's next run gives them to the agent.
- */
 export function useAddTaskFiles(taskId: Id<"agentTasks">) {
   const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
   const addAttachments = useMutation(api.agentTasks.addAttachments);

@@ -2,7 +2,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 
 ## Git / ship
 
-- Outside Eva sessions, when a task is done, commit and push to main; no new branch or PR unless the user asks.
+- In this repo, outside Eva sessions, when a task is done, commit and push to main; no new branch or PR unless the user asks.
 - Inside an Eva session, its session prompt overrides this section's branch, staging and push rules.
 - Prefer `/preflight` occasionally over husky commit/push gates.
 - Before reporting no GitHub access, push via `http.extraheader` with `$GH_TOKEN`; if it 401s, `git credential fill` for vvedantb/eva gives a fresh token for every installed repo.
@@ -15,7 +15,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Think first; simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
 - Plans cover every step and unresolved question, in few words; use `grill-me` / AskUserQuestion to interview until shared understanding.
 - Explain changes when done. Check web/docs when needed.
-- Communicate in ASD-STE100 Simplified Technical English, about 80%: short one-idea sentences, active voice, literal words; keep technical terms and reasons.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
 - No `unknown` parameters or `isRecord(object: unknown)`: parse external data at the boundary with Zod; when types get hard, rethink the design.
@@ -31,7 +30,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Before a PR that touches async code, run `/parallel-awaits` with `--diff origin/main`.
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
-- Changing the preview comment card, comments drawer or toolbar? Update the injected copy in `packages/backend/preview-annotation-src` and run `pnpm preview:parity`.
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam; it has a measured GPU cost.
 - For debugging, use Eva MCP and Convex CLI for prod logs.
 - Encode repeated mistakes as a lint or test rather than adding prose.
@@ -46,6 +44,8 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 ## Product facts
 
 - This repo is a platform for managing other codebases and running them remotely (sandbox app ≠ this codebase).
+- Rules in this file govern this codebase only; never copy them into prompts, defaults or plans for user repos.
+- Platform behaviour must work for any repo; make a repo-specific rule a per-repo or per-project setting, not a global default.
 - Sandbox provider is Vercel; Daytona is legacy. Sandboxes: IPv4 only (no IPv6).
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.

@@ -6,7 +6,7 @@
       "project": ["scripts/*.{ts,mjs}"]
     },
     "apps/web": {
-      "entry": ["src/previewAuth/main.tsx"],
+      "entry": ["src/previewAuth/main.tsx", "src/previewCommentsEmbed/main.tsx"],
       "ignoreDependencies": ["react-day-picker"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/lib/stageshow/**"]
@@ -63,7 +63,7 @@
     }
   },
   "ignoreDependencies": ["@tiptap/pm", "lint-staged", "shadow-plugin"],
-  "ignoreBinaries": ["setsid", "fmt", "printf", "agent-browser"],
+  "ignoreBinaries": ["unshare", "setsid", "fmt", "printf", "agent-browser", "maestro"],
   "ignoreIssues": {
     ".husky/**": ["binaries"],
     "packages/backend/convex/prosemirrorSync.ts": ["exports"],

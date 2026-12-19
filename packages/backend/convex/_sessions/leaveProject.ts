@@ -1,3 +1,4 @@
+import { updateSessionInboxReads } from "./inboxReads";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -56,15 +57,6 @@ async function movePullRequestsToSession(
   await syncOwnerPrSummary(ctx, { kind: "session", sessionId });
 }
 
-/**
- * A task moved out of its project becomes a standalone session, the reverse
- * of "Add to project" (`moveSessionIntoProject`): its session's owner becomes
- * `{ kind: "standalone", taskId }` and the task is the session's record
- * (`origin: "session"`). Its PR rows move from the task to the session, as a
- * standalone session's are, and so do the docs, artifacts and log entries
- * its chat wrote. A task with no session yet gets one (`ensureWorkSession`:
- * no sandbox), except a draft, which has none until it is saved.
- */
 export async function taskLeavesProject(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -76,6 +68,7 @@ export async function taskLeavesProject(
   const session =
     found ?? (await ensureWorkSession(ctx, { kind: "task", task })).session;
   if (session.owner.kind !== "standalone") {
+    await updateSessionInboxReads(ctx, session._id, undefined);
     await ctx.db.patch(session._id, {
       owner: { kind: "standalone", taskId },
       ...(session.branchName === undefined

@@ -1,7 +1,12 @@
 import type { HttpRouter } from "convex/server";
 import { extractBearerToken } from "@vvedantb/server";
+import {
+  PREVIEW_COMMENTS_CLOUD_GLOBAL,
+  PREVIEW_COMMENTS_UI_ROUTE,
+} from "@eva/shared/previewCommentsUi";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { PREVIEW_COMMENTS_UI_SCRIPT } from "./_sandbox_runtime/previewCommentsUi.generated";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -10,9 +15,25 @@ const CORS = {
   "access-control-max-age": "600",
 };
 
-const OPS = ["list", "send", "resolve", "thread", "reply"] as const;
+const OPS = ["list", "send", "upload", "resolve"] as const;
 
 export function registerPreviewCommentRoutes(http: HttpRouter): void {
+  http.route({
+    path: PREVIEW_COMMENTS_UI_ROUTE,
+    method: "GET",
+    handler: httpAction(async () => {
+      const cloud = process.env.CONVEX_CLOUD_URL;
+      const script = cloud
+        ? `globalThis[${JSON.stringify(PREVIEW_COMMENTS_CLOUD_GLOBAL)}]=${JSON.stringify(cloud)};\n${PREVIEW_COMMENTS_UI_SCRIPT}`
+        : PREVIEW_COMMENTS_UI_SCRIPT;
+      return new Response(script, {
+        headers: {
+          "content-type": "application/javascript; charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      });
+    }),
+  });
   for (const op of OPS) {
     const path = `/preview-comments/${op}`;
     http.route({

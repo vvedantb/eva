@@ -9,25 +9,20 @@ import {
   isHomePath,
 } from "@/lib/components/sidebar/homePaths";
 
-export type RailSection = "docs" | "reviews" | "testing-arena";
+export type RailSection = "documents" | "reviews" | "testing-arena";
 
-const RAIL_SECTIONS: readonly RailSection[] = ["docs", "reviews", "testing-arena"];
+const RAIL_SECTIONS: readonly RailSection[] = ["documents", "reviews", "testing-arena"];
 
 function asRailSection(segment: string | undefined): RailSection | null {
   return RAIL_SECTIONS.find((section) => section === segment) ?? null;
 }
 
-/**
- * The cross-repo rail section a path sits in: its `/docs`-style landing, or
- * that section under any repo or app (either URL form).
- */
 export function railSectionFromPath(pathname: string): RailSection | null {
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length === 1) return asRailSection(segments[0]);
   return asRailSection(repoSectionSegment(pathname));
 }
 
-/** The section right after an app's base path (`projects`, `docs`, `settings`). */
 export function repoSectionSegment(pathname: string): string | undefined {
   const { repoBasePath } = parseSidebarRepoRoute(pathname);
   if (repoBasePath === null) return undefined;
@@ -35,12 +30,10 @@ export function repoSectionSegment(pathname: string): string | undefined {
   return pathname.split("/").filter(Boolean)[baseLength];
 }
 
-/** An app's Settings page (`/owner/repo/settings/...`): the App tab. */
 export function isAppSettingsPath(pathname: string): boolean {
   return repoSectionSegment(pathname) === "settings";
 }
 
-/** Any Settings page: an app's (App tab) or the user's `/settings/*` (You tab). */
 export function isSettingsPath(pathname: string): boolean {
   return isGlobalSettingsPath(pathname) || isAppSettingsPath(pathname);
 }
@@ -53,7 +46,6 @@ export interface SidebarRepoRoute {
   isRepoRoute: boolean;
 }
 
-/** The repo the sidebar is scoped to, as `githubRepos.getByOwnerAndName` returns it. */
 export type RepoDoc = FunctionReturnType<
   typeof api.githubRepos.getByOwnerAndName
 >;
@@ -82,7 +74,6 @@ const NON_REPO_ROUTES = new Set([
   "testing",
 ]);
 
-/** Reads the repo (and optional app) the sidebar is scoped to from the URL. */
 export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) {
@@ -155,12 +146,12 @@ function getGlobalPanelFlags({
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath =
     isGlobalSessionsLanding ||
-    railViewAt("sessions", pathname) !== "list" ||
+    railViewAt("sessions", pathname) !== null ||
     isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
   const showGlobalProjectsPanel =
     isLandingPath(pathname, "/projects") ||
-    railViewAt("projects", pathname) !== "list" ||
+    railViewAt("projects", pathname) !== null ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
@@ -183,7 +174,6 @@ function getGlobalPanelFlags({
   };
 }
 
-/** Which sidebar panel shows for the current route. */
 export function getSidebarPanelFlags(
   input: SidebarPanelInput,
 ): SidebarPanelFlags {
@@ -224,7 +214,6 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
         : "Home";
 }
 
-/** One key drives the header/nav enter animations and the header-action scope. */
 export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return `rail-${flags.railSection}`;
   return flags.showGlobalSessionsPanel

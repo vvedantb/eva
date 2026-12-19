@@ -88,15 +88,10 @@ export const fetchIssues = authAction({
   ),
   handler: async (ctx, args): Promise<LinearIssue[]> => {
     await getActionRepoWithAccess(ctx, args.repoId);
-    const picked = await resolveConnectorToken(
-      ctx,
-      ctx.userId,
-      "linear",
-      args.repoId,
-    );
+    const picked = await resolveConnectorToken(ctx, "linear", args.repoId);
     if (!picked) {
       throw new Error(
-        "Connect Linear in Settings → Connections, or add LINEAR_API_KEY to team or repo env vars.",
+        "Connect Linear on the team's Connections tab, or add LINEAR_API_KEY to team or repo env vars.",
       );
     }
 

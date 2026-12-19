@@ -34,15 +34,6 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   project: IconLayoutKanban,
 };
 
-/**
- * The web Documents list (`DocsSidebar`, the drawer's Documents panel) for
- * one repo: the repo's docs, PR recaps left out as the web (they live in
- * Reviews), newest first. A row is the web drawer row at a thumb's size:
- * 56 high, the 14 title, the source chat badge under it, the age at the
- * end. A tap opens the doc (`/doc/<id>`); a long press opens the web row
- * menu as a sheet (`useDocActions`). New document and Upload PRD are the
- * tab header's "+" (`/doc/new`). Not here from the web: the hover preview.
- */
 export function DocsSection() {
   return (
     <RepoSection icon={IconFile} placeholder={<DocPlaceholders />}>
@@ -76,11 +67,6 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
   );
 }
 
-/**
- * One document row. `source` is the badge under the title: the doc's own
- * source by default, null for none (a project's list names only the task
- * that made a doc).
- */
 export function DocListRow({
   doc,
   repoId,
@@ -121,7 +107,6 @@ export function DocListRow({
   );
 }
 
-/** The web `ChatSourceBadge`: the chat a doc was made in ("Session #12") on a muted pill, radius 6. */
 export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
   const theme = EVA_THEME[useScheme()];
   const Icon = SOURCE_ICONS[source.kind];
@@ -141,12 +126,6 @@ export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
 
 type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source">;
 
-/**
- * The web Documents row menu as a bottom sheet (`openSheet`): "Open
- * session" (or task, or project: the phone chat of the doc's source) and
- * Delete, behind the web "Delete Document" confirm, then `docs.remove`
- * with the web toasts. Render `dialogs` once.
- */
 export function useDocActions() {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];

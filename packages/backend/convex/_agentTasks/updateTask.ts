@@ -8,7 +8,6 @@ import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { findPrimaryPullRequest, taskPrOwner } from "../_pullRequests/store";
 import { normalizeTaskTags } from "./helpers";
 
-/** Args for `agentTasks.update`. */
 export const updateTaskArgs = {
   id: v.id("agentTasks"),
   title: v.optional(v.string()),
@@ -25,7 +24,6 @@ type UpdateTaskArgs = ObjectType<typeof updateTaskArgs>;
 type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 type TaskUpdates = Partial<Doc<"agentTasks">>;
 
-/** Highest taskNumber among a project's tasks, or 0 if none are numbered. */
 export function maxTaskNumberOf(tasks: Doc<"agentTasks">[]): number {
   let max = 0;
   for (const t of tasks) {
@@ -36,7 +34,6 @@ export function maxTaskNumberOf(tasks: Doc<"agentTasks">[]): number {
   return max;
 }
 
-/** Builds the patch for `update`. Reads only. The model lives on the task's chat. */
 export async function buildTaskUpdates(
   ctx: AuthMutationCtx,
   task: Doc<"agentTasks">,
@@ -82,7 +79,6 @@ function applyPlainFieldUpdates(
     updates.priority = args.priority ?? undefined;
 }
 
-/** Writes one chat event line per changed field, in a fixed field order. */
 export async function logTaskUpdateActivity(
   ctx: AuthMutationCtx,
   task: Doc<"agentTasks">,

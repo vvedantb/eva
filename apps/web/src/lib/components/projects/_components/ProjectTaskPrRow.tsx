@@ -1,3 +1,4 @@
+import { prStateLabel } from "@eva/shared";
 import {
   projectPullRequestLine,
   projectPullRequestTitle,
@@ -9,24 +10,19 @@ import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
   FLAT_ROW_CLASS,
   FLAT_ROW_CONTENT_CLASS,
-  ProjectFlatRowBody,
+  ProjectInlineRowBody,
 } from "./ProjectTaskRow";
 
-/**
- * A Pull requests row: the PR icon in its state colour, the PR title, and
- * "#9003 · Open · via #904" (with the repo for a PR outside the project's
- * repo). A click opens the PR in a new tab.
- */
 export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   const title = projectPullRequestTitle(pr);
   return (
     <ListRow
       link={<a href={pr.prUrl} target="_blank" rel="noreferrer" />}
-      aria-label={`Open the PR ${title}`}
+      aria-label={`Open the PR ${title}, ${prStateLabel(pr.state).toLowerCase()}`}
       className={FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
-      <ProjectFlatRowBody
+      <ProjectInlineRowBody
         icon={
           <IconGitPullRequest
             size={14}
@@ -35,7 +31,7 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
           />
         }
         title={title}
-        line={projectPullRequestLine(pr)}
+        meta={projectPullRequestLine(pr)}
       />
     </ListRow>
   );

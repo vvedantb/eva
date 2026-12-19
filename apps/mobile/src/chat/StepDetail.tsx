@@ -8,11 +8,6 @@ const copy = async (text: string) => {
   await Clipboard.setStringAsync(text);
 };
 
-/**
- * A tool step's body (native-ui `ActivityStepDetail`, the web component).
- * Steps the transcript trimmed load this message's full log on open
- * (`messages.activityLogById`); until then it reads "Loading output...".
- */
 export function StepDetail({ step, index, messageId }: { step: ActivityLogStep; index: number; messageId: string }) {
   const full = useQuery(api.messages.activityLogById, step.hasHiddenDetail ? { messageId } : "skip");
   const loaded = full ? parseActivityLog(full)[index] : undefined;

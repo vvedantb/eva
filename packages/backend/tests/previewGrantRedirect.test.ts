@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import {
-  extractFunctionSource,
-  previewProxySource,
-} from "./_helpers/previewProxySource";
+import { extractFunctionSource } from "./_helpers/previewProxySource";
 import { previewSessionSecret } from "../convex/previewGrant";
 import { convexTest } from "convex-test";
 import { exportJWK, generateKeyPair } from "jose";
@@ -164,9 +161,7 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
   };
   const args = { kind: "session" as const, id: String(sessionId) };
   const key = Buffer.from(previewSessionSecret("sbx-own", 3000), "hex");
-  const version = previewProxySource.match(
-    /const SCRIPT_VERSION = "([^"]+)"/,
-  )?.[1];
+  const version = ProxyRuntime.SCRIPT_VERSION;
   let listening = true;
   let port = 13000;
   const net = {
@@ -213,10 +208,12 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     expect((await ann.action(api.sandbox.getPreviewUrl, warmOnly)).ready).toBe(
       false,
     );
+    const connected = { ...args, warmOnly: true };
+    expect((await ann.action(api.sandbox.openPreviewLink, connected)).ready).toBe(false);
     expect(providerCalls).toBe(0);
     await ann.action(api.sandbox.openPreviewLink, args);
     expect(providerCalls).toBe(1);
-    const hit = await ann.action(api.sandbox.openPreviewLink, args);
+    const hit = await ann.action(api.sandbox.openPreviewLink, connected);
     expect(new URL(hit.url).searchParams.has("__eva_grant")).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
     expect(providerCalls).toBe(1);

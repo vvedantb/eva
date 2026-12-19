@@ -1,5 +1,7 @@
 "use node";
 
+import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { formatDurationMsShort } from "@eva/shared/duration";
 import { internalAction } from "../_generated/server";
@@ -51,6 +53,7 @@ import {
 import {
   prewarmSessionChatDaemon,
   runStartupCommandsDirect,
+  type StartupRerun,
 } from "./execution";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
@@ -62,24 +65,6 @@ import {
   sessionSandboxProfile,
 } from "../_sessions/owner";
 
-/**
- * Starts the app server in Preview Console (Vercel tmux) so Console can show
- * logs. `ownerKey` must match the Preview Console PTY owner
- * (`session-*` / `task-*` / `project-*`).
- *
- * Sandbox start never calls this: the server starts on demand, when a preview
- * URL is requested (Preview tab, `/p/` link, MCP `get_preview_url`, through
- * `ensureSessionPreviewServices`) or when an agent calls `start_dev_server`.
- *
- * Eva launches `exec next|vite -p <listen>` so customer package.json `-p`
- * flags cannot bind the wrong port. Proxy owns 3000.
- *
- * `dir` defaults to the primary repo's workspace root; only the primary uses
- * this path (framework auto-detection assumes `rootDir` is relative to it).
- * A linked repo's dev server goes through
- * `launchLinkedRepoDevServerInVercelConsole` instead, which skips detection
- * entirely — linked repos always have an explicit `devCommand`.
- */
 export async function launchPreviewDevServer(
   handle: SandboxHandle,
   ownerKey: string,
@@ -103,11 +88,6 @@ export async function launchPreviewDevServer(
   );
 }
 
-/**
- * `startSessionServices` plus the chat alert for a failed seeded Supabase
- * restore — that failure is non-fatal so the dev server still launches, and
- * this alert is the only place the user sees it.
- */
 export async function startServicesWithRestoreAlert(
   ctx: GenericActionCtx<DataModel>,
   parentId: Id<"sessions">,
@@ -206,14 +186,10 @@ async function runStartupCommandsStep(
   ctx: GenericActionCtx<DataModel>,
   step: string,
   sandboxDetails: string,
-  args: { sandboxId: string; repoId: Id<"githubRepos">; force?: boolean },
+  args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<string[]> {
   return await runLoggedSessionStep(step, sandboxDetails, async () => {
-    const result = await runStartupCommandsDirect(ctx, {
-      sandboxId: args.sandboxId,
-      repoId: args.repoId,
-      force: args.force,
-    });
+    const result = await runStartupCommandsDirect(ctx, args);
     const line = describeCommandRun("startup", result);
     if (line) logSession(line);
     return result.errors;
@@ -830,7 +806,14 @@ async function prepareSessionSandboxInternal(
             ctx,
             "reuseSessionSandbox.runStartupCommands",
             sandboxDetails,
-            { sandboxId: handle.id, repoId: args.repoId },
+            {
+              sandboxId: handle.id,
+              repoId: args.repoId,
+              rerun:
+                launchSession?.owner?.kind === "projectPreview"
+                  ? "never"
+                  : "whenChanged",
+            },
           );
           await abortReuseIfSessionStopped(
             ctx,
@@ -893,7 +876,7 @@ async function prepareSessionSandboxInternal(
     status: "complete",
   });
 
-  const { sandboxEnvVars, snapshotName } = await runLoggedSessionStep(
+  const resolvedContext = await runLoggedSessionStep(
     "resolveSessionSandboxContext",
     actionDetails,
     () =>
@@ -902,6 +885,12 @@ async function prepareSessionSandboxInternal(
         branch: args.branchName,
       }),
   );
+  const { sandboxEnvVars, snapshotName } = profile.holdsRepo
+    ? resolvedContext
+    : {
+        sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
+        snapshotName: undefined,
+      };
   const forkFrom =
     reuseId === undefined ? launchSession?.forkSourceSandboxId : undefined;
   const bootsFromImage = Boolean(snapshotName) || forkFrom !== undefined;
@@ -944,6 +933,7 @@ async function prepareSessionSandboxInternal(
   );
 
   let earlyReadyEmitted = false;
+  const preparingAt = Date.now();
   const preparing = runLoggedSessionStep(
     "createSessionSandboxAndPrepareRepo",
     `${actionDetails}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}`,
@@ -986,13 +976,15 @@ async function prepareSessionSandboxInternal(
         forkFrom,
         undefined,
         true,
-        profile.vcpus,
-        readOnly
-          ? {
-              kind: "read",
-              repo: { githubId: repo?.githubId, name: args.repoName },
-            }
-          : SANDBOX_GIT_WRITE,
+        profile,
+        !profile.holdsRepo
+          ? { kind: "none" }
+          : readOnly
+            ? {
+                kind: "read",
+                repo: { githubId: repo?.githubId, name: args.repoName },
+              }
+            : SANDBOX_GIT_WRITE,
       ),
   );
   const prepared = forkFrom
@@ -1003,6 +995,7 @@ async function prepareSessionSandboxInternal(
         }),
       )
     : await preparing;
+  await measureServer(ctx, "workspacePrepare", preparingAt);
   const handle = prepared.sandbox;
   const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}, usedSnapshot=${prepared.usedSnapshot ? "true" : "false"}`;
   let resolvedDevPort: number | undefined;
@@ -1031,19 +1024,22 @@ async function prepareSessionSandboxInternal(
       completedSteps,
       "Syncing repository refs...",
     );
-    await runLoggedSessionStep(
-      "newSessionSandbox.syncSessionRefsForRestore",
-      sandboxDetails,
-      () =>
-        syncSessionRefsForRestore(
-          handle,
-          args.repoOwner,
-          args.repoName,
-          args.branchName,
-          args.baseBranch,
-          { refreshBase: true },
-        ),
-    );
+    const syncingAt = Date.now();
+    if (profile.holdsRepo) {
+      await runLoggedSessionStep(
+        "newSessionSandbox.syncSessionRefsForRestore",
+        sandboxDetails,
+        () =>
+          syncSessionRefsForRestore(
+            handle,
+            args.repoOwner,
+            args.repoName,
+            args.branchName,
+            args.baseBranch,
+            { refreshBase: true },
+          ),
+      );
+    }
     completedSteps.push({
       type: "tool",
       label: "Syncing repository refs...",
@@ -1067,6 +1063,7 @@ async function prepareSessionSandboxInternal(
           args.baseBranch,
         ),
     );
+    await measureServer(ctx, "gitSync", syncingAt);
     completedSteps.push({
       type: "tool",
       label: "Checking out branch...",
@@ -1222,7 +1219,7 @@ async function prepareSessionSandboxInternal(
       {
         sandboxId: handle.id,
         repoId: args.repoId,
-        force: prepared.usedSnapshot ? true : undefined,
+        rerun: prepared.usedSnapshot ? "always" : "whenChanged",
       },
     );
     if (startupCommandErrors.length > 0) {
@@ -1292,12 +1289,6 @@ async function prepareSessionSandboxInternal(
   }
 }
 
-/**
- * Executes the user-confirmed force-push after a publish refused a rewritten
- * local branch (see rewrittenBranchPublishError). The outcome lands in the
- * session chat either way: the recovery banner that scheduled this has no
- * other channel to report back on.
- */
 export const performForcePushBranch = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1356,7 +1347,6 @@ export const performForcePushBranch = internalAction({
   },
 });
 
-/** Starts a session sandbox end-to-end and notifies the session of readiness or error. */
 export const startSessionSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1507,7 +1497,6 @@ export const startSessionSandbox = internalAction({
   },
 });
 
-/** Prepares a session sandbox and returns the sandbox ID without notifying the session. */
 export const prepareSessionSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),

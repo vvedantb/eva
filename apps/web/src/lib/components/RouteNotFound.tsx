@@ -3,15 +3,6 @@ import { IconMapSearch } from "@tabler/icons-react";
 import { Button, EmptyState } from "@vvedantb/ui";
 import { useSearch } from "@/lib/contexts/SearchContext";
 
-/**
- * Router-level 404. Registered as `defaultNotFoundComponent` in `main.tsx`, so
- * any unmatched URL lands here instead of on a blank canvas.
- *
- * `useSearch` has a no-provider fallback, which matters: a 404 can render above
- * the signed-in shell (mistyped path while signed out), where spotlight does
- * not exist. `EntityNotFound` stays the answer for a *matched* route whose
- * entity is missing — this one is for a path the router never knew.
- */
 export function RouteNotFound() {
   const { openSearch } = useSearch();
 

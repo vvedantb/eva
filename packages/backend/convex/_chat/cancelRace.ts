@@ -15,10 +15,6 @@ import { newestChatRow } from "../_messages/taskEvents";
 
 const CANCELLED_BY_USER = "Cancelled by the user";
 
-/**
- * Cancel vs a concurrent send staging a turn: a newer staged prompt or a different
- * tracked workflow must not be treated as the cancel's own turn.
- */
 export function detectCancelSupersession(input: {
   latestPendingTurn?: { requestedAt: number };
   cancelPendingRequestedAt?: number;
@@ -47,14 +43,6 @@ type CancellableChatEntity = {
   syntheticTurnMessageId?: Id<"messages">;
 };
 
-/**
- * Shared body of the session, task-chat and project-chat cancel (after the
- * access check). Cancels the tracked workflow, runs the surface's interrupt,
- * closes the turn and — when the cancel still owns the current turn —
- * finalizes the open assistant message and synthetic turn. Returns what the
- * caller may clear on its own row, or null when the entity is gone. The
- * caller patches its row and drains its queue.
- */
 export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
   ctx: MutationCtx,
   p: {

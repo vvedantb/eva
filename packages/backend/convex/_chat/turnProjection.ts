@@ -13,13 +13,6 @@ import {
   findOwnedSession,
 } from "../_sessions/owner";
 
-/**
- * Every chat entity in one repo with a turn open. One indexed query per list
- * subscription, never one turn lookup per row. Ids are unique across tables,
- * so one set serves sessions, tasks and projects alike. A session chat's turn
- * is filed under both the chat and its session, so a session row lights up
- * while any of its chats runs.
- */
 export async function openChatEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -27,12 +20,6 @@ export async function openChatEntityIdsForRepo(
   return idsOfTurns(db, await openChatTurnsForRepo(db, repoId));
 }
 
-/**
- * Chat entities in one repo whose open turn waits on an unanswered blocking
- * question (`pendingQuestions`). Only an open turn can hold one, so this reads
- * one small range per open turn, never one per list row. Same id shape as
- * `openChatEntityIdsForRepo`: a session lights up while any of its chats asks.
- */
 export async function awaitingAnswerEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -40,10 +27,6 @@ export async function awaitingAnswerEntityIdsForRepo(
   return awaitingAnswerIdsOf(db, await openChatTurnsForRepo(db, repoId));
 }
 
-/**
- * Both list flags (open turn, awaiting an answer) across the given repos, from
- * one open-turn read per repo instead of one per flag.
- */
 export async function chatTurnFlagsForRepos(
   db: DatabaseReader,
   repoIds: Iterable<Id<"githubRepos">>,
@@ -62,11 +45,6 @@ export async function chatTurnFlagsForRepos(
   };
 }
 
-/**
- * Both list flags for the given sessions' chats, from one open-turn read per
- * session: a page of rows reads its own sessions instead of every open turn
- * in the repo (`chatTurnFlagsForRepos`). Same id shape.
- */
 export async function chatTurnFlagsForSessions(
   db: DatabaseReader,
   sessionIds: ReadonlyArray<Id<"sessions">>,
@@ -120,10 +98,13 @@ async function openChatTurnsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"turns">[]> {
-  return await db
-    .query("turns")
-    .withIndex("by_repo_open", (q) => q.eq("repoId", repoId).eq("open", true))
+  const turns = await db.query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
     .take(LIST_LIMIT);
+  if (turns.length < LIST_LIMIT) return turns;
+  return await readAllPages(cursor => pagedReader(db).query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
+    .paginate({ cursor, numItems: READ_PAGE_SIZE }));
 }
 
 async function idsOfTurns(
@@ -157,7 +138,6 @@ async function idsOfTurns(
   return ids;
 }
 
-/** True while one named chat entity has a turn open. */
 export async function hasOpenChatTurn(
   db: DatabaseReader,
   entityId: Doc<"turns">["entityId"] | Id<"agentTasks"> | Id<"projects">,
@@ -203,7 +183,6 @@ function turnOwnerId(
   );
 }
 
-/** The open-turn set for one entity, in the shape the projections take. */
 export async function openChatEntityIdsFor(
   db: DatabaseReader,
   entityId: Doc<"turns">["entityId"] | Id<"agentTasks"> | Id<"projects">,
@@ -213,10 +192,6 @@ export async function openChatEntityIdsFor(
   );
 }
 
-/**
- * Whether a session is mid-turn: one of its chats has a turn open. The open
- * turn is the only signal; synthetic (`/loop`) turns open one too.
- */
 export function sessionIsExecuting(
   session: Pick<Doc<"sessions">, "_id">,
   openChatEntityIds: ReadonlySet<string>,
@@ -224,12 +199,6 @@ export function sessionIsExecuting(
   return openChatEntityIds.has(String(session._id));
 }
 
-/**
- * The workflow that runs an entity's open turn. Undefined when the entity is
- * idle or its open turn is synthetic (daemon-minted, no workflow). Session
- * chats keep no workflow slot of their own: cancel, completion and the stall
- * backstop read it here.
- */
 export async function openTurnWorkflowId(
   ctx: QueryCtx,
   entityId: TurnEntityId,
@@ -237,7 +206,6 @@ export async function openTurnWorkflowId(
   return (await findOpenTurn(ctx, entityId))?.workflowId;
 }
 
-/** A task is busy while its chat has a turn open: a run is a chat turn. */
 export function taskIsExecuting(
   task: Pick<Doc<"agentTasks">, "_id">,
   openChatEntityIds: ReadonlySet<string>,
@@ -245,7 +213,6 @@ export function taskIsExecuting(
   return openChatEntityIds.has(String(task._id));
 }
 
-/** A project is busy while its coordinator chat has a turn open. */
 export function projectIsExecuting(
   project: Pick<Doc<"projects">, "_id">,
   openChatEntityIds: ReadonlySet<string>,

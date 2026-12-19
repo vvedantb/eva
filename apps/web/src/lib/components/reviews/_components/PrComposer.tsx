@@ -19,16 +19,6 @@ import { PrReviewForm } from "./PrReviewForm";
 type ComposerMode = "comment" | "review";
 const PR_COMPOSER_MODES: ReadonlyArray<ComposerMode> = ["comment", "review"];
 
-/**
- * The single floating control over a pull request, as t3code has it: commenting
- * on the change and submitting the review that carries Code's line comments are
- * two modes of one composer rather than two buttons in two places.
- *
- * Opening picks the mode with work waiting in it, so a reader who has drafted
- * line comments lands on the review and everyone else on the comment box. The
- * drafts live here, above the popover, so neither is lost to a toggle or a
- * dismissal.
- */
 export function PrComposer({
   repoId,
   prNumber,

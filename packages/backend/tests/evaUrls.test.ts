@@ -24,7 +24,7 @@ afterEach(() => {
 test("buildEvaDocUrl uses numeric doc id and monorepo app segment", () => {
   expect(
     buildEvaDocUrl("evalucom", "carepulse-ts", 42, "content", "apps/web"),
-  ).toBe("https://eva.example.com/evalucom/carepulse-ts/web/docs/42/content");
+  ).toBe("https://eva.example.com/evalucom/carepulse-ts/web/documents/42/content");
 });
 
 test("buildEvaReviewUrl uses GitHub PR number under Reviews", () => {

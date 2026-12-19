@@ -71,6 +71,27 @@ function transcript(
 
 describe("reply threads", () => {
   test(
+    "a reply's files are stored on the reply, as on a chat message",
+    async () => {
+      const f = await fixture();
+      const storageId = await f.t.run((ctx) =>
+        ctx.storage.store(new Blob(["png"], { type: "image/png" })),
+      );
+      const replyId = await f.asUser.mutation(api.sessionWorkflow.addReply, {
+        rootId: f.rootId,
+        content: "",
+        model: "claude:sonnet",
+        attachmentStorageIds: [storageId],
+      });
+
+      const reply = await f.t.run((ctx) => ctx.db.get(replyId));
+      expect(reply?.attachmentStorageIds).toEqual([storageId]);
+      expect(reply?.replyTo).toBe(f.rootId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a reply stays out of the transcript, counts into its root, and wakes no one",
     async () => {
       const f = await fixture();

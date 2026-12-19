@@ -2,20 +2,15 @@ import {
   buildAnnotationDisplay as buildDisplayText,
   type PreviewAnnotation,
 } from "./previewAnnotationDisplay";
-import { elementFingerprint } from "./previewComments";
-
-/**
- * The element context the injected preview script captures, how to read it back
- * from an untrusted message, and the prompt text built from it. Shared so the
- * Eva page and the direct-link HTTP route (which receives the same object from
- * the injected script) produce the same prompt.
- */
+import { elementFingerprint, type PreviewPagePoint } from "./previewComments";
 
 export interface PreviewAnnotationContext {
   tagName: string;
   id: string;
   classNames: string[];
   selector: string;
+  path?: string;
+  point?: PreviewPagePoint;
   textContent: string;
   outerHTML: string;
   attributes: Record<string, string>;
@@ -51,6 +46,7 @@ export interface PreviewAnnotationContext {
   };
   pageUrl: string;
   pagePath: string;
+  pageTitle?: string;
   capturedAt: number;
 }
 
@@ -107,6 +103,24 @@ function parseStyleString(styles: object, key: string): string {
   if (!(key in styles)) return "";
   const value = Reflect.get(styles, key);
   return typeof value === "string" ? value : "";
+}
+
+function parsePoint(value: object): PreviewPagePoint | undefined {
+  if (!("point" in value)) return undefined;
+  const point = value.point;
+  if (
+    typeof point !== "object" ||
+    point === null ||
+    !("x" in point) ||
+    !("y" in point) ||
+    typeof point.x !== "number" ||
+    typeof point.y !== "number" ||
+    !Number.isFinite(point.x) ||
+    !Number.isFinite(point.y)
+  ) {
+    return undefined;
+  }
+  return { x: Math.round(point.x), y: Math.round(point.y) };
 }
 
 function parseOptionalString(value: object, key: string): string | undefined {
@@ -193,6 +207,8 @@ export function parseAnnotationContext(
     id: value.id,
     classNames,
     selector: value.selector,
+    path: parseOptionalString(value, "path"),
+    point: parsePoint(value),
     textContent: value.textContent,
     outerHTML: value.outerHTML,
     attributes,
@@ -218,6 +234,7 @@ export function parseAnnotationContext(
     environment: parseEnvironment(value),
     pageUrl: value.pageUrl,
     pagePath: value.pagePath,
+    pageTitle: parseOptionalString(value, "pageTitle"),
     capturedAt: value.capturedAt,
   };
 }
@@ -226,7 +243,6 @@ function cleanClassName(cls: string): string {
   return cls.replace(/_+[a-zA-Z0-9]{5,}_*$/, "");
 }
 
-/** One-line identity of the annotated element, e.g. `<button.primary>`. */
 export function elementChip(ctx: PreviewAnnotationContext): string {
   const first = ctx.classNames[0];
   const cleaned = first ? cleanClassName(first) || first : "";
@@ -234,7 +250,8 @@ export function elementChip(ctx: PreviewAnnotationContext): string {
   return `<${ctx.tagName}${cls}>`;
 }
 
-/** Where an annotation points, stored on its chat row (comments drawer). */
+const PAGE_TITLE_LENGTH = 120;
+
 export function annotationRef(
   ctx: PreviewAnnotationContext,
 ): PreviewAnnotation {
@@ -242,11 +259,13 @@ export function annotationRef(
     pagePath: ctx.pagePath,
     element: elementChip(ctx),
     selector: ctx.selector,
+    ...(ctx.path ? { path: ctx.path } : {}),
     text: elementFingerprint(ctx.textContent),
+    ...(ctx.point ? { point: ctx.point } : {}),
+    ...(ctx.pageTitle?.trim() ? { pageTitle: ctx.pageTitle.trim().slice(0, PAGE_TITLE_LENGTH) } : {}),
   };
 }
 
-/** Compact chat-display line for an annotation submission. */
 export function buildAnnotationDisplay(
   feedback: string,
   ctx: PreviewAnnotationContext,
@@ -254,7 +273,6 @@ export function buildAnnotationDisplay(
   return buildDisplayText(feedback, annotationRef(ctx));
 }
 
-/** Rich agent prompt with element context for the session workflow. */
 export function buildAnnotationPrompt(
   feedback: string,
   ctx: PreviewAnnotationContext,

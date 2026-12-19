@@ -8,11 +8,6 @@ import {
   type ProjectTaskListRow,
 } from "./useProjectStatus";
 
-/**
- * What a project's Documents tab adds to the shared panel: the summary doc
- * pinned first with live counts above it, and the child task behind each Log
- * entry. A locked task (repo the reader cannot open) names nothing.
- */
 export function useProjectDocuments(
   projectId: Id<"projects">,
   repoId: Id<"githubRepos">,

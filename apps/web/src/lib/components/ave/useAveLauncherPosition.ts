@@ -66,26 +66,11 @@ function clampOffset(
   };
 }
 
-/**
- * Both surfaces read the same two custom properties, so the panel follows the
- * launcher without either component knowing the other's geometry.
- *
- * The `clamp()`s are the reason there is no resize listener: a spot saved on a
- * wide monitor is pulled back on screen by CSS on a narrow one, and grows back
- * out again when the window does, with no effect and no re-render.
- */
 export const LAUNCHER_POSITION_STYLE: CSSProperties = {
   right: `clamp(${EDGE_GAP_PX}px, var(--ave-launcher-right), calc(100% - ${LAUNCHER_SIZE_PX + EDGE_GAP_PX}px))`,
   bottom: `clamp(calc(${EDGE_GAP_PX}px + env(safe-area-inset-bottom)), var(--ave-launcher-bottom), calc(100% - ${LAUNCHER_SIZE_PX + EDGE_GAP_PX}px))`,
 };
 
-/**
- * The panel sits directly above the launcher, then clamps against the same
- * edges. Dragging the launcher to the top of the window therefore slides the
- * panel down to stay whole rather than letting its header run off screen.
- *
- * The height is a hard size, not a `max-h` — see `AvePanel`.
- */
 export const PANEL_POSITION_STYLE: CSSProperties = {
   width: PANEL_WIDTH,
   height: PANEL_HEIGHT,
@@ -116,17 +101,6 @@ export interface AveLauncherPosition {
   shouldIgnoreClick: () => boolean;
 }
 
-/**
- * Lets the user park Manager Ave's launcher anywhere on screen.
- *
- * localStorage rather than Convex for the same reason panel splits are local:
- * the corner that is out of the way depends on the window in front of you, and
- * a drag should not cost a server write.
- *
- * Pointer capture rather than window listeners — the button keeps receiving
- * move/up events once pressed even when the pointer outruns it, so there is no
- * subscription to set up and tear down and nothing to leak if a drop is missed.
- */
 export function useAveLauncherPosition(): AveLauncherPosition {
   const [savedOffset, setSavedOffset] = useLocalStorage<LauncherOffset>(
     STORAGE_KEY,

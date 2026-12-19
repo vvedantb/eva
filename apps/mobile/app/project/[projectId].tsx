@@ -28,28 +28,6 @@ import { ProjectPreview } from "@/projects/ProjectPreview";
 
 type Tab = "overview" | "coordinator" | "preview" | "documents" | "replies" | "routines";
 
-/**
- * One project, as the web project page (`ProjectDetailClient`) on a phone:
- * the header (back, the title, the web "…" project menu as a sheet), the
- * web's fixed Details | Eva tabs under it, then the web side panel's tabs:
- * Preview, Documents (the web sandbox Documents and Artifacts tabs,
- * `ProjectDocuments`), Replies and Routines, kept in
- * `?tab=` and set in place (no history), Eva by default, and the
- * tab below. Eva is
- * the project's task list (`ProjectTasks`); the coordinator chat itself is
- * the phone chat screen (`/chat/<projectId>`), as embedding it would fork
- * the chat screen: "Chat" in the bottom bar opens it, with the web unread
- * dot; a project has no closed state, so it always shows. Work goes in
- * through Eva, so the task list has no "+"; every project chat's header
- * menu has "Tasks", which opens this tab. The "…" sheet is led by
- * the web's sandbox actions
- * (`useProjectGitActions`); the coordinator starts the tasks. Preview
- * (`ProjectPreview`) opens the project preview in the in-app browser. Not
- * here from the web: the coordinator's sandbox preview, files and review
- * panes. An archived
- * project (found in `projects.listArchived`) opens read-only under its
- * `ArchivedBar`.
- */
 export default function ProjectScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string; doc?: string }>();

@@ -1,3 +1,4 @@
+import { inboxHooks } from "@eva/shared/inboxHooks";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { groupInboxRows, inboxDoneTarget, inboxHistoryRow } from "@eva/shared/inbox";
@@ -39,14 +40,6 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "today", label: "Today" },
 ];
 
-/**
- * The Inbox tab: the Inbox and Today (always there, as the web rail's Today;
- * its off state turns the Daily standup on), switched by pills under the
- * title (`?section=`) or a sideways swipe (`Pager`), as the other tabs. The
- * header has global search and the gear, the one way to Settings.
- * The Inbox page is the web Inbox at phone width: one list grouped by urgency
- * (`@eva/shared/inbox`), a tap opens the chat, a swipe left is Done with Undo.
- */
 export default function InboxScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
@@ -83,9 +76,11 @@ export default function InboxScreen() {
   );
 }
 
+const useInboxRows = inboxHooks(useQuery);
+
 function InboxSection() {
   const [history, setHistory] = useState(false);
-  const inboxRows = useQuery(api.inbox.list, history ? "skip" : {});
+  const inboxRows = useInboxRows(history ? "skip" : {});
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
   const rows: InboxRow[] | undefined = history ? feed?.map(inboxHistoryRow) : inboxRows;
   const repos = useQuery(api.githubRepos.list, {});

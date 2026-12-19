@@ -1,4 +1,3 @@
-/** Repo-root + optional app subdirectory (e.g. apps/eprocurement). */
 export function mediaCandidateRoots(
   workDir: string,
   rootDirectory: string | null | undefined,

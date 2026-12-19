@@ -7,10 +7,6 @@ import {
 } from "@eva/shared/attachmentLabels";
 import { writeSandboxFile } from "./sandboxFiles";
 
-/**
- * Downloads each attachment from Convex storage and writes it into the sandbox.
- * Returns the absolute sandbox paths written (skips ids that fail to resolve).
- */
 export async function materializeAttachmentsToSandbox(
   ctx: ActionCtx,
   sandbox: SandboxHandle,

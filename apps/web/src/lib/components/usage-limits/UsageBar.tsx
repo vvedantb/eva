@@ -8,11 +8,6 @@ interface UsageBarProps {
   className?: string;
 }
 
-/**
- * Slim tone-based meter. The fill is always mounted at full size and scaled
- * from its left edge rather than sized by `width`, so a changing value moves on
- * the compositor instead of relayouting the row it sits in.
- */
 export function UsageBar({ utilization, tone, className }: UsageBarProps) {
   const ratio = Math.min(Math.max(utilization, 0), 100) / 100;
 

@@ -1,27 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
+  IconArrowLeft,
   IconChevronDown,
   IconChevronUp,
   IconMessages,
-  IconX,
 } from "@tabler/icons-react";
 import {
   Button,
   ConversationEmptyState,
-  toast,
   useDocumentVisible,
 } from "@vvedantb/ui";
-import { api, type AIModel } from "@eva/backend";
+import { api, type AIModel, type Id } from "@eva/backend";
 import {
   chatStreamingEntityId,
-  EVA_MENTION_ITEM,
   findStreamingTargetMessage,
   isOtherUserChatMessage,
   threadAnswerContent,
   threadPendingQuestion,
-  hasMultiplePeople,
 } from "@eva/shared";
 import {
   parsePendingQuestion,
@@ -35,21 +32,21 @@ import { ChatMessage } from "@/lib/components/chat/ChatMessage";
 import { ChatQuestionDock } from "@/lib/components/chat/ChatQuestionDock";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { ThreadFollowButton } from "@/lib/components/chat/replies/ThreadFollowButton";
+import {
+  ReplyComposer,
+  ReplyMentionInputProvider,
+} from "@/lib/components/chat/replies/ReplyComposer";
+import { renderCommentMentionInput } from "@/lib/components/tasks/_components/CommentMentionInput";
 import type {
   ChatParentId,
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
-import {
-  CommentMentionInput,
-  type CommentMentionInputHandle,
-} from "@/lib/components/tasks/_components/CommentMentionInput";
-import { CommentSendButton } from "@/lib/components/tasks/_components/CommentSendButton";
 
 /**
  * A reply thread in the side panel beside a sandbox chat, Slack style:
  * the message on top, its replies below in the chat's own bubbles, and a
  * composer pinned at the bottom. ↑ and ↓ step to the previous and next thread
- * in the chat; ✕ or Escape closes.
+ * in the chat; Back or Escape returns to the list.
  */
 export function ReplyThreadView({
   rootId,
@@ -58,7 +55,7 @@ export function ReplyThreadView({
   model,
   isOpen,
   onOpen,
-  onClose,
+  onBack,
 }: {
   rootId: string;
   chatParentId: ChatParentId;
@@ -66,7 +63,7 @@ export function ReplyThreadView({
   model: AIModel;
   isOpen: boolean;
   onOpen: (rootId: string) => void;
-  onClose: () => void;
+  onBack: () => void;
 }) {
   const thread = useQuery(api.messages.listReplies, { rootId });
   const streaming = useQuery(api.streaming.get, {
@@ -93,11 +90,11 @@ export function ReplyThreadView({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) onBack();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onBack]);
   const currentUserId = useQuery(api.auth.me);
   const visible = useDocumentVisible();
   const { state: readState, newSinceAt } = useThreadReadState({
@@ -118,8 +115,15 @@ export function ReplyThreadView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 px-3">
-        <IconMessages className="size-4 text-muted-foreground" />
-        <span className="flex-1 text-sm font-medium">Replies</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-1.5 mr-auto h-7 px-1.5 text-sm font-medium"
+          onClick={onBack}
+        >
+          <IconArrowLeft className="size-3.5" aria-hidden />
+          Back
+        </Button>
         <ThreadFollowButton rootId={rootId} state={readState} />
         <Button
           size="icon-xs"
@@ -142,14 +146,6 @@ export function ReplyThreadView({
           }}
         >
           <IconChevronDown className="size-4" />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="Close thread"
-          onClick={onClose}
-        >
-          <IconX className="size-4" />
         </Button>
       </div>
       {thread === null ? (
@@ -180,10 +176,6 @@ export function ReplyThreadView({
                         currentUserId ?? undefined,
                       )}
                       bubbleChat="coordinator"
-                      showEvaSender={hasMultiplePeople([
-                        thread.root,
-                        ...thread.replies,
-                      ])}
                       streamingActivity={
                         message._id === streamingTargetId
                           ? streaming?.currentActivity
@@ -204,6 +196,7 @@ export function ReplyThreadView({
       <ThreadDock
         key={rootId}
         rootId={rootId}
+        repoId={repo.id}
         chatParentId={chatParentId}
         model={model}
         blocking={blocking ?? null}
@@ -215,12 +208,14 @@ export function ReplyThreadView({
 
 function ThreadDock({
   rootId,
+  repoId,
   chatParentId,
   model,
   blocking,
   savedQuestionRaw,
 }: {
   rootId: string;
+  repoId: Id<"githubRepos">;
   chatParentId: ChatParentId;
   model: AIModel;
   blocking: { toolUseId: string; payload: string } | null;
@@ -280,65 +275,14 @@ function ThreadDock({
   }
   return (
     <div className="shrink-0 p-3 pt-0">
-      <ReplyComposer
-        onSend={(content) => addReply({ rootId, content, model })}
-      />
-    </div>
-  );
-}
-
-/**
- * A thread's reply box: teammates and `@Eva` in the mention picker. `onSend`
- * stores the tokenized reply (the chat's `addReply`, or a preview comment's
- * `previewComments.reply`).
- */
-export function ReplyComposer({
-  onSend,
-  placeholder = "Reply…",
-}: {
-  onSend: (content: string) => Promise<unknown>;
-  placeholder?: string;
-}) {
-  const mentionRef = useRef<CommentMentionInputHandle>(null);
-  const [text, setText] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async () => {
-    const trimmed = text.trim();
-    if (!trimmed || isSubmitting) return;
-    const mention = mentionRef.current;
-    const content = mention ? mention.tokenize(trimmed) : trimmed;
-    setIsSubmitting(true);
-    try {
-      await onSend(content);
-      if (mention) mention.reset();
-      setText("");
-      if (mention) mention.focus();
-    } catch (err) {
-      console.error("Failed to post reply:", err);
-      toast.error("Could not post the reply. Your text has been kept.");
-    }
-    setIsSubmitting(false);
-  };
-
-  return (
-    <div className="flex items-end gap-2 rounded-surface bg-card px-3 py-2">
-      <CommentMentionInput
-        ref={mentionRef}
-        value={text}
-        onValueChange={setText}
-        onEnterSubmit={handleSubmit}
-        placeholder={placeholder}
-        extraPeopleItems={[EVA_MENTION_ITEM]}
-        className="min-h-8 max-h-36 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
-      />
-      <CommentSendButton
-        className="mb-0.5 shrink-0"
-        disabled={text.trim().length === 0 || isSubmitting}
-        isSubmitting={isSubmitting}
-        onClick={handleSubmit}
-        ariaLabel="Send reply"
-      />
+      <ReplyMentionInputProvider input={renderCommentMentionInput}>
+        <ReplyComposer
+          repoId={repoId}
+          onSend={(content, attachmentStorageIds) =>
+            addReply({ rootId, content, model, attachmentStorageIds })
+          }
+        />
+      </ReplyMentionInputProvider>
     </div>
   );
 }

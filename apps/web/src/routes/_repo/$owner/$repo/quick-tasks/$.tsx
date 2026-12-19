@@ -14,12 +14,6 @@ import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";
 import { hrefToNavigateOptions, toInternalRepoHref } from "@/lib/utils/repoUrl";
 
-/**
- * An old quick task address (`/quick-tasks/N`, `/quick-tasks/N/sandbox/<tab>`
- * or `/quick-tasks/N/sandbox/review/…`). Quick task N is the task's number,
- * not its session's, so it resolves through `sessionPageByNumId`; a project
- * task's goes to its project, and anything else to the Sessions Board.
- */
 export const Route = createFileRoute("/_repo/$owner/$repo/quick-tasks/$")({
   component: QuickTaskLinkRedirect,
 });

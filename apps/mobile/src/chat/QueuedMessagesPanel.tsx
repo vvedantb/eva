@@ -40,18 +40,6 @@ type QueuedRow = FunctionReturnType<typeof api.queuedMessages.listByParent>[numb
 const ROW_HEIGHT = 56;
 const VISIBLE_ROWS = 3;
 
-/**
- * The web `QueuedMessagesPanel` above the composer: the messages sent while
- * Eva works, waiting to run after the current turn, in run order, on the
- * web's own `queuedMessages` functions. The heading folds the list and says
- * why the queue waits ("Queued · sends when Eva wakes up"). A row shows its
- * author, its model and two lines of its text, with the web's Steer beside
- * it. The web's hover actions (Edit, Move to front, Delete) and its drag
- * reorder are a sheet here, opened by a tap or a long press: Edit, Move to
- * front, Move up, Move down and Delete. It is the only part that reads the
- * queue, and the chat screen hands it to the dock as one element, so typing
- * in the composer does not redraw it.
- */
 export function QueuedMessagesPanel({
   parentId,
   isExecuting,

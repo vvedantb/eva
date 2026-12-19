@@ -11,7 +11,6 @@ import { reconcileTaskCloseTimes } from "./closeTimes";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
-import { taskBranchName } from "../_git/branchNames";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
@@ -25,20 +24,21 @@ async function attachmentsAddedSince(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
   previousRunStartedAt: number | undefined,
-): Promise<Id<"_storage">[] | undefined> {
+): Promise<Id<"_storage">[]> {
   const ids = task.attachmentStorageIds ?? [];
-  if (previousRunStartedAt === undefined || ids.length === 0)
-    return ids.length > 0 ? ids : undefined;
+  if (previousRunStartedAt === undefined || ids.length === 0) return ids;
   const blobs = await Promise.all(
     ids.map((id) => ctx.db.system.get("_storage", id)),
   );
-  const added = ids.filter(
+  return ids.filter(
     (_id, index) => (blobs[index]?._creationTime ?? 0) > previousRunStartedAt,
   );
-  return added.length > 0 ? added : undefined;
 }
 
-/** What started a run, as the chat's user row says it. */
+function nonEmpty<T>(items: T[]): T[] | undefined {
+  return items.length > 0 ? items : undefined;
+}
+
 export function runChatPrompt(p: {
   task: Pick<Doc<"agentTasks">, "title" | "description">;
   mode: TaskRunMode;
@@ -55,14 +55,6 @@ export function runChatPrompt(p: {
   return "Run again";
 }
 
-/**
- * Runs a task now: queues its run as a task-mode message in the task's chat.
- * It starts at once on an idle chat, after the running turn otherwise, and a
- * sleeping sandbox wakes for it. The one start for every run: Run, Resolve
- * Conflicts, a schedule firing, an auto-start, the project scheduler, the
- * coordinator's retry and an answer to the task's question. The caller
- * checks access.
- */
 export async function startTaskRunTurn(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -71,6 +63,7 @@ export async function startTaskRunTurn(
     userId: Id<"users"> | undefined;
     note?: string;
     displayContent?: string;
+    attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
   },
@@ -102,18 +95,7 @@ export async function startTaskRunTurn(
       chat = (await ctx.db.get(chat._id)) ?? chat;
     }
   }
-  const { prompt } = await buildTaskRunPrompt(ctx, {
-    task,
-    repo,
-    mode,
-    branchName: context.session.branchName || taskBranchName(task),
-    linkedRepoRows: await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("sessionRepos")
-        .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-  });
+  const prompt = await buildTaskRunPrompt(ctx, { task, repo, mode });
   const note = p.note?.trim() || undefined;
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();
@@ -132,17 +114,15 @@ export async function startTaskRunTurn(
       p.displayContent ??
       runChatPrompt({ task, mode, isFirstRun, note }),
     taskRun: { mode },
-    attachmentStorageIds: await attachmentsAddedSince(
-      ctx,
-      task,
-      previousRunStartedAt,
-    ),
+    attachmentStorageIds: nonEmpty([
+      ...(await attachmentsAddedSince(ctx, task, previousRunStartedAt)),
+      ...(p.attachmentStorageIds ?? []),
+    ]),
     sentViaOrchestrator: p.sentViaOrchestrator,
     coordinatorLink: p.coordinatorLink,
   });
 }
 
-/** Runs a task an automation or evaluation created, unless it already runs. */
 export async function autoStartTaskRun(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -154,13 +134,6 @@ export async function autoStartTaskRun(
   await startTaskRunTurn(ctx, task, { userId });
 }
 
-/**
- * Stops a task's run that is not a live turn (the chat Stop closes that one,
- * and its close hook moves the task): a Run still waiting in the queue, or a
- * project task waiting on the answer to its question. The queued Run goes,
- * the question closes, the task is To Do again and its project's scheduler
- * looks again. A no-op when the task has neither. The caller checks access.
- */
 export async function stopTaskRun(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,

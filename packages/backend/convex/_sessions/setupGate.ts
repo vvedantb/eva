@@ -6,13 +6,6 @@ import { sleep } from "../_shared/async";
 const POLL_INTERVAL_MS = 250;
 const MAX_WAIT_MS = 8 * 60 * 1000;
 
-/**
- * Waits until a new session's sandbox is on the latest base branch
- * (`sandboxSetupPending` cleared). Daemon providers get
- * this from claimPendingTurn; one-shot providers (OpenCode) push their prompt
- * at launch, so without this they ran against the snapshot's stale checkout.
- * Returns the wait in ms. Never throws: on timeout the launch goes ahead.
- */
 export const waitForSessionSetup = internalAction({
   args: { sessionId: v.id("sessions") },
   returns: v.number(),

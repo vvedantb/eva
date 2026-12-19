@@ -9,7 +9,6 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** The web `Surface density="tight"` the two pending cards sit on: the card fill, a hairline, radius 12. */
 export function CardSurface({ children, testID }: { children: ReactNode; testID?: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -41,13 +40,6 @@ function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
 }
 
-/**
- * The web `EnvVarRequestCard`: a secret the agent asked for (`request_env_var`).
- * The value lives only in this field and the save call: never logged, toasted
- * or put in the transcript, and the agent hears back only the key and the
- * outcome. Answered, it is one line ("saved to repo env vars", "declined").
- * `onReply` undefined (the chat cannot send now) disables it, as panel buttons.
- */
 export function EnvVarRequestCard({
   request,
   onReply,
@@ -136,13 +128,6 @@ export function EnvVarRequestCard({
   );
 }
 
-/**
- * The web `SessionProposalCard`: a task the agent recommends for its own
- * session (`propose_session`). Nothing runs until a pick: "New session" starts
- * one on the agent's brief and leaves you here; "Do it here" tells the agent
- * to carry on in this chat (it needs the chat able to send). Answered, it is
- * one line; a started one opens its session's chat.
- */
 export function SessionProposalCard({
   proposal,
   onReply,

@@ -1,4 +1,3 @@
-/** A session marked done leaves the live lists; any other session is listed. */
 export function isSessionSidebarActive(session: {
   archived?: boolean;
 }): boolean {

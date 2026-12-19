@@ -1,22 +1,24 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { Markdown } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { api } from "@eva/backend";
 import {
   conversationLinePrefix,
-  PROJECT_UPDATE_LABEL,
+  forwardedAttachments,
   systemLineKey,
   systemLines,
   systemMessageLabel,
   systemMessageSender,
+  taskThreadEntries,
+  taskThreadPrefix,
+  taskThreadTaskId,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
   VIEW_CONVERSATION_LABEL,
-  VIEW_UPDATE_LABEL,
   type ConversationOpener,
   type SystemLine,
+  type TaskThread,
 } from "@eva/shared";
 import {
   COORDINATOR_SENDER_NAME,
@@ -30,25 +32,26 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
 import { ViewedMessage } from "./MessageBubble";
+import { UserMessageAttachments } from "./UserMessageAttachments";
 import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
-/**
- * One centered "<label> · View" line for a run of folded lines. "View" shows
- * `children` below it; "Hide" folds them.
- */
 export function FoldedLines({
   label,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{label}</span>
+        {typeof label === "string" ? (
+          <span className="min-w-0 truncate">{label}</span>
+        ) : (
+          label
+        )}
         <span aria-hidden>·</span>
         {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
         <button
@@ -65,10 +68,6 @@ export function FoldedLines({
   );
 }
 
-/**
- * The lines of one or more automatic rows (`systemLines`): one line alone, or
- * one "N updates · View" row over two or more lines.
- */
 export function SystemLines({ rows }: { rows: ChatBodyMessage[] }) {
   const lines = systemLines(rows);
   const [only] = lines;
@@ -86,20 +85,11 @@ function SystemLineView({ line }: { line: SystemLine<ChatBodyMessage> }) {
   if (line.kind === "conversation") {
     return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
   }
-  if (line.kind === "projectUpdate" && line.reply) {
-    return (
-      <ProjectUpdateLine
-        update={line.update.content}
-        reply={line.reply.content}
-      />
-    );
-  }
-  const row = line.kind === "single" ? line.row : line.update;
   return (
     <SentMessageLine
-      label={systemMessageLabel(row)}
-      content={row.content}
-      sender={systemMessageSender(row)}
+      label={systemMessageLabel(line.row)}
+      content={line.row.content}
+      sender={systemMessageSender(line.row)}
     />
   );
 }
@@ -132,11 +122,6 @@ function TaskConversationLine({
   );
 }
 
-/**
- * "Messaged #83 Fix lint · View conversation": one line for a run of
- * messages between Eva and one task. The label never wraps; the name
- * truncates. "View conversation" opens `conversation` in a dialog.
- */
 export function ConversationLine({
   opener,
   name,
@@ -165,41 +150,70 @@ export function ConversationLine({
 }
 
 /**
- * "Project update · View": an automatic wake and Eva's quiet reply to it.
- * "View" opens both, the update first.
+ * "Messaged #83 Fix lint · View": every automatic row about one task
+ * (`TaskThread`), prefixed by who sent the newest (`taskThreadPrefix`). The name links to the task; "View" opens the rows in a
+ * dialog as a short conversation, oldest first. The chat stays compact.
  */
-export function ProjectUpdateLine({
-  update,
-  reply,
+export function TaskThreadLine({
+  thread,
 }: {
-  update: string;
-  reply: string;
+  thread: TaskThread<ChatBodyMessage>;
 }) {
+  const taskId = taskThreadTaskId(thread);
+  const tasks = useQuery(
+    api.projects.coordinatorExchangeTasks,
+    taskId === undefined ? "skip" : { taskIds: [taskId] },
+  );
+  const task = tasks?.[0];
+  if (!task) return null;
+  const name = coordinatorExchangeTaskLabel(task);
+  const prefix = taskThreadPrefix(thread);
   return (
     <SystemMessageLine
-      title={PROJECT_UPDATE_LABEL}
-      viewLabel={VIEW_UPDATE_LABEL}
+      title={name}
+      heading={
+        task.path ? (
+          <TaskLink
+            taskId={task._id}
+            path={task.path}
+            className="underline-offset-2 hover:underline"
+          >
+            {name}
+          </TaskLink>
+        ) : (
+          name
+        )
+      }
+      viewLabel={UPDATE_FOLD_EXPAND_LABEL}
       body={
-        <div className="flex flex-col gap-3">
-          <ViewedMessage sender={{ kind: "other" }}>
-            <Markdown>{update}</Markdown>
-          </ViewedMessage>
-          <ViewedMessage sender={{ kind: "eva" }}>
-            <Markdown>{reply}</Markdown>
-          </ViewedMessage>
+        <div className="flex w-full flex-col gap-3">
+          {taskThreadEntries(thread, name).map((entry) => (
+            <ViewedMessage
+              key={entry.id}
+              sender={entry.sender}
+              at={entry.at}
+              content={entry.content}
+            />
+          ))}
         </div>
       }
     >
-      <span className="shrink-0 whitespace-nowrap">{PROJECT_UPDATE_LABEL}</span>
+      <span className="shrink-0 whitespace-nowrap">{prefix}</span>
+      {task.path ? (
+        <TaskLink
+          taskId={task._id}
+          path={task.path}
+          className="min-w-0 truncate font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+        >
+          {name}
+        </TaskLink>
+      ) : (
+        <span className="min-w-0 truncate font-medium">{name}</span>
+      )}
     </SystemMessageLine>
   );
 }
 
-/**
- * The screenshots and recordings tasks shared on these rows, in the renderer
- * a task's own reply uses. Each sits under a link to its task only when the
- * rows show as more than one line (`forwardedMediaNamesTask`).
- */
 export function ForwardedTaskMedia({
   messages,
 }: {
@@ -234,6 +248,20 @@ export function ForwardedTaskMedia({
       </div>
     );
   });
+}
+
+export function ForwardedAttachments({
+  messages,
+}: {
+  messages: ChatBodyMessage[];
+}) {
+  return forwardedAttachments(messages).map((row) => (
+    <UserMessageAttachments
+      key={row.messageId}
+      attachments={row.attachments}
+      className="mb-0 justify-center"
+    />
+  ));
 }
 
 function TaskLink({

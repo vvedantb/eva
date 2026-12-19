@@ -7,7 +7,7 @@ function harness(isExecuting: boolean, sendFails = false) {
   const calls: string[] = [];
   const submit = annotationSender({
     isExecuting,
-    send: async (display, full, annotation, expected) => {
+    send: async (display, full, annotation, _attachments, expected) => {
       if (sendFails) throw new Error("boom");
       calls.push(`${expected}:${display}:${full}:${annotation.pagePath}`);
     },
@@ -41,6 +41,20 @@ describe("annotationSender", () => {
     const { calls, submit } = harness(false);
     await submit("ask ruth@eva.dev", "rich", ANNOTATION);
     expect(calls).toEqual(["post:ask ruth@eva.dev:rich:/home"]);
+  });
+
+  test("posts a comment that picks only a teammate for the team", async () => {
+    const { calls, submit } = harness(false);
+    await submit("@[Ada](k17abcdefghijklmnop) look", "rich", ANNOTATION);
+    expect(calls).toEqual([
+      "post:@[Ada](k17abcdefghijklmnop) look:rich:/home",
+    ]);
+  });
+
+  test("starts a turn for a picked @Eva", async () => {
+    const { calls, submit } = harness(false);
+    await submit("@[Eva](eva_coordinator_mention) fix", "rich", ANNOTATION);
+    expect(calls).toEqual(["start:@[Eva](eva_coordinator_mention) fix:rich:/home"]);
   });
 
   test("posts a failed send into the chat", async () => {

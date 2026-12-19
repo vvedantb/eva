@@ -12,14 +12,6 @@ function nextFullHour(now: number): number {
   return at.getTime();
 }
 
-/**
- * The web `SchedulePopover` / `ScheduleDateTimePicker` as a bottom sheet: the
- * date and time (the next full hour, or the current schedule, when it opens;
- * the web opens on now, which a phone picker would leave unschedulable until
- * changed), then Schedule,
- * or Remove and Update once scheduled, as the web's buttons. A time that has
- * passed cannot be scheduled. The caller runs the writes and closes the sheet.
- */
 export function ScheduleSheet({
   open,
   onOpenChange,

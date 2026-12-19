@@ -1,59 +1,42 @@
 import { useState } from "react";
-import { useAction, useMutation } from "convex/react";
-import { api, type Id } from "@eva/backend";
-import { Badge, Button, Spinner, toast } from "@vvedantb/ui";
+import type { Id } from "@eva/backend";
+import { Badge, Spinner } from "@vvedantb/ui";
 import {
-  connectorBadgeVariant,
-  connectorSourceLabel,
+  ConfigureCard,
+  ConfigureRow,
+  ConfigureSection,
+} from "@/lib/components/ui/ConfigureList";
+import {
+  groupConnectors,
+  isConnectorConnected,
+  isConnectorUnavailable,
   type ConnectorProviderId,
   type ConnectorStatus,
+  type ConnectorWritesChoice,
 } from "@eva/shared/connectorStatus";
-import { withMutationToast } from "@/lib/utils/mutationToast";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
+import { ConnectionDialog } from "./ConnectionDialog";
 
 /**
- * One row per connector with Connect or Disconnect. Without `teamId` the
- * rows are the caller's own sign-ins; with it they are that team's
- * connections, and only owners (`canManage`) see the buttons.
+ * Connectors in titled sections, one clickable row each (logo, name, status).
+ * A row opens `ConnectionDialog`, which holds Connect, Disconnect and "Allow writes".
  */
 export function ConnectionRows({
   statuses,
+  writes,
   returnPath,
   teamId,
-  canManage = true,
+  canManage,
 }: {
   statuses: ReadonlyArray<ConnectorStatus> | undefined;
+  writes: ReadonlyArray<ConnectorWritesChoice>;
   returnPath: string;
-  teamId?: Id<"teams">;
-  canManage?: boolean;
+  teamId: Id<"teams">;
+  canManage: boolean;
 }) {
-  const startOAuth = useMutation(api.connectedAccounts.startOAuth);
-  const disconnect = useAction(api.connectedAccounts.disconnect);
-  const [busy, setBusy] = useState<ConnectorProviderId | null>(null);
-
-  const connect = async (provider: ConnectorProviderId, label: string) => {
-    if (busy) return;
-    setBusy(provider);
-    try {
-      window.location.assign(
-        await startOAuth({ provider, returnPath, teamId }),
-      );
-    } catch {
-      toast.error(`Couldn't start ${label} sign-in`, {
-        id: `connector-connect-${provider}`,
-      });
-      setBusy(null);
-    }
-  };
-
-  const remove = (provider: ConnectorProviderId) => {
-    void withMutationToast(
-      disconnect({ provider, teamId }),
-      "Disconnected",
-      "Couldn't disconnect",
-      `connector-disconnect-${provider}`,
-    );
-  };
+  const [openProvider, setOpenProvider] = useState<ConnectorProviderId | null>(
+    null,
+  );
 
   if (statuses === undefined) {
     return (
@@ -62,52 +45,56 @@ export function ConnectionRows({
       </div>
     );
   }
+  const openStatus = statuses.find((s) => s.provider === openProvider);
   return (
-    <div className="divide-y divide-border/50">
-      {statuses.map((status) => {
-        const Logo = CONNECTOR_LOGOS[status.provider];
-        const connectButton = status.oauthConfigured ? (
-          <Button
-            size="sm"
-            disabled={busy === status.provider}
-            onClick={() => void connect(status.provider, status.label)}
-          >
-            {busy === status.provider
-              ? "Connecting…"
-              : status.needsReconnect
-                ? "Reconnect"
-                : "Connect"}
-          </Button>
-        ) : null;
-        return (
-          <div
-            key={status.provider}
-            className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3"
-          >
-            <Logo size={20} className="shrink-0" />
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <p className="truncate text-sm font-medium">{status.label}</p>
-              <Badge variant={connectorBadgeVariant(status)}>
-                {connectorSourceLabel(status)}
-              </Badge>
-            </div>
-            {!canManage ? null : status.source === "oauth" ? (
-              <div className="flex items-center gap-2">
-                {status.needsReconnect ? connectButton : null}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => remove(status.provider)}
-                >
-                  Disconnect
-                </Button>
-              </div>
-            ) : (
-              connectButton
-            )}
-          </div>
-        );
-      })}
+    <div className="space-y-6">
+      {groupConnectors(statuses).map((section) => (
+        <ConfigureSection key={section.title} title={section.title}>
+          <ConfigureCard>
+            {section.statuses.map((status) => (
+              <ConnectionRow
+                key={status.provider}
+                status={status}
+                onOpen={() => setOpenProvider(status.provider)}
+              />
+            ))}
+          </ConfigureCard>
+        </ConfigureSection>
+      ))}
+      <ConnectionDialog
+        status={openStatus}
+        choice={writes.find((entry) => entry.provider === openProvider)}
+        returnPath={returnPath}
+        teamId={teamId}
+        canManage={canManage}
+        onClose={() => setOpenProvider(null)}
+      />
     </div>
+  );
+}
+
+function ConnectionRow({
+  status,
+  onOpen,
+}: {
+  status: ConnectorStatus;
+  onOpen: () => void;
+}) {
+  const Logo = CONNECTOR_LOGOS[status.provider];
+  const connected = isConnectorConnected(status);
+  return (
+    <ConfigureRow
+      logo={<Logo size={24} className="shrink-0" />}
+      title={status.label}
+      badge={
+        isConnectorUnavailable(status) ? (
+          <Badge variant="outline">Unavailable</Badge>
+        ) : null
+      }
+      status={connected ? "Connected" : "Not connected"}
+      tone={connected ? "success" : "muted"}
+      configurable={connected}
+      onOpen={onOpen}
+    />
   );
 }

@@ -58,11 +58,6 @@ interface SystemAutomationCardProps {
   onUninstall: () => void;
 }
 
-/**
- * One entry in the Automations Hub: an eva-managed automation the user installs
- * into this app. Installing adds it to the app's automations (where it can be
- * enabled, disabled and run); uninstalling takes it back out.
- */
 export function SystemAutomationCard({
   entryKey,
   title,

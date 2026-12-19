@@ -36,7 +36,6 @@ import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
 import { sendsInstantly } from "@eva/shared/instantSend";
 
-/** What the page around a sandbox chat hands it. */
 export interface SandboxChatPanelProps {
   isSandboxActive: boolean;
   isSandboxToggling?: boolean;
@@ -44,7 +43,6 @@ export interface SandboxChatPanelProps {
   sandboxStartupActivity?: string;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
@@ -52,7 +50,6 @@ export interface SandboxChatPanelProps {
   onThreadOpen: (rootId: string) => void;
 }
 
-/** The live chat state a host's slots read. */
 export interface SandboxChatState {
   isExecuting: boolean;
   messages: TranscriptMessage[] | undefined;
@@ -79,12 +76,6 @@ const OWNER_TITLE: Record<SandboxChatBinding["ownerLabel"], string> = {
   project: "Project",
 };
 
-/**
- * The sandbox chat for a session, a quick task, a project task or a
- * project. The owner only supplies a binding (and a session its slots); the
- * transcript, send rule, failure toasts, queue gate, account handoff,
- * blocking question, empty state and read-only rules are the same for all.
- */
 export function SandboxChatPanel({
   binding,
   isSandboxActive,
@@ -93,7 +84,6 @@ export function SandboxChatPanel({
   sandboxStartupActivity,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
   onOpenDocument,
   onSandboxToggle,
   isArchived = false,
@@ -333,7 +323,9 @@ export function SandboxChatPanel({
         }
         composerChips={
           <SandboxChatStatusChips surface={chatSurface}>
-            <ViewPrsChip owner={binding.prOwner} />
+            {binding.prOwner.kind === "project" ? null : (
+              <ViewPrsChip owner={binding.prOwner} />
+            )}
             {statusChips}
           </SandboxChatStatusChips>
         }
@@ -356,11 +348,9 @@ export function SandboxChatPanel({
         onOpenFile={onOpenFile}
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
-        onOpenAgentsTab={onOpenAgentsTab}
         onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={onThreadOpen}
-        backgroundAgents={doc?.backgroundAgents}
         sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??

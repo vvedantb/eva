@@ -166,7 +166,6 @@ async function startAutomationRun(
   );
 }
 
-/** Called by the cron scheduler to trigger an automation run if eligible. */
 export const triggerAutomation = internalMutation({
   args: { automationId: v.id("automations") },
   returns: v.null(),
@@ -186,7 +185,6 @@ export const triggerAutomation = internalMutation({
   },
 });
 
-/** Frontend trigger to immediately run an automation outside its cron schedule. */
 export const runNow = authMutation({
   args: { automationId: v.id("automations") },
   returns: v.null(),
@@ -217,11 +215,6 @@ export const runNow = authMutation({
   },
 });
 
-/**
- * Starts the agent run for an event-triggered `run` automation, once its
- * debounce has passed. The queued row already exists; while the automation is
- * busy it retries every few minutes, never stacking a second sandbox.
- */
 export const startEventRun = internalMutation({
   args: { runId: v.id("automationRuns"), event: repoEventValidator },
   returns: v.null(),

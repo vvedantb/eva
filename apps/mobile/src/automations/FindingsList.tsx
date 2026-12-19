@@ -29,13 +29,6 @@ const SEVERITY_TONES: Record<FindingSeverity, string> = {
   low: "#3b82f6",
 };
 
-/**
- * The web run's findings (`FindingsList`, shown when the automation's Actions
- * are on): worst first, the severe ones ticked unless already a task or a
- * likely duplicate (`@eva/shared/automationFindings`), Select all, each finding
- * opening to its description, files and suggested fix, and Create Tasks or
- * Create & Run for the ticked ones (`automations.createTasksFromFindings`).
- */
 export function FindingsList({ run }: { run: Doc<"automationRuns"> }) {
   const theme = EVA_THEME[useScheme()];
   const findings = run.findings ?? [];

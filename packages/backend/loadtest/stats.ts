@@ -16,7 +16,6 @@ export function median(values: ReadonlyArray<number>): number {
   return quantile(sortedCopy(values), 0.5);
 }
 
-/** Deterministic PRNG so the report is reproducible from the same samples. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -28,7 +27,6 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** Percentile bootstrap 95% CI for the median. */
 export function bootstrapMedianCi(
   values: ReadonlyArray<number>,
   iterations = 2000,

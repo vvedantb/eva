@@ -24,10 +24,6 @@ const requestValidator = v.object({
   ...envVarRequestFields,
 });
 
-/**
- * Stores a pending request. Called by the `request_env_var` MCP tool, which
- * has already resolved and access-checked the chat, so this stays internal.
- */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -55,7 +51,6 @@ export const create = internalMutation({
   },
 });
 
-/** Every request in one chat, for the transcript to place under its turn. */
 export const listByParent = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(requestValidator),
@@ -78,7 +73,6 @@ async function answer(
   return true;
 }
 
-/** Commit the answer and encrypted value together before any live delivery. */
 export const commitSave = internalAuthMutation({
   args: { requestId: v.id("envVarRequests"), encryptedValue: v.string() },
   returns: requestValidator,
@@ -108,7 +102,6 @@ export const commitSave = internalAuthMutation({
   },
 });
 
-/** The user turns the request down. Returns the message to post to the agent. */
 export const decline = authMutation({
   args: { requestId: v.id("envVarRequests") },
   returns: v.object({ reply: v.string() }),

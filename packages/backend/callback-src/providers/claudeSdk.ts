@@ -24,6 +24,7 @@ import {
   claudeEffort,
   claudeThinkingDisabled,
   normalizedClaudeModel,
+  CLAUDE_AUTO_COMPACT_WINDOW_TOKENS,
   settingsJson,
 } from "../config.js";
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
@@ -65,7 +66,6 @@ export type JsonLike =
   | JsonLike[]
   | { [key: string]: JsonLike };
 
-/** Official SDK types are erased from the standalone callback bundle. */
 export type SdkCanUseTool = CanUseTool;
 export type SdkOptions = Options;
 export type SdkUserMessage = SDKUserMessage;
@@ -141,21 +141,6 @@ function installedPackageVersion(packageRoot: string): string | null {
   }
 }
 
-/**
- * Absolute entry path for an agent SDK pinned to `version`, preferring a global
- * install from the seed (see `globalNpmRoots` for why more than one root is
- * searched) and falling back to a one-time user-local prefix install under the
- * eva home (the callback runs as an unprivileged user, so a global `npm i -g`
- * fails with EACCES on the root-owned npm root).
- *
- * Every root is version-checked rather than merely tested for existence. The
- * seed guard in snapshotActions only asserts the package directory is present,
- * so a snapshot built before a pin moved keeps serving the old version forever.
- * That drift fails quietly instead of loudly: the stream parsers match one
- * SDK's event names exactly, so an unexpected version yields zero canonical
- * events and the turn reports no activity at all while still returning its
- * final answer.
- */
 export function resolvePinnedSdkEntry(pin: {
   packageName: string;
   version: string;
@@ -224,7 +209,6 @@ export function sdkMessageJson(serialized: string): JsonObject | null {
   return tryParseJsonObject(serialized);
 }
 
-/** Imports the Agent SDK version this callback's parsers were written for. */
 export async function loadSdk(): Promise<SdkModule> {
   const mod: SdkModule = await import(
     resolvePinnedSdkEntry({
@@ -247,27 +231,6 @@ function binPackageVersion(
   );
 }
 
-/**
- * Locates the CLI binary a provider SDK should drive.
- *
- * The image's global install wins only while it is at the version this launch
- * provisioned (`<PROVIDER>_CLI_PINNED_VERSION`, set by launch.ts). Otherwise the
- * `<PROVIDER>_BIN_PATH` fallback that launch.ts installs is used. Models are
- * gated on the CLI's own version, so preferring the global unconditionally left
- * snapshots seeded with an older CLI failing every turn ("does not support this
- * model", or a process that exits before its first message and reads as "ended
- * without a reply"). Both roots are checked by manifest, like
- * resolvePinnedSdkEntry, so a stale fallback never wins either.
- *
- * The global check reads the manifest of the exact binary `command -v` returns
- * (see `binPackageVersion`), mirroring the install guard in launch.ts — the two
- * must agree on which copy counts, or launch skips the fallback install while
- * this falls back to a stale global.
- *
- * Shared by the Claude and Codex loaders: both are an SDK compiled into this
- * bundle spawning a separately installed binary, and both float that binary to
- * the registry's latest, so both need the same drift check.
- */
 export function resolvePinnedCliBinary(cli: {
   packageName: string;
   binName: string;
@@ -335,7 +298,13 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
 const EVA_SDK_SYSTEM_APPEND =
   "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 
-const UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
+const UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents",
+];
 
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
@@ -370,8 +339,10 @@ function buildSdkOptionsFromParts(
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     ENABLE_TOOL_SEARCH: "true",
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: CLAUDE_AUTO_COMPACT_WINDOW_TOKENS,
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
@@ -449,15 +420,6 @@ const warnOnLowMemory: HookCallback = async () => {
       };
 };
 
-/**
- * Runs one Claude turn via the Agent SDK (`query()`).
- *
- * Integration model: every SDKMessage the query yields is serialized to a JSON
- * line and pushed through the realtime pipeline (`processRealtimeStdoutChunk`
- * -> claudeParseLine -> canonical events -> accumulated steps / session
- * capture / result detection), so streaming, activity, session persistence and
- * completion share the same parser as other stream-json providers.
- */
 export async function runClaudeSdkAttempt(
   sessionMode: SessionMode,
 ): Promise<ProviderAttemptResult> {

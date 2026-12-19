@@ -10,8 +10,6 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconAlertTriangle,
   IconArrowsVertical,
-  IconChevronLeft,
-  IconChevronRight,
   IconCopy,
   IconDots,
   IconExternalLink,
@@ -41,6 +39,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { BackHandler, Pressable, ScrollView, View, type TextInput } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
+import { StepButton } from "@/ui/StepButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textColor, useScheme } from "@/ui/theme";
 import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "./prDiffStore";
@@ -49,11 +48,6 @@ type ReadyDiff = Extract<PrDiffState, { status: "ready" }>;
 
 const DIFF_LINE_CHUNK = 400;
 
-/**
- * The web Code tab's states before there is a file to draw: loading, could
- * not load (Refresh diff is in the ⋯ menu, as on the web) and no net changes.
- * `children` gets the ready diff.
- */
 export function PrDiffGate({
   state,
   loading,
@@ -91,7 +85,6 @@ export function PrDiffGate({
   return children(state);
 }
 
-/** The web note over a diff clipped at the size limit. */
 export function TruncatedNote() {
   const scheme = useScheme();
   return (
@@ -105,23 +98,6 @@ export function TruncatedNote() {
   );
 }
 
-/**
- * One changed file of a pull request, as the web Code tab's file card at phone
- * width: the file bar (the whole path, wrapping; its +/- counts; the pending
- * comment count; the ⋯ file menu as a sheet; the Viewed tick), then the
- * unified diff, drawn `DIFF_LINE_CHUNK` lines at a time, then a bar that steps
- * through the files in place (so Back leaves the diff, not one file). The chat
- * diff and the review Code tab both draw a file with this.
- *
- * With `commentable`, a tap on a line opens the web review comment box as a
- * sheet: the line's pending comments (each can be deleted) and a field to add
- * one. They wait in `usePendingLineComments` for the next review. The web
- * drags across lines for a range; here the sheet's "Select more lines" closes
- * it and a bar asks for the range's other end, which a tap on a second line
- * sets before the sheet opens again on the range, the draft kept (chose: two
- * taps, as a drag on a phone scrolls the diff). A range stays in one hunk, as
- * GitHub anchors it; Back or Cancel leaves the bar.
- */
 export function PrFileDiff({
   pr,
   diff,
@@ -277,11 +253,11 @@ export function PrFileDiff({
         className="flex-row items-center justify-between px-2 pt-1"
         style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: EVA_THEME[scheme].border }}
       >
-        <StepButton direction="previous" disabled={index === 0} onPress={() => step(-1)} />
+        <StepButton direction="previous" label="Previous file" disabled={index === 0} onPress={() => step(-1)} />
         <Text variant="muted" className="text-xs" style={[muted, { fontVariant: ["tabular-nums"] }]}>
           {`${index + 1} of ${entries.length}`}
         </Text>
-        <StepButton direction="next" disabled={index === entries.length - 1} onPress={() => step(1)} />
+        <StepButton direction="next" label="Next file" disabled={index === entries.length - 1} onPress={() => step(1)} />
       </View>
       <FileMenu
         open={menuOpen}
@@ -307,7 +283,6 @@ export function PrFileDiff({
   );
 }
 
-/** The web file bar's pending comment count (a message icon and the number); nothing at 0. */
 export function PendingCommentCount({ count }: { count: number }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
@@ -322,7 +297,6 @@ export function PendingCommentCount({ count }: { count: number }) {
   );
 }
 
-/** A renamed file's old path struck through, then the path, breaking after a folder as the web `BreakablePath`'s `<wbr>`. */
 export function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
@@ -480,23 +454,5 @@ function FileNote({ text }: { text: string }) {
     <Text variant="muted" className="px-4 py-4 text-xs" style={textColor(scheme, "muted")}>
       {text}
     </Text>
-  );
-}
-
-function StepButton({ direction, disabled, onPress }: { direction: "previous" | "next"; disabled: boolean; onPress: () => void }) {
-  const scheme = useScheme();
-  const Icon = direction === "previous" ? IconChevronLeft : IconChevronRight;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={direction === "previous" ? "Previous file" : "Next file"}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      className="size-11 items-center justify-center rounded-full"
-      style={{ opacity: disabled ? 0.4 : 1 }}
-    >
-      <Icon size={20} color={EVA_THEME[scheme].foreground} />
-    </Pressable>
   );
 }

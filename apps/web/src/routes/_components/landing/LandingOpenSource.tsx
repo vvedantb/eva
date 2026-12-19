@@ -14,7 +14,6 @@ import {
   LandingSectionHeading,
 } from "./LandingPrimitives";
 
-/** Licence, hosting model and stack — the questions a self-hoster asks first. */
 export function LandingOpenSource() {
   return (
     <div id="open-source" className="scroll-mt-20 bg-surface-secondary/40">

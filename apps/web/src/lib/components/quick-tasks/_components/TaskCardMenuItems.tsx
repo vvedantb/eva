@@ -69,12 +69,6 @@ export interface TaskCardMenuItemsProps {
   onMove: (targetId: Id<"githubRepos">) => void;
 }
 
-/**
- * Quick task menu body shared by the card's right-click menu, the card's kebab
- * and the task header "…" menu. Groups: Run Eva, triage (Status), open and copy, PRs, then Move and Archive. Model and project are
- * set on the task page, not here. An archived task keeps only open, copy, PRs
- * and Unarchive.
- */
 export function TaskCardMenuItems({
   variant,
   id,

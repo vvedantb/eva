@@ -12,10 +12,6 @@ import { ProjectTaskPromptCard } from "@/lib/components/projects/ProjectTaskProm
 import { RepliesPane } from "@/lib/components/chat/replies/RepliesPane";
 import { useTaskSession } from "./useTaskSession";
 
-/**
- * A task's sandbox chat. A project task in To Do with an empty chat shows its
- * prompt card there (`ProjectTaskPromptCard`).
- */
 export function TaskSandboxChatPanel({
   taskId,
   ...panel
@@ -35,18 +31,11 @@ export function TaskSandboxChatPanel({
   );
 }
 
-/** A project task chat's Replies tab, shown on its own (no keep-alive). */
 export function TaskRepliesPane({ taskId }: { taskId: Id<"agentTasks"> }) {
   const binding = useTaskChatBinding(taskId);
   return <RepliesPane binding={binding} active />;
 }
 
-/**
- * The task side of the sandbox chat: the Main chat of the task's own
- * session, whose sticky model, traits and account drive the composer. Every
- * run of the task is a task-mode turn in this chat
- * (`_agentTasks/taskRunTurn.ts`).
- */
 export function useTaskChatBinding(
   taskId: Id<"agentTasks">,
 ): SandboxChatBinding {

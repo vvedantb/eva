@@ -15,13 +15,6 @@ import { useScheme } from "@/ui/theme";
 
 type ChangelogEntry = FunctionReturnType<typeof api.changelog.listChangelog>[number];
 
-/**
- * Settings → What's New, as the web page: every published "Eva Weekly
- * Changelog" entry, newest first, the newest marked Latest, each a card with
- * its week and Markdown (admins also see its email feedback). While the newest
- * is unread (the web pop-up and the row's dot), "Yes, I've read this" on top
- * marks it read, as the web dialog's button.
- */
 export default function WhatsNewScreen() {
   const entries = useQuery(api.changelog.listChangelog, {});
   const latest = useQuery(api.changelog.getLatestChangelog, {});

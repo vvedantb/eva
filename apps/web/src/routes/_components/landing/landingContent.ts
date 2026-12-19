@@ -25,11 +25,6 @@ import type { BrandName } from "./BrandMark";
 export const EVA_GITHUB_URL = "https://github.com/vvedantb/eva";
 export const EVA_SETUP_URL = `${EVA_GITHUB_URL}#self-hosting`;
 
-/**
- * Identifies the mock panel a feature shows in its pillar showcase. The union is
- * closed so `LANDING_PREVIEWS` can be an exhaustive record — adding a feature
- * without a preview is then a type error rather than a blank panel.
- */
 export type LandingPreviewKey =
   | "documents"
   | "projects"
@@ -76,7 +71,6 @@ export const LANDING_NAV_LINKS = [
   { label: "Open source", href: "#open-source" },
 ] as const;
 
-/** Hero copy shared by the full and compact pages. */
 export const LANDING_HERO = {
   headline: "Think it. Sleep. Eva gets it done.",
   lede: "Eva gives coding agents a real cloud dev environment — your repository cloned, dependencies installed, a dev server running and a browser they can drive. They run the tests and open the pull request.",
@@ -84,7 +78,6 @@ export const LANDING_HERO = {
     "Your AI coworker. Hand off the work, wake up to changes ready to review.",
 } as const;
 
-/** Agent CLIs preinstalled in every sandbox, mirroring `LANDING_SANDBOX_SPEC`. */
 export const LANDING_AGENTS = [
   "Claude Code",
   "Codex",
@@ -293,11 +286,6 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
   },
 ] as const;
 
-/**
- * Sandbox contents, mirroring the image definition in
- * `packages/backend/convex/snapshotActions.ts`. Versions are pinned there, so
- * update both together.
- */
 export const LANDING_SANDBOX_SPEC = [
   { label: "Runtime", items: "Node 24 · pnpm · Docker Engine" },
   { label: "Agent CLIs", items: "Claude Code · Codex · opencode · Cursor" },
@@ -316,11 +304,6 @@ export const LANDING_SANDBOX_SPEC = [
   },
 ] as const;
 
-/**
- * Startup log for the sandbox terminal mock, revealed a line at a time as the
- * section scrolls into view. Timings are representative of a snapshot boot, not
- * a measurement of any particular run.
- */
 export type LandingBootKind = "command" | "info" | "ok";
 
 export const LANDING_SANDBOX_BOOT: readonly {
@@ -371,7 +354,6 @@ export const LANDING_MCP_CARDS = [
   },
 ] as const;
 
-/** Tool calls shown in the MCP panel, in the order they animate in. */
 export const LANDING_MCP_CALLS = [
   { tool: "list_repos", result: "4 repositories" },
   { tool: "get_document", result: "Checkout rework — PRD" },
@@ -385,7 +367,6 @@ export const LANDING_OPEN_SOURCE_FACTS = [
   { label: "Your data", value: "Stays yours" },
 ] as const;
 
-/** What the app is built on, shown as a logo row in the open-source section. */
 export const LANDING_STACK: readonly { brand: BrandName; name: string }[] = [
   { brand: "vite", name: "Vite" },
   { brand: "tanstack", name: "TanStack Router" },

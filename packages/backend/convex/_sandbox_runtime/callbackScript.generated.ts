@@ -1,12 +1,12 @@
 "use node";
 
-export const CALLBACK_SCRIPT = `// callback-src/index.ts
+export const CALLBACK_SCRIPT = `// packages/backend/callback-src/index.ts
 import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 import { existsSync } from "fs";
 
-// ../shared/src/agentTurnLimits.ts
+// packages/shared/src/agentTurnLimits.ts
 var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
@@ -15,8 +15,12 @@ var TURN_MAX_RUNTIME_ERROR = "The assistant exceeded the maximum turn runtime.";
 var ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT = "terminated after max runtime of";
 var TURN_CONTINUE_DISPLAY = \`Continue: the last turn hit the \${TURN_MAX_RUNTIME_HOURS}-hour limit.\`;
 var TURN_CONTINUE_PROMPT = \`Your last turn reached the \${TURN_MAX_RUNTIME_HOURS}-hour runtime limit and was stopped. Eva committed your work at that point. Check git status and git log, then continue the task from where you stopped. Do not repeat finished steps. If a step is very long (a benchmark or load test), run it in the background and check on it, so one turn does not hit the limit again.\`;
+var USAGE_LIMIT_PATTERN = /out of extra usage|rate limit|usage limit|session limit|spend limit|token limit exceeded|hit your [\\w\\s-]*limit/;
+function isUsageLimitError(text) {
+  return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
+}
 
-// callback-src/jsonGuards.ts
+// packages/backend/callback-src/jsonGuards.ts
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -24,7 +28,7 @@ function trimmedString(value) {
   return typeof value === "string" ? value.trim() || void 0 : void 0;
 }
 
-// callback-src/linkedRepos.ts
+// packages/backend/callback-src/linkedRepos.ts
 function isLinkedRepo(value) {
   if (!isJsonObject(value)) {
     return false;
@@ -64,7 +68,7 @@ function resolveAgentCwd(workDir, workspaceRoot, useRoot) {
   return useRoot && workspaceRoot ? workspaceRoot : workDir;
 }
 
-// ../shared/src/modelPricing.ts
+// packages/shared/src/modelPricing.ts
 var ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
 var ANTHROPIC_PRICING_AS_OF = "2026-11-09";
 function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion, outputPerMillion) {
@@ -114,7 +118,7 @@ var CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
   (a, b) => b.length - a.length
 );
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 var CONVEX_URL = process.env.CONVEX_URL;
 var CONVEX_SITE_URL = process.env.CONVEX_SITE_URL || CONVEX_URL;
 var CONVEX_TOKEN = process.env.CONVEX_TOKEN;
@@ -295,6 +299,7 @@ var settingsJson = JSON.stringify({
 });
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
+var CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = process.env.AUTO_COMPACT_WINDOW_TOKENS || "400000";
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
 var normalizedOpencodeModel = MODEL.startsWith("opencode:") ? MODEL.slice("opencode:".length) : MODEL;
 var CURSOR_REASONING_LEVELS = ["xhigh", "medium", "low", "high"];
@@ -368,11 +373,11 @@ var completedLabels = {
   "Asking a question...": "Asked a question"
 };
 
-// callback-src/evaMcp.ts
+// packages/backend/callback-src/evaMcp.ts
 import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
 import { join } from "path";
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 import { spawnSync as spawnSync2 } from "child_process";
 import {
   cpSync,
@@ -384,7 +389,7 @@ import {
   writeFileSync
 } from "fs";
 
-// ../shared/src/redactSecrets.ts
+// packages/shared/src/redactSecrets.ts
 var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
@@ -403,8 +408,28 @@ function redactSecrets(text) {
   return out;
 }
 
-// callback-src/runtime/gitExec.ts
+// packages/backend/callback-src/runtime/gitExec.ts
 import { spawnSync } from "child_process";
+
+// packages/shared/src/gitDefaults.ts
+var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
+var READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
+var COMMIT_EXCLUDE_PATHSPECS = [
+  ":!*.png",
+  ":!*.jpg",
+  ":!*.jpeg",
+  ":!*.gif",
+  ":!*.webp",
+  ":!*.webm",
+  ":!*.mp4",
+  ":!*.mov",
+  ":!screenshots/",
+  ":!recordings/",
+  ":!plan.md"
+];
+
+// packages/backend/callback-src/runtime/gitExec.ts
 var GIT_STEP_TIMEOUT_MS = 2e4;
 function git(args, {
   cwd = WORK_DIR,
@@ -423,8 +448,15 @@ function readCurrentBranch(options = {}) {
   const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
   return result.ok ? result.stdout : "";
 }
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function isReadOnlyCheckout() {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
+}
 
-// callback-src/parse/questionInput.ts
+// packages/backend/callback-src/parse/questionInput.ts
 function parseQuestionOptions(value) {
   if (!Array.isArray(value)) return [];
   const options = [];
@@ -454,7 +486,7 @@ function parseQuestionInput(input) {
   return questions.length > 0 ? questions : void 0;
 }
 
-// callback-src/runtime/state.ts
+// packages/backend/callback-src/runtime/state.ts
 function nonEmptyString(value) {
   return typeof value === "string" && value ? value : void 0;
 }
@@ -586,6 +618,10 @@ var callbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  pendingTiming: null,
+  deltaAt: 0,
+  sentToolDuration: false,
+  firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
   streamedAssistantTextThisMessage: false,
@@ -649,6 +685,10 @@ function assignRawLogStream(stream) {
   callbackState.rawLogStream = stream;
 }
 function resetDaemonTurnStreamingState() {
+  callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -663,6 +703,10 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastStepType = "thinking";
 }
 function resetAttemptState() {
+  callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -680,7 +724,7 @@ function resetAttemptState() {
   callbackState.questionAnswers.clear();
 }
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 function narrowJsonValue(value) {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
@@ -873,7 +917,7 @@ function elapsedAttemptMs() {
   return attemptElapsedMs();
 }
 
-// callback-src/evaMcp.ts
+// packages/backend/callback-src/evaMcp.ts
 var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
@@ -1050,11 +1094,11 @@ var evaMcpServers = loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
-// callback-src/providers/claudeSdkDaemon.ts
-import { readdirSync as readdirSync3 } from "fs";
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
+import { readdirSync as readdirSync4 } from "fs";
 import { homedir } from "os";
 
-// callback-src/providers/daemonPaths.ts
+// packages/backend/callback-src/providers/daemonPaths.ts
 function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
   const field = entityIdField ?? "sessionId";
   const id = entityId ?? "";
@@ -1066,7 +1110,7 @@ function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_I
   };
 }
 
-// callback-src/runtime/turnLease.ts
+// packages/backend/callback-src/runtime/turnLease.ts
 var turnOwnership = TURN_ID !== null && TURN_LEASE_GENERATION !== null ? {
   status: "owned",
   owner: "provider",
@@ -1152,8 +1196,8 @@ function noteHeartbeatResponse(response, sentUnder) {
   return true;
 }
 
-// callback-src/runtime/vmMemory.ts
-import { readFileSync as readFileSync3 } from "fs";
+// packages/backend/callback-src/runtime/vmMemory.ts
+import { readFileSync as readFileSync3, readdirSync as readdirSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
 var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
 var lastSampleAt = 0;
 function parseMeminfo(text) {
@@ -1203,6 +1247,10 @@ function appendVmMemory(body, now = Date.now()) {
   body.set("swapUsedMb", String(sample.swapUsedMb));
   const oomKills = readOomKills();
   if (oomKills !== null) body.set("oomKills", String(oomKills));
+  if (memoryGuardKills > 0) {
+    body.set("memGuardKills", String(memoryGuardKills));
+    body.set("memGuardVictim", lastMemoryGuardVictim);
+  }
 }
 var LOW_MEMORY_AVAILABLE_MB = 1024;
 function isLowMemory(sample) {
@@ -1217,12 +1265,101 @@ function lowMemoryNotice(sample = readVmMemory()) {
     "Never start a second dev server."
   ].join(" ");
 }
+var MEMORY_GUARD_INTERVAL_MS = 2e3;
+var MEMORY_GUARD_COOLDOWN_MS = 1e4;
+var CRITICAL_MEMORY_AVAILABLE_MB = 256;
+var MIN_VICTIM_RSS_MB = 200;
+var SANDBOX_WIDE_GUARD_COOLDOWN_STAMP = "/tmp/eva-memory-guard-kill";
+var memoryGuardKills = 0;
+var lastMemoryGuardVictim = "";
+function isCriticalMemory(sample) {
+  return sample.memAvailableMb < CRITICAL_MEMORY_AVAILABLE_MB && sample.swapUsedMb * 10 >= sample.swapTotalMb * 9;
+}
+function rankOomVictims(candidates, protectedPids) {
+  return candidates.filter(
+    (candidate) => !protectedPids.has(candidate.pid) && candidate.oomScore > 0 && candidate.rssMb >= MIN_VICTIM_RSS_MB
+  ).sort((a, b) => b.oomScore - a.oomScore);
+}
+function readOomCandidate(pid) {
+  try {
+    const status = readFileSync3(\`/proc/\${pid}/status\`, "utf8");
+    const rss = /^VmRSS:\\s+(\\d+) kB\$/m.exec(status);
+    if (!rss) return null;
+    return {
+      pid,
+      name: readFileSync3(\`/proc/\${pid}/comm\`, "utf8").trim(),
+      oomScore: Number(readFileSync3(\`/proc/\${pid}/oom_score\`, "utf8").trim()),
+      rssMb: Math.round(Number(rss[1]) / 1024)
+    };
+  } catch {
+    return null;
+  }
+}
+function readOomCandidates() {
+  let entries;
+  try {
+    entries = readdirSync2("/proc");
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    if (!/^\\d+\$/.test(entry)) return [];
+    const candidate = readOomCandidate(Number(entry));
+    return candidate ? [candidate] : [];
+  });
+}
+function killWorstProcess(sample) {
+  const victims = rankOomVictims(
+    readOomCandidates(),
+    /* @__PURE__ */ new Set([1, process.pid])
+  );
+  for (const victim of victims) {
+    try {
+      process.kill(victim.pid, "SIGKILL");
+    } catch {
+      continue;
+    }
+    memoryGuardKills += 1;
+    lastMemoryGuardVictim = victim.name;
+    log(
+      \`memory guard killed pid=\${victim.pid} name=\${victim.name} rssMb=\${victim.rssMb} oomScore=\${victim.oomScore} memAvailableMb=\${sample.memAvailableMb} swapUsedMb=\${sample.swapUsedMb}/\${sample.swapTotalMb}\`
+    );
+    return true;
+  }
+  return false;
+}
+function startMemoryGuard() {
+  const timer = setInterval(() => {
+    const sample = readVmMemory();
+    if (sample === null || !isCriticalMemory(sample)) return;
+    if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
+    if (killWorstProcess(sample)) {
+      try {
+        writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "");
+      } catch {
+      }
+    }
+  }, MEMORY_GUARD_INTERVAL_MS);
+  timer.unref();
+}
+function lastGuardKillAt() {
+  try {
+    return statSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
 
-// callback-src/http/convexClient.ts
+// packages/backend/callback-src/http/convexClient.ts
 function appendTurnLease(body, identity) {
   if (identity === null) return;
   body.set("turnId", identity.turnId);
   body.set("leaseGeneration", String(identity.leaseGeneration));
+  if (!body.has("timing") && callbackState.pendingTiming) {
+    body.set("timing", callbackState.pendingTiming.name);
+    body.set("elapsed", String(callbackState.pendingTiming.value));
+    callbackState.pendingTiming = null;
+  }
 }
 async function fetchWithTimeout(url, options, timeoutMs = CALLBACK_HTTP_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -1354,6 +1491,19 @@ async function callHarnessSkillCatalogReport(provider, cliVersion, skills) {
     shouldRetryHttpError
   );
 }
+async function reportFirstText(name, value) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value)
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
+}
 async function callStreamingHeartbeatTouchOnce(entityId) {
   const identity = getCurrentTurnLease();
   if (identity === null) return null;
@@ -1449,7 +1599,7 @@ async function callStreamingHeartbeatTouch(entityId) {
   );
 }
 
-// callback-src/parse/stepBudget.ts
+// packages/backend/callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
   commandDetail: 300,
@@ -1537,7 +1687,7 @@ function serializeFinalSteps(steps, finalText2) {
   return serializeSteps(kept);
 }
 
-// callback-src/parse/toolResultCapture.ts
+// packages/backend/callback-src/parse/toolResultCapture.ts
 function capCommand(command) {
   return headCap(command, STEP_FIELD_CAPS.command).text;
 }
@@ -1712,7 +1862,7 @@ function probeOpencodeStateResult(state) {
   };
 }
 
-// callback-src/parse/toolSteps.ts
+// packages/backend/callback-src/parse/toolSteps.ts
 function stringOrUndefined(value) {
   return typeof value === "string" ? value : void 0;
 }
@@ -2150,7 +2300,7 @@ function codexItemToStep(item) {
   return step;
 }
 
-// callback-src/runtime/sandboxMedia.ts
+// packages/backend/callback-src/runtime/sandboxMedia.ts
 function mediaCandidateRoots(workDir, rootDirectory) {
   const roots = [workDir];
   const trimmed = rootDirectory?.trim() ?? "";
@@ -2170,7 +2320,7 @@ function mediaSearchDirs(workDir, rootDirectory) {
   };
 }
 
-// callback-src/providers/claimPendingTurnParse.ts
+// packages/backend/callback-src/providers/claimPendingTurnParse.ts
 function readStopTaskToolUseIds(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) {
@@ -2203,7 +2353,7 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
-// ../shared/src/branchPublish.ts
+// packages/shared/src/branchPublish.ts
 var EVA_BRANCH_PREFIX = "eva/";
 function isEvaOwnedBranch(branchName) {
   return branchName.startsWith(EVA_BRANCH_PREFIX);
@@ -2247,7 +2397,7 @@ function planBranchPublish(facts) {
   };
 }
 
-// callback-src/runtime/turnCheckpoint.ts
+// packages/backend/callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
 function readAllRepoShas() {
@@ -2270,7 +2420,7 @@ function resetTurnCheckpoint() {
 function appendTurnCheckpoint(args) {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!isEvaOwnedBranch(readCurrentBranch())) return;
+  if (!isEvaOwnedBranch(readCurrentBranch()) || isReadOnlyCheckout()) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -2279,7 +2429,7 @@ function appendTurnCheckpoint(args) {
   args.afterShas = readAllRepoShas();
 }
 
-// callback-src/providers/claimedTurnLifecycle.ts
+// packages/backend/callback-src/providers/claimedTurnLifecycle.ts
 function readClaimedTurn(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload || typeof payload.prompt !== "string") return null;
@@ -2342,10 +2492,10 @@ function routeClaimedTurn(input) {
   return "duplicate";
 }
 
-// callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
+// packages/backend/callback-src/runtime/daemonProcess.ts
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
 
-// callback-src/providers/githubToken.ts
+// packages/backend/callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
   if (!isJsonObject(data)) {
     return null;
@@ -2405,8 +2555,8 @@ async function refreshDaemonGithubTokenFromEnv() {
   });
 }
 
-// callback-src/session/claudeSession.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "fs";
+// packages/backend/callback-src/session/claudeSession.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2464,7 +2614,7 @@ function writeClaudeSessionState() {
     return;
   }
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  writeFileSync2(
+  writeFileSync3(
     CLAUDE_LOCAL_STATE_FILE,
     JSON.stringify(
       {
@@ -2535,7 +2685,7 @@ function ensureClaudeWorkspaceTrust() {
   projectEntry.hasTrustDialogAccepted = true;
   projects[WORK_DIR] = projectEntry;
   config.projects = projects;
-  writeFileSync2(configPath, JSON.stringify(config, null, 2));
+  writeFileSync3(configPath, JSON.stringify(config, null, 2));
 }
 function resolveClaudeSessionMode() {
   const configuredSessionId = process.env.CLAUDE_SESSION_ID;
@@ -2622,7 +2772,7 @@ function prepareClaudeSessionState() {
   return sessionMode;
 }
 
-// callback-src/runtime/backgroundShells.ts
+// packages/backend/callback-src/runtime/backgroundShells.ts
 var PENDING_CAP = 200;
 var QUEUE_CAP = 20;
 var FLUSH_FAILURE_COOLDOWN_MS = 1e4;
@@ -2729,7 +2879,7 @@ async function flushBackgroundShellQueue() {
   drain = { phase: "idle" };
 }
 
-// callback-src/runtime/usageLimits.ts
+// packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
 var REPORT_MAX_RETRIES = 1;
@@ -2941,10 +3091,7 @@ async function captureClaudeUsage(readUsage, recordAttempt = false) {
 }
 function captureClaudeUsageLimitError(error) {
   if (!error) return;
-  const message = error.toLowerCase();
-  if (!message.includes("out of extra usage") && !message.includes("rate limit") && !message.includes("usage limit") && !message.includes("session limit") && !message.includes("spend limit") && !message.includes("token limit exceeded")) {
-    return;
-  }
+  if (!isUsageLimitError(error)) return;
   const snapshot = ensureSnapshot();
   snapshot.status = "rejected";
 }
@@ -3030,7 +3177,7 @@ async function waitForPendingClaudeUsageReport() {
   if (timer !== void 0) clearTimeout(timer);
 }
 
-// callback-src/parse/sdkTaxonomy.ts
+// packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
 function readStringArray(value) {
@@ -3314,7 +3461,7 @@ function completeStatusOnNonStatusMessage(event) {
   completeActiveStatusStep();
 }
 
-// callback-src/providers/claude.ts
+// packages/backend/callback-src/providers/claude.ts
 function claudeToolCompleteResult(resultText, isError, toolUseId) {
   let answers;
   if (toolUseId !== void 0) {
@@ -3579,11 +3726,11 @@ var claudeAdapter = {
   }
 };
 
-// callback-src/session/codexSession.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+// packages/backend/callback-src/session/codexSession.ts
+import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
-// callback-src/session/createSessionStore.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "fs";
+// packages/backend/callback-src/session/createSessionStore.ts
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
     const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
@@ -3620,7 +3767,7 @@ function createSessionStore(config) {
       [config.resumeField]: activeId,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    writeFileSync3(config.localStateFile, JSON.stringify(payload, null, 2));
+    writeFileSync4(config.localStateFile, JSON.stringify(payload, null, 2));
   };
   const hydratePersistedState = (label) => {
     mkdirSync3(config.runtimeHomeDir, { recursive: true });
@@ -3647,7 +3794,7 @@ function createSessionStore(config) {
   };
 }
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 var store = createSessionStore({
   runtimeHomeDir: CODEX_RUNTIME_HOME_DIR,
   persistDir: CODEX_PERSIST_DIR,
@@ -3672,7 +3819,7 @@ function writeCodexFileIfConfigured(fileName, rawValue, encodedValue) {
     return;
   }
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
+  writeFileSync5(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
 }
 function tomlInlineTable(record) {
   const entries = Object.entries(record).map(([key, value]) => \`\${JSON.stringify(key)} = \${JSON.stringify(value)}\`).join(", ");
@@ -3734,7 +3881,7 @@ function hydratePersistedCodexState() {
     CODEX_AUTH_JSON_BASE64
   );
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(
+  writeFileSync5(
     CODEX_RUNTIME_HOME_DIR + "/config.toml",
     buildCodexRuntimeConfig(CODEX_CONFIG_TOML, CODEX_CONFIG_TOML_BASE64)
   );
@@ -3753,7 +3900,7 @@ function prepareCodexSessionState() {
   return persistedState && persistedState.resumeThreadId ? { mode: "resume", sessionId: persistedState.resumeThreadId } : { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/codex.ts
+// packages/backend/callback-src/providers/codex.ts
 var isCodexAgentMessageType = (type) => type === "agent_message" || type === "agentMessage";
 function nonEmptyDelta(event) {
   return typeof event.delta === "string" && event.delta ? event.delta : void 0;
@@ -3855,7 +4002,7 @@ var codexAdapter = {
   }
 };
 
-// callback-src/session/cursorSession.ts
+// packages/backend/callback-src/session/cursorSession.ts
 var store2 = createSessionStore({
   runtimeHomeDir: CURSOR_RUNTIME_HOME_DIR,
   persistDir: CURSOR_PERSIST_DIR,
@@ -3890,7 +4037,7 @@ function prepareCursorSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/cursor.ts
+// packages/backend/callback-src/providers/cursor.ts
 function probeCursorSdkToolResult(status, result) {
   const eventIsError = status === "error";
   if (result === void 0 || result === null) {
@@ -4092,8 +4239,8 @@ var cursorAdapter = {
   }
 };
 
-// callback-src/session/opencodeSession.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
+// packages/backend/callback-src/session/opencodeSession.ts
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
   persistDir: OPENCODE_PERSIST_DIR,
@@ -4122,7 +4269,7 @@ function hydratePersistedOpencodeState() {
   mkdirSync5(OPENCODE_AUTH_DIR, { recursive: true });
   const authJson = OPENCODE_AUTH_JSON || (OPENCODE_AUTH_JSON_BASE64 ? decodeBase64(OPENCODE_AUTH_JSON_BASE64) : "");
   if (authJson) {
-    writeFileSync5(OPENCODE_AUTH_FILE, authJson);
+    writeFileSync6(OPENCODE_AUTH_FILE, authJson);
   } else {
     copyFileIfPresent(
       OPENCODE_PERSIST_AUTH_FILE,
@@ -4151,7 +4298,7 @@ function prepareOpencodeSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/opencode.ts
+// packages/backend/callback-src/providers/opencode.ts
 function opencodeParseLine(event) {
   const events = [];
   if (event.type === "reasoning" && event.part && typeof event.part === "object" && !Array.isArray(event.part) && typeof event.part.text === "string" && event.part.text) {
@@ -4230,7 +4377,7 @@ var opencodeAdapter = {
   }
 };
 
-// callback-src/parse/canonical.ts
+// packages/backend/callback-src/parse/canonical.ts
 var stepStartedAt = /* @__PURE__ */ new WeakMap();
 function mergeToolResult(step, result) {
   if (result.output) {
@@ -4250,6 +4397,13 @@ function mergeToolResult(step, result) {
   }
 }
 function markStepComplete(step) {
+  if (!callbackState.sentToolDuration && shouldRecordProgressStep(step)) {
+    const started2 = stepStartedAt.get(step);
+    if (started2 !== void 0) {
+      callbackState.sentToolDuration = true;
+      if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "toolDuration", value: Date.now() - started2 };
+    }
+  }
   step.status = "complete";
   if (completedLabels[step.label]) {
     step.label = completedLabels[step.label];
@@ -4403,6 +4557,21 @@ function parseToCanonical(event, provider = PROVIDER) {
 function applyCanonicalEvents(events) {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!callbackState.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") && ev.text && callbackState.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - callbackState.activeAttemptStartedAt;
+      callbackState.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {
+      });
+    }
+    if (ev.kind === "stream_text_delta" && ev.text && callbackState.deltaAt >= 0) {
+      if (callbackState.deltaAt === 0) callbackState.deltaAt = Date.now();
+      else {
+        const gap = Date.now() - callbackState.deltaAt;
+        callbackState.deltaAt = -1;
+        if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "agentDeltaGap", value: gap };
+      }
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -4507,36 +4676,19 @@ function writeStreamedContent(text, isBlockBoundary) {
   callbackState.currentStreamedContent += nextText;
 }
 
-// callback-src/runtime/heartbeats.ts
-import { writeFileSync as writeFileSync6 } from "fs";
+// packages/backend/callback-src/runtime/heartbeats.ts
+import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
-// callback-src/runtime/eventLoopStall.ts
+// packages/backend/callback-src/runtime/eventLoopStall.ts
 var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
 
-// ../shared/src/gitDefaults.ts
-var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
-var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
-var COMMIT_EXCLUDE_PATHSPECS = [
-  ":!*.png",
-  ":!*.jpg",
-  ":!*.jpeg",
-  ":!*.gif",
-  ":!*.webp",
-  ":!*.webm",
-  ":!*.mp4",
-  ":!*.mov",
-  ":!screenshots/",
-  ":!recordings/",
-  ":!plan.md"
-];
-
-// callback-src/runtime/branchWatcher.ts
-import { statSync as statSync2, watch } from "fs";
+// packages/backend/callback-src/runtime/branchWatcher.ts
+import { statSync as statSync3, watch } from "fs";
 var GIT_TIMEOUT_MS = 5e3;
 var POLL_INTERVAL_MS = 15e3;
 var DEBOUNCE_MS = 300;
@@ -4675,7 +4827,7 @@ function startBranchWatcher() {
   const gitDir = WORK_DIR + "/.git";
   let gitDirIsDirectory = false;
   try {
-    gitDirIsDirectory = statSync2(gitDir).isDirectory();
+    gitDirIsDirectory = statSync3(gitDir).isDirectory();
   } catch {
     gitDirIsDirectory = false;
   }
@@ -4691,7 +4843,7 @@ function startBranchWatcher() {
   void runCheckLoop();
 }
 
-// callback-src/runtime/turnPersist.ts
+// packages/backend/callback-src/runtime/turnPersist.ts
 var PUSH_TIMEOUT_MS = 6e4;
 var COMMIT_ADD_ARGS = ["add", "-A", "--", ...COMMIT_EXCLUDE_PATHSPECS];
 function localBranchRewroteOwnHistory(branch, remoteRef) {
@@ -4781,14 +4933,31 @@ function tipAlreadyPublished(exclusion) {
 function persistTurnWork() {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
   try {
-    commitAndPushTurnWork();
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
   } finally {
     requestGitStateCheck();
   }
 }
-function readGitConfig(key) {
-  const value = git(["config", "--get", key]);
-  return value.ok ? value.stdout : "";
+function restoreReadOnlyCheckout() {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = \`refs/remotes/origin/\${branch}\`;
+  const fetch2 = git(
+    ["fetch", "--no-tags", "origin", \`+refs/heads/\${branch}:\${remoteRef}\`],
+    { timeoutMs: PUSH_TIMEOUT_MS }
+  );
+  if (!fetch2.ok) {
+    log(\`persistTurnWork: read-only fetch failed: \${fetch2.out.slice(0, 200)}\`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    \`persistTurnWork: read-only checkout \${from} -> origin/\${branch} \${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}\`
+  );
 }
 function settleTurnCheckout() {
   const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
@@ -4881,7 +5050,7 @@ function commitAndPushTurnWork() {
   }
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/heartbeats.ts
 var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
@@ -4889,6 +5058,15 @@ var flushRequested = false;
 var forceRequested = false;
 var lastSentShape = "";
 var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+var heartbeatChain = Promise.resolve();
+function oneAtATime(send) {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
 function streamingShape() {
   const complete = callbackState.accumulatedSteps.filter(
     (step) => step.status === "complete"
@@ -4950,11 +5128,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      callbackState.currentStreamedContent,
-      callbackState.pendingQuestionData || void 0
+    await oneAtATime(
+      () => callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        callbackState.currentStreamedContent,
+        callbackState.pendingQuestionData || void 0
+      )
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -4994,7 +5174,7 @@ async function flushStreamingPass(force) {
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       callbackState.lastStreamingSentAt = Date.now();
     }
   }
@@ -5053,7 +5233,7 @@ async function heartbeatPing() {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     callbackState.lastStreamingSentAt = Date.now();
     callbackState.consecutiveHeartbeatFailures = 0;
     callbackState.heartbeatFailureStreakStartedAt = 0;
@@ -5162,7 +5342,7 @@ async function runPreflightHeartbeat() {
   try {
     await initialHeartbeat();
     try {
-      writeFileSync6(READY_FILE, String(Date.now()));
+      writeFileSync7(READY_FILE, String(Date.now()));
       log(
         "ready file written after " + String(Date.now() - SCRIPT_STARTED_AT) + "ms"
       );
@@ -5175,7 +5355,7 @@ async function runPreflightHeartbeat() {
   }
 }
 
-// callback-src/runtime/daemonProcess.ts
+// packages/backend/callback-src/runtime/daemonProcess.ts
 var CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
 var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
@@ -5218,7 +5398,7 @@ function writeOomScoreAdj(target2, score) {
   if (target2 !== "self" && !target2) return;
   const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
   try {
-    writeFileSync7(path3, score);
+    writeFileSync8(path3, score);
   } catch {
   }
 }
@@ -5255,9 +5435,9 @@ function claimDaemonPidfileBoot(params) {
   if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
     return { status: "rival_alive", rivalPid };
   }
-  writeFileSync7(params.paths.pid, String(currentPid));
-  writeFileSync7(params.paths.entity, params.entityId);
-  writeFileSync7(params.paths.opts, params.optsSig);
+  writeFileSync8(params.paths.pid, String(currentPid));
+  writeFileSync8(params.paths.entity, params.entityId);
+  writeFileSync8(params.paths.opts, params.optsSig);
   return { status: "claimed" };
 }
 function cleanOwnedDaemonMarkers(params) {
@@ -5335,15 +5515,15 @@ async function bootWarmDaemon(params) {
   }
 }
 
-// callback-src/runtime/completion.ts
+// packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
   lstatSync,
   mkdirSync as mkdirSync6,
   readFileSync as readFileSync7,
-  readdirSync as readdirSync2,
+  readdirSync as readdirSync3,
   renameSync,
-  writeFileSync as writeFileSync8
+  writeFileSync as writeFileSync9
 } from "fs";
 import { createHash } from "crypto";
 function writeDoneFile(status, extras) {
@@ -5364,7 +5544,7 @@ function writeDoneFile(status, extras) {
       rawLogBytesWritten: callbackState.rawLogBytesWritten,
       ...extras
     };
-    writeFileSync8(DONE_FILE, JSON.stringify(payload));
+    writeFileSync9(DONE_FILE, JSON.stringify(payload));
   } catch (err) {
     console.error(
       "Failed to write done file: " + String(err instanceof Error ? err.message : err)
@@ -5701,8 +5881,8 @@ async function uploadMediaFile(filePath, mimeType) {
   }
   throw new Error("Missing storageId in upload response");
 }
-async function attachChatMediaIfAny(uploaded, target2) {
-  if (uploaded.length === 0) return;
+async function reportChatMedia(uploaded, target2) {
+  if (uploaded.length === 0 && !target2.messageId && !target2.turnId) return;
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
@@ -5765,7 +5945,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   const { recordings, screenshots } = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
   for (const recDir of recordings) {
     if (!existsSync6(recDir)) continue;
-    for (const file of readdirSync2(recDir)) {
+    for (const file of readdirSync3(recDir)) {
       if (!/\\.(webm|mp4|mov|avi)\$/i.test(file)) continue;
       const fp = harvestableFile(recDir, file);
       if (!fp) continue;
@@ -5789,7 +5969,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   };
   for (const ssDir of screenshots) {
     if (!existsSync6(ssDir)) continue;
-    for (const file of readdirSync2(ssDir)) {
+    for (const file of readdirSync3(ssDir)) {
       if (!/\\.(png|jpg|jpeg|gif|webp)\$/i.test(file)) continue;
       const fp = harvestableFile(ssDir, file);
       if (!fp) continue;
@@ -5806,7 +5986,7 @@ async function uploadAndAttachSandboxMedia(target2) {
     }
   }
   try {
-    await attachChatMediaIfAny(uploaded, target2);
+    await reportChatMedia(uploaded, target2);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
@@ -5820,7 +6000,7 @@ function resultEventText(parsed) {
   return typeof answer === "string" ? answer : JSON.stringify(answer);
 }
 
-// callback-src/providers/index.ts
+// packages/backend/callback-src/providers/index.ts
 function getProviderAdapter(provider = PROVIDER) {
   if (provider === "codex") return codexAdapter;
   if (provider === "opencode") return opencodeAdapter;
@@ -5828,7 +6008,7 @@ function getProviderAdapter(provider = PROVIDER) {
   return claudeAdapter;
 }
 
-// callback-src/runtime/buffers.ts
+// packages/backend/callback-src/runtime/buffers.ts
 import { createWriteStream } from "fs";
 function trimBufferHead(buf) {
   if (buf.length <= OUTPUT_BUFFER_MAX_BYTES) return buf;
@@ -5874,7 +6054,7 @@ function appendToRawLogFile(text) {
   }
 }
 
-// callback-src/parse/streamRouter.ts
+// packages/backend/callback-src/parse/streamRouter.ts
 function emitParsedStreamLine(line) {
   appendToRawLogFile(line);
   appendToRawOutput(line);
@@ -5902,12 +6082,12 @@ function handleRealtimeStreamLine(line) {
   getProviderAdapter(PROVIDER).onStreamLine(line, parsed);
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 import { execSync } from "child_process";
 import { existsSync as existsSync7, readFileSync as readFileSync8 } from "fs";
 import { dirname } from "path";
 
-// callback-src/runtime/pendingQuestion.ts
+// packages/backend/callback-src/runtime/pendingQuestion.ts
 var POLL_INTERVAL_MS2 = 300;
 var QUESTION_WAIT_MS = 10 * 60 * 1e3;
 var QUESTION_RELEASED_MESSAGE = "The user has not answered yet. Eva keeps this question on screen after your turn and sends their answer as their next message. End your turn now with one short line: do not ask again and do no further work.";
@@ -5997,7 +6177,7 @@ function buildCanUseTool() {
   };
 }
 
-// callback-src/providers/attemptResult.ts
+// packages/backend/callback-src/providers/attemptResult.ts
 function beginSdkAttempt(name, sessionMode, startupStep) {
   resetAttemptState();
   callbackState.activeAttemptStartedAt = Date.now();
@@ -6034,13 +6214,13 @@ function buildStandardSdkAttemptResult(params) {
   };
 }
 
-// callback-src/providers/claudeResult.ts
+// packages/backend/callback-src/providers/claudeResult.ts
 function isZeroWorkTaskNotificationResult(message) {
   const origin = message.origin;
   return message.type === "result" && message.subtype === "success" && message.is_error !== true && message.num_turns === 0 && typeof message.result === "string" && message.result.trim() === "" && typeof origin === "object" && origin !== null && !Array.isArray(origin) && origin.kind === "task-notification";
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 var SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 var SDK_VERSION = "0.3.282";
 async function readSdkPlanUsage(handle) {
@@ -6181,7 +6361,13 @@ function buildSdkOptions(sessionMode) {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
-var UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
+var UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents"
+];
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6200,8 +6386,10 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     ENABLE_TOOL_SEARCH: "true",
-    CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
+    CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: CLAUDE_AUTO_COMPACT_WINDOW_TOKENS
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
@@ -6377,10 +6565,10 @@ async function runClaudeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/runtime/turnAttachments.ts
-import { writeFileSync as writeFileSync9 } from "fs";
+// packages/backend/callback-src/runtime/turnAttachments.ts
+import { writeFileSync as writeFileSync10 } from "fs";
 
-// ../shared/src/attachmentLabels.ts
+// packages/shared/src/attachmentLabels.ts
 function normalizeContentType(contentType) {
   return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
@@ -6428,7 +6616,7 @@ The user attached the following file(s). Read them before responding; convert do
 \${list}\`;
 }
 
-// callback-src/runtime/turnAttachments.ts
+// packages/backend/callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6447,7 +6635,7 @@ async function materializeTurnAttachments(turn) {
           response.headers.get("content-type") ?? ""
         )
       );
-      writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
+      writeFileSync10(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
       log(
@@ -6459,7 +6647,7 @@ async function materializeTurnAttachments(turn) {
   turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// callback-src/runtime/steering.ts
+// packages/backend/callback-src/runtime/steering.ts
 var pendingAcks = [];
 function readSteers(result) {
   const payload = unwrapConvexMutationPayload(result);
@@ -6470,9 +6658,9 @@ function readSteers(result) {
     if (!isJsonObject(item)) {
       continue;
     }
-    const { id, text } = item;
+    const { id, text, prompt } = item;
     if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text });
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
     }
   }
   return steers;
@@ -6485,13 +6673,13 @@ function confirmSteerAcks(sent) {
 }
 async function deliverSteers(steers, inject) {
   for (const steer of steers) {
-    const delivered = await inject(steer.text).catch(() => false);
+    const delivered = await inject(steer.prompt).catch(() => false);
     if (delivered) pushSteerStep(steer.text);
     pendingAcks.push({ id: steer.id, delivered });
   }
 }
 
-// callback-src/runtime/daemonSupervisor.ts
+// packages/backend/callback-src/runtime/daemonSupervisor.ts
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
@@ -6606,7 +6794,7 @@ var DaemonSupervisor = class {
   }
 };
 
-// callback-src/parse/claudeGoal.ts
+// packages/backend/callback-src/parse/claudeGoal.ts
 var GOAL_SET_PREFIX = "Goal set: ";
 var GOAL_CLEARED_PREFIX = "Goal cleared: ";
 var NO_GOAL_SET = "No goal set";
@@ -6723,7 +6911,7 @@ function sameGoal(a, b) {
   return a.objective === b.objective && a.status === b.status && a.checks === b.checks && a.lastCheck === b.lastCheck;
 }
 
-// callback-src/providers/claudeGoalSync.ts
+// packages/backend/callback-src/providers/claudeGoalSync.ts
 var goal;
 var modelWorkedThisTurn = false;
 var backgroundTaskCount = 0;
@@ -6803,7 +6991,7 @@ function trackClaudeGoalFrame(message) {
   modelWorkedThisTurn = false;
 }
 
-// callback-src/providers/claudeSdkDaemon.ts
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 var daemonPaths = resolveDaemonPaths();
 var IDLE_EXIT_MS = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
@@ -7094,7 +7282,7 @@ function collectLocalCommandNames() {
   const names = /* @__PURE__ */ new Set();
   for (const root of [WORK_DIR, homedir()]) {
     try {
-      for (const entry of readdirSync3(root + "/.claude/skills", {
+      for (const entry of readdirSync4(root + "/.claude/skills", {
         withFileTypes: true
       })) {
         if (entry.isDirectory()) names.add(entry.name);
@@ -7102,7 +7290,7 @@ function collectLocalCommandNames() {
     } catch {
     }
     try {
-      for (const entry of readdirSync3(root + "/.claude/commands", {
+      for (const entry of readdirSync4(root + "/.claude/commands", {
         withFileTypes: true
       })) {
         if (entry.isFile() && entry.name.endsWith(".md")) {
@@ -7761,16 +7949,16 @@ async function runSdkDaemon() {
   process.exit(0);
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 import { spawn as spawn2 } from "child_process";
 import { createInterface } from "readline";
 
-// ../../node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
+// node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
-import { statSync as statSync3 } from "fs";
+import { statSync as statSync4 } from "fs";
 import path2 from "path";
 import readline from "readline";
 import { createRequire } from "module";
@@ -8255,14 +8443,14 @@ function pathEnvKey(env, platform) {
 }
 function isFile(filePath) {
   try {
-    return statSync3(filePath).isFile();
+    return statSync4(filePath).isFile();
   } catch {
     return false;
   }
 }
 function isDirectory(filePath) {
   try {
-    return statSync3(filePath).isDirectory();
+    return statSync4(filePath).isDirectory();
   } catch {
     return false;
   }
@@ -8294,7 +8482,7 @@ var Codex = class {
   }
 };
 
-// callback-src/providers/codexSdk.ts
+// packages/backend/callback-src/providers/codexSdk.ts
 var CODEX_CLI_PACKAGE = "@openai/codex";
 function codexExecutablePath() {
   return resolvePinnedCliBinary({
@@ -8426,7 +8614,7 @@ async function runCodexSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 function responseErrorMessage(message) {
   const error = asJsonObject(message.error);
   return typeof error.message === "string" ? error.message : "Codex App Server request failed";
@@ -8542,7 +8730,7 @@ var CodexAppServerClient = class {
   }
 };
 
-// callback-src/providers/codexAppServerDaemon.ts
+// packages/backend/callback-src/providers/codexAppServerDaemon.ts
 var IDLE_EXIT_MS2 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var POLL_INTERVAL_MS3 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var paths = resolveDaemonPaths();
@@ -8850,17 +9038,17 @@ async function runCodexAppServerDaemon() {
   process.exit(exitWithError ? 1 : 0);
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
-// callback-src/providers/cursorSdk.ts
+// packages/backend/callback-src/providers/cursorSdk.ts
 import {
   mkdirSync as mkdirSync7,
   readFileSync as readFileSync9,
   renameSync as renameSync2,
-  statSync as statSync4,
-  writeFileSync as writeFileSync10
+  statSync as statSync5,
+  writeFileSync as writeFileSync11
 } from "fs";
 import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
@@ -9026,7 +9214,7 @@ function cursorModelResolutionKey() {
 }
 function readCachedCursorModelResolution() {
   try {
-    const ageMs = Date.now() - statSync4(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
+    const ageMs = Date.now() - statSync5(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
     if (ageMs > CURSOR_MODEL_RESOLUTION_MAX_AGE_MS) return null;
     const cached = JSON.parse(
       readFileSync9(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8")
@@ -9058,7 +9246,7 @@ function writeCachedCursorModelResolution(resolution) {
   try {
     mkdirSync7(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
     const tmpFile = CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
-    writeFileSync10(
+    writeFileSync11(
       tmpFile,
       JSON.stringify({ key: cursorModelResolutionKey(), ...resolution })
     );
@@ -9637,7 +9825,7 @@ function cursorAgentStartupActivity(sessionMode) {
   };
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 var IDLE_EXIT_MS3 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var WATCHDOG_TICK_MS2 = 5e3;
@@ -9923,9 +10111,10 @@ async function runClaimedTurn(turn) {
     throw new Error("cursor daemon: could not enter running state");
   }
   turnStartedAtMs2 = Date.now();
+  callbackState.activeAttemptStartedAt = turnStartedAtMs2;
   log("cursor daemon: starting isolated turn worker");
   try {
-    writeFileSync11(promptFile, turn.prompt);
+    writeFileSync12(promptFile, turn.prompt);
     startClaimedTurn(turn);
     const child = spawnCursorTurnWorker(turn, promptFile);
     abortActiveTurn = () => {
@@ -9999,14 +10188,14 @@ async function runCursorDaemon() {
   process.exit(0);
 }
 
-// callback-src/runtime/systemSkills.ts
+// packages/backend/callback-src/runtime/systemSkills.ts
 import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
-  readdirSync as readdirSync4,
+  readdirSync as readdirSync5,
   readFileSync as readFileSync11,
   rmSync,
-  writeFileSync as writeFileSync12
+  writeFileSync as writeFileSync13
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
@@ -10082,14 +10271,14 @@ function writeStub(skill) {
   }
   for (const directory of directories) {
     mkdirSync8(directory, { recursive: true });
-    writeFileSync12(\`\${directory}/SKILL.md\`, skill.stub);
+    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
   }
   return true;
 }
 function pruneStaleStubs(keep) {
   for (const root of skillsRoots()) {
     if (!existsSync8(root)) continue;
-    for (const entry of readdirSync4(root, { withFileTypes: true })) {
+    for (const entry of readdirSync5(root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       if (keep.has(entry.name)) continue;
       const directory = \`\${root}/\${entry.name}\`;
@@ -10112,7 +10301,7 @@ function updateGitExclude(names) {
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync12(excludeFile, next);
+  writeFileSync13(excludeFile, next);
 }
 function reconcileSystemSkills(skills) {
   const written = [];
@@ -10149,7 +10338,7 @@ function materializeSystemSkills() {
   }
 }
 
-// callback-src/providers/opencodeServer.ts
+// packages/backend/callback-src/providers/opencodeServer.ts
 import { spawn as spawn4 } from "child_process";
 import {
   closeSync,
@@ -10158,8 +10347,8 @@ import {
   openSync,
   readFileSync as readFileSync12,
   rmSync as rmSync2,
-  statSync as statSync5,
-  writeFileSync as writeFileSync13
+  statSync as statSync6,
+  writeFileSync as writeFileSync14
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
@@ -10234,7 +10423,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync13(
+    writeFileSync14(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );
@@ -10264,7 +10453,7 @@ function acquireStartupLock() {
     return true;
   } catch {
     try {
-      const ageMs = Date.now() - statSync5(SERVER_LOCK_DIR).mtimeMs;
+      const ageMs = Date.now() - statSync6(SERVER_LOCK_DIR).mtimeMs;
       if (ageMs > LOCK_STALE_MS) {
         rmSync2(SERVER_LOCK_DIR, { recursive: true, force: true });
         mkdirSync9(SERVER_LOCK_DIR);
@@ -10317,7 +10506,7 @@ async function ensureOpencodeServer() {
   }
 }
 
-// callback-src/providers/opencodeSdk.ts
+// packages/backend/callback-src/providers/opencodeSdk.ts
 var SDK_PACKAGE3 = "@opencode-ai/sdk";
 var SDK_VERSION3 = "1.18.16";
 var SDK_ENTRY_RELPATH2 = "/dist/client.js";
@@ -10707,7 +10896,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/attempts.ts
+// packages/backend/callback-src/providers/attempts.ts
 function prepareProviderSessionState() {
   if (PROVIDER === "codex") return prepareCodexSessionState();
   if (PROVIDER === "opencode") return prepareOpencodeSessionState();
@@ -10753,7 +10942,7 @@ async function runProviderAttempt(sessionMode) {
   return await runClaudeAttempt(sessionMode);
 }
 
-// callback-src/index.ts
+// packages/backend/callback-src/index.ts
 if (IS_CURSOR_TURN_WORKER) {
   try {
     await runCursorTurnWorker();
@@ -10779,6 +10968,7 @@ try {
 } catch {
 }
 writeOomScoreAdj("self", "-600");
+startMemoryGuard();
 callbackState.lastStepType = "thinking";
 materializeSystemSkills();
 startBranchWatcher();

@@ -5,12 +5,6 @@ import type { Id } from "@eva/backend";
 import { parseStorageId } from "@/lib/components/artifacts/_meta";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-/**
- * Shared logo upload/remove logic for repo cards and the settings page. Owns the
- * single-request Convex storage upload (logos are small, so no chunking) and the
- * `uploading` flag; the current logo itself is read reactively from queries, so
- * this hook keeps no image state of its own.
- */
 export function useRepoLogoUpload() {
   const generateUploadUrl = useMutation(api.githubRepos.generateLogoUploadUrl);
   const setLogo = useMutation(api.githubRepos.setLogo);

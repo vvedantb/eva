@@ -8,6 +8,7 @@ description: >-
   video or screen-recording walkthrough, or mentions the `video/` Remotion project — even if
   they don't say "Remotion". It encodes hard-won defaults (resolution, zoom/framing, theme,
   pacing, music sync, rendering, QA) so you don't repeat past mistakes.
+disable-model-invocation: true
 ---
 
 # eva product video

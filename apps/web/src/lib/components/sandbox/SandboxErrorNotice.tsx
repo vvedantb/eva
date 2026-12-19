@@ -4,15 +4,6 @@ import { Button } from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { sandboxDisplayStatus } from "./sandboxStatusStyles";
 
-/**
- * The reason this session's last wake attempt failed, or `undefined` while the
- * sandbox is healthy (or merely asleep).
- *
- * Reads the session doc directly rather than taking a prop: the composer's
- * banner stack is handed the chat surface but never the row. This is the
- * cached `useQuery` the detail view already subscribes with, so the banner
- * shares that subscription instead of opening a second one.
- */
 export function useSessionSandboxError(
   sessionId: Id<"sessions">,
 ): string | undefined {
@@ -22,12 +13,6 @@ export function useSessionSandboxError(
   return session.sandboxError;
 }
 
-/**
- * "The sandbox did not come up" banner above the composer with the failure and a retry.
- * A failed start leaves the session `closed`, which on its own paints the same
- * grey dot as a sandbox the user put to sleep — so without this the only signal
- * is a system alert buried in the transcript.
- */
 export function SandboxErrorNotice({
   sandboxError,
   onRetry,

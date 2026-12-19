@@ -13,23 +13,21 @@ import {
   type McpCredentials,
 } from "./toolShared";
 import { CHAT_ENTITY_KINDS } from "../_validators/enums";
-import { projectCallerOf, projectTargetRefusal } from "./projectScope";
+import {
+  projectCallerOf,
+  projectTargetRefusal,
+  type TargetIntent,
+} from "./projectScope";
 
-/** The three chat surfaces an MCP caller can name. */
 export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
-/**
- * Repo selector shared by the repo-scoped tools. `repoId` is the normal path;
- * `repoName` exists so a caller can name any connected repo without a
- * list_repos round trip first.
- */
 export const repoRefArgs = {
   repoId: z
     .string()
     .optional()
     .describe(
-      "Repo ID from list_repos, specifying which repo's database to query. Provide this or repoName.",
+      "Repo id from list_repos. Or pass repoName.",
     ),
   repoName: z
     .string()
@@ -43,7 +41,6 @@ export const repoRefArgs = {
     .describe(APP_PARAM_DESCRIPTION),
 };
 
-/** Naming one existing chat: Convex id, PR link, or numId plus kind and repo. */
 export const entityRefArgs = {
   id: z
     .string()
@@ -85,7 +82,6 @@ export interface EntityRef extends RepoRef {
   kind?: EntityKind;
 }
 
-/** One resolved chat the caller may act on, with its repo already checked. */
 export interface EntityTarget {
   kind: EntityKind;
   targetId: string;
@@ -103,9 +99,9 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
+  ownedByTask?: boolean;
 }
 
-/** Everything needed to name one entity's place in Eva's url structure. */
 export interface EntityLocation {
   kind: EntityKind;
   numId?: number;
@@ -114,7 +110,6 @@ export interface EntityLocation {
   repoRootDirectory?: string;
 }
 
-/** The `owner/name/sessions/42` path a caller can open in Eva, when numbered. */
 export function entityPath(location: EntityLocation): string | undefined {
   if (location.numId === undefined) return undefined;
   return entityHref(
@@ -128,11 +123,6 @@ export function entityPath(location: EntityLocation): string | undefined {
   );
 }
 
-/**
- * The Preview tab under that path. A session puts its sandbox tabs directly on
- * the chat route; a quick task nests them under `/sandbox`, a project under
- * its Eva chat (`/eva`).
- */
 export function entityPreviewPath(
   location: EntityLocation,
 ): string | undefined {
@@ -144,7 +134,6 @@ export function entityPreviewPath(
     : `${base}/sandbox/preview`;
 }
 
-/** The identity every entity tool echoes back, so replies are comparable. */
 export interface EntitySummary {
   kind: EntityKind;
   id: string;
@@ -169,17 +158,6 @@ export function entitySummary(target: EntityTarget): EntitySummary {
   };
 }
 
-/**
- * An agent asked "what is my preview link?" has no id for itself, and used to
- * answer that no link existed. Naming no chat therefore means "the one I am
- * running in", which the sandbox token already states. Shared by every tool
- * whose natural target is the caller's own chat.
- *
- * A task's or project's chat runs in that owner's hidden session, so its token
- * names the session; "the one I am running in" is then the owner
- * (`credentials.owner`): a coordinator means its project, a child task its
- * task.
- */
 export function withSelfDefault<Ref extends EntityRef>(
   ref: Ref,
   credentials: McpCredentials,
@@ -198,19 +176,6 @@ export function withSelfDefault<Ref extends EntityRef>(
   return { ...ref, id: entityId, kind: entityKind };
 }
 
-/**
- * Repo and entity resolution bound to one MCP caller's credentials.
- *
- * Two access levels, on purpose:
- * - Chats (sessions, quick tasks, projects) are reachable across every repo
- *   the user can reach in Eva — a sandbox token acts as its user, the same way
- *   `create_and_run_task` already lets one repo's sandbox open work in another.
- *   A session on eva can therefore continue the carepulse PR it diagnosed
- *   instead of having to open a second task.
- * - Repo credentials (Convex deploy keys, Postgres, system skills) keep the
- *   sandbox token's single-repo pin: code running in one repo's sandbox must
- *   not be able to pull another repo's production database out of Eva.
- */
 export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   const { scopedRepoId } = credentials;
 
@@ -258,7 +223,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   async function resolveEntityTarget(
     ref: EntityRef,
     userId: string,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -314,7 +279,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
   async function resolveChat(
     ref: EntityRef,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
     return resolveEntityTarget(

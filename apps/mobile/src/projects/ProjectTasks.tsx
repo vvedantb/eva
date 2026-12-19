@@ -7,7 +7,7 @@ import {
   projectStatusFromRows,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
-  projectTaskSummaryLine,
+  projectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
@@ -33,16 +33,6 @@ type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | {
 
 const PULL_REQUESTS = "pull_requests";
 
-/**
- * The web project Tasks panel at phone width: a thin progress bar and the
- * counts as one muted line, then a collapsible group per display status
- * that has tasks, Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`; Archived starts folded, and holds the tasks
- * archived on their own, whose menu offers Unarchive), and the tasks'
- * Pull requests: every task's PRs, one row each, newest first. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
- * No "+": people ask Eva in her chat for new tasks. An archived project's
- * list is read-only: no row menu.
- */
 export function ProjectTasks({
   project,
   repo,
@@ -112,7 +102,7 @@ export function ProjectTasks({
     ) : undefined;
   const lineFor = (row: ProjectTaskListRow, view: ProjectTaskView) => {
     const otherRepo = row.repoId !== undefined && row.repoId !== project.repoId ? reposById.get(String(row.repoId)) : undefined;
-    return projectTaskSummaryLine(row, view, {
+    return projectTaskRowLine(row, view, {
       notes: notesByTask.get(row._id),
       failed: failedTaskIds.has(row._id),
       otherRepoLabel: otherRepo ? repoDisplayLabel(otherRepo) : undefined,

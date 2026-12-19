@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Doc, type Id, type SandboxOwner } from "@eva/backend";
 import { cn } from "@vvedantb/ui";
-import { DESKTOP_PORT, EDITOR_PORT, previewWakePath } from "@eva/shared";
+import { DESKTOP_PORT, EDITOR_PORT, previewWakeUrl } from "@eva/shared";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { isSandboxVmTab } from "@/lib/search-params";
 import { SandboxPresenceBeacon } from "./SandboxPresenceBeacon";
@@ -84,11 +84,6 @@ function withPreviewPanePath(
   return { ...viewState, previewPanePaths: [...others, { paneId, path }] };
 }
 
-/**
- * Renders the standard sandbox tab slots (preview, editor, desktop,
- * Review) as a fragment. Callers wrap this in their own flex container and may
- * add their own slots alongside (e.g. session PRD slot).
- */
 export function SandboxPaneSlots({
   activeTab,
   panes,
@@ -145,11 +140,13 @@ export function SandboxPaneSlots({
     isSandboxVmTab(resolvedTab) &&
     currentUserId !== undefined &&
     currentUserId !== null;
-  const wakeHrefForPath =
-    idlePause?.mode === "on"
-      ? (path: string, port?: number) =>
-          `${window.location.origin}${previewWakePath({ kind: owner.kind, id: String(entityId), port, path })}`
-      : undefined;
+  const wakeHrefForPath = (path: string, port?: number) =>
+    previewWakeUrl(window.location.origin, {
+      kind: owner.kind,
+      id: String(entityId),
+      port,
+      path,
+    });
   const {
     previewIds,
     consolePane,
@@ -223,15 +220,14 @@ export function SandboxPaneSlots({
               onStartSandbox={onStartSandbox}
               isSandboxStarting={isSandboxStarting}
               annotation={annotation}
+              evaWorking={annotation.isExecuting}
               miniPlayer={
                 resolvedTab === "preview" && resolvedPreviewActive === id
                   ? miniPlayer
                   : undefined
               }
-              externalHrefForPath={
-                wakeHrefForPath
-                  ? (path) => wakeHrefForPath(path, preview.effectivePort)
-                  : undefined
+              externalHrefForPath={(path) =>
+                wakeHrefForPath(path, preview.effectivePort)
               }
             />
           </div>
@@ -312,7 +308,7 @@ export function SandboxPaneSlots({
             sandboxId={sandboxId}
             isActive={isActive}
             repoId={repoId}
-            externalHref={wakeHrefForPath?.("/", EDITOR_PORT)}
+            externalHref={wakeHrefForPath("/", EDITOR_PORT)}
             wake={wake}
           />
         </SandboxPaneBoundary>
@@ -333,7 +329,7 @@ export function SandboxPaneSlots({
             surface={resolvedTab === "browser" ? "browser" : "desktop"}
             agentBrowsingAt={agentBrowsingAt}
             onReleaseLock={onReleaseBrowserLock}
-            externalHref={wakeHrefForPath?.("/", DESKTOP_PORT)}
+            externalHref={wakeHrefForPath("/", DESKTOP_PORT)}
             wake={wake}
           />
         </SandboxPaneBoundary>
@@ -368,7 +364,7 @@ export function SandboxPaneSlots({
                     isForeground={resolvedTab === slug}
                     previewPort={preview.effectivePort}
                     repoId={repoId}
-                    externalHref={wakeHrefForPath?.(
+                    externalHref={wakeHrefForPath(
                       `/__tab/${tab.port}/`,
                       preview.effectivePort,
                     )}

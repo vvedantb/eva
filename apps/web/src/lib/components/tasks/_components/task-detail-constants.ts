@@ -13,11 +13,6 @@ export const DEPLOYMENT_STATUS_CONFIG: Record<
   queued: { iconColor: "text-blue-500", label: "Queued" },
 };
 
-/**
- * Segmented-tab styling, still used by the marketing landing mock
- * (`LandingTaskDetailMock`). `variant="segmented"` on the TabsList draws the trough +
- * active pill; inactive labels use muted-foreground so they read dimmed.
- */
 export const TASK_DETAIL_TAB_LIST_CLASS =
   "sticky top-0 z-10 h-auto w-fit gap-0.5 p-1 shadow-none";
 

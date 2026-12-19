@@ -5,25 +5,20 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Markdown,
 } from "@vvedantb/ui";
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { ViewedMessage } from "./MessageBubble";
 
-/**
- * The centered muted line that stands in for a message no person typed: who
- * sent it, then `viewLabel` ("View message" by default), which opens `body`
- * read-only in a dialog titled `title`. The body mounts only while the dialog
- * is open.
- */
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -47,7 +42,7 @@ export function SystemMessageLine({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle>{heading}</DialogTitle>
           </DialogHeader>
           <DialogBody className="text-sm">{body}</DialogBody>
         </DialogContent>
@@ -56,10 +51,6 @@ export function SystemMessageLine({
   );
 }
 
-/**
- * A system-sent message's line: its label, and its text in the dialog, in the
- * sender's chat bubble (`systemMessageSender`).
- */
 export function SentMessageLine({
   label,
   content,
@@ -73,9 +64,7 @@ export function SentMessageLine({
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <span className="min-w-0 truncate">{label}</span>

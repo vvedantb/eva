@@ -45,10 +45,6 @@ function applyGithubTokenToEnv(token: string): void {
   process.env.GH_TOKEN = token;
 }
 
-/**
- * Refreshes `GITHUB_TOKEN` / `GH_TOKEN` when Convex credentials are present.
- * Callers decide *when*; this owns the HTTP + env write.
- */
 export async function ensureGithubToken(params: {
   convexUrl: string | undefined;
   convexToken: string | undefined;
@@ -70,7 +66,6 @@ export async function ensureGithubToken(params: {
   return { refreshed: true };
 }
 
-/** Refreshes the in-sandbox GitHub token from the daemon's Convex env. */
 export async function refreshDaemonGithubTokenFromEnv(): Promise<{
   refreshed: boolean;
 }> {

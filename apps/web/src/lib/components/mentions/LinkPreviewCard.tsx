@@ -2,13 +2,6 @@ import type { ReactNode } from "react";
 import { PrAvatar } from "@/lib/components/reviews/_components/prReviewParts";
 import { relativeTime } from "@/lib/components/artifacts/_format";
 
-/**
- * One hover card layout for every linked thing: GitHub pull requests and
- * issues (`ChatMarkdownLink`) and Eva sessions, quick tasks and projects
- * (`DataMentionHoverCardBody`). Header: a tone pill, the reference, the age.
- * Then the title, an optional line of detail, and the author with extra meta.
- * Draws no surface: the caller's hover card does.
- */
 export function LinkPreviewCard({
   pill,
   reference,
@@ -73,6 +66,5 @@ export function LinkPreviewCard({
   );
 }
 
-/** A small muted chip for the card's bottom-right meta. */
 export const LINK_CARD_META_CHIP_CLASS =
   "rounded-control bg-surface-secondary/60 px-1.5 py-0.5";

@@ -12,7 +12,6 @@ import {
   IconLayoutDashboardFilled,
   IconPalette,
   IconPaletteFilled,
-  IconRobot,
 } from "@tabler/icons-react";
 import type { Doc } from "@eva/backend";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
@@ -25,8 +24,6 @@ interface BuildSandboxTabDescriptorsArgs {
   showEditorTab: boolean;
   showComputerTab: boolean;
   showFilesTab: boolean;
-  showAgentsTab: boolean;
-  hasRunningAgents: boolean;
   showPrdTab: boolean;
   hasPrdContent: boolean;
   showDesignsTab: boolean;
@@ -38,21 +35,12 @@ interface BuildSandboxTabDescriptorsArgs {
   customTabs: ReadonlyArray<Doc<"appTabs">>;
 }
 
-/**
- * One ordered list for the whole strip. The bar used to hand-roll a
- * `TabsTrigger` per conditional tab — eight near-identical blocks that each had
- * to remember the icon size and the indicator dot. Order here is the strip's
- * order, and must stay in step with `SANDBOX_TAB_BAR_ORDER` in
- * `useCycleSandboxTabHotkey`.
- */
 export function buildSandboxTabDescriptors({
   baseTabs,
   showBrowserActivity,
   showEditorTab,
   showComputerTab,
   showFilesTab,
-  showAgentsTab,
-  hasRunningAgents,
   showPrdTab,
   hasPrdContent,
   showDesignsTab,
@@ -103,16 +91,6 @@ export function buildSandboxTabDescriptors({
         Icon: IconFileText,
         ActiveIcon: IconFileTextFilled,
       },
-    });
-  }
-
-  if (showAgentsTab) {
-    descriptors.push({
-      value: "agents",
-      label: "Agents",
-      icon: { kind: "component", Icon: IconRobot },
-      indicator: hasRunningAgents ? "activity" : undefined,
-      indicatorLabel: hasRunningAgents ? "Agents running" : undefined,
     });
   }
 

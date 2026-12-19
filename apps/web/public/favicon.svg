@@ -1,18 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Favicon: full-canvas centred disc + enlarged star (badge overlays at
-       runtime). Full and centred so edges hit the pixel grid at 16/32 px.
-       Thicker disc star. Mirrors evaMark.ts. -->
-  <defs>
-    <clipPath id="eva-disc">
-      <circle cx="256" cy="256" r="256" />
-    </clipPath>
-  </defs>
+  <!-- Favicon: full-canvas centred disc + star (badge overlays at runtime).
+       Mirrors packages/shared/src/evaMark.ts. -->
   <circle cx="256" cy="256" r="256" fill="#FFFFFF" />
-  <g
-    clip-path="url(#eva-disc)"
-    transform="translate(256 256) scale(1.45) translate(-256 -256)"
-  >
-    <polygon points="0,256 204,222 256,64 308,222 512,256" fill="#8B3FB8" />
-    <polygon points="0,256 204,290 256,449 308,290 512,256" fill="#3B7DD8" />
-  </g>
+  <path transform="translate(256 256) scale(0.7) translate(-512 -512)" d="M232 512Q450 450 512 232Q574 450 792 512Q574 574 512 792Q450 574 232 512Z" fill="#17181A" />
 </svg>

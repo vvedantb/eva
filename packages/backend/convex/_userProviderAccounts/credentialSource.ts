@@ -3,7 +3,6 @@ import type { DataModel, Id } from "../_generated/dataModel";
 import { resolveUserDisplayFirstName } from "./defaults";
 import { isAccountUsableBy } from "./sharing";
 
-/** A chat message's snapshot of the credential that powered its turn. */
 export type MessageCredential = {
   credentialSourceLabel: string;
   credentialAccountId: Id<"userProviderAccounts"> | undefined;
@@ -14,12 +13,6 @@ const TEAM_CREDENTIAL: MessageCredential = {
   credentialAccountId: undefined,
 };
 
-/**
- * Snapshot label for which credential powered a run/turn.
- * Returns "Team" when no personal account was selected, the account is missing,
- * or (when ownerUserId is provided) that user cannot run on it. A teammate's
- * shared account labels as its owner's first name — that is who it bills to.
- */
 export async function resolveCredentialSourceLabel(
   db: GenericDatabaseReader<DataModel>,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
@@ -33,11 +26,6 @@ export async function resolveCredentialSourceLabel(
   return credential.credentialSourceLabel;
 }
 
-/**
- * The label plus the account id, for chat user messages. Spread into the row:
- * the id is what a usage-limit hold compares, since two accounts of one owner
- * share a label.
- */
 export async function resolveMessageCredential(
   db: GenericDatabaseReader<DataModel>,
   providerAccountId: Id<"userProviderAccounts"> | undefined,

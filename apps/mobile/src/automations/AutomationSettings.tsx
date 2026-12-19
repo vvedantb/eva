@@ -37,15 +37,6 @@ const TRIGGER_KINDS = [
   { value: "event", label: "Event" },
 ] satisfies ReadonlyArray<{ value: AutomationTrigger["kind"]; label: string }>;
 
-/**
- * The web automation's Settings tab (`SettingsForm`, `SystemAutomationSettings`):
- * a custom automation edits its trigger (schedule or events), title, prompt,
- * behaviour, email, model and account, and can be deleted; a built-in one
- * (`systemKey`) edits only its schedule or issue label, the alert webhook's
- * secret, its task and email switches and its model, and can be uninstalled.
- * Each change saves at once (`automations.update`), as the web; text fields
- * save when editing ends. `onRemoved` runs after a delete or an uninstall.
- */
 export function AutomationSettings({ automation, repo, onRemoved }: { automation: Automation; repo: Repo; onRemoved: () => void }) {
   const update = useMutation(api.automations.update);
   const commit = (fields: Fields) => {
@@ -327,12 +318,6 @@ function ModelSection({ automation, repo, commit }: { automation: Automation; re
   );
 }
 
-/**
- * The web `CronScheduleCard` for a saved schedule: the cron in the phone's
- * timezone, the plain-words reading above it, saved in UTC when editing ends
- * and only when it changed. With `allowManual` (Snapshots), an empty field
- * is "manual": no schedule, "Manual only" above it.
- */
 export function CronField({
   cronSchedule,
   onSave,

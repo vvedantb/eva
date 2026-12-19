@@ -6,6 +6,7 @@ import {
   projectPullRequestsNewestFirst,
   projectPullRequestTitle,
   projectTaskPromptAction,
+  projectTaskRowLine,
   projectTaskSummaryLine,
   projectTaskView,
   type ProjectTaskView,
@@ -20,6 +21,7 @@ const view = (
   displayStatus,
   needsYou,
   waitingForCoordinator: false,
+  running: false,
 });
 
 const task = (row: SummarizableProjectTaskRow & { locked?: boolean }) => row;
@@ -52,6 +54,36 @@ describe("projectTaskSummaryLine", () => {
     ).toBe("Failed twice");
   });
 
+  it("shows the project number, and the repo-wide number only when there is none", () => {
+    const row = { status: "in_progress" as const, prState: "draft" as const };
+    expect(
+      projectTaskSummaryLine(task({ ...row, taskNumber: 61, numId: 1237 }), view("idle"), none),
+    ).toBe("#61 · Waiting for a free slot");
+    expect(
+      projectTaskSummaryLine(task({ ...row, numId: 1237 }), view("idle"), none),
+    ).toBe("#1237 · Waiting for a free slot");
+  });
+
+  it("keeps only the number, and a second line only for an action reason", () => {
+    const line = (
+      row: SummarizableProjectTaskRow,
+      rowView: ProjectTaskView,
+      extra: Partial<Parameters<typeof projectTaskRowLine>[2]> = {},
+    ) => {
+      const { number, actionReason } = projectTaskRowLine(row, rowView, { ...none, ...extra });
+      return [number, actionReason];
+    };
+    const draft = { taskNumber: 61, numId: 1237, status: "business_review" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
+    expect(line(draft, view("idle"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, status: "todo" }, { ...view("idle"), withCoordinator: true }, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
+    expect(line(draft, view("working"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, status: "done", prUrl: "https://github.com/acme/web/pull/1788", prState: "open" }, view("blocked", "review"))).toEqual(["#61", "Needs you: review PR #1788"]);
+    expect(line(draft, view("blocked", "failed"))).toEqual(["#61", "Failed twice"]);
+    expect(line(draft, view("working"), { failed: true })).toEqual(["#61", "Run failed, Eva will retry"]);
+    expect(line(draft, view("blocked", "question"), { notes: { ask: "Which DB?", reports: [] } })).toEqual(["#61", "Asks: Which DB?"]);
+    expect(projectTaskRowLine(draft, view("idle"), none).full).toBe("#61 · Waiting for a free slot · Phase 61");
+  });
+
   it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {
     const line = (prState: "draft" | "merged" | "open") => {
       const row = {
@@ -65,9 +97,9 @@ describe("projectTaskSummaryLine", () => {
       const rowView = projectTaskView(row, false);
       return `${rowView.displayStatus}: ${projectTaskSummaryLine(row, rowView, none)}`;
     };
-    expect(line("draft")).toBe("idle: #12 · #640 · Draft PR");
-    expect(line("merged")).toBe("idle: #12 · #640 · PR merged");
-    expect(line("open")).toBe("blocked: #12 · #640 · Needs you: review PR #1788");
+    expect(line("draft")).toBe("idle: #12 · Draft PR");
+    expect(line("merged")).toBe("idle: #12 · PR merged");
+    expect(line("open")).toBe("blocked: #12 · Needs you: review PR #1788");
   });
 
   it("adds the other repo, the phase and the report count", () => {
@@ -120,14 +152,14 @@ describe("project task PRs and counts", () => {
       { prUrl: "https://github.com/acme/api/pull/7", state: "draft" as const, title: "API", repoName: "api", taskTitle: "Sync", taskNumId: 4, createdAt: 2 },
     ]);
     expect(prs.map((pr) => projectPullRequestLine(pr))).toEqual([
-      "#1803 · Open · via #18",
-      "#7 · Draft · api · via #4",
-      "#1800 · Merged · via #18",
+      "#1803 · via #18",
+      "#7 · api · via #4",
+      "#1800 · via #18",
     ]);
     expect(prs.map((pr) => projectPullRequestTitle(pr))).toEqual(["Fast CI", "API", "First"]);
     expect(
       projectPullRequestLine({ prUrl: "https://gitlab.com/a/-/merge_requests/12", state: "open", taskTitle: "x", createdAt: 0 }),
-    ).toBe("12 · Open");
+    ).toBe("12");
   });
 
   it("counts the non-empty statuses in list order", () => {

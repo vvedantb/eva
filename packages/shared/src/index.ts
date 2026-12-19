@@ -64,6 +64,18 @@ export {
   type MentionTrigger,
   type SlashItem,
 } from "./mentionComposer";
+export type { PickerItem, PickerPools } from "./mentionPicker";
+export {
+  EMPTY_MENTION_DRAFT,
+  dismissMentionDraft,
+  editMentionDraft,
+  mentionDraftFromTokenized,
+  mentionDraftMenu,
+  pickMention,
+  tokenizeMentionDraft,
+  type MentionDraft,
+  type MentionDraftMenu,
+} from "./mentionDraft";
 export {
   chatMessageRoute,
   expectedChatMessageRoute,
@@ -110,6 +122,7 @@ export {
 export {
   PREVIEW_WAKE_KINDS,
   previewWakePath,
+  previewWakeUrl,
   previewWakeSearchSchema,
   type PreviewWakeKind,
   type PreviewWakeParams,
@@ -166,6 +179,11 @@ export {
   findBubbleGroups,
   findUpdateFolds,
   foldDividerRow,
+  taskThreadEntries,
+  taskThreadTaskId,
+  taskThreadPrefix,
+  type TaskThread,
+  type TaskThreadEntry,
   foldsIntoUpdates,
   conversationLinePrefix,
   systemLineKey,
@@ -173,7 +191,6 @@ export {
   type ConversationOpener,
   type SystemLine,
   VIEW_CONVERSATION_LABEL,
-  VIEW_UPDATE_LABEL,
   updateFoldLabel,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
@@ -181,7 +198,8 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
-  isQuietReply,
+  isAutomaticSend,
+  isProjectUpdate,
   isSystemSentMessage,
   hasMultiplePeople,
   chatPeople,
@@ -189,7 +207,6 @@ export {
   withChatPoster,
   type ChatPeople,
   otherUserIdsInChat,
-  PROJECT_UPDATE_LABEL,
   systemMessageSender,
   systemMessageLabel,
   VIEW_MESSAGE_LABEL,
@@ -462,12 +479,18 @@ export {
   isSessionListGrouping,
   SESSION_LIST_GROUPING_LABELS,
   SESSION_LIST_GROUPINGS,
-  SESSION_LIST_STATUS_LABELS,
-  SESSION_LIST_STATUSES,
-  sessionListStatus,
+  sessionListSections,
   type SessionListGrouping,
-  type SessionListStatus,
 } from "./sessionList";
+export {
+  LIST_SECTION_LABELS,
+  LIST_SECTIONS,
+  listSection,
+  sectionRows,
+  sessionListSection,
+  type ListSection,
+  type ListSectionGroup,
+} from "./listSections";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
@@ -485,22 +508,30 @@ export {
 export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
+  COMPOSER_PLUS_MENU_COPY,
   contentTypeForUpload,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
+  forwardedAttachments,
   isImageContentType,
   isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
+  pastedImageFiles,
+  previewCommentAttachments,
+  previewCommentImages,
   splitAgentMedia,
+  splitAttachmentFiles,
   type AgentMediaItem,
   type AttachmentFileKind,
+  type AttachmentRejection,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
+  DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,
   decideDraftPull,
   rememberOwnSave,
@@ -511,6 +542,9 @@ export {
   projectSandboxDisplayStatus,
   sandboxDisplayStatus,
   showsSandboxStatusDot,
+  PREVIEW_ASLEEP_LABEL,
+  PREVIEW_WAITING_LABEL,
+  PREVIEW_EVA_WORKING_LABEL,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
@@ -524,7 +558,6 @@ export {
   taskCanCreatePr,
   taskCanResolveConflicts,
   taskCanStartSandbox,
-  taskPrUrl,
 } from "./ownedSandboxRules";
 export {
   agentTranscriptTail,
@@ -535,3 +568,10 @@ export {
   visibleChatMessages,
 } from "./chatRows";
 export type { QuestionSplitChunk } from "./chatRows";
+export {
+  SILENT_REPLY,
+  coordinatorWakeMessage,
+  isSilentReply,
+  wakeMessageLines,
+  wakeTurnReply,
+} from "./projectUpdates";

@@ -144,13 +144,6 @@ function waitForCursorTurnWorker(
   });
 }
 
-/**
- * The environment for one disposable turn worker. The daemon's own module load
- * scrubbed the eva MCP transport variables from `process.env`, so a plain
- * inherit leaves the worker without the eva MCP server for the whole turn —
- * hand them back explicitly; the worker consumes and scrubs them again at
- * import, before the Cursor SDK spawns any agent tool processes.
- */
 export function buildCursorTurnWorkerEnv(
   baseEnv: NodeJS.ProcessEnv,
   mcpHandoffEnv: Record<string, string>,
@@ -364,10 +357,6 @@ async function executeClaimedTurn(turn: ClaimedTurn): Promise<void> {
   }
 }
 
-/**
- * Child entrypoint: one process, one turn. The persisted SDK store still
- * resumes the same Cursor agent, while all SDK heap dies with this process.
- */
 export async function runCursorTurnWorker(): Promise<void> {
   const turn = readCursorTurnWorkerClaim();
   resetTurnState();
@@ -409,6 +398,7 @@ async function runClaimedTurn(turn: ClaimedTurn): Promise<void> {
     throw new Error("cursor daemon: could not enter running state");
   }
   turnStartedAtMs = Date.now();
+  S.activeAttemptStartedAt = turnStartedAtMs;
   log("cursor daemon: starting isolated turn worker");
   try {
     writeFileSync(promptFile, turn.prompt);
@@ -453,12 +443,6 @@ async function runClaimedTurn(turn: ClaimedTurn): Promise<void> {
   }
 }
 
-/**
- * Persistent warm-session supervisor for Cursor. It claims turns and handles
- * cancellation, but each turn executes in a disposable child process so the
- * SDK cannot retain heap between messages. Jobs (no CLAIM_MUTATION) never
- * reach this and stay on the one-shot path in index.ts.
- */
 export async function runCursorDaemon(): Promise<void> {
   if (!CLAIM_MUTATION) {
     log("cursor daemon: CLAIM_MUTATION env is required in daemon mode");

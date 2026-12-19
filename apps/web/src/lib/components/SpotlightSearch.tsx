@@ -1,3 +1,6 @@
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
+import { begin } from "@/lib/rum";
+import { useSearchTiming } from "@/lib/hooks/usePerformance";
 import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
 import { useDeferredValue, useState } from "react";
 import {
@@ -43,6 +46,7 @@ export function SpotlightSearch() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const navigate = useNavigate();
+  const newWork = useNewWork();
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
@@ -52,6 +56,7 @@ export function SpotlightSearch() {
     isOpen ? { query: deferredSearch, limit: 40 } : "skip",
   );
 
+  useSearchTiming(isOpen && search === deferredSearch && results !== undefined, search);
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (!open) setSearch("");
@@ -79,6 +84,7 @@ export function SpotlightSearch() {
   const actions = filterSpotlightActions(
     buildSpotlightActions({
       navigate: (href) => navigate({ to: href }),
+      openNewWork: () => newWork.open(),
       toggleSidebar: () => setCollapsed(!collapsed),
       setTheme,
       openShortcutsCheatsheet,
@@ -103,7 +109,7 @@ export function SpotlightSearch() {
             autoFocus
             placeholder={SPOTLIGHT_PLACEHOLDER}
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(value) => { begin("search"); setSearch(value); }}
           />
           <CommandList className="min-h-0 flex-1 max-h-none">
             <CommandEmpty className="flex h-full min-h-48 items-center justify-center py-0">

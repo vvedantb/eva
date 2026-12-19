@@ -9,10 +9,6 @@ import {
   goalStatusLabel,
 } from "@eva/shared/agentGoal";
 
-/**
- * Claude's native `/goal` for this chat, above the composer: the objective,
- * whether it is still being worked on, and Clear (sends `/goal clear`).
- */
 export function GoalBanner({
   goal,
   sendCommand,

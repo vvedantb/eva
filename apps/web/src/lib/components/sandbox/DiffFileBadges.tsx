@@ -30,10 +30,6 @@ const STATUS_META: Record<GitStatus, { label: string; className: string }> = {
   },
 };
 
-/**
- * GitHub-style lifecycle chip for a changed file. Ordinary modified files are
- * left unmarked, matching GitHub's file bar.
- */
 export function FileStatusChip({ status }: { status: GitStatus }) {
   if (status === "modified") return null;
   const meta = STATUS_META[status];
@@ -78,7 +74,6 @@ const BLOCK_CLASS: Record<Block, string> = {
   neutral: "bg-muted-foreground/25",
 };
 
-/** `+n −m` plus the five-square indicator, as on GitHub's file bar. */
 export function DiffCountBar({
   additions,
   deletions,

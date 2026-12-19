@@ -3,7 +3,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 
-/** Updates a repo's display label with optimistic list + detail cache patches. */
 export function useSetRepoLabel(teamId?: Id<"teams">) {
   return useMutation(api.githubRepos.updateConfig).withOptimisticUpdate(
     (localStore, args) => {

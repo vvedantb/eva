@@ -6,12 +6,6 @@ import { InboxRowItem } from "@/lib/components/inbox/InboxRowItem";
 import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-/**
- * The Inbox list, flat as the old notification feed: a sticky label for each
- * group (Holding up work, Waiting on you, New since you looked) and divided
- * rows. In History it is one section, the whole notification feed. The
- * bottom link switches between the two.
- */
 export function InboxList({
   rows,
   history,

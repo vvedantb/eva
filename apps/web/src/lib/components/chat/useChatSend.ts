@@ -30,16 +30,6 @@ import {
 } from "./sandboxChatTurn";
 import type { ChatDraftTarget } from "./useChatDraftSeed";
 
-/**
- * Optimistic paint for a send (`chats.send`): the user's bubble shows at
- * once, before the mutation round-trips, and with `opensTurn` an empty
- * assistant placeholder below it. Every chat (session, quick task, project)
- * sends through `useSessionTurnPorts`, which applies this to a send it
- * expects to start, and to an instant send (`@eva/shared/instantSend`)
- * without the placeholder. Patches every live transcript subscription of
- * the chat (`useChatTranscript`): the tail it paints first and the `since`
- * list it follows.
- */
 export function insertSentTurnOptimistically(
   localStore: OptimisticLocalStore,
   parentId: TranscriptParentId,
@@ -97,12 +87,6 @@ export interface ChatTurnSendOptions extends ChatSendOptions {
   skipReviewComments?: boolean;
 }
 
-/**
- * Send / queue / cancel for one chat: a session's chat, a quick task or a
- * project. The surface hands over its mutations (`ports`) and settings; the
- * prompt, the optimistic queue, start or quiet-post guess and the failure
- * toast live here only. The server makes the real queue-or-start decision (`chats.send`).
- */
 export function useChatSend({
   repoId,
   wakeSurface,

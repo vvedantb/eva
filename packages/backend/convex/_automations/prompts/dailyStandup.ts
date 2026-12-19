@@ -1,4 +1,3 @@
-/** Prompt for the `daily-standup` catalog entry. */
 export const DAILY_STANDUP_PROMPT = `Write the daily standup: a short, friendly summary of what changed in this app since the last working day, written for the people who use it.
 
 Gather the raw material with git. Cover everything since the previous working day: \`git log --since='36 hours ago' --pretty=format:'%h %ad %s' --date=short\`, but on a Monday use \`--since='4 days ago'\` so Friday and the weekend are included. If the window is empty, use the most recent day that has commits and say which day you covered. Read the diffs of the commits that matter, so you can describe what they changed for a user.

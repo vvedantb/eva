@@ -2,7 +2,7 @@ import { Activity, type ReactNode } from "react";
 import { projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
-import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
+import type { ProjectView } from "@/lib/components/projects/projectSandboxTabs";
 import { entityPathSegment } from "@/lib/numId";
 import type { ProjectDetailProject } from "./projectDetailHelpers";
 
@@ -17,11 +17,6 @@ interface ProjectDetailMainContentProps {
   onOpenTask: (numId: number) => void;
 }
 
-/**
- * The project body: the coordinator (kept alive while hidden; the header and
- * tab row top its chat column, as on a session page), else the header and
- * tab row over the Details tab.
- */
 export function ProjectDetailMainContent({
   projectId,
   project,

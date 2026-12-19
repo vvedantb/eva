@@ -17,11 +17,6 @@ interface RepoSetupListProps {
   onAddApp: (repo: GitHubRepo, rootDirectory: string) => void;
 }
 
-/**
- * The choosing half of setup: the repositories this installation exposes, each
- * with its own add / pending / failed state, so one repository failing does not
- * cost the user the other nine.
- */
 export function RepoSetupList({
   repos,
   additions,

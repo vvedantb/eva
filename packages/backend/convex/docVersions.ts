@@ -191,7 +191,6 @@ export const list = authQuery({
   },
 });
 
-/** Fetches a full version by ID. */
 export const get = authQuery({
   args: { id: v.id("docVersions") },
   returns: v.union(versionDetailValidator, v.null()),

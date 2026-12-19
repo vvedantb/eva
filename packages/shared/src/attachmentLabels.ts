@@ -1,4 +1,3 @@
-/** The file name's extension, lower case with its dot (`.md`), or "". */
 export function filenameExtension(name: string): string {
   const lower = name.toLowerCase();
   const dot = lower.lastIndexOf(".");
@@ -6,7 +5,6 @@ export function filenameExtension(name: string): string {
   return lower.slice(dot);
 }
 
-/** The MIME type without parameters, lower case (`text/html; charset=utf-8` → `text/html`). */
 export function normalizeContentType(
   contentType: string | null | undefined,
 ): string {
@@ -19,24 +17,45 @@ export function isImageContentType(
   return normalizeContentType(contentType).startsWith("image/");
 }
 
-/**
- * The limits every composer (web and phone) and every task applies to a
- * user-attached file. Any file type is allowed: each attachment is written
- * into the sandbox and the prompt names its path (`buildAttachmentPromptNote`).
- */
 export const MAX_CHAT_ATTACHMENTS = 5;
 export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
-/** The subset of file metadata the attachment rules need, from any source. */
 export type AttachmentFileMeta = {
   mediaType?: string;
   filename?: string;
 };
 
-/**
- * Toast copy for a rejected attachment. `accept` comes only from a picker
- * given an accept list (the image-only ones).
- */
+export type AttachmentRejection = "max_files" | "max_file_size";
+
+export function splitAttachmentFiles<T extends { size: number }>(
+  files: readonly T[],
+  currentCount: number,
+): { accepted: T[]; rejections: AttachmentRejection[] } {
+  const rejections = new Set<AttachmentRejection>();
+  const accepted: T[] = [];
+  for (const file of files) {
+    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      rejections.add("max_file_size");
+    } else if (currentCount + accepted.length >= MAX_CHAT_ATTACHMENTS) {
+      rejections.add("max_files");
+    } else {
+      accepted.push(file);
+    }
+  }
+  return { accepted, rejections: [...rejections] };
+}
+
+export function pastedImageFiles<T extends { type: string }>(
+  files: Iterable<T>,
+): T[] {
+  return [...files].filter((file) => isImageContentType(file.type));
+}
+
+export const COMPOSER_PLUS_MENU_COPY = {
+  trigger: "Add to message",
+  attachFiles: "Attach files",
+} as const;
+
 export function chatAttachmentErrorMessage(err: {
   code: "max_files" | "max_file_size" | "accept";
 }): string {
@@ -50,10 +69,6 @@ export function chatAttachmentErrorMessage(err: {
   }
 }
 
-/**
- * Content type to store the blob under. Prefers what the source declared, then
- * what the blob reports, then the filename extension.
- */
 export function contentTypeForUpload(
   file: AttachmentFileMeta,
   blobType: string,
@@ -96,7 +111,6 @@ const SANDBOX_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/rtf": ".rtf",
 };
 
-/** The sandbox file extension for an attachment's content type; `.bin` when unknown. */
 export function attachmentExtensionForMimeType(mimeType: string): string {
   const type = normalizeContentType(mimeType);
   const known = SANDBOX_EXTENSIONS[type];
@@ -104,22 +118,18 @@ export function attachmentExtensionForMimeType(mimeType: string): string {
   return type.startsWith("image/") ? ".png" : ".bin";
 }
 
-/** Absolute sandbox path for the nth attachment of a turn. */
 export function attachmentSandboxPath(index: number, extension: string): string {
   return `/tmp/eva-attachment-${index}${extension}`;
 }
 
-/** The prompt suffix that tells the agent where the attached files live. */
 export function buildAttachmentPromptNote(paths: readonly string[]): string {
   if (paths.length === 0) return "";
   const list = paths.map((p) => `- ${p}`).join("\n");
   return `\n\n---\nThe user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:\n${list}`;
 }
 
-/** The kind of a non-image attachment, for its icon. */
 export type AttachmentFileKind = "markdown" | "html" | "text" | "file";
 
-/** The kind of a non-image attachment, keyed by MIME type or extension. */
 export function attachmentFileKind(
   filename: string | undefined,
   contentType: string | null | undefined,
@@ -139,7 +149,6 @@ export function attachmentFileKind(
   return "file";
 }
 
-/** True for the text kinds Eva can open in its text viewer (not images or other files). */
 export function isTextAttachment(
   filename: string | undefined,
   contentType: string | null | undefined,
@@ -147,7 +156,6 @@ export function isTextAttachment(
   return attachmentFileKind(filename, contentType) !== "file";
 }
 
-/** Display name for an attachment: its file name, else a name from its content type. */
 export function labelForAttachment(
   filename: string | undefined,
   contentType: string | null | undefined,
@@ -161,18 +169,12 @@ export function labelForAttachment(
   return "Attachment";
 }
 
-/** A stored attachment or capture, as `messages.listByParent` resolves it. */
 export type ResolvedMediaEntry = {
   url: string | null;
   contentType: string | null;
   name?: string | null;
 };
 
-/**
- * A user message's attachments: the typed entries, else the legacy URL list
- * (images only, before content types were stored), without the ones whose
- * blob is gone.
- */
 export function messageAttachments(message: {
   attachments?: ResolvedMediaEntry[];
   attachmentUrls?: Array<string | null>;
@@ -189,13 +191,46 @@ export function messageAttachments(message: {
   );
 }
 
-/** An agent capture ready to draw: its URL and caption. */
+export function forwardedAttachments(
+  rows: ReadonlyArray<{
+    _id: string;
+    attachments?: ResolvedMediaEntry[];
+    attachmentUrls?: Array<string | null>;
+  }>,
+): Array<{
+  messageId: string;
+  attachments: Array<{ url: string; contentType: string | null }>;
+}> {
+  return rows.flatMap((row) => {
+    const attachments = messageAttachments(row);
+    return attachments.length > 0 ? [{ messageId: row._id, attachments }] : [];
+  });
+}
+
+export function previewCommentImages(
+  screenshotUrl: string | undefined,
+  attachments: ReadonlyArray<{ url: string; contentType: string | null }>,
+): Array<{ url: string; contentType: string | null }> {
+  if (!screenshotUrl) return [...attachments];
+  return [
+    { url: screenshotUrl, contentType: "image/*" },
+    ...attachments.filter((item) => item.url !== screenshotUrl),
+  ];
+}
+
+export function previewCommentAttachments(message: {
+  annotationSnapshotUrl?: string;
+  attachments?: ResolvedMediaEntry[];
+  attachmentUrls?: Array<string | null>;
+}): Array<{ url: string; contentType: string | null }> {
+  return previewCommentImages(
+    message.annotationSnapshotUrl,
+    messageAttachments(message),
+  );
+}
+
 export type AgentMediaItem = { url: string; caption: string | null };
 
-/**
- * A capture's caption from its sandbox file name: `empty-box-page.png` →
- * "Empty box page". Null when there is no name or nothing readable remains.
- */
 export function mediaCaption(name: string | null | undefined): string | null {
   if (!name) return null;
   const words = name
@@ -207,11 +242,6 @@ export function mediaCaption(name: string | null | undefined): string | null {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/**
- * An agent's captures split the one way Eva draws them: videos as players,
- * everything else as images in one carousel. Captures whose blob is gone are
- * left out.
- */
 export function splitAgentMedia(entries: readonly ResolvedMediaEntry[]): {
   videos: AgentMediaItem[];
   images: AgentMediaItem[];

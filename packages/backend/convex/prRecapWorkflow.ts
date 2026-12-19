@@ -24,7 +24,6 @@ import { prRecapStreamingEntityId } from "./_chat/agentStreamIds";
 
 const MIN_DIFF_LINES = 3;
 
-/** Runs PR recap generation: fetch diff, Claude Code in sandbox, save doc, upsert GitHub comment. */
 export const prRecapWorkflow = workflow.define({
   args: {
     docId: v.id("docs"),
@@ -142,7 +141,6 @@ export const prRecapWorkflow = workflow.define({
   },
 });
 
-/** Loads repo settings needed for PR recap generation. */
 export const getRepoData = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({

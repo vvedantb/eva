@@ -10,14 +10,6 @@ import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A task's "Files", as the web `TaskAttachments`: the attached images and
- * files (a thumb opens the viewer, a file chip shows its text), each with a
- * remove "x" that confirms first (the stored file is deleted for good), and
- * "Attach files", which opens the composer's picker (`useAttachments.attach`)
- * and attaches each upload at once (`agentTasks.addAttachments`); the task's
- * next run hands them to the agent. A read-only task only shows the files.
- */
 export function TaskFiles({ taskId, readOnly }: { taskId: Id<"agentTasks">; readOnly: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const attachments = useQuery(api.agentTasks.listAttachments, { taskId });

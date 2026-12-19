@@ -19,14 +19,6 @@ interface RecapTourBodyProps {
   repoId: Id<"githubRepos">;
 }
 
-/**
- * The Recap tab body, shared by the sandbox panel and Documents: the native
- * walkthrough, else the HTML page a recap stored before walkthroughs existed,
- * else why there is nothing to show.
- *
- * The walkthrough scrolls in its own box, which this owns: its file diffs mount
- * only when near that box (see `DiffFileLazyBody`), so they need the element.
- */
 export function RecapTourBody({ doc, repoId }: RecapTourBodyProps) {
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
   const prNumber =

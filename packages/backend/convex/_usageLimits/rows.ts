@@ -3,23 +3,8 @@ import type { Infer } from "convex/values";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { usageLimitProviderValidator } from "../validators";
 
-/**
- * Row identity for `agentUsageLimits`, and the read-time trimming every reader
- * owes a stored row.
- *
- * A reading measures a *credential's* plan, not a repo's: the same connected
- * account has the same headroom whichever repo it runs on. So a row is keyed by
- * the credential — the connected account, or, for the shared
- * `CLAUDE_CODE_OAUTH_TOKEN` from team/repo env vars, the team that owns it.
- */
-
 export type UsageLimitProvider = Infer<typeof usageLimitProviderValidator>;
 
-/**
- * Which credential a reading belongs to. Exactly one of the two: an account row
- * carries `providerAccountId`, a team row carries `teamId`, and neither carries
- * a repo.
- */
 export type UsageLimitRowKey =
   | {
       provider: UsageLimitProvider;
@@ -32,12 +17,6 @@ export type UsageLimitRowKey =
       providerAccountId?: never;
     };
 
-/**
- * Builds a key from the loose shape callers hold (both ids optional, because
- * that is how they arrive over the wire) and rejects anything that names both
- * credentials or neither — an ambiguous key would silently read one row and
- * write another.
- */
 export function parseUsageLimitRowKey(input: {
   provider: UsageLimitProvider;
   providerAccountId?: Id<"userProviderAccounts">;
@@ -57,7 +36,6 @@ export function parseUsageLimitRowKey(input: {
   );
 }
 
-/** The identity fields a stored row carries for `key`, and nothing else. */
 export function usageLimitRowIdentity(
   key: UsageLimitRowKey,
 ):
@@ -68,7 +46,6 @@ export function usageLimitRowIdentity(
     : { providerAccountId: key.providerAccountId };
 }
 
-/** Readings older than this are no longer evidence of the provider's state. */
 export const USAGE_LIMIT_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function isUsageLimitReadingFresh(
@@ -78,9 +55,6 @@ export function isUsageLimitReadingFresh(
   return now - capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS;
 }
 
-/**
- * The one row for `key`, or null when the credential has never reported.
- */
 export async function findUsageLimitRow(
   db: GenericDatabaseReader<DataModel>,
   key: UsageLimitRowKey,
@@ -103,12 +77,6 @@ export async function findUsageLimitRow(
     .first();
 }
 
-/**
- * The reading a client may see, or null when there is nothing current to show.
- * Derived from the row rather than restated so a schema change lands here, and
- * carries no row identity: which credential it belongs to is the caller's
- * question, already answered by the key it looked the row up with.
- */
 export type PresentedUsageReading = Pick<
   Doc<"agentUsageLimits">,
   | "provider"
@@ -119,10 +87,6 @@ export type PresentedUsageReading = Pick<
   | "completeness"
 >;
 
-/**
- * Trims a stored row down to what is still true at `now`: a stale row is no
- * reading at all, and a window that has reset is not headroom anyone spent.
- */
 export function presentReading(
   row: PresentedUsageReading | null,
   now: number,

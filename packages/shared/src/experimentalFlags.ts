@@ -7,7 +7,6 @@ export type ExperimentalFlagKey = FunctionArgs<typeof api.auth.setExperimentalFl
 
 export type ExperimentalFlagRow = { key: ExperimentalFlagKey; title: string; description: string };
 
-/** A master row: one switch over its parts, which show nested under it with a title only. */
 export type ExperimentalMasterRow = {
   master: "simpleView";
   title: string;
@@ -38,7 +37,6 @@ function listEveryFlag<const T extends readonly ExperimentalFlagGroup[]>(
   return [...groups];
 }
 
-/** The Settings → Experimental list, web and phone: each flag's title and description, in groups. */
 export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
   {
     title: "Appearance",
@@ -184,10 +182,8 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
   },
 ]);
 
-/** The Experimental page's intro, web and phone. */
 export const EXPERIMENTAL_FLAGS_INTRO = "Optional features. Off by default until you turn them on.";
 
-/** The groups and rows whose title or description holds `search` (case-insensitive); a master row also matches on a part's title. Empty groups drop out. */
 export function searchExperimentalFlags(search: string): ExperimentalFlagGroup[] {
   const needle = search.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
@@ -202,16 +198,10 @@ export function searchExperimentalFlags(search: string): ExperimentalFlagGroup[]
   })).filter((group) => group.flags.length > 0);
 }
 
-/** Whether one part of Simple view is on for the signed-in user (off while the flags load). Web and phone read Simple view only through this. */
 export function useSimpleViewPart(part: SimpleViewPart): boolean {
   return isSimpleViewPartOn(useQuery(api.auth.getExperimentalFlags, {}), part);
 }
 
-/**
- * The Experimental page's state, web and phone: the resolved flags, a single
- * flag's setter and the Simple view master's setter (every part at once). Both
- * write the cached flags at once, so the switches move before the server answers.
- */
 export function useExperimentalFlagSettings() {
   const flags = useQuery(api.auth.getExperimentalFlags, {});
   const setFlag = useMutation(api.auth.setExperimentalFlag).withOptimisticUpdate((store, args) => {

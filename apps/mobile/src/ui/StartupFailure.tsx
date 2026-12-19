@@ -5,7 +5,6 @@ import { EmptyState } from "@vvedantb/native-ui/primitives";
 import { View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** Shown when the app cannot start, so a cold start never ends on a blank screen. */
 export function StartupFailure({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const scheme = useScheme();
   return (

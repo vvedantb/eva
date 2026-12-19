@@ -225,10 +225,6 @@ async function toSessionListItems(
   );
 }
 
-/**
- * A repo's open sessions whose work has started (`filterStartedSessions`),
- * sorted by most recently updated. Done ones are `listArchived`.
- */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
@@ -242,7 +238,6 @@ export const list = authQuery({
   },
 });
 
-/** Lists all archived sessions for a repo, sorted by most recently updated. */
 export const listArchived = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
@@ -253,10 +248,6 @@ export const listArchived = authQuery({
   },
 });
 
-/**
- * Point-in-time first user-message preview for sidebar hover cards.
- * Messages stay the only source of truth — list subscriptions never join them.
- */
 export const getFirstMessagePreview = authQuery({
   args: { id: v.id("sessions") },
   returns: v.union(v.string(), v.null()),
@@ -317,11 +308,6 @@ async function toForkLink(
   };
 }
 
-/**
- * Both ends of a session's fork lineage for hover cards: the session it was
- * forked from and the sessions forked from it. Fetched on hover, like the
- * first-message preview, so list subscriptions stay join-free.
- */
 export const getForkLinks = authQuery({
   args: { id: v.id("sessions") },
   returns: v.object({
@@ -355,7 +341,6 @@ export const getForkLinks = authQuery({
   },
 });
 
-/** Counts non-archived sessions with "active" status for a repo. */
 export const countActive = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
@@ -389,10 +374,6 @@ export const get = authQuery({
   },
 });
 
-/**
- * The task or project behind an owner, when `userId` may reach it; null
- * otherwise. The access check for `getOwnedWithSeed` and `ensureOwned`.
- */
 export async function loadOwnerEntityWithAccess(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
@@ -407,7 +388,6 @@ export async function loadOwnerEntityWithAccess(
   return allowed ? entity : null;
 }
 
-/** What `getOwnedWithSeed` / `ensureOwned` return: the session and the owner's chat. */
 export const ownerChatRefValidator = v.object({
   sessionId: v.id("sessions"),
   chatId: v.id("sessionChats"),
@@ -470,7 +450,6 @@ export const getOwnedWithSeed = authQuery({
   },
 });
 
-/** Resolves a session by per-repo numeric id (URL segment). */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),

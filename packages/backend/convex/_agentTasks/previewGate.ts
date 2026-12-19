@@ -10,13 +10,6 @@ const PREVIEW_ALLOWED_STATUSES = [
   "done",
 ] as const;
 
-/**
- * Whether a task may start a sandbox it does not have yet. A running task and
- * review statuses always may. A task moved back to `todo` after it already ran keeps
- * its branch, so it previews like a reviewed task instead of offering a first
- * run again (mirrors `canStartSandbox` in `useTaskDetail`). Read by the
- * task session's Start (`sessions.startSandbox`).
- */
 export async function isPreviewSandboxAllowed(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -27,7 +20,6 @@ export async function isPreviewSandboxAllowed(
   return task.status === "todo" && (await taskHasRun(db, task._id));
 }
 
-/** The error a disallowed preview start throws. */
 export function previewSandboxNotAllowedError(
   task: Pick<Doc<"agentTasks">, "status">,
 ): Error {

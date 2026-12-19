@@ -11,11 +11,6 @@ const DEBOUNCE_MS = 300;
 
 export type BranchTarget = { kind: "sessionChat"; chatId: string };
 
-/**
- * Maps the launcher's `ENTITY_ID_FIELD` / `ENTITY_ID` pair onto the mutation's
- * target union. Only a chat turn (`chatId`) reports; any other owner (docs,
- * reports, automations) has no sandbox branch to show.
- */
 export function resolveBranchTarget(
   field: string | undefined,
   id: string | undefined,
@@ -51,7 +46,6 @@ function sameState(a: GitState, b: GitState): boolean {
   );
 }
 
-/** The state worth sending, or null when nothing changed since the last send. */
 export function decideGitStateReport(input: {
   current: GitState | null;
   lastReported: GitState | null;
@@ -169,16 +163,11 @@ function watchHeadIn(gitDir: string): void {
   }
 }
 
-/**
- * Re-reads now instead of on the next poll. Called after the turn-end commit
- * and push, which move refs the HEAD watcher does not see.
- */
 export function requestGitStateCheck(): void {
   if (!started) return;
   scheduleCheck();
 }
 
-/** Starts the watcher. Idempotent — safe to call from every daemon entry point. */
 export function startBranchWatcher(): void {
   if (started) return;
   started = true;

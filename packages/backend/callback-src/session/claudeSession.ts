@@ -22,7 +22,6 @@ import {
   tryParseJsonObject,
 } from "../utils.js";
 
-/** Builds the startup progress step label and detail for the Claude CLI. */
 export function buildClaudeStartupStep(): StartupStep {
   if (S.waitingForFirstAssistantEvent && S.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -61,16 +60,11 @@ const CONTEXT_LOST_NOTICE =
 
 let contextLostReason: string | null = null;
 
-/**
- * Earlier turns ran, but this one starts a fresh Claude session (transcript
- * missing, or the CLI could not find it). The next prompt tells the model.
- */
 export function markClaudeContextLost(reason: string): void {
   contextLostReason = reason;
   log("claude context lost: " + reason);
 }
 
-/** Prefixes the context-loss notice once, and logs a visible activity row. */
 export function withContextLossNotice(prompt: string): string {
   if (contextLostReason === null) return prompt;
   pushNoticeStep("Earlier context lost", contextLostReason);

@@ -26,14 +26,6 @@ import { sessionPullRequestLabels } from "./prLabels";
 import { getPullRequest, patchPullRequest } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
-/**
- * Promotes a session's draft PR to ready-for-review. Called when the user
- * clicks "Send for Review". Draft PRs are opened automatically after the first
- * successful agent push (`createDraftSessionPr`); this path only flips draft →
- * open. If a draft is somehow missing (older sessions), it creates one first
- * then promotes so the button still works. The session stays active and
- * editable — archiving is a separate explicit action.
- */
 export const createSessionPr = action({
   args: { sessionId: v.id("sessions") },
   returns: v.object({ url: v.string() }),
@@ -90,6 +82,7 @@ export const createSessionPr = action({
         prUrl,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
+        owner: { kind: "session", sessionId: args.sessionId },
       });
     }
 
@@ -159,16 +152,6 @@ async function siblingPullRequests(
   );
 }
 
-/**
- * Opens a draft PR for a session branch after the first successful push.
- * Idempotent: returns the existing prUrl when one is already stored for the
- * session's current branch (a session reopened after a merge works on a new
- * branch and gets a new PR).
- * Returns null (no alert) when the branch has no commits ahead of base —
- * plan-only turns push the branch tip but have nothing to review yet; later
- * turns with commits retry and open the draft.
- * Called from sessionExecuteWorkflow after pushSandboxBranch succeeds.
- */
 export const createDraftSessionPr = internalAction({
   args: { sessionId: v.id("sessions") },
   returns: v.union(v.string(), v.null()),
@@ -256,13 +239,6 @@ export const createDraftSessionPr = internalAction({
   },
 });
 
-/**
- * Opens a draft PR for one linked repo's branch after its first successful
- * push, mirroring `createDraftSessionPr` for the primary. Idempotent: returns
- * the existing prUrl when the row already has one. Called from
- * `sessionExecuteWorkflow` after `pushLinkedRepoBranches` reports a repo as
- * newly published.
- */
 export const createDraftSessionRepoPr = internalAction({
   args: { sessionRepoId: v.id("sessionRepos") },
   returns: v.union(v.string(), v.null()),
@@ -402,13 +378,6 @@ async function patchTaskPrRelatedPrs(
   }
 }
 
-/**
- * Joins a stacked session's new PR to the GitHub stack of the PR it was started
- * on. Scheduled after the draft opens rather than awaited, and best-effort: a
- * repository without stacked PRs, or a parent that is no longer the top of its
- * stack, leaves an ordinary PR whose base is the parent's branch — still
- * reviewable and mergeable, only without the one-step stack merge.
- */
 export const linkSessionPrToStack = internalAction({
   args: {
     repoId: v.id("githubRepos"),

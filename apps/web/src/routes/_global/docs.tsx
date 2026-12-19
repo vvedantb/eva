@@ -1,11 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RailSectionEmptyState } from "@/lib/components/sidebar/RailSectionEmptyState";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_global/docs")({
-  staticData: { title: "Documents" },
-  component: DocsGlobalPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/documents", replace: true });
+  },
 });
-
-function DocsGlobalPage() {
-  return <RailSectionEmptyState section="docs" />;
-}

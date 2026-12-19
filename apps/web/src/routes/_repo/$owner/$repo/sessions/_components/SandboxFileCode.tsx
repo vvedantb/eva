@@ -3,7 +3,6 @@ import type { ThemeTypes } from "@pierre/diffs";
 import { File } from "@pierre/diffs/react";
 import { DIFF_THEMES } from "@/lib/components/sandbox/diffWorkerPool";
 
-/** Everything both the read-only and the editable surface need. */
 export interface SandboxFileSurfaceProps {
   name: string;
   contents: string;
@@ -12,12 +11,6 @@ export interface SandboxFileSurfaceProps {
   resolvedTheme: ThemeTypes;
 }
 
-/**
- * Render options shared by the viewer and the editor, so switching into edit
- * mode does not restyle the file underneath the caret. The theme is the same
- * constant the Review tab's diffs use — a file and its diff should not look
- * like they came from two different products.
- */
 export function sandboxFileOptions({
   wrap,
   resolvedTheme,
@@ -33,14 +26,6 @@ export function sandboxFileOptions({
   };
 }
 
-/**
- * Read-only file surface for the session Files tab: line numbers and shiki
- * highlighting from `@pierre/diffs`, matching the Review tab's diffs.
- *
- * No worker pool provider here on purpose. A pool costs four shiki instances
- * and only pays off across a whole PR's worth of files; one file highlights on
- * the main thread fast enough, the same way `PlainDiff` does outside a review.
- */
 export function SandboxFileCode({
   name,
   contents,

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@vvedantb/ui";
 
-/** One labelled specimen on the UI gallery page. */
 export function GalleryItem({
   label,
   className,
@@ -21,7 +20,6 @@ export function GalleryItem({
   );
 }
 
-/** A titled group of specimens laid out in a wrapping grid. */
 export function GalleryGroup({
   title,
   className,

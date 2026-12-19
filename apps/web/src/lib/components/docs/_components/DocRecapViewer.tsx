@@ -77,15 +77,13 @@ export function DocRecapViewer({
 
   const viewTab = canonicalizeRecapDocTab(activeTab);
 
-  /* eslint-disable no-effect/no-event-handler --
-     Redirects a legacy URL the user can arrive at from a bookmark or a link, so
-     the trigger is the route itself rather than anything clicked here. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (activeTab === viewTab) return;
     const segment = entityPathSegment(doc);
     if (!segment) return;
     void navigate({
-      to: toInternalRepoHref(`${basePath}/docs/${segment}/${viewTab}`),
+      to: toInternalRepoHref(`${basePath}/documents/${segment}/${viewTab}`),
       search: (prev) => prev,
       replace: true,
     });
@@ -96,7 +94,7 @@ export function DocRecapViewer({
     if (value !== "recap" && value !== "summary") return;
     navigate({
       to: toInternalRepoHref(
-        `${basePath}/docs/${entityPathSegment(doc) ?? ""}/${value}`,
+        `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
       search: (prev) => prev,
     });

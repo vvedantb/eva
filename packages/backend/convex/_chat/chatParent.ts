@@ -8,10 +8,6 @@ import { newestChatRow } from "../_messages/taskEvents";
 
 type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
 
-/**
- * Narrows a bare turn owner id to a chat entity. Null for runs, docs,
- * automation runs and evaluation reports, which own turns but no chat.
- */
 export function chatParentIdOf(
   db: DatabaseReader,
   entityId: string,
@@ -22,11 +18,6 @@ export function chatParentIdOf(
   );
 }
 
-/**
- * The chat a sandbox token names, resolved to the id its messages hang off.
- * A session's messages live on its chats, so a bare session id (an MCP caller
- * naming the session, or a token minted before chats) lands on its Main chat.
- */
 export async function resolveChatParent(
   db: DatabaseReader,
   entityKind: ChatEntityKind,
@@ -53,11 +44,6 @@ export async function resolveChatParent(
   return session ? ((await findMainChat(db, session._id))?._id ?? null) : null;
 }
 
-/**
- * The newest message in a chat. During a turn that is the assistant
- * placeholder the agent is filling in, so an inline card anchored here shows
- * under the reply that created it rather than at the end of history.
- */
 export async function latestChatMessageId(
   db: DatabaseReader,
   parentId: ChatParentId,
@@ -65,10 +51,6 @@ export async function latestChatMessageId(
   return (await newestChatRow(db, parentId))?._id;
 }
 
-/**
- * Where a row the agent just made (an artifact, a doc) shows as an inline card:
- * the chat the token names and its newest turn. Null outside a live chat.
- */
 export async function chatTurnAnchor(
   db: DatabaseReader,
   entityKind: ChatEntityKind,

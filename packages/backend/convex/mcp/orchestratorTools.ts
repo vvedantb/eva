@@ -10,8 +10,9 @@ import {
   mcpListUserRepos,
   repoRefLabel,
   resolveAveThreadId,
-  MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpCallAsUser,
+  mcpModelArg,
   mcpCallerSender,
   type McpCredentials,
   type RepoInfo,
@@ -29,12 +30,9 @@ const agentIdArg = z
   .string()
   .describe("The agent's Convex id, as returned by list_agents.");
 
-const modelArg = z
-  .enum(MCP_CLAUDE_MODELS)
-  .optional()
-  .describe(
-    'Claude model ("opus", "sonnet", "haiku", or "fable"). Sessions are locked to the provider they were created with, so omit this to reuse the agent\'s own model — passing a model from another provider is rejected.',
-  );
+const modelArg = mcpModelArg(
+  "Omit to reuse the agent's own model. A model from another provider switches the agent to it, and its next turn is caught up on the conversation so far.",
+);
 
 function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
   const { clerkUserId, aveThreadId } = credentials;
@@ -71,11 +69,6 @@ function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
   };
 }
 
-/**
- * Fleet tools every MCP caller gets: list/inspect/stop/create-session/watch.
- * send_agent_message stays behind the Ave gate — it is the one tool defined as
- * speaking *as Manager Ave*.
- */
 export function fleetTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -90,7 +83,7 @@ export function fleetTools(
     defineTool({
       name: "list_agents",
       description:
-        "List the other Eva agents running under your user across every repo you can access — sessions and quick tasks alike. Use this first to find an agent id for get_agent_state, send_agent_message, or stop_agent. Your own master session is never listed.",
+        "List the other Eva agents running under your user across every repo you can access — sessions and quick tasks alike. Use this first to find an agent id for get_agent_state, send_agent_message, or stop_agent. Your own chat is never listed.",
       mutating: false,
       input: {
         repoName: z
@@ -385,6 +378,89 @@ export function fleetTools(
 
   tools.push(
     defineTool({
+      name: "create_project",
+      description:
+        "Start a project in a repo you can access for multi-part work. Its coordinator reads the brief, plans the work, splits it into quick tasks and runs them. Manager Ave is notified when the coordinator finishes a turn. Talk to the coordinator afterwards with send_agent_message (kind \"project\").",
+      mutating: true,
+      input: {
+        repoName: z
+          .string()
+          .describe(
+            'Repo for the project (e.g. "eva" or "vvedantb/eva"). Resolved against your connected repos.',
+          ),
+        app: z.string().optional().describe(APP_PARAM_DESCRIPTION),
+        brief: z
+          .string()
+          .describe(
+            "The full brief for the coordinator: goal, every item to build, constraints and what done means. The coordinator starts with none of this conversation. A title is generated from it.",
+          ),
+        baseBranch: z
+          .string()
+          .optional()
+          .describe(
+            "Branch to base work off of. If omitted, uses the repo's default base branch.",
+          ),
+      },
+      handler: async ({ repoName, app, brief, baseBranch }) => {
+        const threadId = await resolveWatchThreadId();
+        if (typeof threadId !== "string") return threadId;
+        const { userId } = await mcpGetContext(ctx, clerkUserId);
+        const matched = matchRepoByName(
+          await mcpListUserRepos(ctx, userId),
+          repoName,
+          app,
+        );
+        if ("content" in matched) return matched;
+        const { repo } = matched;
+        const projectId = await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: "_projects/mutations:create",
+            args: {
+              repoId: repo.id,
+              rawInput: brief,
+              run: true,
+              ...(baseBranch !== undefined ? { baseBranch } : {}),
+            },
+          },
+          z.string(),
+        );
+        await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+          clerkUserId,
+          kind: "project",
+          id: projectId,
+          aveThreadId: threadId,
+        });
+        const numId = await ctx.runQuery(
+          internal.mcp.projectQueries.projectNumId,
+          { projectId },
+        );
+        return toolJsonResult({
+          projectId,
+          numId,
+          repo: repoRefLabel(repo),
+          path:
+            numId === null
+              ? undefined
+              : entityHref(
+                  "project",
+                  {
+                    owner: repo.owner,
+                    name: repo.name,
+                    rootDirectory: repo.rootDirectory ?? undefined,
+                  },
+                  numId,
+                ),
+          status: "created",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
       name: "watch_agent",
       description:
         "Subscribe to an agent so Manager Ave is woken once, when it next finishes its work; the watch then clears. create_session, send_agent_message, and cross-repo task creation already do this for you — use this for agents you did not start. From any other MCP client this registers against your Manager Ave chat, not the client (which cannot be woken). For a project, you are woken when its sandbox chat finishes a turn, not when a build finishes.",
@@ -433,10 +509,6 @@ export function fleetTools(
   return tools;
 }
 
-/**
- * Tools only Manager Ave's own run gets. send_agent_message stays here because
- * it is defined as Ave speaking.
- */
 export function orchestratorTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

@@ -17,12 +17,6 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A session's sandbox, as the web session header reads and drives it
- * (`SandboxStartStopButton`, `useSandboxLifecycle`): whether it is awake, a
- * failed wake (`sandboxDisplayStatus` "error"), and a wake or sleep in flight.
- * No session (a task or project chat): never loaded, so nothing shows.
- */
 export function useSessionSandbox(sessionId: Id<"sessions"> | undefined) {
   const session = useQuery(api.sessions.get, sessionId ? { id: sessionId } : "skip");
   const start = useMutation(api.sessions.startSandbox);
@@ -53,14 +47,6 @@ export function useSessionSandbox(sessionId: Id<"sessions"> | undefined) {
 
 type SessionSandbox = ReturnType<typeof useSessionSandbox>;
 
-/**
- * The web header's wake / sleep control as a 44 round header button: a green
- * play to wake Eva (a retry after a failed wake), a red stop to put her to
- * sleep, a spinner while either runs. Mid-turn it stays, dimmed, and says to
- * stop Eva first, as the web (sleeping mid-turn leaves the turn hanging). In
- * simple view it shows only where nothing else wakes Eva: a failed wake, or
- * idle pause not "on".
- */
 export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; working: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
@@ -99,7 +85,6 @@ export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; 
   );
 }
 
-/** The web `SandboxErrorNotice` above the composer: why Eva did not wake, and "Try again" (the same start). */
 export function SandboxErrorBanner({ sandbox }: { sandbox: SessionSandbox }) {
   const theme = EVA_THEME[useScheme()];
   if (sandbox.startError === undefined) return null;

@@ -73,8 +73,6 @@ interface SandboxTabBarProps {
   showDocumentsTab?: boolean;
   documentCount?: number;
   showFilesTab?: boolean;
-  showAgentsTab?: boolean;
-  hasRunningAgents?: boolean;
   enabledTabs?: ReadonlyArray<SandboxTab>;
   customTabs?: ReadonlyArray<Doc<"appTabs">>;
   leadingTabs?: ReadonlyArray<SandboxTabDescriptor>;
@@ -104,8 +102,6 @@ export function SandboxTabBar({
   showDocumentsTab = true,
   documentCount,
   showFilesTab = false,
-  showAgentsTab = false,
-  hasRunningAgents = false,
   enabledTabs,
   customTabs,
   leadingTabs = [],
@@ -134,7 +130,6 @@ export function SandboxTabBar({
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
 
   const showFiles = showFilesTab && !isHiddenTab("files");
-  const showAgents = showAgentsTab && !simpleSandboxTabs;
   const visibleCustomTabs = simpleSandboxTabs ? [] : (customTabs ?? []);
   const customTabSlugs = visibleCustomTabs.map((tab) =>
     slugifyAppTabName(tab.name),
@@ -148,8 +143,6 @@ export function SandboxTabBar({
       showEditorTab: showEditorItem,
       showComputerTab: showDesktopItem,
       showFilesTab: showFiles,
-      showAgentsTab: showAgents,
-      hasRunningAgents,
       showPrdTab,
       hasPrdContent,
       showDesignsTab,
@@ -215,7 +208,6 @@ export function SandboxTabBar({
     showArtifactsTab,
     showDocumentsTab,
     showFilesTab: showFiles,
-    showAgentsTab: showAgents,
     customTabSlugs: [
       ...customTabSlugs,
       ...trailingTabs.map((tab) => tab.value),
@@ -239,7 +231,6 @@ export function SandboxTabBar({
     activeTab: resolvedTab,
     tabs,
     showFilesTab: showFiles,
-    showAgentsTab: showAgents,
     showPrdTab,
     showDesignsTab,
     showArtifactsTab,

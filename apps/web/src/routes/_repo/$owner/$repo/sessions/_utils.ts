@@ -64,11 +64,6 @@ export function parseTerminalControlMessage(
   };
 }
 
-/**
- * Vercel is the only sandbox provider, so the backend's `ptyProtocol` is
- * `v.literal("vercel")`. Kept as a named type rather than inlined because the
- * terminal still negotiates protocol with the server per connection.
- */
 export type PtyProtocol = "vercel";
 
 type VercelPtyOutboundMessage =
@@ -87,7 +82,6 @@ type VercelPtyOutboundMessage =
       rows: number;
     };
 
-/** Vercel controller-hosted PTY uses JSON control frames on the WebSocket. */
 export function sendVercelPtyControl(
   ws: WebSocket,
   message: VercelPtyOutboundMessage,
@@ -108,7 +102,6 @@ function safeVercelSessionName(sessionName: string | undefined): string {
   return safe.length > 0 ? safe : "eva_terminal";
 }
 
-/** Matches Vercel sandbox CLI: token in URL, then a `start` frame launches the shell. */
 export function startVercelPty(
   ws: WebSocket,
   opts: { cols: number; rows: number; cwd?: string; sessionName?: string },
@@ -143,10 +136,6 @@ export function startVercelPty(
   });
 }
 
-/**
- * Always consume wheel in the client: scroll xterm scrollback, never forward
- * to the PTY (no bash history, no tmux mouse tracking).
- */
 export function attachNormalBufferWheelScroll(terminal: Terminal): () => void {
   terminal.attachCustomWheelEventHandler((event) => {
     const host = terminal.element;
@@ -185,17 +174,10 @@ export function buildTerminalHistoryKey(
   return `eva:terminal-history:${owner.kind}:${ownerId}:${sandboxId}:${ptyInstanceId}`;
 }
 
-/** One row from `sessions.listRepos` — the primary repo or a linked clone. */
 export type SessionRepoListItem = FunctionReturnType<
   typeof api.sessions.listRepos
 >[number];
 
-/**
- * Dev-server ports the Preview port control offers, one per checked-out repo.
- * Empty for a single-repo session, and for a multi-repo session whose linked
- * clones declare no dev port of their own — there is nothing to choose between,
- * so the port stays a plain input.
- */
 export function previewPortOptions(
   repos: readonly SessionRepoListItem[] | undefined,
   primaryPort: number,
@@ -211,17 +193,6 @@ export function previewPortOptions(
   }
   return options.length > 1 ? options : [];
 }
-
-export {
-  codebaseNameCollides,
-  isCodebaseLinked,
-  pickableCodebaseRepos,
-  resolveRepoGroupId,
-  resolveRepoIds,
-  toggleLinkedCodebase,
-  type CodebaseGroup,
-  type CodebaseRepoRow,
-} from "@eva/shared/codebases";
 
 export function createTerminalHistoryWriter(
   setHistory: TerminalHistorySetter,

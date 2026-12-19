@@ -25,16 +25,12 @@ import {
 } from "@/lib/components/sidebar/SessionMenuItems";
 import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGroupColors";
 
-/**
- * Width a tab asks for before the strip starts squeezing, in rem. The tab row
- * multiplies it by its tab count (see SessionChromeTabGroup) so every tab in the
- * strip shrinks from the same preferred size and ends up the same width.
- */
 export const TAB_PREFERRED_WIDTH_REM = 14;
 
 interface ChromeTabSession {
   _id: Id<"sessions">;
   _creationTime: number;
+  updatedAt?: number;
   numId?: number;
   title: string;
   titleRegeneration?: { startedAt: number };
@@ -60,20 +56,6 @@ export interface SessionChromeTabProps {
   onForkNavigate: (pathSegment: string) => void;
 }
 
-/**
- * One Chrome-style session tab.
- *
- * Anatomy copied from Chrome. Unselected tabs are chromeless and butt up
- * against each other with a hairline separator between them. The selected tab is
- * the only filled surface: it is painted in the page's own colour, flares out at
- * the bottom corners and covers the strip's divider, so it reads as the top edge
- * of the content below rather than a card floating on the strip.
- *
- * Width is never scrolled — tabs share the strip and shrink as more open, down
- * to the sandbox status dot. Each tab is its own container query so it can shed
- * detail as it narrows (PR icon, then close, then the title). The app logo lives
- * on the group pill, not the tab.
- */
 export function SessionChromeTab({
   session,
   href,
@@ -220,6 +202,7 @@ export function SessionChromeTab({
           title={session.title}
           sessionId={session._id}
           createdAt={session._creationTime}
+          updatedAt={session.updatedAt}
           userId={session.userId}
           baseBranch={session.baseBranch}
         />

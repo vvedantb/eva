@@ -3,12 +3,6 @@ import { sandboxTabIdFromParam } from "@/lib/search-params";
 
 const SESSION_REVIEW_PATH = /\/sessions\/[^/]+\/review(?:\/|$)/;
 
-/**
- * The `$sandboxTab` segment of the current session URL: a sandbox tab, a
- * custom-tab name slug or the Task surface (`SESSION_TASK_SEGMENT`). Review
- * lives under nested `/review/…` routes. Undefined at `/sessions/N`, which
- * names neither.
- */
 export function useSessionRouteSandboxTab(): string | undefined {
   return useRouterState({
     select: (s) => {

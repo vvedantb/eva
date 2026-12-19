@@ -1,8 +1,10 @@
+import { inboxRank } from "./chatReads";
 import { Migrations } from "@convex-dev/migrations";
 import { components, internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { deriveLogUsage } from "./_logs/usage";
+import { projectIdForLog } from "./_logs/resolveProjectId";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
@@ -17,7 +19,7 @@ import {
   settleTaskPrs,
   taskRunPending,
 } from "./_agentTasks/settle";
-import { findOwnedSession } from "./_sessions/owner";
+import { findOwnedSession, sessionOwnerEntityId } from "./_sessions/owner";
 import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
@@ -26,32 +28,6 @@ import {
   syncOwnerPrSummary,
 } from "./_pullRequests/store";
 
-/**
- * Convex Migrations component — batched online migrations with progress,
- * resume, dry-run, and cancel. Prefer this over hand-rolled paginated
- * internalMutations for table-wide backfills.
- *
- * Hand-rolled one-offs still live under `_migrations/` and are re-exported
- * from `migrations.ts`. New table sweeps should `define` here instead.
- *
- * Docs: https://www.convex.dev/components/migrations
- *
- * Examples:
- *   export const setDefault = dataMigrations.define({
- *     table: "users",
- *     migrateOne: async (ctx, doc) => {
- *       if (doc.someField === undefined) {
- *         return { someField: "default" };
- *       }
- *     },
- *   });
- *
- *   npx convex run dataMigrations:setDefault '{dryRun: true}'
- *   npx convex run dataMigrations:setDefault
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:setDefault"}'
- *   npx convex run --component migrations lib:getStatus --watch
- *   npx convex run --component migrations lib:cancel '{name: "dataMigrations:setDefault"}'
- */
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
   {
@@ -62,6 +38,26 @@ export const dataMigrations = new Migrations<DataModel, typeof schema>(
 
 /** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
+
+export const rankInboxReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    if (row.inboxNested || row.inboxRank !== undefined) return;
+    const parent = await db.get(row.parentId);
+    await db.patch(row._id, { inboxRank: parent ? inboxRank(parent) : 0 });
+  },
+});
+
+export const indexNestedChatReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async ({ db }, row) => {
+    const id = db.normalizeId("sessions", row.parentId);
+    const session = id ? await db.get(id) : null;
+    if (db.normalizeId("sessionChats", row.parentId) || (session && sessionOwnerEntityId(session))) {
+      await db.patch(row._id, { inboxNested: true });
+    }
+  },
+});
 
 /** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({
@@ -86,7 +82,6 @@ export const splitRepoSkillContent = dataMigrations.define({
   },
 });
 
-/** Backfills denormalised usage columns on logs rows written before they existed. */
 export const backfillLogUsageFields = dataMigrations.define({
   table: "logs",
   migrateOne: async (_ctx, entry) => {
@@ -94,6 +89,41 @@ export const backfillLogUsageFields = dataMigrations.define({
     const usage = deriveLogUsage(entry.rawResultEvent);
     if (usage.costUsd === undefined) return;
     return usage;
+  },
+});
+
+/**
+ * Moves each log's raw result JSON into `logResultEvents` so `logs.list` and
+ * `usage.summary` stay under the 16 MB read limit. Fills missing usage
+ * columns first, since the Runs and Usage tabs read only the columns.
+ */
+export const splitLogResultEvents = dataMigrations.define({
+  table: "logs",
+  batchSize: 50,
+  migrateOne: async (ctx, entry) => {
+    const raw = entry.rawResultEvent;
+    if (raw === undefined) return;
+    const existing = await ctx.db
+      .query("logResultEvents")
+      .withIndex("by_log", (q) => q.eq("logId", entry._id))
+      .unique();
+    if (!existing) {
+      await ctx.db.insert("logResultEvents", { logId: entry._id, rawResultEvent: raw });
+    }
+    return {
+      ...(entry.costUsd === undefined ? deriveLogUsage(raw) : {}),
+      rawResultEvent: undefined,
+    };
+  },
+});
+
+/** Tags quick-task and chat runs with their project, so the Stats Runs tab can page each project by index. */
+export const tagTaskLogProjects = dataMigrations.define({
+  table: "logs",
+  migrateOne: async (ctx, entry) => {
+    if (entry.projectId !== undefined) return;
+    const projectId = await projectIdForLog(ctx.db, entry);
+    if (projectId !== undefined) return { projectId };
   },
 });
 
@@ -120,7 +150,6 @@ export const pruneSessionBackgroundAgents = dataMigrations.define({
   migrateOne: (_ctx, doc) => pruneBackgroundAgentsPatch(doc),
 });
 
-/** `npx convex run --prod dataMigrations:pruneBackgroundAgents` */
 export const pruneBackgroundAgents = dataMigrations.runner([
   internal.dataMigrations.pruneSessionChatBackgroundAgents,
   internal.dataMigrations.pruneSessionBackgroundAgents,
@@ -221,7 +250,7 @@ export const closeSpentBranchPrs = dataMigrations.define({
     if (!live && !(pr.primary && pr.state === "closed")) return;
     const taskId = pr.owner.taskId;
     if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
-    if (await taskRunPending(ctx.db, taskId)) return;
+    if (await taskRunPending(ctx, taskId)) return;
     const now = Date.now();
     if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
     await ctx.db.patch(pr._id, {

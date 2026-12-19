@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { normalizeAIModel } from "../validators";
@@ -11,6 +12,7 @@ import {
   pagedReader,
   readAllPages,
 } from "../_shared/readLimits";
+import { coordinatorWakeMessage, wakeMessageLines } from "@eva/shared";
 import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
 
 type WakeRow = Pick<
@@ -18,11 +20,6 @@ type WakeRow = Pick<
   "_id" | "reason" | "taskId" | "key"
 >;
 
-/**
- * The turn-end rows another pending row already covers: an ask or failure of
- * the same task, a batch_done of the task's batch (`batchTaskIds` by batch
- * key), or a newer turn end of the same task.
- */
 export function coveredTurnEnds(
   pending: ReadonlyArray<WakeRow>,
   batchTaskIds: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -76,24 +73,8 @@ async function pendingBatchTaskIds(
   return byKey;
 }
 
-const WAKE_HEADER = "[project-update] Automatic turn. Since your last turn:";
-const WAKE_FOOTER =
-  "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it. If nothing here needs the person, call quiet_reply, then reply in one line.";
-
-/** The message one delivery puts in the coordinator chat. */
-export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
-  return [WAKE_HEADER, ...lines, WAKE_FOOTER].join("\n");
-}
-
-/** Whether a turn's prompt is an automatic wake-up turn (`coordinatorWakeMessage`). */
 export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
   return prompt !== undefined && wakeMessageLines(prompt) !== null;
-}
-
-function wakeMessageLines(content: string): string[] | null {
-  const lines = content.split("\n");
-  if (lines[0] !== WAKE_HEADER || lines.at(-1) !== WAKE_FOOTER) return null;
-  return lines.slice(1, -1);
 }
 
 async function takeQueuedWakeLines(
@@ -117,12 +98,39 @@ async function takeQueuedWakeLines(
   return carried;
 }
 
-export type WakeDelivery = "none" | "sent";
+export type WakeDelivery = "none" | "held" | "sent";
+
+async function holdForCaptures(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  rows: ReadonlyArray<Doc<"projectCoordinatorWakes">>,
+  now: number,
+): Promise<boolean> {
+  const held = rows.flatMap((row) =>
+    row.captureHold && row.captureHold.until > now
+      ? [{ row, until: row.captureHold.until }]
+      : [],
+  );
+  if (held.length === 0) return false;
+  for (const { row, until } of held) {
+    await ctx.db.patch(row._id, {
+      captureHold: { until, deliveryWaiting: true },
+    });
+  }
+  await ctx.scheduler.runAfter(
+    Math.max(...held.map(({ until }) => until)) - now,
+    internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes,
+    { projectId },
+  );
+  return true;
+}
 
 /**
  * Delivers every undelivered wake-up of the project in one turn. Nothing to
- * send means no turn. Each turn logs one `coordinator_wake` line (project and
- * reasons), so the turn rate is measured before any cap is set.
+ * send means no turn; a turn end still waiting for its captures holds the
+ * whole delivery (`holdForCaptures`). Each turn logs one `coordinator_wake`
+ * line (project and reasons), so the turn rate is measured before any cap is
+ * set.
  */
 export async function deliverPendingCoordinatorWakes(
   ctx: MutationCtx,
@@ -136,6 +144,7 @@ export async function deliverPendingCoordinatorWakes(
     for (const row of all) await ctx.db.patch(row._id, { sentAt: now });
     return "none";
   }
+  if (await holdForCaptures(ctx, projectId, all, now)) return "held";
   const covered = coveredTurnEnds(
     all,
     await pendingBatchTaskIds(ctx, projectId, all),
@@ -164,7 +173,6 @@ export async function deliverPendingCoordinatorWakes(
   return "sent";
 }
 
-/** Scheduled by `requestCoordinatorWake`. A second run finds nothing to send. */
 export const deliverCoordinatorWakes = internalMutation({
   args: { projectId: v.id("projects") },
   returns: v.null(),

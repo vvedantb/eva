@@ -3,10 +3,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { EvaConfigManagedNote } from "./EvaConfigReadOnly";
 import { SetUpWithEvaButton } from "./SetUpWithEvaButton";
 
-/**
- * Where an app's run commands live: a link to the repo's `.eva/config.json`,
- * or "Set up with Eva" when the repo has none. Settings show no commands.
- */
 export function EvaConfigSection() {
   const { repo } = useRepo();
   const evaConfig = repo.evaConfig;

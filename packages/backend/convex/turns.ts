@@ -122,7 +122,6 @@ async function readLegacyExecuting(
   return false;
 }
 
-/** Canonical UI projection for whether one chat (session, task or project) has a turn open. */
 export const getChatStatus = authQuery({
   args: { entityId: chatTurnEntityIdValidator },
   returns: v.union(chatTurnStatusValidator, v.null()),
@@ -130,7 +129,6 @@ export const getChatStatus = authQuery({
     await readChatStatus(ctx, ctx.userId, args.entityId),
 });
 
-/** Session form of {@link getChatStatus}, kept for the session UI. */
 export const getSessionStatus = authQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(chatTurnStatusValidator, v.null()),
@@ -195,7 +193,6 @@ async function applyFencedHeartbeat(
   return lease;
 }
 
-/** Renews the exact lease generation presented by a sandbox runner. */
 export const renew = internalMutation({
   args: {
     turnId: v.string(),
@@ -206,14 +203,12 @@ export const renew = internalMutation({
   handler: async (ctx, args) => await renewTurnLease(ctx, args),
 });
 
-/** Atomically renews a fenced lease and writes only for its current owner. */
 export const heartbeat = internalMutation({
   args: heartbeatArgs,
   returns: leaseVerdictValidator,
   handler: applyFencedHeartbeat,
 });
 
-/** Authenticated fallback for callbacks without the scoped heartbeat route. */
 export const heartbeatFromCallback = authMutation({
   args: heartbeatArgs,
   returns: v.object({ lease: leaseVerdictValidator }),
@@ -222,7 +217,6 @@ export const heartbeatFromCallback = authMutation({
   }),
 });
 
-/** Records that durable sandbox preparation has reached the launch phase. */
 export const markLaunching = internalMutation({
   args: {
     turnId: v.id("turns"),
@@ -273,7 +267,6 @@ export const openAgentTurnLease = internalMutation({
   },
 });
 
-/** Closes one agent turn, e.g. when its process failed to launch. */
 export const closeAgentTurn = internalMutation({
   args: { turnId: v.id("turns"), error: v.string() },
   returns: v.null(),
@@ -284,7 +277,6 @@ export const closeAgentTurn = internalMutation({
   },
 });
 
-/** Gives a one-shot runner its fenced lease immediately before process launch. */
 export const acquireOneShotLease = internalMutation({
   args: {
     turnId: v.id("turns"),
@@ -311,7 +303,6 @@ function withCauseDetail(
   return { text: alert.text, detail: `${alert.detail ?? ""}${suffix}` };
 }
 
-/** Open turns whose owner lease has expired. */
 export const listExpired = internalQuery({
   args: { now: v.number(), limit: v.number() },
   returns: v.array(

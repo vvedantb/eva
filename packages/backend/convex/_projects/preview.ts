@@ -15,18 +15,26 @@ import {
 } from "../_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { resolveProjectBranchName } from "../_git/branchNames";
-import { findProjectPreviewSession } from "../_sessions/owner";
+import { findProjectPreviewSession, findWorkSession } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
-import { requestSessionSandboxStart } from "../_sessions/sandbox";
+import {
+  requestSessionSandboxStart,
+  requestSessionSandboxStop,
+} from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import { LIST_LIMIT } from "../_shared/readLimits";
+import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
+
+const SYNC_DEADLINE_PAST_ACTION_LIMIT_MS = 15 * 60_000;
 
 export const projectPreviewStateValidator = v.union(
   v.object({ kind: v.literal("off") }),
   v.object({ kind: v.literal("paused"), commit: v.union(v.string(), v.null()) }),
+  v.object({ kind: v.literal("stopped"), commit: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal("starting") }),
   v.object({
     kind: v.literal("syncing"),
@@ -40,11 +48,6 @@ export const projectPreviewStateValidator = v.union(
   }),
 );
 
-/**
- * The preview for the UI and the coordinator tools. `sandbox` names the
- * sandbox to build a preview URL for (`sandbox.getPreviewUrl`, or
- * `projects.getPreviewUrl` here); null until the preview first started.
- */
 export const projectPreviewViewValidator = v.object({
   branch: v.string(),
   state: projectPreviewStateValidator,
@@ -53,6 +56,7 @@ export const projectPreviewViewValidator = v.object({
     v.object({
       sessionId: v.id("sessions"),
       repoId: v.id("githubRepos"),
+      status: v.string(),
       sandboxId: v.union(v.string(), v.null()),
       devPort: v.union(v.number(), v.null()),
     }),
@@ -68,6 +72,7 @@ async function previewView(
   const state: ProjectPreviewState = projectPreviewState(
     session,
     project.preview,
+    project.previewStopped === true,
   );
   return {
     branch: resolveProjectBranchName(project._id, project),
@@ -75,6 +80,7 @@ async function previewView(
     sandbox: session && {
       sessionId: session._id,
       repoId: session.repoId,
+      status: session.status,
       sandboxId: session.sandboxId ?? null,
       devPort: session.devPort ?? null,
     },
@@ -120,7 +126,8 @@ async function ensurePreviewSession(
  * This starts its sandbox (created on first use; a moved project branch is
  * written to it first), or leaves a running one alone. It pauses when idle
  * like any session. A deleted or Done project has no preview. Every start
- * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`).
+ * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`). Starting
+ * clears the person's Stop.
  */
 export async function startProjectPreview(
   ctx: MutationCtx,
@@ -129,17 +136,14 @@ export async function startProjectPreview(
   if (projectRetiresSession(project)) {
     throw new Error("A deleted or Done project has no preview.");
   }
+  if (project.previewStopped) {
+    await ctx.db.patch(project._id, { previewStopped: undefined });
+  }
   const session = await ensurePreviewSession(ctx, project);
   if (session.status === "active" || session.status === "starting") return;
   await requestSessionSandboxStart(ctx, session);
 }
 
-/**
- * Asks the running preview to sync: `pull` fetches the branch and restarts
- * the background commands when the commit moved; `restart` relaunches them
- * as they are. A paused or starting preview is left alone (every start ends
- * in a sync). A newer request supersedes an older one by `attempt`.
- */
 export async function requestProjectPreviewSync(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -173,6 +177,11 @@ export async function requestProjectPreviewSync(
       branch: resolveProjectBranchName(projectId, project),
     },
   );
+  await ctx.scheduler.runAfter(
+    SYNC_DEADLINE_PAST_ACTION_LIMIT_MS,
+    internal._projects.preview.expirePreviewSync,
+    { projectId, attempt },
+  );
   return "scheduled";
 }
 
@@ -200,11 +209,6 @@ async function failPreview(
   });
 }
 
-/**
- * A late start step failed on the preview while its sandbox stays up
- * (`sessions.sandboxStartupWarning`): startup commands, or a Convex backend
- * that never became ready. It supersedes a sync still in flight.
- */
 export async function notePreviewStartupFailure(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -219,7 +223,6 @@ export async function notePreviewStartupFailure(
   });
 }
 
-/** True while `attempt` is the newest sync: an older one stops before it restarts anything. */
 export const isCurrentPreviewSync = internalQuery({
   args: { projectId: v.id("projects"), attempt: v.number() },
   returns: v.boolean(),
@@ -232,7 +235,6 @@ export const isCurrentPreviewSync = internalQuery({
   },
 });
 
-/** The sync learnt the commit it runs. */
 export const notePreviewSyncCommit = internalMutation({
   args: {
     projectId: v.id("projects"),
@@ -253,7 +255,28 @@ export const notePreviewSyncCommit = internalMutation({
   },
 });
 
-/** Records a sync's outcome, unless a newer sync took over. */
+/** Fails a sync whose action died without an outcome, so it never stays "syncing". */
+export const expirePreviewSync = internalMutation({
+  args: { projectId: v.id("projects"), attempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    const preview = project?.preview;
+    if (!project || preview?.kind !== "syncing" || preview.attempt !== args.attempt) {
+      return null;
+    }
+    console.error(
+      `[projectPreview] sync project=${args.projectId} attempt=${args.attempt} did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes`,
+    );
+    await failPreview(ctx, project, {
+      attempt: args.attempt,
+      commit: preview.commit,
+      logTail: `The preview sync did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes. A sync command (migration or seed) may hang; read get_project_preview_logs.`,
+    });
+    return null;
+  },
+});
+
 export const finishPreviewSync = internalMutation({
   args: {
     projectId: v.id("projects"),
@@ -311,7 +334,32 @@ export const getPreview = authQuery({
   },
 });
 
-/** Starts the project's preview (the UI's Start), or leaves a running one alone. */
+/**
+ * True while any live task of the project has a turn open: its merges change
+ * what the project preview shows. False without access.
+ */
+export const tasksWorking = authQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
+      return false;
+    }
+    const tasks = await ctx.db
+      .query("agentTasks")
+      .withIndex("by_project_archive_pr", (q) =>
+        q.eq("projectId", args.projectId).eq("archivedAt", undefined),
+      )
+      .take(LIST_LIMIT);
+    for (const task of tasks) {
+      const session = await findWorkSession(ctx.db, { kind: "task", task });
+      if (session && (await hasOpenReplyTurn(ctx.db, session._id))) return true;
+    }
+    return false;
+  },
+});
+
 export const startPreview = authMutation({
   args: { projectId: v.id("projects") },
   returns: v.null(),
@@ -321,6 +369,26 @@ export const startPreview = authMutation({
       throw new Error("Project not found");
     }
     await startProjectPreview(ctx, project);
+    return null;
+  },
+});
+
+/**
+ * The Stop item: stops the preview's sandbox and marks it stopped by the
+ * person, so the tab's auto-start leaves it alone until `startPreview`.
+ */
+export const stopPreview = authMutation({
+  args: { projectId: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
+      throw new Error("Project not found");
+    }
+    const session = await findProjectPreviewSession(ctx.db, project._id);
+    if (!session) return null;
+    await ctx.db.patch(project._id, { previewStopped: true });
+    await requestSessionSandboxStop(ctx, session._id);
     return null;
   },
 });
@@ -357,7 +425,6 @@ export const getPreviewUrl = action({
   },
 });
 
-/** The coordinator tools' view of their own project's preview. */
 export const coordinatorPreview = internalQuery({
   args: { projectId: v.string() },
   returns: v.union(projectPreviewViewValidator, v.null()),
@@ -368,7 +435,6 @@ export const coordinatorPreview = internalQuery({
   },
 });
 
-/** `start_project_preview`: starts the coordinator's own project's preview. */
 export const startPreviewForCoordinator = internalMutation({
   args: { projectId: v.string() },
   returns: v.null(),
@@ -381,7 +447,6 @@ export const startPreviewForCoordinator = internalMutation({
   },
 });
 
-/** `restart_project_preview`: relaunches the running preview's background commands. */
 export const restartPreviewForCoordinator = internalMutation({
   args: { projectId: v.string() },
   returns: v.union(v.literal("scheduled"), v.literal("not_running")),

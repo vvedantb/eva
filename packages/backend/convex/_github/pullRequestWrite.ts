@@ -51,8 +51,6 @@ export async function findOpenPullRequestForBranch(
   return { url: pr.html_url, number: pr.number, body: pr.body };
 }
 
-/** The URL of a merged PR from this branch, or null. A squash merge leaves the
- * branch "ahead" of base, so the ahead check alone would open a second PR. */
 export async function findMergedPullRequestUrlForBranch(
   params: PullRequestWriteTarget,
 ): Promise<string | null> {

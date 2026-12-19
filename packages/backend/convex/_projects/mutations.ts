@@ -4,7 +4,9 @@ import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
-import { priorityValidator } from "../validators";
+import { aiModelValidator, priorityValidator } from "../validators";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
+import { assertMaxOpusTasks } from "./modelBudget";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -24,17 +26,6 @@ import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
 import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
 
-/**
- * Creates a new project from one prompt. It plans in its coordinator chat
- * (decision 1): no interview, no spec. Child-task PRs target its project
- * branch (`startProjectBranch`). `rawInput` (the
- * prompt, with mention tokens) becomes the description as display text: the
- * project context every coordinator and child task turn carries
- * (`projectBriefBlock`). The title is the prompt's first line until a
- * generated one replaces it (`_shared/ownerTitle.ts`). With `run` ("Save and
- * Run") the prompt is also the first message in the coordinator chat; without
- * it nothing is sent. The client opens the project either way.
- */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -77,7 +68,6 @@ export const create = authMutation({
   },
 });
 
-/** Updates editable fields on a project. */
 export const update = authMutation({
   args: {
     id: v.id("projects"),
@@ -144,6 +134,50 @@ export const update = authMutation({
   },
 });
 
+export const setModelBudget = authMutation({
+  args: {
+    id: v.id("projects"),
+    coordinatorModel: v.optional(aiModelValidator),
+    taskModel: v.optional(aiModelValidator),
+    maxOpusTasks: v.optional(v.number()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
+    if (args.coordinatorModel !== undefined) {
+      await setWorkChatModel(
+        ctx,
+        { kind: "project", project },
+        args.coordinatorModel,
+      );
+    }
+    if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
+      return null;
+    }
+    await ctx.db.patch(args.id, {
+      ...(args.taskModel !== undefined ? { taskModel: args.taskModel } : {}),
+      ...(args.maxOpusTasks !== undefined
+        ? { maxOpusTasks: args.maxOpusTasks }
+        : {}),
+    });
+    await onProjectTasksChanged(ctx, args.id);
+    return null;
+  },
+});
+
+export const switchToProjectBranch = authMutation({
+  args: { id: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    await startProjectBranch(ctx, project._id);
+    return null;
+  },
+});
+
 /**
  * Archives a project as one unit: its tasks stay in it, the coordinator
  * session retires and the scheduler skips it. Hidden from lists; its page
@@ -169,12 +203,6 @@ export const archive = authMutation({
   },
 });
 
-/**
- * Marks a project Done, or reopens it (`completed: false`). Only a person
- * marks a project Done (`projectStage`); a new task reopens it. Done retires
- * the coordinator session as Delete does (`syncProjectSession`). Both
- * cancel the project's scheduled tasks.
- */
 export const setCompleted = authMutation({
   args: { id: v.id("projects"), completed: v.boolean() },
   returns: v.null(),
@@ -192,7 +220,6 @@ export const setCompleted = authMutation({
   },
 });
 
-/** Brings an archived project back with its tasks and coordinator session. */
 export const unarchive = authMutation({
   args: { id: v.id("projects") },
   returns: v.null(),

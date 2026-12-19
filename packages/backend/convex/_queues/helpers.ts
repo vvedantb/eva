@@ -2,7 +2,7 @@ import { bumpThreadRoot } from "../_messages/replies";
 import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
-  queueRuntimeContinue,
+  queueAutomaticContinue,
   type StickyComposerTraits,
 } from "../_chat/runtimeContinue";
 import { internalMutation } from "../_generated/server";
@@ -198,12 +198,6 @@ async function scheduleDrainAtBackgroundAgentExpiry<
   );
 }
 
-/**
- * The usage-limit hold on `next`, if any: the chat's newest turn ran out of
- * usage on the credential `next` would run on. A message moved to another
- * provider or another account is not held — that is how switching either one
- * sends the queue now.
- */
 export async function usageLimitHoldFor(
   ctx: QueryCtx,
   parentId: ChatQueueId,
@@ -254,7 +248,7 @@ async function startNextQueuedChatMessage<
   const entity = await config.getEntity(ctx, id);
   if (!entity) return false;
   if (trigger === "turn-ended") {
-    await queueRuntimeContinue(ctx, id, config.stickyTraits(entity));
+    await queueAutomaticContinue(ctx, id, config.stickyTraits(entity));
   }
   if (await isSurfaceBusy(ctx, entity, config)) {
     await scheduleDrainAtBackgroundAgentExpiry(ctx, id, entity, config);
@@ -377,10 +371,6 @@ async function startNextQueuedChatMessage<
   }
 }
 
-/**
- * The user bubble of a queued message: at dequeue, or at send for an instant
- * send (`_chat/instantSend.ts`), which then marks the row `shownAsSent`.
- */
 export async function insertQueuedUserMessage(
   ctx: MutationCtx,
   params: {
@@ -391,7 +381,7 @@ export async function insertQueuedUserMessage(
     providerAccountId: Id<"userProviderAccounts"> | undefined;
     now: number;
   },
-): Promise<void> {
+): Promise<Id<"messages">> {
   const { next, session, providerAccountId } = params;
   const messageId = await ctx.db.insert("messages", {
     parentId: params.chatId,
@@ -415,6 +405,7 @@ export async function insertQueuedUserMessage(
   });
   const row = await ctx.db.get(messageId);
   if (row) await recordChatPoster(ctx, params.chatId, row);
+  return messageId;
 }
 
 type SessionQueuePrepared = {
@@ -423,7 +414,6 @@ type SessionQueuePrepared = {
   providerAccountId: Id<"userProviderAccounts"> | undefined;
 };
 
-/** Reverts the durable rows created immediately before a queued workflow start. */
 export async function rollbackQueuedChatStart(
   ctx: MutationCtx,
   params: {
@@ -541,7 +531,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
       fastMode: next.fastMode,
     });
     if (usesChatDaemon(model)) {
-      const { prompt } = await buildSessionPrompt(ctx, {
+      const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
         session,
         chat,
         repo: prepared.repo,
@@ -555,6 +545,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           turnId,
           attachmentStorageIds: next.attachmentStorageIds,
           model,
+          coordinatorContext,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
@@ -632,11 +623,6 @@ const sessionChatQueueConfig: ChatQueueConfig<
   defaultStartErrorMessage: "Failed to start queued message.",
 };
 
-/**
- * The drain every session-chat turn ending calls: the chat that just finished
- * (its trigger as given), or the session's chat when no chat finished (a
- * quiet drain, e.g. the sandbox came up). Returns whether a turn started.
- */
 export async function drainSessionChatQueues(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -661,12 +647,6 @@ export async function drainSessionChatQueues(
   );
 }
 
-/**
- * A drain that is not a turn ending — sandbox ready, a fresh enqueue, a
- * usage-limit resume, a provider switch. Never wakes a watching orchestrator,
- * and wakes a sleeping sandbox rather than starting a turn on it (see
- * `startNextQueuedChatMessage`).
- */
 export async function drainChatQueueQuietly(
   ctx: MutationCtx,
   parentId: string,
@@ -688,11 +668,6 @@ export async function drainChatQueueQuietly(
   return false;
 }
 
-/**
- * Scheduled quiet drain: resumes a queue held by a usage limit
- * (`usageLimitHoldFor`), and drains after a sandbox start (scheduled by the
- * sandbox modules, which cannot import these helpers without a cycle).
- */
 export const drainQueueQuietly = internalMutation({
   args: { parentId: queuedMessageFields.parentId },
   returns: v.null(),
@@ -702,16 +677,6 @@ export const drainQueueQuietly = internalMutation({
   },
 });
 
-/**
- * Scheduled turn-ended drain. Used for the releases the surfaces cannot signal
- * themselves: the last backgrounded subagent settling
- * (`scheduleQueueDrainAfterBackgroundAgents`), and a subagent that never
- * settles ageing past the block cap (`scheduleDrainAtBackgroundAgentExpiry`).
- * The stall watchdog uses it too (`scheduleTurnEndedDrain`), so a failing
- * drain can never roll back the closing of a dead turn. The name predates
- * the watchdog use; it stays, because functions already scheduled under it
- * must still resolve after a deploy.
- */
 export const drainQueueAfterBackgroundAgents = internalMutation({
   args: { parentId: queuedMessageFields.parentId },
   returns: v.null(),
@@ -725,11 +690,6 @@ export const drainQueueAfterBackgroundAgents = internalMutation({
   },
 });
 
-/**
- * Called by each surface's `updateBackgroundAgents` after merging a daemon
- * patch. Schedules the retry drain only once the merged roster has nothing
- * still running, so a mid-fan-out settle costs nothing.
- */
 export async function scheduleQueueDrainAfterBackgroundAgents(
   ctx: MutationCtx,
   parentId: ChatQueueId,

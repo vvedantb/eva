@@ -15,14 +15,6 @@ import { useScheme } from "@/ui/theme";
 
 type RoutedThread = FunctionReturnType<typeof api.routedThreads.listWaitingForMe>[number];
 
-/**
- * The web `RoutedQuestionDock` above Manager Ave's composer: questions Eva
- * routed to you, one card at a time with "N of M" and back / next. A card
- * shows the question, "Why Eva is asking" (folded), who else was asked or
- * replied, the replies so far, an answer box with Send, "Resolve without
- * answering" and a link to the chat it came from. It sits above the composer,
- * so you can still talk to Ave while questions wait.
- */
 export function RoutedQuestionDock() {
   const threads = useQuery(api.routedThreads.listWaitingForMe, {});
   if (!threads || threads.length === 0) return null;

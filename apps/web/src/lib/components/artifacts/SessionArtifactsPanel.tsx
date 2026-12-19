@@ -8,10 +8,6 @@ import { SourceArtifactViewer } from "./SourceArtifactViewer";
 import { useSourceArtifacts } from "./useSourceArtifacts";
 
 
-/**
- * Sandbox-pane list of artifacts generated in this chat. The same rows appear
- * on `/artifacts`; here a row opens inline so the chat stays in view.
- */
 export function SessionArtifactsPanel({ source }: { source: ChatSourceArg }) {
   const { artifacts, artifactCount } = useSourceArtifacts(source);
   const { openRow, open, close } = useSourcePanelItem(artifacts);

@@ -1,5 +1,8 @@
-import { gzipSync, gunzipSync } from "node:zlib";
-import { PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
+import type { installPreviewHooks } from "../preview-annotation-src/early";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { brotliCompress, gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
 import {
@@ -50,8 +53,11 @@ const handleUpstreamFactory = new Function(
   "clientRes",
   [
     "const AUTH_PORT = targetPort;",
+    "const requestStart = 0, upstreamStart = 1;",
     'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
     "const injectionTag = INJECTION_TAG;",
+    "const viteHints = new Map();",
+    extractFunctionSource("function rememberViteRuntime("),
     extractFunctionSource("function compressPreviewAsset("),
     extractFunctionSource("function cachePreviewAsset("),
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
@@ -406,13 +412,66 @@ describe("on-screen ping injection", () => {
   });
 });
 
+test("startup hooks run before the annotation module resolves", async () => {
+  const run = new Function(
+    "window", "document", "navigator", "console", "load",
+    PREVIEW_ANNOTATION_BOOTSTRAP.replace("import(", "load("),
+  );
+  const frame = {
+    __evaPreviewParentOrigin: "https://eva.example",
+    location: { origin: "https://preview.example" },
+    fetch: async () => ({ status: 404 }),
+  };
+  const log = { log() {}, info() {}, error() {}, warn(..._args: string[]) {} };
+  let started = false;
+  const loaded = new Promise<void>((resolve, reject) => {
+    run(frame, {}, {}, log, async () => ({
+      evaPreviewAnnotationScript(hooks: ReturnType<typeof installPreviewHooks>) {
+        started = true;
+        try {
+          expect(hooks.parentOrigin).toBe("https://eva.example");
+          expect(hooks.CONSOLE_RING[0]?.text).toBe("startup");
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      },
+    }));
+  });
+  expect(started).toBe(false);
+  expect(frame.__evaPreviewParentOrigin).toBeUndefined();
+  log.warn("startup");
+  await loaded;
+});
+
+test("only immutable Vite runtime modules from the latest generation get hints", () => {
+  const hints = new Map<string, number>();
+  const remember = new Function(
+    "viteHints", "path", "policy",
+    extractFunctionSource("function rememberViteRuntime(") +
+      'rememberViteRuntime({method:"GET",headers:{"sec-fetch-dest":"script"}},' +
+      '{statusCode:200,headers:{"content-type":"text/javascript","cache-control":policy}},path);',
+  );
+  const deps = "/node_modules/.vite/deps/";
+  const runtime = deps + "react.js?v=12345678";
+  remember(hints, runtime, "private, immutable");
+  remember(hints, deps + "other.js?v=12345678", "public, immutable");
+  expect(hints.size).toBe(0);
+  remember(hints, runtime, "public, immutable");
+  expect(hints.has(runtime)).toBe(true);
+  const next = deps + "react-dom_client.js?v=abcdef12";
+  remember(hints, next, "public, immutable");
+  expect([...hints.keys()]).toEqual([next]);
+});
+
 test("annotation preload preserves upstream links", () => {
   const { clientRes, handleUpstream, upstream } = createHarness();
   const appLink = "</app.js>; rel=modulepreload";
-  handleUpstream(upstream({ "content-type": "text/html", link: appLink }));
+  handleUpstream(upstream({ "content-type": "text/html", link: appLink, "server-timing": "render;dur=5" }));
+  expect(clientRes.headers["server-timing"]).toContain("render;dur=5, eva-proxy;dur=1.00, eva-upstream;dur=");
   expect(clientRes.headers.link).toEqual([
     appLink,
-    "</__eva_preview_proxy/annotations.js?v=test>; rel=preload; as=script",
+    "</__eva_preview_proxy/annotations.js?v=test>; rel=modulepreload; fetchpriority=low",
   ]);
 });
 
@@ -432,16 +491,21 @@ test("annotations are privately cacheable with gzip and identity variants", () =
     "ANNOTATION_SCRIPT",
     "gzipSync",
     "encoding",
-    "let compressedAnnotations;" +
-      extractFunctionSource("function serveAnnotations(") +
+    "brotliCompressSync",
+    "constants",
+    "const HTML2CANVAS_SCRIPT = null; const COMMENTS_UI_SCRIPT = null; const scriptVariants = new Map();" +
+      extractFunctionSource("function servePreviewScript(") +
       `let headers, body;
-       serveAnnotations({ headers: { "accept-encoding": encoding } }, {
+       servePreviewScript({ headers: { "accept-encoding": encoding } }, {
          writeHead(status, values) { headers = values; },
          end(value) { body = value; },
-       });
+       }, ANNOTATION_SCRIPT);
        return { headers, body };`,
   );
-  const compressed = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "br, gzip");
+  const br = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "br, gzip", brotliCompressSync, constants);
+  expect(br.headers["content-encoding"]).toBe("br");
+  expect(brotliDecompressSync(br.body).toString()).toBe(PREVIEW_ANNOTATION_SCRIPT);
+  const compressed = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip");
   expect(compressed.headers["cache-control"]).toContain("private");
   expect(compressed.headers.vary).toBe("Accept-Encoding");
   expect(compressed.headers["content-encoding"]).toBe("gzip");
@@ -498,7 +562,7 @@ test("only versioned public build assets get a private immutable cache fallback"
   expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
 });
 
-test("compress only large unencoded JS and CSS when the client accepts gzip", () => {
+test("compress only large unencoded JS and CSS with the best accepted encoding", () => {
   const compress = new Function(
     "req",
     "res",
@@ -527,6 +591,12 @@ test("compress only large unencoded JS and CSS when the client accepts gzip", ()
   expect(enabled).toBe(true);
   expect(headers["content-length"]).toBeUndefined();
   expect(headers.etag).toBe('W/"original"');
+  expect(headers["content-encoding"]).toBe("br");
+  expect(apply({}, "br;q=0, gzip").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "gzip;q=0.9, br;q=0.2").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "br;q=0, gzip;q=0").enabled).toBe(false);
+  expect(apply({ "set-cookie": "user=1" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-store" }).enabled).toBe(false);
   expect(headers.vary).toBe("Accept-Encoding");
   expect(apply({ "content-type": "text/css" }).enabled).toBe(true);
   expect(apply({ "content-encoding": "br" }).enabled).toBe(false);
@@ -534,4 +604,37 @@ test("compress only large unencoded JS and CSS when the client accepts gzip", ()
   expect(apply({ "content-length": "256" }).enabled).toBe(false);
   expect(apply({}, "gzip;q=0").enabled).toBe(false);
   expect(apply({ "content-type": "text/html" }).enabled).toBe(false);
+});
+
+test("Brotli reuses simultaneous and repeated assets, but sees same-length edits", async () => {
+  let encodes = 0;
+  const send = new Function(
+    "crypto", "constants", "promisify", "brotliCompress", "appCookies",
+    extractFunctionSource("function createAssetSender(") + "return createAssetSender();",
+  )(
+    { createHash }, constants, promisify,
+    (...args: Parameters<typeof brotliCompress>) => {
+      encodes++;
+      return brotliCompress(...args);
+    },
+    () => "",
+  );
+  async function request(text: string) {
+    const data = Buffer.from(text.repeat(8192));
+    const upstream = {
+      headers: { "content-length": String(data.length) },
+      async *[Symbol.asyncIterator]() { yield data; },
+    };
+    let body = Buffer.alloc(0);
+    await send({ headers: {} }, upstream, {
+      end(chunk: Buffer) { body = Buffer.from(chunk); },
+      destroy(error: Error) { throw error; },
+    }, "br");
+    expect(brotliDecompressSync(body).equals(data)).toBe(true);
+  }
+  await Promise.all([request("a"), request("a")]);
+  await request("a");
+  expect(encodes).toBe(1);
+  await request("b");
+  expect(encodes).toBe(2);
 });

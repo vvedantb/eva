@@ -20,26 +20,29 @@ function firstBranchOrFallback(
 
 type TaskProjectSource = Pick<
   Doc<"projects">,
-  "_id" | "branchName" | "branchVersion" | "usesProjectBranch"
+  "_id" | "repoId" | "branchName" | "branchVersion" | "usesProjectBranch"
 > | null;
 
 /**
  * The branch a task works from and opens its PR to. A child task of a project
- * with a project branch (`usesProjectBranch`) targets that branch; any other
- * task its own base, else the repo default.
+ * with a project branch (`usesProjectBranch`) targets that branch, but only in
+ * the project's home repo: the branch exists nowhere else. Any other task
+ * (a linked or other repo too) uses its own base, else the repo default.
  */
 export function resolveTaskWorkflowBaseBranch(
-  task: Pick<Doc<"agentTasks">, "baseBranch">,
+  task: Pick<Doc<"agentTasks">, "baseBranch" | "repoId">,
   project: TaskProjectSource,
   repo: RepoBaseBranchSource,
 ): string {
-  if (project?.usesProjectBranch === true) {
+  if (
+    project?.usesProjectBranch === true &&
+    task.repoId === project.repoId
+  ) {
     return resolveProjectBranchName(project._id, project);
   }
   return firstBranchOrFallback(task.baseBranch, repo?.defaultBaseBranch);
 }
 
-/** `resolveTaskWorkflowBaseBranch` with the task's project and repo loaded. */
 export async function loadTaskBaseBranch(
   db: DatabaseReader,
   task: Pick<Doc<"agentTasks">, "baseBranch" | "projectId" | "repoId">,
@@ -56,7 +59,6 @@ export async function loadTaskBaseBranch(
   return resolveTaskWorkflowBaseBranch(task, project, loadedRepo);
 }
 
-/** A new task's base branch: the explicit pick, else the repo default. */
 export function resolveNewTaskBaseBranch(
   explicitBaseBranch: string | undefined,
   repo: RepoBaseBranchSource,
@@ -64,7 +66,6 @@ export function resolveNewTaskBaseBranch(
   return firstBranchOrFallback(explicitBaseBranch, repo?.defaultBaseBranch);
 }
 
-/** A project's base branch; a blank one counts as missing. */
 export function resolveProjectBaseBranch(
   project: Pick<Doc<"projects">, "baseBranch">,
   repo: RepoBaseBranchSource,

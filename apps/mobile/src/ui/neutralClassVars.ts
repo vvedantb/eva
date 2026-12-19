@@ -1,10 +1,5 @@
 import { neutralClassVars } from "@vvedantb/native-ui/theme";
 
-/**
- * The kit's Neutral palette as NativeWind class variables (`r g b` channels).
- * The root layout sets them on a view over the app while Neutral is on, so
- * classes follow it. The kit's theme store only repaints the JS colours.
- */
 export const NEUTRAL_CLASS_VARS = neutralClassVars(
   {
     "--background": "background",

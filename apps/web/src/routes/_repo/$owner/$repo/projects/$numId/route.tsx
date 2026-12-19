@@ -21,8 +21,8 @@ import {
   projectEvaTabFromSegment,
   projectTaskPanelFromSegment,
   type ProjectSandboxTab,
+  type ProjectView,
 } from "@/lib/components/projects/projectSandboxTabs";
-import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
 const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";
@@ -34,14 +34,6 @@ const legacyTabsSearch = z.object({
   tasks: z.union([z.number(), z.string()]).optional(),
 });
 
-/**
- * Project shell. Owns the whole detail page — header and body — so
- * switching Details/Eva, a coordinator rail tab, or a task tab swaps the
- * body only and leaves the header mounted. Every child route renders `null`;
- * they exist for their params and `beforeLoad` redirects. Eva is
- * `/projects/P/eva`, a task tab `/projects/P/T`; older `?task=T` and
- * `?tasks=` links redirect to those paths with no query.
- */
 export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
   staticData: { title: "Projects" },
   beforeLoad: ({ params, search, location }) => {

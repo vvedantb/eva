@@ -59,9 +59,7 @@ export function SessionDetailClient({
   const ensureMainChat = useMutation(api.sessionChats.ensureMain);
 
   const needsMainChat = isRouteActive && activeChat === null;
-  /* eslint-disable no-effect/no-event-handler --
-     The missing Main chat is a server-side fact about a legacy session that
-     only the live query reveals; there is no click to hang this on. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!needsMainChat) return;
     void ensureMainChat({ sessionId });
@@ -71,9 +69,7 @@ export function SessionDetailClient({
   const prewarmDaemon = useMutation(api.sessionWorkflow.prewarmDaemon);
   const sandboxId = session?.sandboxId;
   const sandboxStatus = session?.status;
-  /* eslint-disable no-effect/no-event-handler --
-     Prewarms the sandbox daemon for the session the route landed on; the
-     trigger is navigation plus server-side status, not a click. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!isRouteActive) return;
     if (!sandboxId || !chatId) return;
@@ -122,10 +118,6 @@ export function SessionDetailClient({
     onOpenThread(rootId);
     setExpandRightSignal((n) => n + 1);
   };
-  const openAgentsTab = () => {
-    onSandboxTabChange("agents");
-    setExpandRightSignal((n) => n + 1);
-  };
 
   useAgentBrowsingAutoSwitch(
     session?.agentBrowsingAt,
@@ -170,7 +162,6 @@ export function SessionDetailClient({
       isRouteActive={isRouteActive}
       onOpenFile={onOpenFile}
       onViewDiff={handleViewDiff}
-      onOpenAgentsTab={openAgentsTab}
       onOpenDocument={handleOpenDocument}
       onThreadOpen={handleOpenThread}
     />
@@ -180,6 +171,10 @@ export function SessionDetailClient({
     <SandboxSurfaceProviders
       onOpenFile={onOpenFile}
       onOpenDiffsTab={handleViewDiff}
+      onShowPreview={(taken) => {
+        if (!taken) onSandboxTabChange("preview");
+        setExpandRightSignal((n) => n + 1);
+      }}
     >
       <SandboxWorkspace
         owner={{ kind: "session", sessionId }}

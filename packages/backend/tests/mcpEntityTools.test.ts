@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { tempId } from "@vvedantb/server";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -7,6 +8,13 @@ import { findOpenTurn } from "../convex/_chat/turnStore";
 import { decideSandboxStartPlan } from "../convex/mcp/orchestratorDelivery";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
+import { withSelfDefault } from "../convex/mcp/entityRef";
+import {
+  coordinatorPreviewRefusal,
+  projectCallerOf,
+} from "../convex/mcp/projectScope";
+import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
@@ -497,5 +505,110 @@ describe("get_preview_url can find the running app behind a chat", () => {
     const project = await resolve(f, "project", f.projectId);
     expect(project?.sandboxStatus).toBe("closed");
     expect(project?.sandboxId).toBeUndefined();
+  });
+});
+
+describe("get_preview_url defaults to the project preview for a coordinator", () => {
+  const coordinator = {
+    clerkUserId: "clerk|coordinator",
+    owner: { kind: "project" as const, projectId: "project_1" },
+  };
+
+  test("no target resolves to the project", () => {
+    expect(withSelfDefault({}, coordinator)).toEqual({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a path or repo name alone still resolves to the project", () => {
+    expect(withSelfDefault({ repoName: "eva" }, coordinator)).toMatchObject({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a named task resolves to the task (the refusal then applies)", () => {
+    const ref = { kind: "task" as const, numId: 142, repoName: "eva" };
+    expect(withSelfDefault(ref, coordinator)).toEqual(ref);
+    expect(withSelfDefault({ id: "task_1" }, coordinator)).toEqual({
+      id: "task_1",
+    });
+  });
+
+  test("the coordinator rules ban task preview links and say how to open one", () => {
+    expect(COORDINATOR_RULES).toContain(
+      "Preview links in this chat are always the project preview",
+    );
+    expect(COORDINATOR_RULES).toContain("Never send a task's preview link");
+    expect(COORDINATOR_RULES).toContain(
+      "open the task's tab in the project, then its Preview tab",
+    );
+  });
+
+  test("a coordinator is refused a task target and its hidden session, with guidance", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    for (const target of [
+      { kind: "task" as const },
+      { kind: "session" as const, ownedByTask: true },
+    ]) {
+      const refusal = coordinatorPreviewRefusal(caller, target);
+      expect(refusal).toContain("Link the project preview instead");
+      expect(refusal).toContain("then its Preview tab");
+    }
+  });
+
+  test("a coordinator still gets the project and ordinary session links", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    expect(coordinatorPreviewRefusal(caller, { kind: "project" })).toBeNull();
+    expect(coordinatorPreviewRefusal(caller, { kind: "session" })).toBeNull();
+  });
+
+  test("other callers still get task links", () => {
+    const child = projectCallerOf({
+      kind: "task",
+      taskId: "task_1",
+      projectId: "project_1",
+    });
+    expect(coordinatorPreviewRefusal(child, { kind: "task" })).toBeNull();
+    expect(coordinatorPreviewRefusal(undefined, { kind: "task" })).toBeNull();
+    expect(
+      coordinatorPreviewRefusal(undefined, {
+        kind: "session",
+        ownedByTask: true,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("applyProjectPreviewSandbox", () => {
+  const base = {
+    kind: "project" as const,
+    targetId: "p1",
+    title: "t",
+    status: "in_progress",
+    repoId: tempId("githubRepos"),
+    repoOwner: "o",
+    repoName: "n",
+    sandboxStatus: "active",
+    sandboxId: "coordinator-sandbox",
+    devPort: 3000,
+  };
+
+  test("uses the preview session sandbox, not the coordinator's", () => {
+    const out = applyProjectPreviewSandbox(base, {
+      status: "active",
+      sandboxId: "preview-sandbox",
+      devPort: 5173,
+    });
+    expect(out.sandboxId).toBe("preview-sandbox");
+    expect(out.devPort).toBe(5173);
+    expect(out.sandboxStatus).toBe("active");
+  });
+
+  test("no preview session means no sandbox", () => {
+    const out = applyProjectPreviewSandbox(base, null);
+    expect(out.sandboxId).toBeUndefined();
+    expect(out.sandboxStatus).toBe("closed");
   });
 });

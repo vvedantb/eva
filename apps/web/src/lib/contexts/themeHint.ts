@@ -1,6 +1,5 @@
 import type { ThemeMode } from "@/lib/hooks/useThemeMode";
 
-/** localStorage key for early-paint theme hint (read by index.html). */
 export const CUSTOM_THEME_HINT_KEY = "eva-custom-theme-hint";
 
 type ThemeHint = {
@@ -65,11 +64,6 @@ function writeThemeHint(patch: ThemeHint) {
   }
 }
 
-/**
- * Merge the preference and its resolved appearance into the FOUC hint (no
- * `"theme"` localStorage). Both are needed: index.html paints from
- * `appearance`, but re-resolves it against the OS when `mode` is "system".
- */
 export function writeThemeAppearanceHint(
   appearance: "light" | "neutral" | "dark",
   mode: ThemeMode,
@@ -77,10 +71,6 @@ export function writeThemeAppearanceHint(
   writeThemeHint({ appearance, mode });
 }
 
-/**
- * Preference and resolved appearance from the FOUC hint, for seeding the first
- * client render. Hints written before `mode` existed return `mode: undefined`.
- */
 export function readThemeHintSeed(): {
   mode: ThemeMode | undefined;
   appearance: "light" | "neutral" | "dark" | undefined;
@@ -89,7 +79,6 @@ export function readThemeHintSeed(): {
   return { mode: hint.mode, appearance: hint.appearance };
 }
 
-/** Merge custom-theme fields into the FOUC hint. */
 export function writeCustomThemeHint(fields: {
   accentColor: string;
   radius: string;

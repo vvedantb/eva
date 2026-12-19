@@ -2,7 +2,6 @@ import { artifactMetaFromManifest, type ParsedArtifactMeta } from "@eva/shared/a
 
 export type { ParsedArtifactMeta } from "@eva/shared/artifactMeta";
 
-/** Reads the cowork-artifact-meta manifest from an artifact's HTML, with fallbacks. */
 export function parseArtifactMeta(
   html: string,
   fallbackName: string,

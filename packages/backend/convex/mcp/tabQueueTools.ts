@@ -135,14 +135,6 @@ function appTabNameError(
   return conflict ? `A tab named "${conflict.name}" already exists` : null;
 }
 
-/**
- * Tools for two things a chat shows that are not its transcript: the queue of
- * follow-ups waiting behind a busy turn, and the repo's custom sandbox tabs.
- *
- * Every read and write goes through the public Convex function the web UI
- * calls, as the MCP caller (mcpCallAsUser), so the UI's access checks apply.
- * Cancelling a queued message stays in entityTools (cancel_queued_message).
- */
 export function tabQueueTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -424,7 +416,7 @@ If a message starts running between your list and this call, the reorder fails; 
       name: "list_app_tabs",
       description: `List a repo's custom sandbox tabs (Settings > Tabs), enabled and disabled, in display order. Name no repo and it lists the repo of the chat you are running in.
 
-A custom tab shows one port inside the chat's sandbox in its own tab, through the same signed-in proxy as Preview, at the chat's "/<slug>" route. Each row has id, name, slug, icon (a Tabler icon name), port, enabled and order. ${REPO_WIDE_NOTE}`,
+A custom tab shows one port inside the chat's sandbox in its own tab, through the same signed-in proxy as Preview, at the chat's "/<slug>" route. Each row has id, name, slug, icon (a Tabler icon name), port, enabled and order.`,
       mutating: false,
       input: repoRefArgs,
       handler: async (ref) => {
@@ -499,7 +491,7 @@ The tab shows a port inside the sandbox (e.g. a database studio or storybook the
       name: "update_app_tab",
       description: `Change a custom sandbox tab's name, icon or port. Fields you omit keep their value. Renaming changes the tab's URL slug, so open links to the old slug stop working.
 
-Name no repo and it looks for the tab on the repo of the chat you are running in. ${REPO_WIDE_NOTE} Use set_app_tab_enabled to show or hide a tab.`,
+Name no repo and it looks for the tab on the repo of the chat you are running in. Use set_app_tab_enabled to show or hide a tab.`,
       mutating: true,
       input: {
         ...repoRefArgs,
@@ -588,7 +580,7 @@ ${REPO_WIDE_NOTE}`,
       name: "delete_app_tab",
       description: `Delete a custom sandbox tab from a repo. It disappears from every chat on that repo for the whole team and cannot be undone (recreate it with create_app_tab). To hide it for now, use set_app_tab_enabled instead.
 
-Name no repo and it looks for the tab on the repo of the chat you are running in. Ask the user in chat before calling, and pass confirmed: true only after they say yes.`,
+Name no repo and it looks for the tab on the repo of the chat you are running in.`,
       mutating: true,
       input: {
         ...repoRefArgs,

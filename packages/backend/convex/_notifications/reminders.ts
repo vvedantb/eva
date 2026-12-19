@@ -2,14 +2,11 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { remindNotification } from "../notifications";
 
-/** A waiting item is raised again once it has waited this long since it arrived or was last raised. */
 export const REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
-/** Items older than this are left alone: the sweep never digs up old history. */
 export const REMIND_HORIZON_MS = 28 * 24 * 60 * 60 * 1000;
 
 const MENTION_SCAN = 200;
 
-/** Whether an item that arrived at `createdAt` (last raised at `remindedAt`) is due a reminder at `now`. */
 export function reminderDue(
   item: { createdAt: number; remindedAt?: number },
   now: number,
@@ -18,12 +15,6 @@ export function reminderDue(
   return now - (item.remindedAt ?? item.createdAt) >= REMIND_AFTER_MS;
 }
 
-/**
- * The daily 3-day reminder (`crons.ts`). Raises again what still waits on
- * someone: a mention nobody answered (it stays unread until its reader posts,
- * see `waitsForReply`). It goes back to the top of the Inbox, unread, with
- * push and email by the person's settings. Bounded per run; safe to run twice.
- */
 export const remindWaiting = internalMutation({
   args: {},
   returns: v.object({ mentions: v.number() }),

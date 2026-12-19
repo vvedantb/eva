@@ -1,12 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { ListViewToken } from "react-native";
 
-/**
- * The transcript rows that have been on screen, so a row's heavy part (a
- * WebView) mounts only once its row is first seen, as the web's
- * `loading="lazy"` frame. Rows are never unseen: a page scrolled past keeps
- * its state, until the list itself recycles the row.
- */
 export type SeenRows = {
   onViewableItemsChanged: (info: { viewableItems: ListViewToken[] }) => void;
   subscribe: (listener: () => void) => () => void;
@@ -35,10 +29,8 @@ export function createSeenRows(): SeenRows {
   };
 }
 
-/** Null outside a transcript: everything counts as seen. */
 export const SeenRowsContext = createContext<SeenRows | null>(null);
 
-/** True once the row keyed `key` has been on screen. */
 export function useRowSeen(key: string): boolean {
   const rows = useContext(SeenRowsContext);
   return useSyncExternalStore(

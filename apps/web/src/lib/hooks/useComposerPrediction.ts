@@ -9,19 +9,6 @@ export interface ComposerPredictionTarget {
   lastMessageId: string;
 }
 
-/**
- * Composer prediction: the user's likely next message after the agent finishes
- * a turn, as ghost text for an empty composer (Codex "composer predictions").
- * The caller owns accepting it (set the value to `suggestion`).
- *
- * Pass `target` only while the chat waits on the user (agent idle, chat on
- * screen) — it doubles as the on/off switch. The server checks again and
- * returns "" for a running, failed or question-asking turn.
- *
- * One request per message: the result is keyed by `lastMessageId`, so typing
- * and clearing the draft shows the same prediction again without a new call,
- * and a stale result never shows under a newer reply.
- */
 export function useComposerPrediction(
   value: string,
   target: ComposerPredictionTarget | undefined,
@@ -38,9 +25,7 @@ export function useComposerPrediction(
   const isEmpty = value === "";
   const alreadyHave = result?.forMessageId === messageId;
 
-  /* eslint-disable no-effect/no-event-handler --
-     Async I/O: fetch a prediction whenever the composer is empty and the last
-     message changes. No single click handler owns that transition. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!parentId || !messageId || !isEmpty || alreadyHave) return;
     predict({ parentId })

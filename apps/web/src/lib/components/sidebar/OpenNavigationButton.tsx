@@ -2,14 +2,6 @@ import { cn, Button } from "@vvedantb/ui";
 import { IconMenu2 } from "@tabler/icons-react";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 
-/**
- * Opens the below-`md` navigation drawer from page content.
- *
- * Some routes are nothing but "pick an item from the sidebar" (`/automations`,
- * a repo's Documents / Reviews / Testing Arena index). On desktop the list is
- * beside them; on a phone the sidebar is a closed drawer, so those pages were
- * dead ends with no visible way forward. `md:hidden` keeps desktop unchanged.
- */
 export function OpenNavigationButton({
   label,
   className,

@@ -8,7 +8,7 @@ import { authMutation, hasRepoAccess } from "./functions";
 import { llmJson } from "./_shared/llmJson";
 import { buildPrBody } from "./prBody";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { buildRootDirectoryInstruction } from "./prompts";
+import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
 import { scheduleArenaCheckCompletion } from "./_arena/browserRun";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
@@ -159,7 +159,6 @@ export const fixWorkflow = workflow.define({
   },
 });
 
-/** Sets the evaluation report status to running. */
 export const setRunning = internalMutation({
   args: { reportId: v.id("evaluationReports") },
   returns: v.null(),
@@ -172,7 +171,6 @@ export const setRunning = internalMutation({
   },
 });
 
-/** Fetches document and repo data and builds the evaluation prompt with requirements. */
 export const getDocData = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.object({
@@ -188,7 +186,7 @@ export const getDocData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -249,7 +247,6 @@ const evalJsonSchema = z
   })
   .catch({ issues: [], summary: "Evaluation completed" });
 
-/** Saves evaluation results, parsing the LLM JSON into a severity-ranked issue list. */
 export const saveResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -297,7 +294,6 @@ export const saveResult = internalMutation({
   },
 });
 
-/** Records a workflow-level failure, handling both eval and fix phase errors. */
 export const saveWorkflowFailure = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -332,7 +328,6 @@ export const saveWorkflowFailure = internalMutation({
   },
 });
 
-/** Fetches failed evaluation results and builds the fix prompt and PR description. */
 export const getFixData = internalQuery({
   args: { reportId: v.id("evaluationReports"), docId: v.id("docs") },
   returns: v.object({
@@ -353,7 +348,7 @@ export const getFixData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -400,7 +395,6 @@ ${issues.map((issue) => `- [${issue.severity}] ${issue.title}: ${issue.descripti
   },
 });
 
-/** Saves the fix result with the PR URL and marks fix as completed. */
 export const saveFixResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -418,7 +412,6 @@ export const saveFixResult = internalMutation({
   },
 });
 
-/** Marks the fix phase as errored and clears the active workflow. */
 export const saveFixError = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),

@@ -1,26 +1,21 @@
 import { VIEW_MESSAGE_LABEL, type ViewedMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The centered muted line that stands in for a message no person typed, as
- * the web `SystemMessageLine`: who sent it, then `viewLabel` ("View message"
- * by default), which opens `body` read-only in a bottom sheet titled `title`.
- * The body mounts only while the sheet is open.
- */
 export function SystemMessageLine({
   children,
   title,
+  heading = title,
   body,
   viewLabel = VIEW_MESSAGE_LABEL,
 }: {
   children: ReactNode;
   title: string;
+  heading?: ReactNode;
   body: ReactNode;
   viewLabel?: string;
 }) {
@@ -46,7 +41,7 @@ export function SystemMessageLine({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="gap-3 px-3">
           <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
+            <SheetTitle>{heading}</SheetTitle>
           </SheetHeader>
           <SheetBody>{open ? <View className="pb-2">{body}</View> : null}</SheetBody>
         </SheetContent>
@@ -55,10 +50,6 @@ export function SystemMessageLine({
   );
 }
 
-/**
- * A system line's text, on one line. It truncates when space runs out; a
- * `fixed` label ("Message from") keeps its width so the name truncates.
- */
 export function SystemMessageLabel({
   children,
   strong = false,
@@ -80,18 +71,12 @@ export function SystemMessageLabel({
   );
 }
 
-/**
- * A system-sent message's line: its label, and its text in the sheet, in the
- * sender's chat bubble (`systemMessageSender`).
- */
 export function SentMessageLine({ label, content, sender }: { label: string; content: string; sender: ViewedMessageSender }) {
   return (
     <SystemMessageLine
       title={label}
       body={
-        <ViewedMessage sender={sender}>
-          <Markdown>{content}</Markdown>
-        </ViewedMessage>
+        <ViewedMessage sender={sender} content={content} />
       }
     >
       <SystemMessageLabel>{label}</SystemMessageLabel>

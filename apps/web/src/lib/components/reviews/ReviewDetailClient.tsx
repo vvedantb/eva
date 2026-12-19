@@ -14,11 +14,6 @@ import { usePrRefresh } from "./usePrOverview";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 
-/**
- * Standalone Reviews page for one pull request. Owns the PR title block and the
- * `$reviewTab` path param; the tabs come from `ReviewTabsPanel`, shared with the
- * sandbox Review tab.
- */
 export function ReviewDetailClient({
   prNumberParam,
   reviewTabParam,

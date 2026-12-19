@@ -1,23 +1,31 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { CHIP_TOKEN_REGEX } from "@eva/shared/mentionText";
-import { DATA_MENTION_TABLE, type DataMentionKind } from "./dataKinds";
+import type { DataMentionKind } from "./dataKinds";
+import { findReadableMention } from "./findEntity";
 
 interface ResolvedDocMention {
   kind: "document";
   title: string;
   content: string;
+  repo: string | null;
 }
 
 interface ResolvedMcpMention {
   kind: Exclude<DataMentionKind, "document">;
   title: string;
   id: string;
+  repo: string | null;
 }
 
 export interface ResolvedMentionsResult {
   resolvedMessage: string;
   prefixBlock: string;
+}
+
+export interface MentionScope {
+  repoId: Id<"githubRepos">;
+  userId: Id<"users">;
 }
 
 function dataTokenMatches(message: string) {
@@ -26,74 +34,62 @@ function dataTokenMatches(message: string) {
   );
 }
 
-/**
- * Walks `#[Title](id)` (and older `@[Title](id)`) tokens in `message`, looks
- * up each id against docs / sessions / projects / agentTasks (scoped to
- * `repoId`), and returns:
- *   - `resolvedMessage`: tokens replaced inline with plain `#Title` / `@Title`
- *   - `prefixBlock`: doc bodies inlined + MCP fetch hints for other entities
- *
- * Unresolved tokens (wrong repo / missing / user ids) still become plain text
- * so prose stays readable, but they are omitted from the prefix block.
- */
+const CHAT_REF: Record<
+  Exclude<DataMentionKind, "document">,
+  { label: string; agentKind: "session" | "task" | "project" }
+> = {
+  quickTask: { label: "Quick task", agentKind: "task" },
+  session: { label: "Session", agentKind: "session" },
+  project: { label: "Project", agentKind: "project" },
+};
+
 export async function resolveDocMentions(
   ctx: QueryCtx,
   message: string,
-  repoId: Id<"githubRepos">,
+  scope: MentionScope,
 ): Promise<ResolvedMentionsResult> {
   const matches = dataTokenMatches(message);
   if (matches.length === 0) {
     return { resolvedMessage: message, prefixBlock: "" };
   }
 
-  const uniqueIds = new Set<string>();
-  for (const match of matches) {
-    uniqueIds.add(match[3]);
-  }
-
-  const docs = new Map<string, ResolvedDocMention>();
-  const mcpRefs = new Map<string, ResolvedMcpMention>();
-
-  const ids = [...uniqueIds];
+  const ids = [...new Set(matches.map((match) => match[3]))];
   const resolved = await Promise.all(
-    ids.map((rawId) => resolveMention(ctx, rawId, repoId)),
+    ids.map((rawId) => resolveMention(ctx, rawId, scope)),
   );
-  ids.forEach((rawId, i) => {
-    const mention = resolved[i];
-    if (mention === null) return;
-    if (mention.kind === "document") docs.set(rawId, mention);
-    else mcpRefs.set(rawId, mention);
-  });
+  const docs: ResolvedDocMention[] = [];
+  const mcpRefs: ResolvedMcpMention[] = [];
+  for (const mention of resolved) {
+    if (mention === null) continue;
+    if (mention.kind === "document") docs.push(mention);
+    else mcpRefs.push(mention);
+  }
 
   const resolvedMessage = stripMentionTokens(message);
 
   const sections: string[] = [];
 
-  if (docs.size > 0) {
-    const docSections = [...docs.values()].map(
-      (doc) => `### ${doc.title}\n${doc.content}`,
+  if (docs.length > 0) {
+    const docSections = docs.map(
+      (doc) =>
+        `### ${doc.title}${doc.repo === null ? "" : ` (repo ${doc.repo})`}\n${doc.content}`,
     );
     sections.push(
       `## Referenced documents\n\n${docSections.join("\n\n---\n\n")}`,
     );
   }
 
-  if (mcpRefs.size > 0) {
-    const lines = [...mcpRefs.values()].map((ref) => {
-      const table = DATA_MENTION_TABLE[ref.kind];
-      const kindLabel =
-        ref.kind === "quickTask"
-          ? "Quick task"
-          : ref.kind === "session"
-            ? "Session"
-            : "Project";
-      return `- ${kindLabel} "${ref.title}" — id \`${ref.id}\` (table \`${table}\`)`;
+  if (mcpRefs.length > 0) {
+    const lines = mcpRefs.map((ref) => {
+      const { label, agentKind } = CHAT_REF[ref.kind];
+      const repo = ref.repo === null ? "" : `, repo \`${ref.repo}\``;
+      return `- ${label} "${ref.title}": kind \`${agentKind}\`, id \`${ref.id}\`${repo}`;
     });
     sections.push(
       [
         "## Referenced Eva data",
         "",
-        "The user referenced these entities. Use Eva MCP tools (`query_table`, `get_document`, `get_eva_doc`, `list_eva_docs`, or message/history queries as appropriate) to load their content before answering — do not invent details.",
+        "The user referenced these Eva chats. Before you answer, call `get_agent_state` with each kind and id to read its status, pull requests and recent messages. Do not invent details.",
         "",
         ...lines,
       ].join("\n"),
@@ -111,48 +107,24 @@ export async function resolveDocMentions(
 async function resolveMention(
   ctx: QueryCtx,
   rawId: string,
-  repoId: Id<"githubRepos">,
+  scope: MentionScope,
 ): Promise<ResolvedDocMention | ResolvedMcpMention | null> {
-  const docId = ctx.db.normalizeId("docs", rawId);
-  if (docId) {
-    const doc = await ctx.db.get(docId);
-    if (doc && doc.repoId === repoId) {
-      return { kind: "document", title: doc.title, content: doc.content };
-    }
+  const entity = await findReadableMention(ctx.db, rawId, scope.userId);
+  if (!entity) return null;
+  const repoRow =
+    entity.repoId === scope.repoId ? null : await ctx.db.get(entity.repoId);
+  const repo = repoRow ? `${repoRow.owner}/${repoRow.name}` : null;
+  if (entity.kind === "document") {
+    return {
+      kind: "document",
+      title: entity.row.title,
+      content: entity.row.content,
+      repo,
+    };
   }
-
-  const sessionId = ctx.db.normalizeId("sessions", rawId);
-  if (sessionId) {
-    const session = await ctx.db.get(sessionId);
-    if (session && session.repoId === repoId) {
-      return { kind: "session", title: session.title, id: session._id };
-    }
-  }
-
-  const projectId = ctx.db.normalizeId("projects", rawId);
-  if (projectId) {
-    const project = await ctx.db.get(projectId);
-    if (project && project.repoId === repoId) {
-      return { kind: "project", title: project.title, id: project._id };
-    }
-  }
-
-  const taskId = ctx.db.normalizeId("agentTasks", rawId);
-  if (taskId) {
-    const task = await ctx.db.get(taskId);
-    if (task && task.repoId === repoId) {
-      return { kind: "quickTask", title: task.title, id: task._id };
-    }
-  }
-  return null;
+  return { kind: entity.kind, title: entity.row.title, id: entity.row._id, repo };
 }
 
-/**
- * Replaces every `@[Title](id)` / `#[Title](id)` token with plain `@Title` /
- * `#Title`. Used when embedding historical messages into a follow-up prompt —
- * we want the conversation to read naturally without re-injecting old doc
- * content.
- */
 export function stripMentionTokens(message: string): string {
   return message.replace(CHIP_TOKEN_REGEX, (full, char: string, title: string) =>
     char === "/" ? full : `${char}${title}`,

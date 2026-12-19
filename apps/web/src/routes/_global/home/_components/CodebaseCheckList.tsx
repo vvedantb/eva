@@ -8,10 +8,6 @@ export interface CodebaseCheckItem {
   checked: boolean;
 }
 
-/**
- * Codebase rows with a checkbox each, grouped under their `owner/name`.
- * Shared by "New apps found" and "Visible Codebases" so both look the same.
- */
 export function CodebaseCheckList({
   items,
   onCheckedChange,

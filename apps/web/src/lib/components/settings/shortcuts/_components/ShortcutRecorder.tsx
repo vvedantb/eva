@@ -1,21 +1,11 @@
 import { useState } from "react";
 import { cn, Button } from "@vvedantb/ui";
 import { useHotkeyRecorder, type Hotkey } from "@tanstack/react-hotkeys";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import { slotDigitOf, type ShortcutDef } from "@/lib/hotkeys/registry";
 
 const SLOT_HINT = "That combo needs to end in a digit from 1 to 9.";
 
-/**
- * The record button for one shortcut row. Click it, press the combo, done —
- * Escape cancels and Backspace clears back to the default, both handled by the
- * library's recorder.
- *
- * The button also cancels, because Escape and Backspace do not exist on a phone:
- * tapping it used to arm recording with no way out and no way to record, so the
- * row was a dead end on touch. Rebinding a shortcut still needs a keyboard —
- * that is inherent — but entering the state is now reversible for everyone.
- */
 export function ShortcutRecorder({
   def,
   binding,

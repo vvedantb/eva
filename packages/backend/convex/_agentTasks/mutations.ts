@@ -1,4 +1,5 @@
 import { reopenProject } from "../_projects/completion";
+import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Id } from "../_generated/dataModel";
@@ -75,7 +76,7 @@ import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import {
   scheduleTaskExecution,
   startTaskExecution,
-  taskSubmission,
+  type TaskSubmission,
 } from "./execution";
 
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
@@ -85,7 +86,6 @@ const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
-/** Updates editable fields on an agent task and notifies on assignment changes. */
 export const update = authMutation({
   args: updateTaskArgs,
   returns: v.null(),
@@ -134,6 +134,9 @@ export const update = authMutation({
     }
     await ctx.db.patch(args.id, updates);
     const updated = { ...current, ...updates };
+    if (updated.projectId !== task.projectId) {
+      await retagTaskLogs(ctx.db, task, updated.projectId);
+    }
     await mirrorOwnerIntoSession(ctx, { kind: "task", task: updated });
     if (targetRepoId) {
       await moveTaskRunSummary(ctx, args.id, targetRepoId);
@@ -150,7 +153,6 @@ export const update = authMutation({
   },
 });
 
-/** Transitions a task to a new status and notifies on completion. */
 export const updateStatus = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -238,6 +240,7 @@ export const updateStatus = authMutation({
           prUrl,
           sandboxId,
           repoId: task.repoId,
+          owner: { kind: "task", taskId: task._id },
           restoreStoppedSandbox: !sandboxActive,
         });
       }
@@ -327,10 +330,6 @@ export const removeAttachment = authMutation({
   },
 });
 
-/**
- * Archives a task: hidden from lists, its page still opens read-only. Cancels
- * its scheduled run and retires its session (sandbox stopped).
- */
 export const archive = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
@@ -347,11 +346,6 @@ export const archive = authMutation({
   },
 });
 
-/**
- * Brings an archived task back to the lists it left. A cancelled scheduled
- * run stays cancelled. A live task gets its session back; a done or cancelled
- * task's session stays retired with its status.
- */
 export const unarchive = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
@@ -374,7 +368,7 @@ export const unarchive = authMutation({
   },
 });
 
-const newTaskFields = {
+export const newTaskFields = {
   repoId: v.id("githubRepos"),
   baseBranch: v.optional(v.string()),
   model: v.optional(aiModelValidator),
@@ -388,22 +382,13 @@ const newTaskFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
 
-type NewTodoTask = ObjectType<typeof newTaskFields> & {
+export type NewTodoTask = ObjectType<typeof newTaskFields> & {
   title?: string;
   description?: string;
   phaseLabel?: string;
   linkedRepoIds?: Id<"githubRepos">[];
 };
 
-/**
- * Creates one `todo` task, in a project when `projectId` is set (next
- * `taskNumber`; the repo may be any the user can access).
- * The one insert for `createQuickTask`, agents' `create_task` and the
- * coordinator's tasks (`_projects/batches.ts`). A project task either starts
- * (`start`: approved, the scheduler runs it) or goes to the project's
- * coordinator at once (`handTasksToCoordinator`), which starts it or adds it
- * to an open task.
- */
 export async function createTodoTask(
   ctx: MutationCtx & { userId: Id<"users"> },
   args: NewTodoTask,
@@ -447,7 +432,9 @@ export async function createTodoTask(
     taskNumber,
     tags: normalizeTaskTags(args.tags),
     priority: args.priority,
-    attachmentStorageIds: args.attachmentStorageIds,
+    attachmentStorageIds: args.attachmentStorageIds?.length
+      ? args.attachmentStorageIds
+      : undefined,
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
     approvedAt:
@@ -486,74 +473,70 @@ export async function createTodoTask(
   return taskId;
 }
 
-/**
- * Creates a task from a person's prompt; the title comes from it. "Save"
- * files it in To Do, or hands a project task to the project's coordinator.
- * "Save and Run" (`run`) starts it: a project task is approved, so the
- * project's scheduler runs it; any other task starts now.
- */
-export const createQuickTask = authMutation({
-  args: {
-    ...newTaskFields,
-    description: v.string(),
-    run: v.optional(v.boolean()),
-    scheduledAt: v.optional(v.number()),
-  },
-  returns: v.id("agentTasks"),
-  handler: async (ctx, args) => {
-    const { run, scheduledAt, ...fields } = args;
-    const submission = taskSubmission(run, scheduledAt);
-    const taskId = await createTodoTask(ctx, fields, {
-      start: submission.kind === "run",
-    });
-    if (submission.kind === "schedule") {
-      await scheduleTaskExecution(ctx, taskId, submission.at);
-    } else if (submission.kind === "run" && args.projectId === undefined) {
-      await startTaskExecution(ctx, taskId);
-    }
-    return taskId;
-  },
-});
+export async function createFormTask(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  fields: NewTodoTask,
+  submission: TaskSubmission,
+): Promise<Id<"agentTasks">> {
+  const taskId = await createTodoTask(ctx, fields, {
+    start: submission.kind === "run",
+  });
+  if (submission.kind === "schedule") {
+    await scheduleTaskExecution(ctx, taskId, submission.at);
+  } else if (submission.kind === "run" && fields.projectId === undefined) {
+    await startTaskExecution(ctx, taskId);
+  }
+  return taskId;
+}
 
-/**
- * An agent's `create_task` / `create_and_run_task` outside a project's
- * coordinator (`mcp/tools.ts`): as `createQuickTask`, with the agent's own
- * title when it gives one. A project task starts when `run` (its project's
- * scheduler runs it), else it goes to the project's coordinator.
- */
 export const createAgentTask = internalMutation({
   args: {
     userId: v.string(),
     run: v.boolean(),
     repoId: v.string(),
     projectId: v.optional(v.string()),
+    fromProjectTask: v.optional(v.boolean()),
     title: v.optional(v.string()),
     description: v.string(),
     baseBranch: v.optional(v.string()),
     phaseLabel: v.optional(v.string()),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
-  returns: v.id("agentTasks"),
+  returns: v.object({
+    taskId: v.id("agentTasks"),
+    joinedProject: v.boolean(),
+  }),
   handler: async (ctx, args) => {
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
-    return await createTodoTask(
+    const repoId = normalizeIdOrThrow(ctx.db, "githubRepos", args.repoId, "Repo");
+    const requestedProjectId =
+      args.projectId === undefined
+        ? undefined
+        : normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project");
+    const project =
+      requestedProjectId === undefined ? null : await ctx.db.get(requestedProjectId);
+    const projectId =
+      requestedProjectId !== undefined &&
+      (args.fromProjectTask !== true || project?.repoId === repoId)
+        ? requestedProjectId
+        : undefined;
+    const taskId = await createTodoTask(
       { ...ctx, userId },
       {
-        repoId: normalizeIdOrThrow(ctx.db, "githubRepos", args.repoId, "Repo"),
-        projectId:
-          args.projectId === undefined
-            ? undefined
-            : normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
+        repoId,
+        projectId,
         title: args.title,
         description: args.description,
         baseBranch: args.baseBranch,
         phaseLabel: args.phaseLabel,
+        attachmentStorageIds: args.attachmentStorageIds,
       },
-      { start: args.run },
+      { start: args.run && !(args.fromProjectTask === true && projectId !== undefined) },
     );
+    return { taskId, joinedProject: projectId !== undefined };
   },
 });
 
-/** Creates multiple tasks at once for a given repo. */
 export const createQuickTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -594,7 +577,6 @@ export const createQuickTasksBatch = authMutation({
   },
 });
 
-/** Assigns one or more existing tasks to a project with sequential task numbers. */
 export const assignToProject = authMutation({
   args: {
     taskIds: v.array(v.id("agentTasks")),
@@ -647,6 +629,7 @@ export const assignToProject = authMutation({
         taskNumber: maxTaskNumber + moved.length,
         updatedAt: Date.now(),
       });
+      await retagTaskLogs(ctx.db, task, args.projectId);
     }
     if (moved.length > 0) await reopenProject(ctx, args.projectId);
     await handTasksToCoordinator(ctx, args.projectId, moved);
@@ -654,7 +637,6 @@ export const assignToProject = authMutation({
   },
 });
 
-/** Creates multiple tasks and optionally wraps them in a new project. */
 export const createTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -662,6 +644,7 @@ export const createTasksBatch = authMutation({
       v.object({
         title: v.optional(v.string()),
         description: v.optional(v.string()),
+        attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
       }),
     ),
     projectTitle: v.optional(v.string()),
@@ -714,6 +697,7 @@ export const createTasksBatch = authMutation({
         baseBranch,
         numId,
         projectId,
+        attachmentStorageIds: task.attachmentStorageIds,
       });
       await createTaskRunSummary(ctx, taskId, args.repoId);
       if (args.model !== undefined) {

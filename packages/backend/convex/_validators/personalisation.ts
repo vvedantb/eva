@@ -1,4 +1,3 @@
-/** Hardcoded preset prompts mapped to each user role. These only affect response style and communication tone — they must NOT influence what code edits are made. */
 export const PERSONALISATION_PRESETS = {
   business: {
     label: "Business",
@@ -10,7 +9,7 @@ export const PERSONALISATION_PRESETS = {
     label: "Developer",
     description: "Technical, code-focused communication",
     prompt:
-      "When explaining your work, be technically precise and comprehensive. Include relevant code snippets, reference specific functions, files, and modules by name. Discuss architecture decisions, performance tradeoffs, edge cases considered, and any technical debt introduced or resolved. Explain the 'why' behind implementation choices, mention alternative approaches you rejected and why, and flag any areas that may need follow-up or refactoring. This only affects how you communicate — make the same code edits you normally would.",
+      "When explaining your work, be technically precise: name the files, functions and modules you changed, and say why when the reason is not obvious. This only affects how you communicate — make the same code edits you normally would.",
   },
   designer: {
     label: "Designer",

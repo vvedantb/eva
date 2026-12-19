@@ -2,11 +2,6 @@ const SANDBOX_REPO_PREFIXES = ["/tmp/repo/", "/workspace/repo/"] as const;
 
 const WORKSPACE_PREFIX = "/tmp/workspace/";
 
-/**
- * Repo name a path belongs to when it sits under the multi-repo workspace
- * root (`/tmp/workspace/<name>/…`), or `null` for the primary repo
- * (`/tmp/repo/…`, or legacy `/workspace/repo/…`).
- */
 export function workspaceRepoName(path: string): string | null {
   if (!path.startsWith(WORKSPACE_PREFIX)) return null;
   const rest = path.slice(WORKSPACE_PREFIX.length);
@@ -15,18 +10,11 @@ export function workspaceRepoName(path: string): string | null {
   return rest.slice(0, slash);
 }
 
-/**
- * Checkout root a sandbox path belongs to when it is a linked repo
- * (`/tmp/workspace/<name>` — the same value as `sessionRepos.path`), or `null`
- * for the primary repo. Lets a file opened from the chat select the right root
- * in the Files tab instead of listing the primary beside another repo's file.
- */
 export function workspaceRootPath(path: string): string | null {
   const repoName = workspaceRepoName(path);
   return repoName === null ? null : `${WORKSPACE_PREFIX}${repoName}`;
 }
 
-/** Strips sandbox absolute prefixes so Diffs tab paths align with git diff keys. */
 export function toRepoRelativePath(path: string): string {
   for (const prefix of SANDBOX_REPO_PREFIXES) {
     if (path.startsWith(prefix)) {
@@ -36,12 +24,6 @@ export function toRepoRelativePath(path: string): string {
   return path;
 }
 
-/**
- * Inverse of `toRepoRelativePath` for Diffs → Files. Repo-relative git paths
- * become the absolute `?file=` the viewer reads; already-absolute paths pass
- * through. `/tmp/repo` is the Eva sandbox root and the prefix Files already
- * understands when the live listing root has not loaded yet.
- */
 export function toSandboxFilePath(path: string): string {
   const trimmed = path.trim();
   if (trimmed.length === 0) return trimmed;

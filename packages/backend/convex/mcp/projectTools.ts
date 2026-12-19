@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import {
   guarded,
   mcpGetContext,
+  confirmedDeleteArg,
   mcpTaskModelArg,
   type McpCredentials,
 } from "./toolShared";
@@ -17,10 +18,6 @@ import {
   ROUTINE_GATES,
 } from "@eva/shared/projectRoutines";
 
-/**
- * Names one task of the caller's project: its Convex id, or its number in the
- * project ("#3" → 3). Shared by the project-aware task tools.
- */
 export const projectTaskRefArgs = {
   taskId: z
     .string()
@@ -35,10 +32,6 @@ export const projectTaskRefArgs = {
     ),
 };
 
-/**
- * Resolves `taskId` / `taskNumber` to a task id inside the caller's project.
- * A bare `taskId` passes through (the tool's own checks apply to it).
- */
 export async function resolveProjectTaskRef(
   ctx: ActionCtx,
   caller: ProjectCaller | undefined,
@@ -60,10 +53,6 @@ export async function resolveProjectTaskRef(
   );
 }
 
-/**
- * A child task never changes a sibling's or its project's doc or artifact
- * (decision 14). Null when the caller may write the row.
- */
 export async function siblingRowRefusal(
   ctx: ActionCtx,
   caller: ProjectCaller | undefined,
@@ -82,29 +71,13 @@ export async function siblingRowRefusal(
   );
 }
 
-const QUIET_REPLY_REFUSALS: Record<
-  "not_coordinator_chat" | "no_turn" | "not_a_wake" | "person_message",
-  string
-> = {
-  not_coordinator_chat: "quiet_reply works only in this project's coordinator chat.",
-  no_turn: "No turn is running in this chat.",
-  not_a_wake: "Only an automatic [project-update] turn can be quiet. Reply in full.",
-  person_message: "A person's message reached this turn. Reply to it in full.",
-};
-
-/**
- * Tools that exist only inside a project (`projectToolAccess` hides each
- * from every other caller): the coordinator's summary, retry, and its start
- * and merge of tasks handed to it, and a child task's report up to its
- * coordinator.
- */
 export function projectTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
 ): EvaTool[] {
   const caller = projectCallerOf(credentials.owner);
   if (caller === undefined) return [];
-  const { clerkUserId, chatId } = credentials;
+  const { clerkUserId } = credentials;
   const tools: EvaTool[] = [];
 
   tools.push(
@@ -112,6 +85,7 @@ export function projectTools(
       name: "update_project_summary",
       description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write task counts: the project shows live counts above the summary.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         markdown: z.string().describe("The full summary as markdown."),
       },
@@ -238,31 +212,6 @@ export function projectTools(
     }),
   );
 
-  tools.push(
-    defineTool({
-      name: "quiet_reply",
-      description: `Mark this turn's reply as needing nothing from the person (coordinator only). Use it only on an automatic "[project-update]" turn (task turn ends, PR checks, review bots, routines) when there is no decision, question, merge-ready report, failure or asked-for news for the person. The reply then folds into the "Project update" line; the person can still open it. Call it, then reply in one line. It is refused on a turn a person's message started or reached.`,
-      mutating: true,
-      input: {},
-      handler: async () =>
-        guarded(async () => {
-          if (caller.role !== "coordinator") {
-            return toolErrorResult("Only the project coordinator replies quietly.");
-          }
-          if (chatId === undefined) {
-            return toolErrorResult("This call has no coordinator chat.");
-          }
-          await mcpGetContext(ctx, clerkUserId);
-          const status = await ctx.runMutation(
-            internal._projects.quietReply.markQuietReply,
-            { projectId: caller.projectId, chatId },
-          );
-          if (status === "quiet") return toolJsonResult({ status });
-          return toolErrorResult(QUIET_REPLY_REFUSALS[status]);
-        }),
-    }),
-  );
-
   tools.push(...routineTools(caller, ctx, clerkUserId));
 
   tools.push(
@@ -270,8 +219,9 @@ export function projectTools(
       name: "report_to_coordinator",
       description: `Send a message up to this project's coordinator (project tasks only). Both kinds show on your task's row in the coordinator chat.
 - ${REPORT_KIND_RULE}
-- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Do not commit partial work after an ask. Only one ask can be open at a time.`,
+- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Only one ask can be open at a time.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         kind: z.enum(["report", "ask"]).describe('"report" or "ask".'),
         text: z.string().min(1).describe("The report or the question."),
@@ -349,7 +299,7 @@ function routineTools(
   return [
     defineTool({
       name: "create_routine",
-      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words.`,
+      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. Use it, not a task, when the person asks for something that repeats ("every weekday at 9…", "whenever a PR merges…"). Add a gate when the routine only matters if something is wrong. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words ("Weekdays 09:00").`,
       mutating: true,
       input: {
         title: z.string().min(1).describe('A short name, e.g. "Nudge stuck tasks".'),
@@ -413,15 +363,15 @@ function routineTools(
       name: "delete_routine",
       description: `Delete a project routine (coordinator only).`,
       mutating: true,
-      input: { routineId: routineIdInput },
-      handler: async (input) =>
+      input: { routineId: routineIdInput, confirmed: confirmedDeleteArg },
+      handler: async ({ routineId }) =>
         guarded(async () => {
           const who = await coordinator();
           await ctx.runMutation(
             internal._projects.routines.deleteRoutineAsCoordinator,
-            { ...who, ...input },
+            { ...who, routineId },
           );
-          return toolJsonResult({ routineId: input.routineId, status: "deleted" });
+          return toolJsonResult({ routineId, status: "deleted" });
         }),
     }),
     defineTool({

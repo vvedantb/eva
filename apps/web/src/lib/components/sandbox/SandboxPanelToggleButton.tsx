@@ -12,7 +12,6 @@ import {
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 
-/** Show/hide the sandbox content pane; the icon rail stays. */
 export function SandboxPanelToggleButton({
   collapsed,
   onToggle,

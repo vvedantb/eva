@@ -25,18 +25,13 @@ import { BaseBranchChip } from "@/chat/BranchChips";
 import { ModelChip } from "@/chat/ModelChip";
 import { useUpdateRepoConfig } from "@/settings/useUpdateRepoConfig";
 import { SwitchRow } from "@/ui/SwitchRow";
+import { AveRepoSwitchRow } from "@/settings/AveRepoSwitchRow";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
 type Repo = Doc<"githubRepos">;
 type ConfigFields = Omit<FunctionArgs<typeof api.githubRepos.updateConfig>, "repoId">;
 
-/**
- * An app's Settings → Repository, as the web page: its name (Rename), the
- * defaults (base branch, model and traits), the sandbox switches (usable by
- * other sandboxes, agent memory), and this app's deployment project, sandbox
- * size and domains. Each change saves at once.
- */
 export default function RepositorySettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
@@ -116,6 +111,7 @@ function RepositorySettings({ repo }: { repo: Repo }) {
           checked={repo.agentMemoryEnabled === true}
           onCheckedChange={(on) => commit({ agentMemoryEnabled: on })}
         />
+        <AveRepoSwitchRow repoId={repo._id} />
       </SettingsSection>
       <SettingsSection title="This app">
         <View className="gap-5">

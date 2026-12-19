@@ -11,14 +11,6 @@ import {
 } from "./_components/TimelineRows";
 import { buildPrTimeline, groupTimelineRows } from "@eva/shared";
 
-/**
- * The Timeline tab, as t3code draws it: one rail down the left, every event a
- * row on it — the opening, each push, each verdict, the merge — and each run of
- * remarks folded into one conversation row that opens in place.
- *
- * A commit row opens the Code tab scoped to that commit, so "what did this push
- * change" is one click from the rail.
- */
 export function ReviewTimelineTab({
   repoId,
   overview,

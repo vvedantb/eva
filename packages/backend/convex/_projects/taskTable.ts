@@ -24,34 +24,39 @@ import {
   listProjectTasks,
   loadProjectFactsContext,
   projectTaskFacts,
+  settledTaskFacts,
   taskLabel,
 } from "./scheduler";
 
-/**
- * Every child task's facts for the project (by task id, in no set order) and
- * whether its coordinator has a turn open. The one loader the list queries share.
- */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
+  listed?: Doc<"agentTasks">[],
+  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
+  openIds?: Promise<ReadonlySet<string>>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
-  coordinatorBusy: boolean;
+  coordinatorTurnOpen: boolean;
 }> {
   const [tasks, context] = await Promise.all([
-    listProjectTasks(db, project._id),
+    listed ?? listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map((task) => projectTaskFacts(db, context, task)),
+    tasks.map(async task => {
+      const stage = projectTaskStage(task);
+      if (openIds && task.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+        return settledTaskFacts(task, (await openIds).has(task._id));
+      }
+      return await projectTaskFacts(db, context, task, undefined, await sessionFor?.(task));
+    }),
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),
-    coordinatorBusy: context.coordinatorBusy,
+    coordinatorTurnOpen: context.coordinatorTurnOpen,
   };
 }
 
-/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -60,7 +65,6 @@ export async function derivedProjectStage(
   return projectStage(tasks, project.completedAt);
 }
 
-/** At most this many tasks go into the coordinator's prompt table. */
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
 
 const ROW_TEXT_MAX = 300;
@@ -69,7 +73,7 @@ export { projectTaskFactsValidator, projectTaskRowValidator };
 
 export type ProjectTaskRow = Infer<typeof projectTaskRowValidator>;
 
-function clip(text: string): string {
+export function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
@@ -141,24 +145,13 @@ async function taskRow(
   };
 }
 
-/**
- * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row. With `include`, only the tasks
- * it keeps get a row, so a caller that needs a few rows skips the facts of
- * the rest.
- */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
-  include?: (task: Doc<"agentTasks">) => Promise<boolean>,
 ): Promise<ProjectTaskRow[]> {
   const [tasks, context, coordinator] = await Promise.all([
-    listProjectTasks(db, project._id).then(async (all) => {
-      if (!include) return all;
-      const kept = await Promise.all(all.map(include));
-      return all.filter((_, index) => kept[index]);
-    }),
+    listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
     findOwnedSession(db, { kind: "project", projectId: project._id }),
   ]);
@@ -199,32 +192,39 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
   return `| ${taskLabel(row).replaceAll("|", "/")} (${row.taskId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
 }
 
-/**
- * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state (a scheduled task's start in the person's `timeZone`), and open asks
- * or new reports; an open task with neither shows its latest real assistant
- * reply. At most
- * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
- * the table is cut. Empty when the project has no tasks.
- */
+function isFinished(row: ProjectTaskRow): boolean {
+  return (
+    !row.locked &&
+    (row.stage === "launched" || row.stage === "cancelled") &&
+    row.openAsk === undefined &&
+    row.newReports.length === 0
+  );
+}
+
 export function formatProjectTaskTable(
   rows: readonly ProjectTaskRow[],
   timeZone: string,
 ): string {
   if (rows.length === 0) return "";
-  const open = rows.filter(
-    (row) => row.locked || (row.stage !== "launched" && row.stage !== "cancelled"),
-  );
-  const ended = rows.filter((row) => !open.includes(row));
-  const shown = [...open, ...ended].slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
-  const cut =
-    rows.length > shown.length
-      ? `\n[${rows.length - shown.length} more ended tasks not shown. Call list_agents with scope "project" for all.]`
-      : "";
-  return [
-    `Project tasks (live when this turn started):`,
-    `| Task | State | Phase | Repo | PR | Asks and reports |`,
-    `|---|---|---|---|---|---|`,
-    ...shown.map((row) => formatRow(row, timeZone)),
-  ].join("\n") + cut;
+  const open = rows.filter((row) => !isFinished(row));
+  const shown = open.slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
+  const finished = rows.length - open.length;
+  const notes = [
+    open.length > shown.length
+      ? `[${open.length - shown.length} more open tasks not shown. Call list_agents with scope "project" for all.]`
+      : "",
+    finished > 0
+      ? `[${finished} finished tasks (launched or cancelled, nothing open) not shown. Call list_agents with scope "project" for them.]`
+      : "",
+  ].filter((note) => note !== "");
+  const table =
+    shown.length === 0
+      ? [`Project tasks (live when this turn started): none open.`]
+      : [
+          `Project tasks (live when this turn started):`,
+          `| Task | State | Phase | Repo | PR | Asks and reports |`,
+          `|---|---|---|---|---|---|`,
+          ...shown.map((row) => formatRow(row, timeZone)),
+        ];
+  return [...table, ...notes].join("\n");
 }

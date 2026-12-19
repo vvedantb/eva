@@ -45,7 +45,6 @@ import { isReadOnlySandboxOwner } from "../_sessions/owner";
 export const WORKSPACE_DIR = "/tmp/repo";
 export const LEGACY_WORKSPACE_DIR = "/workspace/repo";
 
-/** Kills prior agent runners without matching the current shell wrapper. */
 export const KILL_PRIOR_AGENT_PROCESSES_CMD =
   'pid=$(cat /tmp/run-design.pid 2>/dev/null || true); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then comm=$(cat "/proc/$pid/comm" 2>/dev/null || true); cmdline=$(tr "\\0" " " < "/proc/$pid/cmdline" 2>/dev/null || true); if [ "$comm" = "node" ]; then case "$cmdline" in *"/tmp/run-design.mjs"*) kill "$pid" 2>/dev/null || true;; esac; fi; fi; ' +
   "pkill -x claude 2>/dev/null || true; " +
@@ -55,36 +54,25 @@ export const KILL_PRIOR_AGENT_PROCESSES_CMD =
   "pkill -x cursor-agent 2>/dev/null || true; " +
   "true";
 
-/** Returns a shell expression that resolves to the active workspace directory. */
 export function workspaceDirShell(): string {
   return `$(if [ -d ${WORKSPACE_DIR} ]; then printf %s ${WORKSPACE_DIR}; elif [ -d ${LEGACY_WORKSPACE_DIR} ]; then printf %s ${LEGACY_WORKSPACE_DIR}; else printf %s ${WORKSPACE_DIR}; fi)`;
 }
 
-/**
- * First line of every dev-service launch script (dev server, background
- * commands such as `convex dev`): makes that shell and all its children the
- * kernel OOM killer's first choice. Eva restarts these services on its own
- * (preview self-heal, `runBackgroundCommands`' dead-only relaunch), but a
- * killed agent costs the user the turn. Raising a score needs no privilege.
- * Kill order: dev services (+500), then agent workers (+300, see
- * callback-src/providers/opencodeServer.ts), the callback (-600) last.
- */
 export const PREFER_OOM_KILL_LINE =
   "echo 500 > /proc/self/oom_score_adj 2>/dev/null || true";
+
+export function backgroundLaunchLine(i: number): string {
+  const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+}
 
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
 export const SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS = 30;
 export const ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS = 600;
-/**
- * Bound for an explicit resume attempt when the sandbox/snapshot may be gone.
- * Healthy Vercel resumes take seconds; waiting the full archived 600s then
- * hard-failing is worse than falling through to a fresh create.
- */
 export const RESUME_READY_TIMEOUT_SECONDS = 180;
 
 const EXEC_CLIENT_TIMEOUT_BUFFER_MS = 15_000;
 
-/** Runs a command on a {@link SandboxHandle} and returns stdout, throwing on a non-zero exit. */
 export async function execHandle(
   handle: SandboxHandle,
   cmd: string,
@@ -111,17 +99,6 @@ export async function execHandle(
   return resp.output;
 }
 
-/**
- * Ensures the Docker daemon is running inside the sandbox.
- *
- * dockerd is launched as a backgrounded process (not a system service), so it
- * does not survive sandbox auto-stop/resume. This helper is idempotent:
- *   - If `docker info` already succeeds, it's a no-op.
- *   - Otherwise, it cleans up stale sockets/containerd remnants and starts dockerd.
- *
- * Returns whether `docker info` succeeds after the attempt. Callers that need
- * Docker (e.g. seeded Supabase restore) should skip their work when this is false.
- */
 export async function ensureDockerDaemon(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
@@ -170,11 +147,6 @@ export async function ensureDockerDaemon(
   return false;
 }
 
-/**
- * Vercel-specific dockerd bootstrap. Fresh/restored Vercel sandboxes ship docker
- * from the seeded snapshot but never auto-start dockerd — mirrors the seed-run
- * docker-bootstrap stage in snapshotActions.ts.
- */
 export async function bootstrapVercelDocker(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
@@ -220,16 +192,6 @@ export async function bootstrapVercelDocker(
   }
 }
 
-/**
- * Ensures a sandbox is running, starting it if the initial health check fails.
- *
- * If the sandbox is archived (or already mid-thaw), `sandbox.start()` needs the
- * extended `ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS` because restoring an
- * archived sandbox's filesystem can take much longer than a fast resume. The
- * optional `onRestoring`
- * callback fires once that state is detected so callers can surface a more
- * useful progress label instead of the generic "Resuming sandbox...".
- */
 export async function ensureSandboxRunning(
   sandbox: SandboxHandle,
   options: {
@@ -361,7 +323,6 @@ export async function restartUnresponsiveSandbox(
 
 export const WARMING_SANDBOX_READY_TIMEOUT_SECONDS = 60;
 
-/** Races a promise against a timeout, throwing if the timeout expires first. */
 export async function withTimeout<T>(
   promise: Promise<T>,
   ms: number,
@@ -382,7 +343,6 @@ export async function withTimeout<T>(
   }
 }
 
-/** Extracts the message from an error, returning a fallback if not an Error instance. */
 export function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) {
     if (error.message.trim().length > 0) return error.message;
@@ -405,10 +365,6 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/**
- * Cheap client-only resolve for resume/reuse. Does not decrypt the full env map
- * or load snapshot metadata — those are only needed on the create path.
- */
 export async function resolveSandboxClientOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -446,7 +402,6 @@ async function branchSeedFingerprint(
   }
 }
 
-/** Resolves the provider client, sandbox env vars, and snapshot name for a repo. */
 export async function resolveSandboxContext(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -507,7 +462,6 @@ export async function resolveSandboxContext(
   };
 }
 
-/** Resolves the repo's sandbox provider and returns a {@link SandboxHandle} for the sandbox. */
 export async function getSandboxHandle(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -517,12 +471,6 @@ export async function getSandboxHandle(
   return getSandboxClient(credentials).get(sandboxId);
 }
 
-/**
- * Handle for a best-effort job (kill, diagnostics, deadline extension) that
- * must never wake a stopped VM: `null` unless the provider reports it running.
- * Lazy resume is off (`withoutLazyResume`), so an exec here would only throw;
- * this skips the job cleanly instead of logging a failure.
- */
 export async function getRunningSandboxHandle(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -575,7 +523,6 @@ async function withSandboxLaunchLock<T>(
   }
 }
 
-/** Signs sandbox and MCP tokens, then launches the AI agent script on the sandbox. */
 export async function signAndLaunchScript(
   ctx: GenericActionCtx<DataModel>,
   sandbox: SandboxHandle,
@@ -666,7 +613,7 @@ export async function signAndLaunchScript(
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
   if (mcpToken && mcpBaseUrl) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId, {
+    const connectorEnv = await resolveConnectorLaunchEnv(ctx, repoId, {
       baseUrl: mcpBaseUrl,
       auth: mcpToken.token,
     });
@@ -733,7 +680,6 @@ type PersistableSessionId =
   | Id<"projects">
   | Id<"agentTasks">;
 
-/** Derives a deterministic UUID v4 from a session ID hash for Claude session identification. */
 export function sessionClaudeUuid(sessionId: PersistableSessionId): string {
   const hex = createHash("sha256")
     .update(String(sessionId))

@@ -11,14 +11,6 @@ import { PrDiffGate, PrFileDiff } from "@/diff/PrFileDiff";
 import { usePrDiff, type CompareRef } from "@/diff/prDiffStore";
 import { ReviewCode } from "@/reviews/ReviewCode";
 
-/**
- * The web "Diff this turn" (`TurnDiffDialog`) on its own screen, opened from
- * a reply's Changes chip: everything the agent committed between the turn's
- * checkpoints (`github.getCompareDiff`). Without `path` it is the changed
- * files, as a pull request's Code tab; a tap pushes the same screen on that
- * file, so Back returns to the list, and the bar there steps through the
- * files. Read only: a turn has no review to comment on.
- */
 export default function TurnDiffScreen() {
   const params = useLocalSearchParams<{ target: string; repoId: string; base: string; head: string; path?: string }>();
   const router = useRouter();

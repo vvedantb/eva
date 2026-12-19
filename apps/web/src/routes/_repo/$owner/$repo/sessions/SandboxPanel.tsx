@@ -120,7 +120,6 @@ export function SandboxPanel({
   const artifactSource = { kind: "session" as const, sessionId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
-  const { agents, hasAgents, hasRunningAgents } = rail.roster;
   const [filesRoot, setFilesRoot] = useQueryState("filesRoot", filesRootParser);
   const sessionRepos = useHeldQuery(api.sessions.listRepos, { sessionId });
   const fileList = useSandboxFileList({
@@ -172,8 +171,6 @@ export function SandboxPanel({
           artifactCount={artifactCount}
           documentCount={documentCount}
           showFilesTab
-          showAgentsTab={hasAgents}
-          hasRunningAgents={hasRunningAgents}
           customTabs={simpleSandboxTabs ? undefined : customTabs}
           trailingTabs={[REPLIES_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
@@ -249,11 +246,6 @@ export function SandboxPanel({
               onRootChange={setFilesRoot}
             />
           }
-          agents={{
-            entity: binding.entity,
-            list: agents,
-            isReadOnly: false,
-          }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>
           <SandboxPaneSlots

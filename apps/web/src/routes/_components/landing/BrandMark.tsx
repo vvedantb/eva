@@ -1,12 +1,5 @@
 import { cn } from "@vvedantb/ui";
 
-/**
- * Third-party brands named on the marketing page.
- *
- * The union is closed so `BRAND_MARKS` can be an exhaustive record — naming a
- * brand we have not shipped a mark for is then a type error rather than a
- * broken image on the live page.
- */
 export type BrandName =
   | "claude"
   | "openai"
@@ -25,12 +18,6 @@ interface BrandMarkAsset {
   darkSrc?: string;
 }
 
-/**
- * Marks are the unmodified SVGs from svgl (https://svgl.app), served from
- * `public/brands` rather than inlined: each one keeps its own `id`s and
- * `<style>` scoped to its own document, so nothing collides when several are on
- * the page, and none of the path data lands in the JS bundle.
- */
 const BRAND_MARKS: Record<BrandName, BrandMarkAsset> = {
   claude: { src: "/brands/claude.svg" },
   openai: { src: "/brands/openai.svg", darkSrc: "/brands/openai-dark.svg" },
@@ -48,14 +35,6 @@ const BRAND_MARKS: Record<BrandName, BrandMarkAsset> = {
   clerk: { src: "/brands/clerk.svg" },
 };
 
-/**
- * A brand logo, sized to a square box.
- *
- * Always decorative: every call site writes the brand's name next to the mark,
- * so repeating it as alt text would just make a screen reader say it twice.
- * `object-contain` keeps the non-square marks (Vercel's triangle, Tailwind's
- * wordmark glyph) from being stretched into the box.
- */
 export function BrandMark({
   name,
   size = 16,

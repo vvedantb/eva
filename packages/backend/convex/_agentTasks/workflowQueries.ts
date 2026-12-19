@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { runModeValidator } from "../validators";
 import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { branchMerged } from "./settle";
 import {
@@ -17,100 +17,51 @@ import {
   buildConflictResolutionPrompt,
 } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
-import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
-import { buildLinkedReposSection } from "../prompts";
+import type { MentionScope } from "../_mentions/resolveDocMentions";
 
-/** A task description with its @mention tokens resolved, as the agent reads it. */
 export async function resolveTextForPrompt(
   ctx: QueryCtx,
   text: string | undefined,
-  repoId: Id<"githubRepos">,
+  scope: MentionScope,
 ): Promise<string | undefined> {
   const trimmed = text?.trim();
   if (!trimmed) return undefined;
   const { resolvedMessage, prefixBlock } = await resolveMessageTokens(
     ctx,
     trimmed,
-    repoId,
+    scope,
   );
   return prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage;
 }
 
-/**
- * The agent prompt for a task run: the implementation steps, or the
- * merge-conflict steps. Shared by a project task's run (`getTaskData`) and a quick task's
- * task-mode chat turn (`_agentTasks/taskRunTurn.ts`), so both get the same
- * instructions.
- */
 export async function buildTaskRunPrompt(
   ctx: QueryCtx,
   p: {
     task: Doc<"agentTasks">;
     repo: Doc<"githubRepos">;
     mode: Infer<typeof runModeValidator>;
-    branchName: string;
-    projectContext?: { title: string; description?: string };
-    linkedRepoRows: ReadonlyArray<Doc<"sessionRepos">>;
   },
-): Promise<{ prompt: string; resolvedTaskDescription: string | undefined }> {
-  const { task, repo, branchName } = p;
-  const rootDirectory = repo.rootDirectory ?? "";
-  const resolvedTaskDescription = await resolveTextForPrompt(
-    ctx,
-    task.description ?? undefined,
-    repo._id,
-  );
+): Promise<string> {
+  const { task, repo } = p;
   if (p.mode === "resolve_conflicts") {
-    return {
-      prompt: buildConflictResolutionPrompt(
-        branchName,
-        await loadTaskBaseBranch(ctx.db, task, repo),
-        rootDirectory,
-        repo.owner,
-        repo.name,
-        repo.systemPrompt,
-      ),
-      resolvedTaskDescription,
-    };
-  }
-  const readableRepos = await listReadableSiblingRepos(
-    ctx.db,
-    task.createdBy,
-    repo._id,
-  );
-  const prompt =
-    buildImplementationPrompt(
-      {
-        title: task.title,
-        description: resolvedTaskDescription,
-        taskNumber: task.taskNumber,
-      },
-      branchName,
-      task.projectId === undefined,
-      rootDirectory,
-      repo.owner,
-      repo.name,
-      p.projectContext,
-      repo.systemPrompt,
-      readableRepos,
-      repo.agentMemoryEnabled === true,
-    ) +
-    buildLinkedReposSection(
-      { owner: repo.owner, name: repo.name, branchName },
-      p.linkedRepoRows.map((row) => ({
-        owner: row.owner,
-        name: row.name,
-        path: row.path,
-        branchName: row.branchName,
-        baseBranch: row.baseBranch,
-      })),
-      task.title.slice(0, 50).replace(/"/g, '\\"'),
+    return buildConflictResolutionPrompt(
+      await loadTaskBaseBranch(ctx.db, task, repo),
     );
-  return { prompt, resolvedTaskDescription };
+  }
+  return buildImplementationPrompt({
+    task: {
+      title: task.title,
+      description: await resolveTextForPrompt(ctx, task.description, {
+        repoId: repo._id,
+        userId: task.createdBy,
+      }),
+      taskNumber: task.taskNumber,
+    },
+    isQuickTask: task.projectId === undefined,
+    rootDirectory: repo.rootDirectory ?? "",
+  });
 }
 
-/** Fetches everything the manual Create PR action needs in one round-trip:
- * task/repo metadata for the GitHub call and the linked PRs for the body. */
 export const getTaskPrCreationData = internalQuery({
   args: {
     taskId: v.id("agentTasks"),

@@ -10,12 +10,6 @@ interface TimelineBarProps {
   counts?: ProjectStatus["counts"];
 }
 
-/**
- * The inner content of a timeline bar: a stage-tinted track, a saturated fill
- * sized to the share of archived tasks (Linear-style), the project name and a
- * percentage. Wrapped in a tooltip with the counts by display status. Purely
- * presentational — counts are fed in so the row issues no query of its own.
- */
 export function TimelineBar({ name, stage, counts }: TimelineBarProps) {
   const config = projectStageConfig[stage];
   const { archived, total, percent: pct } = counts

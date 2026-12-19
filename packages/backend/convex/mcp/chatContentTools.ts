@@ -38,13 +38,6 @@ const RENAME_PATH = {
   project: "projects:update",
 };
 
-/**
- * Tools that edit what a chat holds rather than how it runs: its title, its
- * Plan tab, and the artifacts and docs it produced.
- *
- * Every write goes through the same public Convex function the web UI calls,
- * as the MCP caller (mcpCallAsUser), so the UI's own access checks apply.
- */
 export function chatContentTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -59,7 +52,7 @@ export function chatContentTools(
       name: "delete_artifact",
       description: `Delete a saved Eva artifact: its hosted HTML and its row. This cannot be undone, and the artifact's viewUrl stops working for everyone on the team.
 
-Ask the user in chat before calling, and pass confirmed: true only after they say yes. Any member of the artifact's team may delete it. The reply echoes the id with status "deleted".`,
+Any member of the artifact's team may delete it. The reply echoes the id with status "deleted".`,
       mutating: true,
       input: {
         artifactId: z
@@ -96,7 +89,7 @@ Ask the user in chat before calling, and pass confirmed: true only after they sa
       name: "delete_eva_doc",
       description: `Delete an Eva design document (PRD). It disappears from the repo's Documents list and from any chat's Documents tab.
 
-Ask the user in chat before calling, and pass confirmed: true only after they say yes. You need access to the doc's repo. The reply echoes the id with status "deleted".`,
+You need access to the doc's repo. The reply echoes the id with status "deleted".`,
       mutating: true,
       input: {
         docId: z
@@ -151,7 +144,7 @@ The reply is the chat's identity with the title it now has.`,
           );
         }
 
-        const resolved = await resolveChat(ref);
+        const resolved = await resolveChat(ref, "rename");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 
@@ -246,6 +239,7 @@ Sessions only: quick tasks and projects have no Plan tab. The whole plan is repl
 
 The Log is append-only: it is how the user catches up on this chat weeks later, by skimming. Log decisions (with the reason), research findings and changes, in user terms: a headline title, at most 3 short bullets. When a decision, finding or figure changes, add the new entry and pass the old entry's id as "supersedes". Never log housekeeping (branch syncs, merges with main, sandbox state). The reply carries the new entry's id.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         ...entityRefArgs,
         entryKind: z

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import {
   repoBasePaths,
   repoMatchesPath,
-  repoSessionsIndexPath,
   sessionHrefForRow,
   sessionMatchesPath,
   sessionRowMatchesPath,
@@ -31,13 +30,6 @@ describe("repoBasePaths", () => {
       "/vvedantb/eva/web",
       "/vvedantb/eva--web",
     ]);
-  });
-});
-
-describe("repoSessionsIndexPath", () => {
-  it("points at the app's sessions landing", () => {
-    expect(repoSessionsIndexPath(eva)).toBe("/vvedantb/eva/sessions");
-    expect(repoSessionsIndexPath(web)).toBe("/vvedantb/eva/web/sessions");
   });
 });
 

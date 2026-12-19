@@ -11,15 +11,8 @@ export interface PrRecapDiffStats {
   truncated: boolean;
 }
 
-/** Sentinel separating the markdown recap from the walkthrough JSON in agent output. */
 export const PR_RECAP_WALKTHROUGH_MARKER = "===EVA_RECAP_WALKTHROUGH===";
 
-/**
- * Builds the Claude Code prompt for a PR recap. The agent returns TWO parts in
- * one response: a markdown recap (stored as the doc content and posted to
- * GitHub) and a JSON walkthrough the app renders natively, separated by the
- * PR_RECAP_WALKTHROUGH_MARKER line.
- */
 export function buildPrRecapPrompt(params: {
   prTitle: string;
   prNumber: number;
@@ -79,12 +72,6 @@ export type ParsedPrRecap =
 
 const MARKDOWN_HEADING = /^#{1,3}\s+\S/m;
 
-/**
- * Splits raw agent output into the markdown recap and the walkthrough, holding
- * the walkthrough to `changedFiles` (see `parseRecapWalkthrough`). Output with
- * no marker or no markdown recap is rejected so the workflow can store an
- * error instead of a false "ready".
- */
 export function parsePrRecapOutput(
   raw: string,
   changedFiles: readonly string[],

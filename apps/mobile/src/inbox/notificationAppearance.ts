@@ -19,10 +19,6 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType } from "react";
 import type { Scheme } from "@/ui/theme";
 
-/**
- * The React Native side of `@eva/shared/notificationAppearance`, which holds
- * each type's icon name, label and tone (the same map as the web inbox).
- */
 export const NOTIFICATION_ICONS: Record<NotificationIconName, ComponentType<IconProps>> = {
   Check: IconCheck,
   UserPlus: IconUserPlus,
@@ -38,10 +34,6 @@ export const NOTIFICATION_ICONS: Record<NotificationIconName, ComponentType<Icon
   MessageQuestion: IconMessageQuestion,
 };
 
-/**
- * A tone's glyph colour and avatar tint, as the web `text-<tone>` and
- * `bg-<tone>/10` (secondary and muted are the flat `bg-secondary` and `bg-muted`).
- */
 export function toneColors(tone: NotificationTone, scheme: Scheme): { glyph: string; tint: string } {
   switch (tone) {
     case "secondary":

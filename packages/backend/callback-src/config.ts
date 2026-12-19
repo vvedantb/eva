@@ -6,7 +6,6 @@ export const CONVEX_URL = process.env.CONVEX_URL;
 export const CONVEX_SITE_URL = process.env.CONVEX_SITE_URL || CONVEX_URL;
 export const CONVEX_TOKEN = process.env.CONVEX_TOKEN;
 export const STREAMING_HMAC = process.env.STREAMING_HMAC || "";
-/** Short-lived, single-use credential for `/api/harness-skills/report`. */
 export const HARNESS_CATALOG_TOKEN = process.env.HARNESS_CATALOG_TOKEN || "";
 export const HARNESS_CATALOG_SANDBOX_ID =
   process.env.HARNESS_CATALOG_SANDBOX_ID || "";
@@ -21,56 +20,25 @@ export const TURN_LEASE_GENERATION =
     ? parsedTurnLeaseGeneration
     : null;
 export const ENTITY_ID_FIELD = process.env.ENTITY_ID_FIELD;
-/** App subdirectory (e.g. apps/eprocurement) — also scanned for agent media. */
 export const ROOT_DIRECTORY = process.env.ROOT_DIRECTORY || "";
 export const COMPLETION_MUTATION = process.env.COMPLETION_MUTATION;
-/** Public mutation the warm daemon polls to claim staged turns. */
 export const CLAIM_MUTATION = process.env.CLAIM_MUTATION;
-/** Daemon-minted synthetic continuation turn open/complete mutations. */
 export const OPEN_SYNTHETIC_TURN_MUTATION =
   process.env.OPEN_SYNTHETIC_TURN_MUTATION;
 export const COMPLETE_SYNTHETIC_TURN_MUTATION =
   process.env.COMPLETE_SYNTHETIC_TURN_MUTATION;
 export const UPDATE_BACKGROUND_AGENTS_MUTATION =
   process.env.UPDATE_BACKGROUND_AGENTS_MUTATION;
-/** Mirrors Claude's native `/goal` onto the chat doc (see parse/claudeGoal.ts). */
 export const UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
 export const REQUIRE_TASK_COMMIT = process.env.REQUIRE_TASK_COMMIT === "true";
 export const PROVIDER = process.env.AI_PROVIDER || "claude";
 export const MODEL =
   process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 export const ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
-/**
- * Human-in-the-loop AskUserQuestion. The Agent SDK exposes the `canUseTool`
- * pause needed to block a turn on an answer. Elsewhere AskUserQuestion stays
- * the old fire-and-forget metadata (surfaced after the turn).
- *
- * Scope is only that question behaviour. Every agent turn installs `canUseTool`
- * regardless (see `providers/claudeSdk.ts`) — it is what grants MCP tools, which
- * `bypassPermissions` does not. Do not fold the two concerns back together.
- *
- * Never on a run (`RUN_ID`). A run is autonomous — an automation, a batch —
- * so a blocking question would wait for an
- * answer nobody is there to give, and the pause suspends the turn watchdog, so
- * the turn would hang until someone stopped the sandbox. Runs must pick a
- * sensible default and report the choice instead (see the prompt's
- * "Visual decisions" block).
- *
- * Only a chat turn (`chatId`) has a panel that shows the question and writes
- * the answer back (`pendingQuestions.getActive` / `answer` on the chat id).
- * Anything else (docs, reports) has nobody to answer.
- */
 export const BLOCKING_QUESTIONS_ENABLED =
   RUN_ID === null && ENTITY_ID_FIELD === "chatId";
-/** Fingerprint of the callback bundle this daemon was started with; exit when disk fp differs. */
 export const CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
-/**
- * Opaque model+tools signature the launcher computed for this daemon. Written to
- * /tmp/eva-daemon.opts at boot so a later prewarm can detect a model/tools change
- * and respawn the daemon instead of reusing it with the wrong options.
- */
 export const DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
-/** Internal process-isolation handoff used by the Cursor daemon. */
 export const CURSOR_TURN_WORKER_PROMPT_FILE =
   process.env.EVA_CURSOR_TURN_WORKER_PROMPT_FILE || "";
 export const CURSOR_TURN_WORKER_TURN_ID =
@@ -85,7 +53,6 @@ export const CURSOR_TURN_WORKER_LEASE_GENERATION = Number.isSafeInteger(
   : 0;
 export const IS_CURSOR_TURN_WORKER = CURSOR_TURN_WORKER_PROMPT_FILE.length > 0;
 export const SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "";
-/** Turn prompt file. Mirrors the upload in convex/_sandbox_runtime/launch.ts. */
 export const PROMPT_FILE = "/tmp/design-prompt.txt";
 export const WORK_DIR = existsSync("/tmp/repo")
   ? "/tmp/repo"
@@ -93,29 +60,14 @@ export const WORK_DIR = existsSync("/tmp/repo")
     ? "/workspace/repo"
     : "/tmp/repo";
 
-/**
- * Multi-repo sessions only: root of the linked-repo clones
- * (`/tmp/workspace/<name>`, plus a `<primaryName> -> WORK_DIR` symlink for the
- * primary). Both this and `LINKED_REPOS` are null/empty for ordinary
- * single-repo sessions.
- */
 export const WORKSPACE_ROOT = process.env.EVA_WORKSPACE_ROOT || null;
-/** Linked repo clones for this session (empty for single-repo sessions). */
 export const LINKED_REPOS = parseLinkedReposEnv(process.env.EVA_LINKED_REPOS);
-/** Every checked-out repo for this session: the primary first, then linked repos. */
 export const REPO_CHECKOUT_DIRS = [
   WORK_DIR,
   ...LINKED_REPOS.map((repo) => repo.path),
 ];
-/**
- * Env-only escape hatch (no rebuild needed): root the agent harness's cwd at
- * `WORKSPACE_ROOT` instead of `WORK_DIR` when a harness's manual smoke test
- * (see `tests/linkedReposHarness.manual.md`) shows it cannot edit outside its
- * configured cwd even when told about the extra directories another way.
- */
 export const LINKED_REPOS_CWD_ROOT =
   process.env.EVA_LINKED_REPOS_CWD_ROOT === "1";
-/** The agent harness's working directory — see `resolveAgentCwd`. */
 export const AGENT_CWD = resolveAgentCwd(
   WORK_DIR,
   WORKSPACE_ROOT,
@@ -124,10 +76,6 @@ export const AGENT_CWD = resolveAgentCwd(
 export const NO_OUTPUT_TIMEOUT_MS = Number(
   process.env.CLAUDE_NO_OUTPUT_TIMEOUT_MS || "60000",
 );
-/**
- * Warm-daemon per-turn silence kill: fail a turn that emits no provider event
- * for this long (in-flight tool calls are exempt; the runtime cap still applies).
- */
 export const NO_MESSAGE_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
 export const FIRST_EVENT_TIMEOUT_MS = Number(
   process.env.CLAUDE_FIRST_EVENT_TIMEOUT_MS || "90000",
@@ -201,7 +149,6 @@ export const OPENCODE_PERSIST_DIR =
   process.env.OPENCODE_PERSIST_DIR || "/home/eva/.opencode-persist";
 const OPENCODE_BIN_PATH =
   process.env.EVA_OPENCODE_BIN_PATH || "/tmp/opencode-cli/bin/opencode";
-/** Loopback port for the Eva-managed `opencode serve` process. */
 export const OPENCODE_SERVER_PORT = Number(
   process.env.OPENCODE_SERVER_PORT || "4096",
 );
@@ -228,11 +175,6 @@ export const CURSOR_LOCAL_STATE_FILE =
   CURSOR_RUNTIME_HOME_DIR + "/" + CURSOR_STATE_FILE;
 export const CURSOR_PERSIST_STATE_FILE =
   CURSOR_PERSIST_DIR + "/" + CURSOR_STATE_FILE;
-/** State root for the Cursor SDK's SQLite agent store (`index.db` plus a
- * per-agent `store.db`) — on the persist volume so conversation state
- * (agents/runs/checkpoints) survives sandbox stop/resume. Sandboxes that ran
- * the earlier JSONL store may still hold its `*.ndjson` files here; they are
- * ignored. */
 export const CURSOR_SDK_STORE_DIR = CURSOR_PERSIST_DIR + "/sdk";
 const CLAUDE_SESSION_PROJECT_DIR = WORK_DIR.replace(/\//g, "-");
 export const CLAUDE_LOCAL_PROJECT_DIR =
@@ -261,13 +203,6 @@ process.env.GH_NO_UPDATE_NOTIFIER = "1";
 
 export const REPO_ID = process.env.REPO_ID;
 
-/**
- * The connected provider account whose credentials this run authenticated as.
- * Set by the launcher only when an account override actually took effect, so an
- * empty value means the run used the sandbox's shared team credential — which is
- * exactly the attribution a usage-limit reading needs (plan limits are per
- * account, and two accounts' readings must not overwrite each other).
- */
 export const PROVIDER_ACCOUNT_ID = process.env.PROVIDER_ACCOUNT_ID || "";
 
 const REASONING_EFFORT = process.env.AI_REASONING_EFFORT || "";
@@ -275,7 +210,6 @@ const AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 const AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 const AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 
-/** JSON Schema the final answer must match (Agent SDK `outputFormat`). */
 export const OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
 
 const CLAUDE_EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
@@ -301,7 +235,6 @@ export const cursorFastMode = PROVIDER === "cursor" && AI_FAST_MODE === "1";
 export const cursorUse1mContext =
   PROVIDER === "cursor" && AI_CONTEXT_1M === "1";
 
-/** User turned thinking off with the traits toggle (models with `thinkingToggle`). */
 export const claudeThinkingDisabled =
   PROVIDER === "claude" && AI_THINKING_ENABLED === "0";
 
@@ -315,7 +248,15 @@ export const normalizedClaudeModel =
   PROVIDER === "claude" && AI_CONTEXT_1M === "1"
     ? `${claudeModelBase}[1m]`
     : claudeModelBase;
-export const normalizedCodexModel = MODEL.startsWith("codex:")
+/**
+ * Claude Code compacts once context reaches this many tokens (env CLAUDE_CODE_AUTO_COMPACT_WINDOW).
+ * Long chats re-read the whole context each turn, so late compaction costs more.
+ * The window overrides the 1M default that resumed sessions and self-hosted runs keep.
+ * AUTO_COMPACT_WINDOW_TOKENS overrides it for evals (bench/coordinatorReplay).
+ */
+export const CLAUDE_AUTO_COMPACT_WINDOW_TOKENS =
+  process.env.AUTO_COMPACT_WINDOW_TOKENS || "400000";
+export const normalizedCodexModel =MODEL.startsWith("codex:")
   ? MODEL.slice("codex:".length)
   : MODEL;
 export const normalizedOpencodeModel = MODEL.startsWith("opencode:")
@@ -355,11 +296,6 @@ export const cursorReasoningLevel =
   PROVIDER === "cursor" && REASONING_EFFORT in CURSOR_REASONING_EFFORT
     ? CURSOR_REASONING_EFFORT[REASONING_EFFORT]
     : cursorModelParts.level;
-/**
- * Resolved `opencode` executable. Unquoted: it is spawned directly (no shell)
- * by the server manager, which is the only remaining caller now that turns run
- * through the SDK rather than `opencode run`.
- */
 export const opencodeCommand = existsSync(OPENCODE_BIN_PATH)
   ? OPENCODE_BIN_PATH
   : "opencode";

@@ -13,7 +13,6 @@ import {
 
 export { normalizePemKey } from "./githubPrivateKeyFormat";
 
-/** Builds an authenticated GitHub clone URL using an access token. */
 export function buildGitHubRepoUrl(
   owner: string,
   repo: string,
@@ -22,14 +21,12 @@ export function buildGitHubRepoUrl(
   return `https://x-access-token:${token}@github.com/${owner}/${repo}.git`;
 }
 
-/** Builds a base64-encoded authorization header for git HTTP operations. */
 export function buildGitHubExtraHeader(token: string): string {
   return `AUTHORIZATION: basic ${Buffer.from(
     `x-access-token:${token}`,
   ).toString("base64")}`;
 }
 
-/** Reads GitHub App credentials from environment variables. */
 export function getGitHubCredentials() {
   const appId = process.env.GITHUB_APP_ID;
   const rawKey = process.env.GITHUB_PRIVATE_KEY;
@@ -78,7 +75,6 @@ function siblingRepoInstallationAuth(
   });
 }
 
-/** Creates an Octokit client authenticated as a specific GitHub App installation. */
 export async function getInstallationOctokit(
   installationId: number,
 ): Promise<Octokit> {
@@ -102,7 +98,6 @@ export async function getRepoOctokit(
   return { repo, octokit };
 }
 
-/** Creates an Octokit client authenticated as the GitHub App itself (not an installation). */
 export function getAppOctokit(): Octokit {
   const creds = getGitHubCredentials();
   return new Octokit({
@@ -123,7 +118,6 @@ export function toSandboxGitCredential(auth: { token: string; expiresAt: string 
   };
 }
 
-/** Internal action wrapper so HTTP actions can mint an installation token via ctx.runAction. */
 export const mintInstallationToken = internalAction({
   args: { installationId: v.number(), name: v.string() },
   returns: sandboxGitCredentialValidator,
@@ -141,7 +135,10 @@ export const mintInstallationToken = internalAction({
  */
 export type SandboxGitAccess =
   | { kind: "write"; repo?: { githubId?: number; name: string } }
-  | { kind: "read"; repo: { githubId?: number; name: string } };
+  | { kind: "read"; repo: { githubId?: number; name: string } }
+  | { kind: "none" };
+
+type RepoGitAccess = Exclude<SandboxGitAccess, { kind: "none" }>;
 
 export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
 
@@ -153,7 +150,7 @@ export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
  */
 export async function mintSandboxGitToken(
   installationId: number,
-  access: SandboxGitAccess,
+  access: RepoGitAccess,
 ): Promise<{ token: string; expiresAt: number }> {
   const { repo } = access;
   if (!repo) throw new Error("Sandbox Git credentials require a repository");
@@ -188,7 +185,6 @@ export const mintReadOnlyRepoToken = internalAction({
   },
 });
 
-/** Internal action wrapper for the single-repository sibling token. */
 export const mintSiblingRepoToken = internalAction({
   args: {
     installationId: v.number(),

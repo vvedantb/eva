@@ -226,7 +226,6 @@ const syncOutcomeValidator = v.object({
   warnings: v.array(v.string()),
 });
 
-/** Manual Settings → Sync from GitHub (authenticated). */
 export const syncFromGithub = authAction({
   args: { repoId: v.id("githubRepos") },
   returns: syncOutcomeValidator,
@@ -242,10 +241,6 @@ export const syncFromGithub = authAction({
   },
 });
 
-/**
- * System sync for one repo (cron / webhook). Uses the installation token —
- * no end-user auth required.
- */
 export const syncRepoInternal = internalAction({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(syncOutcomeValidator, v.null()),
@@ -261,10 +256,6 @@ export const syncRepoInternal = internalAction({
   },
 });
 
-/**
- * Schedules a staggered per-repo skill + `.eva/` config sync for every
- * connected canonical codebase. Invoked by the periodic cron in `crons.ts`.
- */
 export const syncAllRepos = internalAction({
   args: {},
   returns: v.object({ scheduled: v.number() }),

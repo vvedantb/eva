@@ -18,10 +18,6 @@ const SNAP_BACK = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.S
 
 const SwipeOffsetContext = createContext<SharedValue<number> | null>(null);
 
-/**
- * One transcript's swipe offset. Every `SwipeDetailsRow` under it slides
- * together, as in iMessage, whichever row the finger is on.
- */
 export function SwipeDetailsProvider({ children }: { children: ReactNode }) {
   const offset = useSharedValue(0);
   return <SwipeOffsetContext.Provider value={offset}>{children}</SwipeOffsetContext.Provider>;
@@ -34,14 +30,6 @@ function follow(x: number) {
   return x;
 }
 
-/**
- * A transcript row on the phone. A left swipe anywhere on the transcript
- * slides it 1:1 with the finger and shows `details` (the message's time and
- * model) past the right edge; on release it springs back. A mostly vertical
- * move fails the swipe, so the list scrolls. Rows without `details` (system
- * lines) still slide, so the transcript moves as one. The phone-only stand-in
- * for the web footer under each message.
- */
 export function SwipeDetailsRow({
   details,
   className,

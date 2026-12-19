@@ -8,7 +8,6 @@ import { resolveAutomationDoc } from "./systemAutomations";
 
 export { buildAutomationRunBranchName } from "../_git/branchNames";
 
-/** Loads an automation, throwing unless the user can access its repo. */
 export async function getAutomationWithAccess(
   db: GenericDatabaseReader<DataModel>,
   automationId: Id<"automations">,
@@ -22,7 +21,6 @@ export async function getAutomationWithAccess(
   return automation;
 }
 
-/** Loads a run and its automation, throwing unless the user can access the repo. */
 export async function loadRunWithAccess(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -38,10 +36,6 @@ export async function loadRunWithAccess(
   return { run, automation };
 }
 
-/**
- * Lists automations visible for a repo: app-specific plus shared monorepo
- * automations. System installs come back with their catalog definition applied.
- */
 export async function listAutomationsForRepo(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -59,11 +53,6 @@ export async function listAutomationsForRepo(
   );
 }
 
-/**
- * `listAutomationsForRepo` once the canonical (monorepo root) id is known.
- * `loadRepoRows` reads one repo's automation rows, so a caller listing many
- * repos can read each repo's rows once.
- */
 export async function automationsVisibleInRepo(
   repoId: Id<"githubRepos">,
   canonicalId: Id<"githubRepos">,
@@ -90,7 +79,6 @@ export async function automationsVisibleInRepo(
   return [...sharedAutomations, ...appAutomations].map(resolveAutomationDoc);
 }
 
-/** Resolves repoId storage for an automation when toggling shared scope. */
 export async function resolveAutomationRepoId(
   db: GenericDatabaseReader<DataModel>,
   contextRepoId: Id<"githubRepos">,

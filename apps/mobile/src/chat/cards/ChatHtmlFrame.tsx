@@ -46,13 +46,6 @@ function hostContext(scheme: Scheme): HtmlRenderHostContext {
   };
 }
 
-/**
- * One agent-authored HTML page (`render_html`) in the transcript, as the web
- * `ChatHtmlFrame`: the page in a sandboxed WebView (scripts on, links to the
- * in-app browser), its box at the agent's height until the page reports its
- * own (80 to 2000). The page loads once its row is first on screen; until
- * then the box holds the agent's height so nothing below it moves.
- */
 export function ChatHtmlFrame({ render, rowKey }: { render: Doc<"chatHtmlRenders">; rowKey: string }) {
   const seen = useRowSeen(rowKey);
   const html = useQuery(api.chatHtml.getHtml, seen ? { renderId: render._id } : "skip");

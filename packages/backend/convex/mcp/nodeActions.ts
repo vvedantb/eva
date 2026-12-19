@@ -18,9 +18,10 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { buildVisibleTools } from "./tools";
+import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
+  SUPABASE_PREFIX,
   supabaseProjects,
   supabaseTools,
   type SupabaseProject,
@@ -257,12 +258,6 @@ async function runAsUser(
   return result.value;
 }
 
-/**
- * Runs one public Eva function as the MCP caller, so the tool inherits the
- * exact access checks (authQuery/authMutation, hasRepoAccess) the web UI hits.
- * The one generic bridge MCP tools use to reach UI-backed functions; `path` is
- * the Convex function path, e.g. "automations:runNow".
- */
 export const callAsUser = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1088,6 +1083,7 @@ export const orchestratorSendMessage = internalAction({
     systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
     account: v.optional(v.string()),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.object({
     delivered: v.union(
@@ -1111,6 +1107,7 @@ export const orchestratorSendMessage = internalAction({
       systemSender,
       coordinatorTask,
       account,
+      attachmentStorageIds,
     },
   ): Promise<{
     delivered: "started" | "queued" | "posted";
@@ -1154,6 +1151,7 @@ export const orchestratorSendMessage = internalAction({
         sentViaOrchestrator,
         systemSender,
         coordinatorTask,
+        attachmentStorageIds,
       },
     );
 
@@ -1402,12 +1400,6 @@ const supabaseCredentialsCache = new Map<
   { token: string; projects: SupabaseProject[]; expiresAt: number }
 >();
 
-/**
- * The repo's own Supabase access token and allowed projects. A Supabase token
- * reaches every project in its account, so tools only run against the
- * projects the repo names, never a token borrowed from another of the user's
- * repos.
- */
 export const resolveSupabaseCredentials = internalAction({
   args: { repoId: v.string() },
   returns: v.union(
@@ -1447,6 +1439,11 @@ export const resolveSupabaseCredentials = internalAction({
   },
 });
 
+const rpcMethod = z.object({
+  method: z.string(),
+  params: z.object({ name: z.string().optional() }).optional(),
+});
+
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1454,6 +1451,7 @@ export const handleMcpRequest = internalAction({
     entityId: v.optional(v.string()),
     entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
+    client: v.optional(v.string()),
     body: v.string(),
   },
   returns: v.object({
@@ -1462,42 +1460,50 @@ export const handleMcpRequest = internalAction({
   }),
   handler: async (
     ctx,
-    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, body },
+    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, client, body },
   ) => {
     return runSdkMcpRequest({
       body,
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
-        const owner =
-          entityId !== undefined || chatId !== undefined
-            ? await ctx.runQuery(
-                internal.mcp.projectQueries.resolveCallerOwner,
-                { entityId, chatId },
-              )
-            : null;
+        const request = rpcMethod.safeParse(JSON.parse(body)).data;
+        const method = request?.method;
+        const handshake =
+          method === "initialize" ||
+          method === "notifications/initialized" ||
+          method === "ping";
+        const name = method === "tools/call" ? request?.params?.name : undefined;
+        const catalog =
+          !handshake && (name === undefined || name === "execute" || name === "search_tools");
+        const discover = catalog || method === "initialize" || name?.startsWith(SUPABASE_PREFIX);
+        const [owner, user] = await Promise.all([
+          !handshake && (entityId !== undefined || chatId !== undefined)
+            ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
+            : null,
+          catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
+            ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
+            : null,
+        ]);
+        const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
           clerkUserId,
-          scopedRepoId,
+          scopedRepoId: aveThreadId === undefined ? scopedRepoId : undefined,
           entityId,
           entityKind,
           chatId,
-          ...(owner !== null ? { owner } : {}),
+          ...(client !== undefined ? { client } : {}),
+          ...(aveThreadId !== undefined ? { aveThreadId } : {}),
+          ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
         };
-        const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
-          clerkId: clerkUserId,
-        });
-        const flags = resolveExperimentalFlags(user);
-        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
-          supabase = await supabaseTools(credentials, ctx);
+          if (discover && aveThreadId === undefined) supabase = await supabaseTools(credentials, ctx);
         } catch (err) {
           console.error(
             "[MCP][handleMcpRequest] supabase tools registration failed (continuing):",
             err instanceof Error ? err.message : err,
           );
         }
-        const allTools = [...tools, ...supabase];
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
@@ -1506,7 +1512,18 @@ export const handleMcpRequest = internalAction({
             }),
           },
         );
-        mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        if (handshake) {
+          server.server.registerCapabilities({ tools: { listChanged: true } });
+          return server;
+        }
+        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const allTools = [...tools, ...supabase];
+        if (catalog) {
+          mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        } else {
+          const selected = allTools.find((tool) => tool.name === name);
+          mountFlat(server, selected ? [selected] : allTools);
+        }
         return server;
       },
     });

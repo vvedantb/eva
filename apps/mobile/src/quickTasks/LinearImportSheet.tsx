@@ -11,12 +11,6 @@ import { Text, TextInput, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web "Import from Linear" (`ImportLinearModal`) as a sheet: paste Linear
- * issue URLs or identifiers, one per line; it lists the issues it found,
- * fetches them (`linearActions.fetchIssues`) and makes a quick task of each
- * (`agentTasks.createQuickTasksBatch`), with the web's copy and errors.
- */
 export function LinearImportSheet({
   open,
   onOpenChange,

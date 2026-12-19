@@ -1,4 +1,3 @@
-/** Prompt for the `improve-code-structure` catalog entry. */
 export const IMPROVE_CODE_STRUCTURE_PROMPT = `Apply this skill to the entire codebase but with a focus on commits made in the past week (if any).
 
 This skill is for when multiple workflows duplicate the same operational logic, when deciding what belongs in actions vs shared services, or when refactoring repeated operational blocks across domain flows. Use when adding new features that share mechanics with existing ones.
@@ -79,7 +78,7 @@ When extracting shared logic:
 3. Extract **only** repeated, non-domain chunks to service
 4. Replace one caller → verify → replace remaining callers
 5. Keep domain policy in actions (auth, status transitions, error classification)
-6. Run verification: typecheck, lint, confirm all flows still work
+6. Run the typecheck and confirm all flows still work
 
 ## Anti-Patterns
 

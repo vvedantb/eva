@@ -75,7 +75,7 @@ export async function notificationHref(
   const { doc, task, project, session, threadRootId } = target;
   const base = repoBasePath(repo);
   const thread = threadRootId === undefined ? "" : `?thread=${threadRootId}`;
-  if (doc?.numId !== undefined) return `${base}/docs/${doc.numId}/content`;
+  if (doc?.numId !== undefined) return `${base}/documents/${doc.numId}/content`;
   if (project?.numId !== undefined && task?.numId !== undefined) {
     return threadRootId === undefined
       ? projectTaskPath(base, project.numId, task.numId)
@@ -287,7 +287,6 @@ export async function notifyUsers(
   return notified;
 }
 
-/** Trims and truncates comment text for a notification message, or null if empty. */
 export function truncateNotificationText(content: string): string | null {
   const trimmed = content.trim();
   if (!trimmed) return null;
@@ -611,7 +610,6 @@ export const getUnreadEmailableForUser = internalQuery({
   },
 });
 
-/** Stamps emailedAt on the given notifications so they are not emailed again. */
 export const markEmailed = internalMutation({
   args: { notificationIds: v.array(v.id("notifications")) },
   returns: v.null(),

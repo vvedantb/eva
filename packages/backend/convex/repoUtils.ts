@@ -4,7 +4,6 @@ import { findRepoEnvVarDoc } from "./_envVars/documentStore";
 
 type Ctx = { db: GenericDatabaseReader<DataModel> };
 
-/** Checks whether any table in the system still references the given repo. */
 export async function hasRepoReferences(
   ctx: Ctx,
   repoId: Id<"githubRepos">,

@@ -1,6 +1,7 @@
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { chatRowShownAt, type ShownAtRow } from "./chatRows";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "./taskMeta";
 
 /** One task event line of a chat (`messages.listTaskEvents`). */
@@ -26,14 +27,14 @@ export type TaskEventPlacement<TEvent> = {
 
 /**
  * Where each task event line shows among the transcript rows on screen, by
- * its `timestamp`: under the last row created at or before it, or above the
- * first row. A line older than every loaded row shows only when nothing older
+ * its `timestamp`: under the last row shown at or before it
+ * (`chatRowShownAt`), or above the first row. A line older than every loaded row shows only when nothing older
  * is left to load (`hasOlder === false`), so it never sits above history that
- * is still to come. Rows keep their own order; lines never move them. Both
- * lists come oldest first, as `listByParent` and `listTaskEvents` return them.
+ * is still to come. Rows keep their own order; lines never move them. Rows come in transcript
+ * order (`orderChatRows`), events oldest first (`listTaskEvents`).
  */
 export function placeTaskEvents<
-  TRow extends { _id: string; _creationTime: number },
+  TRow extends { _id: string } & ShownAtRow,
   TEvent extends { timestamp: number },
 >(
   rows: ReadonlyArray<TRow>,
@@ -46,8 +47,8 @@ export function placeTaskEvents<
   let next = 0;
   let anchor: TRow | undefined;
   for (const event of events) {
-    while (next < rows.length && (rows[next]?._creationTime ?? Infinity) <= event.timestamp) {
-      anchor = rows[next];
+    for (let row = rows[next]; row !== undefined && chatRowShownAt(row) <= event.timestamp; row = rows[next]) {
+      anchor = row;
       next += 1;
     }
     const below = rows[next];
@@ -88,11 +89,6 @@ function formatValue(field: TaskEventRow["field"], value: string | undefined): s
   return value.length > VALUE_MAX ? `${value.slice(0, VALUE_MAX - 1)}…` : value;
 }
 
-/**
- * One event line in words, in parts so each app can weight them:
- * "Vedant changed status To do → In progress", "Vedant changed description"
- * (no values), or "PR merged → Done" (a GitHub result, no actor).
- */
 export type TaskEventDescription = {
   actor: string | undefined;
   action: string;
@@ -100,7 +96,6 @@ export type TaskEventDescription = {
   to: string | undefined;
 };
 
-/** The words of one event line (`TaskEventDescription`). */
 export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
   if (event.field === "pr") {
     const merged = event.newValue === "merged";
@@ -122,7 +117,6 @@ export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
   };
 }
 
-/** "3 changes": the text of a folded run of event lines. */
 export function taskEventFoldLabel(count: number): string {
   return `${count} changes`;
 }

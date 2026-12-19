@@ -2,7 +2,6 @@ import { CONNECTOR_ENV_KEYS } from "@eva/backend";
 import { FigmaLogo, LinearLogo } from "@/lib/components/ui/providerLogos";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
-/** Team/repo paste-in slots for Linear and Figma — the env-key fallback. */
 export const CONNECTOR_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
   {
     id: "linear",
@@ -10,7 +9,7 @@ export const CONNECTOR_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [
     primaryKey: CONNECTOR_ENV_KEYS.linear[0],
     matchKeys: CONNECTOR_ENV_KEYS.linear,
     Logo: LinearLogo,
-    hint: "Personal API key. Used when nobody has connected Linear in Settings → Connections.",
+    hint: "Personal API key. Used when the team has not connected Linear.",
     placeholder: "lin_api_...",
     multiline: false,
   },

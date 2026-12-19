@@ -10,9 +10,13 @@ import {
   assertProviderAccountUsableBy,
   resolveDefaultProviderAccountId,
 } from "../_userProviderAccounts/defaults";
-import { chatSeedFields, ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  chatSeedFields,
+  ensureWorkSession,
+  type OwnerEntity,
+} from "../_sessions/ownedSession";
+import { setSessionChatModel } from "../_sessionChats/mutations";
 
-/** What a new task's form or caller picked; each absent field is the repo's default. */
 export type NewTaskPicks = {
   projectId?: Id<"projects">;
   model?: Infer<typeof aiModelValidator>;
@@ -23,12 +27,6 @@ export type NewTaskPicks = {
   fastMode?: boolean;
 };
 
-/**
- * A new task's model, traits and account go on its chat, the one place they
- * live. A quick task's chat is made now, on the picks or the repo's defaults
- * and the creator's default account. A project task's chat is made on first
- * need from Eva's (`chatSeedSettings`), unless the caller picked a model.
- */
 export async function seedNewTaskChat(
   ctx: MutationCtx & { userId: Id<"users"> },
   taskId: Id<"agentTasks">,
@@ -64,18 +62,13 @@ export async function seedNewTaskChat(
   );
 }
 
-/**
- * Puts a task's chat on the model the project coordinator picked. Every later
- * run and message reads the chat's model, so the pick holds until a message
- * names another one. The run's send reconciles the provider account.
- */
-export async function setTaskChatModel(
+export async function setWorkChatModel(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  target: OwnerEntity,
   model: string,
 ): Promise<void> {
-  const { mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+  const { session, mainChat } = await ensureWorkSession(ctx, target);
   const lastModel = normalizeAIModel(model);
   if (mainChat.lastModel === lastModel) return;
-  await ctx.db.patch(mainChat._id, { lastModel, updatedAt: Date.now() });
+  await setSessionChatModel(ctx, { chat: mainChat, session }, lastModel);
 }

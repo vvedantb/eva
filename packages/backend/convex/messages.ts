@@ -58,6 +58,7 @@ const messageValidator = v.object({
       }),
     ),
   ),
+  annotationSnapshotUrl: v.optional(v.string()),
 });
 
 /** Temporary upload URL for a composer image attachment (client POSTs the file, then sends the message). */
@@ -146,6 +147,44 @@ async function readMessages(
   }
 }
 
+async function withMessageUrls(
+  ctx: Pick<QueryCtx, "storage">,
+  m: Doc<"messages">,
+) {
+  if (!messageNeedsUrlResolution(m)) {
+    return m;
+  }
+  const getUrl = (id: Id<"_storage">) => ctx.storage.getUrl(id);
+  const getMetadata = (id: Id<"_storage">) => ctx.storage.getMetadata(id);
+  const mediaIds = messageMediaStorageIds(m);
+  const snapshot = m.annotation?.snapshot;
+  const [attachmentEntries, mediaEntries, snapshotUrl] = await Promise.all([
+    m.attachmentStorageIds
+      ? resolveStorageEntries(getUrl, getMetadata, m.attachmentStorageIds)
+      : undefined,
+    mediaIds.length > 0
+      ? resolveStorageEntries(getUrl, getMetadata, mediaIds)
+      : undefined,
+    snapshot ? getUrl(snapshot) : null,
+  ]);
+  return {
+    ...m,
+    media: mediaEntries?.map((entry) => ({
+      url: entry.url,
+      contentType: entry.contentType,
+      name: m.mediaNames?.[entry.id] ?? null,
+    })),
+    attachmentUrls: attachmentEntries
+      ? attachmentEntries.map((entry) => entry.url)
+      : undefined,
+    attachments: attachmentEntries?.map((entry) => ({
+      url: entry.url,
+      contentType: entry.contentType,
+    })),
+    ...(snapshotUrl ? { annotationSnapshotUrl: snapshotUrl } : {}),
+  };
+}
+
 async function resolveMessageUrls(
   ctx: Pick<QueryCtx, "db" | "storage">,
   parentId: typeof parentIdValidator.type,
@@ -155,44 +194,7 @@ async function resolveMessageUrls(
   if (!messages.some(messageNeedsUrlResolution)) {
     return messages;
   }
-  return Promise.all(
-    messages.map(async (m) => {
-      if (!messageNeedsUrlResolution(m)) {
-        return m;
-      }
-      const attachmentEntries = m.attachmentStorageIds
-        ? await resolveStorageEntries(
-            (id) => ctx.storage.getUrl(id),
-            (id) => ctx.storage.getMetadata(id),
-            m.attachmentStorageIds,
-          )
-        : undefined;
-      const mediaIds = messageMediaStorageIds(m);
-      const mediaEntries =
-        mediaIds.length > 0
-          ? await resolveStorageEntries(
-              (id) => ctx.storage.getUrl(id),
-              (id) => ctx.storage.getMetadata(id),
-              mediaIds,
-            )
-          : undefined;
-      return {
-        ...m,
-        media: mediaEntries?.map((entry) => ({
-          url: entry.url,
-          contentType: entry.contentType,
-          name: m.mediaNames?.[entry.id] ?? null,
-        })),
-        attachmentUrls: attachmentEntries
-          ? attachmentEntries.map((entry) => entry.url)
-          : undefined,
-        attachments: attachmentEntries?.map((entry) => ({
-          url: entry.url,
-          contentType: entry.contentType,
-        })),
-      };
-    }),
-  );
+  return Promise.all(messages.map((m) => withMessageUrls(ctx, m)));
 }
 
 /**
@@ -279,13 +281,18 @@ export const listReplies = authQuery({
       .query("messages")
       .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
       .take(MAX_THREAD_REPLIES);
-    const trim = (message: Doc<"messages">) => {
+    const trim = async (message: Doc<"messages">) => {
+      const resolved = await withMessageUrls(ctx, message);
       const activityLog = trimActivityLogForTranscript(message.activityLog);
       return activityLog === message.activityLog
-        ? message
-        : Object.assign({}, message, { activityLog });
+        ? resolved
+        : Object.assign({}, resolved, { activityLog });
     };
-    return { root: trim(root), replies: replies.map(trim) };
+    const [rootRow, replyRows] = await Promise.all([
+      trim(root),
+      Promise.all(replies.map(trim)),
+    ]);
+    return { root: rootRow, replies: replyRows };
   },
 });
 
@@ -575,7 +582,11 @@ async function turnReplyMessage(
   return await db.get(turn.placeholderMessageId);
 }
 
-/** Updates an exact message, else the turn's own reply, else the latest message. */
+/**
+ * Updates an exact message, else the turn's own reply, else the latest
+ * message. A call with no media is the sandbox's report that its capture
+ * harvest found nothing; it still settles a project task's turn-end wake.
+ */
 export const updateLastInternal = internalMutation({
   args: {
     parentId: parentIdValidator,
@@ -624,9 +635,9 @@ export const updateLastInternal = internalMutation({
       patch.mediaNames = { ...target.mediaNames, ...args.mediaNames };
     }
 
-    await ctx.db.patch(target._id, patch);
+    if (Object.keys(patch).length > 0) await ctx.db.patch(target._id, patch);
     await forwardTaskMediaToCoordinator(ctx, {
-      parentId: target.parentId,
+      reply: target,
       mediaStorageIds: incomingMediaStorageIds(args),
       mediaNames: args.mediaNames,
     });

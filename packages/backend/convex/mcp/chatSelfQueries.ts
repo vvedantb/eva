@@ -6,7 +6,6 @@ import { mcpPullRequestValidator, toMcpPullRequests } from "./queries";
 import {
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
@@ -88,17 +87,16 @@ async function ownerFields(
     const taskId = ctx.db.normalizeId("agentTasks", id);
     const task = taskId ? await ctx.db.get(taskId) : null;
     if (!task) return null;
-    const [session, baseBranch, prUrl] = await Promise.all([
+    const [session, baseBranch] = await Promise.all([
       findWorkSession(ctx.db, task),
       loadTaskBaseBranch(ctx.db, task),
-      loadTaskPrUrl(ctx.db, task),
     ]);
     if (!session) return null;
     return {
       owner: { kind: "task", taskId: task._id },
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
       baseBranch,
-      prUrl,
+      prUrl: task.prUrl,
       prState: task.prState,
       devPort: session.devPort,
       devCommand: session.devCommand,
@@ -142,12 +140,6 @@ function linkedRepoRow(
   };
 }
 
-/**
- * Everything `get_chat_context`, `get_dev_server_logs` and
- * `start_dev_server` need about one chat beyond what `resolveEntityTarget`
- * returns. The entity's own dev port/command win over the repo defaults, the
- * same precedence the Preview pane uses.
- */
 export const getChatDetails = internalQuery({
   args: {
     kind: chatEntityKindValidator,
@@ -201,10 +193,6 @@ export const getChatDetails = internalQuery({
   },
 });
 
-/**
- * The repo an env var tool names with repoId/repoName, for `list_env_vars` and
- * `request_env_var` when it is not the chat's own. Callers check access first.
- */
 export const getEnvVarRepo = internalQuery({
   args: { repoId: v.string() },
   returns: v.union(

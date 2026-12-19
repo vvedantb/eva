@@ -6,14 +6,6 @@ import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectTaskListPanel } from "./ProjectTaskListPanel";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
-/**
- * The coordinator rail's Tasks tab: the title (no "+": people ask Eva in
- * chat for new tasks), a thin progress bar and the counts as one muted line,
- * then the tasks grouped Needs you, Working, Idle, Archived (with the tasks
- * archived on their own) as list sections. A row opens the task as a chat tab beside Eva
- * (`onOpenTask`); rows open as tabs are marked. An archived project's list is
- * read-only.
- */
 export function ProjectTasksPanel({
   projectId,
   repoId,

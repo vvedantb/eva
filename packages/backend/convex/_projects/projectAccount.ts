@@ -8,7 +8,6 @@ import {
 } from "../_sessions/owner";
 import { findWorkChat } from "../_sessions/ownerState";
 
-/** Eva's chat settings for a project, or null before her chat exists. */
 export async function evaChatSettings(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -16,7 +15,6 @@ export async function evaChatSettings(
   return (await findWorkChat(db, { kind: "project", project }))?.chat ?? null;
 }
 
-/** The project's account and its holder, as `accountHolder` compares them. */
 export type ProjectAccount = {
   userId: Id<"users">;
   providerAccountId: Id<"userProviderAccounts"> | undefined;
@@ -33,11 +31,6 @@ export async function projectAccount(
   };
 }
 
-/**
- * Whether a project task takes Eva's model and account at its next start:
- * after a usage limit stopped its last run, so a changed account takes over.
- * Otherwise the task's chat keeps its own picks.
- */
 export async function takesEvaSettings(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -46,12 +39,6 @@ export async function takesEvaSettings(
   return last !== null && last.usageLimited;
 }
 
-/**
- * Whose personal account a chat turn on `providerAccountId` uses and
- * unlocks: the project owner's for the project's own account, else
- * `fallback` (the task's or the session's creator). Team (undefined) belongs
- * to nobody, so it stays with `fallback`.
- */
 export function accountHolder(
   project: ProjectAccount | null,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
@@ -64,13 +51,6 @@ export function accountHolder(
     : fallback;
 }
 
-/**
- * `accountHolder` for a chat turn in `session`: in a project child task's own
- * session, the project's account is the project owner's; any other account,
- * and any other session, is the session creator's. Every chat path that
- * validates, unlocks or labels an account asks here, so a warm daemon and the
- * turn it serves agree.
- */
 export async function sessionAccountHolder(
   db: DatabaseReader,
   session: Pick<Doc<"sessions">, "owner" | "createdBy" | "userId">,
@@ -89,10 +69,6 @@ export async function sessionAccountHolder(
   );
 }
 
-/**
- * The project a session works for: a coordinator's own project, or a child
- * task's project. Null for a quick task's or a standalone session.
- */
 export async function sessionProject(
   db: DatabaseReader,
   session: Pick<Doc<"sessions">, "owner">,

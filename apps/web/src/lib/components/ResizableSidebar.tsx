@@ -28,13 +28,6 @@ const DEFAULT_MOBILE_PANE_LABELS: MobilePaneLabels = {
   right: "Content",
 };
 
-/**
- * A draggable sidebar whose width is remembered per device.
- *
- * Separate from `ResizablePanelLayout` because that one owns collapse
- * behaviour, a toggle button and a mobile stacked layout, none of which a file
- * tree needs. Both share their persistence through `usePersistentPanelSize`.
- */
 export function ResizableSidebar({
   sidebar,
   children,

@@ -1,15 +1,9 @@
-/**
- * Hand-rolled one-off migrations (paginated internalMutations).
- * For new table-wide backfills prefer `@convex-dev/migrations` via
- * `dataMigrations.ts` (batched, resumable, dry-run / cancel / status).
- */
 export {
   deleteRepoStep,
   deleteNonEvalucomRepos,
   deleteEvalucomRepos,
 } from "./_migrations/deleteRepos";
 export { migrateRepoSkillsToGithubMetadata } from "./_migrations/repoSkills";
-export { backfillLogProjectIds } from "./_migrations/logProjectIds";
 export { removeSnapshotWarmupFields } from "./_migrations/removeSnapshotWarmupFields";
 export { removeSessionStartupRequestedAt } from "./_migrations/removeSessionStartupRequestedAt";
 export { removeProjectIdField } from "./_migrations/removeProjectIdField";

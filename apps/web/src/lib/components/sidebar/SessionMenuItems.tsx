@@ -58,12 +58,6 @@ export interface SessionMenuSession {
   isExecuting?: boolean;
 }
 
-/**
- * Whether a session's title is being regenerated right now. The flag alone is
- * not enough: a run that died before clearing it would pin the hint forever, so
- * it expires after a couple of minutes. Polled on a coarse clock so a sidebar
- * full of rows does not re-render every second.
- */
 export function useIsRegeneratingTitle(session: SessionMenuSession): boolean {
   const now = useQuantizedNow(15_000);
   return isTitleRegenerating(session.titleRegeneration, now);
@@ -84,12 +78,6 @@ interface SessionMenuItemsProps {
   onGroupIntoProject?: () => void;
 }
 
-/**
- * Session menu body shared by the sidebar session row, the Chrome-style
- * session tab and the chat header "…" menu. Callers decide which actions
- * apply by passing or omitting the handlers; the items themselves are
- * identical in every place.
- */
 export function SessionMenuItems({
   variant,
   session,

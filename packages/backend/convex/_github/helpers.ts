@@ -47,7 +47,6 @@ const packageJsonSchema = z.object({
 
 export { extractPrNumber } from "./prUrl";
 
-/** Scans the apps/ directory of a repo to detect monorepo sub-applications. */
 export async function detectAppsForRepo(
   octokit: Octokit,
   owner: string,

@@ -65,21 +65,12 @@ const SANDBOX_STARTUP_LABELS = new Set([
   "Retrying sandbox setup...",
 ]);
 
-/** Whether every step in `data` is a sandbox startup step. */
 export function isSandboxStartupActivity(data: string | undefined): boolean {
   const steps = parseActivitySteps(data);
   if (!steps) return false;
   return steps.every((step) => SANDBOX_STARTUP_LABELS.has(step.label));
 }
 
-/**
- * Whether `data` is a well-formed activity payload carrying zero steps — the
- * writer is alive and publishing, it just has nothing to report.
- *
- * `parseActivitySteps` collapses "no payload yet" and "empty payload" into the
- * same `null`, so callers that render a placeholder cannot tell ordinary
- * startup lag from a provider stream that has gone silent for minutes.
- */
 export function isEmptyActivityPayload(data: string | undefined): boolean {
   if (!data) return false;
   return readActivity(data).isEmpty;

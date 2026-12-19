@@ -18,11 +18,6 @@ import { IconBell, IconBellFilled } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { getUserDisplayName, taskSubscriptionView } from "@eva/shared/taskDetail";
 
-/**
- * The header bell: filled while you follow the task, outline otherwise. Its
- * menu toggles your own subscription ("You") and, below, each teammate's.
- * Subscribers hear about status changes and PR events.
- */
 export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
   const currentUserId = useQuery(api.auth.me);
   const users = useQuery(api.users.listAll);

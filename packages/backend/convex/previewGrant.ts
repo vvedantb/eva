@@ -5,7 +5,7 @@ import { v } from "convex/values";
 import { action, type ActionCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { importJWK, jwtVerify, SignJWT, type JWK } from "jose";
+import { importJWK, SignJWT, type JWK } from "jose";
 import {
   PREVIEW_COMMENTS_AUDIENCE,
   PREVIEW_COMMENTS_TTL_SECONDS,
@@ -16,7 +16,6 @@ import {
 } from "./previewGrantConfig";
 import { assertActionSandboxAccess } from "./functions";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
-import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 
 function readPrivateJwk(): JWK {
@@ -26,20 +25,6 @@ function readPrivateJwk(): JWK {
   }
   const jwk: JWK = JSON.parse(json);
   return jwk;
-}
-
-/**
- * Returns the public half of the preview-grant keypair (private `d` removed),
- * safe to embed in the sandbox proxy. Missing key material fails closed so a
- * deployment mistake cannot silently publish unauthenticated previews.
- */
-export function getPreviewGrantPublicJwk(): JWK {
-  const json = process.env.PREVIEW_GRANT_PRIVATE_KEY;
-  if (!json) throw new Error("Missing PREVIEW_GRANT_PRIVATE_KEY env var");
-  const jwk: JWK = JSON.parse(json);
-  const publicJwk: JWK = { ...jwk };
-  delete publicJwk.d;
-  return publicJwk;
 }
 
 /**
@@ -81,34 +66,9 @@ export async function signPreviewCommentsToken(params: {
     .sign(key);
 }
 
-/** The user and chat a valid preview comments token names, or null. */
-export async function verifyPreviewCommentsToken(
-  token: string,
-): Promise<{ userId: string; chatId: string; sandboxId: string } | null> {
-  try {
-    const key = await importJWK(getPreviewGrantPublicJwk(), "ES256");
-    const { payload } = await jwtVerify(token, key, {
-      issuer: PREVIEW_GRANT_ISSUER,
-      audience: PREVIEW_COMMENTS_AUDIENCE,
-    });
-    const { sub, chatId, sandboxId } = payload;
-    if (
-      typeof sub !== "string" ||
-      typeof chatId !== "string" ||
-      typeof sandboxId !== "string"
-    ) {
-      return null;
-    }
-    return { userId: sub, chatId, sandboxId };
-  } catch {
-    return null;
-  }
-}
-
 interface PreviewGrantComments {
   token: string;
   site: string;
-  view: string;
 }
 
 async function previewGrantComments(
@@ -119,10 +79,8 @@ async function previewGrantComments(
   if (!site) return undefined;
   const target = await ctx.runQuery(internal.previewComments.linkTarget, args);
   if (!target) return undefined;
-  const webUrl = tryGetEvaBaseUrl();
   return {
     site,
-    view: webUrl && target.webPath ? webUrl + target.webPath : "",
     token: await signPreviewCommentsToken({
       userId: target.userId,
       chatId: target.chatId,
@@ -158,7 +116,6 @@ export async function signUserPreviewGrant(
   });
 }
 
-/** Signs a short-lived ES256 preview grant bound to a specific sandbox + port. */
 export async function signPreviewGrant(params: {
   sandboxId: string;
   port: number;
@@ -177,7 +134,6 @@ export async function signPreviewGrant(params: {
       ? {
           ct: params.comments.token,
           site: params.comments.site,
-          view: params.comments.view,
         }
       : {}),
   })

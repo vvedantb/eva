@@ -132,7 +132,6 @@ export async function waitForCursorPhase<T>(args: {
   }
 }
 
-/** Safe to retry only before a resumed run emitted anything user-visible. */
 export function shouldRetryStalledCursorResume(error: Error): boolean {
   return (
     error instanceof CursorPhaseTimeoutError &&
@@ -141,11 +140,6 @@ export function shouldRetryStalledCursorResume(error: Error): boolean {
   );
 }
 
-/**
- * A creation that never returned a handle has no context to lose, so reissuing
- * it is always safe. Creation is only the first turn or a wiped store
- * (`agent_not_found`); a stalled resume must never reach this path.
- */
 export function shouldRetryStalledCursorCreate(error: Error): boolean {
   return (
     error instanceof CursorPhaseTimeoutError &&
@@ -153,17 +147,10 @@ export function shouldRetryStalledCursorCreate(error: Error): boolean {
   );
 }
 
-/**
- * The persisted agent IS the session, the way Claude's `resume: sessionId`
- * is. A replacement is only legal when the store no longer has that agent —
- * any other error (including a pre-output stall) must keep the saved id so
- * the next turn resumes it instead of minting a blank conversation.
- */
 export function canReplaceCursorAgent(error: Error): boolean {
   return isAgentNotFound(error);
 }
 
-/** SDK events that prove the user has seen model work and replay is unsafe. */
 export function cursorEventHasVisibleActivity(type: string): boolean {
   return type === "thinking" || type === "assistant" || type === "tool_call";
 }
@@ -315,11 +302,6 @@ function loadCursorSdkSqlite(): Promise<CursorSdkSqliteModule> {
   return loadedSdkSqlite;
 }
 
-/**
- * Starts both SDK imports (~0.45s measured) so they overlap the turn worker's
- * preflight and token round trips. Failures resurface at the real await in
- * `runCursorSdkAttempt`.
- */
 export function preloadCursorSdk(): void {
   try {
     loadCursorSdk().catch(() => undefined);
@@ -601,23 +583,16 @@ export type CursorTurnOutcome = {
   costUsd?: number;
 };
 
-/**
- * Cost the Cursor backend has billed an agent, normalized from `getUsage()`.
- * `null` cost means "not reported (yet)", which is distinct from a reported 0
- * (request-priced, plan-included and BYOK usage all bill 0 raw cents).
- */
 export type CursorCostSnapshot = {
   totalRawCents: number | null;
   entries: { runId: string; rawCents: number | null }[];
 };
 
-/** A never-billed agent: the correct baseline for an agent created just now. */
 export const EMPTY_CURSOR_COST_SNAPSHOT: CursorCostSnapshot = {
   totalRawCents: null,
   entries: [],
 };
 
-/** Reads the `AgentUsage` returned by `agent.getUsage()` into a cost snapshot. */
 export function readCursorCostSnapshot(
   value: SdkAgentUsage | JsonLike | undefined,
 ): CursorCostSnapshot {
@@ -694,13 +669,6 @@ export function attributeCursorTurnRawCents(
  */
 export const COST_LOOKUP_RETRY_DELAYS_MS = [2_000, 2_000];
 
-/**
- * Dollars this turn cost, or `undefined` when Cursor never reported it — the
- * downstream parser then defaults to 0, so a missing cost is never fatal.
- * A missing baseline (`before === null`, i.e. the pre-send lookup failed on a
- * resumed agent) resolves to `undefined` rather than charging this turn for the
- * agent's whole history.
- */
 export async function resolveCursorTurnCostUsd(deps: {
   before: CursorCostSnapshot | null;
   fetchAfter: () => Promise<CursorCostSnapshot | null>;
@@ -796,18 +764,6 @@ export type CursorAttemptOverrides = {
   promptText?: string;
 };
 
-/**
- * Runs one Cursor turn via the Cursor SDK (local agent in-process).
- *
- * Integration model mirrors runClaudeSdkAttempt: every SDK stream event is
- * serialized to a JSON line and pushed through the realtime pipeline
- * (processRealtimeStdoutChunk -> cursorParseLine -> canonical events ->
- * accumulated steps / session capture), so streaming, activity, session
- * persistence and completion share the same parser plumbing as other
- * providers. The turn result has no stream event in the SDK — it is
- * synthesized from run.wait() as a final `{type:"result"}` line, carrying the
- * SDK's real token usage (the CLI reported zeros).
- */
 export async function runCursorSdkAttempt(
   sessionMode: SessionMode,
   overrides: CursorAttemptOverrides = {},
@@ -1243,7 +1199,6 @@ export async function runCursorSdkAttempt(
   });
 }
 
-/** User-facing startup copy must say whether this turn resumes or creates. */
 export function cursorAgentStartupActivity(sessionMode: SessionMode): {
   label: string;
   detail: string;

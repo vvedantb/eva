@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** Old coordinator paths: `/projects/P/sandbox/…` → `/projects/P/eva/…`. */
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/projects/$numId/sandbox/$",
 )({

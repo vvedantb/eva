@@ -1,4 +1,3 @@
-/** Overlays (follow layer, cursor layer) that must never become an anchor. */
 export const CURSOR_IGNORE_ATTR = "data-cursor-ignore";
 const IGNORE_SELECTOR = `[${CURSOR_IGNORE_ATTR}]`;
 
@@ -64,7 +63,6 @@ function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-/** Where (0..1 on each axis) a point sits inside an element's box. */
 export function pointWithin(
   element: Element,
   x: number,
@@ -77,7 +75,6 @@ export function pointWithin(
   };
 }
 
-/** How far down a scroll container is, 0..1, so different heights still line up. */
 export function scrollRatio(element: Element): number | null {
   const range = element.scrollHeight - element.clientHeight;
   if (range <= 0) return null;

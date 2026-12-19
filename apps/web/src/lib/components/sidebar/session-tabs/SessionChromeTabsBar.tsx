@@ -48,10 +48,6 @@ function listedSessions(
   return result === undefined || result instanceof Error ? undefined : result;
 }
 
-/**
- * Chrome-style horizontal session tabs: repo groups of active sessions, plus
- * overflow (full active list) and Archived (archived ∪ merged/closed) menus.
- */
 export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
@@ -169,7 +165,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
           )}
           {orderedRepos && orderedRepos.length > 0 ? (
             <div className="flex h-9 shrink-0 items-center">
-              <SessionTabsNewMenu repos={orderedRepos} />
+              <SessionTabsNewMenu />
             </div>
           ) : null}
         </div>

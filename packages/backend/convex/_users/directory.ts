@@ -2,10 +2,6 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
-/**
- * Assignee/name directory: the caller plus everyone on their teams.
- * `listAll` used to `collect()` the whole users table.
- */
 export function collectDirectoryUserIds<TUserId>(
   self: TUserId,
   members: ReadonlyArray<{ userId: TUserId }>,
@@ -17,11 +13,6 @@ export function collectDirectoryUserIds<TUserId>(
   return [...ids];
 }
 
-/**
- * True when `targetId` is the caller or shares a team with them: the people
- * whose email and current page the caller may see. One indexed lookup per
- * caller team, no scan of the target's teams.
- */
 export async function isDirectoryPeer(
   db: GenericDatabaseReader<DataModel>,
   callerId: Id<"users">,

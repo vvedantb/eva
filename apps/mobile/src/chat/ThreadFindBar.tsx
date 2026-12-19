@@ -17,17 +17,6 @@ import { BackHandler, Pressable, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `ThreadFindBar` on the phone ("Find in chat" in the chat ⋯ menu): a
- * search field under the header, the web "2 / 5" count, and up and down to
- * step through the matches. Each match brings its message to the top of
- * the inverted list (`scrollToIndex`, which reaches rows the list has not
- * drawn yet), and `onActiveChange` names that message so its row can show it
- * is the one. As the web, a query also loads older history down to its oldest
- * match (`onQueryChange`, the transcript's `reachSearch`), so the count covers
- * the whole chat. It owns the query, so a keystroke
- * redraws the bar, not the transcript. Render it inside `Conversation`.
- */
 export function ThreadFindBar({
   documents,
   rowIndex,

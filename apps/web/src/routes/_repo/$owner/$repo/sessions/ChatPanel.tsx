@@ -23,18 +23,11 @@ interface ChatPanelProps {
   onSandboxToggle: (action: "start" | "stop") => void;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
   onThreadOpen: (rootId: string) => void;
   isRouteActive: boolean;
 }
 
-/**
- * A session's chat: the shared sandbox chat (`SandboxChatPanel`) on a
- * session binding, plus what only a session has — its header,
- * read-only banner, fork, checkpoints, publish recovery and
- * background processes.
- */
 export function ChatPanel({
   session,
   chat,
@@ -45,7 +38,6 @@ export function ChatPanel({
   onSandboxToggle,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
   onOpenDocument,
   onThreadOpen,
   isRouteActive,
@@ -91,7 +83,6 @@ export function ChatPanel({
       onSandboxToggle={onSandboxToggle}
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
-      onOpenAgentsTab={onOpenAgentsTab}
       onOpenDocument={onOpenDocument}
       onThreadOpen={onThreadOpen}
       onForkTranscript={handleForkTranscript}

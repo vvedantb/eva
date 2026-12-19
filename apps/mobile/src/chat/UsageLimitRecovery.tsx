@@ -1,11 +1,11 @@
 import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend";
 import type { PickerAccount } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {
   findAutoResumeMessage,
   resolveCredentialSourceLabel,
   USAGE_LIMIT_CANCEL_RESUME_FAILED,
-  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
@@ -34,17 +34,6 @@ import { useScheme } from "@/ui/theme";
 
 type AccountId = Id<"userProviderAccounts">;
 
-/**
- * The web `UsageLimitRecoveryBanner` above the composer: the newest reply
- * failed on the provider's usage limit, so each other account of that
- * provider is a row with its headroom, and a tap switches the chat to it and
- * retries the failed turn there (`sessionWorkflow.retryLastTurnWithAccount`).
- * The screen mounts it only while that failed reply is the newest message, so
- * the retry's new reply removes it. It shows only to whoever may change the
- * chat's account (the model chip's account rows), as the web.
- * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` while the server holds
- * the queue for the reset (`resumeAt`); removing that queued message cancels.
- */
 export function UsageLimitRecoveryCard({
   chat,
   failure,
@@ -109,7 +98,7 @@ export function UsageLimitRecoveryCard({
           </Text>
           <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
             {resumeAt !== undefined && autoResume !== undefined
-              ? usageLimitAutoResumeSubtitle(resumeAt, now)
+              ? usageLimitAutoResumeSubtitle(resumeAt)
               : usageLimitRecoverySubtitle(failure, now)}
           </Text>
         </View>

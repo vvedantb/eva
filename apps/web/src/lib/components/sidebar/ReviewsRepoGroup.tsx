@@ -35,11 +35,6 @@ interface ReviewsRepoGroupProps {
   onNavigate?: () => void;
 }
 
-/**
- * One GitHub repo's PRs in the cross-repo Reviews sidebar. PRs belong to the
- * repo, not an app, so a monorepo's apps share one group, opened under the
- * root app when there is one. Each group calls GitHub only while open.
- */
 export function ReviewsRepoGroup({
   apps,
   pathname,

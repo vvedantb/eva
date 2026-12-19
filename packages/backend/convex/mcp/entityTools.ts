@@ -20,10 +20,12 @@ import {
   queueParentId,
   type McpCredentials,
 } from "./toolShared";
+import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
+import { coordinatorPreviewRefusal, projectCallerOf } from "./projectScope";
 import { defineTool, type EvaTool } from "./registry";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { DEFAULT_PREVIEW_PORT, previewWakePath } from "@eva/shared";
+import { DEFAULT_PREVIEW_PORT, previewWakeUrl } from "@eva/shared";
 
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
@@ -43,6 +45,18 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
   return url.toString();
 }
 
+async function withProjectPreviewSandbox(
+  ctx: ActionCtx,
+  target: EntityTarget,
+): Promise<EntityTarget> {
+  if (target.kind !== "project") return target;
+  const view = await ctx.runQuery(
+    internal._projects.preview.coordinatorPreview,
+    { projectId: target.targetId },
+  );
+  return applyProjectPreviewSandbox(target, view?.sandbox ?? null);
+}
+
 function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   const previewPath = entityPreviewPath(location);
   if (previewPath === undefined) return {};
@@ -60,26 +74,17 @@ function wakePreviewUrl(
 ): string | undefined {
   if (mode !== "on") return undefined;
   try {
-    return `${getEvaBaseUrl()}${previewWakePath({
+    return previewWakeUrl(getEvaBaseUrl(), {
       kind: target.kind,
       id: target.targetId,
       port: target.devPort,
       path,
-    })}`;
+    });
   } catch {
     return undefined;
   }
 }
 
-/**
- * Tools that inspect and operate the chats a caller already has: what exists,
- * whether its preview VM is up, where that VM is serving the app, and what is
- * still waiting in its queue.
- *
- * Deliberately absent: anything that patches a session, task or project's
- * status or review state. Those stay a person's call, so an agent can drive a
- * sandbox without also moving work through the board.
- */
 export function entityTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -179,7 +184,7 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       name: "start_sandbox",
       description: `Start the preview sandbox for a session, quick task or project — the same Start button the Eva UI has. Returns only once the VM is genuinely active, or fails saying why; it never leaves you guessing at "resuming sandbox".
 
-Already-active sandboxes are left alone. Each surface has its own gate: a quick task must be in code_review, business_review or done (or in todo after it has already run), and a project must be in in_progress, business_review or code_review, before a preview sandbox will start.`,
+Already-active sandboxes are left alone. A quick task's sandbox starts only once the task is running or has run.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
@@ -235,9 +240,9 @@ If an agent is working in the sandbox (a turn in flight or a task run) this is R
       name: "get_preview_url",
       description: `The live web address of a chat's running app — the same thing the Preview tab shows. Call this whenever the user asks for "the link", "the preview", "the URL" or wants to open what you just built; do not tell them no link exists until this has said so.
 
-Name no chat and it answers for the one you are running in. "path" points the link at a route you built, e.g. "/demo/referral-portal".
+Name no chat and it answers for the one you are running in. A project coordinator gets only the project preview: naming a task is refused. "path" points the link at a route you built, e.g. "/demo/referral-portal".
 
-The returned "previewUrl" opens the app and requires an Eva login — it is for the user and their team, not a public address. When idle pause is on it is a stable Eva link that wakes a paused sandbox on open; otherwise it is served straight from the sandbox and only works while that sandbox is running. "rawPreviewUrl" is always the sandbox's own address (null while the sandbox is not running). "evaUrl" is the permanent Eva page holding the same preview. When the sandbox is not running and idle pause is off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. A "ready" of false means the dev server is not answering yet (a cold compile takes 1-2 minutes) — wait and call again.`,
+"previewUrl" opens the app and needs an Eva login: it is for the user and their team, not public. With idle pause on it is a stable Eva link that wakes a paused sandbox on open; otherwise it works only while the sandbox runs. "rawPreviewUrl" is the sandbox's own address (null while not running). "evaUrl" is the permanent Eva page for the same preview. With the sandbox stopped and idle pause off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. "ready": false means the dev server is not answering yet (a cold compile takes 1-2 minutes): call again.`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -256,7 +261,12 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
         const chatRef = withSelfDefault(ref, credentials);
         const resolved = await resolveEntityTarget(chatRef, userId, "read");
         if ("content" in resolved) return resolved;
-        const { target } = resolved;
+        const refusal = coordinatorPreviewRefusal(
+          projectCallerOf(credentials.owner),
+          resolved.target,
+        );
+        if (refusal !== null) return toolErrorResult(refusal);
+        const target = await withProjectPreviewSandbox(ctx, resolved.target);
         const wakeUrl = wakePreviewUrl(target, idlePause.mode, path);
         const summary = {
           ...entitySummary(target),

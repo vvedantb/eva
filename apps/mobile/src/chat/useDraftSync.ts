@@ -1,5 +1,9 @@
 import { api } from "@eva/backend";
-import { decideDraftPull, rememberOwnSave } from "@eva/shared";
+import {
+  DRAFT_SAVE_DELAY_MS,
+  decideDraftPull,
+  rememberOwnSave,
+} from "@eva/shared";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { useState } from "react";
@@ -21,6 +25,7 @@ type DraftSync = {
   lastSaved: string | null;
   inFlight: boolean;
   next: string | null;
+  timer: ReturnType<typeof setTimeout> | null;
 };
 const syncs = new Map<string, DraftSync>();
 
@@ -32,6 +37,7 @@ function syncFor(key: string): DraftSync {
     lastSaved: null,
     inFlight: false,
     next: null,
+    timer: null,
   };
   syncs.set(key, created);
   return created;
@@ -51,22 +57,6 @@ async function flush(sync: DraftSync, save: SaveDraft, target: DraftTarget) {
   sync.inFlight = false;
 }
 
-/**
- * A composer draft kept on the server (`drafts`) as the web composers keep
- * theirs, so it survives closing the app and follows the person between the
- * phone and the web: a session chat's composer. `target` null (a quick task or project chat, which have no draft row,
- * as on the web) syncs nothing.
- *
- * - `save`: the composer's `onChange`, so only the person's edits save
- *   (typing, picks, a stash restore, the clear after a send, which deletes the
- *   row). Nothing saves before the saved draft has loaded, so opening a chat
- *   never overwrites it.
- * - `pull(composer)`: call during render, after the composer. When the saved
- *   draft changes (its first load, or a write from the web), it goes into the
- *   composer by the web's rules (`decideDraftPull`: never wipes the editor,
- *   ignores this client's echoes, only takes text that adds to what is typed).
- *   It adjusts state when the query changes, so no effect is needed.
- */
 export function useDraftSync(target: DraftTarget | null) {
   const remote = useQuery(
     api.drafts.getForTarget,
@@ -84,7 +74,11 @@ export function useDraftSync(target: DraftTarget | null) {
     sync.lastSaved = tokenized;
     sync.ownSaves = rememberOwnSave(sync.ownSaves, tokenized);
     sync.next = tokenized;
-    if (!sync.inFlight) void flush(sync, setDraft, target);
+    if (sync.timer !== null) clearTimeout(sync.timer);
+    sync.timer = setTimeout(() => {
+      sync.timer = null;
+      if (!sync.inFlight) void flush(sync, setDraft, target);
+    }, DRAFT_SAVE_DELAY_MS);
   };
 
   const pull = (composer: {

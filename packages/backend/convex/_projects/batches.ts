@@ -8,7 +8,7 @@ import {
 } from "../functions";
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
-import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
+import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
 import { scheduleTaskRun } from "../_agentTasks/runState";
 import { linkCoordinatorThreadToTasks } from "./exchange";
 
@@ -20,6 +20,7 @@ const coordinatorTaskInput = v.object({
   phaseLabel: v.optional(v.string()),
   model: v.optional(v.string()),
   startAt: v.optional(v.number()),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 });
 
 type CoordinatorTask = Infer<typeof coordinatorTaskInput>;
@@ -49,12 +50,6 @@ async function linkedReposError(
   return validateRepoGroupMembers(home, linked);
 }
 
-/**
- * Creates the coordinator's tasks and their batch rows: one batch for the
- * tasks that start at once, and one for each task with a `startAt`. A
- * scheduled task is approved like the others; its schedule keeps the project
- * scheduler off it until it fires (`_projects/scheduledTasks.ts`).
- */
 export async function createCoordinatorTasks(
   ctx: MutationCtx,
   params: {
@@ -122,12 +117,15 @@ export async function createCoordinatorTasks(
         description: task.description,
         phaseLabel: task.phaseLabel,
         linkedRepoIds: task.linkedRepoIds,
+        attachmentStorageIds: task.attachmentStorageIds,
       },
       { start: true },
     );
     if (task.model !== undefined) {
       const created = await ctx.db.get(taskId);
-      if (created) await setTaskChatModel(ctx, created, task.model);
+      if (created) {
+        await setWorkChatModel(ctx, { kind: "task", task: created }, task.model);
+      }
     }
     taskIds.push(taskId);
     if (task.startAt === undefined) {
@@ -161,7 +159,6 @@ export async function createCoordinatorTasks(
   return { taskIds, batchIds };
 }
 
-/** The coordinator's `create_task` / `create_tasks_batch` (`mcp/tools.ts`). */
 export const createTasksFromCoordinator = internalMutation({
   args: {
     projectId: v.string(),

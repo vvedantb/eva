@@ -15,7 +15,7 @@ import { listProjectTasks } from "../_projects/scheduler";
 import { loadProjectTaskRows } from "../_projects/taskTable";
 import { projectTaskRowValidator } from "../_validators/projectTasks";
 import { upsertProjectSummary } from "../_projects/summary";
-import { taskRunPending as chatTurnOrQueuePending } from "../_agentTasks/settle";
+import { chatTurnOrQueuePending } from "../_agentTasks/settle";
 import { listOwnerPullRequests } from "../_pullRequests/store";
 import {
   openChatEntityIdsFor,
@@ -24,6 +24,7 @@ import {
 
 const callerOwnerValidator = v.union(
   v.object({ kind: v.literal("project"), projectId: v.string() }),
+  v.object({ kind: v.literal("ave"), threadId: v.string() }),
   v.object({
     kind: v.literal("task"),
     taskId: v.string(),
@@ -48,12 +49,6 @@ async function taskOwner(
   };
 }
 
-/**
- * Who a sandbox token speaks for (`sessionOwner`): its chat's or session's
- * owner. Null for a standalone session or an unknown id (a one-shot agent's
- * owner). This is what makes "this project" and "my task" resolve without an
- * id.
- */
 export const resolveCallerOwner = internalQuery({
   args: {
     entityId: v.optional(v.string()),
@@ -67,29 +62,46 @@ export const resolveCallerOwner = internalQuery({
     if (chatId) {
       const context = await loadSessionChat(ctx.db, chatId);
       if (!context) return null;
-      const owner = sessionOwner(context.session);
-      if (owner.kind === "project") {
-        return { kind: "project", projectId: String(owner.projectId) };
-      }
-      return owner.kind === "task" ? await taskOwner(ctx.db, owner.taskId) : null;
+      return await sessionCallerOwner(ctx.db, context.session);
     }
     if (args.entityId === undefined) return null;
     const sessionId = ctx.db.normalizeId("sessions", args.entityId);
     const session = sessionId ? await ctx.db.get(sessionId) : null;
-    if (!session) return null;
-    if (session.owner.kind === "project") {
-      return {
-        kind: "project",
-        projectId: String(session.owner.projectId),
-      };
-    }
-    return session.owner.kind === "task"
-      ? await taskOwner(ctx.db, session.owner.taskId)
-      : null;
+    return session ? await sessionCallerOwner(ctx.db, session) : null;
   },
 });
 
-/** The project's task table for `list_agents` with scope "project". */
+async function sessionCallerOwner(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+): Promise<CallerOwner | null> {
+  const owner = sessionOwner(session);
+  switch (owner.kind) {
+    case "project":
+      return { kind: "project", projectId: String(owner.projectId) };
+    case "task":
+      return await taskOwner(db, owner.taskId);
+    case "ave": {
+      const thread = await db.get(owner.threadId);
+      return thread && thread.archivedAt === undefined
+        ? { kind: "ave", threadId: String(owner.threadId) }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+export const projectNumId = internalQuery({
+  args: { projectId: v.string() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    return project?.numId ?? null;
+  },
+});
+
 export const projectTaskTable = internalQuery({
   args: { projectId: v.string(), userId: v.string() },
   returns: v.array(projectTaskRowValidator),
@@ -104,7 +116,6 @@ export const projectTaskTable = internalQuery({
   },
 });
 
-/** The project's task with this `taskNumber`, or null. */
 export const projectTaskByNumber = internalQuery({
   args: { projectId: v.string(), taskNumber: v.number() },
   returns: v.union(v.id("agentTasks"), v.null()),
@@ -118,7 +129,16 @@ export const projectTaskByNumber = internalQuery({
   },
 });
 
-/** The project a task belongs to, or null (a quick task, or no such task). */
+export const projectNumber = internalQuery({
+  args: { projectId: v.string() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    return project?.numId ?? null;
+  },
+});
+
 export const taskProjectId = internalQuery({
   args: { taskId: v.string() },
   returns: v.union(v.id("projects"), v.null()),
@@ -129,10 +149,6 @@ export const taskProjectId = internalQuery({
   },
 });
 
-/**
- * The chat a doc or artifact was made in, as its project and task, for the
- * rule that a child task never changes a sibling's rows.
- */
 export const rowSourceScope = internalQuery({
   args: {
     table: v.union(v.literal("docs"), v.literal("artifacts")),
@@ -213,10 +229,6 @@ async function idleProjectTask(
   return task;
 }
 
-/**
- * The coordinator edits one of its project's tasks: only a task that has
- * not started (`notStartedProjectTask`). Sets the phase label when given.
- */
 export const editTaskAsCoordinator = internalMutation({
   args: {
     projectId: v.string(),
@@ -241,11 +253,6 @@ export const editTaskAsCoordinator = internalMutation({
   },
 });
 
-/**
- * Throws unless the coordinator may archive this task of its project: only an
- * idle task. Nothing runs, is scheduled or waits in its queue, and it holds no
- * draft or open PR. Status does not block: a finished task stays "in_progress".
- */
 export const assertCoordinatorMayArchiveTask = internalQuery({
   args: { projectId: v.string(), taskId: v.string() },
   returns: v.null(),
@@ -255,7 +262,6 @@ export const assertCoordinatorMayArchiveTask = internalQuery({
   },
 });
 
-/** `update_project_summary`: replaces the project's summary doc body. */
 export const updateProjectSummary = internalMutation({
   args: {
     projectId: v.string(),

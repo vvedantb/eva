@@ -7,10 +7,6 @@ import {
 } from "@vvedantb/ui";
 import { SandboxPanelToggleButton } from "./SandboxPanelToggleButton";
 
-/**
- * The sandbox pane: the package side panel (`SidePanelTabs.Frame`). `tabBar` is the `SandboxTabBar`, a `SidePanelTabs.Rail`. The
- * frame owns the arrow and the card's dock motion; `popOutSidePanel` closes it.
- */
 export function SandboxPanelFrame({
   collapsed,
   tabBar,
@@ -30,7 +26,6 @@ export function SandboxPanelFrame({
   );
 }
 
-/** Empty sandbox pane: collapse control only, no tabs. */
 export function SandboxEmptyRailFrame({
   collapsed,
   onToggle,
@@ -59,11 +54,6 @@ export function SandboxEmptyRailFrame({
   );
 }
 
-/**
- * The sandbox pane of a task or project whose session does not exist yet:
- * there is no sandbox, so no panes, preview or terminals. Start creates the
- * session and boots it.
- */
 export function SandboxNotStartedRail({
   collapsed,
   onToggle,

@@ -11,18 +11,6 @@ interface AveLauncherProviderProps {
   enabled: boolean;
 }
 
-/**
- * Mounts Manager Ave's floating launcher once, above the router outlet, so the
- * popover keeps its chat across every route change instead of remounting per
- * page. Lives in `AppShellChrome` for the same reason the sidebar does.
- *
- * The popover chrome is eager so the first click can play its spring. The
- * session tree stays in `AvePanelBody`, loaded on hover/focus or first open.
- *
- * The same state is published on a context because below `md` the summon
- * button is not the floating launcher at all — it is a header button rendered
- * by `Sidebar`, which sits inside this provider for exactly that reason.
- */
 export function AveLauncherProvider({
   children,
   enabled,

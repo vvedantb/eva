@@ -28,7 +28,6 @@ export const getUserClerkId = internalQuery({
   },
 });
 
-/** Looks up a full user document by their Clerk ID. */
 export const getUserByClerkId = internalQuery({
   args: { clerkId: v.string() },
   returns: v.union(
@@ -44,7 +43,6 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
-/** Thin wrapper around getCurrentUserId for use as a function reference in actions. */
 export const getUserIdFromIdentity = internalQuery({
   args: {},
   returns: v.union(v.id("users"), v.null()),
@@ -53,7 +51,6 @@ export const getUserIdFromIdentity = internalQuery({
   },
 });
 
-/** Returns the authenticated user's ID. */
 export const me = authQuery({
   args: {},
   returns: v.id("users"),
@@ -161,7 +158,6 @@ export const ensureUserExists = mutation({
   },
 });
 
-/** Returns the current user's selected theme preference. */
 export const getTheme = authQuery({
   args: {},
   returns: v.union(themeValidator, v.null()),
@@ -171,7 +167,6 @@ export const getTheme = authQuery({
   },
 });
 
-/** Updates the current user's theme preference. */
 export const setTheme = authMutation({
   args: { theme: themeValidator },
   returns: v.null(),
@@ -225,7 +220,6 @@ export const getExperimentalFlags = authQuery({
   },
 });
 
-/** A given user's resolved flags, for actions that act on their behalf. */
 export const getExperimentalFlagsInternal = internalQuery({
   args: { userId: v.id("users") },
   returns: resolvedExperimentalFlagsValidator,
@@ -234,7 +228,6 @@ export const getExperimentalFlagsInternal = internalQuery({
   },
 });
 
-/** Updates one experimental flag on the current user. */
 export const setExperimentalFlag = authMutation({
   args: {
     key: experimentalFlagKeyValidator,
@@ -318,7 +311,6 @@ export const setShortcutOverride = authMutation({
   },
 });
 
-/** Clears every shortcut override, restoring all defaults. */
 export const resetShortcutOverrides = authMutation({
   args: {},
   returns: v.null(),
@@ -328,7 +320,6 @@ export const resetShortcutOverrides = authMutation({
   },
 });
 
-/** Returns the current user's custom theme configuration. */
 export const getCustomTheme = authQuery({
   args: {},
   returns: v.union(customThemeValidator, v.null()),
@@ -338,7 +329,6 @@ export const getCustomTheme = authQuery({
   },
 });
 
-/** Updates the current user's custom theme configuration. */
 export const setCustomTheme = authMutation({
   args: { customTheme: customThemeValidator },
   returns: v.null(),
@@ -348,7 +338,6 @@ export const setCustomTheme = authMutation({
   },
 });
 
-/** Returns the current user's personalisation settings (role + custom instructions). */
 export const getPersonalisation = authQuery({
   args: {},
   returns: v.object({
@@ -364,7 +353,6 @@ export const getPersonalisation = authQuery({
   },
 });
 
-/** Updates the current user's custom instructions. */
 export const setCustomInstructions = authMutation({
   args: { customInstructions: v.string() },
   returns: v.null(),
@@ -376,7 +364,6 @@ export const setCustomInstructions = authMutation({
   },
 });
 
-/** Updates the current user's functional role preset. */
 export const setRole = authMutation({
   args: { role: v.union(roleUserValidator, v.null()) },
   returns: v.null(),
@@ -388,7 +375,6 @@ export const setRole = authMutation({
   },
 });
 
-/** Whether the welcome setup dialog should appear for the current user. */
 export const getOnboardingStatus = authQuery({
   args: {},
   returns: v.object({ show: v.boolean() }),
@@ -411,7 +397,6 @@ export const completeOnboarding = authMutation({
   },
 });
 
-/** Returns whether the toolbar is visible for the current user. */
 export const getToolbarVisible = authQuery({
   args: {},
   returns: v.union(v.boolean(), v.null()),
@@ -421,7 +406,6 @@ export const getToolbarVisible = authQuery({
   },
 });
 
-/** Toggles the toolbar visibility preference for the current user. */
 export const setToolbarVisible = authMutation({
   args: { visible: v.boolean() },
   returns: v.null(),

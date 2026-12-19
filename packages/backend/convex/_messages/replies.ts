@@ -11,10 +11,8 @@ import { readChatPost } from "./chatPost";
 import { findLatestTurn, findOpenTurn } from "../_chat/turnStore";
 import { isTaskEvent } from "./taskEvents";
 
-/** Avatars under a thread root: its most recent distinct repliers. */
 export const MAX_THREAD_REPLIERS = 3;
 
-/** Replies a thread panel loads at once; older ones past this are not shown. */
 export const MAX_THREAD_REPLIES = 500;
 
 const MAX_THREAD_TASKS = 20;
@@ -85,12 +83,6 @@ async function threadWork(
     : [];
 }
 
-/**
- * The prompt for a thread turn: the whole thread up to the reply that
- * @mentions Eva (`ask`, matched by its text; rows after it, such as a failed
- * answer, are left out), the work she already did from it, and the rules in
- * `threadPrompt`. The first send and every retry build it here.
- */
 export async function buildThreadPrompt(
   db: DatabaseReader,
   params: { root: Doc<"messages">; ask: string; session: Doc<"sessions"> },
@@ -133,11 +125,6 @@ export async function buildThreadPrompt(
   });
 }
 
-/**
- * Links the thread the coordinator's open turn answers to the project tasks
- * it just created or messaged, so a later reply there shows Eva that work
- * (`threadWork`). A turn outside a thread links nothing.
- */
 export async function linkThreadToTasks(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
@@ -154,11 +141,6 @@ export async function linkThreadToTasks(
   });
 }
 
-/**
- * Counts a new row into its thread root: the reply count, when the last one
- * landed (`at`, now by default) and, for a person's reply, the avatars shown
- * under the root.
- */
 export async function bumpThreadRoot(
   ctx: MutationCtx,
   rootId: Id<"messages">,
@@ -180,11 +162,6 @@ export async function bumpThreadRoot(
   });
 }
 
-/**
- * Inserts an Eva row that follows the chat's latest turn: an alert, a retry
- * placeholder or a continuation. When that turn answered in a thread, the row
- * joins the thread too, so it does not land in the main chat.
- */
 export async function insertTurnFollowUp(
   ctx: MutationCtx,
   row: Omit<WithoutSystemFields<Doc<"messages">>, "replyTo">,

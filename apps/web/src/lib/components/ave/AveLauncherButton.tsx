@@ -27,17 +27,6 @@ import {
 const GLYPH_LAYER =
   "pointer-events-none absolute inset-0 flex items-center justify-center transition-[opacity,scale] duration-[var(--motion-fast)]";
 
-/**
- * The floating summon button, bottom-right of the signed-in shell until the user
- * drags it elsewhere. Closed, it *is* Eva's mark — Ave is Eva herself, so the
- * launcher is the app icon, not a toolbar glyph on glass. Open, the same circle
- * becomes the close control.
- *
- * Desktop only. On a phone the bottom-right corner is where the chat composer's
- * send button, the plan-question action row and row-level actions all live, and
- * a 48px disc floating over them makes them untappable — so below `md` the
- * summon affordance is `AveHeaderButton` in the mobile header instead.
- */
 export function AveLauncherButton({
   isOpen,
   onToggle,

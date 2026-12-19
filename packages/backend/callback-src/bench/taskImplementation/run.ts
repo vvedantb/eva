@@ -15,13 +15,11 @@ import { z } from "zod";
 import { buildImplementationPrompt } from "../../../convex/_agentTasks/prompts";
 import { buildTypecheckCommand } from "../../../convex/_sandbox_runtime/typecheckCommand";
 import { buildEditPrompt, chatSystemPrompt } from "../../../convex/_sessions/prompts";
-import { SESSION_TOOLS } from "../../../convex/_sessions/sessionPrompt";
+import { SESSION_TOOLS, taskOwnerPrompt } from "../../../convex/_sessions/sessionPrompt";
 import { buildCustomInstructionsBlock } from "../../../convex/prompts";
+import { BENCH_MODELS, benchModelSchema, estimateCostFromStreamedUsage } from "../models";
 import { type Brief, HILLCLIMB_DIR, REPO_ROOT, loadBriefs, loadCases, writeJson } from "./cases";
 
-const AGENT_MODEL = "claude:opus";
-const EXPECTED_MODEL = /claude-opus-5-5/;
-const JUDGE_MODEL = "claude-sonnet-5-5";
 const JUDGE_RESERVE_USD = 0.3;
 const OVERSHOOT_USD = 0.3;
 const PER_CASE_CAP_USD = 2.0;
@@ -35,9 +33,13 @@ const args = z
     timeoutS: z.coerce.number().int().positive().default(1800),
     only: z.string().optional(),
     priorUsd: z.coerce.number().nonnegative().default(0),
+    model: benchModelSchema.default("opus"),
+    judgeModel: benchModelSchema.default("sonnet"),
   })
   .parse({
     priorUsd: flag("--prior-usd"),
+    model: flag("--model"),
+    judgeModel: flag("--judge-model"),
     budgetUsd: flag("--budget-usd"),
     reps: flag("--reps"),
     variant: flag("--variant"),
@@ -49,6 +51,9 @@ function flag(name: string): string | undefined {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
 }
+
+const AGENT_MODEL = BENCH_MODELS[args.model].cli;
+const JUDGE_MODEL = BENCH_MODELS[args.judgeModel].id;
 
 const WORK_ROOT = "/tmp/eva-task-eval";
 const flowDir = join(HILLCLIMB_DIR, "task-implementation");
@@ -101,19 +106,6 @@ const streamedCallUsageSchema = z.object({
     z.object({ type: z.literal("message_delta"), usage: z.object({ output_tokens: z.number() }) }),
   ]),
 });
-
-const OPUS_5_5_LIST_USD_PER_TOKEN = { input: 4e-6, output: 20e-6, cacheRead: 0.4e-6, cacheWrite1h: 8e-6 };
-
-function estimateCostFromStreamedUsage(starts: readonly Usage[], outputTokens: number): number {
-  let cost = outputTokens * OPUS_5_5_LIST_USD_PER_TOKEN.output;
-  for (const usage of starts) {
-    cost +=
-      usage.input_tokens * OPUS_5_5_LIST_USD_PER_TOKEN.input +
-      (usage.cache_read_input_tokens ?? 0) * OPUS_5_5_LIST_USD_PER_TOKEN.cacheRead +
-      (usage.cache_creation_input_tokens ?? 0) * OPUS_5_5_LIST_USD_PER_TOKEN.cacheWrite1h;
-  }
-  return cost;
-}
 
 type TraceTurn = { role: string; content: string; name?: string; thinking?: string };
 
@@ -174,7 +166,7 @@ function readTranscript(file: string) {
     const parsedResult = resultLineSchema.safeParse(json);
     if (parsedResult.success) result = parsedResult.data;
   }
-  const cost = result?.total_cost_usd ?? estimateCostFromStreamedUsage(callStarts, streamedOutputTokens);
+  const cost = result?.total_cost_usd ?? estimateCostFromStreamedUsage(args.model, callStarts, streamedOutputTokens);
   return { trace, servedModels: [...servedModels], bashCommands, toolCalls, result, cost };
 }
 
@@ -238,28 +230,25 @@ async function bundle(): Promise<{ agent: string; stub: string }> {
 }
 
 function buildPrompt(brief: Brief, branch: string): string {
-  const message = buildImplementationPrompt(
-    { title: brief.title, description: brief.description, taskNumber: brief.taskNumber },
-    branch,
-    brief.isQuickTask,
-    brief.rootDirectory,
-    brief.repoOwner,
-    brief.repoName,
-    undefined,
-    brief.systemPrompt,
-    [],
-    brief.agentMemoryEnabled,
+  const message = buildImplementationPrompt({
+    task: { title: brief.title, description: brief.description, taskNumber: brief.taskNumber },
+    isQuickTask: brief.isQuickTask,
+    rootDirectory: brief.rootDirectory,
+  });
+  const turn = taskOwnerPrompt(
+    { title: brief.title, description: brief.description, tags: brief.tags, taskNumber: brief.taskNumber, status: "in_progress" },
+    message,
   );
   return buildEditPrompt({
     repo: { owner: brief.repoOwner, name: brief.repoName, baseBranch: "main" },
     branchName: branch,
-    message,
+    message: turn.message,
     rootDirectory: brief.rootDirectory,
     customInstructionsBlock: buildCustomInstructionsBlock(undefined, undefined),
     systemPrompt: brief.systemPrompt,
     devPort: DEV_PORT,
     staticInSystemPrompt: chatSystemPrompt(AGENT_MODEL) !== undefined,
-    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, devCommand: "pnpm dev" },
+    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, runsServices: true, devCommand: "pnpm dev", agentMemoryEnabled: brief.agentMemoryEnabled },
   });
 }
 
@@ -423,7 +412,7 @@ for (const [index, { row, rep }] of attempts.entries()) {
   }
   const brief = briefs.get(row.id);
   if (brief === undefined) throw new Error(`no brief for ${row.id}`);
-  const caseDir = join(WORK_ROOT, `${row.id}_rep${rep}`);
+  const caseDir = join(WORK_ROOT, args.variant, `${row.id}_rep${rep}`);
   console.log(`[${row.kind}] ${row.id} rep ${rep}: agent cap $${cap.toFixed(2)}`);
   const { workspace, configDir, latency, error: runError, stderr } = runAgentUnlessFinished(caseDir, brief, row, cap);
   const promptFile = join(caseDir, "prompt.txt");
@@ -432,7 +421,7 @@ for (const [index, { row, rep }] of attempts.entries()) {
   const result = transcript.result;
   const agentCost = graderErrorRecorded(row.id, rep) ? 0 : transcript.cost;
   spent += agentCost;
-  const servedOk = transcript.servedModels.length > 0 && transcript.servedModels.every((model) => EXPECTED_MODEL.test(model));
+  const servedOk = transcript.servedModels.length > 0 && transcript.servedModels.every((model) => model.startsWith(BENCH_MODELS[args.model].id));
   const baseError = {
     prompt_id: row.id,
     rep,

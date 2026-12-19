@@ -8,12 +8,10 @@ import type { MutationCtx } from "../_generated/server";
 import { insertQueuedUserMessage } from "../_queues/helpers";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import type { CoordinatorLink } from "../_projects/exchange";
-import { clearOpenQuietReply } from "../_projects/quietReply";
 import { sessionOwner } from "../_sessions/owner";
 import { DEFAULT_AI_MODEL } from "../validators";
 import { decideSteerDelivery, loadSteerTarget } from "./steer";
 
-/** Whether a person's send that could not start a turn takes the instant path. */
 export function takesInstantSend(
   context: SessionChatContext,
   params: { sentViaOrchestrator?: boolean; coordinatorLink?: CoordinatorLink },
@@ -36,8 +34,7 @@ export function takesInstantSend(
  * yet, so close sends reach the agent as one message, in order. The row then
  * steers into the live turn when the model can take it (`native`), after a
  * short wait for more sends. Otherwise it waits and runs as the next turn;
- * the turn is never interrupted. The running turn's reply may answer it, so
- * a quiet wake reply shows in full again (`clearOpenQuietReply`).
+ * the turn is never interrupted.
  */
 export async function sendInstantly(
   ctx: MutationCtx,
@@ -47,7 +44,7 @@ export async function sendInstantly(
   const row = await ctx.db.get(queuedId);
   if (!row) return;
   const now = Date.now();
-  await insertQueuedUserMessage(ctx, {
+  const sentMessageId = await insertQueuedUserMessage(ctx, {
     chatId: context.chat._id,
     session: context.session,
     next: row,
@@ -55,13 +52,14 @@ export async function sendInstantly(
     providerAccountId: row.providerAccountId,
     now,
   });
-  await clearOpenQuietReply(ctx, context.chat._id);
 
   const [previous, target] = await Promise.all([
     pendingSentRowBefore(ctx, row),
     loadSteerTarget(ctx, row.parentId),
   ]);
-  const merged = previous ? mergeRows(previous, row) : { ...row };
+  const merged = previous
+    ? mergeRows(previous, row, sentMessageId)
+    : { ...row, sentMessageIds: [sentMessageId] };
   const native =
     target !== null &&
     decideSteerDelivery({
@@ -85,11 +83,16 @@ export async function sendInstantly(
       thinkingEnabled: merged.thinkingEnabled,
       use1mContext: merged.use1mContext,
       fastMode: merged.fastMode,
+      sentMessageIds: merged.sentMessageIds,
       steer,
     });
     await ctx.db.delete(row._id);
   } else {
-    await ctx.db.patch(row._id, { shownAsSent: true, steer });
+    await ctx.db.patch(row._id, {
+      shownAsSent: true,
+      sentMessageIds: merged.sentMessageIds,
+      steer,
+    });
   }
   if (native && target) {
     await ctx.db.patch(target.entityId, {
@@ -124,6 +127,7 @@ async function pendingSentRowBefore(
 function mergeRows(
   previous: Doc<"queuedMessages">,
   next: Doc<"queuedMessages">,
+  nextMessageId: Id<"messages">,
 ): Doc<"queuedMessages"> {
   const attachments = [
     ...(previous.attachmentStorageIds ?? []),
@@ -139,5 +143,6 @@ function mergeRows(
     thinkingEnabled: next.thinkingEnabled,
     use1mContext: next.use1mContext,
     fastMode: next.fastMode,
+    sentMessageIds: [...(previous.sentMessageIds ?? []), nextMessageId],
   };
 }

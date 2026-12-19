@@ -3,7 +3,6 @@ import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
 
-/** Steer args every chat daemon claim accepts. */
 export const steerClaimArgs = {
   acceptSteer: v.optional(v.boolean()),
   steerAcks: v.optional(
@@ -13,14 +12,17 @@ export const steerClaimArgs = {
 
 const steerClaimValidator = v.object(steerClaimArgs);
 
-type SteerHandoff = { id: string; text: string };
+type SteerHandoff = { id: string; text: string; prompt: string };
 
-/**
- * The steer half of every daemon claim: applies the daemon's acks, then hands
- * over waiting steers when the daemon can take them. Reads the queue only when
- * `steerRequestedAt` is set or acks arrive, so the 50ms poll stays one read.
- * A `steerRequestedAt` in the future waits for more instant sends to group.
- */
+export function steerPrompt(
+  content: string,
+  messageIds: readonly string[] | undefined,
+): string {
+  if (!messageIds || messageIds.length === 0) return content;
+  const names = messageIds.map((id) => `message ${id}`).join(", ");
+  return `The person sent this while you were working (${names}):\n\n${content}`;
+}
+
 export async function drainSteers(
   ctx: MutationCtx,
   entity: { _id: ChatEntityId; steerRequestedAt?: number },
@@ -54,7 +56,11 @@ export async function drainSteers(
   for (const row of queued) {
     if (row.steer !== "requested") continue;
     await ctx.db.patch(row._id, { steer: "delivering" });
-    handoffs.push({ id: row._id, text: row.content });
+    handoffs.push({
+      id: row._id,
+      text: row.content,
+      prompt: steerPrompt(row.content, row.sentMessageIds),
+    });
   }
   return handoffs;
 }

@@ -1,3 +1,4 @@
+import { updateSessionInboxReads } from "./inboxReads";
 import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,15 +32,10 @@ import {
 } from "./owner";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { mirrorOwnerIntoSession } from "./ownedSession";
+import { retagTaskLogs } from "../_logs/resolveProjectId";
 
 const DESCRIPTION_LIMIT = 4000;
 
-/**
- * The status a session's work has reached, as a task status. Never `todo`: an
- * approved To Do task is started by the project's scheduler, and a running
- * agent must not start over on work that is already done. No PR or a draft
- * one is work in progress; an open PR waits for review; a merged one is done.
- */
 export function addedTaskStatus(
   prState: Doc<"sessions">["prState"],
 ): Doc<"agentTasks">["status"] {
@@ -186,9 +182,13 @@ export async function moveSessionIntoProject(
   else await createTaskRunSummary(ctx, taskId, session.repoId);
   await reopenProject(ctx, project._id);
   await ensureSubscribed(ctx, taskId, creator);
+  await updateSessionInboxReads(ctx, session._id, true);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },
     updatedAt: now,
+    ...(session.groupingProjectId !== undefined
+      ? { groupingProjectId: undefined }
+      : {}),
   });
 
   const prs = await listOwnerPullRequests(ctx.db, {
@@ -205,7 +205,10 @@ export async function moveSessionIntoProject(
   await moveChatSourceRows(ctx, session._id, taskId);
 
   const task = await ctx.db.get(taskId);
-  if (task) await mirrorOwnerIntoSession(ctx, { kind: "task", task });
+  if (task) {
+    await mirrorOwnerIntoSession(ctx, { kind: "task", task });
+    await retagTaskLogs(ctx.db, task, project._id);
+  }
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",
@@ -249,7 +252,7 @@ export async function ownedSessionHref(
   db: DatabaseReader,
   owner: Doc<"sessions">["owner"],
 ): Promise<string | null> {
-  if (owner.kind === "standalone") return null;
+  if (owner.kind === "standalone" || owner.kind === "ave") return null;
   if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await db.get(owner.projectId);
     const repo = project ? await db.get(project.repoId) : null;

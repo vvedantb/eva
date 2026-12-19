@@ -4,14 +4,6 @@ import { IconExternalLink, IconFileCode } from "@tabler/icons-react";
 import { MARKDOWN_CLASS } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";
 
-/**
- * One remark: who said it, what they did, when, and where in the code — then
- * their markdown. Summary's comment list and Timeline's conversation groups both
- * render this, so a comment reads the same wherever the reader meets it.
- *
- * `framed` draws t3code's card (a rounded tone-step box); the timeline nests
- * cards inside an already-indented group and leaves it off.
- */
 export function PrCommentCard({
   authorLogin,
   authorAvatarUrl,

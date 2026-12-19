@@ -4,11 +4,6 @@ import { useState } from "react";
 import { Text, type TextInputProps } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A one-field form in a sheet, as the web's small dialogs (Create Team, Add
- * Team Member): the field, its error under it, Cancel and the action.
- * `onSubmit` resolves the error to show, or null when it is done.
- */
 export function TextEntrySheet({
   open,
   onOpenChange,

@@ -20,16 +20,6 @@ import { takeClipboardImage } from "@/chat/clipboardImage";
 
 type Pending = AttachmentData & { storageId?: Id<"_storage"> };
 
-/**
- * Composer attachments, as the web composer's + menu and paste: attach files
- * of any type, images included (as the web), paste images into the field, or
- * take the clipboard's from the chip; upload each to Convex storage
- * (`messages.generateUploadUrl`), and hand the storage ids to the send.
- * Uploads start on pick, so Send waits only for the last one. With
- * `onUploaded` (a task's files, which attach at once) each upload goes there
- * and leaves the list; `existing` counts files already attached towards the
- * limit.
- */
 export function useAttachments({
   existing = 0,
   onUploaded,

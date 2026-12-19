@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { usePortalTarget } from "@/lib/portalTarget";
 import { AnimatePresence } from "motion/react";
 import {
   MENTION_TRIGGERS,
@@ -17,6 +18,7 @@ import {
   findMentionTrigger,
   isInsertedTokenTrigger,
   matchesMentionQuery,
+  dataMentionItems,
   mentionItemChipKind,
   tokenizeMentionText,
   triggerPool,
@@ -46,6 +48,8 @@ import {
   type MentionPopupPlacement,
 } from "./mentionPopupPosition";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
+import { useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
+import type { Id } from "@eva/backend";
 import {
   cn,
   composerSlashOptionId as optionId,
@@ -67,7 +71,6 @@ function chipId(
   return token === undefined ? undefined : tokenMap.get(token);
 }
 
-/** The picker entry types, shared with the phone composer. */
 export type { MentionItem, SlashItem };
 
 export interface MentionEditorHandle {
@@ -84,6 +87,7 @@ export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
   items: MentionItem[];
+  otherReposFrom?: Id<"githubRepos">;
   slashItems?: SlashItem[];
   placeholder?: string;
   className?: string;
@@ -124,6 +128,7 @@ function renderRow(kind: MentionChipKind, item: MentionItem): ReactNode {
       badge={item.badge}
       provider={item.provider}
       kind={item.kind}
+      repoLabel={item.repoLabel}
       personUserId={item.personUserId}
     />
   );
@@ -432,6 +437,7 @@ function useChipHoverCardLayer(
     cancelChipHoverClose,
     scheduleChipHoverClose,
   } = hover;
+  const portalTarget = usePortalTarget();
 
   useEffect(() => {
     if ((!mentionHover && !contentChipHover) || !mentionHoverRect) return;
@@ -492,9 +498,7 @@ function useChipHoverCardLayer(
       renderSkillChipHoverCard(contentChipHover.id)
     ) : null;
 
-  return chipHoverCardContent &&
-    mentionHoverRect &&
-    typeof document !== "undefined"
+  return chipHoverCardContent && mentionHoverRect
     ? createPortal(
         <div
           data-mention-hover-card="true"
@@ -509,7 +513,7 @@ function useChipHoverCardLayer(
           <div className="h-3 shrink-0" aria-hidden />
           {chipHoverCardContent}
         </div>,
-        document.body,
+        portalTarget,
       )
     : null;
 }
@@ -520,6 +524,7 @@ export function MentionEditor(props: MentionEditorProps) {
     value,
     onValueChange,
     items,
+    otherReposFrom,
     placeholder,
     className,
     onEnterSubmit,
@@ -539,6 +544,7 @@ export function MentionEditor(props: MentionEditorProps) {
     onBlur,
     initialTokenMap,
   } = props;
+  const portalTarget = usePortalTarget();
   const {
     slashItems,
     chipClassName,
@@ -576,9 +582,7 @@ export function MentionEditor(props: MentionEditorProps) {
 
   if (value === "" && tokenMap.size > 0) setTokenMap(new Map());
 
-  /* eslint-disable no-effect/no-event-handler --
-     Writes chip HTML into a contenteditable and repositions the caret: the DOM
-     is the external system being synchronised, not React state. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
@@ -632,13 +636,23 @@ export function MentionEditor(props: MentionEditorProps) {
     [tokenMap, value, onValueChange],
   );
 
-  const pools = { mentions: items, skills: slashItems };
+  const otherRepoData = useOtherRepoMentionData(
+    otherReposFrom,
+    trigger?.kind === "hash" ? trigger.query : null,
+  );
+  const pools = {
+    mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items,
+    skills: slashItems,
+  };
   const hasEmptySkills = emptySlashContent !== undefined;
   const {
     at: atEnabled,
     hash: hashEnabled,
     slash: slashEnabled,
-  } = enabledTriggers(pools, hasEmptySkills);
+  } = enabledTriggers(pools, {
+    hasEmptySkills,
+    searchesOtherRepos: otherReposFrom !== undefined,
+  });
   const popupPool = trigger ? triggerPool(trigger.kind, pools) : [];
   const popupItems = trigger
     ? filterMentionItems(
@@ -668,11 +682,7 @@ export function MentionEditor(props: MentionEditorProps) {
     if (item) insertItem(item);
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler --
-     The open trigger is not a pure function of `value`: `insertedTokenRef` has
-     to be released across renders so the chip an accept just wrote is not read
-     back as a trigger the user is typing. Deriving it during render would
-     mutate that ref while rendering. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler */
   useEffect(() => {
     const next = findMentionTrigger(value, {
       at: atEnabled,
@@ -698,10 +708,7 @@ export function MentionEditor(props: MentionEditorProps) {
   }, [value, atEnabled, hashEnabled, slashEnabled]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-pass-data-to-parent, no-effect/no-event-handler */
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     Popup placement is measured from live layout (viewport rects, anchor
-     element), so it can only be computed after the browser has laid the trigger
-     out — not during render. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   const triggerOpen = trigger !== null;
   useEffect(() => {
     if (!triggerOpen) {
@@ -990,12 +997,10 @@ export function MentionEditor(props: MentionEditorProps) {
         onBlur={disabled ? undefined : handleBlur}
         onPaste={disabled ? undefined : handlePaste}
       />
-      {typeof document !== "undefined"
-        ? createPortal(
-            <AnimatePresence>{pickerPopup}</AnimatePresence>,
-            document.body,
-          )
-        : null}
+      {createPortal(
+        <AnimatePresence>{pickerPopup}</AnimatePresence>,
+        portalTarget,
+      )}
       {chipHoverCard}
     </>
   );

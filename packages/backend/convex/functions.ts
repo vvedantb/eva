@@ -33,7 +33,6 @@ import { isEntityArchived } from "./numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 
-/** Checks a loaded repo against connector ownership or team membership. */
 export async function userCanAccessRepo(
   db: GenericDatabaseReader<DataModel>,
   repo: Doc<"githubRepos">,
@@ -43,7 +42,6 @@ export async function userCanAccessRepo(
   return repo.teamId !== undefined && hasTeamAccess(db, repo.teamId, userId);
 }
 
-/** Checks if a user has access to a repo — either as the connector or via team membership. */
 export async function hasRepoAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -53,7 +51,19 @@ export async function hasRepoAccess(
   return repo ? await userCanAccessRepo(db, repo, userId) : false;
 }
 
-/** Loads a repo and throws unless the user may access it. */
+/** The distinct ids in `repoIds` the user may access, in order. */
+export async function accessibleRepoIds(
+  db: GenericDatabaseReader<DataModel>,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+  userId: Id<"users">,
+): Promise<Id<"githubRepos">[]> {
+  const unique = [...new Set(repoIds)];
+  const allowed = await Promise.all(
+    unique.map((repoId) => hasRepoAccess(db, repoId, userId)),
+  );
+  return unique.filter((_, i) => allowed[i]);
+}
+
 export async function getRepoWithAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -67,7 +77,6 @@ export async function getRepoWithAccess(
   return repo;
 }
 
-/** Loads a repo from an action through an access-controlled query. */
 export async function getActionRepoWithAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   repoId: Id<"githubRepos">,
@@ -79,7 +88,6 @@ export async function getActionRepoWithAccess(
   return repo;
 }
 
-/** Verifies both repository access and the repository-to-sandbox binding. */
 export async function assertActionSandboxAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   repoId: Id<"githubRepos">,
@@ -93,7 +101,6 @@ export async function assertActionSandboxAccess(
   if (!isBound) throw new Error("Not authorized to access this sandbox");
 }
 
-/** Verifies team membership from an action through the access-controlled public query. */
 export async function assertActionTeamAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   teamId: Id<"teams">,
@@ -116,7 +123,6 @@ export function getTeamMembership(
     .first();
 }
 
-/** Throws unless the user is an Eva app admin (`users.isAdmin`). Gates app-wide settings. */
 export async function requireAppAdmin(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
@@ -127,7 +133,6 @@ export async function requireAppAdmin(
   }
 }
 
-/** Checks if a user has access to a team — i.e. is a member of it. */
 export async function hasTeamAccess(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
@@ -136,7 +141,6 @@ export async function hasTeamAccess(
   return (await getTeamMembership(db, teamId, userId)) !== null;
 }
 
-/** Throws with the given message unless the user is an owner of the team. */
 export async function requireTeamOwner(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
@@ -185,7 +189,7 @@ export async function listProjectTasksForUser(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
   userId: Id<"users">,
-  archived = false,
+  archived: boolean | "all" = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
     await readAllPages((cursor) =>
@@ -196,17 +200,19 @@ export async function listProjectTasksForUser(
     )
   ).filter(
     (task) =>
-      isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),
+      (archived === "all" || isEntityArchived(task) === archived) && isTaskVisibleTo(task, userId),
   );
-  return Promise.all(
-    tasks.map(async (task) => ({
-      task,
-      canAccess: await hasTaskAccess(db, task, userId),
-    })),
-  );
+  const access = new Map<Id<"githubRepos"> | undefined, Promise<boolean>>();
+  return Promise.all(tasks.map(async task => {
+    let allowed = access.get(task.repoId);
+    if (!allowed) {
+      allowed = hasTaskAccess(db, task, userId);
+      access.set(task.repoId, allowed);
+    }
+    return { task, canAccess: await allowed };
+  }));
 }
 
-/** Loads a task and verifies access through its repository or project. */
 export async function getTaskWithAccess(
   db: GenericDatabaseReader<DataModel>,
   taskId: Id<"agentTasks">,
@@ -220,7 +226,6 @@ export async function getTaskWithAccess(
   return task;
 }
 
-/** Loads a session and verifies access through its repository. */
 export async function getSessionWithAccess(
   db: GenericDatabaseReader<DataModel>,
   sessionId: Id<"sessions">,
@@ -234,7 +239,6 @@ export async function getSessionWithAccess(
   return session;
 }
 
-/** Verifies access to a message parent regardless of its entity kind. */
 export async function assertMessageParentAccess(
   db: GenericDatabaseReader<DataModel>,
   parentId:
@@ -315,7 +319,6 @@ export async function assertTaskNotArchived(
   if (project) assertProjectNotArchived(project);
 }
 
-/** Fetches a project by ID, throwing if not found or the user lacks repo access. */
 export async function getProjectWithAccess(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,

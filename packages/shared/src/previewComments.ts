@@ -1,20 +1,24 @@
+import { EVA_MENTION_ITEM } from "./chatMessageRoute";
 import { mentionsEva, withEvaMentionToken, type ChatMessageRoute } from "./evaMention";
+import { CHIP_TOKEN_REGEX } from "./mentionText";
+import type { PickerItem } from "./mentionPicker";
+import { userInitials } from "./components/userInitials";
 
-/** A preview annotation as the list shows it: queued until sent, then a message that can be resolved. */
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
 
-/** A preview path without its query, hash or trailing slash: the page comments group under. */
 export function previewPagePathname(path: string): string {
   const pathname = path.split(/[?#]/)[0] ?? "/";
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-/** Done: someone marked it resolved. Queued comments are always open. */
 export function isPreviewCommentResolved(comment: PreviewCommentLike): boolean {
   return comment.kind === "message" && comment.resolved !== undefined;
 }
 
-/** Comments grouped by their page, in first-seen order. */
+export function previewThreadMessageCount(comment: { kind: "queued" } | { kind: "message"; replies: number }): number {
+  return comment.kind === "message" ? 1 + comment.replies : 1;
+}
+
 export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comments: readonly T[]): { pagePath: string; comments: T[] }[] {
   const groups = new Map<string, T[]>();
   for (const comment of comments) {
@@ -26,48 +30,147 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
   return [...groups].map(([pagePath, group]) => ({ pagePath, comments: group }));
 }
 
-/**
- * Who a preview comment is for: the team, unless it mentions Eva as the
- * `@Eva` token or as a typed "@Eva" (the comment cards have no mention
- * picker). A team comment starts no turn; Eva reads it when next woken.
- */
 export function previewCommentRoute(content: string): ChatMessageRoute {
   return mentionsEva(withEvaMentionToken(content)) ? "wake" : "quiet";
 }
 
+export function previewCommentMentionItems(teammates: readonly PickerItem[]): PickerItem[] {
+  return [EVA_MENTION_ITEM, ...teammates];
+}
+
 const FINGERPRINT_LENGTH = 120;
 
-/** The element text a comment saves, so a pin can tell when its element changed. */
 export function elementFingerprint(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, FINGERPRINT_LENGTH);
 }
 
-/**
- * Where a comment's pin stands on the live page: on its element, scrolled out
- * of view, or detached because the element is gone or its text changed.
- */
-export type PreviewPinState = "attached" | "hidden" | "detached";
-
-/** False when the element's first 120 characters of text differ from the saved ones. */
 export function previewPinMatches(liveText: string, savedText: string | undefined): boolean {
   if (savedText === undefined) return true;
   return elementFingerprint(liveText) === savedText;
 }
 
-/** The web comments drawer and card copy. */
+export interface PreviewPagePoint {
+  x: number;
+  y: number;
+}
+
+export interface PreviewCommentAnchor {
+  selector?: string;
+  path?: string;
+  text?: string;
+  point?: PreviewPagePoint;
+}
+
+export function previewCommentAnchor({ selector, path, text, point }: PreviewCommentAnchor): PreviewCommentAnchor | null {
+  return selector || point ? { selector, path, text, point } : null;
+}
+
+export function parsePreviewCommentAnchor(value: object): PreviewCommentAnchor | null {
+  const string = (key: string) => {
+    const field: unknown = Reflect.get(value, key);
+    return typeof field === "string" ? field : undefined;
+  };
+  const point: unknown = Reflect.get(value, "point");
+  const x: unknown = typeof point === "object" && point ? Reflect.get(point, "x") : undefined;
+  const y: unknown = typeof point === "object" && point ? Reflect.get(point, "y") : undefined;
+  return previewCommentAnchor({
+    selector: string("selector"),
+    path: string("path"),
+    text: string("text"),
+    point: typeof x === "number" && typeof y === "number" ? { x, y } : undefined,
+  });
+}
+
+export function previewElementPath(element: Element): string {
+  const steps: string[] = [];
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (!node.parentElement) {
+      steps.unshift(":root");
+      break;
+    }
+    let index = 1;
+    for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+      if (sibling.localName === node.localName) index += 1;
+    }
+    steps.unshift(`${node.localName}:nth-of-type(${index})`);
+  }
+  return steps.join(" > ");
+}
+
+export type PreviewAnchorMatch =
+  | { kind: "element"; element: Element }
+  | { kind: "point"; point: PreviewPagePoint }
+  | { kind: "missing" };
+
+const TEXT_SEARCH_DEPTH = 8;
+
+function uniqueMatch(root: Document, selector: string | undefined, text: string | undefined): Element | null {
+  if (!selector) return null;
+  let nodes: NodeListOf<Element>;
+  try {
+    nodes = root.querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  let match: Element | null = null;
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes.item(index);
+    if (!previewPinMatches(node.textContent ?? "", text)) continue;
+    if (match) return null;
+    match = node;
+  }
+  return match;
+}
+
+function uniqueTextMatch(root: Document, text: string): Element | null {
+  if (!root.body) return null;
+  const found = new Set<Element>();
+  const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const start = elementFingerprint(node.nodeValue ?? "");
+    if (!start || !text.startsWith(start.slice(0, text.length))) continue;
+    let element = node.parentElement;
+    for (let depth = 0; element && depth < TEXT_SEARCH_DEPTH; depth += 1) {
+      if (elementFingerprint(element.textContent ?? "") === text) {
+        found.add(element);
+        break;
+      }
+      element = element.parentElement;
+    }
+    if (found.size > 1) return null;
+  }
+  const [only] = found;
+  return only ?? null;
+}
+
+export function resolvePreviewAnchor(anchor: PreviewCommentAnchor, root: Document): PreviewAnchorMatch {
+  const element =
+    uniqueMatch(root, anchor.selector, anchor.text) ??
+    (anchor.path
+      ? (uniqueMatch(root, anchor.path, anchor.text) ?? (anchor.text ? uniqueTextMatch(root, anchor.text) : null))
+      : null);
+  if (element) return { kind: "element", element };
+  return anchor.point ? { kind: "point", point: anchor.point } : { kind: "missing" };
+}
+
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
   notePlaceholder: "Comment, or @Eva to make the change",
   submit: "Comment",
-  posted: "Comment posted",
-  sentToEva: "Sent to Eva",
+  copyPlaceholder: "What should Eva change?",
+  copySubmit: "Copy for Eva",
   reply: "Reply",
-  detached: "Element changed since this comment",
-  snapshotAlt: "The page when this comment was posted",
+  viewReplies: (count: number) => (count === 1 ? "View 1 reply" : `View ${count} replies`),
+  back: "Back",
+  previousThread: "Previous comment",
+  nextThread: "Next comment",
+  close: "Close comments",
+  threadReplyPlaceholder: "Reply…",
+  sendReply: "Send reply",
+  pageCard: (path: string) => `Open ${path}`,
+  detached: "Element not found on this page",
   replyPlaceholder: "Reply, or @Eva to make the change",
   selectElement: "Select element",
-  commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
-  commentModeOff: "Comment mode off",
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
@@ -75,28 +178,30 @@ export const PREVIEW_COMMENTS_COPY = {
   working: "Working…",
   resolve: "Resolve",
   reopen: "Reopen",
-  viewInChat: "View in chat",
+  view: "View",
   resolveFailed: "Could not resolve the comment",
   reopenFailed: "Could not reopen the comment",
 };
 
-/** Select element state: off, on for one comment, or on until turned off. */
 export type PreviewSelectMode = "off" | "once" | "sticky";
 
-/** What changed Select element: the toolbar button, the shortcut key, the drawer button, a sent comment, or Esc. */
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;
 export type PreviewSelectEvent = (typeof PREVIEW_SELECT_EVENTS)[number];
 
-/** The notice the shortcut shows when it turns comment mode on or off. */
+export const PREVIEW_TOAST_COPY = {
+  posted: "Comment posted",
+  sentToEva: "Sent to Eva",
+  copiedForEva: "Copied for Eva",
+  screenshotCopied: "Screenshot copied",
+  screenshotDownloaded: "Screenshot downloaded",
+  commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
+  commentModeOff: "Comment mode off",
+};
+
 export function previewCommentModeNotice(next: PreviewSelectMode, key: string): string {
-  return next === "sticky" ? PREVIEW_COMMENTS_COPY.commentModeOn(key) : PREVIEW_COMMENTS_COPY.commentModeOff;
+  return next === "sticky" ? PREVIEW_TOAST_COPY.commentModeOn(key) : PREVIEW_TOAST_COPY.commentModeOff;
 }
 
-/**
- * The one Select element rule, for Eva's preview and the injected direct-link
- * script. The buttons turn it on for one comment; the shortcut turns on a mode
- * that stays on after each comment until the key or Esc turns it off.
- */
 export function nextPreviewSelectMode(mode: PreviewSelectMode, event: PreviewSelectEvent): PreviewSelectMode {
   switch (event) {
     case "button":
@@ -110,4 +215,36 @@ export function nextPreviewSelectMode(mode: PreviewSelectMode, event: PreviewSel
     case "exit":
       return "off";
   }
+}
+
+export const PREVIEW_SELECT_GLOW_SHADOW =
+  "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
+
+export type PreviewCommentsView = { kind: "list" } | { kind: "thread"; id: string };
+
+export function previewThreadStep(ids: readonly string[], id: string, step: -1 | 1): string | null {
+  const index = ids.indexOf(id);
+  if (index === -1) return null;
+  return ids[index + step] ?? null;
+}
+
+export function previewAuthorInitials(name: string): string {
+  return userInitials({ fullName: name });
+}
+
+export type PreviewCommentTextPart = { kind: "text"; text: string } | { kind: "chip"; text: string };
+
+export function previewCommentTextParts(text: string): PreviewCommentTextPart[] {
+  const parts: PreviewCommentTextPart[] = [];
+  let last = 0;
+  const source = withEvaMentionToken(text);
+  for (const match of source.matchAll(CHIP_TOKEN_REGEX)) {
+    const [whole, char, label] = match;
+    const start = match.index;
+    if (start > last) parts.push({ kind: "text", text: source.slice(last, start) });
+    parts.push({ kind: "chip", text: `${char ?? ""}${label ?? ""}` });
+    last = start + whole.length;
+  }
+  if (last < source.length) parts.push({ kind: "text", text: source.slice(last) });
+  return parts;
 }

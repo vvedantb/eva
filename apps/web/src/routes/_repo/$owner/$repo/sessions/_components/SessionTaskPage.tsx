@@ -37,13 +37,6 @@ interface SessionTaskPageProps {
   onSurfaceChange: (surface: SandboxSurface) => void;
 }
 
-/**
- * A session's page: the Task | Sandbox tab row below its header. Task
- * (`/sessions/N/task`) is its record's prompt, status and properties;
- * Sandbox (`/sessions/N/<tab>`) is its chat and sandbox. `/sessions/N`
- * opens Task while the session is saved for later, else Sandbox
- * (`sessionOpensOnTask`).
- */
 export function SessionTaskPage({
   session,
   taskId,

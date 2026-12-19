@@ -20,6 +20,9 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { canonicalPrUrl } from "./sessionRef";
 import type { ChatDetails } from "./chatSelfQueries";
+import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
+import { previewConsoleSessionName } from "../_pty/consoleSessionName";
+import { sandboxOwnerKey } from "@eva/shared";
 
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 2000;
@@ -53,7 +56,7 @@ function envSettingsLink(
   repo: EnvVarRepo,
   scope: EnvVarScope,
 ): { path: string; url?: string } {
-  const path = `${repoBasePath(repo)}/settings/env-variables/${scope}`;
+  const path = `${repoBasePath(repo)}/settings/secrets/${scope}`;
   try {
     return { path, url: `${getEvaBaseUrl()}${path}` };
   } catch {
@@ -72,12 +75,6 @@ function sandboxOwner(target: EntityTarget): Record<string, string> | null {
   return sessionId === undefined ? null : { kind: "session", sessionId };
 }
 
-/**
- * Tools an agent uses on the chat it is running in: what this chat is, what
- * its dev server is doing, how to recover its background and startup
- * commands, which env vars exist, and how to steer the user's Preview tab. Every tool defaults to the caller's own chat and also accepts
- * any other chat the user can reach.
- */
 export function chatSelfTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -137,6 +134,41 @@ export function chatSelfTools(
       return toolErrorResult("That chat or its repo no longer exists.");
     }
     return { target, details };
+  }
+
+  async function resolveServiceChat(ref: EntityRef) {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat || chat.target.kind !== "project") return chat;
+    return toolErrorResult(
+      "A project's coordinator sandbox never runs the app. Its app runs in the project preview sandbox: use start_project_preview, restart_project_preview or run_project_preview_command, or call start_sandbox for the project.",
+    );
+  }
+
+  async function resolveAppChat(
+    ref: EntityRef,
+  ): ReturnType<typeof resolveChatDetails> {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat || chat.target.kind !== "project") return chat;
+    const view = await ctx.runQuery(
+      internal._projects.preview.coordinatorPreview,
+      { projectId: chat.target.targetId },
+    );
+    const sandbox = view?.sandbox ?? null;
+    const target = applyProjectPreviewSandbox(chat.target, sandbox);
+    if (!sandbox) return { target, details: chat.details };
+    const ownerKey = sandboxOwnerKey({
+      kind: "session",
+      sessionId: sandbox.sessionId,
+    });
+    return {
+      target,
+      details: {
+        ...chat.details,
+        ownerKey,
+        consoleTmuxSession: previewConsoleSessionName(ownerKey),
+        devPort: sandbox.devPort ?? chat.details.devPort,
+      },
+    };
   }
 
   async function resolveEnvVarTarget(
@@ -224,7 +256,7 @@ Name no chat and it answers for your own. Use it before guessing at ports, branc
       name: "get_dev_server_logs",
       description: `The last lines of the chat's Preview Console — the tmux pane Eva runs the app dev server in — plus whether anything is listening on the app port. Use it when the preview is blank, erroring or stuck compiling, before deciding to restart.
 
-Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up.`,
+Name no chat and it reads your own. A project reads its project preview sandbox, where its app runs. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up (restart_project_preview for a project).`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -239,7 +271,7 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ),
       },
       handler: async ({ lines, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveAppChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
         const summary = {
@@ -292,7 +324,7 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ...(result.consoleSessionExists
             ? {}
             : {
-                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use start_dev_server to start it.",
+                note: `The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use ${target.kind === "project" ? "restart_project_preview" : "start_dev_server"} to start it.`,
               }),
         });
       },
@@ -316,7 +348,7 @@ Name no chat and it starts your own. A server that already listens is left alone
           ),
       },
       handler: async ({ restart, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -508,7 +540,7 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
       name: "propose_session",
       description: `Recommend that a task runs in a new session, through a card in the chat with two buttons: "New session" and "Do it here". Nothing starts until the user clicks. "New session" opens a session in this chat's repo on the repo's default branch and model, and runs your "brief" as its first message. "Do it here" sends you a chat message telling you to do the work in this chat.
 
-Use it in two cases: the user asks for work unrelated to what this chat is doing, or you notice a follow-up that is a task of its own (it lands apart from this change, and a short brief is enough to start it). Do not use it for a correction, a question, the next step of the current work, or anything a few tool calls settle: just do those. After calling it, do not start the task yourself; say in one line that you proposed it and end your turn or continue with your current work.
+Use it when the user asks for work unrelated to this chat, or when you notice a follow-up that is a task of its own. Do not use it for a correction, a question, the next step of the current work, or anything a few tool calls settle. After calling it, do not start the task yourself; say in one line that you proposed it, then end your turn or continue your current work.
 
 The new session knows nothing about this chat, so the brief must stand alone. Name no chat and the card lands in your own.`,
       mutating: true,
@@ -643,13 +675,13 @@ Name no chat and it steers your own. Pass "path", "port" or both. The choice sti
       name: "restart_background_commands",
       description: `Relaunch the repo's configured background commands — long-running daemons such as \`npx convex dev\` or \`supabase start\` — in the chat's sandbox. Use it when one of them died while the sandbox kept running (get_chat_context lists them; each logs to /tmp/bg-<index>.log). Eva already launches them on every sandbox start and resume, so this is only for recovery.
 
-Every command is relaunched, including ones still alive: each is stopped first (its whole process group, and any stray Convex backend for a Convex command), then started again. So it never leaves duplicate daemons, but it does briefly interrupt the healthy ones. If the VM turns out to be wedged, Eva may stop and resume it once.
+Every command is relaunched, including healthy ones: each is stopped first (its whole process group, plus any stray Convex backend), then started again, so no duplicate daemons remain. If the VM is wedged, Eva may stop and resume it once.
 
-Name no chat and it relaunches your own. Refused unless the sandbox is active and its VM running; it never wakes a stopped VM, and it errors when the repo has no background commands. The reply lists launch errors. Background commands never re-run startup commands (seeds, imports) — that is rerun_startup_commands.`,
+Name no chat and it relaunches your own. Refused unless the sandbox is active and its VM running; it never wakes a stopped VM, and it errors when the repo has no background commands. The reply lists launch errors. Startup commands (seeds, imports) are not re-run: use rerun_startup_commands.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -701,7 +733,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
+        const chat = await resolveServiceChat(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
 
@@ -772,12 +804,11 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
       name: "watch_pull_request",
       description: `Watch one of this chat's pull requests. Eva starts this watch by itself when a PR is linked to this chat, so call it only to restart a watch that ended. Eva wakes this chat with a message when something needs you:
 - a check newly fails on the PR's head commit,
-- all required checks pass (all checks when none is required),
 - a person with write access, a review bot (Codex, CodeRabbit and the like) or an Eva automation comments or reviews (your own comments never wake you),
 - the branch starts to conflict with its base branch.
 Several changes close together arrive as one message, queued after any turn already running. Act on it, then end your turn; Eva keeps watching.
 
-The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 5 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
+The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 5 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. Passing checks do not wake you, and the watch does not report the current state: run \`gh pr checks\` when you need it. Only pull requests linked to this chat can be watched.`,
       mutating: true,
       input: watchPrArgs,
       handler: async ({ prUrl }) => {
@@ -796,7 +827,7 @@ The watch ends when the PR merges or closes, when you call unwatch_pull_request,
         if (!reply.ok) return toolErrorResult(reply.error);
         return toolJsonResult({
           watching: { url: reply.prUrl, number: reply.prNumber },
-          note: "Eva wakes this chat on the next failed or passing checks, new review feedback, or a merge conflict. End your turn when you have nothing else to do.",
+          note: "Eva wakes this chat on a new failed check, new review feedback or a merge conflict. Passing checks do not wake you; run gh pr checks. End your turn when you have nothing else to do.",
         });
       },
     }),
@@ -805,9 +836,16 @@ The watch ends when the PR merges or closes, when you call unwatch_pull_request,
   tools.push(
     defineTool({
       name: "unwatch_pull_request",
-      description: `Stop watching this chat's pull requests (see watch_pull_request). Name one with prUrl, or omit it to stop every watch this chat has.`,
+      description: `Stop watching this chat's pull requests (see watch_pull_request).`,
       mutating: true,
-      input: watchPrArgs,
+      input: {
+        prUrl: z
+          .string()
+          .optional()
+          .describe(
+            "One PR to stop watching. Omit to stop every watch on this chat.",
+          ),
+      },
       handler: async ({ prUrl }) => {
         const url = watchPrUrl(prUrl);
         if (url === null) return toolErrorResult(BAD_PR_URL);

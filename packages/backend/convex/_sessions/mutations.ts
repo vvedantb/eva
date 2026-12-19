@@ -13,6 +13,7 @@ import { allocateNumId } from "../numId";
 import {
   aiModelValidator,
   getAIModelProvider,
+  priorityValidator,
   reasoningLevelValidator,
 } from "../validators";
 import { workflow } from "../workflowManager";
@@ -38,6 +39,7 @@ import {
 } from "../repoGroups";
 import { insertSessionRepos } from "./repos";
 import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import { normalizeTaskTags } from "../_agentTasks/helpers";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -69,18 +71,18 @@ const createSessionArgs = v.object({
   repoGroupId: v.optional(v.id("repoGroups")),
   installDependencies: v.optional(v.boolean()),
   fromSessionId: v.optional(v.id("sessions")),
+  priority: v.optional(priorityValidator),
+  tags: v.optional(v.array(v.string())),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
 
-/** Internal-only: never accepted from clients, so nobody boots a chosen snapshot. */
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
   sourceSandboxId: string;
   restartSource: boolean;
 }
 
-/** Mutation context after `authMutation` injects the caller's user id. */
 export type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
 async function spawnSource(
@@ -94,11 +96,6 @@ async function spawnSource(
   return source;
 }
 
-/**
- * Shared session creation path: insert, branch, sandbox startup workflow, and
- * (optionally) the first queued message. Used by `chats.start` (the apps and
- * MCP `create_session`), forks and accepted session proposals.
- */
 export async function createSession(
   ctx: AuthMutationCtx,
   args: CreateSessionArgs,
@@ -154,6 +151,8 @@ export async function createSession(
     createdBy: ctx.userId,
     baseBranch,
     status: "in_progress",
+    priority: args.priority,
+    tags: normalizeTaskTags(args.tags),
   });
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
@@ -308,7 +307,6 @@ export const postSendError = authMutation({
   },
 });
 
-/** Updates editable fields (title, branch) on a session. */
 export const update = authMutation({
   args: {
     id: v.id("sessions"),
@@ -347,12 +345,6 @@ export const update = authMutation({
   },
 });
 
-/**
- * Marks a standalone session done: the sandbox stops and goes to cold
- * storage, and the 48h delete grace starts. Its PRs stay as they are, so an
- * open PR can still merge. The task record becomes Done, or Cancelled when
- * the session has no PR or its PR closed (`finishedSessionTaskStatus`).
- */
 export const markDone = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
@@ -399,11 +391,6 @@ export const ensureOwned = authMutation({
   },
 });
 
-/**
- * Reopens a done session (the Undo on Mark done, or Reopen in its menu): it
- * is live again and its task record goes back to In progress or Code review.
- * A message to a done session reopens it too (`openSessionChatTurn`).
- */
 export const reopen = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
@@ -415,7 +402,6 @@ export const reopen = authMutation({
   },
 });
 
-/** Stores or updates the plan content for a session. */
 export const updatePlanContent = authMutation({
   args: {
     id: v.id("sessions"),

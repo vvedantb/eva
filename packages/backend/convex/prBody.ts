@@ -44,7 +44,6 @@ export function buildProjectPrSections(
   return sections;
 }
 
-/** Assembles a pull request body from an array of heading/content sections. */
 export function buildPrBody(sections: PrSection[], evaUrl?: string): string {
   const parts: string[] = [];
   for (const section of sections) {
@@ -61,7 +60,6 @@ export function buildPrBody(sections: PrSection[], evaUrl?: string): string {
   return parts.join("\n");
 }
 
-/** One sibling pull request opened by the same multi-repo session or task. */
 export const siblingPrValidator = v.object({
   label: v.string(),
   url: v.string(),
@@ -96,17 +94,6 @@ export function upsertRelatedPrsBlock(
   );
 }
 
-/**
- * Appends a "Related PRs" section listing the other pull requests a multi-repo
- * session has opened, so a reviewer looking at one repo's PR can jump straight
- * to the matching PRs in linked repos. Pure and side-effect free so both the
- * primary session PR and every linked `sessionRepos` PR can call it with
- * whatever sibling PRs are already known at PR-creation time — a sibling
- * opened later is not retrofitted into an earlier PR's body.
- *
- * No-op when there are no siblings, so a single-repo session's PR body is
- * byte-identical to before this existed.
- */
 export function appendRelatedPrsSection(
   body: string,
   siblingPrs: SiblingPr[],

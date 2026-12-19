@@ -4,7 +4,8 @@ import {
   parseAnnotationDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { previewCommentsTokenCaller } from "./_auth/previewCommentsToken";
 import {
   authMutation,
   authQuery,
@@ -12,8 +13,8 @@ import {
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
-import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
+import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -23,10 +24,15 @@ import {
   readAllPages,
 } from "./_shared/readLimits";
 import { isTaskEvent } from "./_messages/taskEvents";
+import { resolveStorageEntries } from "./_chat/storageUrls";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
-import { previewAnnotationValidator } from "./_validators/tableFields";
+import {
+  previewAnnotationValidator,
+  previewPagePointValidator,
+} from "./_validators/tableFields";
+import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -43,15 +49,24 @@ const replyValidator = v.union(
   v.object({ status: v.literal("failed") }),
 );
 
+const attachmentValidator = v.object({
+  url: v.string(),
+  contentType: v.union(v.string(), v.null()),
+});
+
 const commentFields = {
   author: v.string(),
   feedback: v.string(),
   element: v.string(),
   pagePath: v.string(),
+  pageTitle: v.optional(v.string()),
   timestamp: v.number(),
   selector: v.optional(v.string()),
+  path: v.optional(v.string()),
   text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
+  attachments: v.array(attachmentValidator),
 };
 
 const previewCommentValidator = v.union(
@@ -94,8 +109,8 @@ function replyOf(row: Doc<"messages">) {
   return { status: "done" as const, excerpt: plainExcerpt(row.content) };
 }
 
-async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
-  const after = await ctx.db
+async function findReplyRow(ctx: QueryCtx, comment: Doc<"messages">) {
+  const after = ctx.db
     .query("messages")
     .withIndex("by_parent_and_reply_to", (q) =>
       q
@@ -103,13 +118,22 @@ async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
         .eq("replyTo", undefined)
         .gt("_creationTime", comment._creationTime),
     )
-    .take(REPLY_SCAN_LIMIT);
-  for (const row of after) {
-    if (row.isSystemAlert === true || isTaskEvent(row)) continue;
-    if (row.role === "user") return undefined;
-    if (row.role === "assistant") return replyOf(row);
+    .order("asc");
+  let scanned = 0;
+  for await (const row of after) {
+    if (row.isSystemAlert !== true && !isTaskEvent(row)) {
+      if (row.role === "user") return undefined;
+      if (row.role === "assistant") return row;
+    }
+    scanned++;
+    if (scanned === REPLY_SCAN_LIMIT) break;
   }
   return undefined;
+}
+
+async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
+  const row = await findReplyRow(ctx, comment);
+  return row ? replyOf(row) : undefined;
 }
 
 async function namesOf(
@@ -133,25 +157,47 @@ function nameOf(
   return (userId && names.get(userId)) ?? "Someone";
 }
 
+async function attachmentsOf(
+  ctx: QueryCtx,
+  storageIds: Id<"_storage">[] | undefined,
+): Promise<Infer<typeof attachmentValidator>[]> {
+  const entries = await resolveStorageEntries(
+    (id) => ctx.storage.getUrl(id),
+    (id) => ctx.storage.getMetadata(id),
+    storageIds,
+  );
+  return entries.flatMap((entry) =>
+    entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
+  );
+}
+
 function feedbackOf(content: string): string {
-  return parseAnnotationDisplay(content)?.feedback ?? content;
+  return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
 }
 
 async function pinOf(
   ctx: QueryCtx,
   annotation: Infer<typeof previewAnnotationValidator>,
+  attachmentStorageIds: Id<"_storage">[] | undefined,
 ) {
-  const snapshotUrl = annotation.snapshot
-    ? await ctx.storage.getUrl(annotation.snapshot)
-    : null;
+  const [snapshotUrl, attachments] = await Promise.all([
+    annotation.snapshot ? ctx.storage.getUrl(annotation.snapshot) : null,
+    attachmentsOf(ctx, attachmentStorageIds),
+  ]);
   return {
     element: annotation.element,
     pagePath: annotation.pagePath,
+    ...(annotation.pageTitle !== undefined
+      ? { pageTitle: annotation.pageTitle }
+      : {}),
     ...(annotation.selector !== undefined
       ? { selector: annotation.selector }
       : {}),
+    ...(annotation.path !== undefined ? { path: annotation.path } : {}),
     ...(annotation.text !== undefined ? { text: annotation.text } : {}),
+    ...(annotation.point !== undefined ? { point: annotation.point } : {}),
     ...(snapshotUrl ? { snapshotUrl } : {}),
+    attachments,
   };
 }
 
@@ -178,7 +224,12 @@ async function listComments(
         .take(LIST_LIMIT),
     ]);
     const newest = rows
-      .filter((row) => row.role === "user" && row.annotation !== undefined)
+      .filter(
+        (row) =>
+          row.role === "user" &&
+          row.annotation !== undefined &&
+          row.replyTo === undefined,
+      )
       .sort((a, b) => b._creationTime - a._creationTime)
       .slice(0, MAX_COMMENTS);
     const names = await namesOf(ctx, [
@@ -192,14 +243,17 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const reply = row.quiet === true ? undefined : await findReply(ctx, row);
+        const [reply, pin] = await Promise.all([
+          row.quiet === true ? undefined : findReply(ctx, row),
+          pinOf(ctx, annotation, row.attachmentStorageIds),
+        ]);
         const { resolvedAt, resolvedBy } = annotation;
         return {
           kind: "message" as const,
           id: row._id,
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
-          ...(await pinOf(ctx, annotation)),
+          ...pin,
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],
@@ -224,7 +278,7 @@ async function listComments(
         const annotation = row.annotation;
         if (!annotation || row.replyTo !== undefined) return [];
         return [
-          pinOf(ctx, annotation).then((pin) => ({
+          pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
             kind: "queued" as const,
             id: row._id,
             author: nameOf(names, row.userId),
@@ -280,8 +334,10 @@ export const setResolved = authMutation({
 
 /**
  * The user and chat a preview comments token is minted for: the grant's user
- * and the main chat of the session that owns `sandboxId`. Null when the
- * sandbox has no session or the user may not open it.
+ * and the main chat of the session that owns `sandboxId`. A project preview's
+ * hidden session has no chat of its own in Eva: its comments go to the
+ * project's Eva chat, as in the embedded Preview tab. Null when the sandbox
+ * has no session or the user may not open it.
  */
 export const linkTarget = internalQuery({
   args: {
@@ -293,7 +349,6 @@ export const linkTarget = internalQuery({
     v.object({
       userId: v.id("users"),
       chatId: v.id("sessionChats"),
-      webPath: v.string(),
     }),
     v.null(),
   ),
@@ -310,13 +365,20 @@ export const linkTarget = internalQuery({
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
     if (!session || session.repoId !== args.repoId) return null;
-    const chat = await findMainChat(ctx.db, session._id);
+    const owner = sessionOwner(session);
+    const chatSession =
+      owner.kind === "projectPreview"
+        ? await findOwnedSession(ctx.db, {
+            kind: "project",
+            projectId: owner.projectId,
+          })
+        : session;
+    if (!chatSession) return null;
+    const chat = await findMainChat(ctx.db, chatSession._id);
     if (!chat) return null;
-    const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
       userId: user._id,
       chatId: chat._id,
-      webPath: resolved?.chat.webPath ?? "",
     };
   },
 });
@@ -332,21 +394,51 @@ export const listForUser = internalQuery({
     ),
 });
 
+/** Throws unless the token's user may still open the token's chat. */
+export const requireAccessForUser = internalQuery({
+  args: { userId: v.string(), chatId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await getSessionChatWithAccess(
+      ctx.db,
+      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
+      normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
+    );
+    return null;
+  },
+});
+
 export const setResolvedForUser = internalMutation({
   args: {
     userId: v.string(),
+    chatId: v.string(),
     id: v.string(),
     resolved: v.boolean(),
   },
   returns: v.null(),
-  handler: (ctx, args) =>
-    setCommentResolved(
+  handler: async (ctx, args) => {
+    const id = normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment");
+    await requireCommentInChat(
+      ctx,
+      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
+      id,
+    );
+    return await setCommentResolved(
       ctx,
       normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
-      normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
+      id,
       args.resolved,
-    ),
+    );
+  },
 });
+
+function storageIdsOf(ctx: MutationCtx, raw: string[]): Id<"_storage">[] {
+  return raw.map((value) => {
+    const id = ctx.db.system.normalizeId("_storage", value);
+    if (!id) throw new Error("Attachment not found");
+    return id;
+  });
+}
 
 /** Sends a comment from a direct link: the same path as the Eva page's card. */
 export const sendForUser = internalMutation({
@@ -356,12 +448,14 @@ export const sendForUser = internalMutation({
     feedback: v.string(),
     prompt: v.string(),
     ref: previewAnnotationValidator,
+    attachments: v.array(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const feedback = args.feedback.trim();
     if (!feedback) throw new Error("Write a note first");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const attachmentStorageIds = storageIdsOf(ctx, args.attachments);
     return sendChatMessage(
       { ...ctx, userId },
       {
@@ -369,6 +463,8 @@ export const sendForUser = internalMutation({
         message: args.prompt,
         displayContent: buildAnnotationDisplay(feedback, args.ref),
         annotation: args.ref,
+        attachmentStorageIds:
+          attachmentStorageIds.length > 0 ? attachmentStorageIds : undefined,
         timeZone: undefined,
       },
     );
@@ -380,6 +476,7 @@ const threadReplyValidator = v.object({
   author: v.string(),
   eva: v.boolean(),
   text: v.string(),
+  attachments: v.array(attachmentValidator),
   timestamp: v.number(),
   working: v.boolean(),
 });
@@ -400,24 +497,33 @@ async function threadOf(
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_COMMENTS);
-  const posts = rows.filter(
-    (row) => row.isSystemAlert !== true && !isTaskEvent(row),
-  );
+  const answer = root.quiet === true ? undefined : await findReplyRow(ctx, root);
+  const answered =
+    answer && answer.stopped !== true && answer.errorDetail === undefined && answer.errorType === undefined
+      ? [answer]
+      : [];
+  const posts = [
+    ...answered,
+    ...rows.filter((row) => row.isSystemAlert !== true && !isTaskEvent(row)),
+  ].sort((a, b) => a.timestamp - b.timestamp);
   const names = await namesOf(
     ctx,
     posts.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
-  return posts.map((row) => {
-    const eva = row.role === "assistant";
-    return {
-      id: row._id,
-      author: eva ? "Eva" : nameOf(names, row.userId),
-      eva,
-      text: tokenizedToDisplayText(row.content),
-      timestamp: row.timestamp,
-      working: eva && row.finishedAt === undefined,
-    };
-  });
+  return Promise.all(
+    posts.map(async (row) => {
+      const eva = row.role === "assistant";
+      return {
+        id: row._id,
+        author: eva ? "Eva" : nameOf(names, row.userId),
+        eva,
+        text: tokenizedToDisplayText(row.content),
+        attachments: await attachmentsOf(ctx, row.attachmentStorageIds),
+        timestamp: row.timestamp,
+        working: eva && row.finishedAt === undefined,
+      };
+    }),
+  );
 }
 
 /** A preview comment's thread replies, oldest first, for the comments drawer. */
@@ -427,24 +533,13 @@ export const thread = authQuery({
   handler: (ctx, args) => threadOf(ctx, args.id, ctx.userId),
 });
 
-export const threadForUser = internalQuery({
-  args: { userId: v.string(), chatId: v.string(), id: v.string() },
-  returns: v.array(threadReplyValidator),
-  handler: (ctx, args) =>
-    threadOf(
-      ctx,
-      normalizeIdOrThrow(ctx.db, "messages", args.id, "Comment"),
-      normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
-      normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
-    ),
-});
-
 async function replyInThread(
   ctx: MutationCtx,
   params: {
     userId: Id<"users">;
     id: string;
     content: string;
+    attachmentStorageIds: Id<"_storage">[];
     inChat?: Id<"sessionChats">;
   },
 ): Promise<null> {
@@ -457,7 +552,11 @@ async function replyInThread(
     userId: params.userId,
     rootId,
     content: withEvaMentionToken(params.content),
-    settings: stickyTurnSettings(chat, normalizeAIModel(chat.lastModel)),
+    settings: stickyTurnSettings(
+      chat,
+      normalizeAIModel(chat.lastModel),
+      params.attachmentStorageIds,
+    ),
     inChat: params.inChat,
   });
   return null;
@@ -466,29 +565,129 @@ async function replyInThread(
 /**
  * Replies in a preview comment's thread: the same path as a chat thread reply
  * (`addThreadReply`). A typed "@Eva" becomes the token, so it wakes Eva on the
- * chat's sticky model.
+ * chat's sticky model. `attachments`: the reply's files, from
+ * `messages.generateUploadUrl`.
  */
 export const reply = authMutation({
-  args: { id: v.id("messages"), content: v.string() },
-  returns: v.null(),
-  handler: (ctx, args) =>
-    replyInThread(ctx, { userId: ctx.userId, id: args.id, content: args.content }),
-});
-
-/** `reply` from a direct link, limited to the chat its token names. */
-export const replyForUser = internalMutation({
   args: {
-    userId: v.string(),
-    chatId: v.string(),
-    id: v.string(),
+    id: v.id("messages"),
     content: v.string(),
+    attachments: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.null(),
   handler: (ctx, args) =>
     replyInThread(ctx, {
-      userId: normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
+      userId: ctx.userId,
       id: args.id,
       content: args.content,
-      inChat: normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
+      attachmentStorageIds: args.attachments ?? [],
     }),
+});
+
+async function requireTokenCaller(
+  ctx: QueryCtx | MutationCtx,
+  token: string,
+): Promise<{ userId: Id<"users">; chatId: Id<"sessionChats"> }> {
+  const caller = await previewCommentsTokenCaller(ctx.db, token);
+  if (!caller) throw new Error("This preview link has expired. Reload it.");
+  return caller;
+}
+
+async function requireCommentInChat(
+  ctx: QueryCtx,
+  chatId: Id<"sessionChats">,
+  id: Id<"messages">,
+): Promise<void> {
+  const comment = await ctx.db.get(id);
+  if (
+    !comment ||
+    comment.parentId !== chatId ||
+    comment.annotation === undefined ||
+    comment.replyTo !== undefined
+  ) {
+    throw new Error("Comment not found");
+  }
+}
+
+/** `previewComments.list` for a direct link: the token's chat. Null for an expired token. */
+export const listByToken = query({
+  args: { token: v.string() },
+  returns: v.union(v.array(previewCommentValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    return caller ? await listComments(ctx, caller.chatId, caller.userId) : null;
+  },
+});
+
+/** `previewComments.thread` for a direct link, limited to the token's chat. */
+export const threadByToken = query({
+  args: { token: v.string(), id: v.id("messages") },
+  returns: v.union(v.array(threadReplyValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await threadOf(ctx, args.id, caller.userId, caller.chatId);
+  },
+});
+
+/**
+ * `teamMembers.listForRepo` for a direct link: the teammates on the token
+ * chat's repo, by name only. The previewed page's own scripts can read the
+ * token, so emails stay out.
+ */
+export const peopleByToken = query({
+  args: { token: v.string() },
+  returns: v.union(v.array(teammateValidator), v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    const teammates = await listRepoTeammates(ctx.db, session.repoId, caller.userId);
+    return teammates.flatMap(({ _id, fullName }) => (fullName ? [{ _id, fullName }] : []));
+  },
+});
+
+/** `previewComments.setResolved` for a direct link, limited to the token's chat. */
+export const setResolvedByToken = mutation({
+  args: { token: v.string(), id: v.id("messages"), resolved: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await setCommentResolved(ctx, caller.userId, args.id, args.resolved);
+  },
+});
+
+/** `previewComments.reply` for a direct link, limited to the token's chat. */
+export const replyByToken = mutation({
+  args: {
+    token: v.string(),
+    id: v.id("messages"),
+    content: v.string(),
+    attachments: v.optional(v.array(v.id("_storage"))),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await replyInThread(ctx, {
+      userId: caller.userId,
+      id: args.id,
+      content: args.content,
+      attachmentStorageIds: args.attachments ?? [],
+      inChat: caller.chatId,
+    });
+  },
+});
+
+/** `messages.generateUploadUrl` for a direct link's reply attachments. */
+export const generateUploadUrlByToken = mutation({
+  args: { token: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await ctx.storage.generateUploadUrl();
+  },
 });

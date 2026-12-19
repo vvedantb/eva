@@ -72,7 +72,6 @@ interface DocsRepoGroupProps {
   onNavigate?: () => void;
 }
 
-/** One app's documents in the cross-repo Documents sidebar, with `+` to add one. */
 export function DocsRepoGroup({
   repo,
   pathname,
@@ -125,7 +124,7 @@ export function DocsRepoGroup({
     setPastedPrdContent("");
     void navigate({
       to: toInternalRepoHref(
-        `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+        `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
       ),
       search: (prev) => prev,
     });
@@ -203,7 +202,7 @@ export function DocsRepoGroup({
       : null;
     const isViewing =
       deletePathSegment !== null &&
-      repoSubPathMatches(repo, pathname, `/docs/${deletePathSegment}`);
+      repoSubPathMatches(repo, pathname, `/documents/${deletePathSegment}`);
     setIsDeleting(true);
     try {
       await removeDoc({ id: target.id });
@@ -211,7 +210,7 @@ export function DocsRepoGroup({
       setDocToDelete(null);
       if (isViewing) {
         navigate({
-          to: toInternalRepoHref(`${basePath}/docs`),
+          to: toInternalRepoHref(`${basePath}/documents`),
           search: (prev) => prev,
         });
         if (onNavigate) onNavigate();
@@ -227,7 +226,7 @@ export function DocsRepoGroup({
   const selectedDocId =
     filteredDocs.find((doc) => {
       const segment = entityPathSegment(doc);
-      return segment ? repoSubPathMatches(repo, pathname, `/docs/${segment}`) : false;
+      return segment ? repoSubPathMatches(repo, pathname, `/documents/${segment}`) : false;
     })?._id ?? null;
   const { visible: visibleDocs, showMore } = useRepoGroupPreview(
     filteredDocs,
@@ -388,11 +387,11 @@ export function DocsRepoGroup({
             {visibleDocs.map((doc, index) => {
               const segment = entityPathSegment(doc);
               if (!segment) return null;
-              const href = `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`;
+              const href = `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`;
               const isSelected = repoSubPathMatches(
                 repo,
                 pathname,
-                `/docs/${segment}`,
+                `/documents/${segment}`,
               );
               return (
                 <ListEnter key={doc._id} index={index} fast>

@@ -13,13 +13,6 @@ import {
   useAvailableAiModels,
 } from "@/lib/hooks/useAvailableAiModels";
 
-/**
- * The Model section of every automation's settings, custom and built-in: the
- * model, its traits (reasoning, thinking, context, fast) and the account runs
- * bill to (the creator's own, or a teammate's shared one). It uses the same
- * `ModelSelectWithTraits` as the composer and the quick task modal. Unset
- * traits show, and run with, the repo's defaults.
- */
 export function AutomationModelSection({
   automation,
   commit,

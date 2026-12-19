@@ -72,7 +72,6 @@ export const mobileChatValidator = v.object({
 
 export type MobileChat = typeof mobileChatValidator.type;
 
-/** The record behind a chat target, for the mobile mutations. */
 export type MobileChatEntity =
   | { kind: "session"; context: SessionChatContext }
   | { kind: "task"; task: Doc<"agentTasks"> }
@@ -82,7 +81,6 @@ export function repoLabel(repo: Doc<"githubRepos">): string {
   return repo.label ?? repo.name;
 }
 
-/** A session's page on the web app (its Main chat), as the web sidebar row links it. */
 export function sessionWebPath(repo: Doc<"githubRepos">, session: Doc<"sessions">): string {
   return entityHref("session", repo, session.numId);
 }
@@ -116,10 +114,6 @@ function onExactChat(
   };
 }
 
-/**
- * Resolves a mobile chat target, or null when the id names nothing the app
- * can open. Access is the caller's job: `repoId` is returned for that check.
- */
 export async function resolveMobileChat(
   db: GenericDatabaseReader<DataModel>,
   target: string,

@@ -1,10 +1,17 @@
 import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { fleetTools, orchestratorTools } from "./orchestratorTools";
 import { entityTools } from "./entityTools";
 import { chatSelfTools } from "./chatSelfTools";
+import {
+  attachmentTools,
+  forwardAttachmentsArg,
+  withForwardedAttachments,
+  type ForwardAttachments,
+} from "./attachmentTools";
 import { chatContentTools } from "./chatContentTools";
 import { workTools } from "./workTools";
 import { automationTools } from "./automationTools";
@@ -14,7 +21,12 @@ import {
   orchestratorQuestionTools,
 } from "./agentInteractionTools";
 import { defineTool, type EvaTool } from "./registry";
-import { applyProjectToolPolicy, projectCallerOf } from "./projectScope";
+import {
+  applyProjectToolPolicy,
+  projectCallerOf,
+  resolveNewTaskProject,
+  type NewTaskProject,
+} from "./projectScope";
 import { projectTools, siblingRowRefusal } from "./projectTools";
 import { projectPreviewTools } from "./projectPreviewTools";
 import { jsonValue } from "../_jev/jsonValue";
@@ -23,7 +35,12 @@ import { previewTools } from "../_mcp/previewTools";
 import { renderUiTool } from "../_mcp/renderUiTool";
 import { renderHtmlTool } from "../_mcp/renderHtmlTool";
 import { sendEmailTool } from "../_mcp/sendEmailTool";
-import { submitFeedbackTool } from "../_mcp/submitFeedbackTool";
+import {
+  submitFeedbackTool,
+  type SubmitFeedbackOutcome,
+} from "../_mcp/submitFeedbackTool";
+import { EXTERNAL_FEEDBACK_DAILY_LIMIT } from "../feedback";
+import type { AIModel } from "../validators";
 import {
   entityAccess,
   entityRefArgs,
@@ -40,11 +57,10 @@ import {
   repoRefLabel,
   mcpGetContext,
   mcpListUserRepos,
-  MCP_CLAUDE_MODELS,
   mcpAccountArg,
   mcpCallerSender,
+  mcpModelArg,
   mcpTaskModelArg,
-  type McpClaudeModel,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
@@ -55,7 +71,7 @@ const MODEL_COORDINATOR_ONLY =
 const START_AT_COORDINATOR_ONLY =
   "startAt works only in a project coordinator chat. To start a quick task later, create it, then call schedule_task.";
 
-const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
+export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
   "ask_teammate",
 ]);
@@ -65,10 +81,27 @@ interface RepoCredentials {
   deployKey: string;
 }
 
-/**
- * Builds every Eva MCP tool the caller is allowed to see. The result is mounted
- * either flat (one MCP tool each) or behind the code-mode `execute` tool.
- */
+/** The only tools Manager Ave's sandbox agent sees. */
+export const AVE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "list_repos",
+  "list_agents",
+  "list_entities",
+  "get_agent_state",
+  "send_agent_message",
+  "create_session",
+  "create_task",
+  "create_and_run_task",
+  "create_tasks_batch",
+  "create_project",
+  "stop_agent",
+  "cancel_queued_message",
+  "list_pending_questions",
+  "answer_pending_question",
+  "watch_agent",
+  "unwatch_agent",
+  "get_preview_url",
+]);
+
 export function buildTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -117,7 +150,7 @@ export function buildTools(
     .enum(["staging", "prod"])
     .default("prod")
     .describe(
-      'Which Convex deployment to query. "prod" (default) reads from PROD_CONVEX_URL/PROD_CONVEX_DEPLOY_KEY. "staging" reads from NEXT_PUBLIC_CONVEX_URL/CONVEX_DEPLOY_KEY.',
+      '"prod" (default) or "staging" Convex deployment.',
     );
 
   tools.push(
@@ -465,7 +498,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         if (!result.ok) {
           if (result.errorCode === "missing_config") {
             return toolErrorResult(
-              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Environment Variables settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
+              `This repo has no Postgres read replica configured. Add a POSTGRES_READ_REPLICA_URL env var in the repo's Secrets settings in Eva (append "?sslmode=require" if the server needs TLS, and mark it as excluded from sandboxes so the URL never reaches task sandboxes).`,
             );
           }
           return toolErrorResult(`Postgres query failed: ${result.error}`);
@@ -540,20 +573,61 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  if (entityKind !== undefined && chatContentId !== undefined) {
-    tools.push(
-      submitFeedbackTool(async (input) => {
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        return ctx.runMutation(internal.feedback.createFromAgent, {
-          entityKind,
-          entityId: chatContentId,
+  tools.push(
+    submitFeedbackTool(async (input): Promise<SubmitFeedbackOutcome> => {
+      const { userId } = await getContext();
+      if (entityKind !== undefined && chatContentId !== undefined) {
+        const feedbackId = await ctx.runMutation(
+          internal.feedback.createFromAgent,
+          {
+            entityKind,
+            entityId: chatContentId,
+            userId,
+            sentiment: input.sentiment,
+            comment: input.summary,
+          },
+        );
+        return feedbackId === null
+          ? {
+              kind: "error",
+              result: toolErrorResult(
+                "submit_feedback could not store the feedback: this sandbox is not attached to a chat any more.",
+              ),
+            }
+          : { kind: "chat", feedbackId };
+      }
+      let repoId = scopedRepoId;
+      if (input.repoName !== undefined) {
+        const resolved = await resolveRepoByName(
+          input.repoName,
+          input.app,
           userId,
+        );
+        if ("content" in resolved) return { kind: "error", result: resolved };
+        repoId = resolved.repo.id;
+      }
+      const stored = await ctx.runMutation(
+        internal.feedback.createExternalFromAgent,
+        {
+          userId,
+          ...(repoId !== undefined ? { repoId } : {}),
+          ...(credentials.client !== undefined
+            ? { client: credentials.client }
+            : {}),
           sentiment: input.sentiment,
           comment: input.summary,
-        });
-      }),
-    );
-  }
+        },
+      );
+      return stored.status === "rate_limited"
+        ? {
+            kind: "error",
+            result: toolErrorResult(
+              `submit_feedback takes at most ${EXTERNAL_FEEDBACK_DAILY_LIMIT} reports per 24 hours from outside Eva. Do not retry now; tell the user the limit is reached.`,
+            ),
+          }
+        : { kind: "external", feedbackId: stored.feedbackId };
+    }),
+  );
 
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
@@ -594,7 +668,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     .datetime({ offset: true })
     .optional()
     .describe(
-      'Project coordinator only: start this task at this time instead of at once, as an ISO 8601 time with the person\'s offset, e.g. "2026-12-12T09:00:00+01:00". Must be in the future.',
+      'Project coordinator only: start this task at this time instead of at once ("in 2 days", "Friday at 9"), as an ISO 8601 time with the offset of the person\'s time zone from the turn header, e.g. "2026-12-12T09:00:00+01:00". Must be in the future. Reply with the date and time it starts. The task starts when the code may have changed: write its brief so it stands alone and checks the current state first ("If the flag is already gone, report that and stop.").',
     );
 
   const linkedRepoNamesArg = z
@@ -636,7 +710,13 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       .string()
       .optional()
       .describe(
-        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project coordinator chat the task joins this project by default.",
+        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project chat (the coordinator or one of its tasks) the task joins that project by default when it is in the project's home repo; pass standalone: true to opt out.",
+      ),
+    standalone: z
+      .boolean()
+      .optional()
+      .describe(
+        "Project task chats only: set true to create a task outside the project, for work that is clearly unrelated. Without it, a task made from a project task joins the project and goes to its coordinator.",
       ),
     phaseLabel: z
       .string()
@@ -645,6 +725,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         'Project tasks: the phase this task belongs to (a label like "Phase 1: API"), for grouping only.',
       ),
     linkedRepoNames: linkedRepoNamesArg,
+    attachments: forwardAttachmentsArg,
   };
 
   type TaskInput = {
@@ -654,27 +735,22 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     baseBranch?: string;
     app?: string;
     projectId?: string;
+    standalone?: boolean;
     phaseLabel?: string;
     linkedRepoNames?: string[];
+    attachments?: ForwardAttachments;
   };
 
   const caller = projectCallerOf(credentials.owner);
 
-  function coordinatorProject(
-    projectId: string | undefined,
-  ): string | ReturnType<typeof toolErrorResult> | undefined {
-    if (caller?.role === "child" && projectId === caller.projectId) {
-      return toolErrorResult(
-        "A project task cannot add tasks to its project. Suggest the task to the coordinator with report_to_coordinator.",
-      );
-    }
-    if (caller?.role !== "coordinator") return undefined;
-    if (projectId !== undefined && projectId !== caller.projectId) {
-      return toolErrorResult(
-        "The project coordinator creates tasks only in its own project.",
-      );
-    }
-    return caller.projectId;
+  function newTaskProject(input: {
+    projectId?: string;
+    standalone?: boolean;
+  }): Exclude<NewTaskProject, { kind: "refused" }> | ReturnType<typeof toolErrorResult> {
+    const resolved = resolveNewTaskProject(caller, input);
+    return resolved.kind === "refused"
+      ? toolErrorResult(resolved.message)
+      : resolved;
   }
 
   async function coordinatorRepoId(
@@ -717,8 +793,9 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       repoId?: string;
       linkedRepoIds?: string[];
       phaseLabel?: string;
-      model?: McpClaudeModel;
+      model?: AIModel;
       startAt?: string;
+      attachmentStorageIds?: Id<"_storage">[];
     }>,
   ) {
     return guarded(async () => {
@@ -754,8 +831,10 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     input: TaskInput,
     userId: string,
     run: boolean,
+    project: Exclude<NewTaskProject, { kind: "refused" }>,
+    attachmentStorageIds: Id<"_storage">[],
   ): Promise<
-    | { taskId: string; repoFullName: string }
+    | { taskId: string; repoFullName: string; joinedProject: boolean }
     | ReturnType<typeof toolErrorResult>
   > {
     if (input.repoName === undefined) {
@@ -765,7 +844,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     if ("content" in resolved) return resolved;
     const { repo } = resolved;
 
-    const taskId = await ctx.runMutation(
+    const projectId = project.kind === "project" ? project.projectId : undefined;
+    const { taskId, joinedProject } = await ctx.runMutation(
       internal._agentTasks.mutations.createAgentTask,
       {
         userId,
@@ -774,54 +854,83 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         title: input.title,
         description: input.description,
         baseBranch: input.baseBranch || undefined,
-        projectId: input.projectId,
-        phaseLabel: input.projectId ? input.phaseLabel : undefined,
+        projectId,
+        fromProjectTask: project.kind === "project" && project.handToCoordinator,
+        phaseLabel: projectId ? input.phaseLabel : undefined,
+        attachmentStorageIds,
       },
     );
 
     await watchTaskAsAve(taskId);
 
-    return { taskId, repoFullName: `${repo.owner}/${repo.name}` };
+    return { taskId, repoFullName: `${repo.owner}/${repo.name}`, joinedProject };
+  }
+
+  function projectOutcome(
+    project: Exclude<NewTaskProject, { kind: "refused" }>,
+    joinedProject: boolean,
+  ) {
+    if (project.kind !== "project") return {};
+    if (joinedProject) return { projectId: project.projectId };
+    return {
+      note: "The task is standalone, not in the project: it is in a repo other than the project's home repo, which has no project branch. Ask the coordinator with report_to_coordinator if it belongs to the project.",
+    };
   }
 
   tools.push(
     defineTool({
       name: "create_and_run_task",
       description:
-        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo.",
+        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project task's chat the new task joins that project by default and goes to the project coordinator, which starts it. A task in a repo other than the project's home repo stays standalone; pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: taskArgs,
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = coordinatorProject(input.projectId);
-        if (typeof project === "object") return project;
+        const project = newTaskProject(input);
+        if ("content" in project) return project;
         if (input.linkedRepoNames !== undefined && input.linkedRepoNames.length > 0) {
           return toolErrorResult(
             "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
           );
         }
-        const result = await createTaskForRepo(input, userId, true);
-        if ("content" in result) return result;
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [input.attachments],
+          async ([attachmentStorageIds = []]) => {
+            const result = await createTaskForRepo(
+              input,
+              userId,
+              true,
+              project,
+              attachmentStorageIds,
+            );
+            if ("content" in result) return result;
 
-        if (input.projectId === undefined) {
-          await mcpCallAsUser(
-            ctx,
-            clerkUserId,
-            {
-              type: "mutation",
-              path: "_agentTasks/execution:startExecution",
-              args: { id: result.taskId },
-            },
-            jsonValue,
-          );
-        }
+            const handed = result.joinedProject && project.kind === "project" && project.handToCoordinator;
+            const schedulerRuns = result.joinedProject && !handed;
+            if (!schedulerRuns && !handed) {
+              await mcpCallAsUser(
+                ctx,
+                clerkUserId,
+                {
+                  type: "mutation",
+                  path: "_agentTasks/execution:startExecution",
+                  args: { id: result.taskId },
+                },
+                jsonValue,
+              );
+            }
 
-        return toolJsonResult({
-          taskId: result.taskId,
-          repo: result.repoFullName,
-          title: input.title,
-          status: "execution_started",
-        });
+            return toolJsonResult({
+              taskId: result.taskId,
+              repo: result.repoFullName,
+              title: input.title,
+              ...projectOutcome(project, result.joinedProject),
+              status: handed ? "handed_to_coordinator" : "execution_started",
+            });
+          },
+        );
       },
     }),
   );
@@ -830,13 +939,13 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_task",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel.",
+        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project task's chat the task joins that project by default and goes to the coordinator (a task in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work.",
       mutating: true,
       input: { ...taskArgs, model: mcpTaskModelArg, startAt: startAtArg },
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = coordinatorProject(input.projectId);
-        if (typeof project === "object") return project;
+        const project = newTaskProject(input);
+        if ("content" in project) return project;
         if (input.model !== undefined && caller?.role !== "coordinator") {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
         }
@@ -848,30 +957,48 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           userId,
         );
         if ("content" in linked) return linked;
-        if (project !== undefined) {
-          const repo = await coordinatorRepoId(input.repoName, input.app, userId);
-          if ("content" in repo) return repo;
-          return createProjectTasks(project, userId, [
-            {
-              title: input.title,
-              description: input.description,
-              ...repo,
-              ...linked,
-              phaseLabel: input.phaseLabel,
-              model: input.model,
-              startAt: input.startAt,
-            },
-          ]);
-        }
-        const result = await createTaskForRepo(input, userId, false);
-        if ("content" in result) return result;
+        const repo =
+          caller?.role === "coordinator" && project.kind === "project"
+            ? await coordinatorRepoId(input.repoName, input.app, userId)
+            : null;
+        if (repo !== null && "content" in repo) return repo;
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [input.attachments],
+          async ([attachmentStorageIds = []]) => {
+            if (repo !== null && project.kind === "project") {
+              return createProjectTasks(project.projectId, userId, [
+                {
+                  title: input.title,
+                  description: input.description,
+                  ...repo,
+                  ...linked,
+                  phaseLabel: input.phaseLabel,
+                  model: input.model,
+                  startAt: input.startAt,
+                  attachmentStorageIds,
+                },
+              ]);
+            }
+            const result = await createTaskForRepo(
+              input,
+              userId,
+              false,
+              project,
+              attachmentStorageIds,
+            );
+            if ("content" in result) return result;
 
-        return toolJsonResult({
-          taskId: result.taskId,
-          repo: result.repoFullName,
-          title: input.title,
-          status: "created",
-        });
+            return toolJsonResult({
+              taskId: result.taskId,
+              repo: result.repoFullName,
+              title: input.title,
+              ...projectOutcome(project, result.joinedProject),
+              status: result.joinedProject ? "handed_to_coordinator" : "created",
+            });
+          },
+        );
       },
     }),
   );
@@ -881,7 +1008,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       name: "create_tasks_batch",
       description: `Create multiple tasks at once, and optionally group them into a project. Each task in the array has a title and a description.
 
-In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel and a startAt (a task with one starts then, in a batch of its own).`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a task with one starts then, in a batch of its own) and attachments.`,
       mutating: true,
       input: {
         repoName: z
@@ -918,6 +1045,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               linkedRepoNames: linkedRepoNamesArg,
               model: mcpTaskModelArg,
               startAt: startAtArg,
+              attachments: forwardAttachmentsArg,
             }),
           )
           .describe("Ordered array of tasks to create"),
@@ -940,13 +1068,14 @@ In a project coordinator chat the batch joins this project (do not pass projectT
       },
       handler: async (input) => {
         const { userId } = await getContext();
+        const attachmentGroups = input.tasks.map((task) => task.attachments);
         if (caller?.role === "coordinator") {
           if (input.projectTitle !== undefined) {
             return toolErrorResult(
               "The project coordinator adds tasks to its own project. Drop projectTitle.",
             );
           }
-          const tasks = [];
+          const tasks: Parameters<typeof createProjectTasks>[2] = [];
           for (const task of input.tasks) {
             const repo = await coordinatorRepoId(
               task.repoName ?? input.repoName,
@@ -969,7 +1098,20 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               startAt: task.startAt,
             });
           }
-          return createProjectTasks(caller.projectId, userId, tasks);
+          return withForwardedAttachments(
+            ctx,
+            userId,
+            attachmentGroups,
+            (storageIds) =>
+              createProjectTasks(
+                caller.projectId,
+                userId,
+                tasks.map((task, index) => ({
+                  ...task,
+                  attachmentStorageIds: storageIds[index],
+                })),
+              ),
+          );
         }
         if (input.tasks.some((task) => (task.linkedRepoNames?.length ?? 0) > 0)) {
           return toolErrorResult(
@@ -993,39 +1135,49 @@ In a project coordinator chat the batch joins this project (do not pass projectT
         if ("content" in resolved) return resolved;
         const { repo } = resolved;
 
-        const result = await mcpCallAsUser(
+        return withForwardedAttachments(
           ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "_agentTasks/mutations:createTasksBatch",
-            args: {
-              repoId: repo.id,
-              tasks: input.tasks.map((t) => ({
-                ...(t.title ? { title: t.title } : {}),
-                ...(t.description ? { description: t.description } : {}),
-              })),
-              ...(input.projectTitle
-                ? { projectTitle: input.projectTitle }
-                : {}),
-              ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
-            },
+          userId,
+          attachmentGroups,
+          async (storageIds) => {
+            const result = await mcpCallAsUser(
+              ctx,
+              clerkUserId,
+              {
+                type: "mutation",
+                path: "_agentTasks/mutations:createTasksBatch",
+                args: {
+                  repoId: repo.id,
+                  tasks: input.tasks.map((t, index) => ({
+                    ...(t.title ? { title: t.title } : {}),
+                    ...(t.description ? { description: t.description } : {}),
+                    ...((storageIds[index]?.length ?? 0) > 0
+                      ? { attachmentStorageIds: storageIds[index] }
+                      : {}),
+                  })),
+                  ...(input.projectTitle
+                    ? { projectTitle: input.projectTitle }
+                    : {}),
+                  ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+                },
+              },
+              z.object({
+                taskIds: z.array(z.string()),
+                projectId: z.string().optional(),
+              }),
+            );
+
+            for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
+
+            return toolJsonResult({
+              repo: repoRefLabel(repo),
+              taskIds: result.taskIds,
+              ...(result.projectId ? { projectId: result.projectId } : {}),
+              taskCount: input.tasks.length,
+              status: "created",
+            });
           },
-          z.object({
-            taskIds: z.array(z.string()),
-            projectId: z.string().optional(),
-          }),
         );
-
-        for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
-
-        return toolJsonResult({
-          repo: repoRefLabel(repo),
-          taskIds: result.taskIds,
-          ...(result.projectId ? { projectId: result.projectId } : {}),
-          taskCount: input.tasks.length,
-          status: "created",
-        });
       },
     }),
   );
@@ -1039,28 +1191,32 @@ Name the chat by its Convex "id", by its GitHub "prUrl", or by "numId" plus "kin
 
 Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done with it so the VM does not keep running.`,
       mutating: true,
+      alwaysLoad: true,
       input: {
         message: z.string().describe("The message to post into the chat."),
         ...entityRefArgs,
-        model: z
-          .enum(MCP_CLAUDE_MODELS)
-          .optional()
-          .describe(
-            'Claude model for this turn ("opus", "sonnet", "haiku", or "fable"). Omit to reuse the model that chat last ran on.',
-          ),
+        model: mcpModelArg(
+          "Runs this turn. Omit to reuse the model that chat last ran on.",
+        ),
         account: mcpAccountArg(
           "Omit to keep the account that chat runs on now.",
         ),
+        attachments: forwardAttachmentsArg,
       },
-      handler: async ({ message, model, account, ...ref }) => {
+      handler: async ({ message, model, account, attachments, ...ref }) => {
         if (message.trim().length === 0) {
           return toolErrorResult("message cannot be empty.");
         }
 
         const { userId } = await getContext();
-        const resolved = await resolveEntityTarget(ref, userId);
+        const resolved = await resolveEntityTarget(ref, userId, "message");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
+        if (entityId !== undefined && target.targetId === entityId) {
+          return toolErrorResult(
+            "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+          );
+        }
         const recordCoordinatorSend = (projectId: string, taskId: string) =>
           ctx.runMutation(internal._projects.exchange.recordCoordinatorSend, {
             projectId,
@@ -1068,80 +1224,103 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             message,
           });
 
-        if (caller?.role === "coordinator") {
-          if (target.kind !== "task") {
-            return toolErrorResult(
-              "The project coordinator messages only its project's tasks.",
-            );
-          }
-          const answer = await guarded(async () => {
-            const outcome = await ctx.runMutation(
-              internal._projects.reports.answerAskAsCoordinator,
-              {
-                taskId: target.targetId,
-                projectId: caller.projectId,
-                userId,
-                message,
-              },
-            );
-            if (outcome === "none") return null;
-            if (outcome === "answered_by_person") {
-              return toolErrorResult(
-                "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
-              );
-            }
-            await recordCoordinatorSend(caller.projectId, target.targetId);
-            return toolJsonResult({
-              ...entitySummary(target),
-              delivered: "started",
-              ...(outcome === "reopened"
-                ? { reopened: true }
-                : { answeredQuestion: true }),
-            });
-          });
-          if (answer !== null) return answer;
-        }
-
-        if (entityId !== undefined && target.targetId === entityId) {
+        const coordinatorToTask =
+          caller?.role === "coordinator" && target.kind === "task";
+        const crossProject =
+          caller?.role === "coordinator" &&
+          target.kind === "project" &&
+          target.targetId !== caller.projectId;
+        if (caller?.role === "coordinator" && !coordinatorToTask && !crossProject) {
           return toolErrorResult(
-            "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+            "The project coordinator messages its project's tasks and other projects' coordinator chats.",
           );
         }
-
-        const result = await ctx.runAction(
-          internal.mcp.nodeActions.orchestratorSendMessage,
-          {
-            clerkUserId,
-            kind: target.kind,
-            id: target.targetId,
-            message,
-            model,
-            account,
-            ...(credentials.chatId !== undefined
-              ? { excludeChatId: credentials.chatId }
-              : {}),
-            aveThreadId,
-            sentViaOrchestrator: true,
-            systemSender: await mcpCallerSender(ctx, credentials),
-            ...(caller?.role === "coordinator"
-              ? {
-                  coordinatorTask: {
-                    projectId: caller.projectId,
-                    taskId: target.targetId,
-                  },
-                }
-              : {}),
-          },
-        );
-        if (caller?.role === "coordinator") {
-          await recordCoordinatorSend(caller.projectId, target.targetId);
+        let outgoing = message;
+        if (caller?.role === "coordinator" && crossProject) {
+          const number = await ctx.runQuery(
+            internal.mcp.projectQueries.projectNumber,
+            { projectId: caller.projectId },
+          );
+          outgoing = `From project ${number ?? caller.projectId} coordinator: ${message}`;
         }
 
-        return toolJsonResult({
-          ...entitySummary(target),
-          delivered: result.delivered,
-          model: result.model,
-        });
+        return withForwardedAttachments(
+          ctx,
+          userId,
+          [attachments],
+          async ([attachmentStorageIds = []]) => {
+            const files =
+              attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
+            if (coordinatorToTask && caller?.role === "coordinator") {
+              const answer = await guarded(async () => {
+                const outcome = await ctx.runMutation(
+                  internal._projects.reports.answerAskAsCoordinator,
+                  {
+                    taskId: target.targetId,
+                    projectId: caller.projectId,
+                    userId,
+                    message,
+                    ...files,
+                  },
+                );
+                if (outcome === "none") return null;
+                if (outcome === "answered_by_person") {
+                  return toolErrorResult(
+                    "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
+                  );
+                }
+                await recordCoordinatorSend(caller.projectId, target.targetId);
+                return toolJsonResult({
+                  ...entitySummary(target),
+                  delivered: "started",
+                  ...(outcome === "reopened"
+                    ? { reopened: true }
+                    : { answeredQuestion: true }),
+                });
+              });
+              if (answer !== null) return answer;
+            }
+
+            const result = await ctx.runAction(
+              internal.mcp.nodeActions.orchestratorSendMessage,
+              {
+                clerkUserId,
+                kind: target.kind,
+                id: target.targetId,
+                message: outgoing,
+                model,
+                account,
+                ...files,
+                ...(credentials.chatId !== undefined
+                  ? { excludeChatId: credentials.chatId }
+                  : {}),
+                aveThreadId,
+                sentViaOrchestrator: true,
+                systemSender: await mcpCallerSender(ctx, credentials),
+                ...(coordinatorToTask && caller?.role === "coordinator"
+                  ? {
+                      coordinatorTask: {
+                        projectId: caller.projectId,
+                        taskId: target.targetId,
+                      },
+                    }
+                  : {}),
+              },
+            );
+            if (coordinatorToTask && caller?.role === "coordinator") {
+              await recordCoordinatorSend(caller.projectId, target.targetId);
+            }
+
+            return toolJsonResult({
+              ...entitySummary(target),
+              delivered: result.delivered,
+              ...(attachmentStorageIds.length > 0
+                ? { attachments: attachmentStorageIds.length }
+                : {}),
+              model: result.model,
+            });
+          },
+        );
       },
     }),
   );
@@ -1497,18 +1676,18 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
       name: "create_artifact",
       description: `Save an HTML artifact to Eva and get back a hosted link to view it.
 
-Provide a self-contained HTML document (inline CSS/JS, or CDN links). Eva stores it and hosts it in a sandboxed iframe at the returned viewUrl. The link is viewable by members of the bound team while signed in to Eva.
+Provide a self-contained HTML document (inline CSS/JS, or CDN links). Eva hosts it in a sandboxed iframe at the returned viewUrl, viewable by members of the bound team while signed in to Eva.
 
-Artifacts can keep persistent state (localStorage is in-memory only and is lost on reload). Use window.cowork.state:
+For persistent state use window.cowork.state (localStorage is in-memory only):
 - await cowork.state.ready — resolves once the saved state has loaded
 - cowork.state.get(key, opts?) / cowork.state.all(opts?) — synchronous reads after ready
 - await cowork.state.set(key, jsonValue, opts?) / await cowork.state.remove(key, opts?)
 - cowork.state.subscribe(fn) — fn(snapshot) on every change, including other viewers' writes; returns an unsubscribe function
 opts = { scope: "user" } (default, private to each viewer) or { scope: "shared" } (one copy for the whole team). Limits: 200 keys per scope, 64 KB per value.
 
-When called from a session, quick task, or project sandbox, the artifact is linked to that chat: it appears as a card under your reply (with preview and fullscreen), in the chat's Artifacts tab, and on the main Artifacts page.
+From a session, quick task or project sandbox, the artifact links to that chat: a card under your reply, the chat's Artifacts tab, and the main Artifacts page.
 
-Do NOT use this for session walkthrough recordings, screen captures, or screenshots. For those, save the file under repo-root recordings/ or screenshots/ with agent-browser and leave it on disk — Eva attaches it to the chat message with the built-in video/image player.`,
+Do not use this for recordings, screen captures or screenshots. Save those under repo-root recordings/ or screenshots/ and leave them on disk; Eva attaches them to the chat.`,
       mutating: true,
       input: {
         name: z.string().describe("Artifact name/title"),
@@ -1852,6 +2031,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   tools.push(...entityTools(credentials, ctx));
 
   tools.push(...chatSelfTools(credentials, ctx));
+  tools.push(...attachmentTools(credentials, ctx));
   tools.push(...chatContentTools(credentials, ctx));
   tools.push(...workTools(credentials, ctx));
   tools.push(...projectTools(credentials, ctx));
@@ -1863,12 +2043,12 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   if (isAve) {
     tools.push(...orchestratorTools(credentials, ctx));
     tools.push(...orchestratorQuestionTools(credentials, ctx));
+    return tools.filter((tool) => AVE_TOOL_NAMES.has(tool.name));
   }
 
   return applyProjectToolPolicy(tools, caller);
 }
 
-/** `buildTools` minus the Ask-teammates tools unless the caller opted in. */
 export function buildVisibleTools(
   credentials: McpCredentials,
   ctx: ActionCtx,

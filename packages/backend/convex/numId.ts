@@ -29,7 +29,6 @@ export function isEntityArchived(doc: { archivedAt?: number }): boolean {
   return doc.archivedAt !== undefined;
 }
 
-/** Omits archived tasks or projects from list results. */
 export function filterUnarchived<T extends { archivedAt?: number }>(
   items: readonly T[],
 ): T[] {
@@ -107,7 +106,6 @@ export function entityVisible<
   return doc;
 }
 
-/** Omits soft-deleted rows from list results. */
 export function filterActiveEntities<
   T extends { deletedAt?: number; archivedAt?: never },
 >(

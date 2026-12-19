@@ -8,6 +8,16 @@ import {
 
 export const Route = createFileRoute("/_global/teams/$teamId/$teamTab")({
   beforeLoad: ({ params }) => {
+    if (params.teamTab === "env") {
+      throw redirect({
+        to: "/teams/$teamId/$teamTab",
+        params: {
+          teamId: params.teamId,
+          teamTab: "secrets",
+        },
+        replace: true,
+      });
+    }
     if (params.teamTab === "repos") {
       throw redirect({
         to: "/teams/$teamId/$teamTab",

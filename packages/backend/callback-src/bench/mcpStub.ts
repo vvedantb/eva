@@ -42,6 +42,9 @@ const tools = buildVisibleTools(
     entityId: BENCH_FACTS.sessionId,
     entityKind: "session",
     chatId: BENCH_FACTS.chatId,
+    ...(process.env.EVAL_MCP_PROJECT_ID
+      ? { owner: { kind: "project" as const, projectId: process.env.EVAL_MCP_PROJECT_ID } }
+      : {}),
   },
   offlineCtx,
   resolveExperimentalFlags(null).askTeammates,

@@ -18,20 +18,11 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useConversation } from "@vvedantb/native-ui/ai";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web's "Cite" on a phone. A press on a highlighted span cannot work
- * there: a press and hold opens the message menu. So the menu has "Select
- * text", which opens the reply as selectable text in a sheet; the person
- * highlights a part and taps "Quote". Each quote waits above the field as a
- * chip, and goes with the next send as a `<cited_assistant>` block, as the
- * web's (`appendCitationsToPrompt`). Kept by the chat screen, so the hold
- * menu (in the transcript) and the composer (in the dock) share them.
- */
 export function useQuotes() {
   const [items, setItems] = useState<AssistantCitation[]>([]);
   const [selecting, setSelecting] = useState<{ messageId: string; text: string } | null>(null);
@@ -113,11 +104,6 @@ function SelectTextSheet({
   );
 }
 
-/**
- * The quotes waiting above the field, as the web `PendingCitationChips`: a
- * quote mark and the start of the quote in a bordered card chip. A tap takes
- * it out (it shows ×), as the phone's mention chips; 32 high, 44 with slop.
- */
 export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"> }) {
   const theme = EVA_THEME[useScheme()];
   return quotes.items.map((quote) => {
@@ -142,26 +128,30 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
   });
 }
 
-/**
- * A quote of another chat message, as the web `QuoteCard`: the quote in a
- * card, muted with a quote mark, at most `lines` lines. Used for a citation
- * in a sent message, and for the message a coordinator reply part answers;
- * there a tap shows that message (`onPress`).
- */
-export function QuoteCard({ text, lines = 4, onPress }: { text: string; lines?: number; onPress?: () => void }) {
+export function QuoteCard({
+  text,
+  lines = 4,
+  onPress,
+  icon,
+  pressLabel = `Show quoted message: ${text}`,
+}: {
+  text: string;
+  lines?: number;
+  onPress?: () => void;
+  icon?: ReactNode;
+  pressLabel?: string;
+}) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
+      accessibilityLabel={onPress ? pressLabel : undefined}
       className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5 active:opacity-70"
       style={{ backgroundColor: theme.card, borderColor: theme.border }}
     >
-      <View className="pt-0.5">
-        <IconQuote size={14} color={theme.mutedForeground} />
-      </View>
+      <View className="pt-0.5">{icon ?? <IconQuote size={14} color={theme.mutedForeground} />}</View>
       <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>
@@ -169,12 +159,6 @@ export function QuoteCard({ text, lines = 4, onPress }: { text: string; lines?: 
   );
 }
 
-/**
- * The person's message one part of a split coordinator reply answers
- * (`replyQuote`). A tap brings that message into view in the inverted list
- * (`scrollToIndex`, as find) and marks it (`onShown`). Render it inside
- * `Conversation`.
- */
 export function ReplyQuote({
   quote,
   rowIndex,

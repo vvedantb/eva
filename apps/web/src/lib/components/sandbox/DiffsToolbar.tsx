@@ -52,13 +52,6 @@ interface DiffsToolbarProps {
   onTreeOpenChange: (open: boolean) => void;
 }
 
-/**
- * Code's controls, as few as Cursor shows: a stacked/split toggle and a file
- * tree toggle beside the tabs. Everything a reader reaches for rarely —
- * wrapping, whitespace, fold all, refresh — sits behind one overflow menu.
- * A commit scope set from Timeline shows as a chip that clears back to the
- * whole change.
- */
 export function DiffsToolbar({
   size,
   scopedCommit,

@@ -31,19 +31,6 @@ interface CustomTabPanelProps {
 
 const MAX_ATTEMPTS = 40;
 
-/**
- * Renders a user-defined custom tab: a fixed sandbox port shown in an iframe.
- * Vercel sandboxes expose a single public app slot, so the tab is not given its
- * own public origin — it is served by the Preview's auth proxy under
- * `/__tab/<port>/`, which is why this asks for the Preview port and passes the
- * tab's own port as `customTabPort`. Unlike the Editor /
- * Desktop panels there is no start/stop gate — the service (Supabase, Convex,
- * ...) is started by the app's own dev / startup commands, so this auto-polls
- * `getPreviewUrl` until the port is reachable.
- *
- * Stays mounted while hidden so returning to the tab restores the iframe
- * without re-polling; polling only runs while the tab is foreground.
- */
 export function CustomTabPanel({
   name,
   port,
@@ -76,9 +63,7 @@ export function CustomTabPanel({
     pollTimer.current = undefined;
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     The reset also cancels the in-flight poll and bumps a generation counter,
-     so it has to happen as a side effect rather than during render. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     generation.current += 1;
     stopPolling();

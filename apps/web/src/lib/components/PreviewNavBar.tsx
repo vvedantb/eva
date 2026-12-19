@@ -1,3 +1,4 @@
+import { record } from "@/lib/rum";
 import { measurePreviewPaint, startPreviewReload } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
@@ -47,7 +48,6 @@ function getPathFromUrl(fullUrl: string): string {
   }
 }
 
-/** Loads a path in the preview iframe, the way the address bar does. */
 export function navigatePreviewIframe(
   iframe: HTMLIFrameElement,
   previewUrl: string,
@@ -85,11 +85,6 @@ function stepIframeHistory(
   }
 }
 
-/**
- * A named dev-server port the preview can switch to. Multi-repo sessions offer
- * one per checked-out repo; a single-repo session passes none and the port
- * stays a plain text input.
- */
 export interface PreviewPortOption {
   port: number;
   label: string;
@@ -206,6 +201,8 @@ export function PreviewNavBar({
       if (event.data.type === PREVIEW_FRAME_MESSAGE.paint &&
           "timeOrigin" in event.data && typeof event.data.timeOrigin === "number" &&
           "paintMs" in event.data && typeof event.data.paintMs === "number") {
+        if ("proxyMs" in event.data && typeof event.data.proxyMs === "number") record("proxyBeforeUpstream", event.data.proxyMs);
+        if ("upstreamMs" in event.data && typeof event.data.upstreamMs === "number") record("proxyUpstream", event.data.upstreamMs);
         measurePreviewPaint(source, event.data.timeOrigin, event.data.paintMs);
         return;
       }

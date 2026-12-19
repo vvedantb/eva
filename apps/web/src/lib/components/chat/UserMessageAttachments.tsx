@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { toast, ImageLightbox, ListEnter } from "@vvedantb/ui";
+import { cn, toast, ImageLightbox, ListEnter } from "@vvedantb/ui";
 import {
   iconForAttachment,
   isImageContentType,
@@ -13,14 +13,12 @@ export type ChatAttachmentMeta = {
   contentType: string | null;
 };
 
-/**
- * Renders a user message's attachments: image thumbs, or file chips. A text
- * chip opens the text viewer; any other file opens in a new tab.
- */
 export function UserMessageAttachments({
   attachments,
+  className,
 }: {
   attachments?: ChatAttachmentMeta[];
+  className?: string;
 }) {
   const [viewer, setViewer] = useState<{
     title: string;
@@ -41,7 +39,7 @@ export function UserMessageAttachments({
   return (
     <>
       {resolved.length > 0 ? (
-        <div className="mb-2 flex flex-wrap gap-2">
+        <div className={cn("mb-2 flex flex-wrap gap-2", className)}>
           {resolved.map((item, index) => {
             if (isImageContentType(item.contentType)) {
               const galleryIndex = galleryImages.findIndex(

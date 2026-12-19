@@ -65,7 +65,6 @@ interface ConnectorSpec {
   oauth: ConnectorOAuth | null;
 }
 
-/** Team/repo env keys that satisfy the env-var fallback, first key wins. */
 export const CONNECTOR_ENV_KEYS = {
   linear: ["LINEAR_API_KEY", "LINEAR_TOKEN"],
   figma: ["FIGMA_API_KEY", "FIGMA_TOKEN"],
@@ -312,7 +311,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   },
 };
 
-/** Null when the scope is empty; throws when it does not fit the connector. */
 export function normalizeConnectorScope(
   provider: ConnectorProvider,
   raw: string,
@@ -327,7 +325,6 @@ export function normalizeConnectorScope(
   return value;
 }
 
-/** The connector's MCP URL with the repo's scope and read-only flag applied. */
 export function connectorMcpUrl(
   provider: ConnectorProvider,
   scopeValue: string | null,
@@ -357,17 +354,8 @@ export const CONNECTOR_CLIENT_METADATA_PATH =
   "/api/connectors/oauth/client-metadata.json";
 export const CONNECTOR_CALLBACK_PATH = "/api/connectors/oauth/callback";
 
-const RETURN_PATH_PREFIXES = ["/settings", "/teams/"];
-
-/** Where the browser lands after a connector sign-in: a settings or team page only. */
 export function safeConnectorReturnPath(path: string | null | undefined): string {
-  if (
-    !path ||
-    !RETURN_PATH_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
-    path.includes("//")
-  ) {
-    return "/settings/connections";
-  }
+  if (!path?.startsWith("/teams/") || path.includes("//")) return "/teams";
   return path;
 }
 
@@ -380,7 +368,6 @@ export function connectorRedirectUri(): string {
   return `${siteUrl() ?? ""}${CONNECTOR_CALLBACK_PATH}`;
 }
 
-/** The client id for a metadata-document client, or null off HTTPS. */
 export function metadataClientId(): string | null {
   const url = siteUrl();
   if (!url?.startsWith("https://")) return null;
@@ -405,7 +392,6 @@ export function isOAuthConfigured(provider: ConnectorProvider): boolean {
   return Boolean(process.env[client.idEnv] && process.env[client.secretEnv]);
 }
 
-/** The connector's sign-in settings and client. `clientSecret` is null for public (metadata-document) clients. */
 export function readOAuthClient(provider: ConnectorProvider): {
   oauth: ConnectorOAuth;
   clientId: string;

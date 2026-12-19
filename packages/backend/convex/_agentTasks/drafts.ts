@@ -1,8 +1,8 @@
 import { reopenProject } from "../_projects/completion";
-import { v } from "convex/values";
-import { aiModelValidator } from "../validators";
+import { v, type ObjectType } from "convex/values";
+import { aiModelValidator, priorityValidator } from "../validators";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   authQuery,
@@ -26,7 +26,7 @@ import { seedNewTaskChat } from "./taskChatSeed";
 import {
   scheduleTaskExecution,
   startTaskExecution,
-  taskSubmission,
+  type TaskSubmission,
 } from "./execution";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
@@ -51,7 +51,6 @@ function myLiveDrafts(
   );
 }
 
-/** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
 export const listDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(agentTaskValidator),
@@ -62,7 +61,6 @@ export const listDrafts = authQuery({
   },
 });
 
-/** Counts draft tasks for the current user in a repo (badge path — no full docs). */
 export const countDrafts = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
@@ -72,11 +70,6 @@ export const countDrafts = authQuery({
   },
 });
 
-/**
- * Creates or updates a draft task from the form's prompt (`description`).
- * Returns the task ID. Its title is the prompt's first line, which the
- * Drafts lists show.
- */
 export const saveDraft = authMutation({
   args: {
     id: v.optional(v.id("agentTasks")),
@@ -137,98 +130,98 @@ export const saveDraft = authMutation({
   },
 });
 
-/**
- * Promotes a draft task to "todo" from the form's prompt, as
- * `createQuickTask`: the title comes from the prompt, and `run` ("Save and
- * Run") approves a project task or starts any other task now. A saved
- * project task goes to the project's coordinator.
- */
-export const activateDraft = authMutation({
-  args: {
-    id: v.id("agentTasks"),
-    description: v.string(),
-    baseBranch: v.optional(v.string()),
-    model: v.optional(aiModelValidator),
-    providerAccountId: v.optional(
-      v.union(v.id("userProviderAccounts"), v.null()),
-    ),
-    ...runTraitFields,
-    tags: v.optional(v.array(v.string())),
-    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-    run: v.optional(v.boolean()),
-    scheduledAt: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (
-      !task ||
-      task.createdBy !== ctx.userId ||
-      task.status !== "draft" ||
-      !(await hasTaskAccess(ctx.db, task, ctx.userId))
-    )
-      throw new Error("Draft not found");
+export const draftActivationFields = {
+  description: v.string(),
+  baseBranch: v.optional(v.string()),
+  model: v.optional(aiModelValidator),
+  providerAccountId: v.optional(
+    v.union(v.id("userProviderAccounts"), v.null()),
+  ),
+  ...runTraitFields,
+  tags: v.optional(v.array(v.string())),
+  priority: v.optional(priorityValidator),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+};
 
-    const repo = task.repoId ? await ctx.db.get(task.repoId) : null;
-    const submission = taskSubmission(args.run, args.scheduledAt);
-    const approved = task.projectId !== undefined && submission.kind === "run";
-    const { title } = initialTitle(undefined, args.description);
+export async function getOwnDraft(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  id: Id<"agentTasks">,
+): Promise<Doc<"agentTasks">> {
+  const task = await ctx.db.get(id);
+  if (
+    !task ||
+    task.createdBy !== ctx.userId ||
+    task.status !== "draft" ||
+    !(await hasTaskAccess(ctx.db, task, ctx.userId))
+  )
+    throw new Error("Draft not found");
+  return task;
+}
 
-    await ctx.db.patch(args.id, {
-      title,
-      description: args.description,
-      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
-      status: "todo",
-      approvedAt: approved ? Date.now() : undefined,
-      updatedAt: Date.now(),
-      tags: normalizeTaskTags(args.tags),
-      attachmentStorageIds: args.attachmentStorageIds,
+export async function activateDraftTask(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  task: Doc<"agentTasks">,
+  args: ObjectType<typeof draftActivationFields>,
+  submission: TaskSubmission,
+): Promise<void> {
+  const repo = task.repoId ? await ctx.db.get(task.repoId) : null;
+  const approved = task.projectId !== undefined && submission.kind === "run";
+  const { title } = initialTitle(undefined, args.description);
+
+  await ctx.db.patch(task._id, {
+    title,
+    description: args.description,
+    baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
+    status: "todo",
+    approvedAt: approved ? Date.now() : undefined,
+    updatedAt: Date.now(),
+    tags: normalizeTaskTags(args.tags),
+    priority: args.priority,
+    attachmentStorageIds: args.attachmentStorageIds,
+  });
+  if (repo) {
+    await seedNewTaskChat(ctx, task._id, repo, {
+      projectId: task.projectId,
+      model: args.model,
+      providerAccountId: args.providerAccountId,
+      reasoningLevel: args.reasoningLevel,
+      thinkingEnabled: args.thinkingEnabled,
+      use1mContext: args.use1mContext,
+      fastMode: args.fastMode,
     });
-    if (repo) {
-      await seedNewTaskChat(ctx, args.id, repo, {
-        projectId: task.projectId,
-        model: args.model,
-        providerAccountId: args.providerAccountId,
-        reasoningLevel: args.reasoningLevel,
-        thinkingEnabled: args.thinkingEnabled,
-        use1mContext: args.use1mContext,
-        fastMode: args.fastMode,
-      });
-    }
-    await scheduleGeneratedTitle(
-      ctx,
-      { kind: "task", taskId: args.id },
-      args.description,
-      title,
+  }
+  await scheduleGeneratedTitle(
+    ctx,
+    { kind: "task", taskId: task._id },
+    args.description,
+    title,
+  );
+  await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
+    taskId: task._id,
+    title,
+    description: args.description,
+    existingTags: normalizeTaskTags(args.tags) ?? [],
+  });
+  if (task.projectId && approved) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.buildWorkflow.scheduleReadyTasks,
+      { projectId: task.projectId },
     );
-    await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
-      taskId: args.id,
-      title,
-      description: args.description,
-      existingTags: normalizeTaskTags(args.tags) ?? [],
-    });
-    if (task.projectId && approved) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.buildWorkflow.scheduleReadyTasks,
-        { projectId: task.projectId },
-      );
-    } else if (task.projectId) {
-      await handTasksToCoordinator(ctx, task.projectId, [task._id]);
-    }
-    if (task.projectId) {
-      await onProjectTasksChanged(ctx, task.projectId);
-    } else if (submission.kind === "run") {
-      await startTaskExecution(ctx, args.id);
-    }
-    if (submission.kind === "schedule") {
-      await scheduleTaskExecution(ctx, args.id, submission.at);
-    }
-    return null;
-  },
-});
+  } else if (task.projectId) {
+    await handTasksToCoordinator(ctx, task.projectId, [task._id]);
+  }
+  if (task.projectId) {
+    await onProjectTasksChanged(ctx, task.projectId);
+  } else if (submission.kind === "run") {
+    await startTaskExecution(ctx, task._id);
+  }
+  if (submission.kind === "schedule") {
+    await scheduleTaskExecution(ctx, task._id, submission.at);
+  }
+}
 
-async function deleteDraftRow(
+export async function deleteDraftRow(
   ctx: MutationCtx,
   draftId: Id<"agentTasks">,
 ): Promise<void> {
@@ -250,18 +243,11 @@ async function deleteDraftRow(
   await ctx.db.delete(draftId);
 }
 
-/** Deletes one of the user's drafts. */
 export const deleteDraft = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await ctx.db.get(args.id);
-    if (
-      !draft ||
-      draft.createdBy !== ctx.userId ||
-      draft.status !== "draft"
-    )
-      throw new Error("Draft not found");
+    await getOwnDraft(ctx, args.id);
     await deleteDraftRow(ctx, args.id);
     return null;
   },

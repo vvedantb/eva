@@ -4,11 +4,6 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
 const DIFF_VIEW_PATH = /\/review\/diffs\/(unified|split)\/?$/;
 
-/**
- * Diffs tab file selection (`?diffFile=`) and layout view.
- * Sessions use path segments (`…/review/diffs/unified|split`); other surfaces
- * may still use `?diffView=`.
- */
 export function useDiffSearchParams() {
   const navigate = useNavigate();
   const router = useRouter();

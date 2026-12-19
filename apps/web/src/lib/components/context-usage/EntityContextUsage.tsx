@@ -181,10 +181,6 @@ export function ProjectContextUsage({
   return <ContextUsageDisplay aggregated={aggregated} />;
 }
 
-/**
- * The context meter of a sandbox chat's owner. A session reads its chat's
- * logs, a task its own, and a project the whole project's (its chat and tasks).
- */
 export function OwnerContextUsage({
   repoId,
   owner,

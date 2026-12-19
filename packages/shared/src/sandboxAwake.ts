@@ -21,14 +21,12 @@ function formatClock(at: number): string {
   return time.isSame(dayjs(), "day") ? time.format("HH:mm") : time.format("D MMM HH:mm");
 }
 
-/** Settings → Sandbox status: who last kept a sandbox awake, how and when. */
 export function keptAwakeLine(sandbox: AwakeSandbox): string {
   const by = sandbox.lastUserName ? ` by ${sandbox.lastUserName}` : "";
   const via = sandbox.lastUserActivitySource ? ` via ${SOURCE_LABELS[sandbox.lastUserActivitySource]}` : "";
   return `Kept awake${by}${via} at ${formatClock(sandbox.lastUserActivityAt)}`;
 }
 
-/** Settings → Sandbox status: when an awake sandbox will turn off. */
 export function turnOffLabel(sandbox: AwakeSandbox, mode: AwakeSandboxes["mode"]): string {
   if (mode === "off") return "Idle pause off";
   if (sandbox.busy) return "On while the agent works";
@@ -38,7 +36,6 @@ export function turnOffLabel(sandbox: AwakeSandbox, mode: AwakeSandboxes["mode"]
     : "Pauses within 5 min";
 }
 
-/** Settings → Sandbox status: the section title, with the count. */
 export function awakeSandboxesTitle(count: number): string {
   return `Awake sandboxes (${count})`;
 }

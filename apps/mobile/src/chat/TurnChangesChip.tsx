@@ -18,7 +18,6 @@ import { useState } from "react";
 import { Pressable, Text } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** What the turn actions act on: the reply, its session, its repo and its checkpoints. */
 export type TurnChangesTarget = {
   checkpoint: TurnCheckpoint;
   messageId: string;
@@ -28,12 +27,6 @@ export type TurnChangesTarget = {
   sandboxRunning: boolean;
 };
 
-/**
- * The restore confirm, with the web copy (`sandbox.revertSessionToTurn`: a
- * new commit, nothing rewritten). `request` opens it for one reply; a restore
- * the server refuses says why ("Start the sandbox first", ...). Render
- * `dialog` once.
- */
 export function useTurnRestore() {
   const revert = useAction(api.sandbox.revertSessionToTurn);
   const [pending, setPending] = useState<{ sessionId: Id<"sessions">; messageId: string } | null>(null);
@@ -63,11 +56,6 @@ export function useTurnRestore() {
   return { request: (target: { sessionId: Id<"sessions">; messageId: string }) => setPending(target), dialog };
 }
 
-/**
- * The web turn checkpoint actions as sheet rows: Diff this turn (the turn
- * diff screen) and Restore to before this turn, which needs a running
- * sandbox. `close` shuts the sheet first; `onRestore` opens the confirm.
- */
 export function TurnChangesRows({ turn, close, onRestore }: { turn: TurnChangesTarget; close: () => void; onRestore: () => void }) {
   const router = useRouter();
   return (
@@ -96,10 +84,6 @@ export function TurnChangesRows({ turn, close, onRestore }: { turn: TurnChangesT
   );
 }
 
-/**
- * A session reply that changed code: one chip under it (user choice; the hold
- * menu has the same rows), opening a sheet with Diff this turn and Restore.
- */
 export function TurnChangesChip({ turn }: { turn: TurnChangesTarget }) {
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);

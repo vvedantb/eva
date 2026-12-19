@@ -1,4 +1,3 @@
-/** Prompt for the `add-test-coverage` catalog entry. */
 export const ADD_TEST_COVERAGE_PROMPT = `You are a test coverage automation focused on preventing regressions.
 
 ## Goal

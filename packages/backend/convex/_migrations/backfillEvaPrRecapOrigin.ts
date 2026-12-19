@@ -7,13 +7,6 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 
-/**
- * Tags existing Eva-managed PR recap docs with `prRecapOrigin: "eva"` so the
- * docs Reviews sidebar stops listing them (they belong on sandbox Review).
- *
- * Run once: `npx convex run migrations:backfillEvaPrRecapOrigin`
- * Delete after prod + staging have been patched.
- */
 export const backfillEvaPrRecapOrigin = internalMutation({
   args: {},
   returns: v.object({

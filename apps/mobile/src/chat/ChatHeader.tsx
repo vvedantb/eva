@@ -30,7 +30,6 @@ import { useScheme } from "@/ui/theme";
 
 const NO_ITEMS: MenuEntry[] = [];
 
-/** One ⋯ menu item: the `DropdownMenuItem` label, icon and tone. */
 export type MenuEntry = {
   label: string;
   icon: ComponentType<IconProps>;
@@ -39,18 +38,6 @@ export type MenuEntry = {
   disabled?: boolean;
   onSelect: () => void;
 };
-
-/**
- * The chat header, as the web chat bar: the repo logo (else its initial) and name, then the
- * chat title ("S Storefront / Add dark mode…"), then the wake / sleep control, the usage
- * button and a ⋯ menu on one trough (`HeaderRail`, the web `CHAT_HEADER_ACTIONS_CLASS`). The tile
- * takes the repo's web colour (`repoTileSlot`, the `--cat-*` ramp) once the
- * repo loads, grey until then. A back button
- * leads, as phones expect; the web's drawer has no back. In a session the
- * menu also has the session's Rename and Mark as Done / Reopen, which the web
- * puts on the session's own tab; the phone has no tab strip. The menu keeps
- * the web groups, a divider between each.
- */
 
 export function ChatHeader({
   repoId,

@@ -34,6 +34,10 @@ export const SLEEP_EVA_LABEL = "Put Eva to sleep";
 export const WAKE_EVA_LABEL = "Wake up Eva";
 export const WAKE_EVA_RETRY_LABEL = "Try waking Eva again";
 
+/** The Preview tab's asleep and waiting screens (session and project), web and phone. */
+export const PREVIEW_ASLEEP_LABEL = "Wake Eva up to preview your app";
+export const PREVIEW_WAITING_LABEL = "Waiting for sandbox...";
+
 /**
  * Putting the sandbox to sleep mid-turn does not cancel the turn: the daemon
  * dies with the VM, the workflow keeps waiting, and the chat sits on "Working…"
@@ -46,3 +50,6 @@ export const WAKE_EVA_RETRY_LABEL = "Try waking Eva again";
  * and says why.
  */
 export const MID_TURN_SLEEP_HINT = "Eva is working — use Stop Eva in the composer first";
+
+/** The pill over the Preview tab while Eva works and the app may change, web and phone. */
+export const PREVIEW_EVA_WORKING_LABEL = "Eva is making changes…";

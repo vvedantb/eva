@@ -11,11 +11,6 @@ import {
 } from "@vvedantb/ui";
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 
-/**
- * Setup for an "Axiom alerts to tasks" install: the webhook URL to paste into
- * an Axiom custom webhook notifier, and its bearer secret. Only the secret's
- * hash is stored, so a new secret is shown here once, until the page closes.
- */
 export function AlertWebhookFields({
   automationId,
 }: {

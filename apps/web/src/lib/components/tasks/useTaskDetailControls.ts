@@ -9,23 +9,16 @@ import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle
 import type { TaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 
-/**
- * `session-task`: a session's Task surface; starting its sandbox opens the
- * Sandbox surface. `project-task`: a project task opened from its
- * coordinator's Tasks tab, which shows only its chat and sandbox.
- */
 export type UseTaskDetailRouting =
   | { mode: "session-task"; onOpenSandbox: () => void }
   | { mode: "project-task" };
 
-/** A project task's own chat and sandbox, as on its full page. */
 export const PROJECT_TASK_ROUTING: UseTaskDetailRouting = {
   mode: "project-task",
 };
 
 type TaskDetailTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
 
-/** Agent run start / resolve-conflicts and PR creation. */
 export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   const startExecution = useMutation(api.agentTasks.startExecution);
   const createTaskPrAction = useAction(api.taskWorkflowActions.createTaskPr);
@@ -82,10 +75,6 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   };
 }
 
-/**
- * The task's sandbox can be shown: it may start one, or one exists or is
- * live.
- */
 export function canViewTaskSandbox(
   status: Doc<"agentTasks">["status"] | undefined,
   sandbox: { sandboxId?: string; status?: OwnedSandboxFields["status"] },
@@ -100,11 +89,6 @@ export function canViewTaskSandbox(
   );
 }
 
-/**
- * Review sandbox lifecycle and startup / dev-server commands.
- * A task's sandbox is its session's: a quick task's own, a project task's
- * project's (`useTaskSession`).
- */
 export function useTaskSandboxControls({
   taskId,
   task,
