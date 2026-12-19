@@ -15,7 +15,7 @@ export function MentionContentPreview({
   return (
     <div className={`${MENTION_PREVIEW_SURFACE_CLASS} w-72`}>
       <p className="mb-2 text-xs font-medium text-foreground">{title}</p>
-      <div className="max-h-[min(15rem,50dvh)] overflow-y-auto scrollbar scroll-fade text-xs text-muted-foreground">
+      <div className="max-h-[min(15rem,50dvh)] overflow-y-auto scrollbar scroll-fade-end text-xs text-muted-foreground">
         {children}
       </div>
     </div>

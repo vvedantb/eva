@@ -40,7 +40,7 @@ export function SidebarPanel({
 
       <nav
         ref={scrollRef}
-        className="scrollbar scroll-fade flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 pb-2 pt-1.5 max-md:overscroll-y-contain"
+        className="scrollbar scroll-fade-end flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 pb-2 pt-1.5 max-md:overscroll-y-contain"
       >
         <div className={isGroupedPanel ? "space-y-0" : "space-y-4"}>
           <SidebarPanelBody

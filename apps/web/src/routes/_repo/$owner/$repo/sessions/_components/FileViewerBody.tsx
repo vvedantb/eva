@@ -75,7 +75,7 @@ export function FileViewerBody({
   if (state.kind === "error") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
-        <pre className="max-h-48 max-w-full overflow-auto scroll-fade whitespace-pre-wrap rounded-surface bg-destructive/5 p-3 text-sm text-destructive">
+        <pre className="max-h-48 max-w-full overflow-auto scroll-fade-end whitespace-pre-wrap rounded-surface bg-destructive/5 p-3 text-sm text-destructive">
           {state.message}
         </pre>
         <Button size="sm" variant="secondary" onClick={onRetry}>

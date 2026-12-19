@@ -11,9 +11,10 @@
 @import "@vvedantb/ui/tokens/css/scroll-fade.css";
 @import "@vvedantb/ui/tokens/css/scrollbar.css";
 
-/* `.scroll-fade` / `.scroll-fade-x` with only the trailing fade, for boards
- * whose columns should never dim at their start. Reuses the package's
- * registered properties and keyframes. */
+/* The app's only scroll fades: the package's `.scroll-fade` / `.scroll-fade-x`
+ * with the trailing edge alone, so headers, controls and first rows never dim
+ * after a small scroll. `eva/no-leading-scroll-fade` bans the two-sided
+ * classes. Reuses the package's registered properties and keyframes. */
 @layer utilities {
   @supports (animation-timeline: scroll()) {
     .scroll-fade-end {

@@ -95,6 +95,10 @@
       "rules": { "vvedantb/no-manual-memo": "error" }
     },
     {
+      "files": ["apps/web/src/**"],
+      "rules": { "eva/no-leading-scroll-fade": "error" }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}", "**/tests/**"],
       "rules": {
         "vvedantb/no-tab-search-param": "off",

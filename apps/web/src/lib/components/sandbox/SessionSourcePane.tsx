@@ -57,7 +57,7 @@ export function SessionSourcePane({
           </Link>
         </div>
       </div>
-      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
+      <div className="scrollbar scroll-fade-end min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
         {loading ? <CenteredSpinner label="Loading" /> : children}
       </div>
     </div>

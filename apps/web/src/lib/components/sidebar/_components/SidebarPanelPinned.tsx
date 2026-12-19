@@ -6,7 +6,7 @@ import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 
 /**
  * The top of the Sessions and Projects panels ("New", Board, Timeline), kept
- * outside the scroll area so its `scroll-fade` edge never dims them.
+ * outside the scroll area so they stay in view while the list scrolls.
  */
 export function SidebarPanelPinned({
   section,
