@@ -404,6 +404,8 @@ export {
 } from "./prReview";
 export {
   appLeafName,
+  githubRepoPrimaryApp,
+  groupByGithubRepo,
   repoDisplayLabel,
   repoTileSlot,
   type RepoTileSlot,

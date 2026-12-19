@@ -30,7 +30,7 @@ export function useAppFilter() {
   };
 }
 
-function AppMark({ app, size }: { app: App; size: number }) {
+export function AppMark({ app, size }: { app: App; size: number }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return <RepoLogo logoUrl={app.logoUrl} size={size} fallback={<IconBrandGithub size={size} color={muted} />} />;
 }
