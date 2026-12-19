@@ -45,7 +45,7 @@ const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
 
 const TEXT_SHADOW = `0 ${AVATAR_TEXT_EMBOSS.offsetY}px 0 ${AVATAR_TEXT_EMBOSS.color}`;
 
-function AvatarDisc({
+export function AvatarDisc({
   tone,
   size,
   className,

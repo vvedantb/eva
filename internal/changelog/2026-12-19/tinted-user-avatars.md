@@ -4,7 +4,7 @@
 - Every initials avatar was the same flat accent disc (web `bg-accent-soft`, phone `theme.muted`). Unknown authors showed a grey "U".
 
 ## After
-- `@eva/shared/avatarTone`: six pastel tones (blue, violet, orchid, pink, red, amber) plus a neutral grey. `avatarTone(name)` hashes the lowercased first name, so a person keeps one colour on every surface. `avatarToneStyle` gives a top-to-bottom gradient, a 1px darker edge, a white top highlight and a soft tinted glow, with dark same-hue initials.
+- `@eva/shared/avatarTone`: `AVATAR_TONES`, one pastel tone for each of the 26 Appearance accents (`Record<AccentColor, AvatarTone>`, so a new accent needs a tone), plus a neutral grey for unknown users. `avatarTone(name)` hashes the lowercased first name, so a person keeps one colour on every surface. `avatarToneStyle` gives a top-to-bottom gradient, a 1px darker edge, a white top highlight and a soft tinted glow, with dark same-hue initials.
 - Web `InitialsAvatar` now takes `user` (not `initials`) and builds the initials and tone itself. `user={undefined}` shows a neutral person glyph. It replaces the "U" fallbacks in `UserMessageAvatar` and plan `ChatMessage`.
 - Phone `ui/InitialsAvatar` uses the same tones (`experimental_backgroundImage` + `boxShadow`) and the same person glyph (react-native-svg).
 - Glass edge (translucent 1px edge plus a faint inner light ring) and embossed initials (`AVATAR_TEXT_EMBOSS`), as in the reference.

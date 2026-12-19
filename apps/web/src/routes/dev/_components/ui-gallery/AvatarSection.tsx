@@ -1,4 +1,7 @@
+import { AVATAR_TONES } from "@eva/shared/avatarTone";
+import { ACCENT_COLOR_KEYS, ACCENT_COLORS } from "@eva/shared/themeTokens";
 import {
+  AvatarDisc,
   InitialsAvatar,
   OverflowAvatar,
   UserInitials,
@@ -22,10 +25,12 @@ const MINUTE = 60_000;
 export function AvatarSection() {
   return (
     <>
-      <GalleryGroup title="Tones (hash of first name)">
-        {TONE_SAMPLES.map((name) => (
-          <GalleryItem key={name} label={name}>
-            <InitialsAvatar user={{ fullName: name }} size="lg" />
+      <GalleryGroup title="Tones (one per Appearance accent)">
+        {ACCENT_COLOR_KEYS.map((key) => (
+          <GalleryItem key={key} label={ACCENT_COLORS[key].label}>
+            <AvatarDisc tone={AVATAR_TONES[key]} size="lg">
+              {ACCENT_COLORS[key].label.slice(0, 2).toUpperCase()}
+            </AvatarDisc>
           </GalleryItem>
         ))}
         <GalleryItem label="No user">
