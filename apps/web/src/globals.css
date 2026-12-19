@@ -717,9 +717,10 @@
    * pulses (`.animate-pulse` / `-ping` / `-bounce`, `.landing-pulse-dot`,
    * `.landing-preview-pulse`, `.animate-indeterminate`) and shimmers
    * (`.shimmer-*`) — so a load never looks frozen. Scroll fades
-   * (`.scroll-fade`, `.scroll-fade-x`) are skipped too: they are driven by
-   * scroll position, and a 0s duration pins them at full fade. LoadingState's pixel grid
-   * runs on WAAPI, so this rule never reaches it. Motion (JS) is made
+   * (`[class*="scroll-fade"]`) are skipped too: they are driven by scroll
+   * position, and a 0s duration pins them at full fade
+   * (`scripts/check-scroll-fade-motion.mjs` enforces this). LoadingState's
+   * pixel grid runs on WAAPI, so this rule never reaches it. Motion (JS) is made
    * instant in `PageMotionProvider.tsx`.
    */
   html[data-page-motion="off"]
@@ -735,8 +736,7 @@
       .shimmer-overlay,
       .shimmer-band,
       .shimmer-copy,
-      .scroll-fade,
-      .scroll-fade-x
+      [class*="scroll-fade"]
     ),
   html[data-page-motion="off"] *:not(.beam)::before,
   html[data-page-motion="off"] *::after {
