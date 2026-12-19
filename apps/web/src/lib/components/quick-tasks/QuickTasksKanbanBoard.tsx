@@ -1,5 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
+import { workCreatedAt } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
 import { QuickTaskCard } from "./QuickTaskCard";
@@ -20,15 +21,15 @@ import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 import { useBoardTaskMenu } from "./useBoardTaskMenu";
 import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
 
-type TaskStatus = Task["status"];
+type TaskStatus = Task["workStatus"];
 
 interface QuickTasksKanbanBoardProps {
   columns: QuickTaskColumns;
   isSelecting: boolean;
-  selectedIds: Set<Id<"agentTasks">>;
+  selectedIds: Set<Id<"sessions">>;
   onToggleSelect: (
-    id: Id<"agentTasks">,
-    options?: SelectionToggleOptions<Id<"agentTasks">>,
+    id: Id<"sessions">,
+    options?: SelectionToggleOptions<Id<"sessions">>,
   ) => void;
   archived?: boolean;
   placement: TaskPlacement;
@@ -60,13 +61,13 @@ export function QuickTasksKanbanBoard({
     runAllDialog,
   } = useQuickTaskBoardActions(tasks, archived);
 
-  const idsByStatus = new Map<TaskStatus, Id<"agentTasks">[]>();
+  const idsByStatus = new Map<TaskStatus, Id<"sessions">[]>();
   for (const task of tasks) {
-    const column = idsByStatus.get(task.status);
+    const column = idsByStatus.get(task.workStatus);
     if (column) {
       column.push(task._id);
     } else {
-      idsByStatus.set(task.status, [task._id]);
+      idsByStatus.set(task.workStatus, [task._id]);
     }
   }
 
@@ -132,18 +133,18 @@ export function QuickTasksKanbanBoard({
             id={task._id}
             title={task.title}
             description={task.descriptionPreview}
-            status={task.status}
+            status={task.workStatus}
             isAgentActive={task.isExecuting}
             hasUnread={task.hasUnread}
             isAwaitingAnswer={task.isAwaitingAnswer}
             priority={task.priority}
-            numId={task.sessionNumId ?? task.numId}
+            numId={task.numId}
             hasError={errorTaskIdSet.has(task._id)}
             sandboxStatus={task.sandboxStatus}
             scheduledAt={taskScheduledAt(task)}
             tags={task.tags}
             createdByUser={users?.find((u) => u._id === task.createdBy)}
-            createdAt={task.createdAt}
+            createdAt={workCreatedAt(task)}
             href={placement.hrefFor(task)}
             onOpenMenu={(button) => taskMenu.openKebab(task._id, button)}
             onClick={
@@ -152,7 +153,7 @@ export function QuickTasksKanbanBoard({
                     event.preventDefault();
                     onToggleSelect(task._id, {
                       range: event.shiftKey,
-                      orderedIds: idsByStatus.get(task.status),
+                      orderedIds: idsByStatus.get(task.workStatus),
                     });
                   }
                 : undefined
@@ -162,7 +163,7 @@ export function QuickTasksKanbanBoard({
             onToggleSelect={(event) =>
               onToggleSelect(task._id, {
                 range: event.shiftKey,
-                orderedIds: idsByStatus.get(task.status),
+                orderedIds: idsByStatus.get(task.workStatus),
               })
             }
           />
@@ -175,18 +176,18 @@ export function QuickTasksKanbanBoard({
               id={task._id}
               title={task.title}
               description={task.descriptionPreview}
-              status={task.status}
+              status={task.workStatus}
               isAgentActive={task.isExecuting}
               hasUnread={task.hasUnread}
               isAwaitingAnswer={task.isAwaitingAnswer}
               priority={task.priority}
-              numId={task.sessionNumId ?? task.numId}
+              numId={task.numId}
               hasError={errorTaskIdSet.has(task._id)}
               sandboxStatus={task.sandboxStatus}
               scheduledAt={taskScheduledAt(task)}
               tags={task.tags}
               createdByUser={users?.find((u) => u._id === task.createdBy)}
-              createdAt={task.createdAt}
+              createdAt={workCreatedAt(task)}
               isSelecting={isSelecting}
               isSelected={selectedIds.has(task._id)}
             />

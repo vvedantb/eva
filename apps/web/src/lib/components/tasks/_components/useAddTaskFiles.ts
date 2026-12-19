@@ -10,9 +10,9 @@ import {
 import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-export function useAddTaskFiles(taskId: Id<"agentTasks">) {
-  const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
-  const addAttachments = useMutation(api.agentTasks.addAttachments);
+export function useAddTaskFiles(taskId: Id<"sessions">) {
+  const attachments = useQuery(api.sessions.listAttachments, { sessionId: taskId });
+  const addAttachments = useMutation(api.sessions.addAttachments);
   const uploadBlobs = useUploadBlobs();
   const [isUploading, setIsUploading] = useState(false);
 
@@ -38,7 +38,7 @@ export function useAddTaskFiles(taskId: Id<"agentTasks">) {
     }
     if (storageIds.length > 0) {
       await withMutationToast(
-        addAttachments({ taskId, storageIds }),
+        addAttachments({ sessionId: taskId, storageIds }),
         storageIds.length === 1 ? "File added" : "Files added",
         "Couldn't add files",
         "task-file-add",

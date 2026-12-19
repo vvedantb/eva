@@ -30,7 +30,7 @@ import type {
 
 export type ProjectShownChat =
   | { kind: "eva" }
-  | { kind: "task"; taskId: Id<"agentTasks"> }
+  | { kind: "task"; taskId: Id<"sessions"> }
   | { kind: "loading" };
 
 interface ProjectDetailHeaderActionsProps {
@@ -134,7 +134,7 @@ export function ProjectDetailHeaderActions({
   );
 }
 
-function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"agentTasks"> }) {
+function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"sessions"> }) {
   const {
     isLoading,
     canStartSandbox,

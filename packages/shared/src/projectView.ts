@@ -30,6 +30,8 @@ import {
   type ProjectTaskFacts,
   type ProjectTaskStage,
 } from "./projectStatus";
+import type { TaskStatus } from "./taskMeta";
+import { workCreatedAt } from "./quickTaskFilters";
 
 export const PROJECT_FIXED_TAB_LABEL = {
   overview: "Details",
@@ -41,9 +43,9 @@ export const PROJECT_DOCUMENT_PARAM = "doc";
 
 export function projectLinkedTaskNumId(
   tasks: ReadonlyArray<{ _id: string; numId?: number; locked?: boolean }>,
-  taskId: string,
+  sessionId: string,
 ): number | undefined {
-  return tasks.find((row) => row._id === taskId && row.locked !== true)?.numId;
+  return tasks.find((row) => row._id === sessionId && row.locked !== true)?.numId;
 }
 
 export const PROJECT_ROUTINES_TAB = "routines";
@@ -67,8 +69,8 @@ export function recurringRoutineLabel(row: {
     : `${when} · Next ${dayjs(row.nextRunAt).format(ROUTINE_TIME_FORMAT)}`;
 }
 
-export function routineTitle(row: { taskNumber?: number; title: string }): string {
-  return row.taskNumber !== undefined ? `#${row.taskNumber} ${row.title}` : row.title;
+export function routineTitle(row: { numId?: number; title: string }): string {
+  return row.numId !== undefined ? `#${row.numId} ${row.title}` : row.title;
 }
 
 export const PROJECT_STAGES = [
@@ -123,12 +125,12 @@ export const WITH_COORDINATOR_LABEL = "With Eva";
 
 export interface ProjectTaskRow {
   _id: string;
-  taskNumber?: number;
-  status: Doc<"agentTasks">["status"];
-  prState?: Doc<"agentTasks">["prState"];
+  numId?: number;
+  workStatus: TaskStatus;
+  prState?: Doc<"sessions">["prState"];
   approvedAt?: number;
   handedToCoordinatorAt?: number;
-  run?: Doc<"agentTasks">["run"];
+  run?: Doc<"sessions">["run"];
   coordinatorRetries?: number;
   locked?: boolean;
   facts?: ProjectTaskFacts;
@@ -142,12 +144,12 @@ export function projectTaskFactsFromRow(
   const scheduled = row.run !== undefined;
   return {
     id: row._id,
-    taskNumber: row.taskNumber,
-    status: row.status,
+    numId: row.numId,
+    status: row.workStatus,
     prState: row.prState,
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
-      row.status === "todo" && row.handedToCoordinatorAt !== undefined,
+      row.workStatus === "todo" && row.handedToCoordinatorAt !== undefined,
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
     runPending: false,
@@ -194,7 +196,7 @@ export interface ProjectTaskView {
 }
 
 export interface ProjectTaskReportRow {
-  taskId: string;
+  sessionId?: string;
   kind: "report" | "ask";
   text: string;
   state: "open" | "answered" | "closed";
@@ -212,11 +214,11 @@ export function projectTaskNotesByTask(
   const byTask = new Map<string, ProjectTaskNotes>();
   const newestFirst = [...rows].sort((a, b) => b.createdAt - a.createdAt);
   for (const row of newestFirst) {
-    if (row.state !== "open") continue;
-    const notes = byTask.get(row.taskId) ?? { ask: undefined, reports: [] };
+    if (row.state !== "open" || row.sessionId === undefined) continue;
+    const notes = byTask.get(row.sessionId) ?? { ask: undefined, reports: [] };
     if (row.kind === "ask") notes.ask = notes.ask ?? row.text;
     else notes.reports.push(row.text);
-    byTask.set(row.taskId, notes);
+    byTask.set(row.sessionId, notes);
   }
   return byTask;
 }
@@ -270,16 +272,16 @@ export function projectArchivedShare(counts: ProjectStatus["counts"]): {
 
 export function showsProjectTaskPrompt(task: {
   projectId?: string;
-  status: Doc<"agentTasks">["status"];
+  workStatus?: TaskStatus;
 }): boolean {
-  return task.projectId !== undefined && task.status === "todo";
+  return task.projectId !== undefined && task.workStatus === "todo";
 }
 
 export function projectTaskPromptAction(
   row: ProjectTaskRow,
   state: { hasActiveRun: boolean; readOnly: boolean },
 ): "start" | "with_eva" | undefined {
-  if (state.readOnly || state.hasActiveRun || row.status !== "todo") {
+  if (state.readOnly || state.hasActiveRun || row.workStatus !== "todo") {
     return undefined;
   }
   if (row.handedToCoordinatorAt !== undefined) return "with_eva";
@@ -288,13 +290,12 @@ export function projectTaskPromptAction(
 
 export interface SummarizableProjectTaskRow {
   numId?: number;
-  taskNumber?: number;
-  status: Doc<"agentTasks">["status"];
+  workStatus: TaskStatus;
   phaseLabel?: string;
   prUrl?: string;
-  prState?: Doc<"agentTasks">["prState"];
-  mergedIntoTaskId?: string;
-  archivedAt?: number;
+  prState?: Doc<"sessions">["prState"];
+  mergedIntoSessionId?: string;
+  deletedAt?: number;
 }
 
 export function prShortLabel(prUrl: string): string {
@@ -329,8 +330,8 @@ function projectTaskReason(
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
     case "archived":
-      if (row.archivedAt !== undefined) return archiveCopy("task").state;
-      if (row.status === "cancelled") {
+      if (row.deletedAt !== undefined) return archiveCopy("task").state;
+      if (row.workStatus === "cancelled") {
         return facts.mergedIntoNumId !== undefined
           ? `Added to #${facts.mergedIntoNumId}`
           : "Cancelled";
@@ -349,17 +350,16 @@ function projectTaskReason(
 }
 
 function projectTaskNumberLabel(
-  row: Pick<SummarizableProjectTaskRow, "taskNumber" | "numId">,
+  row: Pick<SummarizableProjectTaskRow, "numId">,
 ): string | undefined {
-  const num = row.taskNumber ?? row.numId;
-  return num !== undefined ? `#${num}` : undefined;
+  return row.numId !== undefined ? `#${row.numId}` : undefined;
 }
 
 interface ProjectTaskLineExtra {
   notes: ProjectTaskNotes | undefined;
   failed: boolean;
   otherRepoLabel: string | undefined;
-  numIdOf?: (taskId: string) => number | undefined;
+  numIdOf?: (sessionId: string) => number | undefined;
   open?: boolean;
 }
 
@@ -372,8 +372,8 @@ function projectTaskReasonFor(
     ask: extra.notes?.ask,
     failed: extra.failed,
     mergedIntoNumId:
-      row.mergedIntoTaskId !== undefined
-        ? extra.numIdOf?.(row.mergedIntoTaskId)
+      row.mergedIntoSessionId !== undefined
+        ? extra.numIdOf?.(row.mergedIntoSessionId)
         : undefined,
   });
 }
@@ -455,10 +455,10 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
 
 export function projectTaskLinkStatus<Row extends ProjectTaskRow>(
   rows: readonly Row[],
-  taskId: string,
+  sessionId: string,
   failedTaskIds: ReadonlySet<string>,
 ): { view: ProjectTaskView; stageLabel: string } | null {
-  const row = rows.find((entry) => entry._id === taskId);
+  const row = rows.find((entry) => entry._id === sessionId);
   if (!row || row.locked === true) return null;
   const view = projectTaskView(row, failedTaskIds.has(row._id));
   return { view, stageLabel: projectTaskStageLabel(view.stage) };
@@ -468,7 +468,7 @@ export interface FactsProjectTaskRow extends ProjectTaskRow {
   repoId?: string;
   linkedRepoIds?: readonly string[];
   phaseLabel?: string;
-  archivedAt?: number;
+  deletedAt?: number;
 }
 
 export function projectTaskFacts<
@@ -493,7 +493,7 @@ export function projectTaskFacts<
   prs: Array<Pr & { label: string }>;
 } {
   const view = projectTaskView(row, false);
-  const status = row.archivedAt !== undefined ? archiveCopy("task").state : projectTaskStageLabel(view.stage);
+  const status = row.deletedAt !== undefined ? archiveCopy("task").state : projectTaskStageLabel(view.stage);
   const linked = row.linkedRepoIds ?? [];
   const multiRepo = linked.length > 0;
   const repoLabel = (repoId: string) => {
@@ -568,7 +568,8 @@ export function projectStatusSegments(
 }
 
 export interface SectionableProjectTaskRow extends ProjectTaskRow {
-  createdAt: number;
+  _creationTime: number;
+  createdAt?: number;
   lastRunStartedAt?: number;
 }
 
@@ -599,7 +600,7 @@ export function projectTaskStatusSections<
     })),
     ...archivedRows.map((row) => ({ row, view: archivedTaskView(row) })),
   ];
-  const lastRun = (row: Row) => row.lastRunStartedAt ?? row.createdAt;
+  const lastRun = (row: Row) => row.lastRunStartedAt ?? workCreatedAt(row);
   return PROJECT_TASK_DISPLAY_STATUSES.flatMap((status) => {
     const matching = viewed.filter(
       (task) => task.view.displayStatus === status,

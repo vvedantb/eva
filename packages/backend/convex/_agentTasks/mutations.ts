@@ -74,11 +74,6 @@ const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
-/**
- * Moves a session that has not run to another repo: a new number there, and
- * its chats and run summary follow. A session that ran keeps its repo: its
- * branch, sandbox and turns live there.
- */
 async function moveWorkToRepo(
   ctx: MutationCtx,
   session: WorkSession,
@@ -101,11 +96,6 @@ async function moveWorkToRepo(
   await moveTaskRunSummary(ctx, session._id, repoId);
 }
 
-/**
- * Adds a piece of work to a project. A Draft only takes the project and goes
- * to its coordinator; any other session joins as `moveSessionIntoProject` adds
- * one. True when the work waits for the coordinator.
- */
 async function joinProject(
   ctx: AuthMutationCtx,
   session: WorkSession,

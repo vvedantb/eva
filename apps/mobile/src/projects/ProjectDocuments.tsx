@@ -55,7 +55,7 @@ export function ProjectDocuments({
   }
   const tasksById = new Map((tasks ?? []).map((task) => [String(task._id), task]));
   const entryTask = (entry: LogEntry): ChatSourceLabelFields | undefined => {
-    const task = entry.sourceTaskId ? tasksById.get(entry.sourceTaskId) : undefined;
+    const task = entry.sourceSessionId ? tasksById.get(entry.sourceSessionId) : undefined;
     return task && task.locked !== true ? { kind: "task", numId: task.numId, title: task.title } : undefined;
   };
 

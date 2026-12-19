@@ -16,7 +16,7 @@ import { SessionTaskPage } from "./SessionTaskPage";
 import { workspaceRootPath } from "@eva/shared";
 import {
   SESSION_TASK_SEGMENT,
-  sessionTaskId,
+  isStandaloneWorkSession,
 } from "@eva/shared/quickTaskSessionPage";
 import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
@@ -164,12 +164,10 @@ function CachedSessionShellInner({
               active={isActiveRoute}
             />
           );
-          const taskId = sessionTaskId(sessionDoc.owner);
-          if (taskId === undefined) return redirect;
+          if (!isStandaloneWorkSession(sessionDoc)) return redirect;
           return (
             <SessionTaskPage
               session={sessionDoc}
-              taskId={taskId}
               params={sessionParams}
               routeTab={sandboxTab}
               isActiveRoute={isActiveRoute}

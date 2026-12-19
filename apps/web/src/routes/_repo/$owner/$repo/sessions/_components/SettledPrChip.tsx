@@ -1,5 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { DONE_LABELS, settledPrLabel } from "@eva/shared";
+import { isStandaloneWorkSession } from "@eva/shared/quickTaskSessionPage";
 import { useLocation } from "@tanstack/react-router";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
 import { IconCheck } from "@tabler/icons-react";
@@ -20,7 +21,7 @@ export function SettledPrChip({ session }: { session: Doc<"sessions"> }) {
   if (
     label === undefined ||
     pathSegment === null ||
-    session.owner.kind !== "standalone"
+    !isStandaloneWorkSession(session)
   ) {
     return null;
   }

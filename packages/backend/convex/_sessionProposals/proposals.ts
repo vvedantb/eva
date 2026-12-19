@@ -1,5 +1,4 @@
 import { sessionIdOfTask, sessionProjectRef } from "../_sessions/record";
-import { liveChatParentId } from "../_chat/chatParent";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -11,7 +10,7 @@ import {
   authQuery,
 } from "../functions";
 import { messageFields, sessionProposalFields } from "../validators";
-import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
+import { latestChatMessageId, liveChatParentId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { createSession } from "../_sessions/mutations";
 

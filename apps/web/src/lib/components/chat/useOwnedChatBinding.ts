@@ -31,7 +31,7 @@ export function useOwnedChatBinding({
   prOwner: SandboxChatBinding["prOwner"];
   title: string | undefined;
   common: OwnedChatBindingCommon;
-  stopTarget?: { taskId: Id<"agentTasks"> };
+  stopTarget?: { sessionId: Id<"sessions"> };
 }): SandboxChatBinding {
   const { repo } = useRepo();
   const { owned, session, chatSource, chatSeed } = ownedSession;
@@ -87,7 +87,7 @@ export function useOwnedChatBinding({
       owned?.chatId !== undefined
         ? stopChat({ target: owned.chatId })
         : stopTarget !== undefined
-          ? stopChat({ target: stopTarget.taskId })
+          ? stopChat({ target: stopTarget.sessionId })
           : Promise.resolve(null),
   };
 }

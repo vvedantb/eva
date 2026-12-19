@@ -1,4 +1,3 @@
-import { liveChatParentId } from "../_chat/chatParent";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -12,7 +11,7 @@ import {
   authQuery,
 } from "../functions";
 import { previewToolCallFields } from "../validators";
-import { resolveChatParent } from "../_chat/chatParent";
+import { liveChatParentId, resolveChatParent } from "../_chat/chatParent";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { findMainChat } from "../_sessionChats/helpers";

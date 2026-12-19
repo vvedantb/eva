@@ -11,11 +11,11 @@ import { FooterSheet } from "@/chat/ComposerFooter";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
-export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
+export function TaskSubscribers({ sessionId }: { sessionId: Id<"sessions"> }) {
   const theme = EVA_THEME[useScheme()];
   const currentUserId = useQuery(api.auth.me, {});
   const users = useQuery(api.users.listAll);
-  const subscribers = useQuery(api.taskSubscribers.listByTask, { taskId });
+  const subscribers = useQuery(api.taskSubscribers.listByTask, { sessionId });
   const setSubscription = useMutation(api.taskSubscribers.setSubscription);
   const [open, setOpen] = useState(false);
   if (subscribers === undefined) return null;
@@ -25,7 +25,7 @@ export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
     users,
   );
   const set = (args: { subscribed: boolean; userId?: Id<"users"> }) => {
-    setSubscription({ taskId, ...args }).catch(() => toast.error("Couldn't change the subscription"));
+    setSubscription({ sessionId, ...args }).catch(() => toast.error("Couldn't change the subscription"));
   };
   const Bell = isSubscribed ? IconBellFilled : IconBell;
   return (

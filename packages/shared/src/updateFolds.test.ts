@@ -9,12 +9,12 @@ const person = { _id: "p", _creationTime: 0, role: "user" };
 const failure = { _id: "f", role: "assistant", errorType: "unknown" };
 const alert = { _id: "a", role: "assistant", isSystemAlert: true };
 
-const toTask = (id: string, taskId: string) => ({ _id: id, role: "user", sentViaOrchestrator: true, sentToTask: { taskId } });
+const toTask = (id: string, taskId: string) => ({ _id: id, role: "user", sentViaOrchestrator: true, sentToTask: { sessionId: taskId } });
 const fromTask = (id: string, taskId: string) => ({
   _id: id,
   role: "user",
   sentViaOrchestrator: true,
-  coordinatorLink: { direction: "to_coordinator", taskId },
+  coordinatorLink: { direction: "to_coordinator", sessionId: taskId },
 });
 
 describe("project updates", () => {

@@ -21,14 +21,14 @@ export function ProjectTasksPanel({
     projectId,
     repoId,
   );
-  const archivedTasks = useQuery(api.agentTasks.listByProject, {
+  const archivedTasks = useQuery(api.sessions.listByProject, {
     projectId,
     archived: true,
   });
   const isArchived =
     useQuery(api.projects.get, { id: projectId })?.archivedAt !== undefined;
 
-  const openTask = (taskId: Id<"agentTasks">) => {
+  const openTask = (taskId: Id<"sessions">) => {
     const task = [...(tasks ?? []), ...(archivedTasks ?? [])].find(
       (row) => row._id === taskId,
     );

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Doc, type Id } from "@eva/backend";
+import { api, type Doc } from "@eva/backend";
 import {
   SESSION_TASK_SEGMENT,
   sessionOpensOnTask,
@@ -29,7 +29,6 @@ import { SessionBreadcrumb } from "./SessionBreadcrumb";
 
 interface SessionTaskPageProps {
   session: Doc<"sessions">;
-  taskId: Id<"agentTasks">;
   params: { owner: string; repo: string; numId: string };
   routeTab: string | undefined;
   isActiveRoute: boolean;
@@ -39,15 +38,15 @@ interface SessionTaskPageProps {
 
 export function SessionTaskPage({
   session,
-  taskId,
   params,
   routeTab,
   isActiveRoute,
   sandbox,
   onSurfaceChange,
 }: SessionTaskPageProps) {
-  const task = useQuery(api.agentTasks.get, { id: taskId });
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId });
+  const taskId = session._id;
+  const task = useQuery(api.sessions.getWork, { id: taskId });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: taskId });
   const mainChat = useQuery(api.sessionChats.resolveForSession, {
     sessionId: session._id,
   });
@@ -72,7 +71,7 @@ export function SessionTaskPage({
         to="/$owner/$repo/sessions/$numId/$sandboxTab"
         params={{
           ...params,
-          sandboxTab: sessionOpensOnTask(task.status)
+          sandboxTab: sessionOpensOnTask(task.workStatus)
             ? SESSION_TASK_SEGMENT
             : "preview",
         }}
@@ -84,7 +83,7 @@ export function SessionTaskPage({
 
   const showSwitch =
     surface === "sandbox" ||
-    canViewTaskSandbox(task.status, session, runFacts?.hasRuns ?? false);
+    canViewTaskSandbox(task.workStatus, session, runFacts?.hasRuns ?? false);
 
   const header = (
     <>

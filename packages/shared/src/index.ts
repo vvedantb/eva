@@ -282,6 +282,8 @@ export {
   quickTaskQueryFilters,
   quickTaskQueryNow,
   quickTaskTodoDrafts,
+  workCreatedAt,
+  workUpdatedAt,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
@@ -328,6 +330,7 @@ export {
   type DisplayTaskStatus,
   type Priority,
   type TaskStatus,
+  type WorkSession,
 } from "./taskMeta";
 export {
   getNotificationAppearance,
@@ -446,7 +449,6 @@ export {
   projectFilterChips,
   sameHiddenPhases,
   projectProgressSegments,
-  projectTaskSections,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,
   type ProjectListFilters,
@@ -454,7 +456,6 @@ export {
   type ProjectSortField,
   type ProjectTaskProgress,
   type SearchableProject,
-  type SectionableProjectTask,
 } from "./projectMeta";
 export { MAINTENANCE_ERROR, isMaintenanceError } from "./maintenance";
 export { readableErrorMessage, readableServerError } from "./serverError";

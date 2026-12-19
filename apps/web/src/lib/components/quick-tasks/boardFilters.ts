@@ -63,7 +63,7 @@ export function useQuickTaskColumns(
 export function useQuickTaskTodoDrafts(repoIds: readonly Id<"githubRepos">[]) {
   const [filters] = useQuickTaskFilters();
   const drafts = usePerAppRows<
-    FunctionReturnType<typeof api.agentTasks.listDrafts>[number]
-  >(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
+    FunctionReturnType<typeof api.sessions.listDrafts>[number]
+  >(api.sessions.listDrafts, "quick-task-drafts", repoIds);
   return quickTaskTodoDrafts(drafts ?? [], filters);
 }

@@ -44,15 +44,15 @@ export function FindingRow({
   repoName: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasTaskCreated = finding.taskId !== undefined;
+  const hasTaskCreated = finding.sessionId !== undefined;
   const task = useQuery(
-    api.agentTasks.get,
-    hasTaskCreated && finding.taskId ? { id: finding.taskId } : "skip",
+    api.sessions.getWork,
+    finding.sessionId ? { id: finding.sessionId } : "skip",
   );
   const taskSegment = task ? entityPathSegment(task) : null;
   const taskUrl =
     taskSegment !== null
-      ? `/${repoOwner}/${repoName}/quick-tasks/${taskSegment}`
+      ? `/${repoOwner}/${repoName}/sessions/${taskSegment}`
       : null;
   const severity = effectiveSeverity(finding);
   const duplicateNumId = isLikelyDuplicate(finding)
@@ -116,7 +116,7 @@ export function FindingRow({
         <p className="pb-2 pl-10 pr-3 text-xs text-muted-foreground">
           Looks like task{" "}
           <a
-            href={`/${repoOwner}/${repoName}/quick-tasks/${duplicateNumId}`}
+            href={`/${repoOwner}/${repoName}/sessions/${duplicateNumId}`}
             className="text-primary hover:underline"
           >
             #{duplicateNumId}

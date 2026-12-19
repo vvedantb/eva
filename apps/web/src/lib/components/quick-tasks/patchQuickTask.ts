@@ -7,7 +7,7 @@ import {
 
 export function patchQuickTask(
   localStore: OptimisticLocalStore,
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   patch: QuickTaskPatch | "remove",
 ) {
   patchQuickTaskPages(localStore, taskId, patch);

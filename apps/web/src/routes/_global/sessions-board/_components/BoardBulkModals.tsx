@@ -8,12 +8,12 @@ import { RunTasksModal } from "@/lib/components/quick-tasks/RunTasksModal";
 import { ScheduleTasksModal } from "@/lib/components/quick-tasks/ScheduleTasksModal";
 import type { BulkAction } from "./BoardBulkBar";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type Task = FunctionReturnType<typeof api.sessions.listWork>[number];
 
 interface BoardBulkModalsProps {
   activeBulkAction: BulkAction | null;
   onCloseBulkAction: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   selectedTasks: Task[];
   onSuccess: () => void;
 }

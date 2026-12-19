@@ -33,7 +33,7 @@ export function TaskDescription({
   description: string | undefined;
   canEditTaskText: boolean;
   hasActiveRun: boolean;
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   inline: boolean;
 }) {
   const { basePath } = useRepo();
@@ -41,7 +41,7 @@ export function TaskDescription({
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
   const addFiles = useAddTaskFiles(taskId);
 
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       const {
         id: _id,
@@ -51,7 +51,7 @@ export function TaskDescription({
       } = args;
       patchLoadedQuery(
         localStore,
-        api.agentTasks.get,
+        api.sessions.getWork,
         { id: taskId },
         (cached) =>
           cached && {

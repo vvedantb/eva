@@ -48,6 +48,7 @@
     "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
     "./quickTaskSessionPage": "./src/quickTaskSessionPage.ts",
+    "./workRoute": "./src/workRoute.ts",
     "./standupTimeline": "./src/standupTimeline.ts",
     "./linearImport": "./src/linearImport.ts",
     "./appHref": "./src/appHref.ts",

@@ -39,7 +39,7 @@ const NO_OPEN_TASKS: ReadonlySet<string> = new Set();
 const PULL_REQUESTS = "pull_requests";
 
 interface RowContext {
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  onSelectTask: (id: Id<"sessions">) => void;
   openTaskIds: ReadonlySet<string>;
   failedTaskIds: ReadonlySet<string>;
   notesByTask: ReadonlyMap<string, ProjectTaskNotes>;
@@ -112,7 +112,7 @@ interface ProjectTaskListPanelProps {
   archivedTasks: Task[];
   readOnly: boolean;
   failedTaskIds: ReadonlySet<string>;
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  onSelectTask: (id: Id<"sessions">) => void;
   openTaskIds?: ReadonlySet<string>;
   homeRepoId: Id<"githubRepos">;
 }

@@ -15,10 +15,10 @@ import {
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
 export function useBulkRunTasks() {
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
 
   return async (
-    selectedTaskIds: Set<Id<"agentTasks">>,
+    selectedTaskIds: Set<Id<"sessions">>,
   ): Promise<{ startedCount: number; count: number }> => {
     const count = selectedTaskIds.size;
     const taskIds = [...selectedTaskIds];
@@ -40,7 +40,7 @@ export function useBulkRunTasks() {
 interface RunTasksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   onSuccess: () => void;
 }
 

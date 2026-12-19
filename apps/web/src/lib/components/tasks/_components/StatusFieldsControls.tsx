@@ -47,11 +47,11 @@ import {
 } from "./task-detail-constants";
 
 export type TaskDeploymentStatus = NonNullable<
-  FunctionReturnType<typeof api.agentTasks.getRunFacts>
+  FunctionReturnType<typeof api.sessions.getRunFacts>
 >["deploymentStatus"];
 type ProjectOptions = FunctionReturnType<typeof api.projects.list>;
-type UpdateTask = ReactMutation<typeof api.agentTasks.update>;
-type UpdateStatus = ReactMutation<typeof api.agentTasks.updateStatus>;
+type UpdateTask = ReactMutation<typeof api.sessions.updateWork>;
+type UpdateStatus = ReactMutation<typeof api.sessions.updateStatus>;
 
 function StatusValue({ status }: { status: TaskStatus }) {
   const config = statusConfig[status];
@@ -81,7 +81,7 @@ export function StatusSelectField({
   updateStatus,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   status: TaskStatus | undefined;
   updateStatus: UpdateStatus;
   disabled: boolean;
@@ -129,7 +129,7 @@ export function PrioritySelectField({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   priority: Priority | undefined;
   updateTask: UpdateTask;
   disabled: boolean;
@@ -190,7 +190,7 @@ export function BaseBranchRow({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   hasProject: boolean;
   status: TaskStatus | undefined;
   disabled: boolean;
@@ -283,7 +283,7 @@ export function ProjectSelectField({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   projectId: Id<"projects"> | undefined;
   projectOptions: ProjectOptions;
   onCreateProject: () => void;

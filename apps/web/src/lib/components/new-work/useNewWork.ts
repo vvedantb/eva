@@ -18,7 +18,7 @@ const newWorkParsers = {
 /** Where a "+ New" opens: an app, a saved draft, or a pull request to stack on. */
 export interface NewWorkTarget {
   repoId?: Id<"githubRepos">;
-  draftId?: Id<"agentTasks">;
+  draftId?: Id<"sessions">;
   stack?: { prNumber: number; headRef: string };
 }
 

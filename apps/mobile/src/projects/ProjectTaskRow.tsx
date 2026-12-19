@@ -115,7 +115,7 @@ export function ProjectTaskRow({
       detail={line.actionReason}
       trailing={
         <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-          {timeAgo(task.updatedAt)}
+          {timeAgo(task.updatedAt ?? task._creationTime)}
         </Text>
       }
       accessibilityLabel={`${displayTitle(task.title)}, ${line.full}`}

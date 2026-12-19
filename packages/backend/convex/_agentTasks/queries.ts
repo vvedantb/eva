@@ -268,7 +268,6 @@ export const listAttachments = authQuery({
   },
 });
 
-/** A repo's work sessions outside any project, live or deleted, Drafts left out. */
 async function listBoardSessions(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,

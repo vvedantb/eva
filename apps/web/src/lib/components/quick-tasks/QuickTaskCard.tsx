@@ -49,7 +49,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 interface QuickTaskCardProps {
   app?: RepoWithLogo;
-  id: Id<"agentTasks">;
+  id: Id<"sessions">;
   title: string;
   description?: string;
   status: TaskStatus;

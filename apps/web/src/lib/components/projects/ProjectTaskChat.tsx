@@ -14,7 +14,7 @@ export function ProjectTaskChat({
   onShowPreview,
   headerLeft,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   onShowReview: () => void;
   onOpenFile: (path: string) => void;
   onThreadOpen: (rootId: string) => void;

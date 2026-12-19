@@ -24,7 +24,7 @@ export function needsYouInboxRow(row: NeedsYouRow) {
     unread: fromNotification,
     action: inboxActionForNeedsYou(row),
     notificationId: row.notificationId,
-    taskId: row.taskId,
+    sessionId: row.sessionId,
     prUrl: row.prUrl,
     href: row.href,
     chatTarget: row.chatTarget,
@@ -54,11 +54,11 @@ export function inboxGroupForNeedsYou(
 export function inboxActionForNeedsYou(row: {
   group: NeedsYouGroup;
   prUrl?: string;
-  taskId?: string;
+  sessionId?: string;
 }): InboxAction | undefined {
   if (row.group === "question") return "answer";
   if (row.group === "review") return row.prUrl ? "review" : undefined;
-  return row.taskId !== undefined ? "retry" : undefined;
+  return row.sessionId !== undefined ? "retry" : undefined;
 }
 
 export type MergeableInboxRow = {

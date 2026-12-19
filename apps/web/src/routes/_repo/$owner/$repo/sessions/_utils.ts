@@ -11,7 +11,6 @@ const IMMEDIATE_FLUSH_CHARS = 4096;
 
 type TerminalHistoryOwner =
   | { kind: "session"; sessionId: string }
-  | { kind: "task"; taskId: string }
   | { kind: "project"; projectId: string };
 
 export interface TerminalControlMessage {
@@ -166,11 +165,7 @@ export function buildTerminalHistoryKey(
   ptyInstanceId: string,
 ): string {
   const ownerId =
-    owner.kind === "session"
-      ? owner.sessionId
-      : owner.kind === "task"
-        ? owner.taskId
-        : owner.projectId;
+    owner.kind === "session" ? owner.sessionId : owner.projectId;
   return `eva:terminal-history:${owner.kind}:${ownerId}:${sandboxId}:${ptyInstanceId}`;
 }
 

@@ -39,7 +39,7 @@ import { IconGripVertical } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type Task = FunctionReturnType<typeof api.sessions.listWork>[number];
 
 interface GroupTasksModalProps {
   isOpen: boolean;
@@ -120,7 +120,7 @@ export function GroupTasksModal({
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const statuses = useProjectListStatuses(repo._id);
   const createFromTasks = useMutation(api.projects.createFromTasks);
-  const assignToProject = useMutation(api.agentTasks.assignToProject);
+  const assignToProject = useMutation(api.sessions.assignToProject);
   const sensors = useDragSensors({ sortable: true });
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -143,7 +143,7 @@ export function GroupTasksModal({
         createFromTasks({
           repoId: repo._id,
           title: title.trim(),
-          taskIds,
+          sessionIds: taskIds,
         }),
         "Project created",
         "Couldn't create project",
@@ -175,7 +175,7 @@ export function GroupTasksModal({
     try {
       await withMutationToast(
         assignToProject({
-          taskIds,
+          sessionIds: taskIds,
           projectId: selectedProjectId,
         }),
         successMessage,

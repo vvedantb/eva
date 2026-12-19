@@ -53,7 +53,7 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 export interface TaskCardMenuItemsProps {
   variant: "context" | "dropdown";
-  id: Id<"agentTasks">;
+  id: Id<"sessions">;
   title: string;
   status: TaskStatus;
   href?: string;
@@ -87,17 +87,17 @@ export function TaskCardMenuItems({
   onMove,
 }: TaskCardMenuItemsProps) {
   const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
+    api.sessions.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     patchQuickTask(localStore, args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
     });
   });
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
 
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: id });
-  const taskPrs = useOwnerPullRequests({ kind: "task", taskId: id });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: id });
+  const taskPrs = useOwnerPullRequests({ kind: "session", sessionId: id });
   const projectPrUrl =
     taskPrs.length === 0
       ? projects?.find((project) => project._id === projectId)?.prUrl

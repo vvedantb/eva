@@ -46,7 +46,7 @@ import {
   type QuickTask as Task,
 } from "@/lib/components/quick-tasks/boardFilters";
 
-type Draft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
+type Draft = FunctionReturnType<typeof api.sessions.listDrafts>[number];
 type Selection = ReturnType<typeof useListSelection<Task["_id"]>>;
 
 function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode }) {
@@ -64,7 +64,7 @@ export function SessionsBoardClient() {
   const columns = useQuickTaskColumns(repoIds);
   const tasks = columns.tasks;
   const drafts = usePerAppRows<Draft>(
-    api.agentTasks.listDrafts,
+    api.sessions.listDrafts,
     "quick-task-drafts",
     repoIds,
   );

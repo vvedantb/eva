@@ -13,7 +13,7 @@ import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailContro
 export function ProjectTaskPromptCard({
   taskId,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
 }) {
   const {
     task,
@@ -34,7 +34,7 @@ export function ProjectTaskPromptCard({
     <Surface density="tight" className="min-w-0 max-w-full">
       <div className="flex min-w-0 flex-col gap-3">
         <TaskHeader
-          taskNumber={undefined}
+          numId={undefined}
           title={task.title}
           canEditTaskText={canEditTaskText}
           hasActiveRun={hasActiveRun}
