@@ -75,7 +75,7 @@ describe("projectTaskSummaryLine", () => {
     };
     const draft = { taskNumber: 61, numId: 1237, status: "business_review" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
     expect(line(draft, view("idle"))).toEqual(["#61", undefined]);
-    expect(line({ ...draft, status: "todo" }, { ...view("idle"), withCoordinator: true } as ProjectTaskView, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
+    expect(line({ ...draft, status: "todo" }, { ...view("idle"), withCoordinator: true }, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
     expect(line(draft, view("working"))).toEqual(["#61", undefined]);
     expect(line({ ...draft, status: "done", prUrl: "https://github.com/acme/web/pull/1788", prState: "open" }, view("blocked", "review"))).toEqual(["#61", "Needs you: review PR #1788"]);
     expect(line(draft, view("blocked", "failed"))).toEqual(["#61", "Failed twice"]);
