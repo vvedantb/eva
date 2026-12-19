@@ -224,6 +224,7 @@ export function settledTaskFacts(session: WorkSession, turnOpen: boolean): Proje
 function taskOwnFacts(session: WorkSession) {
   return {
     id: String(session._id),
+    numId: session.numId,
     status: session.workStatus,
     prState: session.prState,
     approved: session.approvedAt !== undefined,

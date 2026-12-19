@@ -33,6 +33,7 @@ export function chatParentIdOf(
   );
 }
 
+/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
 export async function resolveChatParent(
   db: DatabaseReader,
   entityKind: ChatEntityKind,

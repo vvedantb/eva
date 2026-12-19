@@ -357,7 +357,7 @@ export async function repointRoutedThread(ctx: MutationCtx, row: Doc<"routedThre
   });
 }
 
-/** automationRuns: the created task and each finding's task and duplicate name sessions. */
+/** automationRuns: the created task and each finding's task and duplicate (with its number) name sessions. */
 export async function repointAutomationRun(ctx: MutationCtx, row: Doc<"automationRuns">): Promise<void> {
   const patch: Partial<Doc<"automationRuns">> = {};
   if (row.createdTaskId !== undefined) {
@@ -373,11 +373,19 @@ export async function repointAutomationRun(ctx: MutationCtx, row: Doc<"automatio
         const sessionId = finding.taskId === undefined ? undefined : await movedSessionId(ctx.db, finding.taskId);
         const duplicateId = finding.triage?.duplicateOfTaskId;
         const duplicateOfSessionId = duplicateId === undefined ? undefined : await movedSessionId(ctx.db, duplicateId);
+        const duplicate = duplicateOfSessionId ? await ctx.db.get(duplicateOfSessionId) : null;
         return {
           ...finding,
           ...(sessionId ? { taskId: undefined, sessionId } : {}),
           ...(finding.triage && duplicateOfSessionId
-            ? { triage: { ...finding.triage, duplicateOfTaskId: undefined, duplicateOfSessionId } }
+            ? {
+                triage: {
+                  ...finding.triage,
+                  duplicateOfTaskId: undefined,
+                  duplicateOfSessionId,
+                  duplicateOfNumId: duplicate?.numId ?? finding.triage.duplicateOfNumId,
+                },
+              }
             : {}),
         };
       }),

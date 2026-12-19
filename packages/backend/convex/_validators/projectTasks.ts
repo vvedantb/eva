@@ -8,6 +8,7 @@ import { prStateValidator } from "./tableFields";
  */
 export const projectTaskFactsValidator = v.object({
   id: v.string(),
+  numId: v.optional(v.number()),
   status: taskStatusValidator,
   prState: v.optional(prStateValidator),
   approved: v.boolean(),

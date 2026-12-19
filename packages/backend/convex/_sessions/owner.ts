@@ -46,7 +46,9 @@ export function isStandaloneSession(session: RoleFields): boolean {
   return sessionOwner(session).kind === "standalone";
 }
 
-/** The session a chat or link names by kind; a task id is an old id from outside. */
+/** The session a chat or link names by kind; a task id is an old id from outside.
+ * Old shape until tasksIntoSessions runs: a task id resolves to its session.
+ */
 export async function findEntitySession(
   db: DatabaseReader,
   kind: "session" | "task" | "project",

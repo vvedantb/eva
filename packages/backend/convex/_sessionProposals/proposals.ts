@@ -38,6 +38,7 @@ async function isProjectChat(
   return session !== null && sessionProjectRef(session) !== undefined;
 }
 
+/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,

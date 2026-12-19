@@ -611,6 +611,7 @@ async function projectBranchSession(
  * session (or one of its linked repos); `eva/task-<id>` is an old project
  * task branch, owned by the session the task moved into; `eva/project-<id>`
  * is the project session working on the project branch, else the project.
+ * Old shape until tasksIntoSessions runs: a task id resolves to its session.
  */
 export async function resolvePrOwnerFromBranch(
   db: DatabaseReader,
