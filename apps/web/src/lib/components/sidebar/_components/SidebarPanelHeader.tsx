@@ -1,6 +1,7 @@
 import { m } from "motion/react";
 import { IconX } from "@tabler/icons-react";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
+import { DocsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
 import { ProjectsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/ProjectsSidebarOptionsMenu";
 import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
@@ -57,6 +58,10 @@ function FlatPanelHeaderContent({
       <div className="flex shrink-0 items-center gap-0.5">
         {flags.showGlobalSessionsPanel ? <SessionsSidebarOptionsMenu /> : null}
         {flags.showGlobalProjectsPanel ? <ProjectsSidebarOptionsMenu /> : null}
+        {flags.railSection === "documents" ||
+        flags.railSection === "testing-arena" ? (
+          <DocsSidebarOptionsMenu section={flags.railSection} />
+        ) : null}
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}

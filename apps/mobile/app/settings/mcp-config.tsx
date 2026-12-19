@@ -30,7 +30,7 @@ export default function McpConfigSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="MCP Config" fallbackHref="/settings" />
+      <RouterStackPageHeader title="MCP Config" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

@@ -35,10 +35,6 @@ export function isAppSettingsPath(pathname: string): boolean {
   return repoSectionSegment(pathname) === "settings";
 }
 
-export function isSettingsPath(pathname: string): boolean {
-  return isGlobalSettingsPath(pathname) || isAppSettingsPath(pathname);
-}
-
 export interface SidebarRepoRoute {
   repoBasePath: string | null;
   owner: string | null;
@@ -111,6 +107,8 @@ interface SidebarPanelInput {
   useChromeSessionTabs: boolean;
 }
 
+export type SettingsPanelKind = "app" | "user";
+
 export interface SidebarPanelFlags {
   railSection: RailSection | null;
   isGlobalSessionsLanding: boolean;
@@ -119,7 +117,7 @@ export interface SidebarPanelFlags {
   showGlobalProjectsPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
-  showSettingsPanel: boolean;
+  settingsPanel: SettingsPanelKind | null;
   showSidePanel: boolean;
   isFlatPanel: boolean;
   isSourceListHeader: boolean;
@@ -134,6 +132,12 @@ function isGlobalSettingsPanelPath(pathname: string): boolean {
     (import.meta.env.DEV &&
       (pathname === "/testing" || pathname.startsWith("/testing/")))
   );
+}
+
+function settingsPanelKind(pathname: string): SettingsPanelKind | null {
+  if (isAppSettingsPath(pathname)) return "app";
+  if (isGlobalSettingsPanelPath(pathname)) return "user";
+  return null;
 }
 
 function getGlobalPanelFlags({
@@ -170,8 +174,7 @@ function getGlobalPanelFlags({
     showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
-    showSettingsPanel:
-      isGlobalSettingsPanelPath(pathname) || isAppSettingsPath(pathname),
+    settingsPanel: settingsPanelKind(pathname),
   };
 }
 
@@ -196,7 +199,7 @@ export function getSidebarPanelFlags(
     showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
-    showSettingsPanel,
+    settingsPanel,
   } = globalFlags;
   const isFlatPanel =
     railSection !== null ||
@@ -204,7 +207,7 @@ export function getSidebarPanelFlags(
     showGlobalProjectsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
-    showSettingsPanel;
+    settingsPanel !== null;
   return {
     ...globalFlags,
     showSidePanel: isFlatPanel,
@@ -221,7 +224,9 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
       ? "Projects"
       : flags.showGlobalAutomationsPanel
       ? "Automations"
-      : flags.showSettingsPanel
+      : flags.settingsPanel === "app"
+        ? "App settings"
+        : flags.settingsPanel === "user"
         ? "Settings"
         : "Home";
 }
@@ -234,8 +239,8 @@ export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
       ? "global-projects"
       : flags.showGlobalAutomationsPanel
       ? "global-automations"
-      : flags.showSettingsPanel
-        ? "settings"
+      : flags.settingsPanel !== null
+        ? `settings-${flags.settingsPanel}`
         : flags.showHomePanel
           ? "home"
           : "main";

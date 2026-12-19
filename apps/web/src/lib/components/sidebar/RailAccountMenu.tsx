@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useClerk, useUser } from "@clerk/react";
-import { IconUserCog } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
+import { IconSettings, IconUserCog } from "@tabler/icons-react";
+import { USER_SETTINGS_HREF } from "@/lib/components/sidebar/globalSettingsNav";
 import {
   DropdownMenuItem,
   SidebarAccountMenu,
@@ -12,12 +14,14 @@ export function RailAccountMenu({
   onThemeChange,
   signOutDescription,
   itemIconSize,
+  onNavigate,
   children,
 }: {
   theme: string | undefined;
   onThemeChange: (theme: ReturnType<typeof nextThemeInCycle>) => void;
   signOutDescription: string;
   itemIconSize: number;
+  onNavigate?: () => void;
   children?: ReactNode;
 }) {
   const { user } = useUser();
@@ -42,6 +46,12 @@ export function RailAccountMenu({
       <DropdownMenuItem onSelect={() => void openUserProfile()}>
         <IconUserCog size={itemIconSize} />
         Manage account
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <Link to={USER_SETTINGS_HREF} onClick={onNavigate}>
+          <IconSettings size={itemIconSize} />
+          Settings
+        </Link>
       </DropdownMenuItem>
       {children}
     </SidebarAccountMenu>

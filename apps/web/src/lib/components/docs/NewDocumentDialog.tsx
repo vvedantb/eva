@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Button,
   Dialog,
@@ -15,19 +15,11 @@ export function NewDocumentDialog({
   onOpenChange,
   onCreate,
   placeholder,
-  busy = false,
-  extra,
-  alternate,
-  appPicker,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (title: string) => Promise<boolean>;
   placeholder: string;
-  busy?: boolean;
-  extra?: ReactNode;
-  alternate?: ReactNode;
-  appPicker?: ReactNode;
 }) {
   const [title, setTitle] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -45,7 +37,7 @@ export function NewDocumentDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (busy || isCreating) return;
+        if (isCreating) return;
         onOpenChange(next);
         if (!next) setTitle("");
       }}
@@ -54,8 +46,7 @@ export function NewDocumentDialog({
         <DialogHeader>
           <DialogTitle>New Document</DialogTitle>
         </DialogHeader>
-        {alternate ?? (
-          <div className="space-y-4">
+        <div className="space-y-4">
             <Input
               placeholder={placeholder}
               value={title}
@@ -67,9 +58,7 @@ export function NewDocumentDialog({
                 }
               }}
             />
-            {extra}
             <DialogFooter>
-              {appPicker ? <div className="mr-auto">{appPicker}</div> : null}
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -87,7 +76,6 @@ export function NewDocumentDialog({
               </Button>
             </DialogFooter>
           </div>
-        )}
       </DialogContent>
     </Dialog>
   );

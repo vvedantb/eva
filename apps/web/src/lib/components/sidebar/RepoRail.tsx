@@ -43,7 +43,7 @@ import { isHomePath } from "@/lib/components/sidebar/homePaths";
 import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
 import { useStandupStatuses } from "@eva/shared/standupTimeline";
 import {
-  isSettingsPath,
+  isAppSettingsPath,
   railSectionFromPath,
   repoSectionSegment,
 } from "@/lib/components/sidebar/sidebarPanelState";
@@ -195,7 +195,6 @@ function RepoRailView({
     appSection === section ||
     pathname === `/${section}` ||
     pathname.startsWith(`/${section}/`);
-  const onSettings = isSettingsPath(pathname);
   const appFilter = useAppFilter(repos);
   const settingsApp =
     repos.find((row) =>
@@ -374,6 +373,7 @@ function RepoRailView({
             onThemeChange={setTheme}
             signOutDescription="You'll need to sign back in to continue."
             itemIconSize={16}
+            onNavigate={onNavigate}
           >
             {showSearch ? (
               <DropdownMenuItem onSelect={() => openSearch()}>
@@ -382,15 +382,13 @@ function RepoRailView({
               </DropdownMenuItem>
             ) : null}
           </RailAccountMenu>
-          <RailSettingsMenu
-            href={
-              simpleNavigation || settingsApp === undefined
-                ? undefined
-                : appSettingsHref(settingsApp)
-            }
-            active={onSettings}
-            onNavigate={onNavigate}
-          />
+          {simpleNavigation || settingsApp === undefined ? null : (
+            <RailSettingsMenu
+              href={appSettingsHref(settingsApp)}
+              active={isAppSettingsPath(pathname)}
+              onNavigate={onNavigate}
+            />
+          )}
         </Sidebar.RailGroup>
       </Sidebar.RailFooter>
     </Sidebar.Rail>

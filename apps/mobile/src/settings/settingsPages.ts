@@ -1,5 +1,6 @@
 import {
   IconActivity,
+  IconAdjustmentsHorizontal,
   IconCamera,
   IconFlask,
   IconFolders,
@@ -40,6 +41,12 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Snapshots", href: "/settings/snapshots", icon: IconCamera },
   { title: "MCP Config", href: "/settings/mcp-config", icon: IconPlug },
 ];
+
+export const APP_SETTINGS_ENTRY = {
+  title: "App settings",
+  href: "/settings/app-settings",
+  icon: IconAdjustmentsHorizontal,
+} satisfies { title: string; href: Href; icon: ComponentType<IconProps> };
 
 export const HOME_PAGES = {
   codebases: { title: "Codebases", href: "/settings/codebases", icon: IconFolders },
