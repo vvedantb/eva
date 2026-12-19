@@ -14,6 +14,7 @@ import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { ConfirmDialog, EmptyState, ListDivider, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
@@ -22,7 +23,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { displayTitle, timeAgo } from "@/ui/format";
-import { RepoSection } from "@/ui/RepoPicker";
+import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -34,32 +35,44 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   project: IconLayoutKanban,
 };
 
+/**
+ * Every app's documents in one list, most recently updated first, each row
+ * led by its app's logo, as the web's Documents rail. PR recaps stay hidden.
+ */
 export function DocsSection() {
-  return (
-    <RepoSection icon={IconFile} placeholder={<DocPlaceholders />}>
-      {(repo) => <DocList repoId={repo._id} />}
-    </RepoSection>
-  );
-}
-
-function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
-  const docs = useQuery(api.docs.list, { repoId, excludeEvaRecaps: true });
+  const repos = useQuery(api.githubRepos.list, {});
+  const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
   const actions = useDocActions();
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (docs === undefined) return <DocPlaceholders />;
-  const shown = docs.filter((doc) => doc.kind !== "pr-recap");
-  if (shown.length === 0) {
+  if (repos === undefined || docs === undefined) return <DocPlaceholders />;
+  if (repos.length === 0) {
+    return <EmptyState icon={IconFile} title="No repos" description="Connect a repo on the web. It shows up here." />;
+  }
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
+  const seen = new Set<string>();
+  const rows = docs
+    .filter((doc) => doc.kind !== "pr-recap")
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .flatMap((doc) => {
+      const app = repoById.get(doc.repoId);
+      if (!app || seen.has(doc._id)) return [];
+      seen.add(doc._id);
+      return [{ doc, app }];
+    });
+  if (rows.length === 0) {
     return <EmptyState icon={IconFile} title="No documents yet" />;
   }
   return (
     <>
       <FlatList
         {...LIST_WINDOW}
-        data={shown}
-        keyExtractor={(doc) => doc._id}
+        data={rows}
+        keyExtractor={({ doc }) => doc._id}
         ItemSeparatorComponent={ListDivider}
-        renderItem={({ item: doc }) => <DocListRow doc={doc} repoId={repoId} onLongPress={() => actions.openSheet(doc)} />}
+        renderItem={({ item: { doc, app } }) => (
+          <DocListRow doc={doc} repoId={app._id} app={app} onLongPress={() => actions.openSheet(doc)} />
+        )}
         contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
       />
       {actions.dialogs}
@@ -70,11 +83,13 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
 export function DocListRow({
   doc,
   repoId,
+  app,
   onLongPress,
   source = doc.source,
 }: {
   doc: DocRow;
   repoId: Id<"githubRepos">;
+  app?: App;
   onLongPress: () => void;
   source?: ChatSourceLabelFields | null;
 }) {
@@ -91,6 +106,7 @@ export function DocListRow({
       onAccessibilityAction={onLongPress}
       className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
     >
+      {app ? <AppMark app={app} size={14} /> : null}
       <View className="min-w-0 flex-1 gap-1">
         <Text numberOfLines={1} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
           {title}
