@@ -1,0 +1,214 @@
+import { v } from "convex/values";
+import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import type { StorageReader } from "convex/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/api";
+import { authMutation, getRepoWithAccess } from "../functions";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+
+/**
+ * An app's logo is its codebase's favicon, synced from the base branch into
+ * `githubRepos.logoStorageId`. There is no manual upload.
+ */
+
+const ICON_PATHS = [
+  "public/favicon.svg",
+  "public/favicon.png",
+  "public/favicon.ico",
+  "public/icon.svg",
+  "public/icon.png",
+  "app/icon.svg",
+  "app/icon.png",
+  "app/favicon.ico",
+  "src/app/icon.svg",
+  "src/app/icon.png",
+  "src/app/favicon.ico",
+  "static/favicon.svg",
+  "static/favicon.png",
+  "static/favicon.ico",
+  "favicon.svg",
+  "favicon.png",
+  "favicon.ico",
+];
+
+const ICON_FILE_NAMES = new Set([
+  ...ICON_PATHS.map((path) => path.split("/").pop()),
+  "index.html",
+]);
+
+export const INDEX_HTML = "index.html";
+
+const CONTENT_TYPES: Record<string, string> = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  ico: "image/x-icon",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+/** True when a pushed path could change an app's favicon. */
+export function isLogoSourcePath(path: string): boolean {
+  return ICON_FILE_NAMES.has(path.split("/").pop());
+}
+
+export function logoContentType(path: string): string | null {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return CONTENT_TYPES[ext] ?? null;
+}
+
+function joinPath(root: string | undefined, path: string): string {
+  return root ? `${root}/${path}` : path;
+}
+
+/** Icon `href`s declared by `<link rel="icon">` in an `index.html`. */
+function declaredIconHrefs(indexHtml: string): string[] {
+  const hrefs: string[] = [];
+  for (const [tag] of indexHtml.matchAll(/<link\b[^>]*>/gi)) {
+    const rel = /\brel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "";
+    if (!rel.toLowerCase().split(/\s+/).includes("icon")) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (href) hrefs.push(href);
+  }
+  return hrefs;
+}
+
+/**
+ * Repo paths to try, best first: icons `index.html` declares, then common
+ * favicon paths under the app's root, then the same paths at the repo root.
+ */
+export function logoCandidatePaths(
+  rootDirectory: string | undefined,
+  indexHtml: string | null,
+): string[] {
+  const declared = (indexHtml ? declaredIconHrefs(indexHtml) : []).flatMap(
+    (href) => {
+      if (/^([a-z]+:|\/\/)/i.test(href)) return [];
+      const clean = href.split(/[?#]/)[0]?.replace(/^\.\//, "") ?? "";
+      if (!clean) return [];
+      if (!clean.startsWith("/")) return [joinPath(rootDirectory, clean)];
+      const absolute = clean.slice(1);
+      return [
+        joinPath(rootDirectory, `public/${absolute}`),
+        joinPath(rootDirectory, absolute),
+      ];
+    },
+  );
+  const roots = rootDirectory ? [rootDirectory, undefined] : [undefined];
+  const common = roots.flatMap((root) =>
+    ICON_PATHS.map((path) => joinPath(root, path)),
+  );
+  return [...new Set([...declared, ...common])].filter(
+    (path) => logoContentType(path) !== null,
+  );
+}
+
+export async function resolveLogoUrl(
+  storage: StorageReader,
+  repo: Pick<Doc<"githubRepos">, "logoStorageId"> | null | undefined,
+): Promise<string | null> {
+  return repo?.logoStorageId ? await storage.getUrl(repo.logoStorageId) : null;
+}
+
+export async function scheduleLogoSync(
+  ctx: Pick<MutationCtx, "scheduler">,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+): Promise<void> {
+  for (const repoId of repoIds) {
+    await ctx.scheduler.runAfter(0, internal._githubRepos.logoSync.syncLogo, {
+      repoId,
+    });
+  }
+}
+
+export const getLogoSyncTarget = internalQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.union(
+    v.object({
+      owner: v.string(),
+      name: v.string(),
+      installationId: v.number(),
+      ref: v.string(),
+      rootDirectory: v.optional(v.string()),
+      currentSha256: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const repo = await ctx.db.get(args.repoId);
+    if (!repo || repo.connected === false) return null;
+    const current = repo.logoStorageId
+      ? await ctx.db.system.get(repo.logoStorageId)
+      : null;
+    return {
+      owner: repo.owner,
+      name: repo.name,
+      installationId: repo.installationId,
+      ref: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
+      rootDirectory: repo.rootDirectory,
+      currentSha256: current?.sha256 ?? null,
+    };
+  },
+});
+
+export const applyLogo = internalMutation({
+  args: {
+    repoId: v.id("githubRepos"),
+    storageId: v.union(v.id("_storage"), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const repo = await ctx.db.get(args.repoId);
+    if (!repo) {
+      if (args.storageId) await ctx.storage.delete(args.storageId);
+      return null;
+    }
+    const previousId = repo.logoStorageId;
+    if (previousId === (args.storageId ?? undefined)) return null;
+    await ctx.db.patch(args.repoId, {
+      logoStorageId: args.storageId ?? undefined,
+    });
+    if (previousId) await ctx.storage.delete(previousId);
+    return null;
+  },
+});
+
+export const refreshLogo = authMutation({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    await scheduleLogoSync(ctx, [args.repoId]);
+    return null;
+  },
+});
+
+/** Re-sync every connected app's logo; run once after deploy to replace old uploads. */
+export const syncAllLogos = internalMutation({
+  args: {},
+  returns: v.object({ scheduled: v.number() }),
+  handler: async (ctx) => {
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    const targets = repos.filter((repo) => repo.connected !== false);
+    for (const repo of repos) {
+      if (repo.connected !== false || !repo.logoStorageId) continue;
+      await ctx.db.patch(repo._id, { logoStorageId: undefined });
+      await ctx.storage.delete(repo.logoStorageId);
+    }
+    for (const [index, repo] of targets.entries()) {
+      await ctx.scheduler.runAfter(
+        index * 500,
+        internal._githubRepos.logoSync.syncLogo,
+        { repoId: repo._id },
+      );
+    }
+    return { scheduled: targets.length };
+  },
+});

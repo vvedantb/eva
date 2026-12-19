@@ -180,6 +180,8 @@ import type * as _github_sync from "../_github/sync.js";
 import type * as _github_userAuth from "../_github/userAuth.js";
 import type * as _github_userTokens from "../_github/userTokens.js";
 import type * as _githubRepos_helpers from "../_githubRepos/helpers.js";
+import type * as _githubRepos_logo from "../_githubRepos/logo.js";
+import type * as _githubRepos_logoSync from "../_githubRepos/logoSync.js";
 import type * as _githubRepos_mutations from "../_githubRepos/mutations.js";
 import type * as _githubRepos_queries from "../_githubRepos/queries.js";
 import type * as _githubRepos_sandboxRead from "../_githubRepos/sandboxRead.js";
@@ -831,6 +833,8 @@ declare const fullApi: ApiFromModules<{
   "_github/userAuth": typeof _github_userAuth;
   "_github/userTokens": typeof _github_userTokens;
   "_githubRepos/helpers": typeof _githubRepos_helpers;
+  "_githubRepos/logo": typeof _githubRepos_logo;
+  "_githubRepos/logoSync": typeof _githubRepos_logoSync;
   "_githubRepos/mutations": typeof _githubRepos_mutations;
   "_githubRepos/queries": typeof _githubRepos_queries;
   "_githubRepos/sandboxRead": typeof _githubRepos_sandboxRead;

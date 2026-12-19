@@ -1,19 +1,17 @@
-import { useRef } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Button, Input, SettingsField, SettingsSection } from "@vvedantb/ui";
 import { IconPhoto } from "@tabler/icons-react";
-import { useRepoLogoUpload } from "@/lib/hooks/useRepoLogoUpload";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 
 export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
   const { repo, owner, name } = useRepo();
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId });
-  const { uploadLogo, removeLogo, uploading } = useRepoLogoUpload();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const refreshLogo = useMutation(api.githubRepos.refreshLogo);
   const appName = repo.rootDirectory?.split("/").pop();
   const fallbackName = repoDisplayLabel({
     name: repo.name,
@@ -32,12 +30,6 @@ export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
       (current) => current && { ...current, label },
     );
   });
-
-  const handleLogoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (file) uploadLogo(repoId, file);
-  };
 
   const handleLabelBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     const next = e.target.value;
@@ -71,36 +63,21 @@ export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {uploading ? "Uploading..." : logoUrl ? "Change" : "Upload"}
-            </Button>
-            {logoUrl ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={uploading}
-                onClick={() => removeLogo(repoId)}
-              >
-                Remove
-              </Button>
-            ) : null}
-          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void catchMutationError(
+                refreshLogo({ repoId }),
+                "Couldn't refresh logo",
+                "repo-logo-refresh",
+              )
+            }
+          >
+            Refresh from codebase
+          </Button>
         </div>
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleLogoSelected}
-      />
     </SettingsSection>
   );
 }

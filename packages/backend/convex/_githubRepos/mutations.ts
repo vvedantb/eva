@@ -21,6 +21,7 @@ import {
   findReposByOwnerAndName,
   isSameTeamSibling,
 } from "./helpers";
+import { scheduleLogoSync } from "./logo";
 
 export const assignToTeam = authMutation({
   args: {
@@ -166,6 +167,7 @@ async function insertRepo(
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
     repoId,
   });
+  await scheduleLogoSync(ctx, [repoId]);
   return repoId;
 }
 
@@ -244,6 +246,7 @@ export const updateConfig = authMutation({
       await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
         repoId: args.repoId,
       });
+      await scheduleLogoSync(ctx, siblingIds);
     }
 
     if (args.sandboxSize !== undefined) {
@@ -276,35 +279,6 @@ export const updateConfig = authMutation({
       });
     }
 
-    return null;
-  },
-});
-
-export const generateLogoUploadUrl = authMutation({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.string(),
-  handler: async (ctx, args) => {
-    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    return await ctx.storage.generateUploadUrl();
-  },
-});
-
-export const setLogo = authMutation({
-  args: {
-    repoId: v.id("githubRepos"),
-    storageId: v.union(v.id("_storage"), v.null()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const previousId = repo.logoStorageId;
-    if (previousId && previousId !== args.storageId) {
-      await ctx.storage.delete(previousId);
-    }
-
-    await ctx.db.patch(args.repoId, {
-      logoStorageId: args.storageId ?? undefined,
-    });
     return null;
   },
 });

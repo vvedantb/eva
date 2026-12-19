@@ -19,6 +19,7 @@ import {
   type PrState,
 } from "./_pullRequests/store";
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
+import { scheduleLogoSync } from "./_githubRepos/logo";
 import { resolveProjectBranchName } from "./_git/branchNames";
 import { requestProjectPreviewSync } from "./_projects/preview";
 
@@ -172,8 +173,9 @@ async function attachUntrackedPullRequest(
 /**
  * On push to a repo's configured base branch, schedule a skill sync when the
  * commit set touches `.agents/skills` or `.claude/skills`, and a `.eva/` config
- * sync when it touches `.eva/` (either also fires when path lists are empty —
- * e.g. some force-pushes — so we still converge).
+ * sync when it touches `.eva/`, and an app logo sync when it touches a favicon
+ * or `index.html` (each also fires when path lists are empty — e.g. some
+ * force-pushes — so we still converge).
  */
 export const handlePushToBaseBranch = internalMutation({
   args: {
@@ -182,6 +184,7 @@ export const handlePushToBaseBranch = internalMutation({
     branch: v.string(),
     touchedSkillsPath: v.boolean(),
     touchedEvaConfig: v.boolean(),
+    touchedLogo: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -216,6 +219,14 @@ export const handlePushToBaseBranch = internalMutation({
         0,
         internal._evaConfig.sync.syncEvaConfig,
         { repoId: workflowRepo._id },
+      );
+    }
+    if (args.touchedLogo) {
+      await scheduleLogoSync(
+        ctx,
+        siblings
+          .filter((repo) => repo.connected !== false && repo.hidden !== true)
+          .map((repo) => repo._id),
       );
     }
     return null;
