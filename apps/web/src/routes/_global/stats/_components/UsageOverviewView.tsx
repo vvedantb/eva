@@ -15,6 +15,7 @@ import {
 } from "@/lib/components/analytics/timeRange";
 import { bucketStartsBetween } from "../_utils";
 import { UsageOverview } from "./UsageOverview";
+import { CacheHitChart } from "./CacheHitChart";
 import { UsageByModelChart } from "./UsageByModelChart";
 import { UsageModelTable } from "./UsageModelTable";
 
@@ -26,7 +27,7 @@ interface UsageOverviewViewProps {
 }
 
 /**
- * The Usage tab: totals, spend-over-time chart and per-model table from one
+ * The Usage tab: totals, cache hit rate and spend-over-time charts and per-model table from one
  * `usage.summary` subscription, plus PRs merged from the Impact tab's query
  * (same args, so the cache shares it). "All time" has no fixed bucket count,
  * so it shows totals and the table but no chart.
@@ -95,11 +96,18 @@ export function UsageOverviewView({
         prsMerged={impactStats.prsMerged}
       />
       {starts.length > 0 ? (
-        <UsageByModelChart
-          buckets={summary.buckets}
-          starts={starts}
-          bucket={bucket}
-        />
+        <>
+          <CacheHitChart
+            buckets={summary.buckets}
+            starts={starts}
+            bucket={bucket}
+          />
+          <UsageByModelChart
+            buckets={summary.buckets}
+            starts={starts}
+            bucket={bucket}
+          />
+        </>
       ) : null}
       <UsageModelTable
         rows={summary.byModel}
