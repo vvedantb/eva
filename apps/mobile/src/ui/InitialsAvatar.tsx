@@ -31,9 +31,9 @@ export function InitialsAvatar({ user, size }: { user: Parameters<typeof userIni
         <Text style={{ ...text, ...TEXT_EMBOSS, fontWeight: "500", color }}>{oneLetter ? Array.from(initials)[0] : initials}</Text>
       ) : (
         <Svg viewBox="0 0 24 24" width={size} height={size} fill={color}>
-          <Circle cx={12} cy={9.9} r={4.4} fill="rgba(255,255,255,0.7)" />
-          <Circle cx={12} cy={9} r={4.25} />
-          <Ellipse cx={12} cy={24} rx={8} ry={6.5} />
+          <Circle cx={12} cy={9.75} r={4.1} fill="rgba(255,255,255,0.55)" />
+          <Circle cx={12} cy={9.4} r={4.1} />
+          <Ellipse cx={12} cy={24.5} rx={8} ry={8.5} />
         </Svg>
       )}
     </View>

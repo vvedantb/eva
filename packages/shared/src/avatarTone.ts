@@ -37,7 +37,7 @@ export function avatarToneStyle(tone: AvatarTone) {
     backgroundImage: `linear-gradient(to bottom, ${tone.top}, ${tone.bottom})`,
     boxShadow: [
       `inset 0 0 0 1px ${tone.edge}b3`,
-      "inset 0 0 0 2px rgb(255 255 255 / 0.22)",
+      "inset 0 0 1.5px 1.5px rgb(255 255 255 / 0.2)",
       "inset 0 2px 1px -1px rgb(255 255 255 / 0.5)",
       `0 2px 6px -1px ${tone.bottom}99`,
     ].join(", "),

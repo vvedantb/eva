@@ -126,9 +126,9 @@ export function OverflowAvatar({
 function PersonGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="size-full" fill="currentColor">
-      <circle cx="12" cy="9.9" r="4.4" fill="rgb(255 255 255 / 0.7)" />
-      <circle cx="12" cy="9" r="4.25" />
-      <ellipse cx="12" cy="24" rx="8" ry="6.5" />
+      <circle cx="12" cy="9.75" r="4.1" fill="rgb(255 255 255 / 0.55)" />
+      <circle cx="12" cy="9.4" r="4.1" />
+      <ellipse cx="12" cy="24.5" rx="8" ry="8.5" />
     </svg>
   );
 }
