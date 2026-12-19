@@ -14,6 +14,12 @@
 - `scripts/android-release.config.json` builds arm64-v8a only.
 - Cache keys hash the root `pnpm-lock.yaml` only.
 
+## Measured (dry-run release builds on this branch)
+
+- APK 22,802,788 bytes to 18,802,716 bytes (-17.5%). Icons, fonts and arm64-only: 19,673,736. English-only resources (`apps/mobile/plugins/withEnglishOnlyResources.js`) cut `resources.arsc` from 1.49 MB to 0.62 MB. That file is stored uncompressed.
+- Gradle "Build signed APK" step: about 355 s to 191 s (arm64 only), then 148 s with a warm ccache (`release-android-apk.yml`, 97 of 97 native compiles hit).
+- Fixed a flaky property test that generated invalid punycode hosts (`xn--0`).
+
 ## Web bundle
 
 - Before: 23.1 MB of JS in total, 472 KiB gzip on first load. 8.9 MB was Shiki grammars for 212 languages and 56 themes, pulled in by `@pierre/diffs` through `bundledLanguages`.
