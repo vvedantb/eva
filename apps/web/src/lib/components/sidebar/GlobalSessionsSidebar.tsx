@@ -3,12 +3,10 @@ import { api } from "@eva/backend";
 import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { Button, CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
+import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusList } from "@/lib/components/sidebar/_components/GlobalSessionStatusList";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
-import { useNewWork } from "@/lib/components/new-work/useNewWork";
-import { IconPlus } from "@tabler/icons-react";
 import {
   filterSessionsStartedBy,
   SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -56,7 +54,6 @@ export function GlobalSessionsSidebar({
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone } = useMarkSessionDone();
   const repos = useQuery(api.githubRepos.list, {});
-  const newWork = useNewWork();
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
     sectionSegment: "/sessions",
@@ -115,20 +112,7 @@ export function GlobalSessionsSidebar({
   return (
     <>
       <div className="flex-1 px-0 pb-1">
-        <div className="space-y-1 pb-2 pt-1">
-          <div className="px-2 pb-1">
-            <Button
-              size="sm"
-              className="w-full"
-              onClick={() => {
-                newWork.open();
-                onNavigate?.();
-              }}
-            >
-              <IconPlus size={16} />
-              New
-            </Button>
-          </div>
+        <div className="pb-2 pt-1">
           <RailViewNav
             section="sessions"
             pathname={pathname}

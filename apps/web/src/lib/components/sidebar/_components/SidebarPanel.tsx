@@ -2,6 +2,7 @@ import { Sidebar } from "@vvedantb/ui";
 import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
+import { SessionsNewButton } from "@/lib/components/sidebar/_components/SessionsNewButton";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
 import { type SidebarPanelFlags } from "@/lib/components/sidebar/sidebarPanelState";
 
@@ -29,6 +30,9 @@ export function SidebarPanel({
   return (
     <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
       <SidebarPanelHeader panelKey={panelKey} flags={flags} onClose={onNavigate} />
+      {showGlobalSessionsPanel ? (
+        <SessionsNewButton onNavigate={onNavigate} />
+      ) : null}
 
       <nav
         ref={scrollRef}
