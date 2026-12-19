@@ -176,7 +176,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → B12 (a mention between people does not run Eva) → B13 (task activity moves into the chat) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
+**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → B12 (a mention between people does not run Eva) → B13 (task activity moves into the chat) → B14 (drop `agentTasks`: sessions are the work) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
 
 **Earlier suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
@@ -374,6 +374,98 @@ Agreed 15 December 2026: the chat is the one record for everything. Task field c
 **PR 2 (draft):** after the migration has run, drop the `taskActivity` table, the migration and its marker field.
 
 **Open:** none.
+
+### B14 plan: drop `agentTasks`; sessions are the work (draft, 19 December 2026; next)
+
+Agreed 17 to 19 December 2026: the core is projects, sessions and the chat. A project groups sessions. A session is every piece of work: standalone sessions, project tasks and Drafts. `agentTasks` goes. B2 (three statuses) stays a separate step after this one.
+
+**Today (main, 19 December 2026):**
+- Each piece of work is two rows:
+  - an `agentTasks` record: title, prompt, status, priority, tags, schedule, project;
+  - a `sessions` runtime row: sandbox, branch, preview, chat.
+- They are linked by `sessions.owner`:
+  - `{ kind: "standalone", taskId }`: 1,655 live rows;
+  - `{ kind: "task", taskId }`: project tasks, 496 live rows;
+  - `{ kind: "project", projectId }`: one coordinator chat per project.
+- Other prod counts: 21 live Drafts and 29 deleted rows (`archivedAt`). There are 2 rows with no project and no session origin.
+- Footprint:
+  - about 126 backend files and 55 web, phone and shared files (`api.agentTasks.*`);
+  - 8 indexes;
+  - task ids in `pullRequests.owner`, `taskSubscribers`, `taskRuns`, `agentTaskRunSummaries`, `routedMessages`, `githubWebhookEvents`, `messages` and `sessionChats`;
+  - also in chat sources (`docs`, `artifacts`, `chatLogEntries`), `projectTaskReports`, `projectTaskBatches`, `projectCoordinatorWakes`, `sessionProposals`, `automationRuns`, `previewToolCalls`, background agent entries, chat daemon entities, and `chatTarget` strings in notifications.
+
+**Decisions (19 December 2026):**
+1. B2 stays separate. The seven statuses are copied as they are.
+2. Project tasks show only inside their project. The Sessions list and Board show sessions with no `projectId`.
+3. One number for all work: the session number. A project task's link becomes `/projects/P/<session number>`, and old `/projects/P/<task number>` links redirect.
+4. Every piece of work has a session row from the start, with status closed and no sandbox until it runs. `ensureWorkSession`, `findWorkSession` and the `by_owner_task` lookup go.
+5. The MCP tools are renamed to session terms: `create_session`, `start_session`, `update_session`, `merge_session_into` and the rest. The coordinator prompt and tool descriptions change with them.
+6. A saved Draft is a session with status Draft. Composer autosaves stay in `drafts`.
+7. Deleted task rows are copied as deleted sessions (`deletedAt`).
+8. Two PRs, as for B11: PR 1 does the move, then a draft PR 2 cleans up after the migration has run.
+
+**New shape of `sessions`:**
+- `projectId?`. This replaces `owner`. Coordinator chats keep a marker: `coordinatorOf?: projectId`.
+- Record fields move over from `agentTasks`:
+  - `description`, `attachmentStorageIds`, `tags`, `priority`;
+  - `linkedRepoIds` (`sessionRepos` already holds the live list, so check whether this one is needed);
+  - `origin`, `run` (schedule and run state);
+  - `shippedAt` and `closedAt`;
+  - the coordinator fields: `approvedAt`, `handedToCoordinatorAt`, `mergedIntoSessionId`, `coordinatorRetries`, `phaseLabel`.
+- The record status needs a new name. `sessions.status` is already the sandbox state, so the record status becomes `workStatus`, with the same seven values. B2 later narrows it to three.
+- Shared fields keep the session's value, because it is the one that runs: `title`, `branchName`, `baseBranch`, `repoId`, `createdBy`, `updatedAt`. The task's `title` wins when the two differ, because people edit the title on the Task tab.
+- Indexes: the Board and project lists need `by_repo_project_workStatus_deleted_updatedAt` and the creator variants, copied from the 8 task indexes. `by_owner_task` and `by_owner_project` go.
+- Write conflicts: record edits and turn updates now hit the same row. Writers patch only their own fields, and the turn hot path does no read-modify-write of record fields.
+
+**PR 1 (the move):**
+- Schema: add the new session fields and indexes. Keep `agentTasks` and `owner` readable until the migration has run.
+- Migration `dataMigrations:tasksIntoSessions`. It is safe to re-run: each task row gets `movedToSessionId`. For each `agentTasks` row:
+  - find its session, or insert one with no sandbox;
+  - copy the record fields;
+  - set `projectId`;
+  - deleted tasks get `deletedAt`.
+- Then a second pass re-points every task-id foreign key above to the session id:
+  - `pullRequests` with owner `{ kind: "task" }` become `{ kind: "session" }`;
+  - notifications get `chatTarget` rewritten;
+  - subscribers, runs and run summaries, reports, batches, wakes, proposals and chat sources are re-pointed.
+- Readers: a session's record now comes from the session row. Readers fall back to the task row for sessions not yet migrated. Keep that fallback in one helper (the current `loadSessionTask`), so PR 2 can delete it in one place.
+- Writers write only the session row. This covers:
+  - create, Draft save and Run;
+  - update, status and schedule;
+  - settle on merge (`settleTaskPrs` becomes `settleSessionPrs`, project only, keeping #1967's rule);
+  - add to project and leave project (now just setting `projectId`);
+  - coordinator create, start, merge and retry;
+  - automation findings and session proposals.
+- PR ownership: always `{ kind: "session" }`. `taskPrOwner` goes. Project progress and auto-Done read session rows.
+- MCP: rename the tools and their arguments to session ids or numbers, and update the coordinator prompt (`_sessions/sessionPrompt.ts`) and tool descriptions. Agents mid-run on old prompts will call missing tools until their next turn.
+- Web and phone:
+  - `api.agentTasks.*` moves to `api.sessions.*`: the Task tab, Board, project task list, Drafts, attachments, scheduling and bulk actions;
+  - project task routes use the session number, and `/projects/P/<old task number>` redirects through a lookup kept until PR 2;
+  - shared code in `@eva/shared`, including `taskMeta` and `taskDetail`.
+- Tests: the migration (copy, re-point, re-run), a project task created as a session with no sandbox, settle on merge for project sessions only, and the old-link redirect.
+- Changelog with the prod order.
+
+**Prod order:**
+1. Deploy PR 1 with the phone release.
+2. Run `dataMigrations:tasksIntoSessions` and wait until it finishes.
+3. Check in the dashboard that no `agentTasks` row is without `movedToSessionId` and no PR row has `{ kind: "task" }`.
+4. Merge and deploy PR 2.
+
+**PR 2 (draft cleanup):**
+- Drop `agentTasks`, `sessions.owner`, the old owner kinds and `by_owner_*`.
+- Drop the reader fallback, the migration and `movedToSessionId`.
+- Drop the task-number redirect lookup, or keep it as a plain map if old links matter.
+- Rename leftover "task" modules (`_agentTasks/`) where they now hold session code.
+
+**Risks:**
+- This is the largest change so far: about 180 files and every foreign key. It needs a careful review and a walkthrough before PR 2.
+- Old phone builds break at deploy.
+- Agents mid-run on old prompts lose the old tool names until their next turn.
+- The new indexes backfill on `sessions` at deploy.
+
+**Open:**
+1. Keep old `/projects/P/<task number>` links working forever (a small map in PR 2) or only until PR 2? Recommended: forever, because chats, PR bodies and Slack hold them.
+2. Is `linkedRepoIds` still needed now that `sessionRepos` holds a session's repos? To check while building.
 
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
