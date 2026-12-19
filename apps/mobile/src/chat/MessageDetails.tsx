@@ -6,6 +6,9 @@ import { View } from "react-native";
 
 export type Sentiment = "positive" | "negative";
 
+/** The model that wrote an Eva turn, its reasoning level, and the account it ran on. */
+export type TurnModel = { model: string; reasoningLevel?: string; credentialSourceLabel?: string };
+
 export function MessageDetails({
   at,
   finishedAt,

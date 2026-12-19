@@ -27,6 +27,7 @@
     "./timeZone": "./src/timeZone.ts",
     "./platformSections": "./src/platformSections.ts",
     "./statsRange": "./src/statsRange.ts",
+    "./statsCharts": "./src/statsCharts.ts",
     "./welcomeSetup": "./src/welcomeSetup.ts",
     "./cronSchedule": "./src/cronSchedule.ts",
     "./projectRoutines": "./src/projectRoutines.ts",

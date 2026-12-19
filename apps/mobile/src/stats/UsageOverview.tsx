@@ -1,5 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { bucketStartsBetween, buildCacheHitSeries, CHART_SERIES_COLORS, formatBucketLabel } from "@eva/shared/statsCharts";
 import { DAY_MS, getPreviousStartTime, getStartTime, HOUR_MS, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
 import { formatCost, formatCostPerMergedPr, formatTokens, sharePercent, usageOverviewNotes } from "@eva/shared/usageFormat";
 import { IconChartBarOff } from "@tabler/icons-react-native";
@@ -8,23 +9,22 @@ import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
+import { StatsLineChart } from "./StatsLineChart";
 
 /**
  * The web Stats page's Usage tab: the period's spend, cost per merged PR,
  * cache savings, completions and token counts (`usage.summary`), its
- * footnotes, and spend by model with each model's share. The web's spend
- * chart is not here.
+ * footnotes, the cache hit rate chart (not for "All time", as the web), and
+ * spend by model with each model's share. The web's spend chart is not here.
  */
 export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; range: TimeRange; now: number }) {
   const theme = EVA_THEME[useScheme()];
   const bucket = range === "24h" ? "hour" : "day";
-  const summary = useQuery(api.usage.summary, {
-    repoIds,
-    startTime: getStartTime(range, now) ?? 0,
-    endTime: now + (bucket === "hour" ? HOUR_MS : DAY_MS),
-    bucket,
-    tzOffsetMinutes: new Date().getTimezoneOffset(),
-  });
+  const bucketMs = bucket === "hour" ? HOUR_MS : DAY_MS;
+  const startTime = getStartTime(range, now) ?? 0;
+  const endTime = now + bucketMs;
+  const tzOffsetMinutes = new Date().getTimezoneOffset();
+  const summary = useQuery(api.usage.summary, { repoIds, startTime, endTime, bucket, tzOffsetMinutes });
   const impact = useQuery(api.analytics.getImpactStats, {
     repoIds,
     startTime: getStartTime(range, now),
@@ -50,6 +50,7 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
     { label: "Cache reads", value: formatTokens(totals.cacheReadTokens) },
   ];
   const notes = usageOverviewNotes(totals);
+  const starts = range === "all" ? [] : bucketStartsBetween(startTime, endTime, bucketMs, tzOffsetMinutes * 60_000);
   return (
     <View className="gap-6">
       <SettingsSection title={title}>
@@ -76,6 +77,16 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
           </Text>
         ) : null}
       </SettingsSection>
+      {starts.length > 0 ? (
+        <SettingsSection title="Cache hit rate">
+          <StatsLineChart
+            series={[{ label: "Cache hit rate", color: CHART_SERIES_COLORS[0], data: buildCacheHitSeries(summary.buckets, starts) }]}
+            labels={starts.map((start) => formatBucketLabel(start, bucket))}
+            yMax={100}
+            formatY={(value) => `${Math.round(value)}%`}
+          />
+        </SettingsSection>
+      ) : null}
       <SettingsSection title="By model" bodyVariant="list">
         {summary.byModel.map((row) => (
           <View key={row.model} className="min-h-14 flex-row items-center gap-3 px-4 py-2">
