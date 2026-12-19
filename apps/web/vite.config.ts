@@ -6,6 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
+import { shikiTrim } from "./vite/shikiTrim";
 import { originHints } from "@vvedantb/config";
 import { authHints } from "./vite/authHints";
 import { staleDeployReload } from "@vvedantb/ui/vite";
@@ -126,6 +127,7 @@ export default defineConfig({
     react({ compiler: true, exclude: COMPILER_EXCLUDE }),
     tablerDeepImports(),
     tablerIconData(),
+    shikiTrim(),
     authHints(originHints()),
     staleDeployReload({ appName: "Eva" }),
     convexDevProxy(),
@@ -249,11 +251,6 @@ export default defineConfig({
             {
               name: "vendor-clerk",
               test: /node_modules[\\/]@clerk/,
-              priority: 15,
-            },
-            {
-              name: "vendor-motion",
-              test: /node_modules[\\/](motion|framer-motion)/,
               priority: 15,
             },
           ],

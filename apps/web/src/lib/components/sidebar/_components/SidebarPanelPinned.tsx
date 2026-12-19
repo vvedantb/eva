@@ -100,7 +100,6 @@ function SidebarNewButtonSlot({ children }: { children: ReactNode }) {
   return <div className="px-2 pb-1">{children}</div>;
 }
 
-/** Spreads its props so a popover trigger (`asChild`) can drive it. */
 function NewButton(props: ComponentProps<typeof Button>) {
   return (
     <Button size="sm" className="w-full" {...props}>
