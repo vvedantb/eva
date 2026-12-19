@@ -56,7 +56,10 @@ import {
   useRepoGroupPreview,
 } from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import {
+  SESSIONS_LEADING_SLOT,
+  SESSIONS_ROW_X,
+} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
 import {
   SharedLayoutNav,
@@ -295,7 +298,7 @@ function RepoProjects({
   return (
     <SharedLayoutNav
       layoutId={`projects-nav-${repo._id}`}
-      className="space-y-1"
+      className="space-y-0.5"
     >
       {visible.map((project, index) => {
         const status = statusById.get(project._id);
@@ -371,7 +374,7 @@ function ProjectRowsWithApp({
   statusById: ReadonlyMap<string, ProjectStatusRow>;
 }) {
   return (
-    <SharedLayoutNav layoutId={layoutId} className="space-y-1">
+    <SharedLayoutNav layoutId={layoutId} className="space-y-0.5">
       {rows.map(({ project, repo }, index) => {
         const status = statusById.get(project._id);
         return (
@@ -516,6 +519,7 @@ function SidebarProjectRow({
                 onClick={onNavigate}
                 className={cn(
                   sidebarNavLinkClass(isSelected),
+                  SESSIONS_ROW_X,
                   "flex-col items-stretch gap-1",
                 )}
               >
@@ -554,7 +558,7 @@ function SidebarProjectRow({
                 <Link
                   to={href}
                   onClick={onNavigate}
-                  className={sidebarNavLinkClass(isSelected)}
+                  className={cn(sidebarNavLinkClass(isSelected), SESSIONS_ROW_X)}
                 >
                   {leading}
                   <span className="min-w-0 flex-1 truncate">{project.title}</span>
