@@ -732,12 +732,14 @@ test(
       vcpus: COORDINATOR_VCPUS,
       runsServices: false,
       ports: [8080, 6080],
+      repoEnv: true,
     });
     expect(COORDINATOR_VCPUS).toBe(2);
     expect(sessionSandboxProfile({ kind: "task", taskId: f.tasks[0] })).toEqual({
       vcpus: undefined,
       runsServices: true,
       ports: undefined,
+      repoEnv: true,
     });
   },
   TIMEOUT_MS,
