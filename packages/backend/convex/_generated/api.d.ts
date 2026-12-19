@@ -83,6 +83,7 @@ import type * as _automations_triggers from "../_automations/triggers.js";
 import type * as _ave_pageEntity from "../_ave/pageEntity.js";
 import type * as _ave_pageLines from "../_ave/pageLines.js";
 import type * as _ave_prompt from "../_ave/prompt.js";
+import type * as _ave_sandboxEnv from "../_ave/sandboxEnv.js";
 import type * as _ave_session from "../_ave/session.js";
 import type * as _ave_threads from "../_ave/threads.js";
 import type * as _changelog_entry from "../_changelog/entry.js";
@@ -734,6 +735,7 @@ declare const fullApi: ApiFromModules<{
   "_ave/pageEntity": typeof _ave_pageEntity;
   "_ave/pageLines": typeof _ave_pageLines;
   "_ave/prompt": typeof _ave_prompt;
+  "_ave/sandboxEnv": typeof _ave_sandboxEnv;
   "_ave/session": typeof _ave_session;
   "_ave/threads": typeof _ave_threads;
   "_changelog/entry": typeof _changelog_entry;

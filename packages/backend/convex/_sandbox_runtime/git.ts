@@ -23,6 +23,7 @@ import {
 } from "../githubAuth";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
+import { aveSandboxEnv } from "../_ave/sandboxEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
 import type {
   SandboxClient,
@@ -392,7 +393,7 @@ export async function restoreRuntimeCredentials(
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
   await installRuntimeEnv(sandbox, repo.installationId, {
-    ...(repoEnv ? sandboxEnvVars : {}),
+    ...(repoEnv ? sandboxEnvVars : aveSandboxEnv(sandboxEnvVars)),
     REPO_ID: repoId,
   });
   await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
@@ -1785,7 +1786,9 @@ async function tryResumeSandbox(
       await installRuntimeEnv(
         sandbox,
         installationId,
-        (await sandboxGetsRepoEnv(ctx, sandbox.id)) ? sandboxEnvVars : {},
+        (await sandboxGetsRepoEnv(ctx, sandbox.id))
+          ? sandboxEnvVars
+          : aveSandboxEnv(sandboxEnvVars),
       );
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,

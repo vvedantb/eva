@@ -11,6 +11,7 @@
 - `canUseSessionSandbox` (`_sessions/owner.ts`): repo access, or the user's own Ave session. Used by `sandboxGitCredentials.activeSessionAccess` and `getDaemonPrewarmData`.
 - `SessionSandboxProfile.repoEnv` is false for Ave: the boot path skips the repo env vars and snapshot. Every resume path (`restoreRuntimeCredentials`, `tryResumeSandbox`) checks `_ave/session.isAveSandbox` and installs no repo env vars for an Ave sandbox.
 - `resolveProjectId` returns no project for an Ave session.
+- Fix: an Ave sandbox still gets the Claude auth key (`aveSandboxEnv` in `_ave/sandboxEnv.ts`, keys from `CLAUDE_AUTH_ENV_KEYS`). The Team credential is the team env var `CLAUDE_CODE_OAUTH_TOKEN`; without it, an Ave turn on the Team account had no token.
 
 ## Decisions
 

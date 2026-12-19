@@ -1,5 +1,6 @@
 "use node";
 
+import { aveSandboxEnv } from "../_ave/sandboxEnv";
 import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { formatDurationMsShort } from "@eva/shared/duration";
@@ -886,7 +887,10 @@ async function prepareSessionSandboxInternal(
   );
   const { sandboxEnvVars, snapshotName } = profile.repoEnv
     ? resolvedContext
-    : { sandboxEnvVars: {}, snapshotName: undefined };
+    : {
+        sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
+        snapshotName: undefined,
+      };
   const forkFrom =
     reuseId === undefined ? launchSession?.forkSourceSandboxId : undefined;
   const bootsFromImage = Boolean(snapshotName) || forkFrom !== undefined;
