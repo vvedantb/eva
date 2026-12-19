@@ -14,6 +14,7 @@ import { splitAveFollowUps } from "@/lib/components/ave/aveFollowUps";
 import { takePageSelection } from "@/lib/components/ave/pageSelection";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { browserTimeZone } from "@eva/shared/timeZone";
+import { AVE_COPY } from "@eva/shared/ave";
 
 const DRAFT_STORAGE_KEY = "eva:ave-draft";
 
@@ -23,25 +24,14 @@ export function useAveChat() {
   const streaming = useQuery(api.ave.getStreaming, {});
   const sendMessage = useMutation(api.ave.send);
   const cancelRun = useMutation(api.ave.cancel);
+  const configured = useQuery(api.ave.isConfigured, {});
   const [pendingSends, setPendingSends] = useState<ChatBodyMessage[]>([]);
   const [draft, setDraft] = useLocalStorage(DRAFT_STORAGE_KEY, "");
 
   const isExecuting = thread?.status === "running";
 
   const settled: ChatBodyMessage[] = serverMessages ?? [];
-  const echoedClientIds = new Set(
-    settled.flatMap((message) =>
-      message.clientId === undefined ? [] : [message.clientId],
-    ),
-  );
-  const withPending = [
-    ...settled,
-    ...pendingSends.filter(
-      (message) =>
-        message.clientId === undefined ||
-        !echoedClientIds.has(message.clientId),
-    ),
-  ];
+  const withPending = [...settled, ...pendingSends];
 
   const { transcript, followUps } = splitAveFollowUps(withPending, isExecuting);
 
@@ -69,9 +59,9 @@ export function useAveChat() {
     attachmentStorageIds?: Id<"_storage">[],
   ) => {
     if (attachmentStorageIds !== undefined && attachmentStorageIds.length > 0) {
-      toast.error("Manager Ave can't read attachments", {
+      toast.error(AVE_COPY.attachmentsError, {
         id: "ave-attachments",
-        description: "Remove them and send the message as text.",
+        description: AVE_COPY.attachmentsHint,
       });
       throw new Error("Manager Ave does not accept attachments");
     }
@@ -92,7 +82,6 @@ export function useAveChat() {
       await catchMutationError(
         sendMessage({
           content,
-          clientId,
           pageContext: {
             path: `${window.location.pathname}${window.location.search}`,
             title: document.title,
@@ -100,7 +89,7 @@ export function useAveChat() {
             selection: takePageSelection(),
           },
         }),
-        "Couldn't send to Manager Ave",
+        AVE_COPY.sendError,
         "ave-send",
       );
     } catch (error) {
@@ -113,7 +102,7 @@ export function useAveChat() {
   const cancel = async () => {
     await catchMutationError(
       cancelRun({}),
-      "Couldn't stop Manager Ave",
+      AVE_COPY.stopError,
       "ave-cancel",
     );
   };
@@ -134,6 +123,7 @@ export function useAveChat() {
     streamingActivity: streaming?.currentActivity,
     streamingContent: streaming?.currentContent,
     isExecuting,
+    isConfigured: configured !== false,
     send,
     cancel,
     localDraft,

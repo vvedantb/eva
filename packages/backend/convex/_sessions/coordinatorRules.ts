@@ -4,6 +4,7 @@ import {
 } from "@eva/shared/coordinatorReplyParts";
 import { SILENT_REPLY } from "@eva/shared";
 import { chatSystemPrompt } from "./prompts";
+import { AVE_RULES } from "../_ave/prompt";
 import { PEOPLE_SAID_HEADING } from "./quietMessages";
 import type { SessionOwner } from "./owner";
 
@@ -46,6 +47,8 @@ export function sessionSystemPrompt(
   ownerKind: SessionOwner["kind"],
 ): string | undefined {
   const base = chatSystemPrompt(model);
-  if (base === undefined || ownerKind !== "project") return base;
+  if (base === undefined) return undefined;
+  if (ownerKind === "ave") return AVE_RULES;
+  if (ownerKind !== "project") return base;
   return `${base}\n\n${COORDINATOR_RULES}`;
 }
