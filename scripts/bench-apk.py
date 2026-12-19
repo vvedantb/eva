@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 BASELINES = {
-    "eva": 19603552
+    "eva": 18732524
 }
 
 parser = argparse.ArgumentParser()

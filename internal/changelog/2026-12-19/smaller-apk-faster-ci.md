@@ -20,6 +20,11 @@
 - Gradle "Build signed APK" step: about 355 s to 191 s (arm64 only), then 148 s with a warm ccache (`release-android-apk.yml`, 97 of 97 native compiles hit).
 - Fixed a flaky property test that generated invalid punycode hosts (`xn--0`).
 
+## After syncing with main (19 December 2026)
+
+- Main shipped the same icon plugin, font imports, ccache and arm64-only build; this branch keeps main's versions.
+- On top of main: APK 19,603,552 to 18,732,524 bytes (-4.4%, English-only resources); `scripts/bench-apk.py` baseline lowered to match. Web total JS 23,057 to 17,819 KiB, first load 476.5 to 473.6 KiB gzip. The pnpm cache-key fix removes 25-28 s of prune and failed save from every main push.
+
 ## Web bundle
 
 - Before: 23.1 MB of JS in total, 472 KiB gzip on first load. 8.9 MB was Shiki grammars for 212 languages and 56 themes, pulled in by `@pierre/diffs` through `bundledLanguages`.
