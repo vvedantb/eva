@@ -121,7 +121,7 @@ export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
   ports: readonly number[] | undefined;
-  repoEnv: boolean;
+  holdsRepo: boolean;
 }
 
 /**
@@ -132,8 +132,9 @@ export interface SessionSandboxProfile {
  * editor and desktop ports: a server started by hand stays unreachable, so
  * nobody can enter data in it by mistake. Every other owner,
  * a project preview included, gets the app's size and its services.
- * Manager Ave's sandbox also gets none of the Ave repo's env vars: its users
- * need no access to that repo. Unknown owner: the default.
+ * Manager Ave's sandbox holds nothing of the Ave repo: no clone, GitHub token,
+ * env vars or snapshot, only an empty local git workspace. Its users need no
+ * access to that repo. Unknown owner: the default.
  */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
@@ -143,9 +144,9 @@ export function sessionSandboxProfile(
         vcpus: COORDINATOR_VCPUS,
         runsServices: false,
         ports: [EDITOR_PORT, DESKTOP_PORT],
-        repoEnv: owner.kind !== "ave",
+        holdsRepo: owner.kind !== "ave",
       }
-    : { vcpus: undefined, runsServices: true, ports: undefined, repoEnv: true };
+    : { vcpus: undefined, runsServices: true, ports: undefined, holdsRepo: true };
 }
 
 /**
