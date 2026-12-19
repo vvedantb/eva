@@ -902,7 +902,9 @@ jobs:
           done <<<"$BUILD_ENV"$'\n'"$BUILD_ENV_SECRETS"
           unset BUILD_ENV BUILD_ENV_SECRETS line
 
+          start=$SECONDS
           bash "$BUILD_SCRIPT"
+          echo "Signed APK build took $((SECONDS - start)) seconds." >> "$GITHUB_STEP_SUMMARY"
 
       # The publish step trusts these values, and V Store's catalog sync
       # trusts the tag, asset names and release.json. Check them against the

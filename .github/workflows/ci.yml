@@ -285,6 +285,7 @@ jobs:
         :(exclude,glob)packages/backend/convex/**/*.test.ts
         :(glob)pnpm-workspace.yaml
         :(glob)patches/**
+        :(glob)scripts/android-release.config.json
         :(glob)scripts/build-android-release.sh
         :(glob)scripts/check-clerk-native-api.sh
       # A boat.dev runner. It has no Android SDK: release-android-apk.yml installs
