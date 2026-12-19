@@ -23,6 +23,19 @@ export function appLeafName(app: { name: string; rootDirectory?: string }): stri
   return app.rootDirectory?.split("/").pop() ?? app.name;
 }
 
+export function groupByGithubRepo<T extends { owner: string; name: string }>(repos: T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const repo of repos) {
+    const key = `${repo.owner}/${repo.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), repo]);
+  }
+  return [...groups.values()];
+}
+
+export function githubRepoPrimaryApp<T extends { rootDirectory?: string }>(apps: T[]): T {
+  return apps.find((app) => !app.rootDirectory) ?? apps[0];
+}
+
 export function repoDisplayLabel(repo: { label?: string; name: string; rootDirectory?: string }): string {
   const custom = repo.label?.trim();
   if (custom) return custom;
