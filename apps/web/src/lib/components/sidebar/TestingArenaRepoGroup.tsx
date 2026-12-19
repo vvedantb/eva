@@ -4,7 +4,6 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { Link } from "@tanstack/react-router";
 import {
-  cn,
   Button,
   Dialog,
   DialogContent,
@@ -35,6 +34,7 @@ import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
+import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
@@ -206,15 +206,16 @@ export function TestingArenaRepoGroup({
                         onClick={onNavigate}
                         className={sidebarNavLinkClass(isSelected)}
                       >
-                        <IconFileText
-                          size={16}
-                          className={cn(
-                            "shrink-0",
-                            isSelected
-                              ? "text-sidebar-primary"
-                              : "text-muted-foreground",
-                          )}
-                        />
+                        <span className={SESSIONS_LEADING_SLOT}>
+                          <IconFileText
+                            size={16}
+                            className={
+                              isSelected
+                                ? "text-sidebar-primary"
+                                : "text-muted-foreground"
+                            }
+                          />
+                        </span>
                         <MarqueeOnHover className="min-w-0 flex-1">
                           {doc.title}
                         </MarqueeOnHover>

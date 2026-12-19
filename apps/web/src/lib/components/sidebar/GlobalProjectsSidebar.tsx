@@ -296,7 +296,7 @@ function RepoProjects({
   return (
     <SharedLayoutNav
       layoutId={`projects-nav-${repo._id}`}
-      className="space-y-1"
+      className="space-y-0.5"
     >
       {visible.map((project, index) => {
         const status = statusById.get(project._id);
@@ -376,7 +376,7 @@ function ProjectRowsWithApp({
   statusById: ReadonlyMap<string, ProjectStatusRow>;
 }) {
   return (
-    <SharedLayoutNav layoutId={layoutId} className="space-y-1">
+    <SharedLayoutNav layoutId={layoutId} className="space-y-0.5">
       {rows.map(({ project, repo }, index) => {
         const status = statusById.get(project._id);
         return (
