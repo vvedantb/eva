@@ -6,6 +6,6 @@
 
 ## After
 - The rail shows every GitHub repo's pull requests in one list, most recently updated first (`ReviewsSidebarList`). Apps of one monorepo share their PRs, so each GitHub repo is loaded once and its rows show the repo's primary app.
-- Each row starts with the app's logo, and the meta line starts with the app name before the PR number (`ReviewsSidebarRow`). A draft or closed PR's title is muted in place of the grey icon.
+- Each row starts with the app's logo. The meta line reads app name, PR icon, PR number, author and time (`ReviewsSidebarRow`). The PR icon keeps its status colour: `text-success` for open, muted for draft or closed (was a raw `emerald` class).
 - If one repo's PRs fail to load, the list still shows the others, with one error line and Retry above them.
 - The Open, Closed and All tabs are unchanged.

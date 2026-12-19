@@ -9,7 +9,7 @@ import {
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconPencil } from "@tabler/icons-react";
+import { IconGitPullRequest, IconPencil } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
@@ -98,14 +98,7 @@ export function ReviewsSidebarRow({
                 <span className={SESSIONS_LEADING_SLOT}>
                   <AppLogo repo={app} size={14} />
                 </span>
-                <span
-                  className={cn(
-                    "truncate text-sm font-medium",
-                    (pr.draft || pr.state !== "open") && "text-muted-foreground",
-                  )}
-                >
-                  {pr.title}
-                </span>
+                <span className="truncate text-sm font-medium">{pr.title}</span>
               </span>
               <span
                 className={cn(
@@ -114,7 +107,17 @@ export function ReviewsSidebarRow({
                 )}
               >
                 <span className="max-w-[45%] shrink-0 truncate">{appLabel}</span>
-                <span className="shrink-0">#{pr.number}</span>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <IconGitPullRequest
+                    size={12}
+                    className={
+                      pr.draft || pr.state !== "open"
+                        ? "text-muted-foreground"
+                        : "text-success"
+                    }
+                  />
+                  #{pr.number}
+                </span>
                 {pr.authorLogin ? (
                   <span className="truncate">{pr.authorLogin}</span>
                 ) : null}
