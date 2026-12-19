@@ -1,24 +1,16 @@
-import { useState } from "react";
 import { Button } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
-import { NewAutomationDialog } from "@/lib/components/automations/NewAutomationDialog";
+import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { useRepo } from "@/lib/contexts/RepoContext";
 
 export function NewAutomationButton() {
   const { repoId } = useRepo();
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+    <NewAutomationPopover defaultAppId={repoId}>
+      <Button size="sm">
         <IconPlus size={16} />
         New
       </Button>
-      {open ? (
-        <NewAutomationDialog
-          defaultAppId={repoId}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-    </>
+    </NewAutomationPopover>
   );
 }

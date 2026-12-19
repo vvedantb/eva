@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
-import { NewAutomationDialog } from "@/lib/components/automations/NewAutomationDialog";
-import { CreateDocumentDialog } from "@/lib/components/docs/CreateDocumentDialog";
+import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
+import { NewDocumentPopover } from "@/lib/components/docs/NewDocumentPopover";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
 import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
@@ -69,42 +69,43 @@ function NewProjectButton() {
 }
 
 function NewDocumentButton({ onNavigate }: { onNavigate: () => void }) {
-  const [isCreating, setIsCreating] = useState(false);
   return (
-    <>
-      <SidebarNewButton onClick={() => setIsCreating(true)} />
-      {isCreating ? (
-        <CreateDocumentDialog
-          onClose={() => setIsCreating(false)}
-          onNavigate={onNavigate}
-        />
-      ) : null}
-    </>
+    <SidebarNewButtonSlot>
+      <NewDocumentPopover onNavigate={onNavigate}>
+        <NewButton />
+      </NewDocumentPopover>
+    </SidebarNewButtonSlot>
   );
 }
 
 function NewAutomationButton({ onNavigate }: { onNavigate: () => void }) {
-  const [isCreating, setIsCreating] = useState(false);
   return (
-    <>
-      <SidebarNewButton onClick={() => setIsCreating(true)} />
-      {isCreating ? (
-        <NewAutomationDialog
-          onClose={() => setIsCreating(false)}
-          onNavigate={onNavigate}
-        />
-      ) : null}
-    </>
+    <SidebarNewButtonSlot>
+      <NewAutomationPopover onNavigate={onNavigate}>
+        <NewButton />
+      </NewAutomationPopover>
+    </SidebarNewButtonSlot>
   );
 }
 
 function SidebarNewButton({ onClick }: { onClick: () => void }) {
   return (
-    <div className="px-2 pb-1">
-      <Button size="sm" className="w-full" onClick={onClick}>
-        <IconPlus size={16} />
-        New
-      </Button>
-    </div>
+    <SidebarNewButtonSlot>
+      <NewButton onClick={onClick} />
+    </SidebarNewButtonSlot>
+  );
+}
+
+function SidebarNewButtonSlot({ children }: { children: ReactNode }) {
+  return <div className="px-2 pb-1">{children}</div>;
+}
+
+/** Spreads its props so a popover trigger (`asChild`) can drive it. */
+function NewButton(props: ComponentProps<typeof Button>) {
+  return (
+    <Button size="sm" className="w-full" {...props}>
+      <IconPlus size={16} />
+      New
+    </Button>
   );
 }
