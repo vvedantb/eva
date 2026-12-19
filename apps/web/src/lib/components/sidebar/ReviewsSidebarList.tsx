@@ -12,7 +12,6 @@ import {
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
-  githubRepoLabel,
   githubRepoPrimaryApp,
   groupByGithubRepo,
   type RepoWithLogo,
@@ -55,7 +54,6 @@ export function ReviewsSidebarList({
   const groups = groupByGithubRepo(repos).map((apps) => ({
     apps,
     primary: githubRepoPrimaryApp(apps),
-    label: githubRepoLabel(apps),
   }));
   const queries = useQueries({
     queries: groups.map(({ primary }) => ({
@@ -116,12 +114,11 @@ export function ReviewsSidebarList({
       ) : (
         <SharedLayoutNav layoutId="reviews-sidebar-nav" className="space-y-0.5">
           <AnimatePresence initial={false}>
-            {rows.map(({ apps, primary, label, pr }) => (
+            {rows.map(({ apps, primary, pr }) => (
               <ReviewsSidebarRow
                 key={`${primary._id}-${pr.number}`}
                 pr={pr}
                 app={primary}
-                appLabel={label}
                 href={`${repoBasePaths(primary)[0]}/reviews/${pr.number}/summary`}
                 githubUrl={pr.htmlUrl}
                 isActive={apps.some((app) =>
