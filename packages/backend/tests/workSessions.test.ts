@@ -72,7 +72,7 @@ describe("every piece of work is a session", () => {
   });
 
   test(
-    "a project task made by createAgentTask is a closed session in Todo with no sandbox and no task row",
+    "a project task made by createAgentTask is a closed session in Todo with no sandbox",
     async () => {
       const f = await fixture();
       const { sessionId, joinedProject } = await f.t.mutation(
@@ -86,9 +86,8 @@ describe("every piece of work is a session", () => {
         },
       );
       expect(joinedProject).toBe(true);
-      const { session, tasks, chat } = await f.t.run(async (ctx) => ({
+      const { session, chat } = await f.t.run(async (ctx) => ({
         session: await ctx.db.get(sessionId),
-        tasks: await ctx.db.query("agentTasks").collect(),
         chat: await ctx.db
           .query("sessionChats")
           .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
@@ -101,9 +100,7 @@ describe("every piece of work is a session", () => {
         description: "Add an invoice export",
       });
       expect(session?.sandboxId).toBeUndefined();
-      expect(session?.owner).toBeUndefined();
       expect(chat).not.toBeNull();
-      expect(tasks).toHaveLength(0);
     },
     TIMEOUT_MS,
   );

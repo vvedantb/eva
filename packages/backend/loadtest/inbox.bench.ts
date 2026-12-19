@@ -15,9 +15,9 @@ test("Inbox with 500 reads across five repositories", async () => {
       const repoId = await db.insert("githubRepos", { owner: "bench", name: "repo" + repo, connectedBy: userId, installationId: 1 });
       for (let j = 0; j < 100; j++) {
         const at = j * 5 + repo + 1;
-        const parentId = await db.insert("agentTasks", {
-          repoId, title: "Task " + at, status: "done", createdAt: 1, updatedAt: at, createdBy: userId,
-          lastTurnFinishedAt: at, archivedAt: at % 7 === 0 ? at : undefined,
+        const parentId = await db.insert("sessions", {
+          repoId, userId, title: "Task " + at, status: "closed", workStatus: "done", createdAt: 1, updatedAt: at, createdBy: userId,
+          lastTurnFinishedAt: at, deletedAt: at % 7 === 0 ? at : undefined,
         });
         if (j === 0) {
           await db.insert("notifications", {

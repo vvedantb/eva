@@ -14,28 +14,16 @@ import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import {
-  migrateSessionRow,
-  moveTaskIntoSession,
-  repointArtifact,
-  repointAutomationRun,
-  repointBatch,
-  repointChatLogEntry,
-  repointChatRead,
-  repointDoc,
-  repointEvaluationReport,
-  repointMessage,
-  repointNotification,
-  repointPreviewToolCall,
-  repointProposal,
-  repointPullRequest,
-  repointReport,
-  repointRoutedThread,
-  repointRunSummary,
-  repointSubscriber,
-  repointTaskRun,
-  repointWake,
-  repointWebhookEvent,
-} from "./_migrations/tasksIntoSessions";
+  clearAutomationRunTaskIds,
+  clearFeedbackTaskId,
+  clearMessageTaskIds,
+  clearQueuedMessageTaskIds,
+  clearSourceTaskId,
+  clearSubscriberTaskId,
+  clearWebhookEventTaskId,
+  dropTaskCounter,
+  ownerToMarker,
+} from "./_migrations/clearTaskIdFields";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -297,172 +285,97 @@ export const backfillChatPosters = dataMigrations.define({
 });
 
 /**
- * B14, step 1: each `agentTasks` row moves into its session (one with no
- * sandbox is inserted when it has none); a deleted task's session is deleted.
- * Safe to re-run: a moved task has `movedToSessionId`.
+ * B14 PR 2: a project preview's or Manager Ave's `sessions.owner` becomes
+ * `previewOf` / `aveThreadOf`. Safe to re-run. Run once right after the
+ * deploy (until then the 4 preview sessions read as plain sessions):
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:sessionOwnerMarkers"}' --prod
  */
-export const tasksIntoSessionsTasks = dataMigrations.define({
-  table: "agentTasks",
-  batchSize: 20,
-  migrateOne: async (ctx, task) => {
-    await moveTaskIntoSession(ctx, task);
-  },
-});
-
-/** B14, step 2: coordinator chats get `coordinatorOf`; leftover old-shape work sessions get their record. */
-export const tasksIntoSessionsSessions = dataMigrations.define({
+export const sessionOwnerMarkers = dataMigrations.define({
   table: "sessions",
-  batchSize: 50,
-  migrateOne: async (ctx, session) => {
-    await migrateSessionRow(ctx, session);
-  },
+  batchSize: 100,
+  migrateOne: async (ctx, row) => { await ownerToMarker(ctx, row); },
 });
 
-/** B14, step 3: task-owned PR rows become session-owned. */
-export const tasksIntoSessionsPullRequests = dataMigrations.define({
-  table: "pullRequests",
-  migrateOne: async (ctx, row) => { await repointPullRequest(ctx, row); },
-});
-
-/** B14: subscribers name the session. */
-export const tasksIntoSessionsSubscribers = dataMigrations.define({
+/** B14 PR 2: subscribers lose their task id; one whose task was deleted goes. */
+export const clearTaskIdSubscribers = dataMigrations.define({
   table: "taskSubscribers",
-  migrateOne: async (ctx, row) => { await repointSubscriber(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearSubscriberTaskId(ctx, row); },
 });
 
-/** B14: task runs name the session. */
-export const tasksIntoSessionsTaskRuns = dataMigrations.define({
-  table: "taskRuns",
-  migrateOne: async (ctx, row) => { await repointTaskRun(ctx, row); },
-});
-
-/** B14: run summaries name the session. */
-export const tasksIntoSessionsRunSummaries = dataMigrations.define({
-  table: "agentTaskRunSummaries",
-  migrateOne: async (ctx, row) => { await repointRunSummary(ctx, row); },
-});
-
-/** B14: project reports and asks name the session. */
-export const tasksIntoSessionsReports = dataMigrations.define({
-  table: "projectTaskReports",
-  migrateOne: async (ctx, row) => { await repointReport(ctx, row); },
-});
-
-/** B14: project batches list sessions. */
-export const tasksIntoSessionsBatches = dataMigrations.define({
-  table: "projectTaskBatches",
-  migrateOne: async (ctx, row) => { await repointBatch(ctx, row); },
-});
-
-/** B14: coordinator wakes name the session. */
-export const tasksIntoSessionsWakes = dataMigrations.define({
-  table: "projectCoordinatorWakes",
-  migrateOne: async (ctx, row) => { await repointWake(ctx, row); },
-});
-
-/** B14: webhook events name the session. */
-export const tasksIntoSessionsWebhookEvents = dataMigrations.define({
+/** B14 PR 2: webhook events lose their task id. */
+export const clearTaskIdWebhookEvents = dataMigrations.define({
   table: "githubWebhookEvents",
-  migrateOne: async (ctx, row) => { await repointWebhookEvent(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearWebhookEventTaskId(ctx, row); },
 });
 
-/** B14: coordinator links, sent-to copies, project update senders and thread lists name sessions. */
-export const tasksIntoSessionsMessages = dataMigrations.define({
+/** B14 PR 2: messages lose their task ids. */
+export const clearTaskIdMessages = dataMigrations.define({
   table: "messages",
   batchSize: 200,
-  migrateOne: async (ctx, row) => { await repointMessage(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearMessageTaskIds(ctx, row); },
 });
 
-/** B14: chat sources of docs name the session. */
-export const tasksIntoSessionsDocs = dataMigrations.define({
+/** B14 PR 2: queued messages lose their task ids. */
+export const clearTaskIdQueuedMessages = dataMigrations.define({
+  table: "queuedMessages",
+  migrateOne: async (ctx, row) => { await clearQueuedMessageTaskIds(ctx, row); },
+});
+
+/** B14 PR 2: docs lose a task chat source. */
+export const clearTaskIdDocs = dataMigrations.define({
   table: "docs",
   batchSize: 20,
-  migrateOne: async (ctx, row) => { await repointDoc(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearSourceTaskId(ctx, row); },
 });
 
-/** B14: chat sources and parents of artifacts name the session. */
-export const tasksIntoSessionsArtifacts = dataMigrations.define({
+/** B14 PR 2: artifacts lose a task chat source. */
+export const clearTaskIdArtifacts = dataMigrations.define({
   table: "artifacts",
-  migrateOne: async (ctx, row) => { await repointArtifact(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearSourceTaskId(ctx, row); },
 });
 
-/** B14: chat sources and parents of chat log entries name the session. */
-export const tasksIntoSessionsChatLogEntries = dataMigrations.define({
+/** B14 PR 2: chat log entries lose a task chat source. */
+export const clearTaskIdChatLogEntries = dataMigrations.define({
   table: "chatLogEntries",
-  migrateOne: async (ctx, row) => { await repointChatLogEntry(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearSourceTaskId(ctx, row); },
 });
 
-/** B14: session proposals made in a task chat belong to the session. */
-export const tasksIntoSessionsProposals = dataMigrations.define({
-  table: "sessionProposals",
-  migrateOne: async (ctx, row) => { await repointProposal(ctx, row); },
+/** B14 PR 2: feedback left in a task chat takes its source from that chat. */
+export const clearTaskIdFeedback = dataMigrations.define({
+  table: "feedback",
+  migrateOne: async (ctx, row) => { await clearFeedbackTaskId(ctx, row); },
 });
 
-/** B14: preview tool calls made in a task chat belong to the session. */
-export const tasksIntoSessionsPreviewToolCalls = dataMigrations.define({
-  table: "previewToolCalls",
-  migrateOne: async (ctx, row) => { await repointPreviewToolCall(ctx, row); },
-});
-
-/** B14: chat reads of a task name the session; a project session's read is no longer nested. */
-export const tasksIntoSessionsChatReads = dataMigrations.define({
-  table: "chatReads",
-  migrateOne: async (ctx, row) => { await repointChatRead(ctx, row, inboxRank); },
-});
-
-/** B14: notification chat targets name the session. */
-export const tasksIntoSessionsNotifications = dataMigrations.define({
-  table: "notifications",
-  batchSize: 200,
-  migrateOne: async (ctx, row) => { await repointNotification(ctx, row); },
-});
-
-/** B14: routed threads started from a task have the session as source. */
-export const tasksIntoSessionsRoutedThreads = dataMigrations.define({
-  table: "routedThreads",
-  migrateOne: async (ctx, row) => { await repointRoutedThread(ctx, row); },
-});
-
-/** B14: automation runs name the sessions they created and matched. */
-export const tasksIntoSessionsAutomationRuns = dataMigrations.define({
+/** B14 PR 2: automation runs lose their task ids. */
+export const clearTaskIdAutomationRuns = dataMigrations.define({
   table: "automationRuns",
   batchSize: 20,
-  migrateOne: async (ctx, row) => { await repointAutomationRun(ctx, row); },
+  migrateOne: async (ctx, row) => { await clearAutomationRunTaskIds(ctx, row); },
 });
 
-/** B14: evaluation issues name their fix session. */
-export const tasksIntoSessionsEvaluationReports = dataMigrations.define({
-  table: "evaluationReports",
-  batchSize: 20,
-  migrateOne: async (ctx, row) => { await repointEvaluationReport(ctx, row); },
+/** B14 PR 2: the task number counters go. */
+export const clearTaskIdCounters = dataMigrations.define({
+  table: "repoEntityCounters",
+  migrateOne: async (ctx, row) => { await dropTaskCounter(ctx, row); },
 });
 
 /**
- * B14: moves every task into its session, then re-points every task id to
- * the session id, in order. Safe to re-run. Run once after the deploy:
+ * B14 PR 2: every task id left after `tasksIntoSessions` (ids of deleted
+ * tasks, and tables it did not walk) goes, so a follow-up can drop the
+ * fields. Safe to re-run. Run once after the deploy:
  *
- *   npx convex run dataMigrations:tasksIntoSessions --prod
+ *   npx convex run dataMigrations:clearTaskIdFields --prod
  */
-export const tasksIntoSessions = dataMigrations.runner([
-  internal.dataMigrations.tasksIntoSessionsTasks,
-  internal.dataMigrations.tasksIntoSessionsSessions,
-  internal.dataMigrations.tasksIntoSessionsPullRequests,
-  internal.dataMigrations.tasksIntoSessionsSubscribers,
-  internal.dataMigrations.tasksIntoSessionsTaskRuns,
-  internal.dataMigrations.tasksIntoSessionsRunSummaries,
-  internal.dataMigrations.tasksIntoSessionsReports,
-  internal.dataMigrations.tasksIntoSessionsBatches,
-  internal.dataMigrations.tasksIntoSessionsWakes,
-  internal.dataMigrations.tasksIntoSessionsWebhookEvents,
-  internal.dataMigrations.tasksIntoSessionsMessages,
-  internal.dataMigrations.tasksIntoSessionsDocs,
-  internal.dataMigrations.tasksIntoSessionsArtifacts,
-  internal.dataMigrations.tasksIntoSessionsChatLogEntries,
-  internal.dataMigrations.tasksIntoSessionsProposals,
-  internal.dataMigrations.tasksIntoSessionsPreviewToolCalls,
-  internal.dataMigrations.tasksIntoSessionsChatReads,
-  internal.dataMigrations.tasksIntoSessionsNotifications,
-  internal.dataMigrations.tasksIntoSessionsRoutedThreads,
-  internal.dataMigrations.tasksIntoSessionsAutomationRuns,
-  internal.dataMigrations.tasksIntoSessionsEvaluationReports,
+export const clearTaskIdFields = dataMigrations.runner([
+  internal.dataMigrations.clearTaskIdSubscribers,
+  internal.dataMigrations.clearTaskIdWebhookEvents,
+  internal.dataMigrations.clearTaskIdMessages,
+  internal.dataMigrations.clearTaskIdQueuedMessages,
+  internal.dataMigrations.clearTaskIdDocs,
+  internal.dataMigrations.clearTaskIdArtifacts,
+  internal.dataMigrations.clearTaskIdChatLogEntries,
+  internal.dataMigrations.clearTaskIdFeedback,
+  internal.dataMigrations.clearTaskIdAutomationRuns,
+  internal.dataMigrations.clearTaskIdCounters,
 ]);

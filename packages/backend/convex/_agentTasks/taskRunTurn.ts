@@ -6,7 +6,7 @@ import { internal } from "../_generated/api";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
@@ -120,7 +120,7 @@ export async function autoStartTaskRun(
   sessionId: Id<"sessions">,
   userId: Id<"users">,
 ): Promise<void> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session) throw new Error("Session not found");
   if (await hasActiveTaskRun(ctx.db, session)) return;
   await startTaskRunTurn(ctx, session, { userId });

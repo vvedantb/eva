@@ -1,9 +1,9 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { isStandaloneWork, loadWorkSessionForWrite } from "./record";
+import { isStandaloneWork, loadWorkSession } from "./record";
 
-type TaskStatus = Doc<"agentTasks">["status"];
+type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 function isFinished(status: TaskStatus): boolean {
   return status === "done" || status === "cancelled";
@@ -32,7 +32,7 @@ export async function syncSessionWorkArchive(
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
   if (!session || !isStandaloneWork(session)) return;
-  const work = await loadWorkSessionForWrite(ctx, sessionId);
+  const work = await loadWorkSession(ctx.db, sessionId);
   if (!work) return;
   const finished = isFinished(work.workStatus);
   const workStatus = archived

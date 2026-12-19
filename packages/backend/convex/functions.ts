@@ -34,7 +34,6 @@ import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 import { readProjectWorkSessions } from "./_agentTasks/workSessions";
 import {
   loadWorkSession,
-  loadWorkSessionForWrite,
   type WorkSession,
 } from "./_sessions/record";
 
@@ -349,7 +348,7 @@ export async function archiveAgentTask(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
 ): Promise<void> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || session.deletedAt !== undefined) return;
   await cancelTaskRunSchedule(ctx, sessionId);
   await ctx.db.patch(sessionId, { deletedAt: Date.now() });

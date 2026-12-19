@@ -15,7 +15,7 @@ import {
   taskScheduledAt,
 } from "./runState";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
 /** Loads a work session for an edit by the user: access, then not deleted. */
 export async function editableWork(
@@ -23,7 +23,7 @@ export async function editableWork(
   sessionId: Id<"sessions">,
 ): Promise<WorkSession> {
   await getTaskWithAccess(ctx.db, sessionId, ctx.userId);
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session) throw new Error("Session not found");
   await assertTaskNotArchived(ctx.db, session);
   return session;
@@ -107,7 +107,7 @@ export const cancelScheduledExecution = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await getTaskWithAccess(ctx.db, args.id, ctx.userId);
-    const session = await loadWorkSessionForWrite(ctx, args.id);
+    const session = await loadWorkSession(ctx.db, args.id);
     if (!session) throw new Error("Session not found");
     const result =
       session.projectId !== undefined

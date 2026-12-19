@@ -31,7 +31,7 @@ import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
 import { insertWorkSession } from "../_sessions/work";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { ensureMainChat } from "../_sessionChats/helpers";
 import { asWorkSessions } from "./workSessions";
 
@@ -137,7 +137,7 @@ export async function getOwnDraft(
   ctx: MutationCtx & { userId: Id<"users"> },
   id: Id<"sessions">,
 ): Promise<WorkSession> {
-  const draft = await loadWorkSessionForWrite(ctx, id);
+  const draft = await loadWorkSession(ctx.db, id);
   if (
     !draft ||
     (draft.createdBy ?? draft.userId) !== ctx.userId ||

@@ -74,14 +74,13 @@ const avePageContextArgFields = {
   timeZone: v.string(),
   selection: v.optional(v.string()),
 };
-/** The stored `sessions.owner`: old shape for work and coordinator rows; project previews and Manager Ave keep it. */
+/**
+ * The retired `sessions.owner`, still stored on project preview and Manager
+ * Ave rows until `dataMigrations:sessionOwnerMarkers` moves it to
+ * `previewOf` / `aveThreadOf`. No code reads it; a follow-up drops it. Its
+ * task kinds went with `agentTasks` (schema-narrowing-ok: tasksIntoSessions).
+ */
 export const sessionOwnerValidator = v.union(
-  v.object({
-    kind: v.literal("standalone"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
-  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
   v.object({
     kind: v.literal("projectPreview"),
     projectId: v.id("projects"),
@@ -304,7 +303,6 @@ export const chatTurnEntityIdValidator = chatParentIdValidator;
 export const chatReadParentIdValidator = v.union(
   v.id("sessionChats"),
   v.id("sessions"),
-  v.id("agentTasks"),
   v.id("projects"),
 );
 
@@ -333,7 +331,7 @@ export const taskEventValidator = v.object({
  */
 export const coordinatorLinkValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.optional(v.id("agentTasks")),
+  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
@@ -345,7 +343,7 @@ export const coordinatorLinkValidator = v.object({
  */
 export const sentToTaskValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.optional(v.id("agentTasks")),
+  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
 });
 
@@ -356,7 +354,7 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("prCheck") }),
   v.object({
     kind: v.literal("projectUpdate"),
-    taskId: v.optional(v.id("agentTasks")),
+    taskId: v.optional(v.string()),
     sessionId: v.optional(v.id("sessions")),
   }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
@@ -450,13 +448,8 @@ export const prOwnerValidator = v.union(
     sessionRepoId: v.optional(v.id("sessionRepos")),
   }),
   v.object({
-    kind: v.literal("task"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({
     kind: v.literal("project"),
     projectId: v.id("projects"),
-    taskId: v.optional(v.id("agentTasks")),
   }),
 );
 
@@ -534,9 +527,7 @@ export const sessionChatFields = {
   lastThinkingEnabled: v.optional(v.boolean()),
   lastUse1mContext: v.optional(v.boolean()),
   lastFastMode: v.optional(v.boolean()),
-  claudePersistenceSeed: v.optional(
-    v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
-  ),
+  claudePersistenceSeed: v.optional(v.string()),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
   posterIds: v.optional(v.array(v.id("users"))),
   coordinatorContext: v.optional(
@@ -551,49 +542,18 @@ export const taskRunValidator = v.object({
   jobId: v.id("_scheduled_functions"),
 });
 
-export const agentTaskFields = {
-  ...entityNumIdFields,
-  movedToSessionId: v.optional(v.id("sessions")),
-  archivedAt: v.optional(v.number()),
-  shippedAt: v.optional(v.number()),
-  closedAt: v.optional(v.number()),
-  title: v.string(),
-  description: v.optional(v.string()),
-  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  repoId: v.optional(v.id("githubRepos")),
-  linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
-  projectId: v.optional(v.id("projects")),
-  origin: v.optional(taskOriginValidator),
-  tags: v.optional(v.array(v.string())),
-  taskNumber: v.optional(v.number()),
-  status: taskStatusValidator,
-  priority: v.optional(priorityValidator),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-  createdBy: v.id("users"),
-  baseBranch: v.optional(v.string()),
-  branchName: v.optional(v.string()),
-  run: v.optional(taskRunValidator),
-  lastTurnFinishedAt: v.optional(v.number()),
-  lastPersonMessageAt: v.optional(v.number()),
-  watchedByAve: v.optional(v.id("aveThreads")),
-  approvedAt: v.optional(v.number()),
-  handedToCoordinatorAt: v.optional(v.number()),
-  mergedIntoTaskId: v.optional(v.id("agentTasks")),
-  coordinatorRetries: v.optional(v.number()),
-  phaseLabel: v.optional(v.string()),
-  ...prSummaryFields,
-};
-
 /**
- * A work session's record (B14): what its `agentTasks` row held. Every work
- * session (standalone, project task, Draft) has `workStatus`; a project's
- * coordinator chat has `coordinatorOf` instead. `legacyTaskNumber` is the old
- * task `numId`, kept so old `/projects/P/<task number>` links redirect.
+ * What a session is, and a work session's record (B14). Every work session
+ * (standalone, project task, Draft) has `workStatus`; a project's coordinator
+ * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
+ * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `/projects/P/<task number>` links redirect.
  */
 export const sessionWorkFields = {
   projectId: v.optional(v.id("projects")),
   coordinatorOf: v.optional(v.id("projects")),
+  previewOf: v.optional(v.id("projects")),
+  aveThreadOf: v.optional(v.id("aveThreads")),
   workStatus: v.optional(taskStatusValidator),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
@@ -983,7 +943,7 @@ export const automationRunFields = {
   eventKey: v.optional(v.string()),
   targetUrl: v.optional(v.string()),
   eventCursor: v.optional(v.number()),
-  createdTaskId: v.optional(v.id("agentTasks")),
+  createdTaskId: v.optional(v.string()),
   createdSessionId: v.optional(v.id("sessions")),
   superseded: v.optional(v.boolean()),
   headSha: v.optional(v.string()),
@@ -1106,7 +1066,7 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
-  threadTaskIds: v.optional(v.array(v.id("agentTasks"))),
+  threadTaskIds: v.optional(v.array(v.string())),
   threadSessionIds: v.optional(v.array(v.id("sessions"))),
   taskEvent: v.optional(taskEventValidator),
   replyQuote: v.optional(
@@ -1151,7 +1111,7 @@ export const queuedMessageFields = {
 };
 
 export const taskSubscriberFields = {
-  taskId: v.optional(v.id("agentTasks")),
+  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
   userId: v.id("users"),
   subscribed: v.boolean(),
@@ -1250,7 +1210,7 @@ export const sandboxGitCredentialsFields = {
 export const chatSourceFields = {
   sourceKind: v.optional(chatEntityKindValidator),
   sourceSessionId: v.optional(v.id("sessions")),
-  sourceTaskId: v.optional(v.id("agentTasks")),
+  sourceTaskId: v.optional(v.string()),
   sourceProjectId: v.optional(v.id("projects")),
 };
 
@@ -1438,7 +1398,6 @@ export const artifactFields = {
       v.id("sessionChats"),
       v.id("sessions"),
       v.id("projects"),
-      v.id("agentTasks"),
     ),
   ),
   messageId: v.optional(v.id("messages")),
@@ -1536,7 +1495,6 @@ export const sessionProposalFields = {
     v.id("sessionChats"),
     v.id("sessions"),
     v.id("projects"),
-    v.id("agentTasks"),
   ),
   messageId: v.optional(v.id("messages")),
   repoId: v.id("githubRepos"),
@@ -1559,7 +1517,6 @@ export const previewToolCallFields = {
     v.id("sessionChats"),
     v.id("sessions"),
     v.id("projects"),
-    v.id("agentTasks"),
   ),
   kind: v.union(v.literal("list"), v.literal("invoke")),
   name: v.optional(v.string()),
@@ -1578,7 +1535,6 @@ export const previewToolCallFields = {
 
 export const projectTaskReportFields = {
   projectId: v.id("projects"),
-  taskId: v.optional(v.id("agentTasks")),
   sessionId: v.optional(v.id("sessions")),
   kind: v.union(v.literal("report"), v.literal("ask")),
   text: v.string(),
@@ -1590,7 +1546,6 @@ export const projectTaskReportFields = {
 
 export const projectTaskBatchFields = {
   projectId: v.id("projects"),
-  taskIds: v.optional(v.array(v.id("agentTasks"))),
   sessionIds: v.optional(v.array(v.id("sessions"))),
   createdAt: v.number(),
 };
@@ -1607,7 +1562,6 @@ export const projectCoordinatorWakeFields = {
     v.literal("routine"),
     v.literal("preview_failed"),
   ),
-  taskId: v.optional(v.id("agentTasks")),
   sessionId: v.optional(v.id("sessions")),
   key: v.string(),
   text: v.string(),

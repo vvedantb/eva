@@ -811,7 +811,7 @@ async function prepareSessionSandboxInternal(
               sandboxId: handle.id,
               repoId: args.repoId,
               rerun:
-                launchSession?.owner?.kind === "projectPreview"
+                launchSession?.previewOf !== undefined
                   ? "never"
                   : "whenChanged",
             },

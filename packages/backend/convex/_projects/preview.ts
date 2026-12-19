@@ -105,7 +105,7 @@ async function ensurePreviewSession(
     userId: project.userId,
     createdBy: project.userId,
     title: `${project.title} (preview)`,
-    owner: { kind: "projectPreview", projectId: project._id },
+    previewOf: project._id,
     status: "closed",
     branchName,
     baseBranch: resolveSessionBaseBranch(

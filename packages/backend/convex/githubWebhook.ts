@@ -86,7 +86,6 @@ export const handlePullRequestEvent = internalMutation({
     if (nextState === null || nextState === previousState) return null;
 
     const owner = row.owner;
-    if (owner.kind === "task") return null;
     let work: { sessionId: Id<"sessions">; projectId: Id<"projects"> } | undefined;
     if (owner.kind === "session") {
       await notifyIfSessionPrsSettled(ctx, owner.sessionId, previousState);
@@ -152,8 +151,7 @@ async function attachUntrackedPullRequest(
     repoName: args.repoName,
   });
   if (!resolved) return null;
-  const ref = ownerRef(resolved.owner);
-  const existing = ref ? await listOwnerPullRequests(ctx.db, ref) : [];
+  const existing = await listOwnerPullRequests(ctx.db, ownerRef(resolved.owner));
   const ownerHasPrimary = existing.some((row) => row.primary);
   return await recordPullRequest(ctx, {
     owner: resolved.owner,

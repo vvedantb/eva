@@ -43,7 +43,7 @@ describe("project preview sync", () => {
           repoId,
           userId,
           title: "Billing rewrite (preview)",
-          owner: { kind: "projectPreview", projectId: project },
+          previewOf: project,
           status: "active",
           sandboxId: "sbx-preview",
           branchName: buildProjectBranchName(project),

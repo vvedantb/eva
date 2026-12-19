@@ -3,15 +3,11 @@ import type { Id } from "../_generated/dataModel";
 import { findMainChat } from "../_sessionChats/helpers";
 import type { ChatEntityKind } from "../_validators/enums";
 import { findCoordinatorSession } from "../_sessions/owner";
-import { sessionIdOfTask } from "../_sessions/record";
 import { newestChatRow } from "../_messages/taskEvents";
 
 type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
 
-/**
- * A stored chat parent id as a session, chat or project id. Null for a task
- * id: old shape until tasksIntoSessions runs (the migration re-points it).
- */
+/** A stored chat parent id as a session, chat or project id. */
 export function liveChatParentId(
   db: DatabaseReader,
   id: string,
@@ -33,7 +29,7 @@ export function chatParentIdOf(
   );
 }
 
-/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
+/** The main chat of the session or project a chat ref names. */
 export async function resolveChatParent(
   db: DatabaseReader,
   entityKind: ChatEntityKind,
@@ -48,10 +44,7 @@ export async function resolveChatParent(
     return mainChat?._id ?? null;
   }
   if (entityKind === "task") {
-    const taskId = db.normalizeId("agentTasks", entityId);
-    const sessionId =
-      db.normalizeId("sessions", entityId) ??
-      (taskId ? await sessionIdOfTask(db, taskId) : undefined);
+    const sessionId = db.normalizeId("sessions", entityId);
     return sessionId ? ((await findMainChat(db, sessionId))?._id ?? null) : null;
   }
   const projectId = db.normalizeId("projects", entityId);

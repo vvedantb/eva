@@ -44,7 +44,7 @@ import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
 import { moveSessionIntoProject } from "../_sessions/addToProject";
 import { taskLeavesProject } from "../_sessions/leaveProject";
 import { insertWorkSession } from "../_sessions/work";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import {
   applyPrLifecycleTransition,
   findPrimaryPullRequest,
@@ -136,7 +136,7 @@ export const update = authMutation({
       await onProjectTasksChanged(ctx, session.projectId);
     }
     if (targetProject) {
-      const current = await loadWorkSessionForWrite(ctx, args.id);
+      const current = await loadWorkSession(ctx.db, args.id);
       if (current && (await joinProject(ctx, current, targetProject))) {
         await handTasksToCoordinator(ctx, targetProject._id, [args.id]);
       }

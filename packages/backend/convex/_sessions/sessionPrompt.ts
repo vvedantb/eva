@@ -24,7 +24,7 @@ import {
 } from "../_git/branchNames";
 import { sandboxOwnerKey } from "@eva/shared";
 import { sessionOwner, sessionSandboxProfile } from "./owner";
-import { coordinatorProjectId, withWorkRecord } from "./record";
+import { coordinatorProjectId, asWorkSession } from "./record";
 import { lastTurnPublishFailure } from "./resultTarget";
 import { peopleSaidBlock } from "./quietMessages";
 import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
@@ -188,7 +188,7 @@ async function ownerPromptContext(
   const held = args.resendContext
     ? undefined
     : await heldContext(ctx, args.chat, args.model);
-  const work = await withWorkRecord(ctx.db, session);
+  const work = asWorkSession(session);
   if (work && (work.projectId !== undefined || work.description !== undefined)) {
     const project = work.projectId ? await ctx.db.get(work.projectId) : null;
     const turn = workSessionPrompt(work, message, held);

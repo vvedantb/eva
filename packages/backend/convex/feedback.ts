@@ -376,7 +376,7 @@ export const list = authQuery({
         const arg = chatSourceArgFromFields(row);
         if (!arg) continue;
         const key = String(
-          row.sourceSessionId ?? row.sourceTaskId ?? row.sourceProjectId,
+          row.sourceSessionId ?? row.sourceProjectId,
         );
         let canSee = access.get(key);
         if (canSee === undefined) {

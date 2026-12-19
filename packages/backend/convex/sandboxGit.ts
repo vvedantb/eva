@@ -5,14 +5,12 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { authMutation, hasRepoAccess } from "./functions";
 import { sandboxGitSyncValidator } from "./_validators/shapes";
 import { findCoordinatorSession } from "./_sessions/owner";
-import { sessionIdOfTask } from "./_sessions/record";
 
 const BRANCH_MAX_CHARS = 255;
 
 /**
  * The entity a daemon reports a checkout for. Every checkout is a session's:
- * session chats and a project resolve to theirs; a task id is an old id from
- * a daemon started before tasks moved into sessions.
+ * session chats and a project resolve to theirs.
  */
 export const sandboxGitTargetValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
@@ -20,7 +18,6 @@ export const sandboxGitTargetValidator = v.union(
     kind: v.literal("sessionChat"),
     chatId: v.id("sessionChats"),
   }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 
@@ -36,10 +33,6 @@ async function resolveSandboxOwner(
   if (target.kind === "sessionChat") {
     const chat = await ctx.db.get(target.chatId);
     return chat ? await ctx.db.get(chat.sessionId) : null;
-  }
-  if (target.kind === "task") {
-    const sessionId = await sessionIdOfTask(ctx.db, target.taskId);
-    return sessionId ? await ctx.db.get(sessionId) : null;
   }
   return await findCoordinatorSession(ctx.db, target.projectId);
 }

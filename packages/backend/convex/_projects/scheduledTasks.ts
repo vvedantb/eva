@@ -10,7 +10,7 @@ import {
 } from "../functions";
 import { isEntityArchived } from "../numId";
 import {
-  loadWorkSessionForWrite,
+  loadWorkSession,
   type WorkSession,
 } from "../_sessions/record";
 import {
@@ -108,7 +108,7 @@ export const cancelScheduledTask = authMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await loadWorkSessionForWrite(ctx, args.sessionId);
+    const session = await loadWorkSession(ctx.db, args.sessionId);
     if (!session || session.projectId === undefined) {
       throw new Error("Project task not found");
     }

@@ -1,7 +1,7 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { loadWorkSessionForWrite } from "../_sessions/record";
+import { loadWorkSession } from "../_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
@@ -176,7 +176,7 @@ export async function onTaskRunTurnOpened(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
 ): Promise<void> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (session?.workStatus !== "todo") return;
   await ctx.db.patch(sessionId, {
     workStatus: "in_progress",
@@ -191,7 +191,7 @@ export async function onTaskRunTurnClosed(
   finishedAt: number,
 ): Promise<void> {
   if (turn.sessionId === undefined) return;
-  const session = await loadWorkSessionForWrite(ctx, turn.sessionId);
+  const session = await loadWorkSession(ctx.db, turn.sessionId);
   if (!session) return;
   await recordTaskRun(ctx, session, turn, finishedAt, state === "done");
   const waiting =

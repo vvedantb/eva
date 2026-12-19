@@ -8,7 +8,7 @@ import { stripMentionTokens } from "./resolveDocMentions";
 import { stripSkillTokens } from "./skillToken";
 import {
   coordinatorProjectId,
-  withWorkRecord,
+  asWorkSession,
   type WorkSession,
 } from "../_sessions/record";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
@@ -73,7 +73,7 @@ async function ownerSurface(
     const project = await ctx.db.get(projectId);
     return project ? { kind: "project", project } : surface;
   }
-  const work = await withWorkRecord(ctx.db, surface.session);
+  const work = asWorkSession(surface.session);
   return work?.projectId !== undefined ? { kind: "task", session: work } : surface;
 }
 

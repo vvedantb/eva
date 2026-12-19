@@ -39,7 +39,6 @@ import {
 } from "../repoGroups";
 import { insertSessionRepos } from "./insertRepos";
 import { normalizeTaskTags } from "../_agentTasks/helpers";
-import { loadWorkSessionForWrite } from "./record";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -319,7 +318,6 @@ export const update = authMutation({
     } = {};
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
-    await loadWorkSessionForWrite(ctx, args.id);
     await ctx.db.patch(args.id, updates);
 
     if (args.title !== undefined && args.title !== session.title) {

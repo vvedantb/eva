@@ -8,7 +8,7 @@ import {
   listProjectTasksForUser,
 } from "../functions";
 import { isEntityDeleted } from "../numId";
-import { coordinatorProjectId, withWorkRecord } from "../_sessions/record";
+import { coordinatorProjectId, asWorkSession } from "../_sessions/record";
 import {
   chatEntityKindValidator,
   chatRefValidator,
@@ -132,7 +132,7 @@ async function canSeeSession(
   session: Doc<"sessions">,
   userId: Id<"users">,
 ): Promise<boolean> {
-  const work = await withWorkRecord(db, session);
+  const work = asWorkSession(session);
   return work
     ? await hasTaskAccess(db, work, userId)
     : await hasRepoAccess(db, session.repoId, userId);

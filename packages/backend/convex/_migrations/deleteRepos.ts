@@ -14,7 +14,6 @@ import {
 
 const STEPS = [
   "projects",
-  "taskChildren",
   "tasks",
   "sessions",
   "docs",
@@ -35,7 +34,6 @@ function nextStep(current: Step): Step | null {
 
 const stepValidator = v.union(
   v.literal("projects"),
-  v.literal("taskChildren"),
   v.literal("tasks"),
   v.literal("sessions"),
   v.literal("docs"),
@@ -84,31 +82,6 @@ export const deleteRepoStep = internalMutation({
         break;
       }
 
-      case "taskChildren": {
-        const tasks = await readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        );
-        for (const task of tasks) {
-          const streaming = await readAllPages((cursor) =>
-            pagedReader(ctx.db)
-              .query("streamingActivity")
-              .withIndex("by_entity", (q) =>
-                q.eq("entityId", String(task._id)),
-              )
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
-          for (const s of streaming) {
-            await ctx.db.delete(s._id);
-            deleted++;
-          }
-
-        }
-        break;
-      }
-
       case "tasks": {
         const summaries = await readAllPages((cursor) =>
           pagedReader(ctx.db)
@@ -128,16 +101,6 @@ export const deleteRepoStep = internalMutation({
         );
         for (const run of runs) {
           await ctx.db.delete(run._id);
-          deleted++;
-        }
-        const tasks = await readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        );
-        for (const task of tasks) {
-          await ctx.db.delete(task._id);
           deleted++;
         }
         break;

@@ -158,12 +158,7 @@ function previewCommentsUiUrl(): string | undefined {
   return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
 }
 
-const sessionPersistenceIdValidator = v.union(
-  v.id("sessionChats"),
-  v.id("sessions"),
-  v.id("projects"),
-  v.id("agentTasks"),
-);
+const sessionPersistenceIdValidator = v.string();
 
 const PREWARM_LAUNCH_LEASE_WAIT_MS = 90_000;
 const PREWARM_LAUNCH_LEASE_POLL_MS = 500;

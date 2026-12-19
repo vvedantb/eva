@@ -17,7 +17,7 @@ import { takeStandaloneSessions } from "./_sessions/standaloneScan";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
-import { isProjectSession, withWorkRecord } from "./_sessions/record";
+import { isProjectSession } from "./_sessions/record";
 import { takeMatching } from "./_shared/takeMatching";
 import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
@@ -363,9 +363,7 @@ export const search = authQuery({
             );
           }
 
-          const work = await Promise.all(
-            [...sessions, ...tasks].map(async (row) => (await withWorkRecord(ctx.db, row)) ?? row),
-          );
+          const work = [...sessions, ...tasks];
           const drafts = work.filter((row) => row.workStatus === "draft");
           for (const draft of filterActiveEntities(drafts)) {
             const draftTitle = draft.title || "Untitled draft";

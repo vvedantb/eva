@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
 import { syncSessionWorkArchive } from "./sessionTask";
-import { coordinatorProjectId, isStandaloneWork, withWorkRecord } from "./record";
+import { coordinatorProjectId, isStandaloneWork } from "./record";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -123,15 +123,8 @@ export async function listRepoSessionsByArchive(
 }
 
 /** Drops sessions that have not started: To do and Draft work. */
-export async function filterStartedSessions(
-  db: DatabaseReader,
-  sessions: Doc<"sessions">[],
-): Promise<Doc<"sessions">[]> {
-  const records = await Promise.all(
-    sessions.map((session) => withWorkRecord(db, session)),
+export function filterStartedSessions(sessions: Doc<"sessions">[]): Doc<"sessions">[] {
+  return sessions.filter(
+    (session) => session.workStatus !== "todo" && session.workStatus !== "draft",
   );
-  return sessions.filter((_, index) => {
-    const status = records[index]?.workStatus;
-    return status !== "todo" && status !== "draft";
-  });
 }

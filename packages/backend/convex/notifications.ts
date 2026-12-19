@@ -6,7 +6,7 @@ import {
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
-import { withWorkRecord } from "./_sessions/record";
+import { asWorkSession } from "./_sessions/record";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -119,7 +119,7 @@ export async function createNotification(
 
   const doc = params.docId ? await ctx.db.get(params.docId) : null;
   const sessionRow = params.sessionId ? await ctx.db.get(params.sessionId) : null;
-  const session = sessionRow ? ((await withWorkRecord(ctx.db, sessionRow)) ?? sessionRow) : null;
+  const session = sessionRow ? (asWorkSession(sessionRow) ?? sessionRow) : null;
   const projectId = params.projectId ?? session?.projectId;
   const project = projectId ? await ctx.db.get(projectId) : null;
 

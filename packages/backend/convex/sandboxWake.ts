@@ -22,7 +22,6 @@ import {
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
 } from "./_sessions/owner";
-import { sessionIdOfTask } from "./_sessions/record";
 import { loadOwnerEntityWithAccess } from "./_sessions/queries";
 
 const wakeTargetValidator = v.union(
@@ -47,10 +46,7 @@ async function resolveWakeTarget(
     return normalized ? { kind, id: normalized } : null;
   }
   if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    const sessionId =
-      ctx.db.normalizeId("sessions", id) ??
-      (taskId ? await sessionIdOfTask(ctx.db, taskId) : undefined);
+    const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId ? { kind: "session", id: sessionId } : null;
   }
   const normalized = ctx.db.normalizeId("projects", id);
@@ -68,7 +64,7 @@ async function wakeOwnerTarget(
     : { kind: "owner", owner };
 }
 
-/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
+/** The session or owner a preview wake link names. */
 export const resolveTarget = internalQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.union(wakeTargetValidator, v.null()),
@@ -92,7 +88,6 @@ type WakeView = Infer<typeof wakeViewValidator>;
  * whose startup steps it shows, the sandbox to poll for readiness and the dev port. Null when the id is malformed, the
  * entity is gone, or the caller may not see it. A task, project or project
  * preview without a session yet reads as closed.
- * Old shape until tasksIntoSessions runs: a task id resolves to its session.
  */
 export const getWakeTarget = authQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },

@@ -44,7 +44,7 @@ import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
-type TaskStatus = Doc<"agentTasks">["status"];
+type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 /** A session and its main chat, made on first use. */
 export type OwnedSessionContext = {
