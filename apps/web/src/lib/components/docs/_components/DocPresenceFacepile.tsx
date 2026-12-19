@@ -3,7 +3,6 @@ import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
 import { InitialsAvatar } from "@eva/shared/user-initials";
-import { userInitials } from "@eva/shared";
 import { tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
@@ -52,7 +51,7 @@ function UserAvatar({ name }: { name?: string }) {
   return (
     <span title={name ?? "User"} className="flex">
       <InitialsAvatar
-        initials={userInitials({ fullName: name })}
+        user={name ? { fullName: name } : undefined}
         size="md"
         className="border-2 border-background"
       />

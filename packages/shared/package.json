@@ -8,6 +8,7 @@
     "./performanceMetrics": "./src/performanceMetrics.ts",
     "./sandboxPorts": "./src/sandboxPorts.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
+    "./avatarTone": "./src/avatarTone.ts",
     "./activityTrace": "./src/activityTrace.ts",
     "./evaReply": "./src/evaReply.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",

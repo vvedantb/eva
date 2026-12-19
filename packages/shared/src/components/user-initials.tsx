@@ -15,7 +15,16 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
-import { userInitials, type UserInitialsFields } from "./userInitials";
+import {
+  avatarTone,
+  avatarToneStyle,
+  NEUTRAL_AVATAR_TONE,
+} from "../avatarTone";
+import {
+  userDisplayName,
+  userInitials,
+  type UserInitialsFields,
+} from "./userInitials";
 
 const ONLINE_THRESHOLD_MS = 120_000;
 
@@ -24,38 +33,51 @@ type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 type AvatarSize = "sm" | "md" | "lg" | "xl" | "chat";
 
 const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
-  sm: "size-5 text-[10px]",
+  sm: "size-5 text-[9px]",
   md: "size-7 text-[11px]",
   lg: "size-9 text-[13px]",
   xl: "size-14 text-lg",
-  chat: "text-[11px]",
+  chat: "text-[10px]",
 };
 
+/** Tinted, glossy initials disc; no user shows a neutral person glyph. */
 export function InitialsAvatar({
-  initials,
+  user,
   size = "sm",
   className,
 }: {
-  initials: string;
+  user: UserInitialsFields | undefined;
   size?: AvatarSize;
   className?: string;
 }) {
+  const name = user ? userDisplayName(user) || (user.email ?? "") : "";
+  const tone = user ? avatarTone(name) : NEUTRAL_AVATAR_TONE;
   return (
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-medium leading-none text-accent-soft-foreground",
+        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium leading-none tracking-tight",
         AVATAR_SIZE_CLASS[size],
         className,
       )}
-      style={
-        size === "chat"
+      style={{
+        ...avatarToneStyle(tone),
+        ...(size === "chat"
           ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
-          : undefined
-      }
+          : undefined),
+      }}
     >
-      {initials}
+      {user ? userInitials(user) : <PersonGlyph />}
     </span>
+  );
+}
+
+function PersonGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-full" fill="currentColor">
+      <circle cx="12" cy="9" r="4.25" />
+      <ellipse cx="12" cy="24" rx="8" ry="6.5" />
+    </svg>
   );
 }
 
@@ -63,14 +85,6 @@ const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
 function isUsersTableId(id: string): id is Id<"users"> {
   return USER_ID_PATTERN.test(id);
-}
-
-function getUserName(user: UserFields): string {
-  return (
-    `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() ||
-    user.fullName ||
-    ""
-  );
 }
 
 export function UserInitials({
@@ -93,8 +107,9 @@ export function UserInitials({
   const user = preloadedUser ?? fetchedUser;
   if (!user) return null;
 
-  const name = getUserName(user);
-  const online = !!user.lastSeenAt && Date.now() - user.lastSeenAt < 120_000;
+  const name = userDisplayName(user);
+  const online =
+    !!user.lastSeenAt && Date.now() - user.lastSeenAt < ONLINE_THRESHOLD_MS;
   const presenceSuffix = online
     ? " · Online"
     : user.lastSeenAt
@@ -117,12 +132,14 @@ export function UserInitials({
 
   const avatar = (
     <div className="relative flex items-center justify-center rounded-full">
-      <InitialsAvatar initials={userInitials(user)} size={size} />
+      <InitialsAvatar user={user} size={size} />
       {!hideLastSeen && user.lastSeenAt && (
         <span
-          className={`absolute bottom-0 left-0 ${dotSize} block rounded-full border-2 border-background ${
-            online ? "bg-success" : "bg-warning"
-          }`}
+          className={cn(
+            "absolute -bottom-px -right-px block rounded-full border-2 border-background",
+            dotSize,
+            online ? "bg-success" : "bg-warning",
+          )}
         />
       )}
     </div>

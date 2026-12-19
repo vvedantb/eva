@@ -1,10 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import {
-  PREVIEW_COMMENTS_COPY,
-  previewAuthorInitials,
-} from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
@@ -45,7 +42,7 @@ export function PreviewCommentCard({
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
-        <InitialsAvatar initials={previewAuthorInitials(comment.author)} />
+        <InitialsAvatar user={{ fullName: comment.author }} />
         <span className="shrink-0 font-medium text-foreground">
           {comment.author}
         </span>

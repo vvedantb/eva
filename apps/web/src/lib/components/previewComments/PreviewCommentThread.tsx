@@ -8,7 +8,6 @@ import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   PREVIEW_COMMENTS_COPY,
-  previewAuthorInitials,
 } from "@eva/shared/previewComments";
 import {
   Button,
@@ -120,7 +119,7 @@ export function PreviewCommentThread({
         >
         <div>
           <PostHeader
-            avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
+            avatar={<InitialsAvatar user={{ fullName: comment.author }} />}
             name={comment.author}
             at={comment.timestamp}
           />
@@ -148,7 +147,7 @@ export function PreviewCommentThread({
                 post.eva ? (
                   <IconEva title="Eva" size={20} />
                 ) : (
-                  <InitialsAvatar initials={previewAuthorInitials(post.author)} />
+                  <InitialsAvatar user={{ fullName: post.author }} />
                 )
               }
               name={post.author}
