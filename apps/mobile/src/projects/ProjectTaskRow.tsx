@@ -4,6 +4,7 @@ import {
   projectPullRequestLine,
   projectPullRequestTitle,
   type ProjectPullRequest,
+  type ProjectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react-native";
@@ -24,8 +25,8 @@ import { useScheme } from "@/ui/theme";
 function FlatRow({
   icon,
   title,
-  line,
-  inline = false,
+  meta,
+  detail,
   trailing,
   accessibilityLabel,
   accessibilityHint,
@@ -34,8 +35,8 @@ function FlatRow({
 }: {
   icon: ReactNode;
   title: string;
-  line: string;
-  inline?: boolean;
+  meta?: string;
+  detail?: string;
   trailing?: ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -46,7 +47,7 @@ function FlatRow({
   return (
     <SurfaceRow
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint ?? line}
+      accessibilityHint={accessibilityHint}
       backgroundColor="transparent"
       className="min-h-11 flex-row items-start gap-2.5 px-2 py-2"
       onPress={onPress}
@@ -54,25 +55,23 @@ function FlatRow({
       longPressLabel="Task actions"
     >
       <View className="h-5 justify-center">{icon}</View>
-      {inline ? (
-        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+      <View className="min-w-0 flex-1">
+        <View className="min-w-0 flex-row items-center gap-2.5">
           <Text numberOfLines={1} className="min-w-0 shrink font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
             {title}
           </Text>
-          <Text className="shrink-0 font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
-            {line}
-          </Text>
+          {meta ? (
+            <Text className="shrink-0 font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
+              {meta}
+            </Text>
+          ) : null}
         </View>
-      ) : (
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
-            {title}
-          </Text>
+        {detail ? (
           <Text numberOfLines={1} className="font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
-            {line}
+            {detail}
           </Text>
-        </View>
-      )}
+        ) : null}
+      </View>
       {trailing}
     </SurfaceRow>
   );
@@ -86,7 +85,7 @@ export function ProjectTaskRow({
 }: {
   task: ProjectTaskListRow;
   view: ProjectTaskView;
-  line: string;
+  line: ProjectTaskRowLine;
   onLongPress?: () => void;
 }) {
   const router = useRouter();
@@ -99,7 +98,8 @@ export function ProjectTaskRow({
       <FlatRow
         icon={icon}
         title="Locked task"
-        line={line}
+        meta={line.number}
+        detail={line.actionReason}
         trailing={<IconLock size={14} color={muted} />}
         accessibilityLabel="Locked task"
         accessibilityHint="You do not have access to this repo"
@@ -111,13 +111,14 @@ export function ProjectTaskRow({
     <FlatRow
       icon={icon}
       title={displayTitle(task.title)}
-      line={line}
+      meta={line.number}
+      detail={line.actionReason}
       trailing={
         <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
           {timeAgo(task.updatedAt)}
         </Text>
       }
-      accessibilityLabel={displayTitle(task.title)}
+      accessibilityLabel={`${displayTitle(task.title)}, ${line.full}`}
       onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
       onLongPress={onLongPress}
     />
@@ -131,8 +132,8 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
     <FlatRow
       icon={<PrIcon state={pr.state} scheme={scheme} />}
       title={title}
-      line={projectPullRequestLine(pr)}
-      inline
+      meta={projectPullRequestLine(pr)}
+      accessibilityHint={projectPullRequestLine(pr)}
       accessibilityLabel={`Open the PR ${title}, ${prStateLabel(pr.state).toLowerCase()}`}
       onPress={() => void openExternalUrl(pr.prUrl)}
     />

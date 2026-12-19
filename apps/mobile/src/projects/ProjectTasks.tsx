@@ -7,7 +7,7 @@ import {
   projectStatusFromRows,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
-  projectTaskSummaryLine,
+  projectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
@@ -102,7 +102,7 @@ export function ProjectTasks({
     ) : undefined;
   const lineFor = (row: ProjectTaskListRow, view: ProjectTaskView) => {
     const otherRepo = row.repoId !== undefined && row.repoId !== project.repoId ? reposById.get(String(row.repoId)) : undefined;
-    return projectTaskSummaryLine(row, view, {
+    return projectTaskRowLine(row, view, {
       notes: notesByTask.get(row._id),
       failed: failedTaskIds.has(row._id),
       otherRepoLabel: otherRepo ? repoDisplayLabel(otherRepo) : undefined,

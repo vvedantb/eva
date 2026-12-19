@@ -5,7 +5,7 @@ import {
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
-  projectTaskSummaryLine,
+  projectTaskRowLine,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
@@ -67,7 +67,7 @@ function ProjectTaskRowFor({
       task={row}
       view={view}
       open={context.openTaskIds.has(row._id)}
-      line={projectTaskSummaryLine(row, view, {
+      line={projectTaskRowLine(row, view, {
         open: context.openTaskIds.has(row._id),
         notes: context.notesByTask.get(row._id),
         failed: context.failedTaskIds.has(row._id),
