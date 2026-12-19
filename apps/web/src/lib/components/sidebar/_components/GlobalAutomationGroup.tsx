@@ -20,6 +20,7 @@ import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
+import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { sidebarTextPreview } from "@/lib/components/sidebar/sidebarTextPreview";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
@@ -174,14 +175,16 @@ export function GlobalAutomationGroup({
                             onClick={onNavigate}
                             className={sidebarNavLinkClass(isSelected)}
                           >
-                            <span
-                              className={cn(
-                                "h-2 w-2 shrink-0 rounded-full",
-                                automation.enabled
-                                  ? "bg-success"
-                                  : "bg-muted-foreground/30",
-                              )}
-                            />
+                            <span className={SESSIONS_LEADING_SLOT}>
+                              <span
+                                className={cn(
+                                  "size-2 rounded-full",
+                                  automation.enabled
+                                    ? "bg-success"
+                                    : "bg-muted-foreground/30",
+                                )}
+                              />
+                            </span>
                             <span className="min-w-0 flex-1 truncate">
                               {automation.title}
                             </span>

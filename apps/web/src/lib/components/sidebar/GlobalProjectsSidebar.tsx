@@ -56,10 +56,7 @@ import {
   useRepoGroupPreview,
 } from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import {
-  SESSIONS_LEADING_SLOT,
-  SESSIONS_ROW_X,
-} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
 import {
   SharedLayoutNav,
@@ -519,7 +516,6 @@ function SidebarProjectRow({
                 onClick={onNavigate}
                 className={cn(
                   sidebarNavLinkClass(isSelected),
-                  SESSIONS_ROW_X,
                   "flex-col items-stretch gap-1",
                 )}
               >
@@ -558,7 +554,7 @@ function SidebarProjectRow({
                 <Link
                   to={href}
                   onClick={onNavigate}
-                  className={cn(sidebarNavLinkClass(isSelected), SESSIONS_ROW_X)}
+                  className={sidebarNavLinkClass(isSelected)}
                 >
                   {leading}
                   <span className="min-w-0 flex-1 truncate">{project.title}</span>

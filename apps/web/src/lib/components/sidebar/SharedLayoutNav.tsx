@@ -1,5 +1,6 @@
 import { cn } from "@vvedantb/ui";
 import { m } from "motion/react";
+import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   createContext,
   use,
@@ -89,13 +90,10 @@ export function SharedLayoutNavSurface({
   );
 }
 
-export function sidebarNavLinkClass(
-  isActive: boolean,
-  collapsed?: boolean,
-): string {
+export function sidebarNavLinkClass(isActive: boolean): string {
   return cn(
-    "group motion-press active:scale-[0.99] flex w-full items-center gap-2 rounded-menu-item px-4 py-1.5 text-2sm leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/35",
-    collapsed && "lg:justify-center lg:px-0",
+    "group motion-press active:scale-[0.99] flex w-full items-center gap-2 rounded-menu-item py-1.5 text-2sm leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/35",
+    SESSIONS_ROW_X,
     isActive
       ? "font-medium text-sidebar-primary"
       : "text-sidebar-foreground/80 hover:text-sidebar-foreground",
