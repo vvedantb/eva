@@ -9,7 +9,6 @@ import {
   CHAT_LOG_INSTRUCTION,
   CHAT_UI_INSTRUCTION,
   MANAGER_AVE_INSTRUCTION,
-  PROPOSE_SESSION_FOLLOW_UP_RULE,
   REPLY_STYLE_INSTRUCTION,
   VISUAL_CHANGE_INSTRUCTION,
 } from "../prompts";
@@ -70,14 +69,12 @@ function buildChatRuntimeSection(
     runtime.inProject === true
       ? ""
       : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;`;
-  const proposeSessionFollowUp =
-    runtime.inProject === true ? "" : `\n- ${PROPOSE_SESSION_FOLLOW_UP_RULE}`;
   return `
 
 ## This chat (from Eva):
 ${prLine} When the user asks you to open or merge a PR, push and run \`gh pr create\` yourself; Eva reuses a PR that is already open. A chat can hold several PRs: open an extra one from a side branch named \`${branchName}-<short-slug>\`. Eva links PRs from this branch or that prefix to this chat; a PR from any other branch name is not linked.
 ${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
-- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
+- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
 }
 
 type DigestEntry = { isUser: boolean; line: string };
@@ -148,6 +145,7 @@ export function buildEditPrompt({
   readableRepos = [],
   linkedRepos = [],
   followUp = false,
+  instructionsHeld = false,
   staticInSystemPrompt = false,
   runtime,
 }: {
@@ -161,6 +159,7 @@ export function buildEditPrompt({
   readableRepos?: ReadonlyArray<{ owner: string; name: string }>;
   linkedRepos?: LinkedRepoPromptRow[];
   followUp?: boolean;
+  instructionsHeld?: boolean;
   staticInSystemPrompt?: boolean;
   runtime?: ChatRuntimeFacts;
 }): string {
@@ -179,15 +178,19 @@ Eva runs the app dev server in the Preview Console (tmux) on port ${devPortText}
 ## Preview link (the app has one):
 The dev server is reachable from outside the sandbox, and opening the link starts it. When the user asks for "the link", "the preview", "the URL", or to open something you built, call eva MCP \`get_preview_url\` — with no arguments it answers for this chat, and \`path\` points it at a route ("/demo/referral-portal"). Paste the \`previewUrl\` it returns. Never reply that no link exists, and never guess a staging or production address for unmerged work: the branch is not deployed, but this sandbox serves it. The link needs an Eva login and dies with the sandbox, so say that rather than presenting it as a public address.`;
   const guardRails = `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
-- Do all work on "${branchName}". Do not commit or push to "${baseBranch}" unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.
-- If you change code: \`git add -A -- ':!*.png' ... ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}"\``;
+- Do all work on "${branchName}". Do not commit or push to "${baseBranch}" unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.`;
+  const linkedReposSection = buildLinkedReposSection(
+    { owner: repo.owner, name: repo.name, branchName },
+    linkedRepos,
+    commitMessage,
+  );
   const ownedInstructions = (readableReposBlock: string) =>
-    `${buildLinkedReposSection({ owner: repo.owner, name: repo.name, branchName }, linkedRepos, commitMessage)}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;
+    `${linkedReposSection}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;
   if (followUp) {
     return `${message}
 
 ${guardRails}
-- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. The full Eva session instructions from earlier in this conversation still apply.${ownedInstructions("")}`;
+- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. The full Eva session instructions from earlier in this conversation still apply${instructionsHeld ? ", including your Role style, Custom Instructions and the repo System Prompt, which have not changed" : ""}.${instructionsHeld ? linkedReposSection : ownedInstructions("")}`;
   }
   const runtimeSection = runtime
     ? buildChatRuntimeSection(runtime, branchName, devPortText)
@@ -195,7 +198,7 @@ ${guardRails}
   return `${message}${devServerSection}${runtimeSection}
 
 ${guardRails}
-- Duplicate/extract PR (when the user asks to ship this session's work as a separate PR that merges independently): never push this branch's commits to another ref — identical SHAs make GitHub auto-merge this session's PR. Instead squash onto a fresh side branch, named after this one so Eva links the new PR to this chat: \`git fetch origin && git checkout --no-track -b ${branchName}-<short-slug> origin/${baseBranch} && git merge --squash ${branchName} && git commit -m "<summary>" && git push -u origin refs/heads/${branchName}-<short-slug>:refs/heads/${branchName}-<short-slug> && gh pr create --fill --base ${baseBranch} && git checkout ${branchName}\`. Always push by explicit refspec like that — never \`git push origin HEAD\` or a bare \`git push\`. Resolve squash conflicts if any. After that PR merges, merge the base branch into ${branchName} before continuing.
+- To ship this chat's work as a separate PR that merges on its own, load the \`eva-extract-pr\` skill first.
 - Questions only: answer without unnecessary edits. No build/lint/test unless asked.${runtime?.askTeammatesEnabled === true ? ASK_TEAMMATES_INSTRUCTION : ""}
 - Never commit images/video or \`plan.md\`.${buildAgentMemoryBlock(runtime?.agentMemoryEnabled)}${staticInSystemPrompt ? "" : CHAT_STATIC_INSTRUCTIONS}${ownedInstructions(buildReadableReposBlock(readableRepos))}`;
 }

@@ -33,6 +33,7 @@ import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
 import {
   childContextBlocks,
   coordinatorContextBlocks,
+  fingerprint,
   heldContext,
   type HeldContext,
 } from "./coordinatorContext";
@@ -178,8 +179,12 @@ async function ownerPromptContext(
   inProject: boolean;
   repoPromptHeld?: boolean;
   coordinatorContext?: HeldContext;
+  held?: HeldContext;
 }> {
   const { session, message } = args;
+  const held = args.resendContext
+    ? undefined
+    : await heldContext(ctx, args.chat, args.model);
   const owner = sessionOwner(session);
   const loaded = await loadSessionTask(ctx.db, session);
   const task =
@@ -187,10 +192,6 @@ async function ownerPromptContext(
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
     const turn = taskOwnerPrompt(task, message);
-    const held =
-      project && !args.resendContext
-        ? await heldContext(ctx, args.chat, args.model)
-        : undefined;
     const projectBlock = project
       ? await childTaskProjectBlock(
           ctx,
@@ -211,15 +212,13 @@ async function ownerPromptContext(
           : undefined,
       prUrl: owner.kind === "standalone" ? session.prUrl : task.prUrl,
       inProject: project !== null,
+      held,
     };
   }
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (project) {
     const timeZone = project.timeZone ?? "UTC";
-    const held = args.resendContext
-      ? undefined
-      : await heldContext(ctx, args.chat, args.model);
     const context = coordinatorContextBlocks(
       {
         summary: await projectBriefBlock(ctx, project),
@@ -250,9 +249,10 @@ async function ownerPromptContext(
       inProject: true,
       coordinatorContext:
         getAIModelProvider(args.model) === "claude" ? context.current : undefined,
+      held,
     };
   }
-  return { message, prUrl: session.prUrl, inProject: false };
+  return { message, prUrl: session.prUrl, inProject: false, held };
 }
 
 export async function buildSessionPrompt(
@@ -316,6 +316,11 @@ export async function buildSessionPrompt(
     chat.provider,
   );
   const followUp = handoff.kind === "none" && hasDeliveredTurn(history);
+  const instructionsHash = fingerprint(
+    `${customInstructionsBlock}\n${repo.systemPrompt ?? ""}\n${rootDirectory}`,
+  );
+  const instructionsHeld =
+    followUp && owner.held?.instructionsHash === instructionsHash;
   const linkedRepos = linkedRepoRows.map((row) => ({
     owner: row.owner,
     name: row.name,
@@ -338,6 +343,7 @@ export async function buildSessionPrompt(
     readableRepos,
     linkedRepos,
     followUp,
+    instructionsHeld,
     staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
@@ -360,5 +366,12 @@ export async function buildSessionPrompt(
     prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
-  return { prompt, branchName, coordinatorContext: owner.coordinatorContext };
+  return {
+    prompt,
+    branchName,
+    coordinatorContext:
+      getAIModelProvider(args.model) === "claude"
+        ? { ...owner.coordinatorContext, instructionsHash }
+        : owner.coordinatorContext,
+  };
 }

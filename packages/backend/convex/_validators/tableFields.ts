@@ -382,6 +382,7 @@ export const coordinatorContextValidator = v.object({
   rulesHash: v.optional(v.string()),
   briefHash: v.optional(v.string()),
   repoPromptHash: v.optional(v.string()),
+  instructionsHash: v.optional(v.string()),
 });
 
 export const pendingTurnFields = {

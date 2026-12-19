@@ -436,6 +436,7 @@ import type * as _systemSkills_evaAsk from "../_systemSkills/evaAsk.js";
 import type * as _systemSkills_evaAudit from "../_systemSkills/evaAudit.js";
 import type * as _systemSkills_evaCapture from "../_systemSkills/evaCapture.js";
 import type * as _systemSkills_evaDesign from "../_systemSkills/evaDesign.js";
+import type * as _systemSkills_evaExtractPr from "../_systemSkills/evaExtractPr.js";
 import type * as _systemSkills_evaGrabProof from "../_systemSkills/evaGrabProof.js";
 import type * as _systemSkills_evaPlan from "../_systemSkills/evaPlan.js";
 import type * as _systemSkills_evaResolveConflicts from "../_systemSkills/evaResolveConflicts.js";
@@ -1084,6 +1085,7 @@ declare const fullApi: ApiFromModules<{
   "_systemSkills/evaAudit": typeof _systemSkills_evaAudit;
   "_systemSkills/evaCapture": typeof _systemSkills_evaCapture;
   "_systemSkills/evaDesign": typeof _systemSkills_evaDesign;
+  "_systemSkills/evaExtractPr": typeof _systemSkills_evaExtractPr;
   "_systemSkills/evaGrabProof": typeof _systemSkills_evaGrabProof;
   "_systemSkills/evaPlan": typeof _systemSkills_evaPlan;
   "_systemSkills/evaResolveConflicts": typeof _systemSkills_evaResolveConflicts;
