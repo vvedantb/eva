@@ -59,7 +59,7 @@ The business team opens the project and sees what is launched, what is in progre
 11. Cross-repo projects: one repo for each child task (decision 13).
 12. Hub awareness between the coordinator and child tasks (decision 14).
 
-**v2 and v3:** see `projects-as-orchestrator-v2-v3.md` (outline only; research again when each stage starts).
+**After v1:** see `sessions-and-projects.md` (the combined plan).
 
 ## Current state (main at `03eb256a1`, verified 2026-11-19)
 
@@ -251,7 +251,7 @@ This is the core change. Do it alone, with no UI change.
 
 ### Step 8 — (moved to v2) Adopt a session into a project
 
-Not in v1 (decision 21). See `projects-as-orchestrator-v2-v3.md`. In v1, a person brings earlier work into a project by giving the coordinator the session's PR link or summary.
+Not in v1 (decision 21). See `sessions-and-projects.md` (phase 8). In v1, a person brings earlier work into a project by giving the coordinator the session's PR link or summary.
 
 ### Step 9 — Convert old projects and narrow the schema
 
