@@ -135,7 +135,10 @@ export const mintInstallationToken = internalAction({
  */
 export type SandboxGitAccess =
   | { kind: "write"; repo?: { githubId?: number; name: string } }
-  | { kind: "read"; repo: { githubId?: number; name: string } };
+  | { kind: "read"; repo: { githubId?: number; name: string } }
+  | { kind: "none" };
+
+type RepoGitAccess = Exclude<SandboxGitAccess, { kind: "none" }>;
 
 export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
 
@@ -147,7 +150,7 @@ export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
  */
 export async function mintSandboxGitToken(
   installationId: number,
-  access: SandboxGitAccess,
+  access: RepoGitAccess,
 ): Promise<{ token: string; expiresAt: number }> {
   const { repo } = access;
   if (!repo) throw new Error("Sandbox Git credentials require a repository");
