@@ -19,7 +19,7 @@ export default function AppSettingsScreen() {
   const full = useQuery(api.githubRepos.get, repo ? { id: repo._id } : "skip");
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="App" fallbackHref="/settings" />
+      <RouterStackPageHeader title="App" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (
