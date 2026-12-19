@@ -208,7 +208,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: "**/node_modules"
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ inputs.package_manager }}-node${{ inputs.node_version }}-${{ hashFiles('**/pnpm-lock.yaml', '**/package-lock.json') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ inputs.package_manager }}-node${{ inputs.node_version }}-${{ hashFiles('pnpm-lock.yaml', 'package-lock.json') }}
 
       # The pnpm store, with a fallback key: after a lockfile change the last
       # store is restored and only the changed packages are downloaded. Skipped
@@ -226,7 +226,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           # v2 first; fall back to the pre-v2 prefix so PRs stay warm until
           # main saves a complete v2 store.
           restore-keys: |
@@ -262,12 +262,15 @@ jobs:
       # Save only on a push to main, and only when the restore was not an exact
       # hit, so no pull request run pays for a save. Runs after Prune so the
       # saved store has no dropped packages. It needs a successful install.
+      # Keys hash the root lockfile only: after install, '**/pnpm-lock.yaml'
+      # also matches lockfiles inside node_modules, so the save key never
+      # matched the restore key and every main push re-uploaded the store.
       - name: Save the pnpm store
         if: ${{ inputs.package_manager == 'pnpm' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' && steps.install.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Decide the test scope from the PR diff and export it to every later
       # step (via GITHUB_ENV, so the command runner's `bash -c` children inherit

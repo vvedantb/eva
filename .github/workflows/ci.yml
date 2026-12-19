@@ -230,7 +230,7 @@ jobs:
         if: steps.backend.outputs.changed == 'true'
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
             pnpm-store-${{ runner.os }}-${{ runner.arch }}-

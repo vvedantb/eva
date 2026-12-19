@@ -1,6 +1,7 @@
 {
   "packageId": "com.projectvdotuk.eva",
   "apkPrefix": "eva",
+  "reactNativeArchitectures": "arm64-v8a",
   "publicEnv": [
     "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY",
     "EXPO_PUBLIC_CONVEX_URL",
