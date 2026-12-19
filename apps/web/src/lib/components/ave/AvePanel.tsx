@@ -12,6 +12,7 @@ import {
   ViewTransitionSuspense,
 } from "@vvedantb/ui";
 import { AveMark } from "@/lib/components/ave/AveMark";
+import { AveNewChatButton } from "@/lib/components/ave/AveNewChatButton";
 import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButtonClass";
 import { PANEL_POSITION_STYLE } from "@/lib/components/ave/useAveLauncherPosition";
 
@@ -64,6 +65,7 @@ export function AvePanel({
         <span className="flex-1 truncate text-sm font-medium">
           Manager Ave
         </span>
+        <AveNewChatButton />
         <Tooltip>
           <TooltipTrigger asChild>
             <Link

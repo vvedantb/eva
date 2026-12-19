@@ -4,7 +4,11 @@ export const AVE_COPY = {
   title: "Manager Ave",
   placeholder: "Ask Manager Ave to start or check on agents...",
   emptyTitle: "What should your agents work on?",
-  emptyDescription: "Manager Ave starts sessions and quick tasks across your codebases, then reports back here.",
+  emptyDescription: "Manager Ave starts sessions, quick tasks and projects across your codebases, then reports back here.",
+  notSetUpTitle: "Manager Ave is not set up yet",
+  notSetUpDescription: "An admin must pick the Ave repo in that repo's settings.",
+  newChat: "New chat",
+  newChatError: "Couldn't start a new chat",
   loadError: "Manager Ave could not load",
   sendError: "Couldn't send to Manager Ave",
   stopError: "Couldn't stop Manager Ave",
@@ -22,6 +26,7 @@ export function splitAveFollowUps<
     userId?: string;
     isSystemAlert?: boolean;
     orchestratorNotification?: boolean;
+    systemSender?: object;
     finishedAt?: number;
   },
 >(messages: M[], isExecuting: boolean): { transcript: M[]; followUps: AveHeldFollowUp<NonNullable<M["userId"]>>[] } {
@@ -35,7 +40,8 @@ export function splitAveFollowUps<
       index > inFlightIndex &&
       message.role === "user" &&
       message.isSystemAlert !== true &&
-      message.orchestratorNotification !== true;
+      message.orchestratorNotification !== true &&
+      message.systemSender === undefined;
     if (isFollowUp) followUps.push({ id: message._id, content: message.content, userId: message.userId });
     else transcript.push(message);
   });

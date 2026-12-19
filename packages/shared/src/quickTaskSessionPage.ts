@@ -44,7 +44,8 @@ export type SessionOwnerShape<TaskId> =
   | { kind: "standalone"; taskId: TaskId }
   | { kind: "task"; taskId: TaskId }
   | { kind: "project" }
-  | { kind: "projectPreview" };
+  | { kind: "projectPreview" }
+  | { kind: "ave" };
 
 export function sessionTaskId<TaskId>(
   owner: SessionOwnerShape<TaskId>,

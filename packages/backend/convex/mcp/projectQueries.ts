@@ -24,6 +24,7 @@ import {
 
 const callerOwnerValidator = v.union(
   v.object({ kind: v.literal("project"), projectId: v.string() }),
+  v.object({ kind: v.literal("ave"), threadId: v.string() }),
   v.object({
     kind: v.literal("task"),
     taskId: v.string(),
@@ -61,25 +62,43 @@ export const resolveCallerOwner = internalQuery({
     if (chatId) {
       const context = await loadSessionChat(ctx.db, chatId);
       if (!context) return null;
-      const owner = sessionOwner(context.session);
-      if (owner.kind === "project") {
-        return { kind: "project", projectId: String(owner.projectId) };
-      }
-      return owner.kind === "task" ? await taskOwner(ctx.db, owner.taskId) : null;
+      return await sessionCallerOwner(ctx.db, context.session);
     }
     if (args.entityId === undefined) return null;
     const sessionId = ctx.db.normalizeId("sessions", args.entityId);
     const session = sessionId ? await ctx.db.get(sessionId) : null;
-    if (!session) return null;
-    if (session.owner.kind === "project") {
-      return {
-        kind: "project",
-        projectId: String(session.owner.projectId),
-      };
+    return session ? await sessionCallerOwner(ctx.db, session) : null;
+  },
+});
+
+async function sessionCallerOwner(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+): Promise<CallerOwner | null> {
+  const owner = sessionOwner(session);
+  switch (owner.kind) {
+    case "project":
+      return { kind: "project", projectId: String(owner.projectId) };
+    case "task":
+      return await taskOwner(db, owner.taskId);
+    case "ave": {
+      const thread = await db.get(owner.threadId);
+      return thread && thread.archivedAt === undefined
+        ? { kind: "ave", threadId: String(owner.threadId) }
+        : null;
     }
-    return session.owner.kind === "task"
-      ? await taskOwner(ctx.db, session.owner.taskId)
-      : null;
+    default:
+      return null;
+  }
+}
+
+export const projectNumId = internalQuery({
+  args: { projectId: v.string() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    return project?.numId ?? null;
   },
 });
 

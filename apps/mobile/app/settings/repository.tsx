@@ -25,6 +25,7 @@ import { BaseBranchChip } from "@/chat/BranchChips";
 import { ModelChip } from "@/chat/ModelChip";
 import { useUpdateRepoConfig } from "@/settings/useUpdateRepoConfig";
 import { SwitchRow } from "@/ui/SwitchRow";
+import { AveRepoSwitchRow } from "@/settings/AveRepoSwitchRow";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
@@ -110,6 +111,7 @@ function RepositorySettings({ repo }: { repo: Repo }) {
           checked={repo.agentMemoryEnabled === true}
           onCheckedChange={(on) => commit({ agentMemoryEnabled: on })}
         />
+        <AveRepoSwitchRow repoId={repo._id} />
       </SettingsSection>
       <SettingsSection title="This app">
         <View className="gap-5">

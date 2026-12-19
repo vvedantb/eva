@@ -1,3 +1,4 @@
+import { buildAveTurnPrompt } from "../_ave/prompt";
 import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
@@ -292,6 +293,24 @@ export async function buildSessionPrompt(
 
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
+  if (sessionOwner(session).kind === "ave") {
+    return {
+      prompt: buildAveTurnPrompt({
+        now: new Date(),
+        user: {
+          name:
+            user?.fullName ??
+            ([user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
+              undefined),
+          isAdmin: user?.isAdmin === true,
+        },
+        role: user?.role ?? undefined,
+        customInstructions: user?.customInstructions ?? undefined,
+        message: prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage,
+      }),
+      branchName,
+    };
+  }
 
   const [readableRepos, linkedRepoRows, owner, history, peopleSaid] =
     await Promise.all([

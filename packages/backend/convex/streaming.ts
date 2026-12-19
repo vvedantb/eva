@@ -73,7 +73,7 @@ const setArgs = {
   pendingQuestion: v.optional(v.string()),
 };
 
-async function readStreamingActivity(ctx: QueryCtx, entityId: string) {
+export async function readStreamingActivity(ctx: QueryCtx, entityId: string) {
   const streaming = await ctx.db
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", entityId))

@@ -1067,17 +1067,28 @@ export const messageFields = {
   ),
 };
 
-export const aveThreadFields = {
-  userId: v.id("users"),
-  status: v.union(v.literal("idle"), v.literal("running")),
+/**
+ * The AI Gateway Ave's run state, from before Ave ran in a sandbox.
+ * `migrations/clearLegacyAve` clears it and the `aveMessages` rows; a
+ * follow-up then drops these fields and that table.
+ */
+export const legacyAveThreadFields = {
+  status: v.optional(v.union(v.literal("idle"), v.literal("running"))),
   runId: v.optional(v.string()),
   runStartedAt: v.optional(v.number()),
   runMessageId: v.optional(v.id("aveMessages")),
   rerunRequested: v.optional(v.boolean()),
   cancelRequested: v.optional(v.boolean()),
+};
+
+/** One person's Manager Ave chat: its session (`owner.kind` "ave") runs in the sandbox. */
+export const aveThreadFields = {
+  userId: v.id("users"),
+  sessionId: v.optional(v.id("sessions")),
   readAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
   updatedAt: v.number(),
+  ...legacyAveThreadFields,
 };
 
 export const aveMessageFields = {
@@ -1183,6 +1194,7 @@ export const appSettingsFields = {
   sandboxIdlePauseMode: v.optional(sandboxIdlePauseModeValidator),
   sandboxIdleAfterAgentMinutes: v.optional(v.number()),
   sandboxIdleAfterInteractionMinutes: v.optional(v.number()),
+  aveSandboxRepoId: v.optional(v.id("githubRepos")),
 };
 
 export const sandboxActivitySourceValidator = v.union(

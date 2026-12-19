@@ -15,6 +15,7 @@ import {
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 import { ConfigModelField } from "./ConfigModelField";
+import { AveRepoToggleRow } from "./AveRepoToggleRow";
 
 type RepoConfigFields = {
   defaultBaseBranch?: string;
@@ -126,6 +127,7 @@ export function RepositorySettingsSection({
             />
           }
         />
+        <AveRepoToggleRow repoId={repoId} />
       </SettingsSection>
     </>
   );
