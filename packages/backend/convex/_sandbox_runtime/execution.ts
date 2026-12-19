@@ -108,6 +108,7 @@ import {
   isTransientTransportError,
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
+  commitWorkingTree,
   writeBranchPublishPolicy,
   type BranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
@@ -1392,6 +1393,16 @@ export const pushLinkedRepoBranches = internalAction({
           `cd ${quotedPath} && git config --unset-all http.https://github.com/.extraheader 2>/dev/null; git remote set-url origin ${quote([`https://github.com/${row.owner}/${row.name}.git`])} && GIT_TERMINAL_PROMPT=0 git fetch --no-tags origin ${quote([row.baseBranch])}`,
           120,
         );
+        const checkedOut = (
+          await execHandle(sandbox, `cd ${quotedPath} && git branch --show-current`, 10)
+        ).trim();
+        if (checkedOut === row.branchName) {
+          await commitWorkingTree(
+            sandbox,
+            quotedPath,
+            "task: checkpoint uncommitted work at turn end",
+          );
+        }
         const rangeSpec = `origin/${row.baseBranch}..${row.branchName}`;
         const unpublishedCount = (
           await execHandle(

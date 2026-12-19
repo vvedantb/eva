@@ -130,7 +130,6 @@ export type LinkedRepoPromptRow = {
 export function buildLinkedReposSection(
   primary: { owner: string; name: string; branchName: string },
   linkedRepos: LinkedRepoPromptRow[],
-  commitMessage: string,
 ): string {
   if (linkedRepos.length === 0) return "";
   const primaryLine = `- ${primary.owner}/${primary.name}   ${primaryLinkPath(primary.name)}   (primary, your cwd)   branch ${primary.branchName}`;
@@ -143,8 +142,7 @@ export function buildLinkedReposSection(
 ## Linked repositories
 This session spans several repos. All are checked out under /tmp/workspace:
 ${[primaryLine, ...linkedLines].join("\n")}
-Commit in each repo you change: cd <path> && git add -A -- ':!*.png' ':!*.jpg' ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}".
 Before running a linked repo's commands, load its env: cd <path> && set -a && . ./.env.eva && set +a (the file is absent when the repo has no Eva env vars).
-Never push. Eva pushes every repo that has new commits and opens one PR per repo after the turn.
+Eva commits and pushes every repo you changed after the turn, and opens one PR per repo.
 Keep plan.md, screenshots/ and recordings/ in /tmp/repo.`;
 }

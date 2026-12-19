@@ -98,7 +98,6 @@ export async function buildTaskRunPrompt(
         branchName: row.branchName,
         baseBranch: row.baseBranch,
       })),
-      task.title.slice(0, 50).replace(/"/g, '\\"'),
     );
   return { prompt, resolvedTaskDescription };
 }

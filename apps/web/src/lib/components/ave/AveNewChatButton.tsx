@@ -11,6 +11,7 @@ export function AveNewChatButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
+        {/* design-check-ignore-next-line — an Ave header icon button, styled like the panel's other header buttons (AVE_HEADER_BUTTON_CLASS) */}
         <button
           type="button"
           onClick={() =>

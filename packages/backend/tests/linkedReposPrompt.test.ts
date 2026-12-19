@@ -6,7 +6,6 @@ test("buildLinkedReposSection returns nothing for a single-repo session", () => 
     buildLinkedReposSection(
       { owner: "evalucom", name: "carepulse-web", branchName: "eva/session-1" },
       [],
-      "add nursing home filter",
     ),
   ).toBe("");
 });
@@ -30,7 +29,6 @@ test("buildLinkedReposSection describes the primary and every linked repo", () =
         baseBranch: "develop",
       },
     ],
-    'add nursing home filter \\"urgent\\"',
   );
 
   expect(section).toBe(`
@@ -40,8 +38,7 @@ This session spans several repos. All are checked out under /tmp/workspace:
 - evalucom/carepulse-web   /tmp/workspace/carepulse-web   (primary, your cwd)   branch eva/session-1
 - evalucom/carepulse-api   /tmp/workspace/carepulse-api   branch eva/session-1   base main
 - evalucom/carepulse-worker   /tmp/workspace/carepulse-worker   branch eva/session-1   base develop
-Commit in each repo you change: cd <path> && git add -A -- ':!*.png' ':!*.jpg' ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: add nursing home filter \\"urgent\\"".
 Before running a linked repo's commands, load its env: cd <path> && set -a && . ./.env.eva && set +a (the file is absent when the repo has no Eva env vars).
-Never push. Eva pushes every repo that has new commits and opens one PR per repo after the turn.
+Eva commits and pushes every repo you changed after the turn, and opens one PR per repo.
 Keep plan.md, screenshots/ and recordings/ in /tmp/repo.`);
 });
