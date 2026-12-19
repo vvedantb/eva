@@ -163,7 +163,6 @@ export function buildEditPrompt({
   staticInSystemPrompt?: boolean;
   runtime?: ChatRuntimeFacts;
 }): string {
-  const commitMessage = message.slice(0, 50).replace(/"/g, '\\"');
   const baseBranch = repo.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const devPortText =
     devPort !== undefined ? String(devPort) : "its configured dev port";
@@ -182,7 +181,6 @@ The dev server is reachable from outside the sandbox, and opening the link start
   const linkedReposSection = buildLinkedReposSection(
     { owner: repo.owner, name: repo.name, branchName },
     linkedRepos,
-    commitMessage,
   );
   const ownedInstructions = (readableReposBlock: string) =>
     `${linkedReposSection}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;

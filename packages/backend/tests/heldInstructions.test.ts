@@ -81,3 +81,54 @@ test("chat follow-ups hold settings until they change or the context is summaris
     expect(resent.prompt).toContain("Repo rule.");
   });
 });
+
+test("a task chat holds its description until it changes or the context is summarised", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "held-brief" });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const sessionId = await insertStandaloneSession(ctx.db, {
+      repoId,
+      userId,
+      createdBy: userId,
+      title: "Held brief",
+      status: "closed",
+      numId: 2,
+    });
+    const session = await ctx.db.get(sessionId);
+    if (session?.owner.kind !== "standalone") throw new Error("no task");
+    const taskId = session.owner.taskId;
+    const BRIEF = "Add a CSV export to the stats page.";
+    await ctx.db.patch(taskId, { description: BRIEF });
+    const chatId = await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
+    await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "start", timestamp: 1 });
+
+    const first = await prompt(ctx, chatId);
+    expect(first.prompt).toContain(BRIEF);
+    await ctx.db.patch(chatId, {
+      coordinatorContext: { ...first.coordinatorContext, fromTime: 0 },
+    });
+    const replyId = await ctx.db.insert("messages", {
+      parentId: chatId,
+      role: "assistant",
+      content: "done",
+      timestamp: 2,
+      finishedAt: 3,
+    });
+    await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "next ask", timestamp: 4 });
+
+    expect((await prompt(ctx, chatId)).prompt).not.toContain(BRIEF);
+
+    await ctx.db.patch(taskId, { description: `${BRIEF} Include totals.` });
+    expect((await prompt(ctx, chatId)).prompt).toContain("Include totals.");
+    await ctx.db.patch(taskId, { description: BRIEF });
+
+    await ctx.db.patch(replyId, { activityLog: "Context compacted" });
+    expect((await prompt(ctx, chatId)).prompt).toContain(BRIEF);
+  });
+});
