@@ -21,9 +21,8 @@ export function buildEvaTaskUrl(
   projectId?: string,
   rootDirectory?: string,
 ): string {
-  const base = repoUrl(repoOwner, repoName, rootDirectory);
-  if (projectId) return `${base}/${ENTITY_SECTION.project}/${projectId}`;
-  return `${base}/${ENTITY_SECTION.task}/${sessionId}`;
+  if (projectId) return buildEvaProjectUrl(repoOwner, repoName, projectId, rootDirectory);
+  return buildEvaSessionUrl(repoOwner, repoName, sessionId, rootDirectory);
 }
 
 export function buildEvaSessionUrl(

@@ -43,10 +43,6 @@ export async function resolveChatParent(
     const mainChat = await findMainChat(db, sessionId);
     return mainChat?._id ?? null;
   }
-  if (entityKind === "task") {
-    const sessionId = db.normalizeId("sessions", entityId);
-    return sessionId ? ((await findMainChat(db, sessionId))?._id ?? null) : null;
-  }
   const projectId = db.normalizeId("projects", entityId);
   if (!projectId) return null;
   const session = await findCoordinatorSession(db, projectId);

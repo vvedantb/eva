@@ -116,7 +116,6 @@ function quotedTitle(question: string): string {
 
 function sourceKindLabel(kind: SourceKind): string {
   if (kind === "session") return "Session";
-  if (kind === "task") return "Task";
   return "Project";
 }
 

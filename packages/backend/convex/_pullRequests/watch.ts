@@ -130,7 +130,6 @@ function ownerFor(
     const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId === null ? null : { kind, sessionId };
   }
-  if (kind === "task") return null;
   const projectId = ctx.db.normalizeId("projects", id);
   return projectId === null ? null : { kind, projectId };
 }

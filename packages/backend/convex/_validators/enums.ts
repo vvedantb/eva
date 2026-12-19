@@ -179,7 +179,7 @@ export const notificationTypeValidator = v.union(
   v.literal("thread_answer"),
 );
 
-export const CHAT_ENTITY_KINDS = ["session", "task", "project"] as const;
+export const CHAT_ENTITY_KINDS = ["session", "project"] as const;
 export const chatEntityKindValidator = v.union(
   ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
