@@ -33,7 +33,7 @@ export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
   return (
     <ScrollView contentContainerStyle={{ gap: 8, padding: 12 }}>
       {scheduled.map((routine) => (
-        <View key={routine.taskId} className={ROW_CLASS} style={{ backgroundColor: theme.secondary }}>
+        <View key={routine.sessionId} className={ROW_CLASS} style={{ backgroundColor: theme.secondary }}>
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-sm" style={{ color: theme.foreground }}>
               {routineTitle(routine)}
@@ -45,7 +45,7 @@ export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
           <Button
             variant="ghost"
             size="sm"
-            onPress={() => void cancel({ taskId: routine.taskId }).catch(() => toast.error("Couldn't cancel the routine"))}
+            onPress={() => void cancel({ sessionId: routine.sessionId }).catch(() => toast.error("Couldn't cancel the routine"))}
           >
             Cancel
           </Button>

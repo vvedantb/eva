@@ -1,5 +1,5 @@
-import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import type { WorkSession } from "../_sessions/record";
 
 import { taskHasRun } from "./runSummary";
 
@@ -12,18 +12,18 @@ const PREVIEW_ALLOWED_STATUSES = [
 
 export async function isPreviewSandboxAllowed(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  if (PREVIEW_ALLOWED_STATUSES.some((status) => status === task.status)) {
+  if (PREVIEW_ALLOWED_STATUSES.some((status) => status === session.workStatus)) {
     return true;
   }
-  return task.status === "todo" && (await taskHasRun(db, task._id));
+  return session.workStatus === "todo" && (await taskHasRun(db, session._id));
 }
 
 export function previewSandboxNotAllowedError(
-  task: Pick<Doc<"agentTasks">, "status">,
+  session: Pick<WorkSession, "workStatus">,
 ): Error {
   return new Error(
-    `Task must be running, in code_review, business_review or done status, or have run before, to start sandbox. Current status: ${task.status}`,
+    `Task must be running, in code_review, business_review or done status, or have run before, to start sandbox. Current status: ${session.workStatus}`,
   );
 }

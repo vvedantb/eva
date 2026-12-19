@@ -2,11 +2,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { lastTaskRunOutcome } from "../_agentTasks/taskRunStatus";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
-import {
-  sessionOwnerProjectId,
-  sessionOwnerTaskId,
-} from "../_sessions/owner";
 import { findWorkChat } from "../_sessions/ownerState";
+import {
+  coordinatorProjectId,
+  withWorkRecord,
+  type WorkSession,
+} from "../_sessions/record";
 
 export async function evaChatSettings(
   db: DatabaseReader,
@@ -33,9 +34,9 @@ export async function projectAccount(
 
 export async function takesEvaSettings(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  const last = await lastTaskRunOutcome(db, task);
+  const last = await lastTaskRunOutcome(db, session);
   return last !== null && last.usageLimited;
 }
 
@@ -53,15 +54,13 @@ export function accountHolder(
 
 export async function sessionAccountHolder(
   db: DatabaseReader,
-  session: Pick<Doc<"sessions">, "owner" | "createdBy" | "userId">,
+  session: Doc<"sessions">,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<Id<"users">> {
   const fallback = session.createdBy ?? session.userId;
   if (providerAccountId === undefined) return fallback;
-  const taskId = sessionOwnerTaskId(session);
-  const task = taskId !== undefined ? await db.get(taskId) : null;
-  const project =
-    task?.projectId !== undefined ? await db.get(task.projectId) : null;
+  const projectId = (await withWorkRecord(db, session))?.projectId;
+  const project = projectId !== undefined ? await db.get(projectId) : null;
   return accountHolder(
     project ? await projectAccount(db, project) : null,
     providerAccountId,
@@ -71,11 +70,9 @@ export async function sessionAccountHolder(
 
 export async function sessionProject(
   db: DatabaseReader,
-  session: Pick<Doc<"sessions">, "owner">,
+  session: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
-  const projectId = sessionOwnerProjectId(session);
-  if (projectId !== undefined) return await db.get(projectId);
-  const taskId = sessionOwnerTaskId(session);
-  const task = taskId !== undefined ? await db.get(taskId) : null;
-  return task?.projectId !== undefined ? await db.get(task.projectId) : null;
+  const projectId =
+    coordinatorProjectId(session) ?? (await withWorkRecord(db, session))?.projectId;
+  return projectId !== undefined ? await db.get(projectId) : null;
 }

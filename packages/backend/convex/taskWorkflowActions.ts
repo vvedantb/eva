@@ -41,7 +41,7 @@ export { buildEvaTaskUrl, buildEvaSessionUrl } from "./_env/webAppUrl";
 function buildTaskPullRequestBody(params: {
   repoOwner: string;
   repoName: string;
-  taskId: Id<"agentTasks">;
+  sessionId: Id<"sessions">;
   projectId: Id<"projects"> | undefined;
   taskDescription: string | undefined;
   rootDirectory: string;
@@ -51,7 +51,7 @@ function buildTaskPullRequestBody(params: {
   const evaUrl = buildEvaTaskUrl(
     params.repoOwner,
     params.repoName,
-    params.taskId,
+    params.sessionId,
     params.projectId,
     params.rootDirectory || undefined,
   );
@@ -78,10 +78,10 @@ async function withVisiblePrFailure<T>(
  * PR step failed. Idempotent: returns the existing PR URL if one is already
  * live on the task branch. The body matches the format the workflow would produce. */
 export const createTaskPr = action({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.object({ url: v.string() }),
   handler: async (ctx, args): Promise<{ url: string }> =>
-    withVisiblePrFailure(`createTaskPr task=${args.taskId}`, async () => {
+    withVisiblePrFailure(`createTaskPr session=${args.sessionId}`, async () => {
       const identity = await ctx.auth.getUserIdentity();
       if (!identity) {
         throw new Error("Not authenticated");
@@ -89,11 +89,11 @@ export const createTaskPr = action({
 
       const data = await ctx.runQuery(
         internal.taskWorkflow.getTaskPrCreationData,
-        { taskId: args.taskId },
+        { sessionId: args.sessionId },
       );
       await getActionRepoWithAccess(ctx, data.repoId);
       return {
-        url: await openTaskPr(ctx, args.taskId, data, data.isQuickTask),
+        url: await openTaskPr(ctx, args.sessionId, data, data.isQuickTask),
       };
     }),
 });
@@ -104,7 +104,7 @@ type TaskPrCreationData = FunctionReturnType<
 
 async function openTaskPr(
   ctx: GenericActionCtx<DataModel>,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   data: TaskPrCreationData,
   draft: boolean,
 ): Promise<string> {
@@ -122,7 +122,7 @@ async function openTaskPr(
     body: buildTaskPullRequestBody({
       repoOwner: data.repoOwner,
       repoName: data.repoName,
-      taskId,
+      sessionId,
       projectId: data.projectId,
       taskDescription: data.taskDescription,
       rootDirectory: data.rootDirectory,
@@ -136,7 +136,7 @@ async function openTaskPr(
   });
 
   await ctx.runMutation(internal.taskWorkflow.recordManualTaskPr, {
-    taskId,
+    sessionId,
     prUrl,
     draft,
   });
@@ -144,19 +144,19 @@ async function openTaskPr(
 }
 
 export const ensureTaskChatPr = internalAction({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const data = await ctx.runQuery(
       internal.taskWorkflow.getTaskPrCreationData,
-      { taskId: args.taskId },
+      { sessionId: args.sessionId },
     );
     if (data.taskStatus === "cancelled") return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(
         ctx,
-        args.taskId,
+        args.sessionId,
         data,
         data.taskStatus !== "code_review",
       );

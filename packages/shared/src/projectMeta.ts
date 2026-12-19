@@ -4,7 +4,6 @@ import {
   priorityCompare,
   type DisplayTaskStatus,
   type Priority,
-  type TaskStatus,
 } from "./taskMeta";
 
 export const PROJECT_SORT_FIELDS = ["created", "title", "priority"] as const;
@@ -140,31 +139,6 @@ export function clearedProjectFilter(
 
 export function clearedProjectFilters(): ClearedProjectFilters {
   return { hiddenPhases: [], sortField: "created", sortDir: "desc" };
-}
-
-export interface SectionableProjectTask {
-  status: TaskStatus;
-  createdAt: number;
-  lastRunStartedAt?: number;
-}
-
-export function projectTaskSections<T extends SectionableProjectTask>(
-  tasks: readonly T[],
-): Array<{ status: DisplayTaskStatus; tasks: T[]; defaultOpen: boolean }> {
-  const lastRun = (task: T) => task.lastRunStartedAt ?? task.createdAt;
-  return TASK_STATUSES.map((status) => {
-    const matching = tasks.filter((task) => task.status === status);
-    const sorted =
-      status === "todo"
-        ? matching
-        : matching.sort((a, b) => lastRun(b) - lastRun(a));
-    return {
-      status,
-      tasks: sorted,
-      defaultOpen:
-        sorted.length > 0 && status !== "done" && status !== "cancelled",
-    };
-  });
 }
 
 export type ProjectTaskProgress = Record<DisplayTaskStatus, number> & {

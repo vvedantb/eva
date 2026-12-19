@@ -1,7 +1,7 @@
 import type { Doc } from "@eva/backend";
 
-type TaskStatus = Doc<"agentTasks">["status"];
-type PrState = NonNullable<Doc<"agentTasks">["prState"]>;
+type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
+type PrState = NonNullable<Doc<"sessions">["prState"]>;
 
 export interface TaskStageFacts {
   status: TaskStatus;
@@ -10,7 +10,7 @@ export interface TaskStageFacts {
 
 export interface ProjectTaskFacts extends TaskStageFacts {
   id: string;
-  taskNumber?: number;
+  numId?: number;
   approved: boolean;
   withCoordinator?: boolean;
   halted?: "failed" | "cancelled";
@@ -184,7 +184,7 @@ export function tasksToStart(
         !task.runPending &&
         task.scheduled !== true,
     )
-    .sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0));
+    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
   let opusSlots =
     maxOpusTasks -
     tasks.filter((task) => task.opus && task.runPending).length;

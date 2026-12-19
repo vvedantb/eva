@@ -1,23 +1,25 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { projectTaskFacts } from "@eva/shared/projectView";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Pressable, Text, View } from "react-native";
+import type { Chat } from "@/chat/useChatModelPick";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
 import { PrIcon } from "@/sessions/SessionGroup";
 import { useScheme } from "@/ui/theme";
 
-export type ProjectTaskRow = FunctionReturnType<typeof api.agentTasks.listByProject>[number];
+export type ProjectTaskRow = FunctionReturnType<typeof api.sessions.listByProject>[number];
 
-export function useProjectTaskRow(taskId: Id<"agentTasks"> | undefined): ProjectTaskRow | undefined {
-  const task = useQuery(api.agentTasks.get, taskId ? { id: taskId } : "skip");
+export function useProjectTaskRow(chat: Chat | null | undefined): ProjectTaskRow | undefined {
+  const sessionId = chat?.session?.id;
+  const projectId = chat?.session?.projectId;
   const rows = useQuery(
-    api.agentTasks.listByProject,
-    task?.projectId ? { projectId: task.projectId, archived: task.archivedAt !== undefined } : "skip",
+    api.sessions.listByProject,
+    projectId ? { projectId, archived: chat?.archived === "task" } : "skip",
   );
-  return rows?.find((row) => row._id === taskId);
+  return rows?.find((row) => row._id === sessionId);
 }
 
 export function ProjectTaskFacts({ task }: { task: ProjectTaskRow }) {
@@ -25,7 +27,7 @@ export function ProjectTaskFacts({ task }: { task: ProjectTaskRow }) {
   const muted = EVA_THEME[scheme].mutedForeground;
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const repos = useQuery(api.githubRepos.list, {});
-  const prs = useQuery(api.pullRequests.listForOwner, hideGitDetails ? "skip" : { owner: { kind: "task", taskId: task._id } });
+  const prs = useQuery(api.pullRequests.listForOwner, hideGitDetails ? "skip" : { owner: { kind: "session", sessionId: task._id } });
   const openPr = useOpenPr();
   const facts = projectTaskFacts(task, repos ?? [], prs ?? []);
   return (

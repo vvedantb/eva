@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   assertProjectNotArchived,
@@ -9,6 +9,10 @@ import {
   hasTaskAccess,
 } from "../functions";
 import { isEntityArchived } from "../numId";
+import {
+  loadWorkSessionForWrite,
+  type WorkSession,
+} from "../_sessions/record";
 import {
   cancelTaskRunSchedule,
   taskScheduledAt,
@@ -23,14 +27,14 @@ import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
 
 export async function cancelScheduledProjectTask(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<TaskRunTransition> {
-  const result = await cancelTaskRunSchedule(ctx, task._id);
-  if (!result.ok || task.status !== "todo") return result;
-  await ctx.db.patch(task._id, { status: "cancelled", updatedAt: Date.now() });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "cancelled");
-  await reconcileTaskCloseTimes(ctx, task._id);
-  await closeTaskReports(ctx, task._id);
+  const result = await cancelTaskRunSchedule(ctx, session._id);
+  if (!result.ok || session.workStatus !== "todo") return result;
+  await ctx.db.patch(session._id, { workStatus: "cancelled", updatedAt: Date.now() });
+  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
+  await reconcileTaskCloseTimes(ctx, session._id);
+  await closeTaskReports(ctx, session._id);
   return result;
 }
 
@@ -38,16 +42,16 @@ export async function cancelProjectSchedules(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<void> {
-  for (const task of await listProjectTasks(ctx.db, projectId)) {
-    if (taskScheduledAt(task) !== undefined) {
-      await cancelScheduledProjectTask(ctx, task);
+  for (const session of await listProjectTasks(ctx.db, projectId)) {
+    if (taskScheduledAt(session) !== undefined) {
+      await cancelScheduledProjectTask(ctx, session);
     }
   }
 }
 
 export async function startScheduledProjectTask(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   projectId: Id<"projects">,
   scheduledAt: number,
 ): Promise<void> {
@@ -56,24 +60,24 @@ export async function startScheduledProjectTask(
     !project ||
     isEntityArchived(project) ||
     project.completedAt !== undefined ||
-    isEntityArchived(task) ||
-    task.status !== "todo"
+    session.deletedAt !== undefined ||
+    session.workStatus !== "todo"
   ) {
     return;
   }
-  if (await hasActiveTaskRun(ctx.db, task)) return;
-  if (!(await startProjectTask(ctx, task))) return;
+  if (await hasActiveTaskRun(ctx.db, session)) return;
+  if (!(await startProjectTask(ctx, session))) return;
   await requestCoordinatorWake(ctx, {
     projectId,
     reason: "scheduled_start",
-    key: `scheduled_start:${task._id}:${scheduledAt}`,
-    text: `Scheduled task ${taskLabel(task)} started.`,
+    key: `scheduled_start:${session._id}:${scheduledAt}`,
+    text: `Scheduled task ${taskLabel(session)} started.`,
   });
 }
 
 const scheduledProjectTaskValidator = v.object({
-  taskId: v.id("agentTasks"),
-  taskNumber: v.optional(v.number()),
+  sessionId: v.id("sessions"),
+  numId: v.optional(v.number()),
   title: v.string(),
   scheduledAt: v.number(),
 });
@@ -83,16 +87,16 @@ export const listScheduledTasks = authQuery({
   returns: v.array(scheduledProjectTaskValidator),
   handler: async (ctx, args) => {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
-    const tasks = await listProjectTasks(ctx.db, args.projectId);
+    const sessions = await listProjectTasks(ctx.db, args.projectId);
     const rows = [];
-    for (const task of tasks) {
-      const scheduledAt = taskScheduledAt(task);
+    for (const session of sessions) {
+      const scheduledAt = taskScheduledAt(session);
       if (scheduledAt === undefined) continue;
-      if (!(await hasTaskAccess(ctx.db, task, ctx.userId))) continue;
+      if (!(await hasTaskAccess(ctx.db, session, ctx.userId))) continue;
       rows.push({
-        taskId: task._id,
-        taskNumber: task.taskNumber,
-        title: task.title,
+        sessionId: session._id,
+        numId: session.numId,
+        title: session.title,
         scheduledAt,
       });
     }
@@ -101,23 +105,23 @@ export const listScheduledTasks = authQuery({
 });
 
 export const cancelScheduledTask = authMutation({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || task.projectId === undefined) {
+    const session = await loadWorkSessionForWrite(ctx, args.sessionId);
+    if (!session || session.projectId === undefined) {
       throw new Error("Project task not found");
     }
     const project = await getProjectWithAccess(
       ctx.db,
-      task.projectId,
+      session.projectId,
       ctx.userId,
     );
     assertProjectNotArchived(project);
-    if (!(await hasTaskAccess(ctx.db, task, ctx.userId))) {
+    if (!(await hasTaskAccess(ctx.db, session, ctx.userId))) {
       throw new Error("Project task not found");
     }
-    const result = await cancelScheduledProjectTask(ctx, task);
+    const result = await cancelScheduledProjectTask(ctx, session);
     if (!result.ok) throw new Error(result.reason);
     return null;
   },

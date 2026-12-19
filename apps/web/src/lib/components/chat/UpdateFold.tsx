@@ -101,10 +101,10 @@ function TaskConversationLine({
   row: ChatBodyMessage;
   opener: ConversationOpener;
 }) {
-  const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  const taskId = row.sentToTask?.sessionId ?? row.coordinatorLink?.sessionId;
   const task = useQuery(
     api.projects.coordinatorExchangeTask,
-    taskId === undefined || opener === "fromCoordinator" ? "skip" : { taskId },
+    taskId === undefined || opener === "fromCoordinator" ? "skip" : { sessionId: taskId },
   );
   const name =
     opener === "fromCoordinator"
@@ -162,7 +162,7 @@ export function TaskThreadLine({
   const taskId = taskThreadTaskId(thread);
   const tasks = useQuery(
     api.projects.coordinatorExchangeTasks,
-    taskId === undefined ? "skip" : { taskIds: [taskId] },
+    taskId === undefined ? "skip" : { sessionIds: [taskId] },
   );
   const task = tasks?.[0];
   if (!task) return null;
@@ -221,15 +221,15 @@ export function ForwardedTaskMedia({
 }) {
   const shared = forwardedTaskMedia(messages);
   const namesTask = forwardedMediaNamesTask(messages);
-  const taskIds = [...new Set(shared.map((row) => row.taskId))];
+  const sessionIds = [...new Set(shared.map((row) => row.sessionId))];
   const tasks = useQuery(
     api.projects.coordinatorExchangeTasks,
-    namesTask && taskIds.length > 0 ? { taskIds } : "skip",
+    namesTask && sessionIds.length > 0 ? { sessionIds } : "skip",
   );
   if (shared.length === 0 || (namesTask && tasks === undefined)) return null;
   const taskById = new Map((tasks ?? []).map((task) => [task._id, task]));
   return shared.map((row) => {
-    const task = namesTask ? taskById.get(row.taskId) : undefined;
+    const task = namesTask ? taskById.get(row.sessionId) : undefined;
     return (
       <div
         key={row.messageId}

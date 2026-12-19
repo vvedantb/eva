@@ -111,7 +111,7 @@ export const generateOwnerTitle = internalAction({
   handler: async (ctx, args) => {
     try {
       const title = await generateRequestTitle(
-        args.owner.kind,
+        args.owner.kind === "work" ? "task" : "project",
         tokenizedToDisplayText(args.prompt),
       );
       if (!title) {
@@ -221,7 +221,7 @@ export const regenerateProjectTitle = action({
  */
 export const generateTaskTags = internalAction({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     title: v.string(),
     description: v.optional(v.string()),
     existingTags: v.array(v.string()),
@@ -277,8 +277,8 @@ export const generateTaskTags = internalAction({
       if (tags.length === 0) {
         return null;
       }
-      await ctx.runMutation(internal.agentTasks.applyGeneratedTags, {
-        taskId: args.taskId,
+      await ctx.runMutation(internal._agentTasks.internal.applyGeneratedTags, {
+        sessionId: args.sessionId,
         tags,
       });
     } catch (error) {

@@ -357,7 +357,7 @@ export const LANDING_MCP_CARDS = [
 export const LANDING_MCP_CALLS = [
   { tool: "list_repos", result: "4 repositories" },
   { tool: "get_document", result: "Checkout rework — PRD" },
-  { tool: "create_task", result: "acme/web #142" },
+  { tool: "create_session", result: "acme/web #142" },
   { tool: "run_query", result: "18 rows" },
 ] as const;
 

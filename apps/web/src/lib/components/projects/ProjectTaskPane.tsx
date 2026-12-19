@@ -125,7 +125,7 @@ function ProjectTaskSandboxPanes({
   autoWakeEligible,
   onScreen,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   owner: SandboxOwner;
   sandbox: OwnedSandboxFields;
   repoId: Id<"githubRepos">;
@@ -165,7 +165,7 @@ function ProjectTaskSandboxPanes({
     <div className="h-full overflow-hidden">
       <SandboxRailPanes
         activeTab={paneTab}
-        artifactSource={{ kind: "task", taskId }}
+        artifactSource={{ kind: "session", sessionId: taskId }}
         files={
           <LazyFilesPanel
             sandboxId={sandbox.sandboxId}

@@ -604,12 +604,6 @@ const sessionChatQueueConfig: ChatQueueConfig<
   },
   orchestratorNotifyChild: async (ctx, { session }, id) => {
     const owner = sessionOwner(session);
-    if (owner.kind === "task") {
-      const task = await ctx.db.get(owner.taskId);
-      return task?.watchedByAve === undefined
-        ? undefined
-        : { kind: "task", taskId: owner.taskId };
-    }
     if (owner.kind === "project") {
       const project = await ctx.db.get(owner.projectId);
       return project?.watchedByAve === undefined

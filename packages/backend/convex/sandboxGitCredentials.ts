@@ -10,7 +10,7 @@ import {
   isInstallationAllowed,
   parseRepoPath,
 } from "./_sandbox_runtime/gitCredentialsPath";
-import { canUseSessionSandbox, isReadOnlySandboxOwner } from "./_sessions/owner";
+import { canUseSessionSandbox, isReadOnlySandboxOwner, sessionOwner } from "./_sessions/owner";
 import { hasRepoAccess } from "./functions";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
@@ -112,7 +112,7 @@ async function lookupSandboxOwner(
       userId: session.userId,
       repoId: session.repoId,
       sessionId: session._id,
-      readOnly: isReadOnlySandboxOwner(session.owner),
+      readOnly: isReadOnlySandboxOwner(sessionOwner(session)),
       active: !session.archive && (session.status === "active" || session.status === "starting"),
     };
   }

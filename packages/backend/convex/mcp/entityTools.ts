@@ -101,24 +101,24 @@ export function entityTools(
   tools.push(
     defineTool({
       name: "list_entities",
-      description: `List the Eva sessions, quick tasks and projects you can reach, most recently updated first. Use it to find something that already exists — and to avoid creating a second copy of work that is already in flight.
+      description: `List the Eva sessions and projects you can reach, most recently updated first. Use it to find something that already exists — and to avoid creating a second copy of work that is already in flight.
 
-Each row carries the Convex "id" and "numId" that send_chat_message, start_sandbox and cancel_queued_message accept, plus "status", "sandboxStatus", "isExecuting" and "prUrl" so you can tell what is safe to merge, retry or leave alone. A session, quick task or project can hold several pull requests: "prUrl" is its main one, and "prUrls" lists every one when there is more than one. Any of them works as "prUrl" in send_chat_message.
+Each row carries the Convex "id" and "numId" that send_chat_message, start_sandbox and cancel_queued_message accept, plus "status", "sandboxStatus", "isExecuting" and "prUrl" so you can tell what is safe to merge, retry or leave alone. A session or project can hold several pull requests: "prUrl" is its main one, and "prUrls" lists every one when there is more than one. Any of them works as "prUrl" in send_chat_message.
 
-Only entities you could already open in Eva are returned. The page is capped; "truncated" is true when more matched than fit. Listing is per repo, so a project's child task that has no repo of its own is not listed — reach it by id instead.`,
+Only entities you could already open in Eva are returned. The page is capped; "truncated" is true when more matched than fit. A project session carries its "projectId".`,
       mutating: false,
       input: {
         kind: z
           .enum(ENTITY_KINDS)
           .optional()
           .describe(
-            'Limit to one surface: "session", "task" (quick task) or "project". Omit for all three.',
+            'Limit to one surface: "session" or "project". Omit for both.',
           ),
         status: z
           .string()
           .optional()
           .describe(
-            'Exact lifecycle value to filter on: a session\'s sandbox status ("active", "starting", "stopping", "closed"), a task\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
+            'Exact value to filter on: a session\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled") or sandbox status ("active", "starting", "stopping", "closed"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
           ),
         limit: z
           .number()
@@ -165,6 +165,7 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           updatedAt: entity.updatedAt,
           repo: `${entity.repoOwner}/${entity.repoName}`,
           path: entityPath(entity),
+          ...(entity.projectId ? { projectId: entity.projectId } : {}),
           ...(entity.linkedRepoCount
             ? { linkedRepoCount: entity.linkedRepoCount }
             : {}),
@@ -182,9 +183,9 @@ Only entities you could already open in Eva are returned. The page is capped; "t
   tools.push(
     defineTool({
       name: "start_sandbox",
-      description: `Start the preview sandbox for a session, quick task or project — the same Start button the Eva UI has. Returns only once the VM is genuinely active, or fails saying why; it never leaves you guessing at "resuming sandbox".
+      description: `Start the preview sandbox for a session or project — the same Start button the Eva UI has. Returns only once the VM is genuinely active, or fails saying why; it never leaves you guessing at "resuming sandbox".
 
-Already-active sandboxes are left alone. A quick task's sandbox starts only once the task is running or has run.`,
+Already-active sandboxes are left alone.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
@@ -210,9 +211,9 @@ Already-active sandboxes are left alone. A quick task's sandbox starts only once
   tools.push(
     defineTool({
       name: "stop_sandbox",
-      description: `Tear down the preview sandbox for a session, quick task or project — the same Stop button the Eva UI has. Call this when you are finished with a chat you woke up, so the VM does not keep running after send_chat_message.
+      description: `Tear down the preview sandbox for a session or project — the same Stop button the Eva UI has. Call this when you are finished with a chat you woke up, so the VM does not keep running after send_chat_message.
 
-If an agent is working in the sandbox (a turn in flight or a task run) this is REJECTED rather than killing that work: wait for it to finish and stop again, or cancel it deliberately first (stop_agent). An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
+If an agent is working in the sandbox (a turn in flight or a run) this is REJECTED rather than killing that work: wait for it to finish and stop again, or cancel it deliberately first (stop_agent). An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
@@ -240,7 +241,7 @@ If an agent is working in the sandbox (a turn in flight or a task run) this is R
       name: "get_preview_url",
       description: `The live web address of a chat's running app — the same thing the Preview tab shows. Call this whenever the user asks for "the link", "the preview", "the URL" or wants to open what you just built; do not tell them no link exists until this has said so.
 
-Name no chat and it answers for the one you are running in. A project coordinator gets only the project preview: naming a task is refused. "path" points the link at a route you built, e.g. "/demo/referral-portal".
+Name no chat and it answers for the one you are running in. A project coordinator gets only the project preview: naming a session is refused. "path" points the link at a route you built, e.g. "/demo/referral-portal".
 
 "previewUrl" opens the app and needs an Eva login: it is for the user and their team, not public. With idle pause on it is a stable Eva link that wakes a paused sandbox on open; otherwise it works only while the sandbox runs. "rawPreviewUrl" is the sandbox's own address (null while not running). "evaUrl" is the permanent Eva page for the same preview. With the sandbox stopped and idle pause off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. "ready": false means the dev server is not answering yet (a cold compile takes 1-2 minutes): call again.`,
       mutating: false,

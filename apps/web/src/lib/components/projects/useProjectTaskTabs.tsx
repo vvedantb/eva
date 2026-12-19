@@ -13,6 +13,10 @@ import {
   projectLinkedTaskNumId,
   projectTaskView,
 } from "@eva/shared/projectView";
+import {
+  needsLegacyTaskLookup,
+  projectHasSession,
+} from "@eva/shared/workRoute";
 import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
@@ -117,7 +121,7 @@ export function useProjectTaskTabs({
 }): ProjectTaskTabs {
   const navigate = useNavigate();
   const [stored, setStored] = useLocalStorage<number[]>(
-    `eva:project-task-tabs:${projectId}`,
+    `eva:project-session-tabs:${projectId}`,
     [],
   );
   const numIds = projectTaskTabList(storedTaskTabs(stored), selected);
@@ -273,12 +277,25 @@ export function useProjectTaskTabRows(
 ) {
   const { tasks, failedTaskIds } = useProjectTaskStatus(projectId, repoId);
   const archivedTasks = useQuery(
-    api.agentTasks.listByProject,
+    api.sessions.listByProject,
     tabs.numIds.length === 0 ? "skip" : { projectId, archived: true },
   );
   const loading =
     tabs.numIds.length > 0 &&
     (tasks === undefined || archivedTasks === undefined);
+  const selectedInProject =
+    tabs.selected === null
+      ? undefined
+      : projectHasSession(
+          loading ? undefined : [...(tasks ?? []), ...(archivedTasks ?? [])],
+          tabs.selected,
+        );
+  const selectedLegacy = useQuery(
+    api.sessions.legacyTaskPage,
+    tabs.selected !== null && needsLegacyTaskLookup(selectedInProject)
+      ? { repoId, taskNumber: tabs.selected }
+      : "skip",
+  );
   const working = new Set(
     (tasks ?? [])
       .filter((row) => projectTaskView(row, failedTaskIds.has(row._id)).running)
@@ -299,6 +316,8 @@ export function useProjectTaskTabRows(
     selectedRow:
       tabs.selected === null ? undefined : byNumId.get(tabs.selected),
     selectedLoading: tabs.selected !== null && loading,
+    selectedInProject,
+    selectedLegacy,
   };
 }
 
@@ -311,7 +330,7 @@ export function useProjectChatTaskLinks(
   taskTabs: Pick<ProjectTaskTabs, "openKeepingPanelTab">,
 ): ChatTaskLinks {
   const { tasks } = useProjectTaskStatus(projectId, repoId);
-  const archivedTasks = useQuery(api.agentTasks.listByProject, {
+  const archivedTasks = useQuery(api.sessions.listByProject, {
     projectId,
     archived: true,
   });

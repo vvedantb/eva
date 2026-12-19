@@ -29,7 +29,7 @@ export function NewWorkDialog() {
     repos?.[0];
   const draftId = params.new === "1" ? null : params.new;
   const drafts = useQuery(
-    api.agentTasks.listDrafts,
+    api.sessions.listDrafts,
     params.new !== null && draftId !== null && repo ? { repoId: repo._id } : "skip",
   );
 

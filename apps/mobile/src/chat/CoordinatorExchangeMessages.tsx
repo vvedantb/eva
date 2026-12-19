@@ -6,8 +6,8 @@ import { useQuery } from "convex/react";
 import { View } from "react-native";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 
-export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
-  const exchange = useQuery(api.projects.coordinatorExchange, { taskId });
+export function CoordinatorExchangeMessages({ sessionId }: { sessionId: string }) {
+  const exchange = useQuery(api.projects.coordinatorExchange, { sessionId });
   if (exchange === undefined) return <CenteredSpinner label="Loading messages" />;
   if (exchange === null || exchange.messages.length === 0) {
     return <EmptyState icon={IconMessages} title="No messages yet." />;

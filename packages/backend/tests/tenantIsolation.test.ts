@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|tenant-owner";
@@ -70,35 +70,32 @@ async function fixture() {
       rawInput: "grab",
       numId: 1,
     });
-    const task = (numId: number, status: "todo" | "draft") => ({
+    const task = (numId: number, workStatus: "todo" | "draft") => ({
       title: `Task ${numId}`,
-      status,
-      numId,
+      workStatus,
+      status: "closed" as const,
+      numId: 10 + numId,
       repoId,
+      userId: ownerId,
       projectId,
-      taskNumber: numId,
-      createdAt: now,
+      createdAt: now + numId,
       updatedAt: now,
       createdBy: ownerId,
     });
-    const taskId = await ctx.db.insert("agentTasks", task(1, "todo"));
-    const draftId = await ctx.db.insert("agentTasks", task(2, "draft"));
-    const strangerTaskId = await ctx.db.insert("agentTasks", {
+    const taskId = await ctx.db.insert("sessions", task(1, "todo"));
+    const draftId = await ctx.db.insert("sessions", task(2, "draft"));
+    const strangerTaskId = await ctx.db.insert("sessions", {
       title: "Stranger task",
-      status: "todo",
+      workStatus: "todo",
+      status: "closed",
       numId: 1,
       repoId: strangerRepoId,
+      userId: strangerId,
       createdAt: now,
       updatedAt: now,
       createdBy: strangerId,
     });
-    const taskSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "task", taskId },
-      repoId,
-      userId: ownerId,
-      title: "Task",
-      status: "closed",
-    });
+    const taskSessionId = taskId;
     await ctx.db.insert("turns", {
       entityId: taskSessionId,
       sessionId: taskSessionId,
@@ -158,15 +155,15 @@ describe("a draft is private to its creator", () => {
     "a teammate cannot read or list it, and a project archive keeps it in the project",
     async () => {
       const f = await fixture();
-      expect(await f.mate.query(api.agentTasks.get, { id: f.draftId })).toBeNull();
+      expect(await f.mate.query(api.sessions.getWork, { id: f.draftId })).toBeNull();
       expect(
-        await f.owner.query(api.agentTasks.get, { id: f.draftId }),
+        await f.owner.query(api.sessions.getWork, { id: f.draftId }),
       ).not.toBeNull();
-      const mateList = await f.mate.query(api.agentTasks.listByProject, {
+      const mateList = await f.mate.query(api.sessions.listByProject, {
         projectId: f.projectId,
       });
       expect(mateList.map((task) => task._id)).toEqual([f.taskId]);
-      const ownerList = await f.owner.query(api.agentTasks.listByProject, {
+      const ownerList = await f.owner.query(api.sessions.listByProject, {
         projectId: f.projectId,
       });
       expect(ownerList.map((task) => task._id)).toEqual([f.taskId, f.draftId]);
@@ -174,7 +171,7 @@ describe("a draft is private to its creator", () => {
       await f.mate.mutation(api.projects.archive, { id: f.projectId });
       const draft = await f.t.run((ctx) => ctx.db.get(f.draftId));
       expect(draft?.projectId).toBe(f.projectId);
-      expect(draft?.archivedAt).toBeUndefined();
+      expect(draft?.deletedAt).toBeUndefined();
     },
     TIMEOUT_MS,
   );
@@ -186,25 +183,25 @@ describe("tasks cannot cross into another tenant", () => {
     async () => {
       const f = await fixture();
       await expect(
-        f.stranger.mutation(api.agentTasks.assignToProject, {
-          taskIds: [f.taskId],
+        f.stranger.mutation(api.sessions.assignToProject, {
+          sessionIds: [f.taskId],
           projectId: f.strangerProjectId,
         }),
-      ).rejects.toThrow("not found");
+      ).rejects.toThrow(/not found|Not authorized/);
       await expect(
-        f.owner.mutation(api.agentTasks.update, {
+        f.owner.mutation(api.sessions.updateWork, {
           id: f.taskId,
           repoId: f.strangerRepoId,
         }),
       ).rejects.toThrow("Not authorized");
       await expect(
-        f.owner.mutation(api.agentTasks.update, {
+        f.owner.mutation(api.sessions.updateWork, {
           id: f.taskId,
           projectId: f.strangerProjectId,
         }),
       ).rejects.toThrow("Not authorized");
       await expect(
-        f.owner.mutation(api.agentTasks.submitNewWork, {
+        f.owner.mutation(api.sessions.submitNewWork, {
           submit: { kind: "save" } as const,
           repoId: f.repoId,
           prompt: "Inject",
@@ -223,15 +220,15 @@ describe("tasks cannot cross into another tenant", () => {
     async () => {
       const f = await fixture();
       expect(
-        await f.stranger.query(api.agentTasks.getTaskIdsWithFailedRun, {
+        await f.stranger.query(api.sessions.listFailedRunIds, {
           repoId: f.strangerRepoId,
-          taskIds: [f.taskId],
+          sessionIds: [f.taskId],
         }),
       ).toEqual([]);
       expect(
-        await f.owner.query(api.agentTasks.getTaskIdsWithFailedRun, {
+        await f.owner.query(api.sessions.listFailedRunIds, {
           repoId: f.repoId,
-          taskIds: [f.taskId],
+          sessionIds: [f.taskId],
         }),
       ).toEqual([f.taskId]);
     },
@@ -254,7 +251,7 @@ describe("tasks cannot cross into another tenant", () => {
       if (!strangerUserId) throw new Error("fixture user missing");
       await expect(
         f.owner.mutation(api.taskSubscribers.setSubscription, {
-          taskId: f.taskId,
+          sessionId: f.taskId,
           userId: strangerUserId,
           subscribed: true,
         }),

@@ -59,7 +59,7 @@ function percent(ratio: number): string {
 }
 
 function useChatUsage(chat: Chat, skip: boolean): Aggregated | null {
-  const entityId = chat.task ? chat.task.id : chat.project ? undefined : chat.parentId;
+  const entityId = chat.project ? undefined : chat.parentId;
   const entityLogs = useQuery(api.logs.getByEntityId, !skip && entityId ? { repoId: chat.repoId, entityId } : "skip");
   const projectLogs = useQuery(api.logs.getByProjectId, !skip && chat.project ? { repoId: chat.repoId, projectId: chat.project.id } : "skip");
   return aggregateUsage(chat.project ? projectLogs : entityLogs);

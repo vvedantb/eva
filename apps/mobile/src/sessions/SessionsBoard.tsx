@@ -148,14 +148,14 @@ function BoardColumns({
 }) {
   const openNew = useOpenNewWork();
   const tasks = columns.tasks;
-  const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "session-drafts", repoIds);
+  const drafts = usePerAppRows<QuickTaskDraft>(api.sessions.listDrafts, "session-drafts", repoIds);
   const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
   const currentUserId = useQuery(api.auth.me, {});
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
   const [runAllOpen, setRunAllOpen] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
   const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<Id<"agentTasks">>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<Id<"sessions">>>(new Set());
   const exitSelect = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -185,7 +185,7 @@ function BoardColumns({
     return () => subscription.remove();
   }, [selecting]);
 
-  const toggleSelected = (id: Id<"agentTasks">) => {
+  const toggleSelected = (id: Id<"sessions">) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -204,7 +204,7 @@ function BoardColumns({
   const errors = new Set<string>(
     (tasks ?? []).filter((task) => task.hasFailedRun).map((task) => task._id),
   );
-  const todoCount = shown.filter((task) => task.status === "todo").length;
+  const todoCount = shown.filter((task) => task.workStatus === "todo").length;
   const plan = runAllPlan(shown, currentUserId);
   const runAll = async () => {
     setRunningAll(true);

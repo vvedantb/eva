@@ -5,14 +5,9 @@ import {
   CHAT_LOG_AGENT_TITLE_MAX,
 } from "@eva/shared/chatLog";
 import type { ActionCtx } from "../_generated/server";
-import type { JsonValue } from "../_jev/jsonValue";
+import { entityAccess, entityRefArgs, entitySummary } from "./entityRef";
 import {
-  entityAccess,
-  entityRefArgs,
-  entitySummary,
-  type EntityTarget,
-} from "./entityRef";
-import {
+  chatSourceArg,
   confirmedDeleteArg,
   mcpCallAsUser,
   mcpGetContext,
@@ -22,19 +17,10 @@ import { defineTool, type EvaTool } from "./registry";
 import { projectCallerOf } from "./projectScope";
 import { siblingRowRefusal } from "./projectTools";
 
-function chatSourceArg(target: EntityTarget): { [key: string]: JsonValue } {
-  if (target.kind === "session") {
-    return { kind: "session", sessionId: target.targetId };
-  }
-  if (target.kind === "task") return { kind: "task", taskId: target.targetId };
-  return { kind: "project", projectId: target.targetId };
-}
-
 const nullReply = z.null();
 
 const RENAME_PATH = {
   session: "sessions:update",
-  task: "agentTasks:update",
   project: "projects:update",
 };
 
@@ -115,7 +101,7 @@ You need access to the doc's repo. The reply echoes the id with status "deleted"
   tools.push(
     defineTool({
       name: "rename_chat",
-      description: `Rename a session, quick task or project. Name no chat and it renames the one you are running in.
+      description: `Rename a session or project. Name no chat and it renames the one you are running in.
 
 Pass "title" to set it, or "regenerate": true (sessions only) to have Eva write a new title from the whole conversation. A session that has opened a PR also renames that PR on GitHub to match.
 
@@ -151,7 +137,7 @@ The reply is the chat's identity with the title it now has.`,
         if (title === undefined) {
           if (target.kind !== "session") {
             return toolErrorResult(
-              'regenerate only works on sessions. Pass "title" to rename a quick task or project.',
+              'regenerate only works on sessions. Pass "title" to rename a project.',
             );
           }
           const generated = await mcpCallAsUser(
@@ -195,7 +181,7 @@ The reply is the chat's identity with the title it now has.`,
       name: "update_plan",
       description: `Replace the Plan tab of a session with new markdown. Name no chat and it writes the plan of the session you are running in.
 
-Sessions only: quick tasks and projects have no Plan tab. The whole plan is replaced, so pass the full text, not a diff.`,
+Sessions only: projects have no Plan tab. The whole plan is replaced, so pass the full text, not a diff.`,
       mutating: true,
       input: {
         ...entityRefArgs,
@@ -209,7 +195,7 @@ Sessions only: quick tasks and projects have no Plan tab. The whole plan is repl
         const { target } = resolved;
         if (target.kind !== "session") {
           return toolErrorResult(
-            "Only sessions have a Plan tab. Quick tasks and projects keep their plan in the description or spec.",
+            "Only sessions have a Plan tab. Projects keep their plan in the spec.",
           );
         }
 
@@ -279,7 +265,7 @@ The Log is append-only: it is how the user catches up on this chat weeks later, 
             type: "mutation",
             path: "chatLog:append",
             args: {
-              source: chatSourceArg(target),
+              source: chatSourceArg(target.kind, target.targetId),
               kind: entryKind,
               author: "agent",
               title,
@@ -308,7 +294,7 @@ The Log is append-only: it is how the user catches up on this chat weeks later, 
         const resolved = await resolveChat(ref, "read");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        const source = chatSourceArg(target);
+        const source = chatSourceArg(target.kind, target.targetId);
         const [markdown, rows] = await Promise.all([
           mcpCallAsUser(
             ctx,

@@ -69,7 +69,7 @@ export function projectPreviewTools(
   return [
     defineTool({
       name: "start_project_preview",
-      description: `Start this project's preview: its own sandbox that runs the project branch with the repo's startup and background commands, apart from your sandbox and the task sandboxes. Coordinator only. A running preview is left alone. It pauses when idle; call this again to wake it.
+      description: `Start this project's preview: its own sandbox that runs the project branch with the repo's startup and background commands, apart from your sandbox and the session sandboxes. Coordinator only. A running preview is left alone. It pauses when idle; call this again to wake it.
 
 Every start ends in a sync: it pulls the branch head and checks the background commands still run. New commits on the project branch reach a running preview by themselves. Eva runs no migration: when a merged change needs one, run it with run_project_preview_command. A failed start or sync wakes you with the last log lines. The reply is the preview state; the start takes a few minutes.`,
       mutating: true,
@@ -86,7 +86,7 @@ Every start ends in a sync: it pulls the branch head and checks the background c
 
     defineTool({
       name: "use_project_branch",
-      description: `Switch this project to its own project branch. Coordinator only. Projects created before project branches send child-task PRs to the base branch, so the preview never gets their changes. After this call, new child-task PRs target the project branch, and Eva creates it on GitHub from the base if it is missing. PRs already open stay on their base. Safe to call again. Call it before start_project_preview when the project prompt has no "Branches:" rule.`,
+      description: `Switch this project to its own project branch. Coordinator only. Projects created before project branches send project session PRs to the base branch, so the preview never gets their changes. After this call, new project session PRs target the project branch, and Eva creates it on GitHub from the base if it is missing. PRs already open stay on their base. Safe to call again. Call it before start_project_preview when the project prompt has no "Branches:" rule.`,
       mutating: true,
       input: {},
       handler: async () =>

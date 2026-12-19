@@ -9,9 +9,9 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 import {
-  sessionWorkEntityId,
-  findOwnedSession,
+  findCoordinatorSession,
 } from "../_sessions/owner";
+import { coordinatorProjectId } from "../_sessions/record";
 
 export async function openChatEntityIdsForRepo(
   db: DatabaseReader,
@@ -125,30 +125,19 @@ async function idsOfTurns(
       .filter((session) => session !== null)
       .map((session) => [String(session._id), session]),
   );
-  const ownedTurns = turns.filter((turn) => {
-    const session = sessions.get(String(turn.sessionId));
-    return session !== undefined && sessionWorkEntityId(session) !== undefined;
-  });
-  ownedTurns.forEach((turn) => {
-    const session = sessions.get(String(turn.sessionId));
-    if (!session) return;
-    const ownerId = sessionWorkEntityId(session);
-    if (ownerId) ids.add(String(ownerId));
-  });
+  for (const session of sessions.values()) {
+    const projectId = coordinatorProjectId(session);
+    if (projectId) ids.add(String(projectId));
+  }
   return ids;
 }
 
 export async function hasOpenChatTurn(
   db: DatabaseReader,
-  entityId: Doc<"turns">["entityId"] | Id<"agentTasks"> | Id<"projects">,
+  entityId: Doc<"turns">["entityId"] | Id<"projects">,
 ): Promise<boolean> {
-  const taskId = db.normalizeId("agentTasks", entityId);
   const projectId = db.normalizeId("projects", entityId);
-  const ownedSession = taskId
-    ? await findOwnedSession(db, { kind: "task", taskId })
-    : projectId
-      ? await findOwnedSession(db, { kind: "project", projectId })
-      : null;
+  const ownedSession = projectId ? await findCoordinatorSession(db, projectId) : null;
   const sessionId = ownedSession?._id ?? db.normalizeId("sessions", entityId);
   if (sessionId) {
     const chatTurn = await db
@@ -159,7 +148,7 @@ export async function hasOpenChatTurn(
       .first();
     if (chatTurn !== null) return true;
   }
-  const turnEntityId = taskId || projectId ? null : turnOwnerId(db, entityId);
+  const turnEntityId = projectId ? null : turnOwnerId(db, entityId);
   if (turnEntityId === null) return false;
   const turn = await db
     .query("turns")
@@ -185,7 +174,7 @@ function turnOwnerId(
 
 export async function openChatEntityIdsFor(
   db: DatabaseReader,
-  entityId: Doc<"turns">["entityId"] | Id<"agentTasks"> | Id<"projects">,
+  entityId: Doc<"turns">["entityId"] | Id<"projects">,
 ): Promise<ReadonlySet<string>> {
   return new Set(
     (await hasOpenChatTurn(db, entityId)) ? [String(entityId)] : [],
@@ -207,7 +196,7 @@ export async function openTurnWorkflowId(
 }
 
 export function taskIsExecuting(
-  task: Pick<Doc<"agentTasks">, "_id">,
+  task: Pick<Doc<"sessions">, "_id">,
   openChatEntityIds: ReadonlySet<string>,
 ): boolean {
   return openChatEntityIds.has(String(task._id));

@@ -8,7 +8,7 @@ import {
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
 
 export interface CoordinatorExchangeTask {
-  taskNumber?: number;
+  numId?: number;
   title: string;
 }
 
@@ -17,8 +17,8 @@ export const COORDINATOR_SENDER_NAME = "Eva coordinator";
 export function coordinatorExchangeTaskLabel(
   task: CoordinatorExchangeTask,
 ): string {
-  return task.taskNumber !== undefined
-    ? `#${task.taskNumber} ${task.title}`
+  return task.numId !== undefined
+    ? `#${task.numId} ${task.title}`
     : task.title;
 }
 
@@ -31,35 +31,37 @@ export function coordinatorExchangeSender(
     : { kind: "task", label: coordinatorExchangeTaskLabel(task) };
 }
 
-export interface ForwardedTaskMedia<TMedia, TTaskId extends string> {
+export interface ForwardedTaskMedia<TMedia, TSessionId extends string> {
   messageId: string;
-  taskId: TTaskId;
+  sessionId: TSessionId;
   media: TMedia[];
 }
 
-export function forwardedTaskMedia<TMedia, TTaskId extends string>(
+export function forwardedTaskMedia<TMedia, TSessionId extends string>(
   rows: ReadonlyArray<{
     _id: string;
-    coordinatorLink?: { direction: string; taskId: TTaskId };
+    coordinatorLink?: { direction: string; sessionId?: TSessionId };
     media?: TMedia[];
   }>,
-): ForwardedTaskMedia<TMedia, TTaskId>[] {
-  const groups: ForwardedTaskMedia<TMedia, TTaskId>[] = [];
+): ForwardedTaskMedia<TMedia, TSessionId>[] {
+  const groups: ForwardedTaskMedia<TMedia, TSessionId>[] = [];
   for (const row of rows) {
+    const sessionId = row.coordinatorLink?.sessionId;
     if (
       row.coordinatorLink?.direction !== "to_coordinator" ||
+      sessionId === undefined ||
       row.media === undefined ||
       row.media.length === 0
     ) {
       continue;
     }
     const last = groups.at(-1);
-    if (last?.taskId === row.coordinatorLink.taskId) {
+    if (last?.sessionId === sessionId) {
       last.media = [...last.media, ...row.media];
     } else {
       groups.push({
         messageId: row._id,
-        taskId: row.coordinatorLink.taskId,
+        sessionId,
         media: row.media,
       });
     }

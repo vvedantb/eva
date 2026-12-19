@@ -5,7 +5,8 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
 import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
 import { useMutation } from "convex/react";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { resolveProjectTaskRoute } from "@eva/shared/workRoute";
 import { api } from "@eva/backend";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -154,6 +155,22 @@ export function ProjectDetailClient({
       onAskEva={taskTabs.askEva}
     />
   );
+
+  const taskRoute =
+    selectedTaskNumId === null || projectNumId === undefined
+      ? null
+      : resolveProjectTaskRoute({
+          basePath,
+          projectNumId,
+          numId: selectedTaskNumId,
+          inProject: taskTabRows.selectedInProject,
+          legacy: taskTabRows.selectedLegacy,
+        });
+  if (taskRoute?.kind === "redirect") {
+    return (
+      <Navigate to={toInternalRepoHref(taskRoute.href)} search={true} replace />
+    );
+  }
 
   if (
     project === undefined ||

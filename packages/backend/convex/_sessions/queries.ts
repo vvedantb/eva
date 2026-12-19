@@ -27,12 +27,12 @@ import {
 } from "../_chat/turnProjection";
 import { unreadLookupForList } from "../chatReads";
 import {
-  findWorkSession,
+  findCoordinatorSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
-  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { withWorkRecord } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
@@ -148,7 +148,7 @@ async function gatherLinkedSessions(
   const sessions = fetched.filter(
     (session): session is Doc<"sessions"> =>
       session !== null &&
-      session.owner.kind === "standalone" &&
+      isStandaloneSession(session) &&
       session.deletedAt === undefined &&
       isSessionArchived(session) === archived,
   );
@@ -262,8 +262,8 @@ export const getFirstMessagePreview = authQuery({
 });
 
 /**
- * The status of a session's task record (`sessionRecordTaskId`), for the
- * sidebar hover card. Null for a project's session or without access.
+ * The status of a work session's record, for the sidebar hover card. Null
+ * for a coordinator, preview or Ave session, or without access.
  */
 export const recordStatus = authQuery({
   args: { id: v.id("sessions") },
@@ -272,9 +272,7 @@ export const recordStatus = authQuery({
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    const taskId = sessionRecordTaskId(session);
-    const task = taskId ? await ctx.db.get(taskId) : null;
-    return task?.status ?? null;
+    return (await withWorkRecord(ctx.db, session))?.workStatus ?? null;
   },
 });
 
@@ -382,8 +380,8 @@ export async function loadOwnerEntityWithAccess(
   const entity = await loadOwnerEntity(db, owner);
   if (!entity) return null;
   const allowed =
-    entity.kind === "task"
-      ? await hasTaskAccess(db, entity.task, userId)
+    entity.kind === "work"
+      ? await hasTaskAccess(db, entity.session, userId)
       : await hasRepoAccess(db, entity.project.repoId, userId);
   return allowed ? entity : null;
 }
@@ -401,7 +399,9 @@ async function readOwned(
   const entity = await loadOwnerEntityWithAccess(db, owner, userId);
   if (!entity) return null;
   const [session, found] = await Promise.all([
-    findWorkSession(db, entity),
+    entity.kind === "work"
+      ? entity.session
+      : findCoordinatorSession(db, entity.project._id),
     findWorkChat(db, entity),
   ]);
   return {

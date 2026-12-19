@@ -55,15 +55,15 @@ function TaskLinkText({ href, text, link }: { href: string; text: string; link: 
   const router = useRouter();
   const project = use(ProjectChatContext);
   const target = useQuery(api.mentions.getEntityByPath, project ? link : "skip");
-  const tasks = useQuery(api.agentTasks.listByProject, project ? { projectId: project.projectId } : "skip");
-  const archivedTasks = useQuery(api.agentTasks.listByProject, project ? { projectId: project.projectId, archived: true } : "skip");
-  const taskId = target?.entityId;
+  const tasks = useQuery(api.sessions.listByProject, project ? { projectId: project.projectId } : "skip");
+  const archivedTasks = useQuery(api.sessions.listByProject, project ? { projectId: project.projectId, archived: true } : "skip");
+  const sessionId = target?.entityId;
   const opensTask =
-    taskId !== undefined && projectLinkedTaskNumId([...(tasks ?? []), ...(archivedTasks ?? [])], taskId) !== undefined;
+    sessionId !== undefined && projectLinkedTaskNumId([...(tasks ?? []), ...(archivedTasks ?? [])], sessionId) !== undefined;
   const openInApp = useOpenEvaLink(href);
   const open = () => {
     if (opensTask) {
-      router.push({ pathname: "/chat/[target]", params: { target: taskId } });
+      router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
       return;
     }
     openInApp();

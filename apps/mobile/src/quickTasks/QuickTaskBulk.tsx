@@ -19,7 +19,7 @@ import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
 import { TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
-type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listWork>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Sheet = "status" | "labels" | "project" | "schedule" | "run" | "archive";
 
@@ -39,7 +39,7 @@ export function QuickTaskBulkBar({
 }: {
   isSelecting: boolean;
   repoId: Id<"githubRepos">;
-  selected: ReadonlySet<Id<"agentTasks">>;
+  selected: ReadonlySet<Id<"sessions">>;
   tasks: readonly QuickTask[];
   totalCount: number;
   projects: Project[] | undefined;
@@ -48,19 +48,19 @@ export function QuickTaskBulkBar({
   onSelectAll: () => void;
   onClearSelection: () => void;
 }) {
-  const updateStatus = useMutation(api.agentTasks.updateStatus);
-  const updateTask = useMutation(api.agentTasks.update);
-  const startExecution = useMutation(api.agentTasks.startExecution);
-  const archiveTask = useMutation(api.agentTasks.archive);
-  const unarchiveTask = useMutation(api.agentTasks.unarchive);
-  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
-  const updateScheduledExecution = useMutation(api.agentTasks.updateScheduledExecution);
+  const updateStatus = useMutation(api.sessions.updateStatus);
+  const updateTask = useMutation(api.sessions.updateWork);
+  const startExecution = useMutation(api.sessions.startExecution);
+  const archiveTask = useMutation(api.sessions.deleteWork);
+  const unarchiveTask = useMutation(api.sessions.restoreWork);
+  const scheduleExecution = useMutation(api.sessions.scheduleExecution);
+  const updateScheduledExecution = useMutation(api.sessions.updateScheduledExecution);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   const ids = [...selected];
   const count = ids.length;
 
-  const each = (write: (id: Id<"agentTasks">) => Promise<unknown>, done: string, failure: string) => {
+  const each = (write: (id: Id<"sessions">) => Promise<unknown>, done: string, failure: string) => {
     setSheet(null);
     onExitSelect();
     Promise.all(ids.map((id) => write(id)))
@@ -175,7 +175,7 @@ export function QuickTaskBulkBar({
         open={sheet === "project"}
         onOpenChange={(open) => setSheet(open ? "project" : null)}
         repoId={repoId}
-        taskIds={ids}
+        sessionIds={ids}
         projects={projects}
         onDone={onExitSelect}
       />

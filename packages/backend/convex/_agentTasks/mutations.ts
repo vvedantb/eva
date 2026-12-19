@@ -2,7 +2,7 @@ import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
@@ -13,12 +13,10 @@ import {
 import { ensureSubscribed, notifySubscribers } from "../taskSubscribers";
 import {
   assertProjectNotArchived,
-  assertTaskNotArchived,
   authMutation,
   getProjectWithAccess,
   getRepoWithAccess,
-  hasRepoAccess,
-  hasTaskAccess,
+  getTaskWithAccess,
   archiveAgentTask,
   normalizeIdOrThrow,
   onProjectTasksChanged,
@@ -30,54 +28,44 @@ import {
   buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
-import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { startProjectBranch } from "../_projects/projectBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
 import { logTaskEvent } from "./taskEvents";
-import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
-import { deleteTaskRuns } from "./taskRuns";
-import { seedNewTaskChat } from "./taskChatSeed";
+import { moveTaskRunSummary, taskHasRun } from "./runSummary";
+import { newWorkChatSeed } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
-  detachOwnedSession,
-  ensureNewTaskSession,
-  mirrorOwnerIntoSession,
+  isLiveSandboxStatus,
   retireOwnedSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
-  taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
-import { isSessionRecord } from "../_sessions/sessionTask";
-import {
-  deleteRecordSession,
-  restoreRecordSession,
-} from "../_sessions/recordSession";
 import { moveSessionIntoProject } from "../_sessions/addToProject";
 import { taskLeavesProject } from "../_sessions/leaveProject";
-import { findOwnedSession } from "../_sessions/owner";
+import { insertWorkSession } from "../_sessions/work";
+import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
 import {
   applyPrLifecycleTransition,
   findPrimaryPullRequest,
-  taskPrOwner,
 } from "../_pullRequests/store";
-import {
-  selectPrLifecycleTransition,
-} from "../_github/prLifecycleActions";
+import { selectPrLifecycleTransition } from "../_github/prLifecycleActions";
 import {
   buildTaskUpdates,
   logTaskUpdateActivity,
-  maxTaskNumberOf,
   updateTaskArgs,
 } from "./updateTask";
 import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import {
+  editableWork,
   scheduleTaskExecution,
   startTaskExecution,
   type TaskSubmission,
 } from "./execution";
+
+type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "code_review",
@@ -86,92 +74,94 @@ const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
+async function moveWorkToRepo(
+  ctx: MutationCtx,
+  session: WorkSession,
+  repoId: Id<"githubRepos">,
+): Promise<void> {
+  if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
+    throw new ConvexError("A session that has run stays in its repo.");
+  }
+  await ctx.db.patch(session._id, {
+    repoId,
+    numId: await allocateNumId(ctx.db, repoId, "sessions"),
+  });
+  const chats = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const chat of chats) await ctx.db.patch(chat._id, { repoId });
+  await moveTaskRunSummary(ctx, session._id, repoId);
+}
+
+async function joinProject(
+  ctx: AuthMutationCtx,
+  session: WorkSession,
+  project: Doc<"projects">,
+): Promise<boolean> {
+  if (session.workStatus !== "draft") {
+    await moveSessionIntoProject(ctx, {
+      session,
+      project,
+      creator: session.createdBy ?? session.userId,
+    });
+    return false;
+  }
+  await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
+  await retagTaskLogs(ctx.db, session, project._id);
+  return true;
+}
+
 export const update = authMutation({
   args: updateTaskArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    const targetRepoId =
-      args.repoId !== undefined && args.repoId !== task.repoId
-        ? args.repoId
-        : undefined;
-    if (targetRepoId) {
-      await getRepoWithAccess(ctx.db, targetRepoId, ctx.userId);
+    const session = await editableWork(ctx, args.id);
+    if (args.repoId !== undefined && args.repoId !== session.repoId) {
+      await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+      await moveWorkToRepo(ctx, session, args.repoId);
     }
     const targetProject =
-      args.projectId && args.projectId !== task.projectId
+      args.projectId && args.projectId !== session.projectId
         ? await getProjectWithAccess(ctx.db, args.projectId, ctx.userId)
         : null;
     if (targetProject) assertProjectNotArchived(targetProject);
-    const session = await findOwnedSession(ctx.db, {
-      kind: "task",
-      taskId: task._id,
-    });
-    const sessionJoinsProject =
-      targetProject !== null && session?.owner.kind === "standalone";
-    if (sessionJoinsProject && session) {
-      await moveSessionIntoProject(ctx, {
-        session,
-        project: targetProject,
-        creator: session.createdBy ?? session.userId,
-      });
+    await ctx.db.patch(args.id, buildTaskUpdates(args));
+    if (args.projectId === null && session.projectId !== undefined) {
+      await ctx.db.patch(args.id, { projectId: undefined });
+      await retagTaskLogs(ctx.db, session, undefined);
+      await taskLeavesProject(ctx, args.id);
+      await onProjectTasksChanged(ctx, session.projectId);
     }
-    const fieldArgs = sessionJoinsProject
-      ? { ...args, projectId: undefined }
-      : args;
-    const current = (await ctx.db.get(args.id)) ?? task;
-    const updates = await buildTaskUpdates(ctx, current, fieldArgs);
-    if (targetRepoId) {
-      updates.numId = await allocateNumId(ctx.db, targetRepoId, "agentTasks");
+    if (targetProject) {
+      const current = await loadWorkSessionForWrite(ctx, args.id);
+      if (current && (await joinProject(ctx, current, targetProject))) {
+        await handTasksToCoordinator(ctx, targetProject._id, [args.id]);
+      }
     }
-    const detaches = taskMoveDetachesSession(task, args);
-    if (detaches) {
-      await detachOwnedSession(ctx, task._id);
-      await deleteTaskRuns(ctx, task._id);
-    }
-    await ctx.db.patch(args.id, updates);
-    const updated = { ...current, ...updates };
-    if (updated.projectId !== task.projectId) {
-      await retagTaskLogs(ctx.db, task, updated.projectId);
-    }
-    await mirrorOwnerIntoSession(ctx, { kind: "task", task: updated });
-    if (targetRepoId) {
-      await moveTaskRunSummary(ctx, args.id, targetRepoId);
-    }
-    if (targetProject && !sessionJoinsProject) {
-      await handTasksToCoordinator(ctx, targetProject._id, [task._id]);
-    }
-    if (updated.projectId === undefined) {
-      if (task.projectId !== undefined) await taskLeavesProject(ctx, task._id);
-      else if (detaches) await ensureNewTaskSession(ctx, task._id);
-    }
-    await logTaskUpdateActivity(ctx, task, args);
+    await logTaskUpdateActivity(ctx, session, args);
     return null;
   },
 });
 
 export const updateStatus = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     status: taskStatusValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
+    const session = await editableWork(ctx, args.id);
     if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
-    const previousStatus = task.status;
+    const previousStatus = session.workStatus;
     await ctx.db.patch(args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
     });
-    if (task.projectId !== undefined && args.status === "todo") {
-      await handTasksToCoordinator(ctx, task.projectId, [task._id]);
+    if (session.projectId !== undefined && args.status === "todo") {
+      await handTasksToCoordinator(ctx, session.projectId, [args.id]);
     }
 
     if (previousStatus !== args.status) {
@@ -182,19 +172,14 @@ export const updateStatus = authMutation({
         { field: "status", oldValue: previousStatus, newValue: args.status },
       );
     }
-    await syncOwnedSessionWithTaskStatus(
-      ctx,
-      task,
-      previousStatus,
-      args.status,
-    );
+    await syncOwnedSessionWithTaskStatus(ctx, session, previousStatus, args.status);
     await reconcileTaskCloseTimes(ctx, args.id);
 
     const enteringCodeReview =
       args.status === "code_review" && previousStatus !== "code_review";
     const enteringCancelled =
       args.status === "cancelled" && previousStatus !== "cancelled";
-    if (enteringCancelled) await closeTaskReports(ctx, task._id);
+    if (enteringCancelled) await closeTaskReports(ctx, args.id);
     const leavingCancelled =
       previousStatus === "cancelled" &&
       args.status !== "cancelled" &&
@@ -204,17 +189,11 @@ export const updateStatus = authMutation({
       args.status !== "code_review" &&
       args.status !== "done" &&
       args.status !== "cancelled";
-    if (
-      task.repoId &&
-      (enteringCodeReview ||
-        leavingCodeReview ||
-        enteringCancelled ||
-        leavingCancelled)
-    ) {
-      const owner = await taskPrOwner(ctx.db, args.id);
+    if (enteringCodeReview || leavingCodeReview || enteringCancelled || leavingCancelled) {
+      const owner = { kind: "session" as const, sessionId: args.id };
       const primaryPr = await findPrimaryPullRequest(ctx.db, owner);
       const prUrl = primaryPr?.prUrl;
-      const repo = await ctx.db.get(task.repoId);
+      const repo = await ctx.db.get(session.repoId);
       const transition = selectPrLifecycleTransition({
         enteringCancelled,
         leavingCancelled,
@@ -225,13 +204,8 @@ export const updateStatus = authMutation({
       if (transition) {
         await applyPrLifecycleTransition(ctx, owner, transition);
       }
-
-      const session = await findOwnedSession(ctx.db, {
-        kind: "task",
-        taskId: task._id,
-      });
-      const sandboxId = session?.sandboxId;
-      const sandboxActive = session?.status === "active";
+      const current = await ctx.db.get(args.id);
+      const sandboxId = current?.sandboxId;
       if (enteringCodeReview && prUrl && repo && sandboxId) {
         await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
           installationId: repo.installationId,
@@ -239,63 +213,57 @@ export const updateStatus = authMutation({
           repoName: repo.name,
           prUrl,
           sandboxId,
-          repoId: task.repoId,
-          owner: { kind: "task", taskId: task._id },
-          restoreStoppedSandbox: !sandboxActive,
+          repoId: session.repoId,
+          owner: { kind: "session", sessionId: args.id },
+          restoreStoppedSandbox: current?.status !== "active",
         });
       }
     }
 
-    if (
-      previousStatus !== args.status &&
-      STATUS_CHANGE_NOTIFY.has(args.status)
-    ) {
+    if (previousStatus !== args.status && STATUS_CHANGE_NOTIFY.has(args.status)) {
       const isDone = args.status === "done";
       await notifySubscribers(ctx, {
-        taskId: args.id,
+        sessionId: args.id,
         type: isDone ? "task_complete" : "status_changed",
         title: isDone
-          ? `Completed: "${task.title}"`
-          : `"${task.title}" moved to ${args.status.replace(/_/g, " ")}`,
+          ? `Completed: "${session.title}"`
+          : `"${session.title}" moved to ${args.status.replace(/_/g, " ")}`,
         message: isDone
-          ? buildTaskNotificationMessage(task)
+          ? buildTaskNotificationMessage(session)
           : `Status changed to ${args.status.replace(/_/g, " ")}.`,
-        repoId: task.repoId,
-        projectId: task.projectId,
+        repoId: session.repoId,
+        projectId: session.projectId,
         actorId: ctx.userId,
       });
     }
-    if (task.projectId) {
-      await onProjectTasksChanged(ctx, task.projectId);
+    if (session.projectId) {
+      await onProjectTasksChanged(ctx, session.projectId);
     }
     return null;
   },
 });
 
 /**
- * Attaches files the user uploaded to an existing task, after the ones it has.
- * The task keeps at most `MAX_CHAT_ATTACHMENTS` files, the same cap as create.
- * The next run sends the files added since the last run (`taskRunTurn.ts`).
+ * Attaches files the user uploaded to a work session, after the ones it has.
+ * It keeps at most `MAX_CHAT_ATTACHMENTS` files, the same cap as create. The
+ * next run sends the files added since the last run (`taskRunTurn.ts`).
  */
 export const addAttachments = authMutation({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     storageIds: v.array(v.id("_storage")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    const current = task.attachmentStorageIds ?? [];
+    const session = await editableWork(ctx, args.sessionId);
+    const current = session.attachmentStorageIds ?? [];
     const added = args.storageIds.filter((id) => !current.includes(id));
     if (added.length === 0) return null;
     if (current.length + added.length > MAX_CHAT_ATTACHMENTS)
       throw new ConvexError(
         `A task can have up to ${MAX_CHAT_ATTACHMENTS} files.`,
       );
-    await ctx.db.patch(args.taskId, {
+    await ctx.db.patch(args.sessionId, {
       attachmentStorageIds: [...current, ...added],
       updatedAt: Date.now(),
     });
@@ -304,24 +272,21 @@ export const addAttachments = authMutation({
 });
 
 /**
- * Detaches one user-attached file from a task and deletes its blob. Destructive
- * and irreversible: the blob is gone, so the UI confirms first. A no-op when the
- * file is already detached, which keeps double-clicks harmless.
+ * Detaches one user-attached file from a work session and deletes its blob.
+ * Destructive and irreversible: the blob is gone, so the UI confirms first. A
+ * no-op when the file is already detached, which keeps double-clicks harmless.
  */
 export const removeAttachment = authMutation({
-  args: { taskId: v.id("agentTasks"), storageId: v.id("_storage") },
+  args: { sessionId: v.id("sessions"), storageId: v.id("_storage") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    const remaining = (task.attachmentStorageIds ?? []).filter(
+    const session = await editableWork(ctx, args.sessionId);
+    const remaining = (session.attachmentStorageIds ?? []).filter(
       (storageId) => storageId !== args.storageId,
     );
-    if (remaining.length === (task.attachmentStorageIds ?? []).length)
+    if (remaining.length === (session.attachmentStorageIds ?? []).length)
       return null;
-    await ctx.db.patch(args.taskId, {
+    await ctx.db.patch(args.sessionId, {
       attachmentStorageIds: remaining,
       updatedAt: Date.now(),
     });
@@ -330,40 +295,36 @@ export const removeAttachment = authMutation({
   },
 });
 
+/** Deletes a piece of work (soft): its sandbox stops and it leaves every list; `restoreWork` brings it back. */
 export const archive = authMutation({
-  args: { id: v.id("agentTasks") },
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    if (task.status === "draft") throw new ConvexError("Delete the draft instead");
+    const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    if (session.workStatus === "draft") throw new ConvexError("Delete the draft instead");
     await archiveAgentTask(ctx, args.id);
-    if (isSessionRecord(task)) await deleteRecordSession(ctx, task);
-    else await retireOwnedSession(ctx, { kind: "task", taskId: args.id });
-    if (task.projectId) await onProjectTasksChanged(ctx, task.projectId);
+    await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
 });
 
+/** Restores a deleted piece of work. */
 export const unarchive = authMutation({
-  args: { id: v.id("agentTasks") },
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    if (task.archivedAt === undefined) return null;
+    const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    if (session.deletedAt === undefined) return null;
     await ctx.db.patch(args.id, {
-      archivedAt: undefined,
+      deletedAt: undefined,
       updatedAt: Date.now(),
     });
     await reconcileTaskCloseTimes(ctx, args.id);
-    if (isSessionRecord(task)) await restoreRecordSession(ctx, task);
-    if (!isTerminalTaskStatus(task.status)) {
-      await reviveOwnedSession(ctx, { kind: "task", taskId: task._id });
+    if (!isTerminalTaskStatus(session.workStatus)) {
+      await reviveOwnedSession(ctx, { kind: "work", sessionId: args.id });
     }
-    if (task.projectId) await onProjectTasksChanged(ctx, task.projectId);
+    if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
 });
@@ -389,66 +350,57 @@ export type NewTodoTask = ObjectType<typeof newTaskFields> & {
   linkedRepoIds?: Id<"githubRepos">[];
 };
 
+async function loadLinkedRepos(
+  ctx: MutationCtx,
+  repoIds: readonly Id<"githubRepos">[] | undefined,
+): Promise<Doc<"githubRepos">[]> {
+  const repos = await Promise.all((repoIds ?? []).map((id) => ctx.db.get(id)));
+  return repos.filter((repo) => repo !== null);
+}
+
+/**
+ * Files a new piece of work as a session in Todo: status closed and no
+ * sandbox until it runs. A project session goes to the coordinator, or, with
+ * `start`, is approved to start now.
+ */
 export async function createTodoTask(
-  ctx: MutationCtx & { userId: Id<"users"> },
+  ctx: AuthMutationCtx,
   args: NewTodoTask,
   options: {
     start: boolean;
   },
-): Promise<Id<"agentTasks">> {
-  if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-    throw new Error("Not authorized");
-  const repo = await ctx.db.get(args.repoId);
-  if (!repo) throw new Error("Repo not found");
+): Promise<Id<"sessions">> {
+  const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
   const { title, generate } = initialTitle(args.title, args.description);
   const now = Date.now();
   if (args.projectId) {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
   }
-  let taskNumber: number | undefined;
-  if (args.projectId) {
-    const existingTasks = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    taskNumber = maxTaskNumberOf(existingTasks) + 1;
-  }
-  const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-  const taskId = await ctx.db.insert("agentTasks", {
-    title,
-    description: args.description,
-    repoId: args.repoId,
-    ...(args.linkedRepoIds !== undefined && args.linkedRepoIds.length > 0
-      ? { linkedRepoIds: args.linkedRepoIds }
-      : {}),
-    status: "todo",
-    createdAt: now,
-    updatedAt: now,
+  const tags = normalizeTaskTags(args.tags);
+  const session = await insertWorkSession(ctx, {
+    repo,
     createdBy: ctx.userId,
-    baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
+    title,
+    workStatus: "todo",
+    description: args.description,
     projectId: args.projectId,
-    taskNumber,
-    tags: normalizeTaskTags(args.tags),
+    baseBranch: args.baseBranch,
+    tags,
     priority: args.priority,
-    attachmentStorageIds: args.attachmentStorageIds?.length
-      ? args.attachmentStorageIds
-      : undefined,
+    attachmentStorageIds: args.attachmentStorageIds,
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
-    approvedAt:
-      args.projectId !== undefined && options.start ? now : undefined,
-    numId,
+    approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
+    chat: await newWorkChatSeed(ctx, repo, args),
   });
+  const sessionId = session._id;
   if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
-  await createTaskRunSummary(ctx, taskId, args.repoId);
-  await seedNewTaskChat(ctx, taskId, repo, args);
-  await ensureSubscribed(ctx, taskId, ctx.userId);
+  await ensureSubscribed(ctx, sessionId, ctx.userId);
   if (generate) {
     await scheduleGeneratedTitle(
       ctx,
-      { kind: "task", taskId },
+      { kind: "work", sessionId },
       args.description ?? "",
       title,
     );
@@ -461,32 +413,32 @@ export async function createTodoTask(
         { projectId: args.projectId },
       );
     } else {
-      await handTasksToCoordinator(ctx, args.projectId, [taskId]);
+      await handTasksToCoordinator(ctx, args.projectId, [sessionId]);
     }
   }
   await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
-    taskId,
+    sessionId,
     title,
     description: args.description,
-    existingTags: normalizeTaskTags(args.tags) ?? [],
+    existingTags: tags ?? [],
   });
-  return taskId;
+  return sessionId;
 }
 
 export async function createFormTask(
-  ctx: MutationCtx & { userId: Id<"users"> },
+  ctx: AuthMutationCtx,
   fields: NewTodoTask,
   submission: TaskSubmission,
-): Promise<Id<"agentTasks">> {
-  const taskId = await createTodoTask(ctx, fields, {
+): Promise<Id<"sessions">> {
+  const sessionId = await createTodoTask(ctx, fields, {
     start: submission.kind === "run",
   });
   if (submission.kind === "schedule") {
-    await scheduleTaskExecution(ctx, taskId, submission.at);
+    await scheduleTaskExecution(ctx, sessionId, submission.at);
   } else if (submission.kind === "run" && fields.projectId === undefined) {
-    await startTaskExecution(ctx, taskId);
+    await startTaskExecution(ctx, sessionId);
   }
-  return taskId;
+  return sessionId;
 }
 
 export const createAgentTask = internalMutation({
@@ -503,7 +455,7 @@ export const createAgentTask = internalMutation({
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.object({
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     joinedProject: v.boolean(),
   }),
   handler: async (ctx, args) => {
@@ -520,7 +472,7 @@ export const createAgentTask = internalMutation({
       (args.fromProjectTask !== true || project?.repoId === repoId)
         ? requestedProjectId
         : undefined;
-    const taskId = await createTodoTask(
+    const sessionId = await createTodoTask(
       { ...ctx, userId },
       {
         repoId,
@@ -533,10 +485,11 @@ export const createAgentTask = internalMutation({
       },
       { start: args.run && !(args.fromProjectTask === true && projectId !== undefined) },
     );
-    return { taskId, joinedProject: projectId !== undefined };
+    return { sessionId, joinedProject: projectId !== undefined };
   },
 });
 
+/** Files several sessions in Todo at once (the Board's bulk add). */
 export const createQuickTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -547,39 +500,29 @@ export const createQuickTasksBatch = authMutation({
       }),
     ),
   },
-  returns: v.array(v.id("agentTasks")),
+  returns: v.array(v.id("sessions")),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repo not found");
-    const now = Date.now();
-    const taskIds: Id<"agentTasks">[] = [];
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const sessionIds: Id<"sessions">[] = [];
     for (const task of args.tasks) {
-      const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-      const taskId = await ctx.db.insert("agentTasks", {
-        title: task.title,
-        description: task.description,
-        repoId: args.repoId,
-        status: "todo",
-        createdAt: now,
-        updatedAt: now,
+      const session = await insertWorkSession(ctx, {
+        repo,
         createdBy: ctx.userId,
-        baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-        numId,
+        title: task.title,
+        workStatus: "todo",
+        description: task.description,
       });
-      await createTaskRunSummary(ctx, taskId, args.repoId);
-      await ensureNewTaskSession(ctx, taskId);
-      await ensureSubscribed(ctx, taskId, ctx.userId);
-      taskIds.push(taskId);
+      await ensureSubscribed(ctx, session._id, ctx.userId);
+      sessionIds.push(session._id);
     }
-    return taskIds;
+    return sessionIds;
   },
 });
 
+/** Adds pieces of work to a project, handing the ones that wait to its coordinator. */
 export const assignToProject = authMutation({
   args: {
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
     projectId: v.id("projects"),
   },
   returns: v.null(),
@@ -590,49 +533,17 @@ export const assignToProject = authMutation({
       ctx.userId,
     );
     assertProjectNotArchived(project);
-    if (args.taskIds.length === 0) {
+    if (args.sessionIds.length === 0) {
       throw new Error("At least one task is required");
     }
-    const existingProjectTaskIds = new Set<string>();
-    const existingTasks = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    let maxTaskNumber = 0;
-    for (const t of existingTasks) {
-      existingProjectTaskIds.add(t._id);
-      if (t.taskNumber !== undefined && t.taskNumber > maxTaskNumber) {
-        maxTaskNumber = t.taskNumber;
-      }
+    const handed: Id<"sessions">[] = [];
+    for (const sessionId of args.sessionIds) {
+      const session = await editableWork(ctx, sessionId);
+      if (session.projectId === args.projectId) continue;
+      if (await joinProject(ctx, session, project)) handed.push(sessionId);
     }
-    const moved: Id<"agentTasks">[] = [];
-    for (const taskId of args.taskIds) {
-      if (existingProjectTaskIds.has(taskId)) continue;
-      const task = await ctx.db.get(taskId);
-      if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-        throw new Error(`Task ${taskId} not found`);
-      await assertTaskNotArchived(ctx.db, task);
-      const session = await findOwnedSession(ctx.db, { kind: "task", taskId });
-      if (session?.owner.kind === "standalone") {
-        await moveSessionIntoProject(ctx, {
-          session,
-          project,
-          creator: session.createdBy ?? session.userId,
-        });
-        continue;
-      }
-      moved.push(taskId);
-      await ctx.db.patch(taskId, {
-        projectId: args.projectId,
-        taskNumber: maxTaskNumber + moved.length,
-        updatedAt: Date.now(),
-      });
-      await retagTaskLogs(ctx.db, task, args.projectId);
-    }
-    if (moved.length > 0) await reopenProject(ctx, args.projectId);
-    await handTasksToCoordinator(ctx, args.projectId, moved);
+    if (handed.length > 0) await reopenProject(ctx, args.projectId);
+    await handTasksToCoordinator(ctx, args.projectId, handed);
     return null;
   },
 });
@@ -652,21 +563,16 @@ export const createTasksBatch = authMutation({
     model: v.optional(aiModelValidator),
   },
   returns: v.object({
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
     projectId: v.optional(v.id("projects")),
   }),
   handler: async (ctx, args) => {
     if (args.tasks.length === 0) {
       throw new Error("At least one task is required");
     }
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repo not found");
-
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     const now = Date.now();
-    const baseBranch =
-      args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
+    const baseBranch = args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
 
     const projectId = args.projectTitle
       ? await ctx.db.insert("projects", {
@@ -680,48 +586,41 @@ export const createTasksBatch = authMutation({
         })
       : undefined;
     if (projectId !== undefined) await startProjectBranch(ctx, projectId);
-    const taskIds: Id<"agentTasks">[] = [];
-    for (let i = 0; i < args.tasks.length; i++) {
-      const task = args.tasks[i];
+    const chat =
+      args.model === undefined
+        ? undefined
+        : await newWorkChatSeed(ctx, repo, { model: args.model, projectId });
+    const sessionIds: Id<"sessions">[] = [];
+    for (const task of args.tasks) {
       const { title, generate } = initialTitle(task.title, task.description);
-      const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-      const taskId = await ctx.db.insert("agentTasks", {
-        title,
-        description: task.description,
-        repoId: args.repoId,
-        taskNumber: i + 1,
-        status: "todo",
-        createdAt: now,
-        updatedAt: now,
+      const session = await insertWorkSession(ctx, {
+        repo,
         createdBy: ctx.userId,
+        title,
+        workStatus: "todo",
+        description: task.description,
         baseBranch,
-        numId,
         projectId,
         attachmentStorageIds: task.attachmentStorageIds,
+        chat,
       });
-      await createTaskRunSummary(ctx, taskId, args.repoId);
-      if (args.model !== undefined) {
-        await seedNewTaskChat(ctx, taskId, repo, { model: args.model, projectId });
-      } else if (projectId === undefined) {
-        await ensureNewTaskSession(ctx, taskId);
-      }
-      await ensureSubscribed(ctx, taskId, ctx.userId);
+      await ensureSubscribed(ctx, session._id, ctx.userId);
       if (generate) {
         await scheduleGeneratedTitle(
           ctx,
-          { kind: "task", taskId },
+          { kind: "work", sessionId: session._id },
           task.description ?? "",
           title,
         );
       }
-      taskIds.push(taskId);
+      sessionIds.push(session._id);
     }
 
     if (projectId !== undefined) {
-      await handTasksToCoordinator(ctx, projectId, taskIds);
+      await handTasksToCoordinator(ctx, projectId, sessionIds);
       await onProjectTasksChanged(ctx, projectId);
     }
 
-    return { taskIds, projectId };
+    return { sessionIds, projectId };
   },
 });

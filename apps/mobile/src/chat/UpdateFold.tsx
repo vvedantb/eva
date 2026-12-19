@@ -87,19 +87,19 @@ function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
 }
 
 function TaskConversationLine({ row, opener }: { row: LineMessage; opener: ConversationOpener }) {
-  const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  const sessionId = row.sentToTask?.sessionId ?? row.coordinatorLink?.sessionId;
   const task = useQuery(
     api.projects.coordinatorExchangeTask,
-    taskId === undefined || opener === "fromCoordinator" ? "skip" : { taskId },
+    sessionId === undefined || opener === "fromCoordinator" ? "skip" : { sessionId },
   );
   const name = opener === "fromCoordinator" ? COORDINATOR_SENDER_NAME : task ? coordinatorExchangeTaskLabel(task) : undefined;
-  if (taskId === undefined || name === undefined) return null;
+  if (sessionId === undefined || name === undefined) return null;
   const prefix = conversationLinePrefix(opener);
   return (
     <SystemMessageLine
       title={`${prefix} ${name}`}
       viewLabel={VIEW_CONVERSATION_LABEL}
-      body={<CoordinatorExchangeMessages taskId={taskId} />}
+      body={<CoordinatorExchangeMessages sessionId={sessionId} />}
     >
       <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
       {opener === "fromCoordinator" ? <IconEva title="Eva" size={14} /> : null}
@@ -116,8 +116,8 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
 export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
-  const taskId = taskThreadTaskId(thread);
-  const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskId === undefined ? "skip" : { taskIds: [taskId] });
+  const sessionId = taskThreadTaskId(thread);
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, sessionId === undefined ? "skip" : { sessionIds: [sessionId] });
   const task = tasks?.[0];
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
@@ -151,12 +151,12 @@ export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineM
   const router = useRouter();
   const shared = forwardedTaskMedia(messages);
   const namesTask = forwardedMediaNamesTask(messages);
-  const taskIds = [...new Set(shared.map((row) => row.taskId))];
-  const tasks = useQuery(api.projects.coordinatorExchangeTasks, namesTask && taskIds.length > 0 ? { taskIds } : "skip");
+  const sessionIds = [...new Set(shared.map((row) => row.sessionId))];
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, namesTask && sessionIds.length > 0 ? { sessionIds } : "skip");
   if (shared.length === 0 || (namesTask && tasks === undefined)) return null;
   const taskById = new Map((tasks ?? []).map((task) => [task._id, task]));
   return shared.map((row) => {
-    const task = namesTask ? taskById.get(row.taskId) : undefined;
+    const task = namesTask ? taskById.get(row.sessionId) : undefined;
     return (
       <View key={row.messageId} className="gap-1">
         {task ? (

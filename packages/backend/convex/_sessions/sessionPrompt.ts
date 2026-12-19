@@ -23,11 +23,8 @@ import {
   resolveProjectBranchName,
 } from "../_git/branchNames";
 import { sandboxOwnerKey } from "@eva/shared";
-import {
-  loadSessionTask,
-  sessionOwner,
-  sessionSandboxProfile,
-} from "./owner";
+import { sessionOwner, sessionSandboxProfile } from "./owner";
+import { coordinatorProjectId, withWorkRecord } from "./record";
 import { lastTurnPublishFailure } from "./resultTarget";
 import { peopleSaidBlock } from "./quietMessages";
 import { COORDINATOR_RULES, sessionSystemPrompt } from "./coordinatorRules";
@@ -47,42 +44,42 @@ import {
 
 export const SESSION_TOOLS = "Read,Write,Edit,Bash,Glob,Grep,Skill";
 
-type TaskContextFields = Pick<
-  Doc<"agentTasks">,
-  "title" | "description" | "tags" | "taskNumber"
-> & { status: string };
+type WorkContextFields = {
+  title: string;
+  description?: string;
+  tags?: string[];
+  numId?: number;
+  workStatus: string;
+};
 
-function withTaskContext(
-  task: TaskContextFields,
-  message: string,
-): string {
-  const numberLabel = task.taskNumber ? `#${task.taskNumber} ` : "";
-  const descriptionBlock = task.description
-    ? `\nTask description:\n${task.description}`
+function withWorkContext(work: WorkContextFields, message: string): string {
+  const numberLabel = work.numId !== undefined ? `#${work.numId} ` : "";
+  const descriptionBlock = work.description
+    ? `\nSession description:\n${work.description}`
     : "";
   const tagsLine =
-    task.tags && task.tags.length > 0 ? `\nTags: ${task.tags.join(", ")}` : "";
-  return `In the sandbox for task ${numberLabel}"${task.title}" (status: ${task.status})${tagsLine}${descriptionBlock}
+    work.tags && work.tags.length > 0 ? `\nTags: ${work.tags.join(", ")}` : "";
+  return `In the sandbox for session ${numberLabel}"${work.title}" (status: ${work.workStatus})${tagsLine}${descriptionBlock}
 
 ${message}`;
 }
 
-export const TASK_BRIEF_HELD_LINE =
-  "Task description unchanged since your last turn: use the copy earlier in this conversation. It comes back in full after a context compaction.";
+export const SESSION_BRIEF_HELD_LINE =
+  "Session description unchanged since your last turn: use the copy earlier in this conversation. It comes back in full after a context compaction.";
 
-export function taskOwnerPrompt(
-  task: TaskContextFields,
+export function workSessionPrompt(
+  work: WorkContextFields,
   message: string,
   held?: HeldContext,
 ): { message: string; taskBriefHash: string } {
-  const brief = task.description?.trim() ?? "";
+  const brief = work.description?.trim() ?? "";
   const taskBriefHash = fingerprint(brief);
   const briefInMessage = brief !== "" && message.includes(brief);
   const briefHeld = brief !== "" && held?.taskBriefHash === taskBriefHash;
   return {
-    message: withTaskContext(
-      briefInMessage || briefHeld ? { ...task, description: undefined } : task,
-      briefHeld && !briefInMessage ? `${TASK_BRIEF_HELD_LINE}\n\n${message}` : message,
+    message: withWorkContext(
+      briefInMessage || briefHeld ? { ...work, description: undefined } : work,
+      briefHeld && !briefInMessage ? `${SESSION_BRIEF_HELD_LINE}\n\n${message}` : message,
     ),
     taskBriefHash,
   };
@@ -119,23 +116,23 @@ async function projectBriefBlock(
 }
 
 export const REPORT_KIND_RULE =
-  'kind "report" is for information only: the task keeps working and no answer is needed.';
+  'kind "report" is for information only: the session keeps working and no answer is needed.';
 export const ASK_KIND_RULE =
-  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the task, what you tried and the exact decision needed, so the coordinator can relay it with context.';
+  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the session, what you tried and the exact decision needed, so the coordinator can relay it with context.';
 
-function childTaskRules(prBase: string): string {
-  return `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to ${prBase}.
-- Do only this task. Keep your change safe to merge alone.
-- Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
+function projectSessionRules(prBase: string): string {
+  return `This session is one part of a project. The project's coordinator plans the work and other sessions run beside this one, each on its own branch and PR to ${prBase}.
+- Do only this session's work. Keep your change safe to merge alone.
+- Read sibling sessions, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE}
 - When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge into ${prBase}. End the turn early only to send an ask. Without that instruction, do not merge: the coordinator asks the person first.
 - If ${prBase} moved and your branch conflicts, merge origin/${prBase} into your branch and fix the conflicts yourself. Do not rebase: Eva would have to force-push.
-- A message after your PR merged reopens this task: it starts from the latest ${prBase} on a new branch, and Eva opens a new PR.
-- If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
+- A message after your PR merged reopens this session: it starts from the latest ${prBase} on a new branch, and Eva opens a new PR.
+- If this session spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the session description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
 }
 
-export async function childTaskProjectBlock(
+export async function projectSessionBlock(
   ctx: QueryCtx,
   project: Pick<Doc<"projects">, "title" | "description" | "summaryDocId">,
   prBase: string,
@@ -144,7 +141,7 @@ export async function childTaskProjectBlock(
 ): Promise<{ text: string; repoPromptHeld: boolean; current: HeldContext }> {
   const context = childContextBlocks(
     {
-      rules: childTaskRules(prBase),
+      rules: projectSessionRules(prBase),
       brief: await projectBriefBlock(ctx, project),
       repoPrompt,
     },
@@ -153,7 +150,7 @@ export async function childTaskProjectBlock(
   );
   return {
     text: joinBlocks(
-      `This task is part of project "${project.title}".`,
+      `This session is part of project "${project.title}".`,
       ...context.text,
     ),
     repoPromptHeld: context.repoPromptHeld,
@@ -162,12 +159,12 @@ export async function childTaskProjectBlock(
 }
 
 function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
-  return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs when the repo has it.
-- Merging a child PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the task in its brief; otherwise ask the person before a task merges.
+  return `Branches: every session of this project opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs when the repo has it.
+- Merging a session's PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the session in its brief; otherwise ask the person before a session merges.
 - Never merge ${projectBranch} into ${baseBranch} unless the person asks.`;
 }
 
-const NO_PROJECT_BRANCH_RULE = `Branches: this project has no project branch, so child-task PRs target the base branch and the preview never gets their changes. When the person asks for the preview, call use_project_branch first, then start_project_preview (or restart_project_preview when it already runs).`;
+const NO_PROJECT_BRANCH_RULE = `Branches: this project has no project branch, so the project's session PRs target the base branch and the preview never gets their changes. When the person asks for the preview, call use_project_branch first, then start_project_preview (or restart_project_preview when it already runs).`;
 
 async function ownerPromptContext(
   ctx: QueryCtx,
@@ -191,18 +188,15 @@ async function ownerPromptContext(
   const held = args.resendContext
     ? undefined
     : await heldContext(ctx, args.chat, args.model);
-  const owner = sessionOwner(session);
-  const loaded = await loadSessionTask(ctx.db, session);
-  const task =
-    owner.kind === "task" || loaded?.description !== undefined ? loaded : null;
-  if (task) {
-    const project = task.projectId ? await ctx.db.get(task.projectId) : null;
-    const turn = taskOwnerPrompt(task, message, held);
+  const work = await withWorkRecord(ctx.db, session);
+  if (work && (work.projectId !== undefined || work.description !== undefined)) {
+    const project = work.projectId ? await ctx.db.get(work.projectId) : null;
+    const turn = workSessionPrompt(work, message, held);
     const projectBlock = project
-      ? await childTaskProjectBlock(
+      ? await projectSessionBlock(
           ctx,
           project,
-          await loadTaskBaseBranch(ctx.db, task),
+          await loadTaskBaseBranch(ctx.db, work),
           args.repoSystemPrompt,
           held,
         )
@@ -216,12 +210,12 @@ async function ownerPromptContext(
         getAIModelProvider(args.model) === "claude"
           ? { ...projectBlock?.current, taskBriefHash: turn.taskBriefHash }
           : undefined,
-      prUrl: owner.kind === "standalone" ? session.prUrl : task.prUrl,
+      prUrl: work.prUrl,
       inProject: project !== null,
       held,
     };
   }
-  const projectId = owner.kind === "project" ? owner.projectId : undefined;
+  const projectId = coordinatorProjectId(session);
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (project) {
     const timeZone = project.timeZone ?? "UTC";

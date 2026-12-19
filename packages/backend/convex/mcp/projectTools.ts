@@ -6,7 +6,7 @@ import {
   guarded,
   mcpGetContext,
   confirmedDeleteArg,
-  mcpTaskModelArg,
+  mcpSessionModelArg,
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
@@ -18,39 +18,48 @@ import {
   ROUTINE_GATES,
 } from "@eva/shared/projectRoutines";
 
-export const projectTaskRefArgs = {
-  taskId: z
+export const projectSessionRefArgs = {
+  sessionId: z
     .string()
     .optional()
-    .describe("The task's Convex id. Or name it with taskNumber."),
-  taskNumber: z
+    .describe("The session's Convex id. Or name it with sessionNumber."),
+  sessionNumber: z
     .number()
     .int()
     .optional()
     .describe(
-      'The task\'s number in this project (3 for "#3"). Project chats only.',
+      'The session\'s number in this project (42 for "#42"). Project chats only.',
     ),
 };
 
-export async function resolveProjectTaskRef(
+export async function resolveProjectSessionRef(
   ctx: ActionCtx,
   caller: ProjectCaller | undefined,
-  ref: { taskId?: string; taskNumber?: number },
+  ref: { sessionId?: string; sessionNumber?: number },
 ): Promise<string | ReturnType<typeof toolErrorResult> | undefined> {
-  if (ref.taskId !== undefined) return ref.taskId;
-  if (ref.taskNumber === undefined) return undefined;
+  if (ref.sessionId !== undefined) return ref.sessionId;
+  if (ref.sessionNumber === undefined) return undefined;
   if (caller === undefined) {
     return toolErrorResult(
-      "taskNumber works only in a project chat. Pass taskId instead.",
+      "sessionNumber works only in a project chat. Pass sessionId instead.",
     );
   }
-  const taskId = await ctx.runQuery(
-    internal.mcp.projectQueries.projectTaskByNumber,
-    { projectId: caller.projectId, taskNumber: ref.taskNumber },
+  const found = await ctx.runQuery(
+    internal.mcp.projectQueries.projectSessionByNumber,
+    { projectId: caller.projectId, sessionNumber: ref.sessionNumber },
   );
-  return (
-    taskId ?? toolErrorResult(`This project has no task #${ref.taskNumber}.`)
-  );
+  switch (found.kind) {
+    case "found":
+      return found.sessionId;
+    case "ambiguous":
+      return toolErrorResult(
+        `Several sessions of this project are #${ref.sessionNumber} (in different repos). Pass sessionId instead.`,
+      );
+    case "missing":
+      return toolErrorResult(
+        `This project has no session #${ref.sessionNumber}.`,
+      );
+  }
 }
 
 export async function siblingRowRefusal(
@@ -64,10 +73,11 @@ export async function siblingRowRefusal(
     table,
     id,
   });
-  const own = scope.taskId !== undefined && scope.taskId === caller.taskId;
+  const own =
+    scope.sessionId !== undefined && scope.sessionId === caller.sessionId;
   if (own || scope.projectId !== caller.projectId) return null;
   return toolErrorResult(
-    "A project task cannot change a sibling's or the project's docs and artifacts. Tell the coordinator with report_to_coordinator.",
+    "A project session cannot change a sibling's or the project's docs and artifacts. Tell the coordinator with report_to_coordinator.",
   );
 }
 
@@ -83,7 +93,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "update_project_summary",
-      description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write task counts: the project shows live counts above the summary.`,
+      description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write session counts: the project shows live counts above the summary.`,
       mutating: true,
       alwaysLoad: true,
       input: {
@@ -106,107 +116,111 @@ export function projectTools(
 
   tools.push(
     defineTool({
-      name: "retry_task",
-      description: `Restart one failed task of this project, once (coordinator only). Pass a note on what went wrong and what to change; the retried run reads it. The run continues on the task's own branch. A task can be retried by the coordinator only once: after a second failure a person decides.`,
+      name: "retry_session",
+      description: `Restart one failed session of this project, once (coordinator only). Pass a note on what went wrong and what to change; the retried run reads it. The run continues on the session's own branch. A session can be retried by the coordinator only once: after a second failure a person decides.`,
       mutating: true,
       input: {
-        ...projectTaskRefArgs,
+        ...projectSessionRefArgs,
         note: z
           .string()
           .min(1)
           .describe("What went wrong and what the retry should do differently."),
-        model: mcpTaskModelArg,
+        model: mcpSessionModelArg,
       },
       handler: async ({ note, model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
-            return toolErrorResult("Only the project coordinator retries tasks.");
+            return toolErrorResult("Only the project coordinator retries sessions.");
           }
-          const taskId = await resolveProjectTaskRef(ctx, caller, ref);
-          if (taskId === undefined) {
-            return toolErrorResult("Name the task with taskId or taskNumber.");
+          const sessionId = await resolveProjectSessionRef(ctx, caller, ref);
+          if (sessionId === undefined) {
+            return toolErrorResult("Name the session with sessionId or sessionNumber.");
           }
-          if (typeof taskId !== "string") return taskId;
+          if (typeof sessionId !== "string") return sessionId;
           await ctx.runMutation(
             internal.buildWorkflow.retryFailedTaskAsCoordinator,
-            { projectId: caller.projectId, taskId, note, model },
+            { projectId: caller.projectId, sessionId, note, model },
           );
-          return toolJsonResult({ taskId, status: "retry_started" });
+          return toolJsonResult({ sessionId, status: "retry_started" });
         }),
     }),
   );
 
   tools.push(
     defineTool({
-      name: "start_task",
-      description: `Start one task that was handed to you, or a scheduled task now (coordinator only). It runs as its own task, with its own branch and PR. Use it for an item no open task covers; to add an item to an open task instead, use merge_task_into.`,
+      name: "start_session",
+      description: `Start one session that was handed to you, or a scheduled session now (coordinator only). It runs on its own, with its own branch and PR. Use it for an item no open session covers; to add an item to an open session instead, use merge_session_into.`,
       mutating: true,
-      input: { ...projectTaskRefArgs, model: mcpTaskModelArg },
+      input: { ...projectSessionRefArgs, model: mcpSessionModelArg },
       handler: async ({ model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
-            return toolErrorResult("Only the project coordinator starts handed tasks.");
+            return toolErrorResult("Only the project coordinator starts handed sessions.");
           }
-          const taskId = await resolveProjectTaskRef(ctx, caller, ref);
-          if (taskId === undefined) {
-            return toolErrorResult("Name the task with taskId or taskNumber.");
+          const sessionId = await resolveProjectSessionRef(ctx, caller, ref);
+          if (sessionId === undefined) {
+            return toolErrorResult("Name the session with sessionId or sessionNumber.");
           }
-          if (typeof taskId !== "string") return taskId;
+          if (typeof sessionId !== "string") return sessionId;
           await ctx.runMutation(internal.buildWorkflow.startTaskAsCoordinator, {
             projectId: caller.projectId,
-            taskId,
+            sessionId,
             model,
           });
-          return toolJsonResult({ taskId, status: "started" });
+          return toolJsonResult({ sessionId, status: "started" });
         }),
     }),
   );
 
   tools.push(
     defineTool({
-      name: "merge_task_into",
-      description: `Close one task that was handed to you by adding it to an open task of this project (coordinator only). First give the open task the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done or cancelled. A task whose PR merged reopens when send_chat_message gives it a small, related item.`,
+      name: "merge_session_into",
+      description: `Close one session that was handed to you by adding it to an open session of this project (coordinator only). First give the open session the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done or cancelled. A session whose PR merged reopens when send_chat_message gives it a small, related item.`,
       mutating: true,
       input: {
-        ...projectTaskRefArgs,
-        intoTaskId: z
+        ...projectSessionRefArgs,
+        intoSessionId: z
           .string()
           .optional()
-          .describe("The open task's Convex id. Or name it with intoTaskNumber."),
-        intoTaskNumber: z
+          .describe("The open session's Convex id. Or name it with intoSessionNumber."),
+        intoSessionNumber: z
           .number()
           .int()
           .optional()
-          .describe('The open task\'s number in this project (4 for "#4").'),
+          .describe('The open session\'s number in this project (42 for "#42").'),
       },
-      handler: async ({ intoTaskId, intoTaskNumber, ...ref }) =>
+      handler: async ({ intoSessionId, intoSessionNumber, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
-            return toolErrorResult("Only the project coordinator merges tasks.");
+            return toolErrorResult("Only the project coordinator merges sessions.");
           }
-          const taskId = await resolveProjectTaskRef(ctx, caller, ref);
-          if (taskId === undefined) {
-            return toolErrorResult("Name the item with taskId or taskNumber.");
+          const sessionId = await resolveProjectSessionRef(ctx, caller, ref);
+          if (sessionId === undefined) {
+            return toolErrorResult("Name the item with sessionId or sessionNumber.");
           }
-          if (typeof taskId !== "string") return taskId;
-          const into = await resolveProjectTaskRef(ctx, caller, {
-            taskId: intoTaskId,
-            taskNumber: intoTaskNumber,
+          if (typeof sessionId !== "string") return sessionId;
+          const into = await resolveProjectSessionRef(ctx, caller, {
+            sessionId: intoSessionId,
+            sessionNumber: intoSessionNumber,
           });
           if (into === undefined) {
             return toolErrorResult(
-              "Name the open task with intoTaskId or intoTaskNumber.",
+              "Name the open session with intoSessionId or intoSessionNumber.",
             );
           }
           if (typeof into !== "string") return into;
-          const { intoTaskNumber: number } = await ctx.runMutation(
+          await ctx.runMutation(
             internal.buildWorkflow.mergeTaskIntoAsCoordinator,
-            { projectId: caller.projectId, taskId, intoTaskId: into },
+            { projectId: caller.projectId, sessionId, intoSessionId: into },
+          );
+          const number = await ctx.runQuery(
+            internal.mcp.projectQueries.sessionNumber,
+            { sessionId: into },
           );
           return toolJsonResult({
-            taskId,
-            intoTaskId: into,
-            status: number !== undefined ? `added_to_#${number}` : "merged",
+            sessionId,
+            intoSessionId: into,
+            status: number !== null ? `added_to_#${number}` : "merged",
           });
         }),
     }),
@@ -217,7 +231,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "report_to_coordinator",
-      description: `Send a message up to this project's coordinator (project tasks only). Both kinds show on your task's row in the coordinator chat.
+      description: `Send a message up to this project's coordinator (project sessions only). Both kinds show on your session's row in the coordinator chat.
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Only one ask can be open at a time.`,
       mutating: true,
@@ -229,12 +243,12 @@ export function projectTools(
       handler: async ({ kind, text }) =>
         guarded(async () => {
           if (caller.role !== "child") {
-            return toolErrorResult("Only a project's task reports to its coordinator.");
+            return toolErrorResult("Only a project's session reports to its coordinator.");
           }
           await mcpGetContext(ctx, clerkUserId);
           const reportId = await ctx.runMutation(
             internal._projects.reports.fileReportFromTask,
-            { taskId: caller.taskId, kind, text },
+            { sessionId: caller.sessionId, kind, text },
           );
           return toolJsonResult({
             reportId,
@@ -242,7 +256,7 @@ export function projectTools(
             status: "sent",
             ...(kind === "ask"
               ? {
-                  next: "End your turn now. Your task waits for the answer, which starts your next run.",
+                  next: "End your turn now. Your session waits for the answer, which starts your next run.",
                 }
               : {}),
           });
@@ -271,7 +285,7 @@ const routineTriggerInput = {
     .min(1)
     .optional()
     .describe(
-      "Project PR events that run the routine: pr_merged, ci_failed, pr_feedback. Only PRs of this project's tasks count.",
+      "Project PR events that run the routine: pr_merged, ci_failed, pr_feedback. Only PRs of this project's sessions count.",
     ),
 };
 
@@ -299,10 +313,10 @@ function routineTools(
   return [
     defineTool({
       name: "create_routine",
-      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. Use it, not a task, when the person asks for something that repeats ("every weekday at 9…", "whenever a PR merges…"). Add a gate when the routine only matters if something is wrong. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words ("Weekdays 09:00").`,
+      description: `Create a project routine (coordinator only): a prompt that wakes you again and again, on a cron schedule or on project PR events. Use it, not a session, when the person asks for something that repeats ("every weekday at 9…", "whenever a PR merges…"). Add a gate when the routine only matters if something is wrong. It starts on. At most ${MAX_ENABLED_ROUTINES} routines can be on per project. Reply with "when" from the result, in plain words ("Weekdays 09:00").`,
       mutating: true,
       input: {
-        title: z.string().min(1).describe('A short name, e.g. "Nudge stuck tasks".'),
+        title: z.string().min(1).describe('A short name, e.g. "Nudge stuck sessions".'),
         prompt: z
           .string()
           .min(1)

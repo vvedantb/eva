@@ -3,8 +3,8 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
-import { syncSessionTaskArchive } from "./sessionTask";
-import { sessionRecordTaskId } from "./owner";
+import { syncSessionWorkArchive } from "./sessionTask";
+import { coordinatorProjectId, isStandaloneWork, withWorkRecord } from "./record";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -29,7 +29,7 @@ export async function archiveSession(
     archive: { archivedAt, sandboxDeleteAfter },
     updatedAt: now,
   });
-  await syncSessionTaskArchive(ctx, session, archivedAt);
+  await syncSessionWorkArchive(ctx, session._id, true);
   if (sandboxDeleteAfter === undefined) return;
   await ctx.scheduler.runAfter(
     SANDBOX_DELETE_GRACE_MS,
@@ -47,8 +47,7 @@ export async function unarchiveSession(
     archive: undefined,
     ...(options.touch ? { updatedAt: Date.now() } : {}),
   });
-  const session = await ctx.db.get(sessionId);
-  if (session) await syncSessionTaskArchive(ctx, session, undefined);
+  await syncSessionWorkArchive(ctx, sessionId, false);
 }
 
 export async function reopenDoneSession(
@@ -58,20 +57,20 @@ export async function reopenDoneSession(
   if (!isSessionArchived(session) || !(await reopensOnMessage(ctx.db, session))) {
     return session;
   }
-  if (session.owner.kind === "project") {
-    await reopenProject(ctx, session.owner.projectId);
-  }
+  const projectId = coordinatorProjectId(session);
+  if (projectId !== undefined) await reopenProject(ctx, projectId);
   await unarchiveSession(ctx, session._id, { touch: true });
   return { ...session, archive: undefined };
 }
 
 async function reopensOnMessage(
   db: DatabaseReader,
-  session: Pick<Doc<"sessions">, "owner">,
+  session: Doc<"sessions">,
 ): Promise<boolean> {
-  if (session.owner.kind === "standalone") return true;
-  if (session.owner.kind !== "project") return false;
-  const project = await db.get(session.owner.projectId);
+  if (isStandaloneWork(session)) return true;
+  const projectId = coordinatorProjectId(session);
+  if (projectId === undefined) return false;
+  const project = await db.get(projectId);
   return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
@@ -86,40 +85,53 @@ export async function clearDeletedSessionSandbox(
   });
 }
 
+/**
+ * A repo's standalone work sessions, live or archived (the Sessions list),
+ * newest first when `newest` is set. Rows outside any project include
+ * coordinator, preview and Ave sessions and saved Drafts, which are skipped.
+ */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
   archived: boolean,
   newest?: number,
 ): Promise<Doc<"sessions">[]> {
-  const query = db
-    .query("sessions")
-    .withIndex("by_repo_owner_deleted_and_archived_at", (q) => {
-      const notDeleted = q
-        .eq("repoId", repoId)
-        .eq("owner.kind", "standalone")
-        .eq("deletedAt", undefined);
-      return archived
-        ? notDeleted.gte("archive.archivedAt", 0)
-        : notDeleted.eq("archive.archivedAt", undefined);
-    });
-  return newest === undefined
-    ? await query.collect()
-    : await query.order("desc").take(newest);
+  const query = (reader: DatabaseReader) =>
+    reader
+      .query("sessions")
+      .withIndex("by_repo_project_deleted_archived", (q) => {
+        const notDeleted = q
+          .eq("repoId", repoId)
+          .eq("projectId", undefined)
+          .eq("deletedAt", undefined);
+        return archived
+          ? notDeleted.gte("archive.archivedAt", 0)
+          : notDeleted.eq("archive.archivedAt", undefined);
+      });
+  const listed = (session: Doc<"sessions">) =>
+    isStandaloneWork(session) && session.workStatus !== "draft";
+  if (newest === undefined) {
+    return (await query(db).collect()).filter(listed);
+  }
+  const rows: Doc<"sessions">[] = [];
+  for await (const session of query(db).order("desc")) {
+    if (!listed(session)) continue;
+    rows.push(session);
+    if (rows.length >= newest) break;
+  }
+  return rows;
 }
 
+/** Drops sessions that have not started: To do and Draft work. */
 export async function filterStartedSessions(
   db: DatabaseReader,
   sessions: Doc<"sessions">[],
 ): Promise<Doc<"sessions">[]> {
   const records = await Promise.all(
-    sessions.map((session) => {
-      const taskId = sessionRecordTaskId(session);
-      return taskId === undefined ? null : db.get(taskId);
-    }),
+    sessions.map((session) => withWorkRecord(db, session)),
   );
   return sessions.filter((_, index) => {
-    const status = records[index]?.status;
+    const status = records[index]?.workStatus;
     return status !== "todo" && status !== "draft";
   });
 }

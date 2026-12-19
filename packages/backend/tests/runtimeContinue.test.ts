@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { queueAutomaticContinue } from "../convex/_chat/runtimeContinue";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 

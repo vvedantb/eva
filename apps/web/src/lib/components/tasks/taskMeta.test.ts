@@ -16,10 +16,10 @@ import {
 describe("task meta", () => {
   it("groups tasks into every status section in workflow order, keeping input order and dropping drafts", () => {
     const sections = groupByTaskStatus([
-      { id: "a", status: "done" as const },
-      { id: "b", status: "todo" as const },
-      { id: "c", status: "draft" as const },
-      { id: "d", status: "done" as const },
+      { id: "a", workStatus: "done" as const },
+      { id: "b", workStatus: "todo" as const },
+      { id: "c", workStatus: "draft" as const },
+      { id: "d", workStatus: "done" as const },
     ]);
     expect(sections.map((section) => [section.status, section.tasks.map((task) => task.id)])).toEqual([
       ["todo", ["b"]],
@@ -34,9 +34,9 @@ describe("task meta", () => {
   it("opens the quick-task list without drafts, newest update first", () => {
     const shown = applyQuickTaskFilters(
       [
-        { id: "old", title: "Old", status: "todo" as const, createdAt: 1, updatedAt: 1 },
-        { id: "draft", title: "D", status: "draft" as const, createdAt: 1, updatedAt: 4 },
-        { id: "new", title: "New", status: "todo" as const, createdAt: 1, updatedAt: 2 },
+        { id: "old", title: "Old", workStatus: "todo" as const, _creationTime: 0, createdAt: 1, updatedAt: 1 },
+        { id: "draft", title: "D", workStatus: "draft" as const, _creationTime: 0, createdAt: 1, updatedAt: 4 },
+        { id: "new", title: "New", workStatus: "todo" as const, _creationTime: 0, createdAt: 1, updatedAt: 2 },
       ],
       QUICK_TASK_LIST_DEFAULTS,
       10,
@@ -48,9 +48,9 @@ describe("task meta", () => {
     const day = 24 * 60 * 60 * 1000;
     const now = 100 * day;
     const tasks = [
-      { id: "a", title: "Fix footer", status: "todo" as const, createdAt: now - day, updatedAt: 1, createdBy: "u1", tags: ["ui"], priority: "low" as const },
-      { id: "b", title: "Bump deps", description: "footer too", status: "done" as const, createdAt: now - 2 * day, updatedAt: 2, createdBy: "u2", priority: "urgent" as const },
-      { id: "c", title: "Old footer", status: "todo" as const, createdAt: now - 40 * day, updatedAt: 3, createdBy: "u1" },
+      { id: "a", title: "Fix footer", workStatus: "todo" as const, _creationTime: 0, createdAt: now - day, updatedAt: 1, createdBy: "u1", tags: ["ui"], priority: "low" as const },
+      { id: "b", title: "Bump deps", description: "footer too", workStatus: "done" as const, _creationTime: 0, createdAt: now - 2 * day, updatedAt: 2, createdBy: "u2", priority: "urgent" as const },
+      { id: "c", title: "Old footer", workStatus: "todo" as const, _creationTime: 0, createdAt: now - 40 * day, updatedAt: 3, createdBy: "u1" },
     ];
     const pick = (patch: Partial<typeof QUICK_TASK_LIST_DEFAULTS>) =>
       applyQuickTaskFilters(tasks, { ...QUICK_TASK_LIST_DEFAULTS, ...patch }, now).map((task) => task.id);
@@ -74,10 +74,10 @@ describe("task meta", () => {
   it("runs only the user's own To Do tasks on Run All and counts the ones that fail to start", async () => {
     const plan = runAllPlan(
       [
-        { id: "mine", status: "todo" as const, createdBy: "me" },
-        { id: "theirs", status: "todo" as const, createdBy: "them" },
-        { id: "done", status: "done" as const, createdBy: "me" },
-        { id: "broken", status: "todo" as const, createdBy: "me" },
+        { id: "mine", workStatus: "todo" as const, createdBy: "me" },
+        { id: "theirs", workStatus: "todo" as const, createdBy: "them" },
+        { id: "done", workStatus: "done" as const, createdBy: "me" },
+        { id: "broken", workStatus: "todo" as const, createdBy: "me" },
       ],
       "me",
     );

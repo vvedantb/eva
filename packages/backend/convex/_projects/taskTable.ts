@@ -14,8 +14,9 @@ import type { DatabaseReader } from "../_generated/server";
 import { taskScheduledAt } from "../_agentTasks/runState";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
-import { findWorkChat } from "../_sessions/ownerState";
-import { findOwnedSession } from "../_sessions/owner";
+import { findMainChat } from "../_sessionChats/helpers";
+import { findCoordinatorSession } from "../_sessions/owner";
+import type { WorkSession } from "../_sessions/record";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -24,6 +25,7 @@ import {
   listProjectTasks,
   loadProjectFactsContext,
   projectTaskFacts,
+  sessionStageFacts,
   settledTaskFacts,
   taskLabel,
 } from "./scheduler";
@@ -31,24 +33,23 @@ import {
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
-  listed?: Doc<"agentTasks">[],
-  sessionFor?: (task: Doc<"agentTasks">) => Promise<Doc<"sessions"> | null>,
+  listed?: WorkSession[],
   openIds?: Promise<ReadonlySet<string>>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
   coordinatorTurnOpen: boolean;
 }> {
-  const [tasks, context] = await Promise.all([
+  const [sessions, context] = await Promise.all([
     listed ?? listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map(async task => {
-      const stage = projectTaskStage(task);
-      if (openIds && task.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
-        return settledTaskFacts(task, (await openIds).has(task._id));
+    sessions.map(async session => {
+      const stage = projectTaskStage(sessionStageFacts(session));
+      if (openIds && session.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+        return settledTaskFacts(session, (await openIds).has(session._id));
       }
-      return await projectTaskFacts(db, context, task, undefined, await sessionFor?.(task));
+      return await projectTaskFacts(db, context, session);
     }),
   );
   return {
@@ -61,8 +62,8 @@ export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const tasks = await listProjectTasks(db, project._id);
-  return projectStage(tasks, project.completedAt);
+  const sessions = await listProjectTasks(db, project._id);
+  return projectStage(sessions.map(sessionStageFacts), project.completedAt);
 }
 
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
@@ -81,14 +82,14 @@ const ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY = 20;
 
 async function latestRealAssistantReply(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<string | undefined> {
-  const work = await findWorkChat(db, { kind: "task", task });
-  if (!work) return undefined;
+  const chat = await findMainChat(db, session._id);
+  if (!chat) return undefined;
   const recent = await db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
-      q.eq("parentId", work.chat._id).eq("role", "assistant"),
+      q.eq("parentId", chat._id).eq("role", "assistant"),
     )
     .order("desc")
     .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
@@ -99,14 +100,14 @@ async function latestRealAssistantReply(
 
 async function taskRow(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
   const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
-    readTaskReportsInState(db, task._id, "open"),
-    task.repoId ? db.get(task.repoId) : null,
+    readTaskReportsInState(db, session._id, "open"),
+    db.get(session.repoId),
   ]);
   const ask = reports.find((row) => row.kind === "ask");
   const newReports = reports
@@ -120,28 +121,28 @@ async function taskRow(
     stage !== "launched" &&
     stage !== "cancelled";
   const latestReply = showLatestReply
-    ? await latestRealAssistantReply(db, task)
+    ? await latestRealAssistantReply(db, session)
     : undefined;
   return {
     locked: false,
-    taskId: task._id,
-    taskNumber: task.taskNumber,
-    title: task.title,
-    status: task.status,
+    sessionId: session._id,
+    numId: session.numId,
+    title: session.title,
+    workStatus: session.workStatus,
     stage,
     withCoordinator: facts.withCoordinator === true,
-    phaseLabel: task.phaseLabel,
-    repoId: task.repoId,
+    phaseLabel: session.phaseLabel,
+    repoId: session.repoId,
     repo: repo ? `${repo.owner}/${repo.name}` : undefined,
-    prState: task.prState,
-    prUrl: task.prUrl,
+    prState: session.prState,
+    prUrl: session.prUrl,
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
-    scheduledAt: taskScheduledAt(task),
+    scheduledAt: taskScheduledAt(session),
     openAsk: ask ? clip(ask.text) : undefined,
     newReports,
     latestReply: latestReply === undefined ? undefined : clip(latestReply),
-    coordinatorRetries: task.coordinatorRetries ?? 0,
+    coordinatorRetries: session.coordinatorRetries ?? 0,
   };
 }
 
@@ -150,20 +151,19 @@ export async function loadProjectTaskRows(
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
 ): Promise<ProjectTaskRow[]> {
-  const [tasks, context, coordinator] = await Promise.all([
+  const [sessions, context, coordinator] = await Promise.all([
     listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
-    findOwnedSession(db, { kind: "project", projectId: project._id }),
+    findCoordinatorSession(db, project._id),
   ]);
   const coordinatorLastTurnAt = coordinator?.lastTurnFinishedAt ?? 0;
-  tasks.sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0));
   return await Promise.all(
-    tasks.map(async (task): Promise<ProjectTaskRow> => {
-      if (userId !== undefined && !(await hasTaskAccess(db, task, userId))) {
-        return { locked: true, taskId: task._id };
+    sessions.map(async (session): Promise<ProjectTaskRow> => {
+      if (userId !== undefined && !(await hasTaskAccess(db, session, userId))) {
+        return { locked: true, sessionId: session._id };
       }
-      const facts = await projectTaskFacts(db, context, task);
-      return await taskRow(db, task, facts, coordinatorLastTurnAt);
+      const facts = await projectTaskFacts(db, context, session);
+      return await taskRow(db, session, facts, coordinatorLastTurnAt);
     }),
   );
 }
@@ -178,7 +178,7 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
         : row.needsYou
           ? `${row.stage}, needs a person: ${row.needsYou}`
           : row.withCoordinator
-            ? "todo, handed to you (start_task or merge_task_into)"
+            ? "todo, handed to you (start_session or merge_session_into)"
             : row.stage;
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
@@ -189,7 +189,7 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
     .join(" / ")
     .replaceAll("|", "/")
     .replaceAll("\n", " ");
-  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.taskId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
+  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.sessionId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
 }
 
 function isFinished(row: ProjectTaskRow): boolean {

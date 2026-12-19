@@ -68,3 +68,44 @@ export {
   applyRegeneratedTitle,
   getRevertContext,
 } from "./_sessions/internal";
+
+export {
+  listByProject,
+  getWork,
+  legacyTaskPage,
+  listWork,
+  listBoardNav,
+  listDeletedWork,
+  listAttachments,
+} from "./_agentTasks/queries";
+
+export { listBoardPage, countBoard } from "./_agentTasks/listPage";
+
+export {
+  update as updateWork,
+  updateStatus,
+  archive as deleteWork,
+  unarchive as restoreWork,
+  addAttachments,
+  removeAttachment,
+  createQuickTasksBatch as createBatch,
+  assignToProject,
+} from "./_agentTasks/mutations";
+
+export { submitNewWork } from "./_agentTasks/newWork";
+
+export { getRunFacts, listFailedRunIds } from "./_agentTasks/runFacts";
+
+export {
+  startExecution,
+  scheduleExecution,
+  cancelScheduledExecution,
+  updateScheduledExecution,
+} from "./_agentTasks/execution";
+
+export {
+  listDrafts,
+  countDrafts,
+  saveDraft,
+  deleteDraft,
+} from "./_agentTasks/drafts";

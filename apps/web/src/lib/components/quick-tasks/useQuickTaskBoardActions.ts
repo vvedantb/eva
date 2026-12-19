@@ -13,14 +13,14 @@ export function useQuickTaskBoardActions(
 ) {
   const currentUserId = useQuery(api.auth.me);
   const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
+    api.sessions.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     patchQuickTask(localStore, args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
     });
   });
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
   const errorTaskIds = tasks
     .filter((task) => task.hasFailedRun)
     .map((task) => task._id);
@@ -33,7 +33,7 @@ export function useQuickTaskBoardActions(
     currentUserId ?? undefined,
   );
 
-  const changeStatus = async (id: Id<"agentTasks">, status: Task["status"]) => {
+  const changeStatus = async (id: Id<"sessions">, status: Task["workStatus"]) => {
     if (archived) return;
     try {
       await updateStatus({ id, status });
@@ -64,7 +64,7 @@ export function useQuickTaskBoardActions(
     currentUserId,
     errorTaskIdSet: new Set<string>(errorTaskIds),
     changeStatus,
-    showRunAll: !archived && tasks.some((task) => task.status === "todo"),
+    showRunAll: !archived && tasks.some((task) => task.workStatus === "todo"),
     isRunningAll,
     requestRunAll: (event: MouseEvent) =>
       requestConfirm(

@@ -22,24 +22,24 @@ export function GroupTasksSheet({
   open,
   onOpenChange,
   repoId,
-  taskIds,
+  sessionIds,
   projects,
   onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   repoId: Id<"githubRepos">;
-  taskIds: Id<"agentTasks">[];
+  sessionIds: Id<"sessions">[];
   projects: Project[] | undefined;
   onDone: () => void;
 }) {
   const router = useRouter();
   const createFromTasks = useMutation(api.projects.createFromTasks);
-  const assignToProject = useMutation(api.agentTasks.assignToProject);
+  const assignToProject = useMutation(api.sessions.assignToProject);
   const [mode, setMode] = useState<Mode>("new");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
-  const count = taskIds.length;
+  const count = sessionIds.length;
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) setTitle("");
@@ -49,7 +49,7 @@ export function GroupTasksSheet({
     const trimmed = title.trim();
     if (!trimmed || count === 0) return;
     setBusy(true);
-    createFromTasks({ repoId, title: trimmed, taskIds })
+    createFromTasks({ repoId, title: trimmed, sessionIds })
       .then((projectId) => {
         toast.success("Project created", { id: "project-create-from-tasks" });
         close(false);
@@ -63,7 +63,7 @@ export function GroupTasksSheet({
   const addTo = (projectId: Id<"projects">) => {
     close(false);
     onDone();
-    assignToProject({ taskIds, projectId })
+    assignToProject({ sessionIds, projectId })
       .then(() => toast.success(`Added ${count} task${count === 1 ? "" : "s"} to project`, { id: "tasks-add-to-project" }))
       .catch(() => toast.error("Couldn't add tasks to project", { id: "tasks-add-to-project" }));
   };

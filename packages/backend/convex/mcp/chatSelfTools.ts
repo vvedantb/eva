@@ -773,7 +773,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
     const { entityId, entityKind } = credentials;
     if (entityId === undefined || entityKind === undefined) {
       return toolErrorResult(
-        "Only an agent running inside an Eva session, quick task or project can watch a pull request.",
+        "Only an agent running inside an Eva session or project can watch a pull request.",
       );
     }
     const { userId } = await mcpGetContext(ctx, clerkUserId);

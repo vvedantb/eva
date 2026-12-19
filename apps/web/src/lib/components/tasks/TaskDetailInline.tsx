@@ -12,7 +12,7 @@ import { useHeaderActionsElement } from "@/lib/components/HeaderActionsSlot";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 
 interface TaskDetailInlineProps {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   routing: UseTaskDetailRouting;
 }
 
@@ -49,7 +49,7 @@ export function TaskDetailInline({ taskId, routing }: TaskDetailInlineProps) {
   const isAgentActive = useTaskAgentActive(chatId);
   const { request: requestConfirm } = useRequestConfirm();
   const repoTasks = useQuery(
-    api.agentTasks.listQuickTaskNav,
+    api.sessions.listBoardNav,
     task?.repoId ? { repoId: task.repoId, q: "", withLastRun: false } : "skip",
   );
   const allTags = [

@@ -6,7 +6,7 @@ import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 
 interface QuickTaskDraftRowProps {
-  id: Id<"agentTasks">;
+  id: Id<"sessions">;
   repoId: Id<"githubRepos"> | undefined;
   title: string;
   description?: string;

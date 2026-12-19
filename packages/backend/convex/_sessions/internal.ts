@@ -1,7 +1,7 @@
 import { internal } from "../_generated/api";
 import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { syncSessionTaskTitle } from "./sessionTask";
+import { loadWorkSessionForWrite, withWorkRecord } from "./record";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
@@ -20,11 +20,7 @@ import { notifyIfSessionPrsSettled } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import {
-  findEntitySession,
-  isStandaloneSession,
-  sessionOwnerTaskId,
-} from "./owner";
+import { findEntitySession, isStandaloneSession } from "./owner";
 import { newestChatRows } from "../_messages/taskEvents";
 
 export const getInternal = internalQuery({
@@ -34,6 +30,16 @@ export const getInternal = internalQuery({
     const id = ctx.db.normalizeId("sessions", args.id);
     if (!id) return null;
     return await ctx.db.get(id);
+  },
+});
+
+/** A work session with its record (`withWorkRecord`), or null. */
+export const getWorkInternal = internalQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(sessionValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    return session ? await withWorkRecord(ctx.db, session) : null;
   },
 });
 
@@ -95,19 +101,14 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {
-      owner:
-        ownerTaskId !== undefined && args.sessionRepoId === undefined
-          ? { kind: "task", taskId: ownerTaskId }
-          : {
-              kind: "session",
-              sessionId: args.sessionId,
-              ...(args.sessionRepoId !== undefined
-                ? { sessionRepoId: args.sessionRepoId }
-                : {}),
-            },
+      owner: {
+        kind: "session",
+        sessionId: args.sessionId,
+        ...(args.sessionRepoId !== undefined
+          ? { sessionRepoId: args.sessionRepoId }
+          : {}),
+      },
       repoId: args.repoId,
       prUrl: args.prUrl,
       state: args.prState,
@@ -163,11 +164,11 @@ export const applyGeneratedTitle = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session || !isStandaloneSession(session)) return null;
     if (session.title !== DEFAULT_SESSION_TITLE) return null;
+    await loadWorkSessionForWrite(ctx, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       title: args.title,
       updatedAt: Date.now(),
     });
-    await syncSessionTaskTitle(ctx, session, args.title);
     return null;
   },
 });
@@ -236,11 +237,11 @@ export const applyRegeneratedTitle = internalMutation({
       title.length > 0 &&
       title !== session.title &&
       title !== DEFAULT_SESSION_TITLE;
+    if (shouldApply) await loadWorkSessionForWrite(ctx, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
-    if (shouldApply) await syncSessionTaskTitle(ctx, session, title);
     const primaryPr = shouldApply
       ? await findPrimaryPullRequest(ctx.db, {
           kind: "session",

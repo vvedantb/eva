@@ -7,24 +7,16 @@ import {
   type SessionChatContext,
 } from "../_sessionChats/helpers";
 import { isSessionArchived } from "../_sessions/archive";
-import {
-  findWorkSession,
-  sessionOwnerEntityId,
-  sessionRecordTaskId,
-} from "../_sessions/owner";
+import { coordinatorProjectId, sessionIdOfTask, withWorkRecord } from "../_sessions/record";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
-import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
+import { entityHref } from "@eva/shared";
 import { taskHref } from "../_agentTasks/taskHref";
 import { storedComposerTraits } from "../_shared/composerTraits";
-import {
-  aiModelValidator,
-  chatEntityKindValidator,
-  reasoningLevelValidator,
-} from "../validators";
+import { aiModelValidator, reasoningLevelValidator } from "../validators";
 
 export const mobileChatValidator = v.object({
-  kind: chatEntityKindValidator,
+  kind: v.union(v.literal("session"), v.literal("project")),
   title: v.string(),
   repoLabel: v.string(),
   repoId: v.id("githubRepos"),
@@ -51,14 +43,7 @@ export const mobileChatValidator = v.object({
       chatId: v.id("sessionChats"),
       title: v.string(),
       archived: v.boolean(),
-      taskId: v.optional(v.id("agentTasks")),
-    }),
-  ),
-  task: v.optional(
-    v.object({
-      id: v.id("agentTasks"),
-      sessionChatId: v.optional(v.id("sessionChats")),
-      sessionId: v.optional(v.id("sessions")),
+      projectId: v.optional(v.id("projects")),
     }),
   ),
   project: v.optional(
@@ -74,7 +59,6 @@ export type MobileChat = typeof mobileChatValidator.type;
 
 export type MobileChatEntity =
   | { kind: "session"; context: SessionChatContext }
-  | { kind: "task"; task: Doc<"agentTasks"> }
   | { kind: "project"; project: Doc<"projects"> };
 
 export function repoLabel(repo: Doc<"githubRepos">): string {
@@ -114,25 +98,46 @@ function onExactChat(
   };
 }
 
+/**
+ * The phone chat a target id names: a session chat, a session (its main
+ * chat) or a project (its coordinator). An old task id (old shape until
+ * tasksIntoSessions runs; also old `/quick-task/<id>` links) opens its session.
+ */
 export async function resolveMobileChat(
   db: GenericDatabaseReader<DataModel>,
   target: string,
 ): Promise<ResolvedMobileChat | null> {
+  const oldTaskId = db.normalizeId("agentTasks", target);
+  if (oldTaskId) {
+    const movedTo = await sessionIdOfTask(db, oldTaskId);
+    return movedTo ? await resolveMobileChat(db, movedTo) : null;
+  }
   const sessionChatId = db.normalizeId("sessionChats", target);
   const sessionId = db.normalizeId("sessions", target);
   if (sessionChatId || sessionId) {
     const chatId = sessionChatId ?? (sessionId ? (await findMainChat(db, sessionId))?._id : undefined);
     const context = chatId ? await loadSessionChat(db, chatId) : null;
     if (!context) return null;
-    const { chat, session } = context;
-    const ownerId = sessionOwnerEntityId(session);
-    if (ownerId) {
-      const owner = await resolveMobileChat(db, ownerId);
+    const { chat } = context;
+    const coordinatorOf = coordinatorProjectId(context.session);
+    if (coordinatorOf !== undefined) {
+      const owner = await resolveMobileChat(db, coordinatorOf);
       return owner && onExactChat(owner, context);
     }
+    const work = await withWorkRecord(db, context.session);
+    const session = work ?? context.session;
+    const project = work?.projectId ? await db.get(work.projectId) : null;
     const repo = await db.get(session.repoId);
     if (!repo) return null;
-    const base = sessionWebPath(repo, session);
+    const archived =
+      project === null
+        ? undefined
+        : session.deletedAt !== undefined
+          ? "task"
+          : project.archivedAt !== undefined
+            ? "project"
+            : undefined;
+    const seed = work && project ? await chatSeedSettings(db, { kind: "work", session: work }) : null;
     const sandboxActive = session.status === "active";
     return {
       repoId: repo._id,
@@ -144,99 +149,23 @@ export async function resolveMobileChat(
         repoId: repo._id,
         parentId: chat._id,
         target: chat._id,
-        canReply: session.deletedAt === undefined,
-        model: chat.lastModel,
+        canReply: session.deletedAt === undefined && archived === undefined,
+        archived,
+        model: chat.lastModel ?? seed?.model,
         providerAccountId: chat.providerAccountId,
         traits: storedComposerTraits(chat),
         sandboxActive,
         sandboxBranch: sandboxActive ? session.sandboxBranch : undefined,
         intendedBranch: session.branchName,
         prUrl: session.prUrl,
-        webPath: base,
+        webPath: await taskHref(db, repo, session, project),
         session: {
           id: session._id,
           chatId: chat._id,
           title: session.title,
           archived: isSessionArchived(session),
-          taskId: sessionRecordTaskId(session),
+          projectId: session.projectId,
         },
-      },
-    };
-  }
-
-  const taskId = db.normalizeId("agentTasks", target);
-  if (taskId) {
-    const task = await db.get(taskId);
-    const ownSession = task ? await findWorkSession(db, task) : null;
-    if (ownSession?.owner.kind === "standalone") {
-      return await resolveMobileChat(db, ownSession._id);
-    }
-    const project = task?.projectId ? await db.get(task.projectId) : null;
-    const repoId = task?.repoId ?? project?.repoId;
-    const repo = repoId ? await db.get(repoId) : null;
-    if (!task || !repo) return null;
-    const archived =
-      task.archivedAt !== undefined
-        ? "task"
-        : project?.archivedAt !== undefined
-          ? "project"
-          : undefined;
-    const base = repoBasePath(repo);
-    const taskWebPath =
-      project?.numId !== undefined && task.numId !== undefined
-        ? projectTaskPath(base, project.numId, task.numId)
-        : await taskHref(db, repo, task);
-    const [owned, seed] = await Promise.all([
-      findWorkChat(db, { kind: "task", task }),
-      chatSeedSettings(db, { kind: "task", task }),
-    ]);
-    if (owned) {
-      const { chat, session } = owned;
-      const ownedSandboxActive = session.status === "active";
-      return {
-        repoId: repo._id,
-        entity: { kind: "session", context: owned },
-        chat: {
-          kind: "task",
-          title: task.title,
-          repoLabel: repoLabel(repo),
-          repoId: repo._id,
-          parentId: chat._id,
-          target: chat._id,
-          canReply: archived === undefined,
-          archived,
-          model: chat.lastModel ?? seed.model,
-          providerAccountId: chat.providerAccountId,
-          task: { id: task._id, sessionChatId: chat._id, sessionId: session._id },
-          traits: storedComposerTraits(chat),
-          sandboxActive: ownedSandboxActive,
-          sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,
-          intendedBranch: session.branchName,
-          prUrl: task.prUrl,
-          webPath: taskWebPath,
-        },
-      };
-    }
-    const workSandboxActive = ownSession?.status === "active";
-    return {
-      repoId: repo._id,
-      entity: { kind: "task", task },
-      chat: {
-        kind: "task",
-        title: task.title,
-        repoLabel: repoLabel(repo),
-        repoId: repo._id,
-        target: task._id,
-        canReply: archived === undefined,
-        archived,
-        model: seed.model,
-        providerAccountId: seed.providerAccountId,
-        task: { id: task._id },
-        traits: seed.traits,
-        sandboxActive: workSandboxActive,
-        sandboxBranch: workSandboxActive ? ownSession?.sandboxBranch : undefined,
-        prUrl: task.prUrl,
-        webPath: taskWebPath,
       },
     };
   }

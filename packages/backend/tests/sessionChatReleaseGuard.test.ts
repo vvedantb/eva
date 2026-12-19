@@ -4,7 +4,7 @@ import schema from "../convex/schema";
 import { sessionChatAdapter } from "../convex/_chat/surfaceAdapters";
 import type { Doc } from "../convex/_generated/dataModel";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 

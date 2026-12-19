@@ -1,18 +1,17 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import {
   internalMutation,
   type DatabaseReader,
   type MutationCtx,
 } from "../_generated/server";
 import { nextTaskBranchName, taskBranchName } from "../_git/branchNames";
-import { isEntityArchived } from "../numId";
 import { onProjectTasksChanged } from "../functions";
 import { logTaskEvent } from "./taskEvents";
-import { findOwnedSession, loadSessionTask } from "../_sessions/owner";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { requestSessionSandboxStop } from "../_sessions/sandbox";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
+import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { branchMerged, taskRunPending } from "./settle";
@@ -20,44 +19,39 @@ import { startTaskRunTurn } from "./taskRunTurn";
 
 async function needsFreshBranch(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  if (isEntityArchived(task) || task.status === "cancelled") return false;
-  return await branchMerged(db, task._id, taskBranchName(task));
+  if (session.deletedAt !== undefined || session.workStatus === "cancelled") return false;
+  return await branchMerged(db, session._id, taskBranchName(session));
 }
 
 async function moveToFreshBranch(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
-): Promise<{ branchName: string; session: Doc<"sessions"> | null }> {
-  const branchName = nextTaskBranchName(task);
-  await ctx.db.patch(task._id, {
-    status: "in_progress",
+  session: WorkSession,
+): Promise<string> {
+  const branchName = nextTaskBranchName(session);
+  await ctx.db.patch(session._id, {
+    workStatus: "in_progress",
     branchName,
     updatedAt: Date.now(),
   });
   await logTaskEvent(
     ctx,
-    task._id,
+    session._id,
     { kind: "auto" },
-    { field: "status", oldValue: task.status, newValue: "in_progress" },
+    { field: "status", oldValue: session.workStatus, newValue: "in_progress" },
   );
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
-  const session = await findOwnedSession(ctx.db, {
-    kind: "task",
-    taskId: task._id,
-  });
-  if (session) await ctx.db.patch(session._id, { branchName });
-  await reconcileTaskCloseTimes(ctx, task._id);
-  if (task.projectId !== undefined) {
-    await onProjectTasksChanged(ctx, task.projectId);
+  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "in_progress");
+  await reconcileTaskCloseTimes(ctx, session._id);
+  if (session.projectId !== undefined) {
+    await onProjectTasksChanged(ctx, session.projectId);
   }
-  return { branchName, session };
+  return branchName;
 }
 
 export async function reopenMergedTask(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   p: {
     userId: Id<"users">;
     message: string;
@@ -65,16 +59,16 @@ export async function reopenMergedTask(
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<boolean> {
-  if (task.projectId === undefined) return false;
-  if (!(await needsFreshBranch(ctx.db, task))) return false;
-  if (await taskRunPending(ctx, task._id)) return false;
-  const { branchName, session } = await moveToFreshBranch(ctx, task);
-  if (session && session.status !== "closed") {
+  if (session.projectId === undefined) return false;
+  if (!(await needsFreshBranch(ctx.db, session))) return false;
+  if (await taskRunPending(ctx, session._id)) return false;
+  const branchName = await moveToFreshBranch(ctx, session);
+  if (session.status !== "closed") {
     await requestSessionSandboxStop(ctx, session._id, {
       stopReason: { kind: "task" },
     });
   }
-  const reopened = await ctx.db.get(task._id);
+  const reopened = await loadWorkSessionForWrite(ctx, session._id);
   if (!reopened) return false;
   await startTaskRunTurn(ctx, reopened, {
     userId: p.userId,
@@ -92,9 +86,8 @@ export const reopenTaskOnTurnStart = internalMutation({
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const { session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    const task = await loadSessionTask(ctx.db, session);
-    if (!task || !(await needsFreshBranch(ctx.db, task))) return null;
-    const { branchName } = await moveToFreshBranch(ctx, task);
-    return branchName;
+    const work = await loadWorkSessionForWrite(ctx, session._id);
+    if (!work || !(await needsFreshBranch(ctx.db, work))) return null;
+    return await moveToFreshBranch(ctx, work);
   },
 });

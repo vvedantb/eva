@@ -1,7 +1,6 @@
 import { api, taskScheduledAt, type Id } from "@eva/backend";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { sessionTaskId } from "@eva/shared/quickTaskSessionPage";
 import {
   canEditTaskText,
   taskTextLockReason,
@@ -42,8 +41,7 @@ import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useScheme } from "@/ui/theme";
 
 type Chat = FunctionReturnType<typeof api.chats.get>;
-type SessionRow = FunctionReturnType<typeof api.sessions.get>;
-type SessionTask = NonNullable<FunctionReturnType<typeof api.agentTasks.get>>;
+type SessionTask = NonNullable<FunctionReturnType<typeof api.sessions.getWork>>;
 type Field = "status" | "priority" | "tags" | "project";
 
 export type SessionTaskState =
@@ -51,12 +49,16 @@ export type SessionTaskState =
   | { kind: "none" }
   | { kind: "task"; task: SessionTask };
 
-export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | undefined): SessionTaskState {
-  const ownerTaskId = sessionRow ? sessionTaskId(sessionRow.owner) : undefined;
-  const taskId = chat?.session ? ownerTaskId : chat?.task?.id;
-  const task = useQuery(api.agentTasks.get, taskId ? { id: taskId } : "skip");
-  if (!chat || (chat.session && sessionRow === undefined)) return { kind: "loading" };
-  if (taskId === undefined) return { kind: "none" };
+/** The chat's session when it is a standalone session (not a project session). */
+export function standaloneSession(chat: Chat | undefined) {
+  return chat?.session?.projectId === undefined ? chat?.session : undefined;
+}
+
+export function useSessionTask(chat: Chat | undefined): SessionTaskState {
+  const session = standaloneSession(chat);
+  const task = useQuery(api.sessions.getWork, session ? { id: session.id } : "skip");
+  if (!chat) return { kind: "loading" };
+  if (session === undefined) return { kind: "none" };
   if (task === undefined) return { kind: "loading" };
   if (task === null || task.projectId !== undefined) return { kind: "none" };
   return { kind: "task", task };
@@ -72,25 +74,25 @@ export function SessionTaskTab({
   onRan: () => void;
 }) {
   const projects = useQuery(api.projects.list, { repoId });
-  const tasks = useQuery(api.agentTasks.getAllTasks, { repoId });
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: task._id });
+  const tasks = useQuery(api.sessions.listWork, { repoId });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
-  const readOnly = task.archivedAt !== undefined;
+  const readOnly = task.deletedAt !== undefined;
   const theme = EVA_THEME[useScheme()];
-  const updateTask = useMutation(api.agentTasks.update);
+  const updateTask = useMutation(api.sessions.updateWork);
   const taskModel = useTaskChatModel(task._id);
   const allTags = [...new Set((tasks ?? []).flatMap((entry) => entry.tags ?? []))].sort();
 
-  const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.status, hasActiveRun);
+  const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.workStatus, hasActiveRun);
   const update: UpdateTask = (fields, failure) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
   };
   const scheduledAt = taskScheduledAt(task);
   const [scheduling, setScheduling] = useState(false);
-  const schedule = useMutation(api.agentTasks.scheduleExecution);
-  const updateSchedule = useMutation(api.agentTasks.updateScheduledExecution);
-  const cancelSchedule = useMutation(api.agentTasks.cancelScheduledExecution);
-  const pendingSchedule = task.status === "todo" ? scheduledAt : undefined;
+  const schedule = useMutation(api.sessions.scheduleExecution);
+  const updateSchedule = useMutation(api.sessions.updateScheduledExecution);
+  const cancelSchedule = useMutation(api.sessions.cancelScheduledExecution);
+  const pendingSchedule = task.workStatus === "todo" ? scheduledAt : undefined;
   const writeSchedule = (write: Promise<unknown>, done: string, failure: string) => {
     setScheduling(false);
     write.then(() => toast.success(done)).catch(() => toast.error(failure));
@@ -121,9 +123,9 @@ export function SessionTaskTab({
         />
         {scheduledAt ? (
           <Pressable
-            accessibilityRole={task.status === "todo" && !readOnly ? "button" : "text"}
-            accessibilityHint={task.status === "todo" && !readOnly ? "Changes or removes the schedule" : undefined}
-            disabled={task.status !== "todo" || readOnly}
+            accessibilityRole={task.workStatus === "todo" && !readOnly ? "button" : "text"}
+            accessibilityHint={task.workStatus === "todo" && !readOnly ? "Changes or removes the schedule" : undefined}
+            disabled={task.workStatus !== "todo" || readOnly}
             onPress={() => setScheduling(true)}
             hitSlop={{ top: 8, bottom: 8 }}
             className="mt-2 flex-row items-center gap-1.5 self-start rounded-full px-2.5 py-1 active:opacity-70"
@@ -134,7 +136,7 @@ export function SessionTaskTab({
               className="font-instrument-sans-medium text-xs"
               style={{ color: theme.primary, fontWeight: "500" }}
             >
-              {`${task.status === "todo" ? "Scheduled for" : "Was scheduled for"} ${dayjs(scheduledAt).format("MMM D, h:mm A")}`}
+              {`${task.workStatus === "todo" ? "Scheduled for" : "Was scheduled for"} ${dayjs(scheduledAt).format("MMM D, h:mm A")}`}
             </Text>
           </Pressable>
         ) : null}
@@ -150,7 +152,7 @@ export function SessionTaskTab({
             }
           />
         </View>
-        <TaskFiles taskId={task._id} readOnly={readOnly} />
+        <TaskFiles sessionId={task._id} readOnly={readOnly} />
 
         <TaskProperties
           task={task}
@@ -184,7 +186,7 @@ export function SessionTaskTab({
 }
 
 type UpdateTask = (
-  fields: Omit<FunctionArgs<typeof api.agentTasks.update>, "id">,
+  fields: Omit<FunctionArgs<typeof api.sessions.updateWork>, "id">,
   failure: string,
 ) => void;
 
@@ -203,14 +205,14 @@ function TaskProperties({
 }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
-  const updateStatus = useMutation(api.agentTasks.updateStatus);
+  const updateStatus = useMutation(api.sessions.updateStatus);
   const [field, setField] = useState<Field | null>(null);
   const openField = (next: Field) => (readOnly ? undefined : () => setField(next));
   const project = task.projectId
     ? projects?.find((entry) => entry._id === task.projectId)
     : undefined;
   const status =
-    task.status === "draft" ? undefined : statusAppearance(task.status, scheme);
+    task.workStatus === "draft" ? undefined : statusAppearance(task.workStatus, scheme);
   return (
     <>
       <FieldGroup title="Properties">
@@ -218,7 +220,7 @@ function TaskProperties({
           <FieldRow
             label="Status"
             icon={<status.icon size={16} color={status.text} />}
-            value={TASK_STATUS_LABELS[task.status]}
+            value={TASK_STATUS_LABELS[task.workStatus]}
             color={status.text}
             onPress={openField("status")}
           />
@@ -230,7 +232,7 @@ function TaskProperties({
           color={task.priority ? undefined : muted}
           onPress={openField("priority")}
         />
-        {task.repoId ? <TaskModelRow taskId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
+        {task.repoId ? <TaskModelRow sessionId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
         <FieldRow
           label="Labels"
           icon={<IconTag size={16} color={muted} />}
@@ -254,7 +256,7 @@ function TaskProperties({
         title="Status"
       >
         <TaskStatusRows
-          value={task.status}
+          value={task.workStatus}
           onPick={(next) => {
             setField(null);
             updateStatus({ id: task._id, status: next }).catch(() =>
@@ -309,13 +311,13 @@ function TaskDock({
 }) {
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
   const [busy, setBusy] = useState(false);
   const canRun =
-    task.archivedAt === undefined &&
+    task.deletedAt === undefined &&
     hasRuns !== undefined &&
-    ((task.status === "todo" && !hasRuns) ||
-      (task.status === "in_progress" && !hasActiveRun));
+    ((task.workStatus === "todo" && !hasRuns) ||
+      (task.workStatus === "in_progress" && !hasActiveRun));
   if (!canRun) return <View style={{ paddingBottom: insets.bottom }} />;
   const run = async () => {
     setBusy(true);
@@ -344,7 +346,7 @@ function TaskDock({
           Run Eva
         </Button>
       </View>
-      {task.status === "todo" ? (
+      {task.workStatus === "todo" ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Schedule run"

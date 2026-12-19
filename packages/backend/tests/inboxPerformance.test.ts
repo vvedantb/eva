@@ -25,17 +25,18 @@ async function fixture() {
 test("project list matches full scheduler facts across task stages, asks and archives", async () => {
   const { t, user, projectId, repoId, userId } = await fixture();
   const expected = await t.run(async ({ db }) => {
-    await db.insert("sessions", { owner: { kind: "project", projectId }, userId, repoId,
+    await db.insert("sessions", { coordinatorOf: projectId, userId, repoId,
       title: "Coordinator", status: "closed", lastTurnFinishedAt: 50 });
     const statuses: Array<"todo" | "draft" | "in_progress" | "code_review" | "business_review" | "cancelled" | "done"> =
       ["todo", "draft", "in_progress", "code_review", "business_review", "cancelled", "done"];
-    for (const status of statuses) {
-      const fields = { repoId, projectId, status, createdBy: userId, createdAt: 1, updatedAt: 1, title: status };
-      const taskId = await db.insert("agentTasks", fields);
-      await db.insert("projectTaskReports", { projectId, taskId, kind: "ask", state: "open", text: "Question", createdAt: 10 });
-      await db.insert("agentTasks", { ...fields, prState: "open" });
-      await db.insert("agentTasks", { ...fields, prState: "closed" });
-      await db.insert("agentTasks", { ...fields, archivedAt: 2 });
+    for (const workStatus of statuses) {
+      const fields = { repoId, projectId, workStatus, userId, createdBy: userId, status: "closed" as const,
+        createdAt: 1, updatedAt: 1, title: workStatus };
+      const sessionId = await db.insert("sessions", fields);
+      await db.insert("projectTaskReports", { projectId, sessionId, kind: "ask", state: "open", text: "Question", createdAt: 10 });
+      await db.insert("sessions", { ...fields, prState: "open" });
+      await db.insert("sessions", { ...fields, prState: "closed" });
+      await db.insert("sessions", { ...fields, deletedAt: 2 });
     }
     const project = await db.get(projectId);
     if (!project) throw new Error("Missing project");
@@ -49,31 +50,27 @@ test("project list matches full scheduler facts across task stages, asks and arc
   expect(await user.query(api.projects.listStatusesForRepo, { repoId, archived: true })).toEqual([expected]);
 }, 30000);
 
-test("standalone session returns to the inbox after leaving a project", async () => {
+test("a session stays in the inbox, with its project, when it joins and leaves a project", async () => {
   const { t, user, userId, repoId, projectId } = await fixture();
   const { sessionId, readId } = await t.run(async ({ db }) => {
-    const taskId = await db.insert("agentTasks", { repoId, title: "Record", createdBy: userId,
-      status: "todo", createdAt: 1, updatedAt: 1, origin: "session" });
-    const sessionId = await db.insert("sessions", { userId, repoId, title: "Session", status: "closed",
-      owner: { kind: "standalone", taskId }, lastTurnFinishedAt: 10 });
+    const sessionId = await db.insert("sessions", { userId, createdBy: userId, repoId, title: "Session",
+      status: "closed", workStatus: "todo", origin: "session", lastTurnFinishedAt: 10 });
     const readId = await db.insert("chatReads", { userId, repoId, parentId: sessionId, lastReadAt: 1 });
     return { sessionId, readId };
   });
-  const visible = async () => (await user.query(api.inbox.list, { repoId })).some(row => row.doneChatId === sessionId);
-  expect(await visible()).toBe(true);
-  const id = await t.run(async ctx => {
+  const row = async () => (await user.query(api.inbox.list, { repoId })).find(item => item.doneChatId === sessionId);
+  expect((await row())?.sessionId).toBeUndefined();
+  await t.run(async ctx => {
     const session = await ctx.db.get(sessionId);
     const project = await ctx.db.get(projectId);
     if (!session || !project) throw new Error("Missing session or project");
-    return await moveSessionIntoProject(ctx, { session, project, creator: userId });
+    await moveSessionIntoProject(ctx, { session, project, creator: userId });
   });
-  expect((await t.run(ctx => ctx.db.get(readId)))?.inboxNested).toBe(true);
-  expect(await visible()).toBe(false);
-  await t.run(async ctx => {
-    await ctx.db.patch(id, { projectId: undefined });
-    await taskLeavesProject(ctx, id);
-  });
-  expect(await visible()).toBe(true);
+  expect((await t.run(ctx => ctx.db.get(readId)))?.inboxNested).toBeUndefined();
+  expect((await row())?.sessionId).toBe(sessionId);
+  await t.run(ctx => taskLeavesProject(ctx, sessionId));
+  expect(await row()).toMatchObject({ doneChatId: sessionId });
+  expect((await row())?.sessionId).toBeUndefined();
 }, 30000);
 
 test("project PRs preserve archive order and skip inaccessible tasks and private drafts", async () => {
@@ -83,10 +80,11 @@ test("project PRs preserve archive order and skip inaccessible tasks and private
     const restricted = await db.insert("githubRepos", { owner: "other", name: "private", installationId: 2, connectedBy: other });
     for (const prNumber of [1, 2, 3, 4]) {
       const repo = prNumber === 3 ? restricted : repoId;
-      const taskId = await db.insert("agentTasks", { projectId, repoId: repo, title: "Task", createdAt: 1, updatedAt: 1,
-        createdBy: prNumber === 4 ? other : userId, status: prNumber === 4 ? "draft" : "done",
-        archivedAt: prNumber === 1 ? 200 : undefined });
-      await db.insert("pullRequests", { repoId: repo, prNumber, owner: { kind: "task", taskId },
+      const author = prNumber === 4 ? other : userId;
+      const sessionId = await db.insert("sessions", { projectId, repoId: repo, title: "Task", createdAt: 1, updatedAt: 1,
+        userId: author, createdBy: author, status: "closed", workStatus: prNumber === 4 ? "draft" : "done",
+        deletedAt: prNumber === 1 ? 200 : undefined });
+      await db.insert("pullRequests", { repoId: repo, prNumber, owner: { kind: "session", sessionId },
         origin: "eva", primary: true, state: "open", prUrl: "https://github.com/test/repo/pull/" + prNumber,
         createdAt: 1, updatedAt: 1 });
     }
@@ -98,7 +96,7 @@ test("project PRs preserve archive order and skip inaccessible tasks and private
 test("preview replies stop at the next user and ignore alerts", async () => {
   const { t, userId, repoId, projectId } = await fixture();
   const chatId = await t.run(async ({ db }) => {
-    const sessionId = await db.insert("sessions", { owner: { kind: "project", projectId }, userId, repoId,
+    const sessionId = await db.insert("sessions", { coordinatorOf: projectId, userId, repoId,
       title: "Coordinator", status: "closed" });
     const parentId = await db.insert("sessionChats", { sessionId, userId, repoId });
     const annotation = { element: "button", pagePath: "/" };
@@ -118,15 +116,15 @@ test("inbox ranks recent activity across old reads and counts only top-level con
     const { db } = ctx;
     await db.insert("chatReads", { parentId: projectId, userId, repoId, lastReadAt: 1, inboxRank: 0 });
     const sessionId = await db.insert("sessions", {
-      userId, repoId, owner: { kind: "project", projectId }, status: "closed", title: "Project",
+      userId, repoId, coordinatorOf: projectId, status: "closed", title: "Project",
     });
     const parentId = await db.insert("sessionChats", { sessionId, userId, repoId });
     for (let j = 1; j <= 330; j++) {
-      const taskId = await db.insert("agentTasks", {
-        repoId, title: "Task " + j, createdBy: userId, status: "done", createdAt: 1, updatedAt: j,
-        lastTurnFinishedAt: j, archivedAt: j > 320 ? 400 : undefined,
+      const workId = await db.insert("sessions", {
+        repoId, title: "Task " + j, userId, createdBy: userId, status: "closed", workStatus: "done",
+        createdAt: 1, updatedAt: j, lastTurnFinishedAt: j, deletedAt: j > 320 ? 400 : undefined,
       });
-      await db.insert("chatReads", { parentId: taskId, userId, repoId,
+      await db.insert("chatReads", { parentId: workId, userId, repoId,
         lastReadAt: 0, inboxRank: j === 319 ? undefined : -j });
     }
     const root = await db.insert("messages", { parentId, role: "user", userId, content: "Request", timestamp: 5 });
@@ -153,8 +151,8 @@ test("independent Inbox sections reproduce the combined result for mixed convers
   await t.run(async ({ db }) => {
     await db.patch(projectId, { lastTurnFinishedAt: 50 });
     await db.insert("chatReads", { userId, repoId, parentId: projectId, lastReadAt: 1, inboxRank: -50 });
-    await db.insert("agentTasks", { repoId, status: "code_review", prState: "open",
-      title: "Review", createdBy: userId, createdAt: 10, updatedAt: 20 });
+    await db.insert("sessions", { repoId, status: "closed", workStatus: "code_review", prState: "open",
+      title: "Review", userId, createdBy: userId, createdAt: 10, updatedAt: 20 });
     await db.insert("notifications", { repoId, userId, type: "task_complete",
       title: "Complete", chatTarget: String(projectId), read: false, createdAt: 70 });
   });

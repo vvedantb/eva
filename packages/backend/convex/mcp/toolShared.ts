@@ -4,7 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
-import type { McpCallerOwner } from "./projectScope";
+import type { McpCallerOwner, McpEntityKind } from "./projectScope";
 import {
   AI_MODEL_OPTIONS,
   findAIModel,
@@ -28,8 +28,8 @@ export function mcpModelArg(usage: string) {
     );
 }
 
-export const mcpTaskModelArg = mcpModelArg(
-  "Project coordinator only: the model this task runs on, for this run and every later one. Default (omit): the project's default task model, named in your prompt. An Opus task above the project's Opus cap waits for a free slot. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the task is caught up on its conversation.",
+export const mcpSessionModelArg = mcpModelArg(
+  "Project coordinator only: the model this session runs on, for this run and every later one. Default (omit): the project's default session model, named in your prompt. An Opus session above the project's Opus cap waits for a free slot. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the session is caught up on its conversation.",
 );
 
 export function mcpAccountArg(whenOmitted: string) {
@@ -114,11 +114,10 @@ export async function mcpCallAsUser<T>(
 }
 
 export function chatSourceArg(
-  kind: "session" | "task" | "project",
+  kind: McpEntityKind,
   id: string,
 ): Record<string, string> {
   if (kind === "session") return { kind, sessionId: id };
-  if (kind === "task") return { kind, taskId: id };
   return { kind, projectId: id };
 }
 

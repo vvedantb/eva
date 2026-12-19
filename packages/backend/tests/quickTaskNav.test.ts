@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { insertWorkSession } from "../convex/_sessions/work";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -17,40 +18,37 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const now = Date.now();
+    const repo = await ctx.db.get(repoId);
+    if (!repo) throw new Error("repo not stored");
     const projectId = await ctx.db.insert("projects", {
       repoId,
       userId,
       title: "Nav project",
       rawInput: "nav",
       numId: 1,
-      updatedAt: now,
+      updatedAt: Date.now(),
     });
-    const task = (title: string, extra: { description?: string; archivedAt?: number; projectId?: typeof projectId }) =>
-      ctx.db.insert("agentTasks", {
-        title,
-        status: "todo",
-        repoId,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: userId,
-        ...extra,
-      });
-    const describedId = await task("Fix login", { description: "The banana button breaks" });
-    const plainId = await task("Tidy styles", {});
-    await task("Archived task", { archivedAt: now });
-    await task("Project task", { projectId });
+    const work = async (
+      title: string,
+      extra: { description?: string; projectId?: typeof projectId },
+    ) =>
+      (await insertWorkSession(ctx, { repo, createdBy: userId, title, workStatus: "todo", ...extra }))._id;
+    const describedId = await work("Fix login", { description: "The banana button breaks" });
+    const plainId = await work("Tidy styles", {});
+    const deletedId = await work("Deleted session", {});
+    await ctx.db.patch(deletedId, { deletedAt: Date.now() });
+    await work("Project task", { projectId });
     return { repoId, describedId, plainId };
   });
   return { ...ids, asUser: t.withIdentity({ subject: CLERK_ID }) };
 }
 
-describe("agentTasks.listQuickTaskNav", () => {
+describe("sessions.listBoardNav", () => {
   test(
-    "lists live quick tasks as lean rows and resolves the search on the server",
+    "lists live work outside projects as lean rows and resolves the search on the server",
     async () => {
       const f = await fixture();
-      const rows = await f.asUser.query(api.agentTasks.listQuickTaskNav, {
+      const rows = await f.asUser.query(api.sessions.listBoardNav, {
         repoId: f.repoId,
         q: "BANANA",
         withLastRun: false,

@@ -5,7 +5,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const SANDBOX_ID = "sbx-preview-relaunch";
 const LISTEN_PORT = 13000;

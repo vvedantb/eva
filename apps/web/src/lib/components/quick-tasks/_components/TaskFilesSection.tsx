@@ -43,7 +43,7 @@ interface TaskFilesSectionProps {
   attachments: TaskAttachment[];
   onRemove: (key: string) => void;
   onReplace: (key: string, file: File) => void;
-  draftTaskId: Id<"agentTasks"> | null;
+  draftTaskId: Id<"sessions"> | null;
 }
 
 type OpenTextAttachment = {
@@ -61,7 +61,7 @@ export function TaskFilesSection({
   onReplace,
   draftTaskId,
 }: TaskFilesSectionProps) {
-  const removeAttachment = useMutation(api.agentTasks.removeAttachment);
+  const removeAttachment = useMutation(api.sessions.removeAttachment);
   const [pending, setPending] = useState<{
     key: string;
     storageId: Id<"_storage">;
@@ -99,7 +99,7 @@ export function TaskFilesSection({
     try {
       await withMutationToast(
         removeAttachment({
-          taskId: draftTaskId,
+          sessionId: draftTaskId,
           storageId: file.storageId,
         }),
         "File removed",

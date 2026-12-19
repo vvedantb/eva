@@ -58,7 +58,7 @@ export async function prefetchSessionsBoard(searchStr: string) {
   prewarm(api.auth.me, {});
   for (const app of apps) {
     const byRepo = { repoId: app._id };
-    prewarm(api.agentTasks.listDrafts, byRepo);
+    prewarm(api.sessions.listDrafts, byRepo);
     prewarm(api.projects.list, byRepo);
     prewarm(api.drafts.listMarks, byRepo);
   }
@@ -66,7 +66,7 @@ export async function prefetchSessionsBoard(searchStr: string) {
   if (params.some((key) => key !== "app")) return;
   const repoIds = apps.map((app) => app._id);
   for (const { page, count } of quickTaskFirstQueries(repoIds, QUICK_TASK_LIST_DEFAULTS)) {
-    prewarm(api.agentTasks.listQuickTaskPage, page);
-    prewarm(api.agentTasks.countQuickTasks, count);
+    prewarm(api.sessions.listBoardPage, page);
+    prewarm(api.sessions.countBoard, count);
   }
 }

@@ -49,7 +49,7 @@ export function ProjectTasks({
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
-  const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
+  const archivedTasks = useQuery(api.sessions.listByProject, { projectId: project._id, archived: true });
   const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
   const actions = useQuickTaskActions({ repos: [repo], projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");

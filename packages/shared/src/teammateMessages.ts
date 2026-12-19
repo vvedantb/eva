@@ -49,8 +49,8 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
 export type FoldableChatRow = ChatUserAttribution & {
   errorType?: string;
   pendingQuestion?: string;
-  sentToTask?: { taskId: string };
-  coordinatorLink?: { direction: string; taskId: string };
+  sentToTask?: { sessionId?: string };
+  coordinatorLink?: { direction: string; sessionId?: string };
 };
 
 /**
@@ -77,8 +77,8 @@ export type TaskThread<TMessage> = {
 
 /** The fields of a row that can name its task, typed by the caller's id type. */
 export type TaskThreadRow<TTaskId extends string> = {
-  sentToTask?: { taskId: TTaskId };
-  coordinatorLink?: { direction: string; taskId: TTaskId };
+  sentToTask?: { sessionId?: TTaskId };
+  coordinatorLink?: { direction: string; sessionId?: TTaskId };
 };
 
 /**
@@ -89,9 +89,9 @@ export type TaskThreadRow<TTaskId extends string> = {
 export function threadTaskId<TTaskId extends string>(
   row: TaskThreadRow<TTaskId>,
 ): TTaskId | undefined {
-  if (row.sentToTask !== undefined) return row.sentToTask.taskId;
+  if (row.sentToTask !== undefined) return row.sentToTask.sessionId;
   return row.coordinatorLink?.direction === "to_coordinator"
-    ? row.coordinatorLink.taskId
+    ? row.coordinatorLink.sessionId
     : undefined;
 }
 
@@ -245,7 +245,7 @@ export type SystemLine<TMessage> =
   | { kind: "single"; row: TMessage };
 
 function conversationTaskId(row: FoldableChatRow): string | undefined {
-  return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  return row.sentToTask?.sessionId ?? row.coordinatorLink?.sessionId;
 }
 
 function conversationOpener(row: FoldableChatRow): ConversationOpener {
@@ -349,7 +349,7 @@ export type ViewedMessageSender =
 /** The sender of a system line's message: Eva's sends, Ave, or another sender. */
 export function systemMessageSender(
   message: Pick<ChatUserAttribution, "role" | "systemSender"> & {
-    sentToTask?: { taskId: string };
+    sentToTask?: { sessionId?: string };
   },
 ): ViewedMessageSender {
   if (message.role === "assistant" || message.sentToTask !== undefined) {

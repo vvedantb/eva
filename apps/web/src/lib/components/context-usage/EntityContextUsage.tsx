@@ -193,7 +193,6 @@ export function OwnerContextUsage({
   if (owner.kind === "project") {
     return <ProjectContextUsage repoId={repoId} projectId={owner.projectId} />;
   }
-  const entityId = owner.kind === "task" ? owner.taskId : chatId;
-  if (entityId === undefined) return null;
-  return <EntityContextUsage repoId={repoId} entityId={entityId} />;
+  if (chatId === undefined) return null;
+  return <EntityContextUsage repoId={repoId} entityId={chatId} />;
 }

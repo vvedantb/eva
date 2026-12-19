@@ -98,7 +98,7 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
   "eva-task-brief": {
     name: "eva-task-brief",
     description:
-      "Write a complete task brief: goal, acceptance, agreed facts, verified names, environment, stop rules, report rule and model hint. Use before you create a task or message one as a project coordinator.",
+      "Write a complete session brief: goal, acceptance, agreed facts, verified names, environment, stop rules, report rule and model hint. Use before you create a session or message one as a project coordinator.",
     buildContent: buildEvaTaskBriefContent,
     alwaysInstalled: true,
   },

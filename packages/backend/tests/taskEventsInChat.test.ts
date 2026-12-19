@@ -8,7 +8,7 @@ import {
 } from "../convex/_agentTasks/taskEvents";
 import { firstUserMessagePreview } from "../convex/_messages/preview";
 import { findOpenChatQuestion } from "../convex/pendingQuestions";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 import { modules } from "./_helpers/convexModules";
 
 const CLERK_ID = "clerk|task-events";
@@ -34,8 +34,6 @@ async function fixture() {
       status: "closed",
       numId: 1,
     });
-    const session = await ctx.db.get(sessionId);
-    if (session?.owner.kind !== "standalone") throw new Error("no task");
     const chatId = await ctx.db.insert("sessionChats", {
       sessionId,
       repoId,
@@ -55,7 +53,7 @@ async function fixture() {
       timestamp: 2_000,
       pendingQuestion: '{"question":"Which page?"}',
     });
-    return { userId, chatId, taskId: session.owner.taskId };
+    return { userId, chatId, taskId: sessionId };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
 }
@@ -77,7 +75,7 @@ async function eventRows(
 describe("task events in the chat", () => {
   test("a person's edit writes an event line into the task's chat", async () => {
     const { t, asUser, chatId, taskId } = await fixture();
-    await asUser.mutation(api.agentTasks.update, {
+    await asUser.mutation(api.sessions.updateWork, {
       id: taskId,
       title: "Promo box on mobile",
     });

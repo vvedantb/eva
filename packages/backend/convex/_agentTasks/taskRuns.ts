@@ -4,7 +4,7 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits
 
 export async function recordTaskRun(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: Pick<Doc<"sessions">, "_id" | "repoId">,
   turn: Doc<"turns">,
   finishedAt: number,
   succeeded: boolean,
@@ -15,8 +15,8 @@ export async function recordTaskRun(
     .unique();
   if (existing) return;
   await ctx.db.insert("taskRuns", {
-    taskId: task._id,
-    repoId: task.repoId ?? turn.repoId,
+    sessionId: session._id,
+    repoId: session.repoId,
     turnId: turn._id,
     startedAt: turn.turnStartedAt,
     finishedAt,
@@ -26,12 +26,12 @@ export async function recordTaskRun(
 
 export async function deleteTaskRuns(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
   const rows = await readAllPages((cursor) =>
     pagedReader(ctx.db)
       .query("taskRuns")
-      .withIndex("by_task", (q) => q.eq("taskId", taskId))
+      .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   for (const row of rows) await ctx.db.delete(row._id);
@@ -63,12 +63,12 @@ export function readRepoTaskRuns(
 
 export async function countTaskRuns(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   cap: number,
 ): Promise<number> {
   const rows = await db
     .query("taskRuns")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
+    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
     .take(cap);
   return rows.length;
 }

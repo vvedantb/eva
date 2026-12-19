@@ -2,12 +2,11 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { findWorkSession } from "../convex/_sessions/owner";
 import { resolvePrOwnerFromBranch } from "../convex/_pullRequests/store";
 import { addedTaskStatus } from "../convex/_sessions/addToProject";
 import { buildSessionBranchName } from "../convex/_git/branchNames";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|add-to-project";
@@ -42,10 +41,6 @@ async function fixture() {
       prUrl: PR_URL,
       prState: "open",
     });
-    const created = await ctx.db.get(sessionId);
-    if (created?.owner.kind === "standalone") {
-      await ctx.db.patch(created.owner.taskId, { numId: 5 });
-    }
     const branch = buildSessionBranchName(sessionId);
     await ctx.db.patch(sessionId, { branchName: branch });
     const otherRepoId = await ctx.db.insert("githubRepos", {
@@ -123,17 +118,16 @@ describe("add a session to a project", () => {
   });
 
   test(
-    "moving the task out of its project makes it a standalone session again, with its PR and docs",
+    "leaving the project makes it a standalone session again, with its PR and docs",
     async () => {
       const f = await fixture();
-      const { taskId } = await f.asUser.mutation(api.sessions.addToProject, {
+      await f.asUser.mutation(api.sessions.addToProject, {
         sessionId: f.sessionId,
         projectId: f.projectId,
       });
-      await f.asUser.mutation(api.agentTasks.update, { id: taskId, projectId: null });
+      await f.asUser.mutation(api.sessions.updateWork, { id: f.sessionId, projectId: null });
 
       const state = await f.t.run(async (ctx) => ({
-        task: await ctx.db.get(taskId),
         session: await ctx.db.get(f.sessionId),
         pr: await ctx.db
           .query("pullRequests")
@@ -141,9 +135,8 @@ describe("add a session to a project", () => {
           .first(),
         doc: await ctx.db.get(f.docId),
       }));
-      expect(state.task?.projectId).toBeUndefined();
-      expect(state.task?.origin).toBe("session");
-      expect(state.session?.owner).toEqual({ kind: "standalone", taskId });
+      expect(state.session?.projectId).toBeUndefined();
+      expect(state.session?.origin).toBe("session");
       expect(state.pr?.prUrl).toBe(PR_URL);
       expect(state.doc).toMatchObject({ sourceKind: "session", sourceSessionId: f.sessionId });
     },
@@ -151,45 +144,40 @@ describe("add a session to a project", () => {
   );
 
   test(
-    "the session becomes a project task's session, keeping its branch and PR",
+    "the session becomes a project session, keeping its branch, PR and docs",
     async () => {
       const f = await fixture();
-      const { taskId, href } = await f.asUser.mutation(
+      const { sessionId, href } = await f.asUser.mutation(
         api.sessions.addToProject,
         { sessionId: f.sessionId, projectId: f.projectId },
       );
 
       const state = await f.t.run(async (ctx) => {
-        const task = await ctx.db.get(taskId);
-        const session = await ctx.db.get(f.sessionId);
+        const session = await ctx.db.get(sessionId);
         const pr = await ctx.db
           .query("pullRequests")
-          .withIndex("by_task", (q) => q.eq("owner.taskId", taskId))
+          .withIndex("by_session", (q) => q.eq("owner.sessionId", sessionId))
           .first();
         const doc = await ctx.db.get(f.docId);
-        const worked = task ? await findWorkSession(ctx.db, task) : null;
         const fromBranch = await resolvePrOwnerFromBranch(ctx.db, {
           branch: f.branch,
           repoOwner: "vvedantb",
           repoName: "eva",
         });
-        return { task, session, pr, doc, worked, fromBranch };
+        return { session, pr, doc, fromBranch };
       });
 
-      expect(state.task?.projectId).toBe(f.projectId);
-      expect(state.task?.branchName).toBe(f.branch);
-      expect(state.task?.status).toBe("code_review");
-      expect(state.task?.description).toBe(
+      expect(sessionId).toBe(f.sessionId);
+      expect(state.session?.projectId).toBe(f.projectId);
+      expect(state.session?.branchName).toBe(f.branch);
+      expect(state.session?.workStatus).toBe("code_review");
+      expect(state.session?.description).toBe(
         "Move the promo box above the total.",
       );
-      expect(state.task?.prUrl).toBe(PR_URL);
-      expect(state.session?.owner).toEqual({ kind: "task", taskId });
-      expect(state.worked?._id).toBe(f.sessionId);
+      expect(state.session?.prUrl).toBe(PR_URL);
       expect(state.pr?.prUrl).toBe(PR_URL);
-      expect(state.doc?.sourceKind).toBe("task");
-      expect(state.doc?.sourceTaskId).toBe(taskId);
-      expect(state.doc?.sourceSessionId).toBeUndefined();
-      expect(state.fromBranch?.owner).toEqual({ kind: "task", taskId });
+      expect(state.doc).toMatchObject({ sourceKind: "session", sourceSessionId: f.sessionId });
+      expect(state.fromBranch?.owner).toEqual({ kind: "session", sessionId });
       expect(
         await f.asUser.query(api.sessions.list, { repoId: f.repoId }),
       ).toEqual(
@@ -197,9 +185,7 @@ describe("add a session to a project", () => {
           expect.objectContaining({ _id: f.sessionId }),
         ]),
       );
-      expect(href).toBe(
-        `/vvedantb/eva/projects/7/${state.task?.numId}`,
-      );
+      expect(href).toBe("/vvedantb/eva/projects/7/41");
       expect(
         await f.asUser.query(api.sessions.ownerPageHref, {
           sessionId: f.sessionId,
@@ -234,20 +220,16 @@ describe("add a session to a project", () => {
   );
 
   test(
-    "a session from another repo joins as a task in its own repo",
+    "a session from another repo joins the project in its own repo",
     async () => {
       const f = await fixture();
-      const { taskId } = await f.asUser.mutation(api.sessions.addToProject, {
+      await f.asUser.mutation(api.sessions.addToProject, {
         sessionId: f.otherSessionId,
         projectId: f.projectId,
       });
-      const state = await f.t.run(async (ctx) => ({
-        task: await ctx.db.get(taskId),
-        session: await ctx.db.get(f.otherSessionId),
-      }));
-      expect(state.task?.projectId).toBe(f.projectId);
-      expect(state.task?.repoId).toBe(f.otherRepoId);
-      expect(state.session?.owner).toEqual({ kind: "task", taskId });
+      const session = await f.t.run(async (ctx) => await ctx.db.get(f.otherSessionId));
+      expect(session?.projectId).toBe(f.projectId);
+      expect(session?.repoId).toBe(f.otherRepoId);
     },
     TIMEOUT_MS,
   );

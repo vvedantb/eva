@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertCoordinatorSession, insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|sandbox-branch";
@@ -49,27 +49,21 @@ async function fixture() {
       numId: 3,
       updatedAt: STAMP,
     });
-    const ownedSession = (
-      title: string,
-      owner:
-        | { kind: "task"; taskId: typeof taskId }
-        | { kind: "project"; projectId: typeof projectId },
-    ) =>
-      ctx.db.insert("sessions", {
-        owner,
-        repoId,
-        userId,
-        title,
-        status: "active",
-        updatedAt: STAMP,
-      });
-    const taskSessionId = await ownedSession("Quick task", {
-      kind: "task",
-      taskId,
+    const taskSessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "task", taskId },
+      repoId,
+      userId,
+      title: "Quick task",
+      status: "active",
+      updatedAt: STAMP,
     });
-    const projectSessionId = await ownedSession("Project", {
-      kind: "project",
+    const projectSessionId = await insertCoordinatorSession(ctx.db, {
       projectId,
+      repoId,
+      userId,
+      title: "Project",
+      status: "active",
+      updatedAt: STAMP,
     });
     return {
       userId,
@@ -92,7 +86,7 @@ async function fixture() {
 
 describe("sandboxGit.reportBranch", () => {
   test(
-    "records the live branch on the session behind each surface without touching activity stamps",
+    "records the live branch on the session behind each surface (an old task id from a daemon included) without touching activity stamps",
     async () => {
       const f = await fixture();
 

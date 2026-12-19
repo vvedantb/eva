@@ -61,7 +61,7 @@ import {
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
-import { sessionOwnerTaskId } from "./owner";
+import { isProjectSession, withWorkRecord } from "./record";
 import {
   isPreviewSandboxAllowed,
   previewSandboxNotAllowedError,
@@ -106,10 +106,10 @@ async function previewBlockedError(
   session: Doc<"sessions">,
 ): Promise<Error | null> {
   if (session.sandboxId !== undefined) return null;
-  const taskId = sessionOwnerTaskId(session);
-  const task = taskId ? await db.get(taskId) : null;
-  if (!task || (await isPreviewSandboxAllowed(db, task))) return null;
-  return previewSandboxNotAllowedError(task);
+  if (!isProjectSession(session)) return null;
+  const work = await withWorkRecord(db, session);
+  if (!work || (await isPreviewSandboxAllowed(db, work))) return null;
+  return previewSandboxNotAllowedError(work);
 }
 
 export async function requestSessionSandboxStart(
@@ -549,7 +549,7 @@ export const sandboxReady = internalMutation({
       sandboxServicesPending: args.markServicesPending ? true : undefined,
     });
     const owner = session.owner;
-    if (owner.kind === "projectPreview" && !args.markServicesPending) {
+    if (owner?.kind === "projectPreview" && !args.markServicesPending) {
       await requestProjectPreviewSync(ctx, owner.projectId, { mode: "pull" });
     }
     await touchUserActivity(
@@ -685,7 +685,7 @@ export const sandboxStartupWarning = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
     if (session.status !== "active") return null;
-    if (session.owner.kind === "projectPreview") {
+    if (session.owner?.kind === "projectPreview") {
       await notePreviewStartupFailure(ctx, session.owner.projectId, args.error);
     }
     const isBranchCheckoutFailure =

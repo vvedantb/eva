@@ -1,7 +1,12 @@
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "../_shared/readLimits";
-import { findOwnedSession } from "../_sessions/owner";
+import {
+  coordinatorProjectId,
+  isWorkSession,
+  sessionIdOfTask,
+  withWorkRecord,
+} from "../_sessions/record";
 
 const TASK_SCOPED_ENTITY_TYPES = new Set(["quickTask", "task-chat"]);
 
@@ -14,15 +19,18 @@ async function sessionProjectId(
   db: DatabaseReader,
   session: Doc<"sessions">,
 ): Promise<Id<"projects"> | undefined> {
-  const { owner } = session;
-  if (owner.kind === "project" || owner.kind === "projectPreview") {
-    return owner.projectId;
-  }
-  if (owner.kind === "ave") return undefined;
-  return (await db.get(owner.taskId))?.projectId;
+  const coordinated = coordinatorProjectId(session);
+  if (coordinated !== undefined) return coordinated;
+  if (session.owner?.kind === "projectPreview") return session.owner.projectId;
+  if (!isWorkSession(session)) return undefined;
+  return (await withWorkRecord(db, session))?.projectId;
 }
 
-/** The project a run belongs to: a legacy project run's own project, a quick task's project, or the project that owns the session chat. */
+/**
+ * The project a run belongs to: a legacy project run's own project, or the
+ * project of the session whose chat ran. A run logged under a task id is old
+ * shape until tasksIntoSessions runs: it resolves through the task's session.
+ */
 export async function projectIdForLog(
   db: DatabaseReader,
   entry: Pick<Doc<"logs">, "entityType" | "entityId">,
@@ -38,8 +46,9 @@ export async function projectIdForLog(
   }
   if (!TASK_SCOPED_ENTITY_TYPES.has(entry.entityType)) return undefined;
   const taskId = db.normalizeId("agentTasks", entry.entityId);
-  if (!taskId) return undefined;
-  return (await db.get(taskId))?.projectId;
+  const sessionId = taskId ? await sessionIdOfTask(db, taskId) : undefined;
+  const session = sessionId ? await db.get(sessionId) : null;
+  return session ? await sessionProjectId(db, session) : undefined;
 }
 
 async function retagEntityLogs(
@@ -62,25 +71,21 @@ async function retagEntityLogs(
   }
 }
 
-/** Re-tags a task's runs, its session chats' included, after it joins or leaves a project, so the Stats Runs tab pages them under the right group. */
+/** Re-tags a work session's runs, its chats' included, after it joins or leaves a project, so the Stats Runs tab pages them under the right group. */
 export async function retagTaskLogs(
   db: DatabaseWriter,
-  task: Pick<Doc<"agentTasks">, "_id" | "repoId">,
+  session: Pick<Doc<"sessions">, "_id" | "repoId">,
   projectId: Id<"projects"> | undefined,
 ): Promise<void> {
-  const { repoId } = task;
-  if (repoId === undefined) return;
-  const session = await findOwnedSession(db, { kind: "task", taskId: task._id });
-  const chats = session
-    ? await readAllPages((cursor) =>
-        pagedReader(db)
-          .query("sessionChats")
-          .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      )
-    : [];
+  const { repoId } = session;
+  const chats = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   await Promise.all(
-    [String(task._id), ...chats.map((chat) => String(chat._id))].map(
+    [String(session._id), ...chats.map((chat) => String(chat._id))].map(
       (entityId) => retagEntityLogs(db, repoId, entityId, projectId),
     ),
   );

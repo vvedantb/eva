@@ -21,7 +21,7 @@ import schema from "../convex/schema";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
 import * as ProxyRuntime from "../convex/_sandbox_runtime/previewProxy";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const SANDBOX_ORIGIN = "https://sb-own-3000.vercel.run";
 

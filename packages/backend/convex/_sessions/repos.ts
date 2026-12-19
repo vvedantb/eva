@@ -1,60 +1,16 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import {
-  internalMutation,
-  internalQuery,
-  type MutationCtx,
-} from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { authQuery, hasRepoAccess } from "../functions";
 import { prStateValidator, sessionRepoFields } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { resolveLogoUrl } from "../_githubRepos/logo";
+import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 import {
-  linkedRepoDir,
-  PRIMARY_REPO_DIR,
-} from "../_sandbox_runtime/workspaceLayout";
-import {
-  findPrimaryPullRequest,
   listOwnerPullRequests,
   sessionRepoPullRequest,
 } from "../_pullRequests/store";
-import { sessionOwnerTaskId } from "./owner";
 import { buildSessionBranchName } from "../_git/branchNames";
-
-export async function insertSessionRepos(
-  ctx: MutationCtx,
-  session: { sessionId: Id<"sessions">; branchName: string },
-  linkedRepos: readonly Doc<"githubRepos">[],
-  installDependencies: boolean,
-): Promise<void> {
-  if (linkedRepos.length === 0) return;
-  for (const linkedRepo of linkedRepos) {
-    await ctx.db.insert("sessionRepos", {
-      sessionId: session.sessionId,
-      repoId: linkedRepo._id,
-      owner: linkedRepo.owner,
-      name: linkedRepo.name,
-      installationId: linkedRepo.installationId,
-      path: linkedRepoDir(linkedRepo.name),
-      branchName: session.branchName,
-      baseBranch: resolveSessionBaseBranch(
-        { baseBranch: undefined },
-        linkedRepo,
-      ),
-      installDependencies,
-      ...(linkedRepo.devPort !== undefined
-        ? { devPort: linkedRepo.devPort }
-        : {}),
-      ...(linkedRepo.devCommand !== undefined
-        ? { devCommand: linkedRepo.devCommand }
-        : {}),
-    });
-  }
-  await ctx.db.patch(session.sessionId, {
-    linkedRepoCount: linkedRepos.length,
-  });
-}
 
 export const sessionRepoValidator = v.object({
   _id: v.id("sessionRepos"),
@@ -96,14 +52,7 @@ export const listRepos = authQuery({
       kind: "session",
       sessionId: session._id,
     });
-    const ownerTaskId = sessionOwnerTaskId(session);
-    const primaryPr =
-      ownerTaskId === undefined
-        ? sessionRepoPullRequest(prs, undefined)
-        : await findPrimaryPullRequest(ctx.db, {
-            kind: "task",
-            taskId: ownerTaskId,
-          });
+    const primaryPr = sessionRepoPullRequest(prs, undefined);
     const primary = {
       kind: "primary" as const,
       repoId: repo._id,

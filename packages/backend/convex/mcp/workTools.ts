@@ -6,7 +6,6 @@ import {
   entityAccess,
   entityRefArgs,
   entitySummary,
-  type EntityKind,
   type EntityRef,
   type EntityTarget,
 } from "./entityRef";
@@ -18,15 +17,8 @@ import {
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
 import { projectCallerOf } from "./projectScope";
-import { projectTaskRefArgs, resolveProjectTaskRef } from "./projectTools";
+import { projectSessionRefArgs, resolveProjectSessionRef } from "./projectTools";
 import { internal } from "../_generated/api";
-
-const taskIdArg = z
-  .string()
-  .optional()
-  .describe(
-    'The quick task\'s Convex id. Alternatively name it with "id", "prUrl", or "numId" plus repoName.',
-  );
 
 const scheduledAtArg = z
   .string()
@@ -44,30 +36,6 @@ export function workTools(
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
   const { resolveEntityTarget } = entityAccess(ctx, credentials);
-
-  async function resolveKind(
-    kind: EntityKind,
-    directId: string | undefined,
-    ref: EntityRef,
-  ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
-    if (ref.kind !== undefined && ref.kind !== kind) {
-      return toolErrorResult(`This tool acts on a ${kind}, not a ${ref.kind}.`);
-    }
-    const { userId } = await mcpGetContext(ctx, clerkUserId);
-    const resolved = await resolveEntityTarget(
-      directId !== undefined
-        ? { ...ref, id: directId, kind }
-        : { ...ref, kind },
-      userId,
-    );
-    if ("content" in resolved) return resolved;
-    if (resolved.target.kind !== kind) {
-      return toolErrorResult(
-        `That reference is a ${resolved.target.kind}, not a ${kind}.`,
-      );
-    }
-    return resolved;
-  }
 
   function runMutation(path: string, args: Record<string, JsonValue>) {
     return mcpCallAsUser(
@@ -90,45 +58,60 @@ export function workTools(
     return at;
   }
 
-  const taskInput = { taskId: taskIdArg, ...entityRefArgs };
-  const projectTaskInput = {
-    ...entityRefArgs,
-    ...projectTaskRefArgs,
-  };
+  const sessionInput = { ...entityRefArgs, ...projectSessionRefArgs };
   const caller = projectCallerOf(credentials.owner);
 
-  async function resolveTask(
-    ref: EntityRef & { taskId?: string; taskNumber?: number },
+  async function resolveSession(
+    ref: EntityRef & { sessionId?: string; sessionNumber?: number },
+    includeDeleted = false,
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
-    const { taskId, taskNumber, ...rest } = ref;
-    const directId = await resolveProjectTaskRef(ctx, caller, {
-      taskId,
-      taskNumber,
+    const { sessionId, sessionNumber, ...rest } = ref;
+    if (rest.kind !== undefined && rest.kind !== "session") {
+      return toolErrorResult(`This tool acts on a session, not a ${rest.kind}.`);
+    }
+    const directId = await resolveProjectSessionRef(ctx, caller, {
+      sessionId,
+      sessionNumber,
     });
     if (typeof directId === "object") return directId;
-    return resolveKind("task", directId, rest);
+    const { userId } = await mcpGetContext(ctx, clerkUserId);
+    const resolved = await resolveEntityTarget(
+      directId !== undefined
+        ? { ...rest, id: directId, kind: "session" }
+        : { ...rest, kind: "session" },
+      userId,
+      "write",
+      includeDeleted,
+    );
+    if ("content" in resolved) return resolved;
+    if (resolved.target.kind !== "session") {
+      return toolErrorResult(
+        `That reference is a ${resolved.target.kind}, not a session.`,
+      );
+    }
+    return resolved;
   }
 
   tools.push(
     defineTool({
-      name: "update_task",
-      description: `Edit a task's title, description, tags, priority or base branch (and a project task's phaseLabel). Only the fields you pass change.
+      name: "update_session",
+      description: `Edit a session's title, description, tags, priority or base branch (and a project session's phaseLabel). Only the fields you pass change.
 
 Status and review state cannot be changed here; those stay a person's call. "tags" replaces the whole tag list. "priority": null clears it.
 
-In a project coordinator chat, name the task by taskNumber; you can change only tasks of this project that have not started.`,
+In a project coordinator chat, name the session by sessionNumber; you can change only sessions of this project that have not started.`,
       mutating: true,
       input: {
-        ...projectTaskInput,
+        ...sessionInput,
         phaseLabel: z
           .string()
           .optional()
-          .describe("Project coordinator only: the task's phase label. Empty clears it."),
+          .describe("Project coordinator only: the session's phase label. Empty clears it."),
         title: z.string().min(1).optional().describe("New title."),
         description: z
           .string()
           .optional()
-          .describe("New description (the task's prompt), as markdown."),
+          .describe("New description (the session's prompt), as markdown."),
         tags: z.array(z.string()).optional().describe("Replacement tag list."),
         priority: z
           .enum(["urgent", "high", "medium", "low"])
@@ -138,7 +121,7 @@ In a project coordinator chat, name the task by taskNumber; you can change only 
         baseBranch: z
           .string()
           .optional()
-          .describe("Branch the task's work is based on."),
+          .describe("Branch the session's work is based on."),
       },
       handler: async ({
         title,
@@ -162,19 +145,19 @@ In a project coordinator chat, name the task by taskNumber; you can change only 
         }
         if (phaseLabel !== undefined && caller?.role !== "coordinator") {
           return toolErrorResult(
-            "Only a project coordinator sets a task's phaseLabel.",
+            "Only a project coordinator sets a session's phaseLabel.",
           );
         }
-        const resolved = await resolveTask(ref);
+        const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         if (caller?.role === "coordinator") {
           const refused = await guarded(async () => {
             await ctx.runMutation(
-              internal.mcp.projectQueries.editTaskAsCoordinator,
+              internal.mcp.projectQueries.editSessionAsCoordinator,
               {
                 projectId: caller.projectId,
-                taskId: target.targetId,
+                sessionId: target.targetId,
                 ...(phaseLabel !== undefined ? { phaseLabel } : {}),
               },
             );
@@ -183,7 +166,7 @@ In a project coordinator chat, name the task by taskNumber; you can change only 
           if (refused !== null) return refused;
         }
         if (Object.keys(updates).length > 0) {
-          await runMutation("agentTasks:update", {
+          await runMutation("sessions:updateWork", {
             id: target.targetId,
             ...updates,
           });
@@ -201,19 +184,19 @@ In a project coordinator chat, name the task by taskNumber; you can change only 
 
   tools.push(
     defineTool({
-      name: "schedule_task",
-      description: `Schedule a quick task to start running at a future time. Use update_scheduled_task to move an existing schedule.
+      name: "schedule_session",
+      description: `Schedule a session to start running at a future time. Use update_scheduled_session to move an existing schedule.
 
-Only tasks in "todo" can be scheduled, and not while a run is queued or running. The time must be in the future.`,
+Only sessions in "todo" can be scheduled, and not while a run is queued or running. The time must be in the future.`,
       mutating: true,
-      input: { ...taskInput, scheduledAt: scheduledAtArg },
-      handler: async ({ taskId, scheduledAt, ...ref }) => {
+      input: { ...sessionInput, scheduledAt: scheduledAtArg },
+      handler: async ({ scheduledAt, ...ref }) => {
         const at = futureTime(scheduledAt);
         if (typeof at !== "number") return at;
-        const resolved = await resolveKind("task", taskId, ref);
+        const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        await runMutation("agentTasks:scheduleExecution", {
+        await runMutation("sessions:scheduleExecution", {
           id: target.targetId,
           scheduledAt: at,
         });
@@ -228,19 +211,19 @@ Only tasks in "todo" can be scheduled, and not while a run is queued or running.
 
   tools.push(
     defineTool({
-      name: "update_scheduled_task",
-      description: `Move a task's scheduled run to a new future time. Any existing schedule is replaced; with none, a quick task gets one. Rejected when the time is not in the future.
+      name: "update_scheduled_session",
+      description: `Move a session's scheduled run to a new future time. Any existing schedule is replaced; with none, a session outside a project gets one. Rejected when the time is not in the future.
 
-In a project coordinator chat, name the task by taskNumber; only this project's scheduled tasks (created with startAt) can be moved.`,
+In a project coordinator chat, name the session by sessionNumber; only this project's scheduled sessions (created with startAt) can be moved.`,
       mutating: true,
-      input: { ...projectTaskInput, scheduledAt: scheduledAtArg },
+      input: { ...sessionInput, scheduledAt: scheduledAtArg },
       handler: async ({ scheduledAt, ...ref }) => {
         const at = futureTime(scheduledAt);
         if (typeof at !== "number") return at;
-        const resolved = await resolveTask(ref);
+        const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        await runMutation("agentTasks:updateScheduledExecution", {
+        await runMutation("sessions:updateScheduledExecution", {
           id: target.targetId,
           scheduledAt: at,
         });
@@ -255,17 +238,17 @@ In a project coordinator chat, name the task by taskNumber; only this project's 
 
   tools.push(
     defineTool({
-      name: "cancel_scheduled_task",
-      description: `Cancel a task's scheduled run before it starts. A quick task stays in todo; a project task is cancelled. To run it now instead, use start_task. Does not stop a run already in progress (use stop_agent). Rejected when the task is not scheduled.
+      name: "cancel_scheduled_session",
+      description: `Cancel a session's scheduled run before it starts. A session outside a project stays in todo; a project session is cancelled. To run it now instead, use start_session. Does not stop a run already in progress (use stop_agent). Rejected when the session is not scheduled.
 
-In a project coordinator chat, name the task by taskNumber; only this project's tasks.`,
+In a project coordinator chat, name the session by sessionNumber; only this project's sessions.`,
       mutating: true,
-      input: projectTaskInput,
+      input: sessionInput,
       handler: async (ref) => {
-        const resolved = await resolveTask(ref);
+        const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        await runMutation("agentTasks:cancelScheduledExecution", {
+        await runMutation("sessions:cancelScheduledExecution", {
           id: target.targetId,
         });
         return toolJsonResult({
@@ -278,42 +261,42 @@ In a project coordinator chat, name the task by taskNumber; only this project's 
 
   tools.push(
     defineTool({
-      name: "archive_task",
-      description: `Archive a task: it leaves the lists, its sandbox stops and its scheduled run is cancelled. Its page still opens, and unarchive_task brings it back. In a project coordinator chat, name the task by taskNumber; only this project's idle tasks: nothing running or queued, and no draft or open PR. The error names the reason.`,
+      name: "delete_session",
+      description: `Delete a session: it leaves the lists, its sandbox stops and its scheduled run is cancelled. Its page still opens, and restore_session brings it back. In a project coordinator chat, name the session by sessionNumber; only this project's idle sessions: nothing running or queued, and no draft or open PR. The error names the reason.`,
       mutating: true,
-      input: projectTaskInput,
+      input: sessionInput,
       handler: async (ref) => {
-        const resolved = await resolveTask(ref);
+        const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         if (caller?.role === "coordinator") {
           const refused = await guarded(async () => {
             await ctx.runQuery(
-              internal.mcp.projectQueries.assertCoordinatorMayArchiveTask,
-              { projectId: caller.projectId, taskId: target.targetId },
+              internal.mcp.projectQueries.assertCoordinatorMayDeleteSession,
+              { projectId: caller.projectId, sessionId: target.targetId },
             );
             return null;
           });
           if (refused !== null) return refused;
         }
-        await runMutation("agentTasks:archive", { id: target.targetId });
-        return toolJsonResult({ ...entitySummary(target), archived: true });
+        await runMutation("sessions:deleteWork", { id: target.targetId });
+        return toolJsonResult({ ...entitySummary(target), deleted: true });
       },
     }),
   );
 
   tools.push(
     defineTool({
-      name: "unarchive_task",
-      description: `Undo archive_task: put an archived task back in its lists. Its cancelled scheduled run does not come back. A task that is not archived is left as it is.`,
+      name: "restore_session",
+      description: `Undo delete_session: put a deleted session back in its lists. Its cancelled scheduled run does not come back. A session that is not deleted is left as it is.`,
       mutating: true,
-      input: taskInput,
-      handler: async ({ taskId, ...ref }) => {
-        const resolved = await resolveKind("task", taskId, ref);
+      input: sessionInput,
+      handler: async (ref) => {
+        const resolved = await resolveSession(ref, true);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        await runMutation("agentTasks:unarchive", { id: target.targetId });
-        return toolJsonResult({ ...entitySummary(target), archived: false });
+        await runMutation("sessions:restoreWork", { id: target.targetId });
+        return toolJsonResult({ ...entitySummary(target), deleted: false });
       },
     }),
   );

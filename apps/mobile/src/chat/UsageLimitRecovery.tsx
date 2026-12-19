@@ -64,7 +64,7 @@ export function UsageLimitRecoveryCard({
   const label = providerLabel(provider);
   const currentAccountId = chat.providerAccountId ?? null;
   const candidates = usageLimitRetryCandidates({ accounts, provider, currentAccountId });
-  const chatId = chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId;
+  const chatId = chat.session?.chatId ?? chat.project?.sessionChatId;
 
   const retry = (candidate: UsageLimitRetryCandidate<AccountId>) => {
     if (!chatId) return;

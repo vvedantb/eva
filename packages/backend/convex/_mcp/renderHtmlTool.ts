@@ -44,7 +44,7 @@ Check the page first: write it to a file in the sandbox and screenshot it with a
 
 ${HTML_RENDER_PAGE_GUIDE}
 
-The page runs in a sandbox with no access to Eva, the user's session or the repo. Requires a session, quick task or project sandbox.`;
+The page runs in a sandbox with no access to Eva, the user's session or the repo. Requires a session or project sandbox.`;
 
 export function renderHtmlTool(
   run: (input: RenderHtmlInput) => Promise<string | null>,

@@ -1,9 +1,8 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import type { TerminalTurnState } from "../_chat/turnLease";
 import { isStallError } from "../_chat/stallRetry";
-import { sessionOwnerTaskId } from "../_sessions/owner";
-import { isEntityArchived } from "../numId";
 import { CAPTURE_HOLD_MS, requestCoordinatorWake } from "./coordinatorWake";
 import { askFiledDuring } from "./reports";
 import { taskLabel } from "./scheduler";
@@ -14,16 +13,16 @@ type PrSummary = { pr: string; ci: string };
 
 async function taskPrSummary(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<PrSummary> {
-  const prUrl = task.prUrl;
+  const prUrl = session.prUrl;
   const row = prUrl
     ? await db
         .query("pullRequests")
         .withIndex("by_pr_url", (q) => q.eq("prUrl", prUrl))
         .first()
     : null;
-  const state = row?.state ?? task.prState;
+  const state = row?.state ?? session.prState;
   if (state === undefined) return { pr: "none", ci: "none" };
   const watched = state === "draft" || state === "open";
   return { pr: state, ci: watched ? (row?.watch?.ciState ?? "none") : "none" };
@@ -70,26 +69,24 @@ export async function requestTurnEndWake(
   state: TerminalTurnState,
 ): Promise<void> {
   if (state === "cancelled" || turn.sessionId === undefined) return;
-  const session = await ctx.db.get(turn.sessionId);
-  const taskId = session ? sessionOwnerTaskId(session) : undefined;
-  const task = taskId ? await ctx.db.get(taskId) : null;
-  if (!task || task.projectId === undefined || isEntityArchived(task)) return;
-  if (await askFiledDuring(ctx.db, task._id, turn.turnStartedAt)) return;
+  const session = await loadWorkSession(ctx.db, turn.sessionId);
+  if (!session || session.projectId === undefined || session.deletedAt !== undefined) return;
+  if (await askFiledDuring(ctx.db, session._id, turn.turnStartedAt)) return;
   const reply =
     turn.placeholderMessageId !== undefined
       ? await ctx.db.get(turn.placeholderMessageId)
       : null;
   await requestCoordinatorWake(ctx, {
-    projectId: task.projectId,
+    projectId: session.projectId,
     reason: "turn_end",
-    taskId: task._id,
+    sessionId: session._id,
     key: `turn_end:${turn._id}`,
     text: turnEndWakeText(
-      `${taskLabel(task)} (${task._id})`,
+      `${taskLabel(session)} (${session._id})`,
       turn,
       state,
       reply,
-      await taskPrSummary(ctx.db, task),
+      await taskPrSummary(ctx.db, session),
     ),
     captureHold: {
       until: Date.now() + CAPTURE_HOLD_MS,

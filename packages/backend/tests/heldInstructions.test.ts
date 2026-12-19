@@ -4,7 +4,7 @@ import schema from "../convex/schema";
 import type { Id } from "../convex/_generated/dataModel";
 import type { MutationCtx } from "../convex/_generated/server";
 import { buildSessionPrompt } from "../convex/_sessions/sessionPrompt";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 import { modules } from "./_helpers/convexModules";
 
 const MODEL = "claude:opus";
@@ -100,11 +100,8 @@ test("a task chat holds its description until it changes or the context is summa
       status: "closed",
       numId: 2,
     });
-    const session = await ctx.db.get(sessionId);
-    if (session?.owner.kind !== "standalone") throw new Error("no task");
-    const taskId = session.owner.taskId;
     const BRIEF = "Add a CSV export to the stats page.";
-    await ctx.db.patch(taskId, { description: BRIEF });
+    await ctx.db.patch(sessionId, { description: BRIEF });
     const chatId = await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
     await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "start", timestamp: 1 });
 
@@ -124,9 +121,9 @@ test("a task chat holds its description until it changes or the context is summa
 
     expect((await prompt(ctx, chatId)).prompt).not.toContain(BRIEF);
 
-    await ctx.db.patch(taskId, { description: `${BRIEF} Include totals.` });
+    await ctx.db.patch(sessionId, { description: `${BRIEF} Include totals.` });
     expect((await prompt(ctx, chatId)).prompt).toContain("Include totals.");
-    await ctx.db.patch(taskId, { description: BRIEF });
+    await ctx.db.patch(sessionId, { description: BRIEF });
 
     await ctx.db.patch(replyId, { activityLog: "Context compacted" });
     expect((await prompt(ctx, chatId)).prompt).toContain(BRIEF);

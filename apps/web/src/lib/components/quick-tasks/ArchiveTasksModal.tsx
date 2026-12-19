@@ -15,7 +15,7 @@ import { useTaskArchive } from "@/lib/components/quick-tasks/_components/Archive
 interface ArchiveTasksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   onSuccess: () => void;
 }
 

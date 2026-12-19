@@ -20,9 +20,9 @@ import {
   findOwnedSession,
   findProjectPreviewSession,
   ownedSessionOwnerValidator,
-  workSessionOwner,
   type OwnedSessionOwner,
 } from "./_sessions/owner";
+import { sessionIdOfTask } from "./_sessions/record";
 import { loadOwnerEntityWithAccess } from "./_sessions/queries";
 
 const wakeTargetValidator = v.union(
@@ -47,10 +47,11 @@ async function resolveWakeTarget(
     return normalized ? { kind, id: normalized } : null;
   }
   if (kind === "task") {
-    const normalized = ctx.db.normalizeId("agentTasks", id);
-    const task = normalized ? await ctx.db.get(normalized) : null;
-    if (!task) return null;
-    return await wakeOwnerTarget(ctx, workSessionOwner(task));
+    const taskId = ctx.db.normalizeId("agentTasks", id);
+    const sessionId =
+      ctx.db.normalizeId("sessions", id) ??
+      (taskId ? await sessionIdOfTask(ctx.db, taskId) : undefined);
+    return sessionId ? { kind: "session", id: sessionId } : null;
   }
   const normalized = ctx.db.normalizeId("projects", id);
   if (!normalized) return null;
@@ -67,6 +68,7 @@ async function wakeOwnerTarget(
     : { kind: "owner", owner };
 }
 
+/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
 export const resolveTarget = internalQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.union(wakeTargetValidator, v.null()),
@@ -90,6 +92,7 @@ type WakeView = Infer<typeof wakeViewValidator>;
  * whose startup steps it shows, the sandbox to poll for readiness and the dev port. Null when the id is malformed, the
  * entity is gone, or the caller may not see it. A task, project or project
  * preview without a session yet reads as closed.
+ * Old shape until tasksIntoSessions runs: a task id resolves to its session.
  */
 export const getWakeTarget = authQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },
@@ -116,8 +119,7 @@ export const getWakeTarget = authQuery({
       ctx.userId,
     );
     if (!entity) return null;
-    const doc = entity.kind === "task" ? entity.task : entity.project;
-    if (!doc.repoId) return null;
+    const doc = entity.kind === "work" ? entity.session : entity.project;
     return { status: "closed", repoId: doc.repoId, title: doc.title };
   },
 });

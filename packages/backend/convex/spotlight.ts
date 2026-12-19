@@ -17,7 +17,7 @@ import { takeStandaloneSessions } from "./_sessions/standaloneScan";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
-import { isSessionRecord } from "./_sessions/sessionTask";
+import { isProjectSession, withWorkRecord } from "./_sessions/record";
 import { takeMatching } from "./_shared/takeMatching";
 import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
@@ -330,10 +330,10 @@ export const search = authQuery({
               takeMatching(
                 (cursor, numItems) =>
                   pagedReader(ctx.db)
-                    .query("agentTasks")
+                    .query("sessions")
                     .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                     .paginate({ cursor, numItems }),
-                (task) => !isSessionRecord(task),
+                isProjectSession,
                 PER_REPO_TAKE,
               ),
               ctx.db
@@ -363,8 +363,28 @@ export const search = authQuery({
             );
           }
 
-          for (const session of filterActiveEntities(sessions)) {
-            if (isSessionArchived(session)) continue;
+          const work = await Promise.all(
+            [...sessions, ...tasks].map(async (row) => (await withWorkRecord(ctx.db, row)) ?? row),
+          );
+          const drafts = work.filter((row) => row.workStatus === "draft");
+          for (const draft of filterActiveEntities(drafts)) {
+            const draftTitle = draft.title || "Untitled draft";
+            if (!matchesQuery(draftTitle, query)) continue;
+            pushHit(
+              hits,
+              {
+                type: "draft",
+                title: draftTitle,
+                subtitle: label,
+                href: `${base}/drafts`,
+                rank: rankMatch(draftTitle, query) + 20,
+              },
+              limit,
+            );
+          }
+          const live = filterActiveEntities(work.filter((row) => row.workStatus !== "draft"));
+          for (const session of live) {
+            if (isProjectSession(session) || isSessionArchived(session)) continue;
             pushPrHit(hits, session, { base, label, query, limit });
             if (session.numId === undefined) continue;
             if (!matchesQuery(session.title, query)) continue;
@@ -381,23 +401,8 @@ export const search = authQuery({
             );
           }
 
-          for (const task of filterLiveTasks(tasks, archived)) {
-            if (task.status === "draft") {
-              const draftTitle = task.title || "Untitled draft";
-              if (!matchesQuery(draftTitle, query)) continue;
-              pushHit(
-                hits,
-                {
-                  type: "draft",
-                  title: draftTitle,
-                  subtitle: label,
-                  href: `${base}/drafts`,
-                  rank: rankMatch(draftTitle, query) + 20,
-                },
-                limit,
-              );
-              continue;
-            }
+          const projectSessions = live.filter((row) => isProjectSession(row));
+          for (const task of filterLiveTasks(projectSessions, archived)) {
             pushPrHit(hits, task, { base, label, query, limit });
             if (task.numId === undefined) continue;
             if (!matchesQuery(task.title, query)) continue;

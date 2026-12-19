@@ -22,7 +22,7 @@ export function LinearImportSheet({
 }) {
   const theme = EVA_THEME[useScheme()];
   const fetchIssues = useAction(api.linearActions.fetchIssues);
-  const createQuickTasksBatch = useMutation(api.agentTasks.createQuickTasksBatch);
+  const createBatch = useMutation(api.sessions.createBatch);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function LinearImportSheet({
         setLoading(false);
         return;
       }
-      await createQuickTasksBatch({ repoId, tasks: issues.map(linearIssueTask) });
+      await createBatch({ repoId, tasks: issues.map(linearIssueTask) });
       toast.success(linearImportedMessage(issues.length), { id: "linear-import" });
       setInput("");
       setLoading(false);

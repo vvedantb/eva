@@ -7,7 +7,7 @@ import { runModeValidator } from "../validators";
 import {
   assertTaskNotArchived,
   authMutation,
-  hasTaskAccess,
+  getTaskWithAccess,
 } from "../functions";
 import {
   cancelTaskRunSchedule,
@@ -15,28 +15,32 @@ import {
   taskScheduledAt,
 } from "./runState";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
+import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
 
+/** Loads a work session for an edit by the user: access, then not deleted. */
+export async function editableWork(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  sessionId: Id<"sessions">,
+): Promise<WorkSession> {
+  await getTaskWithAccess(ctx.db, sessionId, ctx.userId);
+  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  if (!session) throw new Error("Session not found");
+  await assertTaskNotArchived(ctx.db, session);
+  return session;
+}
+
+/** Runs a work session: cancels its schedule and starts a run in its main chat. */
 export async function startTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   options: { mode?: Infer<typeof runModeValidator> } = {},
 ) {
-  const task = await ctx.db.get(taskId);
-  if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-    throw new Error("Task not found");
-  await assertTaskNotArchived(ctx.db, task);
-  if (task.status === "draft") {
+  const session = await editableWork(ctx, sessionId);
+  if (session.workStatus === "draft") {
     throw new Error("Cannot execute a draft task");
   }
-  if (!task.repoId) {
-    throw new Error("Task has no associated repository");
-  }
-  const repo = await ctx.db.get(task.repoId);
-  if (!repo) {
-    throw new Error("Repository not found");
-  }
-  await cancelTaskRunSchedule(ctx, taskId);
-  await startTaskRunTurn(ctx, task, {
+  await cancelTaskRunSchedule(ctx, sessionId);
+  await startTaskRunTurn(ctx, session, {
     mode: options.mode,
     userId: ctx.userId,
   });
@@ -44,7 +48,7 @@ export async function startTaskExecution(
 
 export const startExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     mode: v.optional(runModeValidator),
   },
   returns: v.null(),
@@ -68,35 +72,27 @@ export type TaskSubmission = Infer<typeof taskSubmissionValidator>;
 
 export async function scheduleTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   scheduledAt: number,
 ) {
-  const task = await ctx.db.get(taskId);
-  if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-    throw new Error("Task not found");
-  await assertTaskNotArchived(ctx.db, task);
-  if (task.status !== "todo") {
+  const session = await editableWork(ctx, sessionId);
+  if (session.workStatus !== "todo") {
     throw new Error("Only todo tasks can be scheduled");
   }
-  if (await hasActiveTaskRun(ctx.db, task)) {
+  if (await hasActiveTaskRun(ctx.db, session)) {
     throw new Error("Task already has an active execution");
   }
   if (scheduledAt <= Date.now()) {
     throw new Error("Scheduled time must be in the future");
   }
 
-  const result = await scheduleTaskRun(
-    ctx,
-    taskId,
-    "schedule",
-    scheduledAt,
-  );
+  const result = await scheduleTaskRun(ctx, sessionId, "schedule", scheduledAt);
   if (!result.ok) throw new Error(result.reason);
 }
 
 export const scheduleExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     scheduledAt: v.number(),
   },
   returns: v.null(),
@@ -107,15 +103,15 @@ export const scheduleExecution = authMutation({
 });
 
 export const cancelScheduledExecution = authMutation({
-  args: { id: v.id("agentTasks") },
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
+    await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    const session = await loadWorkSessionForWrite(ctx, args.id);
+    if (!session) throw new Error("Session not found");
     const result =
-      task.projectId !== undefined
-        ? await cancelScheduledProjectTask(ctx, task)
+      session.projectId !== undefined
+        ? await cancelScheduledProjectTask(ctx, session)
         : await cancelTaskRunSchedule(ctx, args.id);
     if (!result.ok) throw new Error(result.reason);
     await ctx.db.patch(args.id, { updatedAt: Date.now() });
@@ -124,21 +120,18 @@ export const cancelScheduledExecution = authMutation({
 });
 
 /**
- * Reschedules a task execution to a new time. A project task must already be
- * scheduled: its schedule sits in a batch of its own (`createCoordinatorTasks`).
+ * Reschedules a session's run to a new time. A project session must already
+ * be scheduled: its schedule sits in a batch of its own (`createCoordinatorTasks`).
  */
 export const updateScheduledExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     scheduledAt: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    if (task.projectId !== undefined && taskScheduledAt(task) === undefined) {
+    const session = await editableWork(ctx, args.id);
+    if (session.projectId !== undefined && taskScheduledAt(session) === undefined) {
       throw new Error(
         "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",
       );
@@ -147,12 +140,7 @@ export const updateScheduledExecution = authMutation({
       throw new Error("Scheduled time must be in the future");
     }
 
-    const result = await scheduleTaskRun(
-      ctx,
-      args.id,
-      "schedule",
-      args.scheduledAt,
-    );
+    const result = await scheduleTaskRun(ctx, args.id, "schedule", args.scheduledAt);
     if (!result.ok) throw new Error(result.reason);
     return null;
   },

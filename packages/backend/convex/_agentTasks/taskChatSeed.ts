@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
+  getAIModelProvider,
   normalizeAIModel,
   type aiModelValidator,
   type reasoningLevelValidator,
@@ -10,11 +11,8 @@ import {
   assertProviderAccountUsableBy,
   resolveDefaultProviderAccountId,
 } from "../_userProviderAccounts/defaults";
-import {
-  chatSeedFields,
-  ensureWorkSession,
-  type OwnerEntity,
-} from "../_sessions/ownedSession";
+import { ensureOwnerChat, type OwnerEntity } from "../_sessions/ownedSession";
+import type { ChatSettingsSource } from "../_sessionChats/helpers";
 import { setSessionChatModel } from "../_sessionChats/mutations";
 
 export type NewTaskPicks = {
@@ -27,48 +25,41 @@ export type NewTaskPicks = {
   fastMode?: boolean;
 };
 
-export async function seedNewTaskChat(
+/**
+ * The chat settings a new piece of work starts with from the New dialog's
+ * picks. Undefined for a project session with no model picked: it starts on
+ * the project's model budget (`workChatSeed`).
+ */
+export async function newWorkChatSeed(
   ctx: MutationCtx & { userId: Id<"users"> },
-  taskId: Id<"agentTasks">,
   repo: Doc<"githubRepos">,
   picks: NewTaskPicks,
-): Promise<void> {
-  if (picks.projectId !== undefined && picks.model === undefined) return;
+): Promise<ChatSettingsSource | undefined> {
+  if (picks.projectId !== undefined && picks.model === undefined) return undefined;
   const model = normalizeAIModel(picks.model ?? repo.defaultModel);
-  const [task, providerAccountId] = await Promise.all([
-    ctx.db.get(taskId),
+  const providerAccountId =
     picks.providerAccountId === undefined
-      ? resolveDefaultProviderAccountId(ctx.db, ctx.userId, model)
-      : assertProviderAccountUsableBy(
-          ctx.db,
-          picks.providerAccountId,
-          ctx.userId,
-        ),
-  ]);
-  if (!task) return;
-  await ensureWorkSession(
-    ctx,
-    { kind: "task", task },
-    chatSeedFields({
-      model,
-      providerAccountId,
-      traits: {
-        effortLevel: picks.reasoningLevel ?? repo.defaultReasoningLevel,
-        thinkingEnabled: picks.thinkingEnabled ?? repo.defaultThinkingEnabled,
-        use1mContext: picks.use1mContext ?? repo.defaultUse1mContext,
-        fastMode: picks.fastMode ?? repo.defaultFastMode,
-      },
-    }),
-  );
+      ? await resolveDefaultProviderAccountId(ctx.db, ctx.userId, model)
+      : await assertProviderAccountUsableBy(ctx.db, picks.providerAccountId, ctx.userId);
+  return {
+    lastModel: model,
+    provider: getAIModelProvider(model),
+    providerAccountId,
+    lastReasoningLevel: picks.reasoningLevel ?? repo.defaultReasoningLevel,
+    lastThinkingEnabled: picks.thinkingEnabled ?? repo.defaultThinkingEnabled,
+    lastUse1mContext: picks.use1mContext ?? repo.defaultUse1mContext,
+    lastFastMode: picks.fastMode ?? repo.defaultFastMode,
+  };
 }
 
+/** Sets the model of a work session's main chat, or of a project's coordinator chat. */
 export async function setWorkChatModel(
   ctx: MutationCtx,
   target: OwnerEntity,
   model: string,
 ): Promise<void> {
-  const { session, mainChat } = await ensureWorkSession(ctx, target);
+  const { session, chat } = await ensureOwnerChat(ctx, target);
   const lastModel = normalizeAIModel(model);
-  if (mainChat.lastModel === lastModel) return;
-  await setSessionChatModel(ctx, { chat: mainChat, session }, lastModel);
+  if (chat.lastModel === lastModel) return;
+  await setSessionChatModel(ctx, { chat, session }, lastModel);
 }
