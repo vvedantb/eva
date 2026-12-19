@@ -65,6 +65,8 @@ export const summary = authQuery({
         completions: v.number(),
         inputTokens: v.number(),
         outputTokens: v.number(),
+        cacheReadTokens: v.number(),
+        cacheCreationTokens: v.number(),
       }),
     ),
   }),

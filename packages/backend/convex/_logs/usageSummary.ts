@@ -34,6 +34,8 @@ export interface UsageBucket {
   completions: number;
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
 }
 
 export interface UsageSummary {
@@ -133,6 +135,8 @@ export function summariseUsage(
       bucket.completions += 1;
       bucket.inputTokens += row.inputTokens ?? 0;
       bucket.outputTokens += row.outputTokens ?? 0;
+      bucket.cacheReadTokens += row.cacheReadTokens ?? 0;
+      bucket.cacheCreationTokens += row.cacheCreationTokens ?? 0;
     } else {
       buckets.set(key, {
         bucketStart,
@@ -141,6 +145,8 @@ export function summariseUsage(
         completions: 1,
         inputTokens: row.inputTokens ?? 0,
         outputTokens: row.outputTokens ?? 0,
+        cacheReadTokens: row.cacheReadTokens ?? 0,
+        cacheCreationTokens: row.cacheCreationTokens ?? 0,
       });
     }
   }

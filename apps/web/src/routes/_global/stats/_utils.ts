@@ -1,5 +1,6 @@
 import dayjs from "@eva/shared/dates";
 import { formatCost, formatTokens } from "@/lib/utils/logs";
+import { cacheHitPercent } from "@eva/shared/usageFormat";
 
 export { formatCost, formatTokens };
 
@@ -36,6 +37,39 @@ export interface UsageChartBucket {
   bucketStart: number;
   model: string;
   costUsd: number;
+}
+
+export interface CacheChartBucket {
+  bucketStart: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}
+
+export function buildCacheHitSeries(
+  buckets: ReadonlyArray<CacheChartBucket>,
+  starts: ReadonlyArray<number>,
+): Array<number | null> {
+  const byStart = new Map<number, CacheChartBucket>();
+  for (const bucket of buckets) {
+    const sum = byStart.get(bucket.bucketStart);
+    byStart.set(
+      bucket.bucketStart,
+      sum
+        ? {
+            bucketStart: bucket.bucketStart,
+            inputTokens: sum.inputTokens + bucket.inputTokens,
+            cacheReadTokens: sum.cacheReadTokens + bucket.cacheReadTokens,
+            cacheCreationTokens:
+              sum.cacheCreationTokens + bucket.cacheCreationTokens,
+          }
+        : bucket,
+    );
+  }
+  return starts.map((start) => {
+    const bucket = byStart.get(start);
+    return bucket ? cacheHitPercent(bucket) : null;
+  });
 }
 
 export interface UsageSeries {
