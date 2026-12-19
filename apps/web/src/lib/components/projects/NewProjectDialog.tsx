@@ -5,18 +5,20 @@ import { AppFilter } from "@/lib/components/AppFilter";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { useLastPickedApp } from "@/lib/hooks/useLastPickedApp";
 
 /**
- * New project modal with an app picker. Starts on the app filter's app (else
- * the first app) and keeps the draft when the person switches app.
+ * New project modal with an app picker. Starts on the last picked app, else
+ * the app filter's, else the first app, and keeps the draft when the person
+ * switches app.
  */
 export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
-  const [appId, setAppId] = useState<string | null>(null);
+  const lastPicked = useLastPickedApp();
   const [draft, setDraft] = useState("");
   const app =
-    repos?.find((repo) => repo._id === appId) ??
+    repos?.find((repo) => repo._id === lastPicked.appId) ??
     appFilter.selected ??
     repos?.[0];
   if (app === undefined) return null;
@@ -32,7 +34,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
             <AppFilter
               allowAll={false}
               value={app._id}
-              onChange={setAppId}
+              onChange={lastPicked.remember}
               repos={repos ?? []}
               className="h-7"
             />

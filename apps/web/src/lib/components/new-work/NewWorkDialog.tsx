@@ -2,6 +2,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { useLastPickedApp } from "@/lib/hooks/useLastPickedApp";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { NewWorkForm } from "./NewWorkForm";
 import { useNewWork } from "./useNewWork";
@@ -9,7 +10,7 @@ import { useNewWork } from "./useNewWork";
 /**
  * The one New dialog, mounted once in the app shell and opened from any page
  * through the URL (`useNewWork`). The app is the link's (`newRepo`), else the
- * saved app filter's, else the first app. Its shortcut works on every page.
+ * last picked one, else the saved app filter's, else the first app. Its shortcut works on every page.
  */
 export function NewWorkDialog() {
   const newWork = useNewWork();
@@ -20,8 +21,10 @@ export function NewWorkDialog() {
   });
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
+  const lastPicked = useLastPickedApp();
   const repo =
     repos?.find((row) => row._id === params.newRepo) ??
+    repos?.find((row) => row._id === lastPicked.appId) ??
     appFilter.selected ??
     repos?.[0];
   const draftId = params.new === "1" ? null : params.new;
@@ -45,7 +48,10 @@ export function NewWorkDialog() {
         initialDraft={initialDraft}
         stack={stack}
         onClose={newWork.close}
-        onSwitchRepo={newWork.switchRepo}
+        onSwitchRepo={(repoId) => {
+          lastPicked.remember(repoId);
+          newWork.switchRepo(repoId);
+        }}
       />
     </AppRepoScope>
   );
