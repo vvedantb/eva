@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -8,7 +8,6 @@ import type { FunctionReturnType } from "convex/server";
 import { repoHref } from "@/lib/utils/repoUrl";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
-import { useRepoLogoUpload } from "@/lib/hooks/useRepoLogoUpload";
 import { appLeafName, repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
@@ -50,20 +49,8 @@ export function RepoCard({
       repos.filter((r) => r._id !== args.repoId),
     );
   });
-  const { uploadLogo, removeLogo } = useRepoLogoUpload();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleLogoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (file) uploadLogo(repo._id, file);
-  };
-
   const menuProps = {
-    hasLogo: Boolean(repo.logoUrl),
     onRename: () => setRenameOpen(true),
-    onPickLogo: () => fileInputRef.current?.click(),
-    onRemoveLogo: () => removeLogo(repo._id),
     onHide: () =>
       void catchMutationError(
         toggleHidden({ repoId: repo._id, hidden: true }),
@@ -144,13 +131,6 @@ export function RepoCard({
           <RepoCardMenuItems variant="context" {...menuProps} />
         </ContextMenuContent>
       </ContextMenu>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleLogoSelected}
-      />
       <RepoLabelDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}

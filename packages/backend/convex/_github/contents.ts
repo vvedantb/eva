@@ -22,16 +22,23 @@ const fileContentsSchema = z.object({
 
 const requestErrorSchema = z.object({ status: z.number() });
 
-export async function readFileAtRef(
+type FileAtRefArgs = {
+  owner: string;
+  name: string;
+  path: string;
+  ref: string;
+  maxBytes: number;
+};
+
+type FetchedFile =
+  | { kind: "missing" }
+  | { kind: "too-large" }
+  | { kind: "file"; bytes: Uint8Array; base64: string };
+
+async function fetchFileAtRef(
   octokit: InstallationOctokit,
-  args: {
-    owner: string;
-    name: string;
-    path: string;
-    ref: string;
-    maxBytes: number;
-  },
-): Promise<BlobResult> {
+  args: FileAtRefArgs,
+): Promise<FetchedFile> {
   let file: z.infer<typeof fileContentsSchema>;
   try {
     const res = await octokit.rest.repos.getContent({
@@ -41,27 +48,44 @@ export async function readFileAtRef(
       ref: args.ref,
     });
     const parsed = fileContentsSchema.safeParse(res.data);
-    if (!parsed.success) return { contents: null, skipped: null };
+    if (!parsed.success) return { kind: "missing" };
     file = parsed.data;
   } catch (error) {
     const parsed = requestErrorSchema.safeParse(error);
-    if (parsed.success && parsed.data.status === 404) {
-      return { contents: null, skipped: null };
-    }
+    if (parsed.success && parsed.data.status === 404) return { kind: "missing" };
     if (parsed.success && parsed.data.status === 403) {
-      return { contents: null, skipped: "too-large" };
+      return { kind: "too-large" };
     }
     throw error;
   }
+  if (file.size > args.maxBytes) return { kind: "too-large" };
+  return {
+    kind: "file",
+    bytes: decodeGitHubContentBytes(file.content),
+    base64: file.content,
+  };
+}
 
-  if (file.size > args.maxBytes) {
+export async function readFileAtRef(
+  octokit: InstallationOctokit,
+  args: FileAtRefArgs,
+): Promise<BlobResult> {
+  const file = await fetchFileAtRef(octokit, args);
+  if (file.kind === "missing") return { contents: null, skipped: null };
+  if (file.kind === "too-large") {
     return { contents: null, skipped: "too-large" };
   }
-
-  const bytes = decodeGitHubContentBytes(file.content);
-  if (githubContentContainsNul(bytes)) {
+  if (githubContentContainsNul(file.bytes)) {
     return { contents: null, skipped: "binary" };
   }
+  return { contents: decodeGitHubContent(file.base64), skipped: null };
+}
 
-  return { contents: decodeGitHubContent(file.content), skipped: null };
+/** Raw bytes of a file at `ref`, or null when it is missing or over `maxBytes`. */
+export async function readFileBytesAtRef(
+  octokit: InstallationOctokit,
+  args: FileAtRefArgs,
+): Promise<Uint8Array | null> {
+  const file = await fetchFileAtRef(octokit, args);
+  return file.kind === "file" ? file.bytes : null;
 }
