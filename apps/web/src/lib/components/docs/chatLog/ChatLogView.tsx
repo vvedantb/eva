@@ -110,7 +110,7 @@ export function ChatLogView({
         </>
       }
     >
-      <div className="scrollbar scroll-fade-end min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
+      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
         {entries.length === 0 ? (
           <SessionSourceEmpty
             icon={<ChatLogIcon size={20} />}

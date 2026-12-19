@@ -337,7 +337,7 @@ function RepoRailView({
             ))}
         </Sidebar.RailGroup>
       </Sidebar.RailHeader>
-      <Sidebar.RailBody className="scrollbar scroll-fade-end justify-center-safe max-md:overscroll-y-contain">
+      <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
         <Sidebar.RailGroup>
           {visibleTiles
             .filter((tile) => tile.group === "main")

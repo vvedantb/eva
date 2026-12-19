@@ -400,7 +400,7 @@ export function ActivityLogDisplay({
         </AgentTraceLine>
       </AgentTraceCollapsibleTrigger>
       <AgentTraceCollapsibleContent>
-        <pre className="whitespace-pre-wrap max-sm:wrap-break-word font-mono text-xs max-h-64 overflow-y-auto scroll-fade-end">
+        <pre className="whitespace-pre-wrap max-sm:wrap-break-word font-mono text-xs max-h-64 overflow-y-auto scroll-fade">
           {activityLog}
         </pre>
       </AgentTraceCollapsibleContent>

@@ -68,7 +68,7 @@ export function KanbanColumn({
       </div>
       <div
         ref={scrollRef}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-1.5 pt-0 scrollbar scroll-fade-end md:p-1.5 md:pt-0"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-1.5 pt-0 scrollbar scroll-fade md:p-1.5 md:pt-0"
       >
         {count === 0 ? (
           <div className="flex flex-1 items-center justify-center py-6 text-xs text-muted-foreground/50">

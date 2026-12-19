@@ -70,7 +70,7 @@ export function MentionPickerPopup<TItem extends { id: string }>({
             id={listboxId}
             role="listbox"
             aria-label={title}
-            className="scrollbar scroll-fade-end min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+            className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
           >
             {items.map((item, index) => {
               const isSelected = index === selectedIndex;

@@ -15,7 +15,7 @@ export function EnvValueControls({
   const shown = reveal.visibleValue(envKey);
   return (
     <div className="flex items-start gap-2">
-      <pre className="max-h-24 min-w-0 flex-1 overflow-auto scroll-fade-end rounded-control bg-surface-secondary px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap">
+      <pre className="max-h-24 min-w-0 flex-1 overflow-auto scroll-fade rounded-control bg-surface-secondary px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap">
         {shown ?? maskedValue ?? "••••••••"}
       </pre>
       <Button

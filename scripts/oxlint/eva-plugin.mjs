@@ -45,32 +45,9 @@ function isChildBoundary(node) {
   return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
 }
 
-const leadingScrollFadeMessage =
-  "Do not use `scroll-fade` or `scroll-fade-x`: they fade the top or left edge too, which dims headers, buttons and the first rows after a scroll of a few pixels. Use `scroll-fade-end` or `scroll-fade-x-end`, which fade only the bottom or right edge.";
-
-const LEADING_SCROLL_FADE_RE = /(?:^|\s)scroll-fade(?:-x)?(?=\s|$)/;
-
 export default {
   meta: { name: "eva" },
   rules: {
-    "no-leading-scroll-fade": {
-      meta: { type: "problem", docs: { description: leadingScrollFadeMessage } },
-      create(context) {
-        const check = (node, text) => {
-          if (typeof text === "string" && LEADING_SCROLL_FADE_RE.test(text)) {
-            context.report({ node, message: leadingScrollFadeMessage });
-          }
-        };
-        return {
-          Literal(node) {
-            check(node, node.value);
-          },
-          TemplateElement(node) {
-            check(node, node.value.cooked);
-          },
-        };
-      },
-    },
     "no-view-in-text": {
       meta: { type: "problem", docs: { description: viewInTextMessage } },
       create(context) {

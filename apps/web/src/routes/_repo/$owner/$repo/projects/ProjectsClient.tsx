@@ -377,7 +377,7 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
             <div className="flex min-h-0 min-w-0 flex-1">
               <div className={PROJECT_VIEW_PANEL_CLASS[view]}>
               {view === "kanban" ? (
-                <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x-end snap-x snap-mandatory sm:gap-3 sm:snap-none">
+                <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
                   <ProjectsKanbanView
                     projectsByPhase={projectsByPhase}
                     visiblePhases={visiblePhases}
