@@ -121,6 +121,7 @@ export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
   ports: readonly number[] | undefined;
+  repoEnv: boolean;
 }
 
 /**
@@ -131,7 +132,8 @@ export interface SessionSandboxProfile {
  * editor and desktop ports: a server started by hand stays unreachable, so
  * nobody can enter data in it by mistake. Every other owner,
  * a project preview included, gets the app's size and its services.
- * Unknown owner: the default.
+ * Manager Ave's sandbox also gets none of the Ave repo's env vars: its users
+ * need no access to that repo. Unknown owner: the default.
  */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
@@ -141,8 +143,24 @@ export function sessionSandboxProfile(
         vcpus: COORDINATOR_VCPUS,
         runsServices: false,
         ports: [EDITOR_PORT, DESKTOP_PORT],
+        repoEnv: owner.kind !== "ave",
       }
-    : { vcpus: undefined, runsServices: true, ports: undefined };
+    : { vcpus: undefined, runsServices: true, ports: undefined, repoEnv: true };
+}
+
+/**
+ * Who may run a session's sandbox and its MCP tools: anyone with access to
+ * its repo, and a user in their own Manager Ave session.
+ */
+export function canUseSessionSandbox(
+  session: Pick<Doc<"sessions">, "owner" | "userId">,
+  userId: Id<"users">,
+  repoAccess: () => Promise<boolean>,
+): Promise<boolean> {
+  if (session.owner.kind === "ave" && session.userId === userId) {
+    return Promise.resolve(true);
+  }
+  return repoAccess();
 }
 
 export function sessionOwnerTaskId(

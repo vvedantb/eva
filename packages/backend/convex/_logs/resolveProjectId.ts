@@ -18,6 +18,7 @@ async function sessionProjectId(
   if (owner.kind === "project" || owner.kind === "projectPreview") {
     return owner.projectId;
   }
+  if (owner.kind === "ave") return undefined;
   return (await db.get(owner.taskId))?.projectId;
 }
 
