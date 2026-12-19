@@ -6,7 +6,7 @@ import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
 import { PRsOverTimeChart } from "@/lib/components/analytics/PRsOverTimeChart";
 import { EvaMergeShareChart } from "@/lib/components/analytics/EvaMergeShareChart";
 import { SessionFunnel } from "@/lib/components/analytics/SessionFunnel";
-import { ActivityTimelineChart } from "@/lib/components/analytics/ActivityTimelineChart";
+import { RunsOverTimeChart } from "@/lib/components/analytics/RunsOverTimeChart";
 import { Leaderboard } from "@/lib/components/analytics/Leaderboard";
 import { ActivityHeatmap } from "@/lib/components/analytics/ActivityHeatmap";
 import {
@@ -181,7 +181,7 @@ export function ImpactView({ repoIds, range, now }: ImpactViewProps) {
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <ActivityTimelineChart timeline={timeline} />
+          <RunsOverTimeChart timeline={timeline} />
         </div>
         <Leaderboard entries={leaderboard} />
       </div>
