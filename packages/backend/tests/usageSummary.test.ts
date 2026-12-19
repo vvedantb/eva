@@ -133,7 +133,7 @@ describe("summariseUsage", () => {
       [
         row({ createdAt: T0 + HOUR_MS, costUsd: 1, model: "b", inputTokens: 1 }),
         row({ createdAt: T0 + 10, costUsd: 2, model: "a", outputTokens: 3 }),
-        row({ createdAt: T0 + 20, costUsd: 3, model: "a" }),
+        row({ createdAt: T0 + 20, costUsd: 3, model: "a", cacheReadTokens: 7, cacheCreationTokens: 2 }),
         row({ createdAt: T0 + 30, costUsd: 4, model: "b" }),
       ],
       { bucketMs: HOUR_MS, tzOffsetMs: 0 },
@@ -147,6 +147,8 @@ describe("summariseUsage", () => {
         completions: 2,
         inputTokens: 0,
         outputTokens: 3,
+        cacheReadTokens: 7,
+        cacheCreationTokens: 2,
       },
       {
         bucketStart: T0,
@@ -155,6 +157,8 @@ describe("summariseUsage", () => {
         completions: 1,
         inputTokens: 0,
         outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
       },
       {
         bucketStart: T0 + HOUR_MS,
@@ -163,6 +167,8 @@ describe("summariseUsage", () => {
         completions: 1,
         inputTokens: 1,
         outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
       },
     ]);
   });

@@ -41,6 +41,17 @@ export function sharePercent(part: number, total: number): number {
   return total > 0 ? Math.round((part / total) * 100) : 0;
 }
 
+/** Share of all input tokens (uncached, cache reads, cache writes) served from the cache, in percent; null with no input. */
+export function cacheHitPercent(tokens: {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}): number | null {
+  const total =
+    tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheCreationTokens;
+  return total > 0 ? (tokens.cacheReadTokens / total) * 100 : null;
+}
+
 export function usageOverviewNotes(totals: { completions: number; unpricedCompletions: number }): string[] {
   const notes: string[] = [];
   if (totals.unpricedCompletions > 0) {
