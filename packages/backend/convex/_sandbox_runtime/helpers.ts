@@ -40,7 +40,7 @@ import { ensureSwapFile } from "./swap";
 import { sleep } from "../_shared/async";
 import { PACKAGE_HELPER_SCRIPT, pkgInstall } from "./packageManager";
 import { getAIModelProvider, normalizeAIModel } from "../validators";
-import { isReadOnlySandboxOwner } from "../_sessions/owner";
+import { isReadOnlySandboxOwner, sessionOwner } from "../_sessions/owner";
 
 export const WORKSPACE_DIR = "/tmp/repo";
 export const LEGACY_WORKSPACE_DIR = "/workspace/repo";
@@ -602,7 +602,7 @@ export async function signAndLaunchScript(
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
-        launchSession !== null && isReadOnlySandboxOwner(launchSession.owner),
+        launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession)),
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );

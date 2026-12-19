@@ -1,8 +1,7 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { sessionOwnerTaskId } from "../_sessions/owner";
-import { isEntityArchived } from "../numId";
+import { withWorkRecord, type WorkSession } from "../_sessions/record";
 import { undeliveredWakes } from "./coordinatorWake";
 import { postTaskReportInCoordinatorChat } from "./exchange";
 
@@ -30,13 +29,13 @@ function captureNames(
 
 async function reportRowSince(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   since: number,
 ): Promise<Doc<"messages"> | null> {
   const rows = await db
     .query("messages")
-    .withIndex("by_coordinator_task", (q) =>
-      q.eq("coordinatorLink.taskId", task._id),
+    .withIndex("by_coordinator_session", (q) =>
+      q.eq("coordinatorLink.sessionId", session._id),
     )
     .order("desc")
     .take(TASK_ROWS_SEARCHED_FOR_REPORT);
@@ -45,14 +44,14 @@ async function reportRowSince(
       (row) =>
         row._creationTime >= since &&
         row.coordinatorLink?.direction === "to_coordinator" &&
-        row.coordinatorLink.projectId === task.projectId,
+        row.coordinatorLink.projectId === session.projectId,
     ) ?? null
   );
 }
 
 async function showCapturesInCoordinatorChat(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   projectId: Id<"projects">,
   reply: Doc<"messages">,
   media: {
@@ -61,7 +60,7 @@ async function showCapturesInCoordinatorChat(
     names: string;
   },
 ): Promise<void> {
-  const report = await reportRowSince(ctx.db, task, reply._creationTime);
+  const report = await reportRowSince(ctx.db, session, reply._creationTime);
   if (report) {
     await ctx.db.patch(report._id, {
       mediaStorageIds: [
@@ -74,7 +73,7 @@ async function showCapturesInCoordinatorChat(
   }
   const count = media.mediaStorageIds.length;
   await postTaskReportInCoordinatorChat(ctx, {
-    task,
+    session,
     projectId,
     text: `Shared ${count === 1 ? "a capture" : `${count} captures`}: ${media.names}`,
     media: {
@@ -101,21 +100,20 @@ export async function forwardTaskMediaToCoordinator(
     mediaNames: Doc<"messages">["mediaNames"];
   },
 ): Promise<void> {
-  const session = await parentSession(ctx.db, params.reply.parentId);
-  const taskId = session ? sessionOwnerTaskId(session) : undefined;
-  const task = taskId ? await ctx.db.get(taskId) : null;
-  if (!task || task.projectId === undefined || isEntityArchived(task)) return;
-  const projectId = task.projectId;
+  const parent = await parentSession(ctx.db, params.reply.parentId);
+  const session = parent ? await withWorkRecord(ctx.db, parent) : null;
+  if (!session || session.projectId === undefined || session.deletedAt !== undefined) return;
+  const projectId = session.projectId;
   const names = captureNames(params.mediaStorageIds, params.mediaNames);
   if (params.mediaStorageIds.length > 0) {
-    await showCapturesInCoordinatorChat(ctx, task, projectId, params.reply, {
+    await showCapturesInCoordinatorChat(ctx, session, projectId, params.reply, {
       mediaStorageIds: params.mediaStorageIds,
       mediaNames: params.mediaNames,
       names,
     });
   }
   const wake = (await undeliveredWakes(ctx.db, projectId))
-    .filter((row) => row.reason === "turn_end" && row.taskId === task._id)
+    .filter((row) => row.reason === "turn_end" && row.sessionId === session._id)
     .at(-1);
   if (!wake) return;
   await ctx.db.patch(wake._id, {

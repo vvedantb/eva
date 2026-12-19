@@ -14,6 +14,7 @@ import {
 } from "@eva/shared";
 import { PEOPLE_SAID_HEADING } from "../convex/_sessions/quietMessages";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 mock.module("../convex/_mentions/extractMentionedUserIds", () => ({
   extractMentionedUserIds: (
@@ -167,14 +168,13 @@ async function fixture(owner: "project" | "quickTask" = "project") {
       rawInput: "Checkout",
       numId: 1,
     });
-    const quickTaskId = await ctx.db.insert("agentTasks", {
+    const quickTaskId = await insertStandaloneSession(ctx.db, {
       repoId,
-      title: "Fix the promo box",
-      status: "in_progress",
-      numId: 2,
-      createdAt: now,
-      updatedAt: now,
+      userId: authorId,
       createdBy: authorId,
+      title: "Fix the promo box",
+      status: "closed",
+      numId: 2,
     });
     return { authorId, teammateId, repoId, projectId, quickTaskId };
   });
@@ -184,7 +184,7 @@ async function fixture(owner: "project" | "quickTask" = "project") {
     owner:
       owner === "project"
         ? { kind: "project", projectId: ids.projectId }
-        : { kind: "task", taskId: ids.quickTaskId },
+        : { kind: "work", sessionId: ids.quickTaskId },
   });
   await t.run((ctx) =>
     ctx.db.patch(sessionId, { status: "active", sandboxId: "sbx-test" }),

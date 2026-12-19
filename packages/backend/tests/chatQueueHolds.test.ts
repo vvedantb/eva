@@ -9,7 +9,7 @@ import {
   USAGE_LIMIT_QUEUE_RESUME_DELAY_MS,
 } from "../convex/_queues/usageLimitReset";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;

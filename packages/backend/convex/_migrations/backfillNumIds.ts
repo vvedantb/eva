@@ -17,7 +17,6 @@ const ENTITY_TYPES: RepoEntityType[] = [
   "sessions",
   "docs",
   "projects",
-  "agentTasks",
   "automations",
 ];
 
@@ -47,13 +46,6 @@ async function listEntitiesForRepo(
       return readAllPages((cursor) =>
         pagedReader(db)
           .query("projects")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
-    case "agentTasks":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("agentTasks")
           .withIndex("by_repo", (q) => q.eq("repoId", repoId))
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );

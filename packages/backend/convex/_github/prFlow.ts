@@ -12,7 +12,6 @@ import {
 } from "../prBody";
 import { isLivePrState } from "@eva/shared";
 import { buildEvaSessionUrl, buildEvaTaskUrl } from "../_env/webAppUrl";
-import { sessionOwnerTaskId } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { extractPrNumber } from "./helpers";
 import { isBranchNotAheadError } from "./prErrors";
@@ -130,7 +129,6 @@ async function siblingPullRequests(
   sessionRepoId: Id<"sessionRepos"> | undefined,
 ): Promise<SiblingPr[]> {
   const others = sessionPrs.filter((pr) => {
-    if (pr.owner.kind === "task") return true;
     return (
       pr.owner.kind === "session" &&
       !(
@@ -265,20 +263,12 @@ export const createDraftSessionRepoPr = internalAction({
     });
     if (!primaryRepo) return null;
 
-    const taskId = sessionOwnerTaskId(session);
-    const task = taskId
-      ? await ctx.runQuery(internal.agentTasks.getInternal, { id: taskId })
-      : null;
-    const taskPrs = task
-      ? await ctx.runQuery(internal.pullRequests.listForOwnerInternal, {
-          owner: { kind: "task", taskId: task._id },
-        })
-      : [];
+    const work = await ctx.runQuery(internal._sessions.internal.getWorkInternal, {
+      id: session._id,
+    });
+    const task = work?.projectId === undefined ? null : work;
 
-    const siblingPrs = [
-      ...(await siblingPullRequests(ctx, taskPrs, undefined)),
-      ...(await siblingPullRequests(ctx, sessionPrs, linkedRepo._id)),
-    ];
+    const siblingPrs = await siblingPullRequests(ctx, sessionPrs, linkedRepo._id);
 
     const evaUrl = task
       ? buildEvaTaskUrl(
@@ -338,7 +328,7 @@ export const createDraftSessionRepoPr = internalAction({
       `[github] Created draft PR for sessionRepo ${args.sessionRepoId}: ${result}`,
     );
 
-    const taskPr = taskPrs.find((pr) => pr.primary && isLivePrState(pr.state));
+    const taskPr = sessionPrs.find((pr) => pr.primary && isLivePrState(pr.state));
     if (task && taskPr) {
       await patchTaskPrRelatedPrs(ctx, task._id, taskPr);
     }
@@ -349,14 +339,14 @@ export const createDraftSessionRepoPr = internalAction({
 
 async function patchTaskPrRelatedPrs(
   ctx: ActionCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   taskPr: Doc<"pullRequests">,
 ): Promise<void> {
   try {
     const [repo, relatedPrs] = await Promise.all([
       ctx.runQuery(internal.githubRepos.getInternal, { id: taskPr.repoId }),
       ctx.runQuery(internal.pullRequests.taskRelatedPrLinksInternal, {
-        taskId,
+        sessionId,
       }),
     ]);
     if (!repo) return;

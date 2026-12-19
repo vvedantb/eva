@@ -68,7 +68,7 @@ function buildChatRuntimeSection(
   const proposeSessionControl =
     runtime.inProject === true
       ? ""
-      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;`;
+      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`launch_session\` or \`create_session\` for it yourself;`;
   return `
 
 ## This chat (from Eva):

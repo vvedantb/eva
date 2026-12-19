@@ -67,7 +67,6 @@ import {
 } from "./shapes";
 import { shortcutOverridesValidator } from "./shortcuts";
 import { recapWalkthroughStepValidator } from "../_prRecapWorkflow/walkthrough";
-import { sessionOwnerValidator } from "../_sessions/owner";
 
 const avePageContextArgFields = {
   path: v.string(),
@@ -75,6 +74,21 @@ const avePageContextArgFields = {
   timeZone: v.string(),
   selection: v.optional(v.string()),
 };
+/** The stored `sessions.owner`: old shape for work and coordinator rows; project previews and Manager Ave keep it. */
+export const sessionOwnerValidator = v.union(
+  v.object({
+    kind: v.literal("standalone"),
+    taskId: v.id("agentTasks"),
+  }),
+  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
+  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+  v.object({
+    kind: v.literal("projectPreview"),
+    projectId: v.id("projects"),
+  }),
+  v.object({ kind: v.literal("ave"), threadId: v.id("aveThreads") }),
+);
+
 export const avePageContextArgValidator = v.object(avePageContextArgFields);
 
 export const avePageEntityValidator = v.object({
@@ -448,7 +462,6 @@ export const prOwnerValidator = v.union(
 
 export const prOwnerRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 

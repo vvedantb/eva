@@ -3,6 +3,7 @@ import type { runModeValidator } from "../validators";
 import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { taskBranchName } from "../_git/branchNames";
 import { branchMerged } from "./settle";
 import {
@@ -37,34 +38,34 @@ export async function resolveTextForPrompt(
 export async function buildTaskRunPrompt(
   ctx: QueryCtx,
   p: {
-    task: Doc<"agentTasks">;
+    session: WorkSession;
     repo: Doc<"githubRepos">;
     mode: Infer<typeof runModeValidator>;
   },
 ): Promise<string> {
-  const { task, repo } = p;
+  const { session, repo } = p;
   if (p.mode === "resolve_conflicts") {
     return buildConflictResolutionPrompt(
-      await loadTaskBaseBranch(ctx.db, task, repo),
+      await loadTaskBaseBranch(ctx.db, session, repo),
     );
   }
   return buildImplementationPrompt({
     task: {
-      title: task.title,
-      description: await resolveTextForPrompt(ctx, task.description, {
+      title: session.title,
+      description: await resolveTextForPrompt(ctx, session.description, {
         repoId: repo._id,
-        userId: task.createdBy,
+        userId: session.createdBy ?? session.userId,
       }),
-      taskNumber: task.taskNumber,
+      taskNumber: session.numId,
     },
-    isQuickTask: task.projectId === undefined,
+    isQuickTask: session.projectId === undefined,
     rootDirectory: repo.rootDirectory ?? "",
   });
 }
 
 export const getTaskPrCreationData = internalQuery({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
   },
   returns: v.object({
     repoId: v.id("githubRepos"),
@@ -85,11 +86,10 @@ export const getTaskPrCreationData = internalQuery({
   }),
   handler: async (ctx, args) => {
     const [task, relatedPrs] = await Promise.all([
-      ctx.db.get(args.taskId),
-      taskRelatedPrLinks(ctx.db, args.taskId),
+      loadWorkSession(ctx.db, args.sessionId),
+      taskRelatedPrLinks(ctx.db, args.sessionId),
     ]);
-    if (!task) throw new Error("Task not found");
-    if (!task.repoId) throw new Error("Task has no repository");
+    if (!task) throw new Error("Session not found");
 
     const repo = await ctx.db.get(task.repoId);
     if (!repo) throw new Error("Repository not found");
@@ -113,7 +113,7 @@ export const getTaskPrCreationData = internalQuery({
       rootDirectory: repo.rootDirectory ?? "",
       projectId: task.projectId,
       isQuickTask: task.projectId === undefined,
-      taskStatus: task.status,
+      taskStatus: task.workStatus,
       existingPrUrl: livePr?.prUrl ?? null,
       branchMerged: merged,
       relatedPrs,

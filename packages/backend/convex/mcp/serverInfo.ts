@@ -12,7 +12,7 @@ export function evaMcpInstructions({
     "Eva runs coding agents in remote sandboxes against the user's GitHub repos. It also gives read access to each repo's app data.",
     "",
     "Rules:",
-    "- Use Eva tools without being asked when the user asks about their app's data (records, counts, users, prod or staging), or about Eva sessions, tasks, projects, automations or previews.",
+    "- Use Eva tools without being asked when the user asks about their app's data (records, counts, users, prod or staging), or about Eva sessions, projects, automations or previews.",
     "- Call list_repos first. It returns repo ids and each repo's routing rules for which tool and database to use. Follow them.",
     "- Default to production. Use staging only when the user or the routing rules say so.",
     "- Never write to production data. The data tools below are read-only; do not look for deploy keys or connection strings to get around that.",

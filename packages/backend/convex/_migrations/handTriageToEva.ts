@@ -12,7 +12,7 @@ export async function handProjectTriageToEva(
 ): Promise<number> {
   if (isEntityArchived(project)) return 0;
   const waiting = (await listProjectTasks(ctx.db, project._id)).filter(
-    (task) => task.status === "todo" && task.approvedAt === undefined,
+    (task) => task.workStatus === "todo" && task.approvedAt === undefined,
   );
   if (waiting.length === 0) return 0;
   const handed = await handTasksToCoordinator(

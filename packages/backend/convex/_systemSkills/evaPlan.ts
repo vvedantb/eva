@@ -32,7 +32,7 @@ Prefer the simplest approach that works. Name assumptions instead of hiding them
 
 ## Step 4 — Publish and report
 - Session: call eva MCP \`update_plan\` with the full plan. It replaces the Plan tab.
-- Quick task or project: they have no Plan tab. Post the plan in chat, or in an Eva doc (\`create_eva_doc\`) when it is long.
+- Project session or project coordinator: no Plan tab. Post the plan in chat, or in an Eva doc (\`create_eva_doc\`) when it is long.
 
 Then reply with a short summary of the plan and what changed since the last revision.
 

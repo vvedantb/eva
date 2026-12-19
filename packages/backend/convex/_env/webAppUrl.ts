@@ -17,13 +17,13 @@ function repoUrl(owner: string, name: string, rootDirectory?: string): string {
 export function buildEvaTaskUrl(
   repoOwner: string,
   repoName: string,
-  taskId: string,
+  sessionId: string,
   projectId?: string,
   rootDirectory?: string,
 ): string {
   const base = repoUrl(repoOwner, repoName, rootDirectory);
   if (projectId) return `${base}/${ENTITY_SECTION.project}/${projectId}`;
-  return `${base}/${ENTITY_SECTION.task}/${taskId}`;
+  return `${base}/${ENTITY_SECTION.task}/${sessionId}`;
 }
 
 export function buildEvaSessionUrl(

@@ -35,7 +35,7 @@ A button with \`reply\` posts that text back to you as a chat message when press
 
 Example: { "prompt": "a row of three metrics above a short summary, then two buttons", "title": "Test run", "blocks": [ { "kind": "metric", "label": "Passed", "value": "128", "tone": "positive" }, { "kind": "metric", "label": "Failed", "value": "2", "tone": "danger" }, { "kind": "text", "text": "Both failures are in the billing suite." }, { "kind": "button", "label": "Fix them", "reply": "fix the two billing timeouts", "variant": "primary" } ] }
 
-Limits: up to ${MAX_BLOCKS} blocks per panel, one panel per call. Needs a session, quick task or project sandbox. Keep copy short: the panel is about as wide as a chat message. Put long prose in your reply.`;
+Limits: up to ${MAX_BLOCKS} blocks per panel, one panel per call. Needs a session or project sandbox. Keep copy short: the panel is about as wide as a chat message. Put long prose in your reply.`;
 
 export function renderUiTool(
   run: (input: RenderUiInput) => Promise<RenderUiResult>,

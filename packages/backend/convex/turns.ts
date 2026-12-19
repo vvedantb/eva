@@ -29,7 +29,6 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
-  hasTaskAccess,
 } from "./functions";
 import {
   acquireTurnLease,
@@ -105,12 +104,6 @@ async function readLegacyExecuting(
     if (!session || !(await hasRepoAccess(ctx.db, session.repoId, userId))) {
       return null;
     }
-    return false;
-  }
-  const taskId = ctx.db.normalizeId("agentTasks", entityId);
-  if (taskId) {
-    const task = await ctx.db.get(taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, userId))) return null;
     return false;
   }
   const projectId = ctx.db.normalizeId("projects", entityId);

@@ -16,7 +16,7 @@
 
 ## Medium Value
 
-- `/bulk-run` — takes a plan with multiple independent steps, splits into separate tasks, dispatches all via create_and_run_task in parallel.
+- `/bulk-run` — takes a plan with multiple independent steps, splits into separate tasks, dispatches all via create_and_start_session in parallel.
 - `/db-schema` — quick shortcut for list_tables with nice formatting. Reference when writing queries.
 
 ## Low Value (skip)

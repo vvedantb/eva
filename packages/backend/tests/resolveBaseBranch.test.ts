@@ -12,10 +12,24 @@ import {
 import { resolveSessionBaseBranch } from "../convex/_sessions/baseBranch";
 import type { Id } from "../convex/_generated/dataModel";
 
-test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default", () => {
+async function someRepoId(): Promise<Id<"githubRepos">> {
+  const t = convexTest(schema, modules);
+  return await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "user_base_plain" });
+    return await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+    });
+  });
+}
+
+test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default", async () => {
+  const repoId = await someRepoId();
   expect(
     resolveTaskWorkflowBaseBranch(
-      { baseBranch: "feature/x" },
+      { baseBranch: "feature/x", repoId },
       null,
       { defaultBaseBranch: "main" },
     ),
@@ -23,16 +37,17 @@ test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default"
 
   expect(
     resolveTaskWorkflowBaseBranch(
-      { baseBranch: "  " },
+      { baseBranch: "  ", repoId },
       null,
       { defaultBaseBranch: "develop" },
     ),
   ).toBe("develop");
 });
 
-test("resolveTaskWorkflowBaseBranch falls back when all candidates empty", () => {
+test("resolveTaskWorkflowBaseBranch falls back when all candidates empty", async () => {
+  const repoId = await someRepoId();
   expect(
-    resolveTaskWorkflowBaseBranch({ baseBranch: undefined }, null, null),
+    resolveTaskWorkflowBaseBranch({ baseBranch: undefined, repoId }, null, null),
   ).toBe(FALLBACK_GIT_BASE_BRANCH);
 });
 

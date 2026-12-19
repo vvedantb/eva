@@ -17,6 +17,7 @@ import type { RepoEvent } from "../_automationEvents/events";
 import { findChatForPrUrl } from "../_github/evaPrOwnership";
 import { listOwnerPullRequests } from "../_pullRequests/store";
 import { requestCoordinatorWake, undeliveredWakes } from "./coordinatorWake";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import {
   listProjectTasks,
   loadProjectFactsContext,
@@ -61,16 +62,16 @@ function taskStuckReason(
 
 async function openTaskPullRequests(
   db: DatabaseReader,
-  tasks: ReadonlyArray<Doc<"agentTasks">>,
-): Promise<Array<{ task: Doc<"agentTasks">; pr: Doc<"pullRequests"> }>> {
+  sessions: ReadonlyArray<WorkSession>,
+): Promise<Array<{ session: WorkSession; pr: Doc<"pullRequests"> }>> {
   const rows = [];
-  for (const task of tasks) {
+  for (const session of sessions) {
     const prs = await listOwnerPullRequests(db, {
-      kind: "task",
-      taskId: task._id,
+      kind: "session",
+      sessionId: session._id,
     });
     for (const pr of prs) {
-      if (pr.state === "open" || pr.state === "draft") rows.push({ task, pr });
+      if (pr.state === "open" || pr.state === "draft") rows.push({ session, pr });
     }
   }
   return rows;
@@ -82,41 +83,41 @@ export async function routineGateFindings(
   routine: Doc<"projectRoutines">,
 ): Promise<string[]> {
   if (routine.gate === undefined) return [];
-  const tasks = await listProjectTasks(db, project._id);
+  const sessions = await listProjectTasks(db, project._id);
   switch (routine.gate) {
     case "task_failed_or_stuck": {
       const context = await loadProjectFactsContext(db, project, Date.now());
       const found = [];
-      for (const task of tasks) {
+      for (const session of sessions) {
         const reason = taskStuckReason(
-          await projectTaskFacts(db, context, task),
+          await projectTaskFacts(db, context, session),
         );
-        if (reason !== undefined) found.push(`${taskLabel(task)} ${reason}.`);
+        if (reason !== undefined) found.push(`${taskLabel(session)} ${reason}.`);
       }
       return found;
     }
     case "pr_ci_failing":
-      return (await openTaskPullRequests(db, tasks))
+      return (await openTaskPullRequests(db, sessions))
         .filter(
           ({ pr }) =>
             pr.watch?.ciState === "red" ||
             (pr.watch?.failedChecks.length ?? 0) > 0,
         )
-        .map(({ task, pr }) => {
+        .map(({ session, pr }) => {
           const checks = pr.watch?.failedChecks ?? [];
-          return `${taskLabel(task)} PR ${pr.prUrl} has failing CI${checks.length > 0 ? ` (${checks.join(", ")})` : ""}.`;
+          return `${taskLabel(session)} PR ${pr.prUrl} has failing CI${checks.length > 0 ? ` (${checks.join(", ")})` : ""}.`;
         });
     case "pr_new_review_comments": {
       const since = routine.lastRunAt ?? routine.createdAt;
-      return (await openTaskPullRequests(db, tasks))
+      return (await openTaskPullRequests(db, sessions))
         .filter(
           ({ pr }) =>
             pr.watch !== undefined &&
             pr.watch.remarksThrough > Math.max(since, pr.watch.startedAt),
         )
         .map(
-          ({ task, pr }) =>
-            `${taskLabel(task)} PR ${pr.prUrl} has new review comments.`,
+          ({ session, pr }) =>
+            `${taskLabel(session)} PR ${pr.prUrl} has new review comments.`,
         );
     }
   }
@@ -256,10 +257,10 @@ export async function fireProjectRoutineEvents(
   const event = routineEventOf(repoEvent);
   if (event === null) return;
   const chat = await findChatForPrUrl(ctx, event.prUrl);
-  if (chat?.kind !== "task") return;
-  const task = await ctx.db.get(chat.id);
-  if (!task || task.projectId === undefined) return;
-  const routines = await enabledProjectRoutines(ctx.db, task.projectId);
+  if (chat?.kind !== "session") return;
+  const session = await loadWorkSession(ctx.db, chat.id);
+  if (!session || session.projectId === undefined) return;
+  const routines = await enabledProjectRoutines(ctx.db, session.projectId);
   for (const routine of routines) {
     if (
       routine.trigger.kind !== "event" ||
@@ -269,7 +270,7 @@ export async function fireProjectRoutineEvents(
     }
     await runRoutine(ctx, routine._id, {
       kind: "event",
-      found: `${taskLabel(task)} PR #${event.prNumber} ${EVENT_VERB[event.kind]}: ${event.prUrl}`,
+      found: `${taskLabel(session)} PR #${event.prNumber} ${EVENT_VERB[event.kind]}: ${event.prUrl}`,
     });
   }
 }

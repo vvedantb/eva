@@ -30,7 +30,7 @@ type TaskProjectSource = Pick<
  * (a linked or other repo too) uses its own base, else the repo default.
  */
 export function resolveTaskWorkflowBaseBranch(
-  task: Pick<Doc<"agentTasks">, "baseBranch" | "repoId">,
+  task: Pick<Doc<"sessions">, "baseBranch" | "repoId">,
   project: TaskProjectSource,
   repo: RepoBaseBranchSource,
 ): string {
@@ -45,16 +45,12 @@ export function resolveTaskWorkflowBaseBranch(
 
 export async function loadTaskBaseBranch(
   db: DatabaseReader,
-  task: Pick<Doc<"agentTasks">, "baseBranch" | "projectId" | "repoId">,
+  task: Pick<Doc<"sessions">, "baseBranch" | "projectId" | "repoId">,
   repo?: RepoBaseBranchSource,
 ): Promise<string> {
   const [project, loadedRepo] = await Promise.all([
     task.projectId !== undefined ? db.get(task.projectId) : null,
-    repo !== undefined
-      ? repo
-      : task.repoId !== undefined
-        ? db.get(task.repoId)
-        : null,
+    repo !== undefined ? repo : db.get(task.repoId),
   ]);
   return resolveTaskWorkflowBaseBranch(task, project, loadedRepo);
 }

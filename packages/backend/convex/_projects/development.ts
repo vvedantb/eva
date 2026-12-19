@@ -6,21 +6,24 @@ import {
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { loadWorkSessionForWrite } from "../_sessions/record";
 
 export const createFromTasks = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     title: v.string(),
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
   },
   returns: v.id("projects"),
   handler: async (ctx, args) => {
-    if (args.taskIds.length === 0) {
+    if (args.sessionIds.length === 0) {
       throw new Error("At least one task is required");
     }
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const tasks = await Promise.all(args.taskIds.map((id) => ctx.db.get(id)));
-    if (tasks.some((task) => task !== null && task.repoId !== args.repoId)) {
+    const sessions = await Promise.all(
+      args.sessionIds.map((id) => loadWorkSessionForWrite(ctx, id)),
+    );
+    if (sessions.some((session) => session !== null && session.repoId !== args.repoId)) {
       throw new Error("Tasks must belong to this repository");
     }
     const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
@@ -33,14 +36,9 @@ export const createFromTasks = authMutation({
       projectStartDate: Date.now(),
       numId: projectNumId,
     });
-    for (let i = 0; i < args.taskIds.length; i++) {
-      const taskId = args.taskIds[i];
-      if (tasks[i]) {
-        await ctx.db.patch(taskId, {
-          projectId,
-          taskNumber: i + 1,
-          updatedAt: Date.now(),
-        });
+    for (const session of sessions) {
+      if (session) {
+        await ctx.db.patch(session._id, { projectId, updatedAt: Date.now() });
       }
     }
     await onProjectTasksChanged(ctx, projectId);

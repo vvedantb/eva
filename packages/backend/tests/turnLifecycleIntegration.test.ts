@@ -28,7 +28,7 @@ import {
 } from "../callback-src/runtime/turnLease";
 import type { JsonObject } from "../callback-src/types";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 async function createSessionFixture() {
@@ -451,14 +451,6 @@ describe("a stale session chat turn torn down by the backstop", () => {
       const session = await ctx.db.get(f.sessionId);
       if (!session) throw new Error("missing session");
       const now = Date.now();
-      const taskId = await ctx.db.insert("agentTasks", {
-        repoId: session.repoId,
-        title: "Pick",
-        status: "code_review",
-        createdAt: now,
-        updatedAt: now,
-        createdBy: session.userId,
-      });
       const projectId = await ctx.db.insert("projects", {
         repoId: session.repoId,
         userId: session.userId,
@@ -470,11 +462,11 @@ describe("a stale session chat turn torn down by the backstop", () => {
         chat: (adapter: { kind: string }) => adapter.kind,
         agent: (owner: { kind: string }) => owner.kind,
       };
-      return [f.chatId, taskId, projectId, "not-an-id"].map((entityId) =>
+      return [f.chatId, projectId, "not-an-id"].map((entityId) =>
         turnAdapterForEntity(ctx.db, { entityId }, visit),
       );
     });
-    expect(kinds).toEqual(["sessionChat", null, null, null]);
+    expect(kinds).toEqual(["sessionChat", null, null]);
   });
 });
 

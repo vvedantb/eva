@@ -85,6 +85,6 @@ export const isAveSandbox = internalQuery({
       .query("sessions")
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
-    return session?.owner.kind === "ave";
+    return session?.owner?.kind === "ave";
   },
 });

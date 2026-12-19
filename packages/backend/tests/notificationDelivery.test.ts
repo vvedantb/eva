@@ -64,16 +64,18 @@ async function fixture() {
       connectedBy: authorId,
       teamId,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const sessionId = await ctx.db.insert("sessions", {
       repoId,
+      userId: authorId,
       title: "Fix login",
-      status: "todo",
+      status: "closed",
+      workStatus: "todo",
       numId: 7,
       createdBy: authorId,
       createdAt: now,
       updatedAt: now,
     });
-    return { authorId, adaId, alanId, repoId, taskId };
+    return { authorId, adaId, alanId, repoId, sessionId };
   });
   return { t, ids, asAuthor: t.withIdentity({ subject: AUTHOR_CLERK }) };
 }
@@ -210,7 +212,7 @@ describe("notification delivery", () => {
           read: false,
           createdAt: Date.now(),
           repoId: ids.repoId,
-          chatTarget: ids.taskId,
+          chatTarget: ids.sessionId,
         }),
       );
       const asAuthor = t.withIdentity({ subject: AUTHOR_CLERK });
@@ -219,8 +221,8 @@ describe("notification delivery", () => {
         expect.objectContaining({
           key: `notification:${notificationId}`,
           group: "question",
-          source: "quick_task",
-          chatTarget: ids.taskId,
+          source: "session",
+          chatTarget: ids.sessionId,
         }),
       );
 

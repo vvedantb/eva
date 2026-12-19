@@ -73,42 +73,38 @@ describe("needsYou.list", () => {
         rawInput: "Checkout",
         numId: 1,
       });
-      const task = {
+      const work = {
         repoId,
+        status: "closed" as const,
         createdAt: 0,
         updatedAt: 0,
       };
-      await ctx.db.insert("agentTasks", {
-        ...task,
+      await ctx.db.insert("sessions", {
+        ...work,
         projectId,
         title: "Promo code box",
-        taskNumber: 1,
-        status: "todo",
+        workStatus: "todo",
         numId: 1,
+        userId: otherUserId,
         createdBy: otherUserId,
       });
-      await ctx.db.insert("agentTasks", {
-        ...task,
+      await ctx.db.insert("sessions", {
+        ...work,
         title: "Fix login test",
-        status: "code_review",
+        workStatus: "code_review",
         prState: "open",
         prUrl: "https://github.com/vvedantb/eva/pull/1466",
         numId: 2,
-        createdBy: userId,
-      });
-      const failedId = await ctx.db.insert("agentTasks", {
-        ...task,
-        title: "Seed script",
-        status: "todo",
-        numId: 3,
+        userId,
         createdBy: userId,
       });
       const failedSessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "task", taskId: failedId },
-        repoId,
-        userId,
+        ...work,
         title: "Seed script",
-        status: "closed",
+        workStatus: "todo",
+        numId: 3,
+        userId,
+        createdBy: userId,
       });
       await ctx.db.insert("turns", {
         entityId: failedSessionId,
@@ -124,13 +120,14 @@ describe("needsYou.list", () => {
         repoId,
         taskRun: { mode: "implementation" },
       });
-      await ctx.db.insert("agentTasks", {
-        ...task,
+      await ctx.db.insert("sessions", {
+        ...work,
         title: "Someone else's PR",
-        status: "code_review",
+        workStatus: "code_review",
         prState: "open",
         prUrl: "https://github.com/vvedantb/eva/pull/1467",
         numId: 4,
+        userId: otherUserId,
         createdBy: otherUserId,
       });
       return { repoId };
@@ -160,24 +157,23 @@ test("large projects keep open reviews, escalated asks and retry failures withou
     const other = await db.insert("users", { clerkId: OTHER_CLERK_ID });
     const repoId = await db.insert("githubRepos", { owner: "sample", name: "test", installationId: 1, connectedBy: userId });
     const projectId = await db.insert("projects", { repoId, userId, title: "Project", rawInput: "Test" });
-    const base = { projectId, repoId, createdBy: other, updatedAt: 3, createdAt: 1 };
+    const base = { projectId, repoId, userId: other, createdBy: other, status: "closed" as const, updatedAt: 3, createdAt: 1 };
     for (let i = 0; i < 500; i++) {
-      await db.insert("agentTasks", { ...base, title: "History", status: i % 2 ? "done" : "cancelled" });
+      await db.insert("sessions", { ...base, title: "History", workStatus: i % 2 ? "done" : "cancelled" });
     }
     await db.insert("sessions", {
-      owner: { kind: "project", projectId }, repoId, userId, title: "Coordinator",
+      coordinatorOf: projectId, repoId, userId, title: "Coordinator",
       status: "closed", lastTurnFinishedAt: 10,
     });
-    for (const status of ["in_progress", "draft", "cancelled", "business_review"] as const) {
-      const taskId = await db.insert("agentTasks", {
-        ...base, title: status, status, prState: status === "business_review" ? "open" : undefined,
+    for (const workStatus of ["in_progress", "draft", "cancelled", "business_review"] as const) {
+      const sessionId = await db.insert("sessions", {
+        ...base, title: workStatus, workStatus, prState: workStatus === "business_review" ? "open" : undefined,
       });
-      await db.insert("projectTaskReports", { projectId, taskId, kind: "ask", state: "open", text: "Waiting", createdAt: 2 });
+      await db.insert("projectTaskReports", { projectId, sessionId, kind: "ask", state: "open", text: "Waiting", createdAt: 2 });
     }
-    await db.insert("agentTasks", { ...base, title: "Review", status: "done", prState: "open" });
-    await db.insert("agentTasks", { ...base, title: "Archived", status: "code_review", prState: "open", archivedAt: 4 });
-    const taskId = await db.insert("agentTasks", { ...base, title: "Failed", status: "todo", coordinatorRetries: 1 });
-    const sessionId = await db.insert("sessions", { owner: { kind: "task", taskId }, repoId, userId, title: "Failed", status: "closed" });
+    await db.insert("sessions", { ...base, title: "Review", workStatus: "done", prState: "open" });
+    await db.insert("sessions", { ...base, title: "Archived", workStatus: "code_review", prState: "open", deletedAt: 4 });
+    const sessionId = await db.insert("sessions", { ...base, title: "Failed", workStatus: "todo", coordinatorRetries: 1 });
     await db.insert("turns", {
       repoId, sessionId, entityId: sessionId, streamingEntityId: String(sessionId),
       state: "error", open: false, turnStartedAt: 2, finishedAt: 3, leaseExpiresAt: 3,

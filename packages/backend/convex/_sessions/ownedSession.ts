@@ -14,10 +14,7 @@ import {
   normalizeAIModel,
   reasoningLevelValidator,
 } from "../validators";
-import {
-  resolveProjectBranchName,
-  taskBranchName,
-} from "../_git/branchNames";
+import { resolveProjectBranchName } from "../_git/branchNames";
 import {
   ensureMainChat,
   findMainChat,
@@ -25,25 +22,21 @@ import {
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { projectTaskModel } from "../_projects/modelBudget";
-import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
-import { insertSessionRepos } from "./repos";
 import {
   archiveSession,
   isSessionArchived,
   unarchiveSession,
 } from "./archive";
 import {
+  findCoordinatorSession,
   findOwnedSession,
   findProjectPreviewSession,
-  findWorkSession,
-  sessionOwnerProjectId,
-  sessionRecordTaskId,
-  workSessionOwner,
   type OwnedSessionOwner,
   type OwnerChat,
-  type SessionOwner,
   type OwnerEntity,
 } from "./owner";
+import { coordinatorProjectId, loadWorkSession } from "./record";
+import { workChatSeed } from "./work";
 import { requestSessionSandboxStop } from "./sandbox";
 import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
@@ -51,6 +44,9 @@ import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
+type TaskStatus = Doc<"agentTasks">["status"];
+
+/** A session and its main chat, made on first use. */
 export type OwnedSessionContext = {
   session: Doc<"sessions">;
   mainChat: Doc<"sessionChats">;
@@ -58,60 +54,32 @@ export type OwnedSessionContext = {
 
 export type { OwnerChat, OwnerEntity };
 
+/** Loads what an owned-session target names: the work session with its record, or the project. */
 export async function loadOwnerEntity(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<OwnerEntity | null> {
-  if (owner.kind === "task") {
-    const task = await db.get(owner.taskId);
-    return task ? { kind: "task", task } : null;
+  if (owner.kind === "work") {
+    const session = await loadWorkSession(db, owner.sessionId);
+    return session ? { kind: "work", session } : null;
   }
   const project = await db.get(owner.projectId);
   return project ? { kind: "project", project } : null;
 }
 
-export async function ensureWorkSession(
-  ctx: MutationCtx,
-  target: OwnerEntity,
-  seed?: ChatSettingsSource,
-): Promise<OwnedSessionContext> {
-  const found = await findWorkSession(ctx.db, target);
-  const existing = found && (await reviveCoordinatorSession(ctx, found));
-  const settings = async () =>
-    seed ?? chatSeedFields(await chatSeedSettings(ctx.db, target));
-  if (existing) {
-    const mainChat = await findMainChat(ctx.db, existing._id);
-    return {
-      session: existing,
-      mainChat: mainChat ?? (await ensureMainChat(ctx, existing, await settings())),
-    };
-  }
-  const session = await insertWorkSession(ctx, target);
-  return {
-    session,
-    mainChat: await ensureMainChat(ctx, session, await settings()),
-  };
-}
-
-export async function ensureNewTaskSession(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (task) await ensureWorkSession(ctx, { kind: "task", task });
-}
-
+/** True when a project no longer keeps its coordinator live (archived or done). */
 export function projectRetiresSession(
   project: Pick<Doc<"projects">, "archivedAt" | "completedAt">,
 ): boolean {
   return project.archivedAt !== undefined || project.completedAt !== undefined;
 }
 
+/** Unarchives a coordinator session whose project is live again. */
 export async function reviveCoordinatorSession(
   ctx: MutationCtx,
   session: Doc<"sessions">,
 ): Promise<Doc<"sessions">> {
-  const projectId = sessionOwnerProjectId(session);
+  const projectId = coordinatorProjectId(session);
   if (projectId === undefined || !isSessionArchived(session)) return session;
   const project = await ctx.db.get(projectId);
   if (!project || projectRetiresSession(project)) return session;
@@ -119,79 +87,79 @@ export async function reviveCoordinatorSession(
   return { ...session, archive: undefined };
 }
 
-function insertedSessionOwner(target: OwnerEntity): SessionOwner {
-  return target.kind === "task" && target.task.projectId === undefined
-    ? { kind: "standalone", taskId: target.task._id }
-    : workSessionOwner(target);
-}
-
-export async function insertWorkSession(
+async function insertCoordinatorSession(
   ctx: MutationCtx,
-  target: OwnerEntity,
+  project: Doc<"projects">,
 ): Promise<Doc<"sessions">> {
-  const owner = insertedSessionOwner(target);
-  if (owner.kind === "standalone" && target.kind === "task" && target.task.origin !== "session") {
-    await ctx.db.patch(target.task._id, { origin: "session" });
-  }
-  const seed = await ownedSessionSeed(ctx.db, target);
-  const repo = await ctx.db.get(seed.repoId);
+  const repo = await ctx.db.get(project.repoId);
   if (!repo) throw new Error("Repository not found");
+  const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
-    repoId: seed.repoId,
-    userId: seed.userId,
-    createdBy: seed.userId,
-    title: seed.title,
-    owner,
+    repoId: project.repoId,
+    userId: project.userId,
+    createdBy: project.userId,
+    title: project.title,
+    coordinatorOf: project._id,
     status: "closed",
-    numId: await allocateNumId(ctx.db, seed.repoId, "sessions"),
-    branchName: seed.branchName,
-    baseBranch: resolveSessionBaseBranch({ baseBranch: seed.baseBranch }, repo),
-    updatedAt: Date.now(),
+    numId: await allocateNumId(ctx.db, project.repoId, "sessions"),
+    branchName: resolveProjectBranchName(project._id, project),
+    baseBranch: resolveSessionBaseBranch({ baseBranch: project.baseBranch }, repo),
+    createdAt: now,
+    updatedAt: now,
   });
-  await insertSessionRepos(
-    ctx,
-    { sessionId, branchName: seed.branchName },
-    await taskLinkedRepos(ctx.db, target, seed.repoId),
-    true,
-  );
   const session = await ctx.db.get(sessionId);
-  if (!session) throw new Error("Owned session was not created");
+  if (!session) throw new Error("Coordinator session was not created");
   return session;
 }
 
-async function taskLinkedRepos(
-  db: DatabaseReader,
-  target: OwnerEntity,
-  primaryRepoId: Id<"githubRepos">,
-): Promise<Doc<"githubRepos">[]> {
-  if (target.kind !== "task") return [];
-  const ids = (target.task.linkedRepoIds ?? []).filter(
-    (id) => id !== primaryRepoId,
-  );
-  const repos = await Promise.all(ids.map((id) => db.get(id)));
-  return repos.filter((repo) => repo !== null);
-}
-
-export async function ensureTaskChat(
+/**
+ * A project's coordinator session and its main chat, made on first use (new
+ * rows carry `coordinatorOf` and no owner). An archived coordinator of a live
+ * project is revived.
+ */
+export async function ensureCoordinatorSession(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
-): Promise<{ session: Doc<"sessions">; chat: Doc<"sessionChats"> }> {
-  const { session, mainChat } = await ensureWorkSession(ctx, {
-    kind: "task",
-    task,
-  });
-  return { session, chat: mainChat };
+  project: Doc<"projects">,
+): Promise<OwnedSessionContext> {
+  const found = await findCoordinatorSession(ctx.db, project._id);
+  const session = found
+    ? await reviveCoordinatorSession(ctx, found)
+    : await insertCoordinatorSession(ctx, project);
+  const mainChat =
+    (await findMainChat(ctx.db, session._id)) ??
+    (await ensureMainChat(
+      ctx,
+      session,
+      chatSeedFields(await chatSeedSettings(ctx.db, { kind: "project", project })),
+    ));
+  return { session, mainChat };
 }
 
+/** The session and main chat of a piece of work or of a project's coordinator, made on first use. */
 export async function ensureOwnerChat(
   ctx: MutationCtx,
   entity: OwnerEntity,
 ): Promise<OwnerChat> {
-  if (entity.kind === "task") return await ensureTaskChat(ctx, entity.task);
-  const { session, mainChat } = await ensureWorkSession(ctx, entity);
-  return { session, chat: mainChat };
+  if (entity.kind === "project") {
+    const { session, mainChat } = await ensureCoordinatorSession(ctx, entity.project);
+    return { session, chat: mainChat };
+  }
+  const { session } = entity;
+  const chat =
+    (await findMainChat(ctx.db, session._id)) ??
+    (await ensureMainChat(
+      ctx,
+      session,
+      await workChatSeed(ctx.db, {
+        repoId: session.repoId,
+        projectId: session.projectId,
+        userId: session.createdBy ?? session.userId,
+      }),
+    ));
+  return { session, chat };
 }
 
+/** The model and traits a new chat starts on (see `chatSeedSettings`). */
 export const chatSeedValidator = v.object({
   model: aiModelValidator,
   traits: v.object({
@@ -203,18 +171,20 @@ export const chatSeedValidator = v.object({
   providerAccountId: v.optional(v.id("userProviderAccounts")),
 });
 
+/** See `chatSeedValidator`. */
 export type ChatSeed = typeof chatSeedValidator.type;
 
+/** The model and traits a work or coordinator chat starts on: the project's model budget for project work, else the repo's defaults. */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
 ): Promise<ChatSeed> {
   const repoId =
-    entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
+    entity.kind === "work" ? entity.session.repoId : entity.project.repoId;
   const projectId =
-    entity.kind === "task" ? entity.task.projectId : undefined;
+    entity.kind === "work" ? entity.session.projectId : undefined;
   const [repo, project] = await Promise.all([
-    repoId !== undefined ? db.get(repoId) : null,
+    db.get(repoId),
     projectId !== undefined ? db.get(projectId) : null,
   ]);
   const model =
@@ -223,7 +193,9 @@ export async function chatSeedSettings(
       : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,
-    entity.kind === "task" ? entity.task.createdBy : entity.project.userId,
+    entity.kind === "work"
+      ? (entity.session.createdBy ?? entity.session.userId)
+      : entity.project.userId,
     model,
   );
   return {
@@ -238,6 +210,7 @@ export async function chatSeedSettings(
   };
 }
 
+/** A chat seed as the fields a new chat row stores. */
 export function chatSeedFields(seed: ChatSeed): ChatSettingsSource {
   return {
     lastModel: seed.model,
@@ -250,34 +223,14 @@ export function chatSeedFields(seed: ChatSeed): ChatSettingsSource {
   };
 }
 
-async function ownedSessionSeed(db: DatabaseReader, entity: OwnerEntity) {
-  if (entity.kind === "task") {
-    const { task } = entity;
-    if (!task.repoId) throw new Error("Task has no repository");
-    return {
-      repoId: task.repoId,
-      userId: task.createdBy,
-      title: task.title,
-      branchName: taskBranchName(task),
-      baseBranch: await loadTaskBaseBranch(db, task),
-    };
-  }
-  const { project } = entity;
-  return {
-    repoId: project.repoId,
-    userId: project.userId,
-    title: project.title,
-    branchName: resolveProjectBranchName(project._id, project),
-    baseBranch: project.baseBranch,
-  };
-}
-
+/** Whether an owned session has an open turn or a sandbox in transition. */
 export interface OwnedSessionActivity {
   session: Doc<"sessions"> | null;
   turnOpen: boolean;
   busy: boolean;
 }
 
+/** See `OwnedSessionActivity`. */
 export async function ownedSessionActivity(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
@@ -295,6 +248,7 @@ export async function ownedSessionActivity(
   };
 }
 
+/** True while an owned session runs a turn or its sandbox starts or stops. */
 export async function ownedSessionBusy(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
@@ -302,35 +256,29 @@ export async function ownedSessionBusy(
   return (await ownedSessionActivity(db, owner)).busy;
 }
 
-export async function mirrorOwnerIntoSession(
+/** Copies a project's title and base branch onto its coordinator session. */
+export async function mirrorProjectIntoCoordinator(
   ctx: MutationCtx,
-  entity: OwnerEntity,
+  project: Doc<"projects">,
 ): Promise<void> {
-  const session = await findWorkSession(ctx.db, entity);
+  const session = await findCoordinatorSession(ctx.db, project._id);
   if (!session) return;
-  const [seed, repo] = await Promise.all([
-    ownedSessionSeed(ctx.db, entity),
-    ctx.db.get(session.repoId),
-  ]);
-  const baseBranch = resolveSessionBaseBranch(
-    { baseBranch: seed.baseBranch },
-    repo,
-  );
-  if (session.title === seed.title && session.baseBranch === baseBranch) {
-    return;
-  }
-  await ctx.db.patch(session._id, { title: seed.title, baseBranch });
+  const repo = await ctx.db.get(session.repoId);
+  const baseBranch = resolveSessionBaseBranch({ baseBranch: project.baseBranch }, repo);
+  if (session.title === project.title && session.baseBranch === baseBranch) return;
+  await ctx.db.patch(session._id, { title: project.title, baseBranch });
 }
 
 const BRANCH_SYNC_RETRY_MS = 60_000;
 
+/** Moves a coordinator session onto its project's branch, resetting its sandbox once it is idle. */
 export async function syncProjectSessionBranch(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<void> {
   const [project, session] = await Promise.all([
     ctx.db.get(projectId),
-    findOwnedSession(ctx.db, { kind: "project", projectId }),
+    findCoordinatorSession(ctx.db, projectId),
   ]);
   if (!project || !session) return;
   const branchName = resolveProjectBranchName(project._id, project);
@@ -371,41 +319,25 @@ export const syncProjectSessionBranchLater = internalMutation({
   },
 });
 
-
+/** The sandbox status of a project's coordinator. */
 export async function projectSandboxStatus(
   db: DatabaseReader,
   project: Pick<Doc<"projects">, "_id">,
 ): Promise<Doc<"sessions">["status"] | undefined> {
-  const session = await findOwnedSession(db, {
-    kind: "project",
-    projectId: project._id,
-  });
-  return session?.status;
-}
-
-type TaskStatusSource = Pick<Doc<"agentTasks">, "_id">;
-
-export async function taskSandboxStatus(
-  db: DatabaseReader,
-  task: TaskStatusSource,
-): Promise<Doc<"sessions">["status"] | undefined> {
-  return (await findWorkSession(db, task))?.status;
-}
-
-export async function liveTaskSandboxStatuses(
-  db: DatabaseReader,
-  repoIds: Iterable<Id<"githubRepos">>,
-): Promise<(task: TaskStatusSource) => Doc<"sessions">["status"] | undefined> {
-  const byTask = await liveOwnedSessionStatuses(db, repoIds, "task");
-  return (task) => byTask.get(String(task._id));
+  return (await findCoordinatorSession(db, project._id))?.status;
 }
 
 const LIVE_SANDBOX_STATUSES = ["active", "starting", "stopping"] as const;
 
+/** True while a sandbox is up or in transition. */
 export function isLiveSandboxStatus(status: Doc<"sessions">["status"]): boolean {
   return LIVE_SANDBOX_STATUSES.some((live) => live === status);
 }
 
+/**
+ * Live sandbox statuses in the given repos, keyed by owner: the session id
+ * for work, the project id for coordinators.
+ */
 export async function liveOwnedSessionStatuses(
   db: DatabaseReader,
   repoIds: Iterable<Id<"githubRepos">>,
@@ -428,15 +360,14 @@ export async function liveOwnedSessionStatuses(
   const byOwner = new Map<string, Doc<"sessions">["status"]>();
   for (const session of rows.flat()) {
     if (session.deletedAt !== undefined) continue;
-    const ownerId =
-      kind === "task"
-        ? sessionRecordTaskId(session)
-        : sessionOwnerProjectId(session);
+    const projectId = coordinatorProjectId(session);
+    const ownerId = kind === "project" ? projectId : projectId === undefined ? session._id : undefined;
     if (ownerId) byOwner.set(String(ownerId), session.status);
   }
   return byOwner;
 }
 
+/** Stops an owned session's sandbox and archives it. */
 export async function retireOwnedSession(
   ctx: MutationCtx,
   owner: OwnedSessionOwner,
@@ -452,24 +383,7 @@ export async function retireOwnedSession(
   if (stopped) await archiveSession(ctx, stopped);
 }
 
-export async function detachOwnedSession(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-): Promise<void> {
-  const owner: OwnedSessionOwner = { kind: "task", taskId };
-  const session = await findOwnedSession(ctx.db, owner);
-  if (!session) return;
-  await retireOwnedSession(ctx, owner);
-  await ctx.db.patch(session._id, { deletedAt: Date.now() });
-}
-
-export function taskMoveDetachesSession(
-  task: Pick<Doc<"agentTasks">, "repoId">,
-  next: { repoId?: Id<"githubRepos"> },
-): boolean {
-  return next.repoId !== undefined && next.repoId !== task.repoId;
-}
-
+/** Unarchives an archived owned session. */
 export async function reviveOwnedSession(
   ctx: MutationCtx,
   owner: OwnedSessionOwner,
@@ -478,7 +392,6 @@ export async function reviveOwnedSession(
   if (!session || !isSessionArchived(session)) return;
   await unarchiveSession(ctx, session._id, { touch: false });
 }
-
 
 async function syncOwnedSessionWithTerminal(
   ctx: MutationCtx,
@@ -490,28 +403,29 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
+/** Retires a work session when its status turns Done or Cancelled, and revives it when it leaves them. */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
-  task: Pick<Doc<"agentTasks">, "_id">,
-  previous: Doc<"agentTasks">["status"],
-  next: Doc<"agentTasks">["status"],
+  session: Pick<Doc<"sessions">, "_id">,
+  previous: TaskStatus,
+  next: TaskStatus,
 ): Promise<void> {
-  const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
   await syncOwnedSessionWithTerminal(
     ctx,
-    owner,
+    { kind: "work", sessionId: session._id },
     isTerminalTaskStatus(previous),
     isTerminalTaskStatus(next),
   );
 }
 
+/** Retires or revives a project's coordinator (and stops its preview) with the project's state. */
 export async function syncProjectSession(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<void> {
   const [project, session] = await Promise.all([
     ctx.db.get(projectId),
-    findOwnedSession(ctx.db, { kind: "project", projectId }),
+    findCoordinatorSession(ctx.db, projectId),
   ]);
   if (!project) return;
   const retired = projectRetiresSession(project);

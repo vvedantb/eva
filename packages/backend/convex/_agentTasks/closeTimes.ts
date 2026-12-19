@@ -2,38 +2,37 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
 type CloseState = Pick<
-  Doc<"agentTasks">,
-  "status" | "prState" | "archivedAt" | "shippedAt" | "closedAt"
+  Doc<"sessions">,
+  "workStatus" | "prState" | "deletedAt" | "shippedAt" | "closedAt"
 >;
 
-export function taskShipped(task: Pick<Doc<"agentTasks">, "status" | "prState">): boolean {
-  return task.status === "done" || task.prState === "merged";
+export function taskShipped(session: Pick<Doc<"sessions">, "workStatus" | "prState">): boolean {
+  return session.workStatus === "done" || session.prState === "merged";
 }
 
-export function taskClosed(task: Pick<Doc<"agentTasks">, "status" | "prState" | "archivedAt">): boolean {
-  return taskShipped(task) || task.status === "cancelled" || task.archivedAt !== undefined;
+export function taskClosed(session: Pick<Doc<"sessions">, "workStatus" | "prState" | "deletedAt">): boolean {
+  return taskShipped(session) || session.workStatus === "cancelled" || session.deletedAt !== undefined;
 }
 
 export function taskCloseTimesPatch(
-  task: CloseState,
+  session: CloseState,
   now: number,
-): Pick<Doc<"agentTasks">, "shippedAt" | "closedAt"> | null {
-  const shipped = taskShipped(task);
-  const closed = taskClosed(task);
-  const shippedAt = shipped ? (task.shippedAt ?? now) : undefined;
-  const closedAt = closed ? (task.closedAt ?? shippedAt ?? now) : undefined;
-  return shippedAt === task.shippedAt && closedAt === task.closedAt
+): Pick<Doc<"sessions">, "shippedAt" | "closedAt"> | null {
+  const shipped = taskShipped(session);
+  const closed = taskClosed(session);
+  const shippedAt = shipped ? (session.shippedAt ?? now) : undefined;
+  const closedAt = closed ? (session.closedAt ?? shippedAt ?? now) : undefined;
+  return shippedAt === session.shippedAt && closedAt === session.closedAt
     ? null
     : { shippedAt, closedAt };
 }
 
 export async function reconcileTaskCloseTimes(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (!task) return;
-  const patch = taskCloseTimesPatch(task, Date.now());
-  if (patch) await ctx.db.patch(taskId, patch);
+  const session = await ctx.db.get(sessionId);
+  if (session?.workStatus === undefined) return;
+  const patch = taskCloseTimesPatch(session, Date.now());
+  if (patch) await ctx.db.patch(sessionId, patch);
 }
-

@@ -9,16 +9,18 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
 import { fileTaskReport } from "../convex/_projects/reports";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
-import { settleTaskPrs } from "../convex/_agentTasks/settle";
+import { settleSessionPrs } from "../convex/_agentTasks/settle";
 import { workflow as workflowManager } from "../convex/workflowManager";
 import { projectTaskNeedsYou } from "@eva/shared/projectStatus";
-import { ensureTaskChat } from "../convex/_sessions/ownedSession";
+import { findCoordinatorSession } from "../convex/_sessions/owner";
+import { loadWorkSession } from "../convex/_sessions/record";
+import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 import {
   applyProjectToolPolicy,
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
-  resolveNewTaskProject,
+  resolveNewSessionProject,
   type ProjectCaller,
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
@@ -54,21 +56,17 @@ async function fixture() {
       rawInput: "Project",
       numId: 1,
     });
-    const insertTask = (title: string, taskNumber: number) =>
-      ctx.db.insert("agentTasks", {
+    const insertTask = (title: string) =>
+      createProjectSession(ctx, {
         repoId,
         projectId,
         title,
-        taskNumber,
-        status: "in_progress",
+        workStatus: "in_progress",
         approvedAt: 1,
-        numId: taskNumber,
-        createdAt: 0,
-        updatedAt: 0,
         createdBy: userId,
       });
-    const a = await insertTask("A", 1);
-    const b = await insertTask("B", 2);
+    const a = await insertTask("A");
+    const b = await insertTask("B");
     return { userId, repoId, projectId, a, b };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
@@ -76,9 +74,9 @@ async function fixture() {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-const ask = (f: Fixture, taskId: Id<"agentTasks">, text: string) =>
+const ask = (f: Fixture, sessionId: Id<"sessions">, text: string) =>
   f.t.mutation(internal._projects.reports.fileReportFromTask, {
-    taskId,
+    sessionId,
     kind: "ask",
     text,
   });
@@ -94,8 +92,8 @@ const wakes = (f: Fixture) =>
       .collect(),
   );
 
-const factsOf = async (f: Fixture, taskId: Id<"agentTasks">) => {
-  const rows = await f.asUser.query(api.agentTasks.listByProject, {
+const factsOf = async (f: Fixture, taskId: Id<"sessions">) => {
+  const rows = await f.asUser.query(api.sessions.listByProject, {
     projectId: f.projectId,
   });
   return rows.find((row) => row._id === taskId)?.facts;
@@ -119,12 +117,7 @@ describe("a child task's ask", () => {
       expect(waiting?.openAsk).toBe("coordinator");
 
       await f.t.run(async (ctx) => {
-        const coordinator = await ctx.db
-          .query("sessions")
-          .withIndex("by_owner_kind_and_project", (q) =>
-            q.eq("owner.kind", "project").eq("owner.projectId", f.projectId),
-          )
-          .unique();
+        const coordinator = await findCoordinatorSession(ctx.db, f.projectId);
         if (!coordinator) throw new Error("coordinator session missing");
         await ctx.db.patch(coordinator._id, {
           status: "closed",
@@ -141,11 +134,9 @@ describe("a child task's ask", () => {
     async () => {
       const f = await fixture();
       await ask(f, f.a, "Which API version?");
-      const chatId = await f.t.run(async (ctx) => {
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        return (await ensureTaskChat(ctx, task)).chat._id;
-      });
+      const chatId = await f.t.run(
+        async (ctx) => (await sessionAndChat(ctx, f.a)).mainChat._id,
+      );
       await f.asUser.mutation(api.chats.send, {
         timeZone: "UTC",
         target: chatId,
@@ -175,7 +166,7 @@ describe("a child task's ask", () => {
       const outcome = await f.t.mutation(
         internal._projects.reports.answerAskAsCoordinator,
         {
-          taskId: f.a,
+          sessionId: f.a,
           projectId: f.projectId,
           userId: f.userId,
           message: "Use v1.",
@@ -193,14 +184,14 @@ describe("a child task's ask", () => {
       await ask(f, f.b, "May I rename the table?");
       const first = await f.t.mutation(
         internal._projects.reports.answerAskAsCoordinator,
-        { taskId: f.b, projectId: f.projectId, userId: f.userId, message: "Yes." },
+        { sessionId: f.b, projectId: f.projectId, userId: f.userId, message: "Yes." },
       );
       expect(first).toBe("answered");
       const [answered] = await reports(f);
       expect(answered?.answeredBy).toBe("coordinator");
       const again = await f.t.mutation(
         internal._projects.reports.answerAskAsCoordinator,
-        { taskId: f.b, projectId: f.projectId, userId: f.userId, message: "Also…" },
+        { sessionId: f.b, projectId: f.projectId, userId: f.userId, message: "Also…" },
       );
       expect(again).toBe("none");
       const otherProject = await f.t.run((ctx) =>
@@ -214,7 +205,7 @@ describe("a child task's ask", () => {
       );
       await expect(
         f.t.mutation(internal._projects.reports.answerAskAsCoordinator, {
-          taskId: f.b,
+          sessionId: f.b,
           projectId: otherProject,
           userId: f.userId,
           message: "No.",
@@ -229,18 +220,18 @@ describe("a child task's ask", () => {
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
-        const task = await ctx.db.get(f.b);
-        if (!task) throw new Error("task missing");
-        await fileTaskReport(ctx, { task, kind: "report", text: "API changed" });
+        const session = await loadWorkSession(ctx.db, f.b);
+        if (!session) throw new Error("session missing");
+        await fileTaskReport(ctx, { session, kind: "report", text: "API changed" });
       });
       expect(await wakes(f)).toEqual([]);
       await ask(f, f.a, "Blocked on auth");
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
+      await f.asUser.mutation(api.sessions.updateStatus, {
         id: f.a,
         status: "cancelled",
       });
       const rows = await reports(f);
-      expect(rows.find((row) => row.taskId === f.a)?.state).toBe("closed");
+      expect(rows.find((row) => row.sessionId === f.a)?.state).toBe("closed");
     },
     TIMEOUT_MS,
   );
@@ -252,12 +243,10 @@ describe("a run that ended on its ask", () => {
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(f.a, { status: "in_progress" });
+        await ctx.db.patch(f.a, { workStatus: "in_progress" });
       });
       const turn = await f.t.run(async (ctx) => {
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        const { session, chat } = await ensureTaskChat(ctx, task);
+        const { session, mainChat: chat } = await sessionAndChat(ctx, f.a);
         const turnId = await openSessionChatTurn(ctx, {
           chatId: chat._id,
           sessionId: session._id,
@@ -366,9 +355,7 @@ describe("a task's captures", () => {
     async () => {
       const f = await fixture();
       const { turn, chatId } = await f.t.run(async (ctx) => {
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        const { session, chat } = await ensureTaskChat(ctx, task);
+        const { session, mainChat: chat } = await sessionAndChat(ctx, f.a);
         const placeholderMessageId = await ctx.db.insert("messages", {
           parentId: chat._id,
           role: "assistant",
@@ -387,7 +374,7 @@ describe("a task's captures", () => {
       });
       if (!turn) throw new Error("turn missing");
       await f.t.mutation(internal._projects.reports.fileReportFromTask, {
-        taskId: f.a,
+        sessionId: f.a,
         kind: "report",
         text: "Fixed the theme.",
       });
@@ -421,8 +408,8 @@ describe("a task's captures", () => {
       const rows = await f.t.run((ctx) =>
         ctx.db
           .query("messages")
-          .withIndex("by_coordinator_task", (q) =>
-            q.eq("coordinatorLink.taskId", f.a),
+          .withIndex("by_coordinator_session", (q) =>
+            q.eq("coordinatorLink.sessionId", f.a),
           )
           .collect(),
       );
@@ -463,17 +450,17 @@ describe("a follow-up task from a project task", () => {
     "joins the project in its home repo and goes to the coordinator, not to the scheduler",
     async () => {
       const f = await fixture();
-      const { taskId, joinedProject } = await create(f, f.repoId, {
+      const { sessionId, joinedProject } = await create(f, f.repoId, {
         projectId: f.projectId,
         fromProjectTask: true,
       });
       expect(joinedProject).toBe(true);
-      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      const task = await f.t.run((ctx) => ctx.db.get(sessionId));
       expect(task?.projectId).toBe(f.projectId);
-      expect(task?.taskNumber).toBe(3);
+      expect(task?.numId).toBe(3);
       expect(task?.handedToCoordinatorAt).toBeDefined();
       const handed = (await wakes(f)).find((row) => row.reason === "triage");
-      expect(handed?.text).toContain(taskId);
+      expect(handed?.text).toContain(sessionId);
     },
     TIMEOUT_MS,
   );
@@ -490,12 +477,12 @@ describe("a follow-up task from a project task", () => {
           connectedBy: f.userId,
         }),
       );
-      const { taskId, joinedProject } = await create(f, otherRepoId, {
+      const { sessionId, joinedProject } = await create(f, otherRepoId, {
         projectId: f.projectId,
         fromProjectTask: true,
       });
       expect(joinedProject).toBe(false);
-      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      const task = await f.t.run((ctx) => ctx.db.get(sessionId));
       expect(task?.projectId).toBeUndefined();
       expect(await wakes(f)).toEqual([]);
     },
@@ -506,11 +493,11 @@ describe("a follow-up task from a project task", () => {
     "an explicit project outside a project task chat starts through the scheduler",
     async () => {
       const f = await fixture();
-      const { taskId, joinedProject } = await create(f, f.repoId, {
+      const { sessionId, joinedProject } = await create(f, f.repoId, {
         projectId: f.projectId,
       });
       expect(joinedProject).toBe(true);
-      const task = await f.t.run((ctx) => ctx.db.get(taskId));
+      const task = await f.t.run((ctx) => ctx.db.get(sessionId));
       expect(task?.approvedAt).toBeDefined();
       expect(task?.handedToCoordinatorAt).toBeUndefined();
     },
@@ -520,19 +507,19 @@ describe("a follow-up task from a project task", () => {
 
 describe("project tool rules", () => {
   const coordinator: ProjectCaller = { role: "coordinator", projectId: "p1" };
-  const child: ProjectCaller = { role: "child", projectId: "p1", taskId: "t1" };
+  const child: ProjectCaller = { role: "child", projectId: "p1", sessionId: "s1" };
 
   test("each side gets only its tools", () => {
     const matrix = (caller: ProjectCaller | undefined) =>
       Object.fromEntries(
         [
-          "create_tasks_batch",
-          "create_and_run_task",
+          "create_sessions_batch",
+          "create_and_start_session",
           "stop_agent",
           "update_project_summary",
-          "retry_task",
-          "start_task",
-          "merge_task_into",
+          "retry_session",
+          "start_session",
+          "merge_session_into",
           "report_to_coordinator",
           "update_plan",
           "send_chat_message",
@@ -540,39 +527,39 @@ describe("project tool rules", () => {
         ].map((name) => [name, projectToolAccess(caller, name).kind]),
       );
     expect(matrix(coordinator)).toEqual({
-      create_tasks_batch: "allow",
-      create_and_run_task: "hide",
+      create_sessions_batch: "allow",
+      create_and_start_session: "hide",
       stop_agent: "allow",
       update_project_summary: "allow",
-      retry_task: "allow",
-      start_task: "allow",
-      merge_task_into: "allow",
+      retry_session: "allow",
+      start_session: "allow",
+      merge_session_into: "allow",
       report_to_coordinator: "hide",
       update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });
     expect(matrix(child)).toEqual({
-      create_tasks_batch: "hide",
-      create_and_run_task: "allow",
+      create_sessions_batch: "hide",
+      create_and_start_session: "allow",
       stop_agent: "hide",
       update_project_summary: "hide",
-      retry_task: "hide",
-      start_task: "hide",
-      merge_task_into: "hide",
+      retry_session: "hide",
+      start_session: "hide",
+      merge_session_into: "hide",
       report_to_coordinator: "allow",
       update_plan: "hide",
       send_chat_message: "allow",
       list_agents: "allow",
     });
     expect(matrix(undefined)).toEqual({
-      create_tasks_batch: "allow",
-      create_and_run_task: "allow",
+      create_sessions_batch: "allow",
+      create_and_start_session: "allow",
       stop_agent: "allow",
       update_project_summary: "hide",
-      retry_task: "hide",
-      start_task: "hide",
-      merge_task_into: "hide",
+      retry_session: "hide",
+      start_session: "hide",
+      merge_session_into: "hide",
       report_to_coordinator: "hide",
       update_plan: "allow",
       send_chat_message: "allow",
@@ -580,41 +567,41 @@ describe("project tool rules", () => {
     });
   });
 
-  test("a new task joins the caller's project by default", () => {
-    expect(resolveNewTaskProject(coordinator, {})).toEqual({
+  test("a new session joins the caller's project by default", () => {
+    expect(resolveNewSessionProject(coordinator, {})).toEqual({
       kind: "project",
       projectId: "p1",
       handToCoordinator: false,
     });
-    expect(resolveNewTaskProject(coordinator, { projectId: "p2" }).kind).toBe(
+    expect(resolveNewSessionProject(coordinator, { projectId: "p2" }).kind).toBe(
       "refused",
     );
-    expect(resolveNewTaskProject(child, {})).toEqual({
+    expect(resolveNewSessionProject(child, {})).toEqual({
       kind: "project",
       projectId: "p1",
       handToCoordinator: true,
     });
-    expect(resolveNewTaskProject(child, { projectId: "p1" })).toEqual({
+    expect(resolveNewSessionProject(child, { projectId: "p1" })).toEqual({
       kind: "project",
       projectId: "p1",
       handToCoordinator: true,
     });
-    expect(resolveNewTaskProject(undefined, {})).toEqual({ kind: "none" });
-    expect(resolveNewTaskProject(undefined, { projectId: "p9" })).toEqual({
+    expect(resolveNewSessionProject(undefined, {})).toEqual({ kind: "none" });
+    expect(resolveNewSessionProject(undefined, { projectId: "p9" })).toEqual({
       kind: "project",
       projectId: "p9",
       handToCoordinator: false,
     });
   });
 
-  test("standalone opts a project task out of the default", () => {
-    expect(resolveNewTaskProject(child, { standalone: true })).toEqual({
+  test("standalone opts a project session out of the default", () => {
+    expect(resolveNewSessionProject(child, { standalone: true })).toEqual({
       kind: "none",
     });
     expect(
-      resolveNewTaskProject(child, { standalone: true, projectId: "p1" }).kind,
+      resolveNewSessionProject(child, { standalone: true, projectId: "p1" }).kind,
     ).toBe("refused");
-    expect(resolveNewTaskProject(coordinator, { standalone: true }).kind).toBe(
+    expect(resolveNewSessionProject(coordinator, { standalone: true }).kind).toBe(
       "refused",
     );
   });
@@ -633,11 +620,11 @@ describe("project tool rules", () => {
 
   test("a child writes only to itself; a coordinator only to its project", () => {
     const sibling: ProjectTargetFacts = {
-      kind: "task",
-      targetId: "t2",
+      kind: "session",
+      targetId: "s2",
       projectId: "p1",
     };
-    const self: ProjectTargetFacts = { kind: "task", targetId: "t1", projectId: "p1" };
+    const self: ProjectTargetFacts = { kind: "session", targetId: "s1", projectId: "p1" };
     const project: ProjectTargetFacts = {
       kind: "project",
       targetId: "p1",
@@ -662,8 +649,8 @@ describe("project tool rules", () => {
       projectId: "p2",
     };
     const otherTask: ProjectTargetFacts = {
-      kind: "task",
-      targetId: "t9",
+      kind: "session",
+      targetId: "s9",
       projectId: "p2",
     };
     expect(projectTargetRefusal(coordinator, otherProject, "rename")).toBeNull();
@@ -681,14 +668,14 @@ describe("project tool rules", () => {
   });
 
   test(
-    "a token's chat resolves to the coordinator's project or the child task",
+    "a token's chat resolves to the coordinator's project or the project session",
     async () => {
       const f = await fixture();
       const projectChat = await f.asUser.mutation(api.sessions.ensureOwned, {
         owner: { kind: "project", projectId: f.projectId },
       });
       const taskChat = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.a },
+        owner: { kind: "work", sessionId: f.a },
       });
       const resolve = (args: {
         entityId?: string;
@@ -709,13 +696,13 @@ describe("project tool rules", () => {
       expect(projectCallerOf(childOwner ?? undefined)).toEqual({
         role: "child",
         projectId: f.projectId,
-        taskId: f.a,
+        sessionId: f.a,
       });
       const sessionOwner = await resolve({ entityId: taskChat.sessionId });
       expect(projectCallerOf(sessionOwner ?? undefined)).toEqual({
         role: "child",
         projectId: f.projectId,
-        taskId: f.a,
+        sessionId: f.a,
       });
     },
     TIMEOUT_MS,
@@ -728,14 +715,14 @@ describe("a message to a launched task", () => {
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(f.a, { status: "done", prState: "merged" });
-        await ctx.db.patch(f.b, { status: "cancelled", prState: "merged" });
+        await ctx.db.patch(f.a, { workStatus: "done", prState: "merged" });
+        await ctx.db.patch(f.b, { workStatus: "cancelled", prState: "merged" });
         await insertMergedPr(ctx, f, f.a, 1);
         await insertMergedPr(ctx, f, f.b, 2);
       });
-      const send = (taskId: Id<"agentTasks">) =>
+      const send = (sessionId: Id<"sessions">) =>
         f.t.mutation(internal._projects.reports.answerAskAsCoordinator, {
-          taskId,
+          sessionId,
           projectId: f.projectId,
           userId: f.userId,
           message: "Also fix the label.",
@@ -743,8 +730,8 @@ describe("a message to a launched task", () => {
 
       expect(await send(f.a)).toBe("reopened");
       const reopened = await f.t.run((ctx) => ctx.db.get(f.a));
-      expect(reopened?.status).toBe("in_progress");
-      expect(reopened?.branchName).toBe(`eva/task-${f.a}-2`);
+      expect(reopened?.workStatus).toBe("in_progress");
+      expect(reopened?.branchName).toBe(`eva/session-${f.a}-2`);
       const queued = await f.t.run((ctx) =>
         ctx.db.query("queuedMessages").collect(),
       );
@@ -754,8 +741,8 @@ describe("a message to a launched task", () => {
 
       expect(await send(f.b)).toBe("none");
       const cancelled = await f.t.run((ctx) => ctx.db.get(f.b));
-      expect(cancelled?.status).toBe("cancelled");
-      expect(cancelled?.branchName).toBeUndefined();
+      expect(cancelled?.workStatus).toBe("cancelled");
+      expect(cancelled?.branchName).toBe(`eva/session-${f.b}`);
     },
     TIMEOUT_MS,
   );
@@ -765,11 +752,9 @@ describe("a message to a launched task", () => {
     async () => {
       const f = await fixture();
       const chatId = await f.t.run(async (ctx) => {
-        await ctx.db.patch(f.a, { status: "business_review" });
+        await ctx.db.patch(f.a, { workStatus: "business_review" });
         await insertMergedPr(ctx, f, f.a, 3);
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        const { chat: mainChat } = await ensureTaskChat(ctx, task);
+        const { mainChat } = await sessionAndChat(ctx, f.a);
         await ctx.db.insert("queuedMessages", {
           parentId: mainChat._id,
           userId: f.userId,
@@ -781,11 +766,11 @@ describe("a message to a launched task", () => {
       });
       const settle = () =>
         f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-          taskId: f.a,
+          sessionId: f.a,
           workflowId: "no-workflow",
         });
       await settle();
-      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe(
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.workStatus).toBe(
         "business_review",
       );
       await f.t.run(async (ctx) => {
@@ -797,7 +782,7 @@ describe("a message to a launched task", () => {
         }
       });
       await settle();
-      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe("done");
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.workStatus).toBe("done");
     },
     TIMEOUT_MS,
   );
@@ -813,14 +798,11 @@ describe("a project task's pull request", () => {
           prUrl: "https://github.com/vvedantb/eva/pull/2027",
           prState: "merged",
         });
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        await ensureTaskChat(ctx, task);
       });
       const chatPrUrl = async () =>
         (
           await f.t.query(internal.mcp.chatSelfQueries.getChatDetails, {
-            kind: "task",
+            kind: "session",
             id: f.a,
             repoId: f.repoId,
           })
@@ -843,9 +825,7 @@ describe("a task that merges its own PR mid-turn", () => {
       const f = await fixture();
       const { turn, sessionId, workflowId } = await f.t.run(async (ctx) => {
         await insertMergedPr(ctx, f, f.a, 4);
-        const task = await ctx.db.get(f.a);
-        if (!task) throw new Error("task missing");
-        const { chat, session } = await ensureTaskChat(ctx, task);
+        const { mainChat: chat, session } = await sessionAndChat(ctx, f.a);
         await ctx.db.patch(session._id, {
           status: "active",
           sandboxId: "sandbox-task-a",
@@ -880,18 +860,18 @@ describe("a task that merges its own PR mid-turn", () => {
       if (!turn) throw new Error("turn missing");
       const facts = () =>
         f.t.run(async (ctx) => ({
-          task: (await ctx.db.get(f.a))?.status,
+          task: (await ctx.db.get(f.a))?.workStatus,
           sandbox: (await ctx.db.get(sessionId))?.status,
         }));
 
       await f.t.run((ctx) => closeTurn(ctx, turn, "done"));
       expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
 
-      expect(await f.t.run((ctx) => settleTaskPrs(ctx, f.a))).toBe(false);
+      expect(await f.t.run((ctx) => settleSessionPrs(ctx, f.a))).toBe(false);
       expect(await facts()).toEqual({ task: "in_progress", sandbox: "active" });
 
       await f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: f.a,
+        sessionId: f.a,
         workflowId,
       });
       expect(await facts()).toEqual({ task: "done", sandbox: "stopping" });
@@ -903,18 +883,18 @@ describe("a task that merges its own PR mid-turn", () => {
 async function insertMergedPr(
   ctx: MutationCtx,
   f: Fixture,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   prNumber: number,
 ): Promise<void> {
   await ctx.db.insert("pullRequests", {
     repoId: f.repoId,
     prUrl: `https://github.com/vvedantb/eva/pull/${prNumber}`,
     prNumber,
-    headBranch: `eva/task-${taskId}`,
+    headBranch: `eva/session-${sessionId}`,
     state: "merged",
     primary: true,
     origin: "eva",
-    owner: { kind: "task", taskId },
+    owner: { kind: "session", sessionId },
     createdAt: 1,
     updatedAt: 1,
   });

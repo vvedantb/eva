@@ -5,6 +5,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { isSessionArchived } from "../convex/_sessions/archive";
 import { modules } from "./_helpers/convexModules";
+import { insertProjectSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 
@@ -34,19 +35,29 @@ async function fixture() {
       prUrl: PROJECT_PR,
     });
 
+    const otherProjectId = await ctx.db.insert("projects", {
+      repoId,
+      userId: ada,
+      title: "Invoices",
+      rawInput: "invoices",
+      numId: 8,
+    });
+
     const now = Date.now();
     const task = (
       title: string,
-      status: "todo" | "in_progress" | "done",
+      workStatus: "todo" | "in_progress" | "done",
       numId: number,
-      project: Id<"projects"> | undefined,
+      project: Id<"projects">,
     ) =>
-      ctx.db.insert("agentTasks", {
+      insertProjectSession(ctx.db, {
         title,
-        status,
+        workStatus,
         numId,
         repoId,
+        userId: ada,
         projectId: project,
+        status: "closed",
         createdAt: now,
         updatedAt: now,
         createdBy: ada,
@@ -55,11 +66,11 @@ async function fixture() {
     const shipped = await task("Shipped", "done", 1, projectId);
     const building = await task("Building", "in_progress", 2, projectId);
     const queued = await task("Queued", "todo", 3, projectId);
-    const quick = await task("Standalone", "in_progress", 4, undefined);
+    const quick = await task("Standalone", "in_progress", 4, otherProjectId);
 
-    const subscribe = (taskId: Id<"agentTasks">, userId: Id<"users">) =>
+    const subscribe = (sessionId: Id<"sessions">, userId: Id<"users">) =>
       ctx.db.insert("taskSubscribers", {
-        taskId,
+        sessionId,
         userId,
         subscribed: true,
         createdAt: now,
@@ -69,7 +80,7 @@ async function fixture() {
     await subscribe(building, ada);
     await subscribe(queued, bo);
     await ctx.db.insert("taskSubscribers", {
-      taskId: queued,
+      sessionId: queued,
       userId: cy,
       subscribed: false,
       createdAt: now,
@@ -85,11 +96,7 @@ async function fixture() {
       state: "open",
       primary: true,
       origin: "eva",
-      owner: {
-        kind: "project",
-        projectId,
-        taskId: shipped,
-      },
+      owner: { kind: "project", projectId },
       createdAt: now,
       updatedAt: now,
     });
@@ -97,11 +104,11 @@ async function fixture() {
       repoId,
       prUrl: QUICK_TASK_PR,
       prNumber: 901,
-      headBranch: `eva/task-${quick}`,
+      headBranch: `eva/session-${quick}`,
       state: "open",
       primary: true,
       origin: "eva",
-      owner: { kind: "task", taskId: quick },
+      owner: { kind: "session", sessionId: quick },
       createdAt: now,
       updatedAt: now,
     });
@@ -113,13 +120,13 @@ async function fixture() {
 
 function statuses(
   t: ReturnType<typeof convexTest>,
-  taskIds: Id<"agentTasks">[],
+  sessionIds: Id<"sessions">[],
 ) {
   return t.run(async (ctx) =>
     Promise.all(
-      taskIds.map(async (taskId) => {
-        const task = await ctx.db.get(taskId);
-        return task?.status;
+      sessionIds.map(async (sessionId) => {
+        const session = await ctx.db.get(sessionId);
+        return session?.workStatus;
       }),
     ),
   );
@@ -160,9 +167,9 @@ describe("a project's own (legacy) pull request ending", () => {
   }
 });
 
-describe("a quick task's pull request", () => {
+describe("another project's session's pull request", () => {
   test(
-    "moves the task to done on merge without touching the project's tasks",
+    "moves the session to done on merge without touching this project's sessions",
     async () => {
       const { t, ids } = await fixture();
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
@@ -183,51 +190,26 @@ describe("a quick task's pull request", () => {
   );
 
   test(
-    "moves the task to cancelled when the PR is closed unmerged",
+    "retires the session, so its preview stops being startable",
     async () => {
       const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: QUICK_TASK_PR,
-        action: "closed",
-        merged: false,
-      });
-
-      expect(await statuses(t, [ids.quick])).toEqual(["cancelled"]);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "retires the task's session, so its preview stops being startable",
-    async () => {
-      const { t, ids } = await fixture();
-      const sessionId = await t.run((ctx) =>
-        ctx.db.insert("sessions", {
-          owner: { kind: "task", taskId: ids.quick },
-          repoId: ids.repoId,
-          userId: ids.ada,
-          title: "Quick task",
-          status: "closed",
-        }),
-      );
-
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: QUICK_TASK_PR,
         action: "closed",
         merged: true,
       });
 
-      const session = await t.run((ctx) => ctx.db.get(sessionId));
+      const session = await t.run((ctx) => ctx.db.get(ids.quick));
       expect(session && isSessionArchived(session)).toBe(true);
     },
     TIMEOUT_MS,
   );
 
   test(
-    "skips a task that already reached a terminal status",
+    "skips a session that already reached a terminal status",
     async () => {
       const { t, ids } = await fixture();
-      await t.run((ctx) => ctx.db.patch(ids.quick, { status: "done" }));
+      await t.run((ctx) => ctx.db.patch(ids.quick, { workStatus: "done" }));
 
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: QUICK_TASK_PR,
@@ -237,19 +219,20 @@ describe("a quick task's pull request", () => {
 
       expect(
         await statuses(t, [ids.quick]),
-        "a closed PR must not undo a task that is already done",
+        "a closed PR must not undo a session that is already done",
       ).toEqual(["done"]);
       expect(await notificationsFor(t, ids.ada)).toHaveLength(0);
       const events = await t.run((ctx) =>
         ctx.db.query("githubWebhookEvents").collect(),
       );
       expect(events.map((event) => event.status)).toEqual(["skipped"]);
+      expect(events.map((event) => event.sessionId)).toEqual([ids.quick]);
     },
     TIMEOUT_MS,
   );
 });
 
-describe("a quick task holding two pull requests", () => {
+describe("a project session holding two pull requests", () => {
   const SECOND_PR = "https://github.com/vvedantb/eva/pull/902";
 
   test(
@@ -259,7 +242,7 @@ describe("a quick task holding two pull requests", () => {
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: SECOND_PR,
         action: "opened",
-        headBranch: `eva/task-${ids.quick}-split`,
+        headBranch: `eva/session-${ids.quick}-split`,
         repoOwner: "vvedantb",
         repoName: "eva",
         headInSameRepo: true,
@@ -281,9 +264,9 @@ describe("a quick task holding two pull requests", () => {
         merged: true,
       });
       expect(await statuses(t, [ids.quick])).toEqual(["done"]);
-      const task = await t.run((ctx) => ctx.db.get(ids.quick));
-      expect(task?.prCount).toBe(2);
-      expect(task?.prUrl).toBe(QUICK_TASK_PR);
+      const session = await t.run((ctx) => ctx.db.get(ids.quick));
+      expect(session?.prCount).toBe(2);
+      expect(session?.prUrl).toBe(QUICK_TASK_PR);
     },
     TIMEOUT_MS,
   );

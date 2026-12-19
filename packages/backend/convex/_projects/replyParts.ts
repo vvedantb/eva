@@ -7,7 +7,7 @@ import {
 } from "@eva/shared/coordinatorReplyParts";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { sessionOwner } from "../_sessions/owner";
+import { coordinatorProjectId } from "../_sessions/record";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
 
@@ -43,7 +43,7 @@ export async function splitCoordinatorTurnReply(
   },
 ): Promise<void> {
   const { turn, chatId } = params;
-  if (sessionOwner(params.session).kind !== "project") return;
+  if (coordinatorProjectId(params.session) === undefined) return;
   if (turn.placeholderMessageId === undefined) return;
   const reply = await ctx.db.get(turn.placeholderMessageId);
   if (!reply || reply.role !== "assistant" || !hasReplyParts(reply.content)) {

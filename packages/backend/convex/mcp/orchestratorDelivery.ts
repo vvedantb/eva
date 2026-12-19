@@ -1,8 +1,5 @@
-import {
-  normalizeAIModel,
-  type AIModel,
-  type ChatEntityKind,
-} from "../validators";
+import { normalizeAIModel, type AIModel } from "../validators";
+import type { McpEntityKind } from "./projectScope";
 
 export function resolveAgentModel(
   requestedModel: string | undefined,
@@ -21,11 +18,11 @@ export function decideSandboxStartPlan(
   return "start";
 }
 
-export const TASK_PREVIEW_SANDBOX_READY_TIMEOUT_MS = 240_000;
-export const TASK_PREVIEW_SANDBOX_READY_POLL_MS = 2_000;
+export const SANDBOX_READY_TIMEOUT_MS = 240_000;
+export const SANDBOX_READY_POLL_MS = 2_000;
 
 export interface AwaitSandboxActiveDeps {
-  kind: ChatTargetKind;
+  kind: McpEntityKind;
   readStatus: () => Promise<string | undefined>;
   start: () => Promise<void>;
   sleep: (ms: number) => Promise<void>;
@@ -38,8 +35,8 @@ export async function awaitSandboxActive(
   deps: AwaitSandboxActiveDeps,
 ): Promise<{ startRequested: boolean }> {
   const now = deps.now ?? (() => Date.now());
-  const timeoutMs = deps.timeoutMs ?? TASK_PREVIEW_SANDBOX_READY_TIMEOUT_MS;
-  const pollMs = deps.pollMs ?? TASK_PREVIEW_SANDBOX_READY_POLL_MS;
+  const timeoutMs = deps.timeoutMs ?? SANDBOX_READY_TIMEOUT_MS;
+  const pollMs = deps.pollMs ?? SANDBOX_READY_POLL_MS;
 
   const plan = decideSandboxStartPlan(await deps.readStatus());
   if (plan === "run") return { startRequested: false };
@@ -74,4 +71,3 @@ export async function awaitSandboxActive(
 
 export const SANDBOX_STOP_SETTLE_TIMEOUT_MS = 120_000;
 
-export type ChatTargetKind = ChatEntityKind;

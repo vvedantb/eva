@@ -97,7 +97,6 @@ import {
   isReadOnlySandboxOwner,
   isStandaloneSession,
   sessionOwner,
-  sessionOwnerTaskId,
 } from "./owner";
 import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
@@ -226,9 +225,9 @@ export const sessionExecuteWorkflow = workflow.define({
     });
     const sessionId = data.sessionId;
     const settleOwnerTask = async () => {
-      if (data.ownerTaskId === undefined) return;
+      if (!data.projectTask) return;
       await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: data.ownerTaskId,
+        sessionId,
         workflowId: step.workflowId,
       });
     };
@@ -497,17 +496,17 @@ export const sessionExecuteWorkflow = workflow.define({
       const turnCommitted =
         result.afterSha !== undefined && result.afterSha !== result.beforeSha;
       if (
-        data.ownerTaskId !== undefined &&
+        data.projectTask &&
         (pushedCommits || (branchPublished && turnCommitted))
       ) {
         try {
           await step.runAction(internal.taskWorkflowActions.ensureTaskChatPr, {
-            taskId: data.ownerTaskId,
+            sessionId,
           });
         } catch (error) {
           const errorDetail = errorMessage(error);
           console.error(
-            `[sessionWorkflow] ensureTaskChatPr failed taskId=${data.ownerTaskId}: ${errorDetail}`,
+            `[sessionWorkflow] ensureTaskChatPr failed sessionId=${sessionId}: ${errorDetail}`,
           );
           await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
             chatId: args.chatId,
@@ -541,7 +540,7 @@ export const sessionExecuteWorkflow = workflow.define({
 
     if (
       result.success &&
-      (data.ownsPullRequests !== false || data.ownerTaskId !== undefined) &&
+      (data.ownsPullRequests !== false || data.projectTask) &&
       (data.linkedRepoCount ?? 0) > 0
     ) {
       await publishLinkedRepoSteps(step, {
@@ -737,7 +736,7 @@ export const getSessionData = internalQuery({
     linkedRepoCount: v.optional(v.number()),
     sandboxSetupPending: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
-    ownerTaskId: v.optional(v.id("agentTasks")),
+    projectTask: v.boolean(),
     readOnlyGit: v.boolean(),
   }),
   handler: async (ctx, args) => {
@@ -783,7 +782,7 @@ export const getSessionData = internalQuery({
       linkedRepoCount: session.linkedRepoCount,
       sandboxSetupPending: session.sandboxSetupPending === true,
       ownsPullRequests: isStandaloneSession(session),
-      ownerTaskId: sessionOwnerTaskId(session),
+      projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
   },

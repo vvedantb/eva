@@ -105,10 +105,6 @@ export const deleteRepoStep = internalMutation({
             deleted++;
           }
 
-          deleted += await deleteChatLogEntries(ctx, {
-            kind: "task",
-            taskId: task._id,
-          });
         }
         break;
       }

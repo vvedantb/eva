@@ -1,8 +1,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { allocateNumId } from "../numId";
-import { taskBranchName } from "../_git/branchNames";
-import { insertSessionRepos } from "../_sessions/repos";
+import { buildTaskBranchName } from "../_git/branchNames";
+import { insertSessionRepos } from "../_sessions/insertRepos";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { taskRecordFields } from "../_sessions/record";
 
@@ -29,7 +29,7 @@ async function insertTaskSession(
 ): Promise<Doc<"sessions"> | null> {
   const repo = await ctx.db.get(repoId);
   if (!repo) return null;
-  const branchName = taskBranchName(task);
+  const branchName = task.branchName ?? buildTaskBranchName(task._id);
   const sessionId = await ctx.db.insert("sessions", {
     repoId,
     userId: task.createdBy,
@@ -303,21 +303,36 @@ export async function repointPreviewToolCall(ctx: MutationCtx, row: Doc<"preview
   if (parentId) await ctx.db.patch(row._id, { parentId });
 }
 
-/** chatReads: one per user and session; a read made after the deploy keeps the later times. */
-export async function repointChatRead(ctx: MutationCtx, row: Doc<"chatReads">): Promise<void> {
-  const parentId = await repointParentId(ctx.db, row.parentId);
-  if (!parentId) return;
+/**
+ * chatReads: one per user and session; a read made after the deploy keeps the
+ * later times. A project session is its own inbox row now (it was the task's),
+ * so its read is never nested; `rank` is `chatReads.inboxRank`.
+ */
+export async function repointChatRead(
+  ctx: MutationCtx,
+  row: Doc<"chatReads">,
+  rank: (session: Doc<"sessions">) => number,
+): Promise<void> {
+  const parentId = (await repointParentId(ctx.db, row.parentId)) ?? ctx.db.normalizeId("sessions", row.parentId);
+  const session = parentId ? await ctx.db.get(parentId) : null;
+  if (!parentId || !session || session.workStatus === undefined) return;
+  const unnested = { inboxNested: undefined, inboxRank: rank(session) };
+  if (parentId === row.parentId) {
+    if (row.inboxNested) await ctx.db.patch(row._id, unnested);
+    return;
+  }
   const existing = await ctx.db
     .query("chatReads")
     .withIndex("by_user_parent", (q) => q.eq("userId", row.userId).eq("parentId", parentId))
     .first();
   if (!existing) {
-    await ctx.db.patch(row._id, { parentId });
+    await ctx.db.patch(row._id, { parentId, ...unnested });
     return;
   }
   await ctx.db.patch(existing._id, {
     lastReadAt: Math.max(existing.lastReadAt, row.lastReadAt),
     lastVisitedAt: existing.lastVisitedAt ?? row.lastVisitedAt,
+    ...unnested,
   });
   await ctx.db.delete(row._id);
 }

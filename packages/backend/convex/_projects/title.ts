@@ -1,8 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { findMainChat } from "../_sessionChats/helpers";
-import { findOwnedSession } from "../_sessions/owner";
-import { mirrorOwnerIntoSession } from "../_sessions/ownedSession";
+import { findCoordinatorSession } from "../_sessions/owner";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { newestChatRows } from "../_messages/taskEvents";
@@ -30,10 +29,7 @@ export const getTitleContext = internalQuery({
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
     if (!project) return null;
-    const session = await findOwnedSession(ctx.db, {
-      kind: "project",
-      projectId: project._id,
-    });
+    const session = await findCoordinatorSession(ctx.db, project._id);
     const mainChat = session ? await findMainChat(ctx.db, session._id) : null;
     const newestFirst = mainChat
       ? await newestChatRows(ctx.db, mainChat._id, TITLE_CONTEXT_MESSAGE_LIMIT)
@@ -61,10 +57,6 @@ export const applyRegeneratedTitle = internalMutation({
     const title = args.title.trim();
     if (title.length === 0 || title === project.title) return null;
     await ctx.db.patch(project._id, { title, updatedAt: Date.now() });
-    await mirrorOwnerIntoSession(ctx, {
-      kind: "project",
-      project: { ...project, title },
-    });
     const primaryPr = await findPrimaryPullRequest(ctx.db, {
       kind: "project",
       projectId: project._id,

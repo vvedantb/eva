@@ -6,6 +6,7 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { SANDBOX_DELETE_GRACE_MS } from "../convex/_sandbox/vercelSnapshotOptions";
 import { modules } from "./_helpers/convexModules";
+import { insertProjectSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|finished-task-sandbox";
@@ -28,26 +29,29 @@ async function fixture() {
       rawInput: "Project",
       numId: 1,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const sessionId = await insertProjectSession(ctx.db, {
       repoId,
+      userId,
       projectId,
       title: "Project task",
-      status: "code_review",
+      status: "closed",
+      workStatus: "code_review",
       numId: 1,
       createdAt: now,
       updatedAt: now,
       createdBy: userId,
     });
-    return { userId, repoId, taskId };
+    return { userId, repoId, sessionId };
   });
   const asUser = t.withIdentity({ subject: CLERK_ID });
-  const { sessionId, chatId } = await asUser.mutation(api.sessions.ensureOwned, {
-    owner: { kind: "task", taskId: ids.taskId },
+  const { chatId } = await asUser.mutation(api.sessions.ensureOwned, {
+    owner: { kind: "work", sessionId: ids.sessionId },
   });
+  const { sessionId } = ids;
   await t.run((ctx) =>
     ctx.db.patch(sessionId, { sandboxId: "sbx_finished", status: "closed" }),
   );
-  return { t, asUser, sessionId, chatId, ...ids };
+  return { t, asUser, chatId, ...ids };
 }
 
 describe("a finished task's sandbox", () => {
@@ -62,18 +66,18 @@ describe("a finished task's sandbox", () => {
     "Done keeps the status and schedules the sandbox delete; reopening before the grace cancels it",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
-        id: f.taskId,
+      await f.asUser.mutation(api.sessions.updateStatus, {
+        id: f.sessionId,
         status: "done",
       });
-      const task = await f.t.run((ctx) => ctx.db.get(f.taskId));
-      expect(task?.status).toBe("done");
-      expect(task?.archivedAt).toBeUndefined();
+      const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(task?.workStatus).toBe("done");
+      expect(task?.deletedAt).toBeUndefined();
       const retired = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(retired?.archive?.sandboxDeleteAfter).toBeDefined();
 
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
-        id: f.taskId,
+      await f.asUser.mutation(api.sessions.updateStatus, {
+        id: f.sessionId,
         status: "in_progress",
       });
       jest.setSystemTime(Date.now() + SANDBOX_DELETE_GRACE_MS + 1);
@@ -91,8 +95,8 @@ describe("a finished task's sandbox", () => {
     "after the grace a finished task's sandbox is deleted",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
-        id: f.taskId,
+      await f.asUser.mutation(api.sessions.updateStatus, {
+        id: f.sessionId,
         status: "cancelled",
       });
       jest.setSystemTime(Date.now() + SANDBOX_DELETE_GRACE_MS + 1);
@@ -101,8 +105,8 @@ describe("a finished task's sandbox", () => {
       });
       const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(session?.sandboxId).toBeUndefined();
-      const task = await f.t.run((ctx) => ctx.db.get(f.taskId));
-      expect(task?.status).toBe("cancelled");
+      const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(task?.workStatus).toBe("cancelled");
     },
     TIMEOUT_MS,
   );
@@ -111,8 +115,8 @@ describe("a finished task's sandbox", () => {
     "a message in a Done task holds off the delete while it runs and restarts the grace after",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
-        id: f.taskId,
+      await f.asUser.mutation(api.sessions.updateStatus, {
+        id: f.sessionId,
         status: "done",
       });
       const turnId = await f.t.run((ctx) =>
@@ -137,8 +141,8 @@ describe("a finished task's sandbox", () => {
       expect(released?.archive?.sandboxDeleteAfter).toBe(
         closedAt + SANDBOX_DELETE_GRACE_MS,
       );
-      const task = await f.t.run((ctx) => ctx.db.get(f.taskId));
-      expect(task?.status).toBe("done");
+      const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(task?.workStatus).toBe("done");
     },
     TIMEOUT_MS,
   );

@@ -10,6 +10,7 @@ import {
 import { readChatPost } from "./chatPost";
 import { findLatestTurn, findOpenTurn } from "../_chat/turnStore";
 import { isTaskEvent } from "./taskEvents";
+import { coordinatorProjectId, loadWorkSessions } from "../_sessions/record";
 
 export const MAX_THREAD_REPLIERS = 3;
 
@@ -50,25 +51,16 @@ async function threadWork(
   replies: readonly Doc<"messages">[],
   session: Doc<"sessions">,
 ): Promise<ThreadWork[]> {
-  if (session.owner.kind === "project") {
-    const tasks = await Promise.all(
-      (root.threadTaskIds ?? []).map((id) => db.get(id)),
-    );
-    return tasks.flatMap((task): ThreadWork[] =>
-      task
-        ? [
-            {
-              kind: "task",
-              ref:
-                task.taskNumber !== undefined ? `#${task.taskNumber}` : task._id,
-              title: task.title,
-              status: task.status,
-              summary: firstLine(task.description ?? ""),
-              pr: prOf(task),
-            },
-          ]
-        : [],
-    );
+  if (coordinatorProjectId(session) !== undefined) {
+    const work = await loadWorkSessions(db, root.threadSessionIds ?? []);
+    return work.map((row): ThreadWork => ({
+      kind: "task",
+      ref: row.numId !== undefined ? `#${row.numId}` : row._id,
+      title: row.title,
+      status: row.workStatus,
+      summary: firstLine(row.description ?? ""),
+      pr: prOf(row),
+    }));
   }
   const commits = replies.flatMap((row) =>
     row.role === "assistant" &&
@@ -117,7 +109,7 @@ export async function buildThreadPrompt(
         attachments: [],
       };
   return threadPrompt({
-    surface: session.owner.kind === "project" ? "coordinator" : "session",
+    surface: coordinatorProjectId(session) !== undefined ? "coordinator" : "session",
     root: rootPost,
     repliesBeforeAsk: replyPosts,
     ask,
@@ -128,16 +120,16 @@ export async function buildThreadPrompt(
 export async function linkThreadToTasks(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
-  taskIds: readonly Id<"agentTasks">[],
+  sessionIds: readonly Id<"sessions">[],
 ): Promise<void> {
   const rootId = (await findOpenTurn(ctx, chatId))?.replyTo;
   const root = rootId === undefined ? null : await ctx.db.get(rootId);
-  if (!root || taskIds.length === 0) return;
-  const existing = root.threadTaskIds ?? [];
-  const added = taskIds.filter((id) => !existing.includes(id));
+  if (!root || sessionIds.length === 0) return;
+  const existing = root.threadSessionIds ?? [];
+  const added = sessionIds.filter((id) => !existing.includes(id));
   if (added.length === 0) return;
   await ctx.db.patch(root._id, {
-    threadTaskIds: [...existing, ...added].slice(-MAX_THREAD_TASKS),
+    threadSessionIds: [...existing, ...added].slice(-MAX_THREAD_TASKS),
   });
 }
 

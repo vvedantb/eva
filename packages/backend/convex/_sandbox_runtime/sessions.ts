@@ -62,6 +62,7 @@ import { sleep } from "../_shared/async";
 import { SANDBOX_GIT_WRITE } from "../githubAuth";
 import {
   isReadOnlySandboxOwner,
+  sessionOwner,
   sessionSandboxProfile,
 } from "../_sessions/owner";
 
@@ -668,9 +669,9 @@ async function prepareSessionSandboxInternal(
     ),
   ]);
   const rootDir = repo?.rootDirectory ?? "";
-  const profile = sessionSandboxProfile(launchSession?.owner);
+  const profile = sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined);
   const readOnly =
-    launchSession !== null && isReadOnlySandboxOwner(launchSession.owner);
+    launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession));
   completedSteps.push({
     type: "tool",
     label: "Loading repository config...",

@@ -130,10 +130,7 @@ function ownerFor(
     const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId === null ? null : { kind, sessionId };
   }
-  if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    return taskId === null ? null : { kind, taskId };
-  }
+  if (kind === "task") return null;
   const projectId = ctx.db.normalizeId("projects", id);
   return projectId === null ? null : { kind, projectId };
 }
@@ -250,7 +247,7 @@ export const claimCheck = internalMutation({
       name: v.string(),
       installationId: v.number(),
       target: v.object({
-        kind: chatEntityKindValidator,
+        kind: v.union(v.literal("session"), v.literal("project")),
         id: v.string(),
         clerkUserId: v.string(),
       }),

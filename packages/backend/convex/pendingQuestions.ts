@@ -1,3 +1,4 @@
+import { coordinatorProjectId } from "./_sessions/record";
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -123,7 +124,7 @@ async function nonBlockingCoordinatorChatId(
   const chatId = db.normalizeId("sessionChats", entityId);
   const chat = chatId ? await db.get(chatId) : null;
   const session = chat ? await db.get(chat.sessionId) : null;
-  return chatId && session?.owner.kind === "project" ? chatId : null;
+  return chatId && session && coordinatorProjectId(session) !== undefined ? chatId : null;
 }
 
 async function pushQuestion(

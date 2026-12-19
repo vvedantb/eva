@@ -6,7 +6,7 @@ import { ensureMainChat, type ChatSettingsSource } from "../_sessionChats/helper
 import { getAIModelProvider, normalizeAIModel } from "../validators";
 import { projectTaskModel } from "../_projects/modelBudget";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
-import { insertSessionRepos } from "./repos";
+import { insertSessionRepos } from "./insertRepos";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import type { WorkSession } from "./record";
 

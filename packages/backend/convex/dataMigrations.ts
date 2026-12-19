@@ -404,10 +404,10 @@ export const tasksIntoSessionsPreviewToolCalls = dataMigrations.define({
   migrateOne: async (ctx, row) => { await repointPreviewToolCall(ctx, row); },
 });
 
-/** B14: chat reads of a task name the session. */
+/** B14: chat reads of a task name the session; a project session's read is no longer nested. */
 export const tasksIntoSessionsChatReads = dataMigrations.define({
   table: "chatReads",
-  migrateOne: async (ctx, row) => { await repointChatRead(ctx, row); },
+  migrateOne: async (ctx, row) => { await repointChatRead(ctx, row, inboxRank); },
 });
 
 /** B14: notification chat targets name the session. */

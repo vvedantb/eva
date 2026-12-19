@@ -6,7 +6,6 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
-  hasTaskAccess,
   listProjectTasksForUser,
 } from "../functions";
 import { prOwnerRefValidator } from "../_validators/tableFields";
@@ -19,13 +18,11 @@ import {
 import {
   findPullRequestByUrl,
   listOwnerPullRequests,
-  listTaskLinkedPullRequests,
   recordPullRequest,
   ownerRef,
   setPullRequestState,
   setPullRequestWatch,
   startPullRequestWatch,
-  taskPrOwner,
   taskRelatedPrLinks,
   type PrOwnerRef,
 } from "./store";
@@ -68,10 +65,6 @@ async function canReadOwner(
     const session = await db.get(owner.sessionId);
     return session !== null && (await hasRepoAccess(db, session.repoId, userId));
   }
-  if (owner.kind === "task") {
-    const task = await db.get(owner.taskId);
-    return task !== null && (await hasTaskAccess(db, task, userId));
-  }
   const project = await db.get(owner.projectId);
   return project !== null && (await hasRepoAccess(db, project.repoId, userId));
 }
@@ -81,19 +74,11 @@ export const listForOwner = authQuery({
   returns: v.array(pullRequestListItemValidator),
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
-    const owner =
-      args.owner.kind === "task"
-        ? await taskPrOwner(ctx.db, args.owner.taskId)
-        : args.owner;
-    const own = await listOwnerPullRequests(ctx.db, owner);
-    const linked =
-      owner.kind === "task"
-        ? await listTaskLinkedPullRequests(ctx.db, owner.taskId)
-        : [];
+    const listed = await listOwnerPullRequests(ctx.db, args.owner);
     const readable = await Promise.all(
-      linked.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
+      listed.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
     );
-    const rows = [...own, ...linked.filter((_, index) => readable[index])];
+    const rows = listed.filter((_, index) => readable[index]);
     rows.sort((a, b) => Number(b.primary) - Number(a.primary));
     return await Promise.all(
       rows.map(async (row) => {
@@ -144,7 +129,7 @@ export const listForProject = authQuery({
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
     const listed = await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, "all");
-    listed.sort((a, b) => Number(a.task.archivedAt !== undefined) - Number(b.task.archivedAt !== undefined));
+    listed.sort((a, b) => Number(a.deletedAt !== undefined) - Number(b.deletedAt !== undefined));
     const access = new Map<Id<"githubRepos">, Promise<boolean>>();
     const readableRepo = (repoId: Id<"githubRepos">) => {
       const known = access.get(repoId);
@@ -154,21 +139,15 @@ export const listForProject = authQuery({
       return result;
     };
     const perTask = await Promise.all(
-      listed
-        .filter(({ canAccess }) => canAccess)
-        .map(async ({ task }) => {
-          const [own, linked] = await Promise.all([
-            listOwnerPullRequests(ctx.db, { kind: "task", taskId: task._id }),
-            listTaskLinkedPullRequests(ctx.db, task._id),
-          ]);
-          const readable = await Promise.all(
-            linked.map(row => readableRepo(row.repoId)),
-          );
-          return [
-            ...own,
-            ...linked.filter((_, index) => readable[index]),
-          ].map((row) => ({ row, task }));
-        }),
+      listed.map(async (task) => {
+        const rows = await listOwnerPullRequests(ctx.db, { kind: "session", sessionId: task._id });
+        const readable = await Promise.all(
+          rows.map((row) => row.repoId === task.repoId || readableRepo(row.repoId)),
+        );
+        return rows
+          .filter((_, index) => readable[index])
+          .map((row) => ({ row, task }));
+      }),
     );
     const repoNames = new Map<Id<"githubRepos">, Promise<string | undefined>>();
     const repoNameOf = (repoId: Id<"githubRepos">) => {
@@ -203,7 +182,8 @@ export const setWatch = authMutation({
   handler: async (ctx, { pullRequestId, watching }) => {
     const row = await ctx.db.get(pullRequestId);
     if (!row) return null;
-    if (!(await canReadOwner(ctx.db, ownerRef(row.owner), ctx.userId))) {
+    const owner = ownerRef(row.owner);
+    if (!owner || !(await canReadOwner(ctx.db, owner, ctx.userId))) {
       throw new Error("Not authorized");
     }
     if (!watching) {
@@ -226,9 +206,9 @@ export const listForOwnerInternal = internalQuery({
 });
 
 export const taskRelatedPrLinksInternal = internalQuery({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.array(siblingPrValidator),
-  handler: async (ctx, args) => await taskRelatedPrLinks(ctx.db, args.taskId),
+  handler: async (ctx, args) => await taskRelatedPrLinks(ctx.db, args.sessionId),
 });
 
 export const getByUrlInternal = internalQuery({

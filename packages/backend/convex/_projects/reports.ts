@@ -14,8 +14,13 @@ import {
   normalizeIdOrThrow,
 } from "../functions";
 import { projectTaskReportFields } from "../validators";
-import { isEntityArchived } from "../numId";
-import { sessionOwner, findOwnedSession } from "../_sessions/owner";
+import { findCoordinatorSession } from "../_sessions/owner";
+import {
+  isProjectSession,
+  loadWorkSession,
+  loadWorkSessionForWrite,
+  type WorkSession,
+} from "../_sessions/record";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import {
@@ -32,14 +37,14 @@ export const MAX_TASK_REPORT_CHARS = 4_000;
 
 export async function readTaskReportsInState(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   state: Doc<"projectTaskReports">["state"],
 ): Promise<Doc<"projectTaskReports">[]> {
   return await readAllPages((cursor) =>
     pagedReader(db)
       .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", taskId).eq("state", state),
+      .withIndex("by_session_and_state", (q) =>
+        q.eq("sessionId", sessionId).eq("state", state),
       )
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
@@ -47,21 +52,21 @@ export async function readTaskReportsInState(
 
 export async function findOpenAsk(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await readTaskReportsInState(db, taskId, "open");
+  const open = await readTaskReportsInState(db, sessionId, "open");
   return open.find((row) => row.kind === "ask") ?? null;
 }
 
 export async function askFiledDuring(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   since: number,
 ): Promise<boolean> {
   const rows = await readAllPages((cursor) =>
     pagedReader(db)
       .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
+      .withIndex("by_session_and_state", (q) => q.eq("sessionId", sessionId))
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   return rows.some((row) => row.kind === "ask" && row.createdAt >= since);
@@ -70,42 +75,42 @@ export async function askFiledDuring(
 export async function fileTaskReport(
   ctx: MutationCtx,
   params: {
-    task: Doc<"agentTasks">;
+    session: WorkSession;
     kind: Doc<"projectTaskReports">["kind"];
     text: string;
   },
 ): Promise<Id<"projectTaskReports">> {
-  const { task, kind } = params;
-  if (task.projectId === undefined) {
+  const { session, kind } = params;
+  if (session.projectId === undefined) {
     throw new Error("Only a project's task reports to a coordinator.");
   }
   const text = params.text.trim().slice(0, MAX_TASK_REPORT_CHARS);
   if (!text) throw new Error("A report needs text.");
-  if (kind === "ask" && (await findOpenAsk(ctx.db, task._id))) {
+  if (kind === "ask" && (await findOpenAsk(ctx.db, session._id))) {
     throw new Error(
       "This task already has an open question. Wait for its answer.",
     );
   }
   const reportId = await ctx.db.insert("projectTaskReports", {
-    projectId: task.projectId,
-    taskId: task._id,
+    projectId: session.projectId,
+    sessionId: session._id,
     kind,
     text,
     state: "open",
     createdAt: Date.now(),
   });
   await postTaskReportInCoordinatorChat(ctx, {
-    task,
-    projectId: task.projectId,
+    session,
+    projectId: session.projectId,
     text,
   });
   if (kind === "ask") {
     await requestCoordinatorWake(ctx, {
-      projectId: task.projectId,
+      projectId: session.projectId,
       reason: "ask",
-      taskId: task._id,
+      sessionId: session._id,
       key: `ask:${reportId}`,
-      text: `Task ${taskLabel(task)} (id ${task._id}) asks: ${text}\nAnswer it with send_chat_message to that task. If you cannot, say so here so a person answers.`,
+      text: `Task ${taskLabel(session)} (id ${session._id}) asks: ${text}\nAnswer it with send_chat_message to that task. If you cannot, say so here so a person answers.`,
     });
   }
   return reportId;
@@ -113,10 +118,10 @@ export async function fileTaskReport(
 
 async function answerOpenAsk(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   answeredBy: "coordinator" | Id<"users">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const ask = await findOpenAsk(ctx.db, taskId);
+  const ask = await findOpenAsk(ctx.db, sessionId);
   if (!ask) return null;
   await ctx.db.patch(ask._id, {
     state: "answered",
@@ -128,9 +133,9 @@ async function answerOpenAsk(
 
 export async function closeTaskReports(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const open = await readTaskReportsInState(ctx.db, taskId, "open");
+  const open = await readTaskReportsInState(ctx.db, sessionId, "open");
   for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
 }
 
@@ -144,15 +149,15 @@ function answerNote(
 
 async function canResumeAskingTask(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  if (isEntityArchived(task) || task.status === "cancelled") return false;
-  return !(await hasActiveTaskRun(ctx.db, task));
+  if (session.deletedAt !== undefined || session.workStatus === "cancelled") return false;
+  return !(await hasActiveTaskRun(ctx.db, session));
 }
 
 async function resumeWithAnswer(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   p: {
     userId: Id<"users">;
     answer: string;
@@ -162,7 +167,7 @@ async function resumeWithAnswer(
   },
 ): Promise<void> {
   try {
-    await startTaskRunTurn(ctx, task, {
+    await startTaskRunTurn(ctx, session, {
       userId: p.userId,
       note: p.note,
       displayContent: p.answer,
@@ -172,7 +177,7 @@ async function resumeWithAnswer(
     });
   } catch (error) {
     console.error(
-      `[project-reports] task=${task._id} did not resume: ${errorMessage(error)}`,
+      `[project-reports] session=${session._id} did not resume: ${errorMessage(error)}`,
     );
   }
 }
@@ -188,12 +193,11 @@ export async function routePersonChatMessage(
     attachmentStorageIds?: Id<"_storage">[];
   },
 ): Promise<PersonChatRoute> {
-  const owner = sessionOwner(params.context.session);
-  if (owner.kind !== "task") return "continue";
-  const task = await ctx.db.get(owner.taskId);
-  if (!task?.projectId) return "continue";
+  if (!isProjectSession(params.context.session)) return "continue";
+  const session = await loadWorkSessionForWrite(ctx, params.context.session._id);
+  if (!session?.projectId) return "continue";
   if (
-    await reopenMergedTask(ctx, task, {
+    await reopenMergedTask(ctx, session, {
       userId: params.userId,
       message: params.message,
       attachmentStorageIds: params.attachmentStorageIds,
@@ -201,10 +205,10 @@ export async function routePersonChatMessage(
   ) {
     return "started";
   }
-  const ask = await findOpenAsk(ctx.db, task._id);
-  if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
-  await answerOpenAsk(ctx, task._id, params.userId);
-  await resumeWithAnswer(ctx, task, {
+  const ask = await findOpenAsk(ctx.db, session._id);
+  if (!ask || !(await canResumeAskingTask(ctx, session))) return "continue";
+  await answerOpenAsk(ctx, session._id, params.userId);
+  await resumeWithAnswer(ctx, session, {
     userId: params.userId,
     answer: params.message,
     note: answerNote(ask, "a person", params.message),
@@ -215,7 +219,7 @@ export async function routePersonChatMessage(
 
 export const answerAskAsCoordinator = internalMutation({
   args: {
-    taskId: v.string(),
+    sessionId: v.string(),
     projectId: v.string(),
     userId: v.string(),
     message: v.string(),
@@ -228,23 +232,23 @@ export const answerAskAsCoordinator = internalMutation({
     v.literal("none"),
   ),
   handler: async (ctx, args) => {
-    const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
+    const sessionId = normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
     const coordinatorLink = await coordinatorLinkToTask(ctx.db, {
       projectId: args.projectId,
-      taskId: args.taskId,
+      sessionId: args.sessionId,
     });
-    const task = await ctx.db.get(taskId);
-    if (!task) throw new Error("That task is not part of this project.");
-    const open = await findOpenAsk(ctx.db, task._id);
-    if (open && !(await canResumeAskingTask(ctx, task))) {
+    const session = await loadWorkSessionForWrite(ctx, sessionId);
+    if (!session) throw new Error("That task is not part of this project.");
+    const open = await findOpenAsk(ctx.db, session._id);
+    if (open && !(await canResumeAskingTask(ctx, session))) {
       throw new Error(
         "The task cannot start its next run now. Try again in a moment.",
       );
     }
-    const ask = open ? await answerOpenAsk(ctx, task._id, "coordinator") : null;
+    const ask = open ? await answerOpenAsk(ctx, session._id, "coordinator") : null;
     if (ask) {
-      await resumeWithAnswer(ctx, task, {
+      await resumeWithAnswer(ctx, session, {
         userId,
         answer: args.message,
         note: answerNote(ask, "the project coordinator", args.message),
@@ -254,7 +258,7 @@ export const answerAskAsCoordinator = internalMutation({
       return "answered";
     }
     if (
-      await reopenMergedTask(ctx, task, {
+      await reopenMergedTask(ctx, session, {
         userId,
         message: args.message,
         attachmentStorageIds: args.attachmentStorageIds,
@@ -264,16 +268,13 @@ export const answerAskAsCoordinator = internalMutation({
       return "reopened";
     }
     const latestAsk = (
-      await readTaskReportsInState(ctx.db, task._id, "answered")
+      await readTaskReportsInState(ctx.db, session._id, "answered")
     )
       .filter((row) => row.kind === "ask")
       .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
     if (latestAsk && latestAsk.answeredBy !== "coordinator") {
-      const coordinator = task.projectId
-        ? await findOwnedSession(ctx.db, {
-            kind: "project",
-            projectId: task.projectId,
-          })
+      const coordinator = session.projectId
+        ? await findCoordinatorSession(ctx.db, session.projectId)
         : null;
       if ((latestAsk.answeredAt ?? 0) > (coordinator?.lastTurnFinishedAt ?? 0)) {
         return "answered_by_person";
@@ -285,18 +286,19 @@ export const answerAskAsCoordinator = internalMutation({
 
 export const fileReportFromTask = internalMutation({
   args: {
-    taskId: v.string(),
+    sessionId: v.string(),
     kind: projectTaskReportFields.kind,
     text: v.string(),
   },
   returns: v.id("projectTaskReports"),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(
-      normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task"),
+    const session = await loadWorkSession(
+      ctx.db,
+      normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session"),
     );
-    if (!task || isEntityArchived(task)) throw new Error("Task not found");
+    if (!session || session.deletedAt !== undefined) throw new Error("Task not found");
     return await fileTaskReport(ctx, {
-      task,
+      session,
       kind: args.kind,
       text: args.text,
     });
@@ -315,15 +317,17 @@ export const listTaskReports = authQuery({
   handler: async (ctx, args) => {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
     const visible = new Set(
-      (await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId))
-        .filter((row) => row.canAccess)
-        .map((row) => String(row.task._id)),
+      (await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId)).map(
+        (session) => String(session._id),
+      ),
     );
     const rows = await ctx.db
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(LIST_LIMIT);
-    return rows.filter((row) => visible.has(String(row.taskId)));
+    return rows.filter(
+      (row) => row.sessionId !== undefined && visible.has(String(row.sessionId)),
+    );
   },
 });

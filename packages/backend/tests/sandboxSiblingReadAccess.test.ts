@@ -75,42 +75,21 @@ async function fixture(options: {
       createdAt: now,
     });
 
-    const owner =
-      entityKind === "task"
-        ? {
-            kind: "task" as const,
-            taskId: await ctx.db.insert("agentTasks", {
-              repoId: homeRepoId,
-              title: "Sibling read task",
-              status: "in_progress",
-              createdAt: now,
-              updatedAt: now,
-              createdBy: ownerUserId,
-            }),
-          }
-        : entityKind === "project"
-          ? {
-              kind: "project" as const,
-              projectId: await ctx.db.insert("projects", {
-                repoId: homeRepoId,
-                userId: ownerUserId,
-                title: "Sibling read project",
-                rawInput: "build it",
-              }),
-            }
-          : {
-              kind: "standalone" as const,
-              taskId: await ctx.db.insert("agentTasks", {
-                repoId: homeRepoId,
-                title: "Sibling read session",
-                status: "in_progress",
-                createdAt: now,
-                updatedAt: now,
-                createdBy: ownerUserId,
-              }),
-            };
+    const projectId =
+      entityKind === "session"
+        ? undefined
+        : await ctx.db.insert("projects", {
+            repoId: homeRepoId,
+            userId: ownerUserId,
+            title: "Sibling read project",
+            rawInput: "build it",
+          });
+    const role =
+      entityKind === "project"
+        ? { coordinatorOf: projectId }
+        : { workStatus: "in_progress" as const, projectId };
     const sessionId = await ctx.db.insert("sessions", {
-      owner,
+      ...role,
       repoId: homeRepoId,
       userId: ownerUserId,
       title: "Sibling read session",

@@ -24,7 +24,7 @@ export interface DuplicateCandidate<TId> {
 }
 
 export interface DuplicateVerdict<TId> {
-  duplicateOfTaskId?: TId;
+  duplicateOfSessionId?: TId;
   duplicateOfNumId?: number;
   duplicateProbability: number;
 }
@@ -41,7 +41,7 @@ export function duplicateFromChoice<TId>(
   );
   if (!match || match.numId === undefined) return { duplicateProbability: 0 };
   return {
-    duplicateOfTaskId: match._id,
+    duplicateOfSessionId: match._id,
     duplicateOfNumId: match.numId,
     duplicateProbability: probabilities[choice] ?? 0,
   };

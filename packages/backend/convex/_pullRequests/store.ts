@@ -17,11 +17,11 @@ import type { prOwnerRefValidator } from "../_validators/tableFields";
 import {
   buildProjectBranchName,
   buildSessionBranchName,
-  taskBranchName,
 } from "../_git/branchNames";
 import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { extractPrNumber } from "../_github/prUrl";
 import { isEntityArchived, isEntityDeleted } from "../numId";
+import { sessionIdOfTask } from "../_sessions/record";
 import { internal } from "../_generated/api";
 import { isSessionArchived } from "../_sessions/archive";
 import { newPrWatch } from "./watchEvaluate";
@@ -30,13 +30,13 @@ import {
   type PrLifecycleTransition,
 } from "../_github/prLifecycleActions";
 import { CHAT_ENTITY_KINDS, type ChatEntityKind } from "../_validators/enums";
-import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
 import type { SiblingPr } from "../prBody";
 
 export type PrOwner = Infer<typeof prOwnerValidator>;
 export type PrState = Infer<typeof prStateValidator>;
 export type PrOrigin = Infer<typeof prOriginValidator>;
 
+/** Who a PR belongs to: a session (every piece of work) or a project's own branch. */
 export type PrOwnerRef = Infer<typeof prOwnerRefValidator>;
 
 export function derivePrStateFromEvent(
@@ -53,11 +53,15 @@ export function derivePrStateFromEvent(
   return null;
 }
 
-export function ownerRef(owner: PrOwner): PrOwnerRef {
+/**
+ * The owner a stored PR row summarises into. Null for a task-owned row: old
+ * shape until tasksIntoSessions runs (the migration re-points it to its session).
+ */
+export function ownerRef(owner: PrOwner): PrOwnerRef | null {
   if (owner.kind === "session") {
     return { kind: "session", sessionId: owner.sessionId };
   }
-  if (owner.kind === "task") return { kind: "task", taskId: owner.taskId };
+  if (owner.kind === "task") return null;
   return { kind: "project", projectId: owner.projectId };
 }
 
@@ -65,8 +69,12 @@ function sameOwner(a: PrOwnerRef, b: PrOwner): boolean {
   if (a.kind === "session") {
     return b.kind === "session" && b.sessionId === a.sessionId;
   }
-  if (a.kind === "task") return b.kind === "task" && b.taskId === a.taskId;
   return b.kind === "project" && b.projectId === a.projectId;
+}
+
+async function syncRowOwnerPrSummary(ctx: MutationCtx, owner: PrOwner): Promise<void> {
+  const ref = ownerRef(owner);
+  if (ref) await syncOwnerPrSummary(ctx, ref);
 }
 
 export async function listOwnerPullRequests(
@@ -83,21 +91,14 @@ export async function listOwnerPullRequests(
             )
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         )
-      : owner.kind === "task"
-        ? await readAllPages((cursor) =>
-            pagedReader(db)
-              .query("pullRequests")
-              .withIndex("by_task", (q) => q.eq("owner.taskId", owner.taskId))
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          )
-        : await readAllPages((cursor) =>
-            pagedReader(db)
-              .query("pullRequests")
-              .withIndex("by_project", (q) =>
-                q.eq("owner.projectId", owner.projectId),
-              )
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
+      : await readAllPages((cursor) =>
+          pagedReader(db)
+            .query("pullRequests")
+            .withIndex("by_project", (q) =>
+              q.eq("owner.projectId", owner.projectId),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
   return rows
     .filter((row) => sameOwner(owner, row.owner))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -173,7 +174,7 @@ type SummaryRow = Pick<
   "prUrl" | "state" | "primary" | "createdAt" | "owner"
 >;
 
-export function summariseTaskPullRequests(
+function summariseTaskPullRequests(
   ownRows: readonly SummaryRow[],
   linkedRows: readonly SummaryRow[],
 ): PrSummary {
@@ -195,30 +196,25 @@ export function summariseTaskPullRequests(
   };
 }
 
-export async function listTaskLinkedPullRequests(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-): Promise<Doc<"pullRequests">[]> {
-  const session = await db.query("sessions")
-    .withIndex("by_task_deleted_linked", q => q.eq("owner.taskId", taskId)
-      .eq("deletedAt", undefined).gt("linkedRepoCount", 0))
-    .unique();
-  if (!session) return [];
-  const rows = await listOwnerPullRequests(db, {
-    kind: "session",
-    sessionId: session._id,
-  });
-  return rows.filter(
-    (row) =>
-      row.owner.kind === "session" && row.owner.sessionRepoId !== undefined,
-  );
+function isLinkedRepoPullRequest(row: Pick<Doc<"pullRequests">, "owner">): boolean {
+  return row.owner.kind === "session" && row.owner.sessionRepoId !== undefined;
 }
 
+/** A session's PRs in its linked repos (one per extra repo it edits). */
+export async function listLinkedRepoPullRequests(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<Doc<"pullRequests">[]> {
+  const rows = await listOwnerPullRequests(db, { kind: "session", sessionId });
+  return rows.filter(isLinkedRepoPullRequest);
+}
+
+/** Links to a session's linked-repo PRs, for its PR body. */
 export async function taskRelatedPrLinks(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<SiblingPr[]> {
-  const rows = await listTaskLinkedPullRequests(db, taskId);
+  const rows = await listLinkedRepoPullRequests(db, sessionId);
   return Promise.all(
     rows.map(async (row) => {
       const repo = await db.get(row.repoId);
@@ -230,46 +226,21 @@ export async function taskRelatedPrLinks(
   );
 }
 
-export async function taskPrOwner(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-): Promise<PrOwnerRef> {
-  const session = await findOwnedSession(db, { kind: "task", taskId });
-  return session?.owner.kind === "standalone"
-    ? { kind: "session", sessionId: session._id }
-    : { kind: "task", taskId };
+function ownerPrSummary(owner: PrOwnerRef, rows: readonly SummaryRow[]): PrSummary {
+  if (owner.kind === "project") return summarisePullRequests(rows);
+  return summariseTaskPullRequests(
+    rows.filter((row) => !isLinkedRepoPullRequest(row)),
+    rows.filter(isLinkedRepoPullRequest),
+  );
 }
 
+/** A session's PR summary: its home repo PR, combined with its linked-repo PRs. */
 export async function taskPrSummary(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<PrSummary> {
-  const owner = await taskPrOwner(db, taskId);
-  if (owner.kind === "session") {
-    const rows = await listOwnerPullRequests(db, owner);
-    const isLinked = (row: Doc<"pullRequests">) =>
-      row.owner.kind === "session" && row.owner.sessionRepoId !== undefined;
-    return summariseTaskPullRequests(
-      rows.filter((row) => !isLinked(row)),
-      rows.filter(isLinked),
-    );
-  }
-  const [own, linked] = await Promise.all([
-    listOwnerPullRequests(db, owner),
-    listTaskLinkedPullRequests(db, taskId),
-  ]);
-  return summariseTaskPullRequests(own, linked);
-}
-
-export async function linkedPullRequestTaskId(
-  db: DatabaseReader,
-  row: Pick<Doc<"pullRequests">, "owner">,
-): Promise<Id<"agentTasks"> | undefined> {
-  if (row.owner.kind !== "session" || row.owner.sessionRepoId === undefined) {
-    return undefined;
-  }
-  const session = await db.get(row.owner.sessionId);
-  return session ? sessionOwnerTaskId(session) : undefined;
+  const owner: PrOwnerRef = { kind: "session", sessionId };
+  return ownerPrSummary(owner, await listOwnerPullRequests(db, owner));
 }
 
 export function allPullRequestsTerminal(
@@ -278,30 +249,16 @@ export function allPullRequestsTerminal(
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
+/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
 ): Promise<PrSummary> {
-  const rows = await listOwnerPullRequests(ctx.db, owner);
-  const linked =
-    owner.kind === "task"
-      ? await listTaskLinkedPullRequests(ctx.db, owner.taskId)
-      : [];
-  const summary = summariseTaskPullRequests(rows, linked);
-  if (owner.kind === "session") {
-    const session = await ctx.db.get(owner.sessionId);
-    const taskId = session ? sessionOwnerTaskId(session) : undefined;
-    if (taskId !== undefined && (session?.linkedRepoCount ?? 0) > 0) {
-      await syncOwnerPrSummary(ctx, { kind: "task", taskId });
-    }
-    if (session) await mirrorSessionPrSummary(ctx, session, summary);
-  }
+  const summary = ownerPrSummary(owner, await listOwnerPullRequests(ctx.db, owner));
   const doc =
     owner.kind === "session"
       ? await ctx.db.get(owner.sessionId)
-      : owner.kind === "task"
-        ? await ctx.db.get(owner.taskId)
-        : await ctx.db.get(owner.projectId);
+      : await ctx.db.get(owner.projectId);
   if (
     doc === null ||
     (doc.prUrl === summary.prUrl &&
@@ -312,32 +269,11 @@ export async function syncOwnerPrSummary(
   }
   if (owner.kind === "session") {
     await ctx.db.patch(owner.sessionId, summary);
-  } else if (owner.kind === "task") {
-    await ctx.db.patch(owner.taskId, summary);
-    await reconcileTaskCloseTimes(ctx, owner.taskId);
+    await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);
   }
   return summary;
-}
-
-export async function mirrorSessionPrSummary(
-  ctx: MutationCtx,
-  session: Pick<Doc<"sessions">, "owner">,
-  summary: PrSummary,
-): Promise<void> {
-  if (session.owner.kind !== "standalone") return;
-  const task = await ctx.db.get(session.owner.taskId);
-  if (
-    task === null ||
-    (task.prUrl === summary.prUrl &&
-      task.prState === summary.prState &&
-      task.prCount === summary.prCount)
-  ) {
-    return;
-  }
-  await ctx.db.patch(task._id, summary);
-  await reconcileTaskCloseTimes(ctx, task._id);
 }
 
 export type RecordPullRequestArgs = {
@@ -366,11 +302,13 @@ export async function recordPullRequest(
   if (prNumber === null) return null;
   const now = Date.now();
   const existing = await findPullRequestByUrl(ctx.db, args.prUrl);
-  const owner = existing?.owner ?? args.owner;
+  const owner =
+    existing === null || existing.owner.kind === "task" ? args.owner : existing.owner;
   const primary = args.primary || existing?.primary === true;
 
   if (primary) {
-    for (const row of await listOwnerPullRequests(ctx.db, ownerRef(owner))) {
+    const ref = ownerRef(owner);
+    for (const row of ref ? await listOwnerPullRequests(ctx.db, ref) : []) {
       if (row.primary && row.prUrl !== args.prUrl) {
         await ctx.db.patch(row._id, { primary: false, updatedAt: now });
       }
@@ -384,9 +322,7 @@ export async function recordPullRequest(
       state: args.state,
       primary,
       origin: args.origin === "eva" ? "eva" : existing.origin,
-      owner: sameOwner(ownerRef(existing.owner), args.owner)
-        ? args.owner
-        : existing.owner,
+      owner,
       headBranch: args.headBranch ?? existing.headBranch,
       baseBranch: args.baseBranch ?? existing.baseBranch,
       title: args.title ?? existing.title,
@@ -415,7 +351,7 @@ export async function recordPullRequest(
       await startPullRequestWatch(ctx, id);
     }
   }
-  await syncOwnerPrSummary(ctx, ownerRef(owner));
+  await syncRowOwnerPrSummary(ctx, owner);
   return await ctx.db.get(id);
 }
 
@@ -434,7 +370,7 @@ export async function startPullRequestWatch(
 export async function activePrChat(
   ctx: MutationCtx,
   owner: PrOwner,
-): Promise<{ kind: ChatEntityKind; id: string; user: Doc<"users"> } | null> {
+): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {
     const session = await ctx.db.get(owner.sessionId);
     if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
@@ -443,12 +379,7 @@ export async function activePrChat(
     const user = await ctx.db.get(session.userId);
     return user === null ? null : { kind: "session", id: session._id, user };
   }
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    if (!task || isEntityArchived(task)) return null;
-    const user = await ctx.db.get(task.createdBy);
-    return user === null ? null : { kind: "task", id: task._id, user };
-  }
+  if (owner.kind === "task") return null;
   const project = await ctx.db.get(owner.projectId);
   if (!project || isEntityArchived(project)) return null;
   const user = await ctx.db.get(project.userId);
@@ -477,7 +408,7 @@ export async function setPullRequestState(
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
-  await syncOwnerPrSummary(ctx, ownerRef(row.owner));
+  await syncRowOwnerPrSummary(ctx, row.owner);
 }
 
 export async function setPullRequestWatch(
@@ -493,7 +424,7 @@ export async function detachPullRequest(
   row: Doc<"pullRequests">,
 ): Promise<void> {
   await ctx.db.delete(row._id);
-  await syncOwnerPrSummary(ctx, ownerRef(row.owner));
+  await syncRowOwnerPrSummary(ctx, row.owner);
 }
 
 export async function schedulePullRequestAction(
@@ -554,36 +485,30 @@ export async function reopenArchivedPullRequests(
   await syncOwnerPrSummary(ctx, owner);
 }
 
+/**
+ * Applies a lifecycle transition to an owner's PRs: close and reopen touch
+ * every PR; ready and draft touch the primary PR and Eva's linked-repo PRs.
+ */
 export async function applyPrLifecycleTransition(
   ctx: MutationCtx,
   owner: PrOwnerRef,
   transition: PrLifecycleTransition,
 ): Promise<void> {
-  const linkedSession =
-    owner.kind === "task"
-      ? await findOwnedSession(ctx.db, { kind: "task", taskId: owner.taskId })
-      : null;
-  const linkedOwner: PrOwnerRef | null =
-    linkedSession && (linkedSession.linkedRepoCount ?? 0) > 0
-      ? { kind: "session", sessionId: linkedSession._id }
-      : null;
-  const owners = linkedOwner ? [owner, linkedOwner] : [owner];
-  for (const each of owners) {
-    if (transition.kind === "close") {
-      await closeLivePullRequests(ctx, each);
-    } else if (transition.kind === "reopen") {
-      await reopenArchivedPullRequests(ctx, each, transition.asReady);
-    }
+  if (transition.kind === "close") {
+    await closeLivePullRequests(ctx, owner);
+    return;
   }
-  if (transition.kind === "close" || transition.kind === "reopen") return;
-  const primary = await findPrimaryPullRequest(ctx.db, owner);
-  const linked =
-    owner.kind === "task"
-      ? (await listTaskLinkedPullRequests(ctx.db, owner.taskId)).filter(
-          (row) => row.origin === "eva",
-        )
-      : [];
-  for (const row of [...(primary ? [primary] : []), ...linked]) {
+  if (transition.kind === "reopen") {
+    await reopenArchivedPullRequests(ctx, owner, transition.asReady);
+    return;
+  }
+  const rows = await listOwnerPullRequests(ctx.db, owner);
+  const targets = rows.filter(
+    (row) =>
+      (row.primary && !isLinkedRepoPullRequest(row)) ||
+      (isLinkedRepoPullRequest(row) && row.origin === "eva"),
+  );
+  for (const row of targets) {
     if (isLivePrState(row.state)) {
       await schedulePullRequestAction(ctx, row, transition);
     }
@@ -618,89 +543,100 @@ async function repoMatches(
   );
 }
 
-export async function resolvePrOwnerFromBranch(
-  db: DatabaseReader,
-  args: { branch: string; repoOwner: string; repoName: string },
-): Promise<{
+type ResolvedPrOwner = {
   owner: PrOwner;
   repoId: Id<"githubRepos">;
   isMainBranch: boolean;
-} | null> {
+};
+
+async function resolveSessionPrOwner(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+  branch: string,
+  repo: { owner: string; name: string },
+): Promise<ResolvedPrOwner | null> {
+  const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
+  if (await repoMatches(db, session.repoId, repo)) {
+    return {
+      owner: { kind: "session", sessionId: session._id },
+      repoId: session.repoId,
+      isMainBranch: branch === mainBranch,
+    };
+  }
+  const links = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionRepos")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const link = links.find(
+    (row) =>
+      row.owner.toLowerCase() === repo.owner.toLowerCase() &&
+      row.name.toLowerCase() === repo.name.toLowerCase(),
+  );
+  if (!link) return null;
+  return {
+    owner: {
+      kind: "session",
+      sessionId: session._id,
+      sessionRepoId: link._id,
+    },
+    repoId: link.repoId,
+    isMainBranch: branch === link.branchName,
+  };
+}
+
+async function projectBranchSession(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+  branch: string,
+): Promise<Doc<"sessions"> | null> {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_project_workStatus_deleted_retries", (q) =>
+        q.eq("projectId", projectId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return (
+    sessions.find(
+      (session) => session.branchName === branch && session.deletedAt === undefined,
+    ) ?? null
+  );
+}
+
+/**
+ * The owner of a PR opened from an Eva branch: `eva/session-<id>` is the
+ * session (or one of its linked repos); `eva/task-<id>` is an old project
+ * task branch, owned by the session the task moved into; `eva/project-<id>`
+ * is the project session working on the project branch, else the project.
+ */
+export async function resolvePrOwnerFromBranch(
+  db: DatabaseReader,
+  args: { branch: string; repoOwner: string; repoName: string },
+): Promise<ResolvedPrOwner | null> {
   const parsed = parseEvaOwnerBranch(args.branch);
   if (!parsed) return null;
   const repo = { owner: args.repoOwner, name: args.repoName };
 
-  if (parsed.kind === "session") {
-    const sessionId = db.normalizeId("sessions", parsed.id);
+  if (parsed.kind === "session" || parsed.kind === "task") {
+    const sessionId =
+      parsed.kind === "session"
+        ? db.normalizeId("sessions", parsed.id)
+        : await oldTaskSessionId(db, parsed.id);
     const session = sessionId ? await db.get(sessionId) : null;
-    if (!session) return null;
-    const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
-    const isMainBranch = args.branch === mainBranch;
-    if (await repoMatches(db, session.repoId, repo)) {
-      const ownerTaskId = sessionOwnerTaskId(session);
-      return {
-        owner:
-          ownerTaskId !== undefined
-            ? { kind: "task", taskId: ownerTaskId }
-            : { kind: "session", sessionId: session._id },
-        repoId: session.repoId,
-        isMainBranch,
-      };
-    }
-    const links = await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("sessionRepos")
-        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const link = links.find(
-      (row) =>
-        row.owner.toLowerCase() === repo.owner.toLowerCase() &&
-        row.name.toLowerCase() === repo.name.toLowerCase(),
-    );
-    if (!link) return null;
-    return {
-      owner: {
-        kind: "session",
-        sessionId: session._id,
-        sessionRepoId: link._id,
-      },
-      repoId: link.repoId,
-      isMainBranch: args.branch === link.branchName,
-    };
-  }
-
-  if (parsed.kind === "task") {
-    const taskId = db.normalizeId("agentTasks", parsed.id);
-    const task = taskId ? await db.get(taskId) : null;
-    if (!task || task.repoId === undefined) return null;
-    if (!(await repoMatches(db, task.repoId, repo))) return null;
-    const owner = await taskPrOwner(db, task._id);
-    return {
-      owner:
-        owner.kind === "session"
-          ? { kind: "session", sessionId: owner.sessionId }
-          : { kind: "task", taskId: task._id },
-      repoId: task.repoId,
-      isMainBranch: args.branch === taskBranchName(task),
-    };
+    return session ? await resolveSessionPrOwner(db, session, args.branch, repo) : null;
   }
 
   const projectId = db.normalizeId("projects", parsed.id);
   const project = projectId ? await db.get(projectId) : null;
   if (!project) return null;
   if (!(await repoMatches(db, project.repoId, repo))) return null;
-  const keeper = (
-    await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    )
-  ).find((task) => task.branchName === args.branch && !isEntityArchived(task));
-  if (keeper?.repoId !== undefined) {
+  const keeper = await projectBranchSession(db, project._id, args.branch);
+  if (keeper && (await repoMatches(db, keeper.repoId, repo))) {
     return {
-      owner: { kind: "task", taskId: keeper._id },
+      owner: { kind: "session", sessionId: keeper._id },
       repoId: keeper.repoId,
       isMainBranch: true,
     };
@@ -713,6 +649,14 @@ export async function resolvePrOwnerFromBranch(
       (project.branchName ??
         buildProjectBranchName(project._id, project.branchVersion)),
   };
+}
+
+async function oldTaskSessionId(
+  db: DatabaseReader,
+  id: string,
+): Promise<Id<"sessions"> | null> {
+  const taskId = db.normalizeId("agentTasks", id);
+  return taskId ? ((await sessionIdOfTask(db, taskId)) ?? null) : null;
 }
 
 export function sessionRepoPullRequest(

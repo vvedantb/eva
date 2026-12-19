@@ -35,7 +35,6 @@ interface PrChatOwner {
 
 export type PrChat =
   | ({ kind: "session"; id: Id<"sessions"> } & PrChatOwner)
-  | ({ kind: "task"; id: Id<"agentTasks"> } & PrChatOwner)
   | ({ kind: "project"; id: Id<"projects"> } & PrChatOwner);
 
 export async function findChatForPrUrl(
@@ -70,13 +69,5 @@ export async function findChatForPrUrl(
     };
   }
 
-  const task = await ctx.db.get(owner.taskId);
-  if (!task) return null;
-  return {
-    kind: "task",
-    id: task._id,
-    numId: task.numId,
-    userId: task.createdBy,
-    repoId: row.repoId,
-  };
+  return null;
 }

@@ -4,9 +4,8 @@ import { v } from "convex/values";
 import type { Octokit } from "octokit";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { getInstallationOctokit } from "../githubAuth";
-import { buildEvaTaskUrl } from "../_env/webAppUrl";
+import { buildEvaSessionUrl } from "../_env/webAppUrl";
 import {
   ciPassedValidator,
   repoEventValidator,
@@ -230,7 +229,7 @@ export const flush = internalAction({
           await settle("cancelled", "A task already exists for this alert");
           return null;
         }
-        await settle("success", `Created quick task #${created.numId}`);
+        await settle("success", `Created session #${created.numId}`);
         return null;
       }
 
@@ -257,10 +256,10 @@ export const flush = internalAction({
           return null;
         }
         try {
-          await commentOnIssue(ref, event, created.taskId, context);
+          await commentOnIssue(ref, event, created.numId, context);
         } catch {
         }
-        await settle("success", `Created quick task #${created.numId}`);
+        await settle("success", `Created session #${created.numId}`);
         return null;
       }
 
@@ -408,20 +407,19 @@ async function buildRoutedMessage(
 async function commentOnIssue(
   { octokit, owner, repo }: RepoRef,
   event: Extract<RepoEvent, { kind: "issue_labeled" }>,
-  taskId: Id<"agentTasks">,
+  sessionNumId: number,
   context: { repoOwner: string; repoName: string; rootDirectory: string },
 ): Promise<void> {
-  const url = buildEvaTaskUrl(
+  const url = buildEvaSessionUrl(
     context.repoOwner,
     context.repoName,
-    taskId,
-    undefined,
+    String(sessionNumId),
     context.rootDirectory || undefined,
   );
   await octokit.rest.issues.createComment({
     owner,
     repo,
     issue_number: event.issueNumber,
-    body: `Eva is working on this: [view the task](${url}). A pull request will link back here when it is ready.`,
+    body: `Eva is working on this: [view the session](${url}). A pull request will link back here when it is ready.`,
   });
 }

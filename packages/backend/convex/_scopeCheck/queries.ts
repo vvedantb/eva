@@ -25,10 +25,6 @@ async function resolveRepoId(
   if (projectId !== null) {
     return (await ctx.db.get(projectId))?.repoId ?? null;
   }
-  const taskId = ctx.db.normalizeId("agentTasks", parentId);
-  if (taskId !== null) {
-    return (await ctx.db.get(taskId))?.repoId ?? null;
-  }
   return null;
 }
 

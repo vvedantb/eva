@@ -37,9 +37,9 @@ import {
   assertValidRepoGroupMembers,
   getRepoGroupForSession,
 } from "../repoGroups";
-import { insertSessionRepos } from "./repos";
-import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import { insertSessionRepos } from "./insertRepos";
 import { normalizeTaskTags } from "../_agentTasks/helpers";
+import { loadWorkSessionForWrite } from "./record";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -145,24 +145,20 @@ export async function createSession(
           args.providerAccountId,
           ctx.userId,
         );
-  const taskId = await insertSessionTask(ctx, {
-    title,
-    repoId: args.repoId,
-    createdBy: ctx.userId,
-    baseBranch,
-    status: "in_progress",
-    priority: args.priority,
-    tags: normalizeTaskTags(args.tags),
-  });
+  const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
     userId: ctx.userId,
     title,
-    owner: { kind: "standalone", taskId },
+    workStatus: "in_progress",
+    origin: "session",
+    priority: args.priority,
+    tags: normalizeTaskTags(args.tags),
     status: "starting",
     sandboxStartAttempt: 1,
     createdBy: ctx.userId,
-    updatedAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
     numId,
     baseBranch,
     ...(args.stackOnPrNumber !== undefined
@@ -178,7 +174,7 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
-  await ctx.db.patch(taskId, { branchName });
+  await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: args.repoId });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
   const mainChat = await ensureMainChat(ctx, created, {
@@ -323,10 +319,8 @@ export const update = authMutation({
     } = {};
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
+    await loadWorkSessionForWrite(ctx, args.id);
     await ctx.db.patch(args.id, updates);
-    if (args.title !== undefined) {
-      await syncSessionTaskTitle(ctx, session, args.title);
-    }
 
     if (args.title !== undefined && args.title !== session.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {

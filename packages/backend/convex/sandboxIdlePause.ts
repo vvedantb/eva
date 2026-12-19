@@ -1,3 +1,4 @@
+import { withWorkRecord } from "./_sessions/record";
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import {
@@ -223,8 +224,8 @@ async function shownSandboxOwner(
 }> {
   const owner = sessionOwner(session);
   if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    if (task) return { kind: "task", title: task.title, numId: task.numId };
+    const work = await withWorkRecord(ctx.db, session);
+    if (work) return { kind: "task", title: work.title, numId: work.numId };
   } else if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await ctx.db.get(owner.projectId);
     if (project) {

@@ -30,7 +30,7 @@ export async function requestCoordinatorWake(
   request: {
     projectId: Id<"projects">;
     reason: WakeReason;
-    taskId?: Id<"agentTasks">;
+    sessionId?: Id<"sessions">;
     key: string;
     text: string;
     captureHold?: Doc<"projectCoordinatorWakes">["captureHold"];

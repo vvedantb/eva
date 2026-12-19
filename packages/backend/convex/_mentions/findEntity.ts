@@ -2,12 +2,13 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasRepoAccess, isTaskVisibleTo } from "../functions";
 import { entityVisible } from "../numId";
+import { isProjectSession, withWorkRecord, type WorkSession } from "../_sessions/record";
 
 export type MentionEntity =
   | { kind: "document"; row: Doc<"docs">; repoId: Id<"githubRepos"> }
   | { kind: "session"; row: Doc<"sessions">; repoId: Id<"githubRepos"> }
   | { kind: "project"; row: Doc<"projects">; repoId: Id<"githubRepos"> }
-  | { kind: "quickTask"; row: Doc<"agentTasks">; repoId: Id<"githubRepos"> };
+  | { kind: "quickTask"; row: WorkSession; repoId: Id<"githubRepos"> };
 
 async function findMentionEntity(
   db: QueryCtx["db"],
@@ -21,19 +22,19 @@ async function findMentionEntity(
   }
   const sessionId = db.normalizeId("sessions", rawId);
   if (sessionId) {
-    const row = entityVisible(await db.get(sessionId));
-    return row ? { kind: "session", row, repoId: row.repoId } : null;
+    const session = entityVisible(await db.get(sessionId));
+    if (!session) return null;
+    const work = await withWorkRecord(db, session);
+    if (!work) return { kind: "session", row: session, repoId: session.repoId };
+    if (work.deletedAt !== undefined || !isTaskVisibleTo(work, userId)) return null;
+    return isProjectSession(work)
+      ? { kind: "quickTask", row: work, repoId: work.repoId }
+      : { kind: "session", row: work, repoId: work.repoId };
   }
   const projectId = db.normalizeId("projects", rawId);
   if (projectId) {
     const row = await db.get(projectId);
     return row ? { kind: "project", row, repoId: row.repoId } : null;
-  }
-  const taskId = db.normalizeId("agentTasks", rawId);
-  if (taskId) {
-    const row = await db.get(taskId);
-    if (!row?.repoId || !isTaskVisibleTo(row, userId)) return null;
-    return { kind: "quickTask", row, repoId: row.repoId };
   }
   return null;
 }

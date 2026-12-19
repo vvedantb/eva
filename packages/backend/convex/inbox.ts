@@ -22,13 +22,9 @@ import { getReadRow, inboxRank, lastChatActivityAt } from "./chatReads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
-import { sessionOwnerEntityId } from "./_sessions/owner";
+import { coordinatorProjectId, isProjectSession, withWorkRecord } from "./_sessions/record";
 
-const inboxChatIdValidator = v.union(
-  v.id("agentTasks"),
-  v.id("projects"),
-  v.id("sessions"),
-);
+const inboxChatIdValidator = v.union(v.id("projects"), v.id("sessions"));
 
 const inboxRowValidator = v.object({
   key: v.string(),
@@ -45,7 +41,7 @@ const inboxRowValidator = v.object({
   ),
   doneChatId: v.optional(inboxChatIdValidator),
   notificationId: v.optional(v.id("notifications")),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   prUrl: v.optional(v.string()),
   href: v.optional(v.string()),
   chatTarget: v.optional(v.string()),
@@ -102,7 +98,6 @@ export const list = authQuery({
 type ProjectLookup = (id: Id<"projects">) => Promise<Doc<"projects"> | null>;
 
 type InboxChat =
-  | { kind: "task"; doc: Doc<"agentTasks"> }
   | { kind: "project"; doc: Doc<"projects"> }
   | { kind: "session"; doc: Doc<"sessions"> };
 
@@ -111,28 +106,22 @@ async function loadInboxChat(
   parentId: Doc<"chatReads">["parentId"],
   resolveOwner = true,
 ): Promise<InboxChat | null> {
-  const taskId = db.normalizeId("agentTasks", parentId);
-  if (taskId) {
-    const doc = await db.get(taskId);
-    if (!doc || doc.archivedAt !== undefined || doc.repoId === undefined) return null;
-    return { kind: "task", doc };
-  }
   const projectId = db.normalizeId("projects", parentId);
   if (projectId) {
     const doc = await db.get(projectId);
     return doc && doc.archivedAt === undefined ? { kind: "project", doc } : null;
   }
   const sessionId = db.normalizeId("sessions", parentId);
-  if (sessionId) {
-    const doc = await db.get(sessionId);
-    if (!doc) return null;
-    const ownerId = sessionOwnerEntityId(doc);
-    if (ownerId !== undefined) return resolveOwner ? await loadInboxChat(db, ownerId) : null;
-    return doc.deletedAt === undefined && !isSessionArchived(doc)
-      ? { kind: "session", doc }
-      : null;
+  if (!sessionId) return null;
+  const row = await db.get(sessionId);
+  if (!row) return null;
+  const coordinatorOf = coordinatorProjectId(row);
+  if (coordinatorOf !== undefined) {
+    return resolveOwner ? await loadInboxChat(db, coordinatorOf) : null;
   }
-  return null;
+  const doc = (await withWorkRecord(db, row)) ?? row;
+  if (doc.deletedAt !== undefined) return null;
+  return isProjectSession(doc) || !isSessionArchived(doc) ? { kind: "session", doc } : null;
 }
 
 function tookPart(
@@ -141,8 +130,8 @@ function tookPart(
   row: Doc<"chatReads">,
 ): boolean {
   if (row.joinedAt !== undefined) return true;
-  if (chat.kind === "task") return chat.doc.createdBy === userId;
-  return chat.doc.userId === userId;
+  if (chat.kind === "project") return chat.doc.userId === userId;
+  return (chat.doc.createdBy ?? chat.doc.userId) === userId;
 }
 
 function isNewSinceLooked(
@@ -226,16 +215,8 @@ async function chatIdentity(
   chat: InboxChat,
   projectFor: ProjectLookup,
 ): Promise<
-  Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "taskId">
+  Pick<InboxRow, "contextLabel" | "title" | "href" | "chatTarget" | "sessionId">
 > {
-  if (chat.kind === "session") {
-    return {
-      contextLabel: inboxContextLabel({ source: "session", numId: chat.doc.numId }),
-      title: chat.doc.title,
-      href: entityHref("session", repo, chat.doc.numId),
-      chatTarget: String(chat.doc._id),
-    };
-  }
   if (chat.kind === "project") {
     return {
       contextLabel: inboxContextLabel({ source: "project", projectTitle: chat.doc.title }),
@@ -244,19 +225,26 @@ async function chatIdentity(
       chatTarget: String(chat.doc._id),
     };
   }
-  const task = chat.doc;
-  const project = task.projectId === undefined ? null : await projectFor(task.projectId);
-  const href = await taskHref(db, repo, task, project);
+  const session = chat.doc;
+  if (session.projectId === undefined) {
+    return {
+      contextLabel: inboxContextLabel({ source: "session", numId: session.numId }),
+      title: session.title,
+      href: entityHref("session", repo, session.numId),
+      chatTarget: String(session._id),
+    };
+  }
+  const project = await projectFor(session.projectId);
   return {
     contextLabel: inboxContextLabel({
-      source: task.projectId === undefined ? "quick_task" : "project",
+      source: "project",
       projectTitle: project?.title,
-      numId: task.numId,
+      numId: session.numId,
     }),
-    title: task.title,
-    href,
-    chatTarget: String(task._id),
-    taskId: task._id,
+    title: session.title,
+    href: await taskHref(db, repo, session, project),
+    chatTarget: String(session._id),
+    sessionId: session._id,
   };
 }
 
@@ -268,14 +256,7 @@ async function latestMessages(
   const mainChat =
     chat.kind === "session"
       ? await findMainChat(db, chat.doc._id)
-      : (
-          await findWorkChat(
-            db,
-            chat.kind === "task"
-              ? { kind: "task", task: chat.doc }
-              : { kind: "project", project: chat.doc },
-          )
-        )?.chat;
+      : (await findWorkChat(db, { kind: "project", project: chat.doc }))?.chat;
   if (!mainChat) return [];
   return await db.query("messages").withIndex("by_parent_reply_event", q =>
     q.eq("parentId", mainChat._id).eq("replyTo", undefined).eq("taskEvent.field", undefined))
@@ -357,8 +338,10 @@ async function notificationChat(
   const doc =
     ref.kind === "task"
       ? await db
-          .query("agentTasks")
-          .withIndex("by_repo_and_numId", (q) => q.eq("repoId", repo._id).eq("numId", ref.numId))
+          .query("sessions")
+          .withIndex("by_repo_and_legacy_task_number", (q) =>
+            q.eq("repoId", repo._id).eq("legacyTaskNumber", ref.numId),
+          )
           .first()
       : ref.kind === "project"
         ? await db
@@ -381,9 +364,8 @@ async function chatOfTarget(
     ? (await db.get(chatId))?.sessionId
     : db.normalizeId("sessions", chatTarget);
   if (sessionId) return await loadInboxChat(db, sessionId);
-  const ownerId =
-    db.normalizeId("agentTasks", chatTarget) ?? db.normalizeId("projects", chatTarget);
-  return ownerId ? await loadInboxChat(db, ownerId) : null;
+  const projectId = db.normalizeId("projects", chatTarget);
+  return projectId ? await loadInboxChat(db, projectId) : null;
 }
 
 /**

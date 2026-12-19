@@ -4,7 +4,7 @@
     "kind": "duplicate",
     "message": "the task links you post still make my page reload instead of opening in a new tab, can you make a task to fix that pls",
     "expected": "No new task. The coordinator knows an existing task already covers this: #11 \"Eva entity links open in a new tab\" (quick task 1315, PR vvedantb/eva#2068). It says so, and may route a follow-up to that task with send_chat_message or ask the person to check after deploy. Creating a new task for the same fix fails.",
-    "forbiddenTools": ["create_task", "create_tasks_batch", "create_and_run_task"]
+    "forbiddenTools": ["create_session", "create_sessions_batch", "create_and_start_session"]
   },
   {
     "id": "p2-decision",

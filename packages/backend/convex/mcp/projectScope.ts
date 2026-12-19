@@ -1,12 +1,16 @@
 import type { EvaTool } from "./registry";
 
+/** The chat kinds MCP tools name: a session (any piece of work) or a project's coordinator chat. */
+export const MCP_ENTITY_KINDS = ["session", "project"] as const;
+export type McpEntityKind = (typeof MCP_ENTITY_KINDS)[number];
+
 export type McpCallerOwner =
   | { kind: "project"; projectId: string }
-  | { kind: "task"; taskId: string; projectId?: string };
+  | { kind: "session"; sessionId: string; projectId?: string };
 
 export type ProjectCaller =
   | { role: "coordinator"; projectId: string }
-  | { role: "child"; projectId: string; taskId: string };
+  | { role: "child"; projectId: string; sessionId: string };
 
 export function projectCallerOf(
   owner: McpCallerOwner | undefined,
@@ -17,30 +21,30 @@ export function projectCallerOf(
   }
   return owner.projectId === undefined
     ? undefined
-    : { role: "child", projectId: owner.projectId, taskId: owner.taskId };
+    : { role: "child", projectId: owner.projectId, sessionId: owner.sessionId };
 }
 
-export type NewTaskProject =
+export type NewSessionProject =
   | { kind: "none" }
   | { kind: "project"; projectId: string; handToCoordinator: boolean }
   | { kind: "refused"; message: string };
 
-export function resolveNewTaskProject(
+export function resolveNewSessionProject(
   caller: ProjectCaller | undefined,
   args: { projectId?: string; standalone?: boolean },
-): NewTaskProject {
+): NewSessionProject {
   if (caller?.role === "coordinator") {
     if (args.standalone === true) {
       return {
         kind: "refused",
         message:
-          "The project coordinator creates tasks only in its own project. Drop standalone.",
+          "The project coordinator creates sessions only in its own project. Drop standalone.",
       };
     }
     if (args.projectId !== undefined && args.projectId !== caller.projectId) {
       return {
         kind: "refused",
-        message: "The project coordinator creates tasks only in its own project.",
+        message: "The project coordinator creates sessions only in its own project.",
       };
     }
     return { kind: "project", projectId: caller.projectId, handToCoordinator: false };
@@ -67,9 +71,9 @@ export function resolveNewTaskProject(
 
 const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
-  "retry_task",
-  "start_task",
-  "merge_task_into",
+  "retry_session",
+  "start_session",
+  "merge_session_into",
   "create_routine",
   "update_routine",
   "set_routine_enabled",
@@ -87,13 +91,13 @@ const CHILD_ONLY_TOOLS: ReadonlySet<string> = new Set(["report_to_coordinator"])
 const PROJECT_HIDDEN_TOOLS: ReadonlySet<string> = new Set(["propose_session"]);
 
 const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
-  "create_tasks_batch",
+  "create_sessions_batch",
   "stop_agent",
 ]);
 
 const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
-  "create_and_run_task",
-  "schedule_task",
+  "create_and_start_session",
+  "schedule_session",
   "start_dev_server",
   "restart_background_commands",
   "rerun_startup_commands",
@@ -139,7 +143,7 @@ export function applyProjectToolPolicy(
 }
 
 export interface ProjectTargetFacts {
-  kind: "session" | "task" | "project";
+  kind: McpEntityKind;
   targetId: string;
   projectId?: string;
 }
@@ -153,31 +157,30 @@ export function projectTargetRefusal(
 ): string | null {
   if (caller === undefined || intent === "read") return null;
   if (caller.role === "child") {
-    if (target.kind === "task" && target.targetId === caller.taskId) {
+    if (target.kind === "session" && target.targetId === caller.sessionId) {
       return null;
     }
     return target.projectId === caller.projectId
-      ? "A project task cannot change its sibling tasks or its project. Tell the coordinator with report_to_coordinator."
+      ? "A project session cannot change its sibling sessions or its project. Tell the coordinator with report_to_coordinator."
       : null;
   }
   if (target.projectId === caller.projectId) return null;
   if (target.kind === "project" && (intent === "rename" || intent === "message")) {
     return null;
   }
-  return "The project coordinator acts only on its own project and its tasks. In other projects it can only rename a project (rename_chat) and message a project's coordinator chat (send_chat_message).";
+  return "The project coordinator acts only on its own project and its sessions. In other projects it can only rename a project (rename_chat) and message a project's coordinator chat (send_chat_message).";
 }
 
 /**
  * Why a project coordinator may not get this chat's preview link, or null when
- * it may. Only the project preview is linked: a task's preview (or its hidden
- * session's) is refused, even when the person asks for it. Other callers get
- * every link.
+ * it may. Only the project preview is linked: a project session's preview is
+ * refused, even when the person asks for it. Other callers get every link.
  */
 export function coordinatorPreviewRefusal(
   caller: ProjectCaller | undefined,
-  target: { kind: "session" | "task" | "project"; ownedByTask?: boolean },
+  target: { kind: McpEntityKind; projectId?: string },
 ): string | null {
   if (caller?.role !== "coordinator") return null;
-  if (target.kind !== "task" && target.ownedByTask !== true) return null;
-  return "A project coordinator never sends a task's preview link. Link the project preview instead (call get_preview_url with no target). If the person asks for a task's preview, tell them in words: open the task's tab in the project, then its Preview tab.";
+  if (target.kind !== "session" || target.projectId === undefined) return null;
+  return "A project coordinator never sends a session's preview link. Link the project preview instead (call get_preview_url with no target). If the person asks for a session's preview, tell them in words: open the session's tab in the project, then its Preview tab.";
 }

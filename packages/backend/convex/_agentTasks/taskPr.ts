@@ -4,43 +4,39 @@ import type { Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { normalizeAIModel } from "../validators";
 import { loadTaskBaseBranch } from "./resolveBaseBranch";
-import { ensureOwnerChat } from "../_sessions/ownedSession";
+import { ensureMainChat } from "../_sessionChats/helpers";
 import { queueSystemChatMessage } from "../_sessions/execution";
+import { loadWorkSession } from "../_sessions/record";
 import {
   findPullRequestByUrl,
   recordPullRequest,
-  taskPrOwner,
   type PrState,
 } from "../_pullRequests/store";
 
 export async function recordTaskPullRequest(
   ctx: MutationCtx,
   args: {
-    taskId: Id<"agentTasks">;
+    sessionId: Id<"sessions">;
     prUrl: string;
     state?: PrState;
   },
 ): Promise<void> {
-  const task = await ctx.db.get(args.taskId);
-  if (!task || task.repoId === undefined) return;
-  const [existing, owner, baseBranch] = await Promise.all([
+  const session = await loadWorkSession(ctx.db, args.sessionId);
+  if (!session) return;
+  const [existing, baseBranch] = await Promise.all([
     findPullRequestByUrl(ctx.db, args.prUrl),
-    taskPrOwner(ctx.db, task._id),
-    loadTaskBaseBranch(ctx.db, task),
+    loadTaskBaseBranch(ctx.db, session),
   ]);
   await recordPullRequest(ctx, {
-    owner:
-      owner.kind === "session"
-        ? { kind: "session", sessionId: owner.sessionId }
-        : { kind: "task", taskId: task._id },
-    repoId: task.repoId,
+    owner: { kind: "session", sessionId: session._id },
+    repoId: session.repoId,
     prUrl: args.prUrl,
     state: existing?.state ?? args.state ?? "draft",
     primary: true,
     origin: "eva",
-    headBranch: taskBranchName(task),
+    headBranch: taskBranchName(session),
     baseBranch,
-    title: task.title,
+    title: session.title,
   });
 }
 
@@ -50,7 +46,7 @@ function prOpenFollowUp(prUrl: string): string {
 
 export const recordManualTaskPr = internalMutation({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     prUrl: v.string(),
     draft: v.boolean(),
   },
@@ -59,22 +55,22 @@ export const recordManualTaskPr = internalMutation({
     const alreadyTracked =
       (await findPullRequestByUrl(ctx.db, args.prUrl)) !== null;
     await recordTaskPullRequest(ctx, {
-      taskId: args.taskId,
+      sessionId: args.sessionId,
       prUrl: args.prUrl,
       state: args.draft ? "draft" : "open",
     });
-    const task = await ctx.db.get(args.taskId);
-    if (alreadyTracked || task?.projectId === undefined) return null;
-    const context = await ensureOwnerChat(ctx, { kind: "task", task });
-    const repo = await ctx.db.get(context.session.repoId);
+    const session = await loadWorkSession(ctx.db, args.sessionId);
+    if (alreadyTracked || !session || session.projectId === undefined) return null;
+    const chat = await ensureMainChat(ctx, session);
+    const repo = await ctx.db.get(session.repoId);
     await queueSystemChatMessage(ctx, {
-      context,
-      userId: task.createdBy,
+      context: { session, chat },
+      userId: session.createdBy ?? session.userId,
       content: prOpenFollowUp(args.prUrl),
       systemSender: { kind: "agent", name: "Eva" },
       settings: {
-        model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
-        providerAccountId: context.chat.providerAccountId,
+        model: normalizeAIModel(chat.lastModel ?? repo?.defaultModel),
+        providerAccountId: chat.providerAccountId,
       },
     });
     return null;

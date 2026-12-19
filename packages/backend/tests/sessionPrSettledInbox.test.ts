@@ -4,7 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { sessionPrSettledNotificationCopy } from "../convex/_sessions/prSettled";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -135,20 +135,14 @@ describe("inbox notification when a session's PRs settle", () => {
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
       expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("merged");
-      const recordId =
-        session?.owner.kind === "standalone" ? session.owner.taskId : undefined;
-      const record = recordId
-        ? await t.run(async (ctx) => ctx.db.get(recordId))
-        : null;
-      expect(record?.status).toBe("in_progress");
+      expect(session?.workStatus).toBe("in_progress");
 
-      if (!recordId) throw new Error("expected a standalone session");
       await t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: recordId,
+        sessionId,
         workflowId: "no-workflow",
       });
-      const afterTurn = await t.run(async (ctx) => ctx.db.get(recordId));
-      expect(afterTurn?.status, "a turn's end does not settle it either").toBe(
+      const afterTurn = await t.run(async (ctx) => ctx.db.get(sessionId));
+      expect(afterTurn?.workStatus, "a turn's end does not settle it either").toBe(
         "in_progress",
       );
     },
@@ -156,11 +150,11 @@ describe("inbox notification when a session's PRs settle", () => {
   );
 
   test(
-    "a project task's PR merge still moves the task to Done",
+    "a project session's PR merge still moves it to Done",
     async () => {
       const { t, ownerUserId, repoId } = await fixture();
       const taskPrUrl = "https://github.com/vvedantb/eva/pull/665";
-      const taskId = await t.run(async (ctx) => {
+      const projectSessionId = await t.run(async (ctx) => {
         const projectId = await ctx.db.insert("projects", {
           repoId,
           userId: ownerUserId,
@@ -168,11 +162,13 @@ describe("inbox notification when a session's PRs settle", () => {
           rawInput: "Project",
           numId: 1,
         });
-        const id = await ctx.db.insert("agentTasks", {
+        const id = await insertProjectSession(ctx.db, {
           repoId,
+          userId: ownerUserId,
           projectId,
           title: "Project task",
-          status: "code_review",
+          status: "closed",
+          workStatus: "code_review",
           numId: 7,
           createdAt: 1,
           updatedAt: 1,
@@ -182,11 +178,11 @@ describe("inbox notification when a session's PRs settle", () => {
           repoId,
           prUrl: taskPrUrl,
           prNumber: 665,
-          headBranch: `eva/task-${id}`,
+          headBranch: `eva/session-${id}`,
           state: "open",
           primary: true,
           origin: "eva",
-          owner: { kind: "task", taskId: id },
+          owner: { kind: "session", sessionId: id },
           createdAt: 1,
           updatedAt: 1,
         });
@@ -199,8 +195,8 @@ describe("inbox notification when a session's PRs settle", () => {
         merged: true,
       });
 
-      const task = await t.run(async (ctx) => ctx.db.get(taskId));
-      expect(task?.status).toBe("done");
+      const task = await t.run(async (ctx) => ctx.db.get(projectSessionId));
+      expect(task?.workStatus).toBe("done");
     },
     TIMEOUT_MS,
   );
