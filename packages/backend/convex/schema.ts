@@ -4,7 +4,6 @@ import {
   webhookEventStatusValidator,
   messageFields,
   aveThreadFields,
-  aveMessageFields,
   automationFields,
   automationRunFields,
   changelogVoteFields,
@@ -241,7 +240,6 @@ const schema = defineSchema({
     "userId",
     "archivedAt",
   ]),
-  aveMessages: defineTable(aveMessageFields).index("by_thread", ["threadId"]),
   queuedMessages: defineTable(queuedMessageFields)
     .index("by_parent_and_created", ["parentId", "createdAt"])
     .index("by_parent_and_order", ["parentId", "order"])
