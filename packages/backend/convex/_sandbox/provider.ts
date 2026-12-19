@@ -1,3 +1,4 @@
+import type { CredentialGateway } from "./credentialGateway";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 export type SandboxProviderKind = "vercel";
@@ -141,6 +142,7 @@ export interface SandboxClient {
 }
 
 export type SandboxCredentials = {
+  gateway?: CredentialGateway;
   kind: "vercel";
   token: string;
   teamId: string;

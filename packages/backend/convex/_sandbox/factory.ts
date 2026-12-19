@@ -13,5 +13,6 @@ export function getSandboxClient(
       projectId: credentials.projectId,
     },
     credentials.vcpus,
+    credentials.gateway,
   );
 }
