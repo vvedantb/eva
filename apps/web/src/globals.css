@@ -716,7 +716,9 @@
    * running — spinners (`.animate-spin`, the BorderBeam `.beam::before`),
    * pulses (`.animate-pulse` / `-ping` / `-bounce`, `.landing-pulse-dot`,
    * `.landing-preview-pulse`, `.animate-indeterminate`) and shimmers
-   * (`.shimmer-*`) — so a load never looks frozen. LoadingState's pixel grid
+   * (`.shimmer-*`) — so a load never looks frozen. Scroll fades
+   * (`.scroll-fade`, `.scroll-fade-x`) are skipped too: they are driven by
+   * scroll position, and a 0s duration pins them at full fade. LoadingState's pixel grid
    * runs on WAAPI, so this rule never reaches it. Motion (JS) is made
    * instant in `PageMotionProvider.tsx`.
    */
@@ -732,7 +734,9 @@
       .shimmer-text,
       .shimmer-overlay,
       .shimmer-band,
-      .shimmer-copy
+      .shimmer-copy,
+      .scroll-fade,
+      .scroll-fade-x
     ),
   html[data-page-motion="off"] *:not(.beam)::before,
   html[data-page-motion="off"] *::after {
