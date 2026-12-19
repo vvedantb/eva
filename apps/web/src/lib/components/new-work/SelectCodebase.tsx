@@ -41,6 +41,7 @@ export function SelectCodebase({ children }: { children?: ReactNode }) {
             <div className="space-y-2">
               {repos.map((repo, index) => (
                 <ListEnter key={repo._id} index={index}>
+                  {/* design-check-ignore-next-line — a two-line codebase card; Button forces one line */}
                   <button
                     type="button"
                     onClick={() => newWork.open({ repoId: repo._id })}

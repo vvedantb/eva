@@ -87,6 +87,7 @@ export function RunsView({ repoIds, startTime, title, query }: RunsViewProps) {
                       itemId={entry.key}
                       isActive={isActive}
                     >
+                      {/* design-check-ignore-next-line — a sidebar nav row styled by sidebarNavLinkClassCompact; Button would force control styling */}
                       <button
                         type="button"
                         onClick={() => void setGroupKey(entry.key)}
