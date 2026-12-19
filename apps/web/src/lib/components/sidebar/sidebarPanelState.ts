@@ -176,11 +176,12 @@ function getGlobalPanelFlags({
 }
 
 /** Panels with a pinned "New" button above the scrolling list. */
-export type PinnedSection = RailViewSection | "documents";
+export type PinnedSection = RailViewSection | "documents" | "automations";
 
 export function pinnedSection(flags: SidebarPanelFlags): PinnedSection | null {
   if (flags.showGlobalSessionsPanel) return "sessions";
   if (flags.showGlobalProjectsPanel) return "projects";
+  if (flags.showGlobalAutomationsPanel) return "automations";
   if (flags.railSection === "documents") return "documents";
   return null;
 }

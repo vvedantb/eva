@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
+import { NewAutomationDialog } from "@/lib/components/automations/NewAutomationDialog";
 import { CreateDocumentDialog } from "@/lib/components/docs/CreateDocumentDialog";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
@@ -8,7 +9,7 @@ import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import type { PinnedSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 /**
- * The top of the Sessions, Projects and Documents panels ("New", and Board and
+ * The top of the Sessions, Projects, Documents and Automations panels ("New", and Board and
  * Timeline where the section has them), kept outside the scroll area so they
  * stay in view while the list scrolls.
  */
@@ -27,10 +28,12 @@ export function SidebarPanelPinned({
         <NewSessionButton onNavigate={onNavigate} />
       ) : section === "projects" ? (
         <NewProjectButton />
-      ) : (
+      ) : section === "documents" ? (
         <NewDocumentButton onNavigate={onNavigate} />
+      ) : (
+        <NewAutomationButton onNavigate={onNavigate} />
       )}
-      {section === "documents" ? null : (
+      {section === "documents" || section === "automations" ? null : (
         <RailViewNav
           section={section}
           pathname={pathname}
@@ -72,6 +75,21 @@ function NewDocumentButton({ onNavigate }: { onNavigate: () => void }) {
       <SidebarNewButton onClick={() => setIsCreating(true)} />
       {isCreating ? (
         <CreateDocumentDialog
+          onClose={() => setIsCreating(false)}
+          onNavigate={onNavigate}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function NewAutomationButton({ onNavigate }: { onNavigate: () => void }) {
+  const [isCreating, setIsCreating] = useState(false);
+  return (
+    <>
+      <SidebarNewButton onClick={() => setIsCreating(true)} />
+      {isCreating ? (
+        <NewAutomationDialog
           onClose={() => setIsCreating(false)}
           onNavigate={onNavigate}
         />
