@@ -56,7 +56,7 @@ export function InitialsAvatar({
     <span
       aria-hidden
       className={cn(
-        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium leading-none tracking-tight",
+        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium leading-none",
         AVATAR_SIZE_CLASS[size],
         className,
       )}

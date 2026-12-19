@@ -21,7 +21,7 @@ export function InitialsAvatar({ user, size }: { user: Parameters<typeof userIni
       aria-hidden
     >
       {user ? (
-        <Text style={{ ...text, fontWeight: "500", letterSpacing: -0.2, color }}>{userInitials(user)}</Text>
+        <Text style={{ ...text, fontWeight: "500", color }}>{userInitials(user)}</Text>
       ) : (
         <Svg viewBox="0 0 24 24" width={size} height={size} fill={color}>
           <Circle cx={12} cy={9} r={4.25} />
