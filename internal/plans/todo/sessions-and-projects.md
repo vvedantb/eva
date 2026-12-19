@@ -377,6 +377,8 @@ Agreed 15 December 2026: the chat is the one record for everything. Task field c
 
 ### B14 plan: drop `agentTasks`; sessions are the work (draft, 19 December 2026; next)
 
+PR 1: [#2215](https://github.com/vvedantb/eva/pull/2215), merged 19 December 2026. Next: run `tasksIntoSessions` in prod, then PR 2 (draft cleanup). The old orchestrator `create_session` is now `launch_session`.
+
 Agreed 17 to 19 December 2026: the core is projects, sessions and the chat. A project groups sessions. A session is every piece of work: standalone sessions, project tasks and Drafts. `agentTasks` goes. B2 (three statuses) stays a separate step after this one.
 
 **Today (main, 19 December 2026):**
