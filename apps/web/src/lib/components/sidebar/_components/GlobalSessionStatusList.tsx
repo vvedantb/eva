@@ -6,7 +6,11 @@ import type { FunctionReturnType } from "convex/server";
 import { AnimatePresence } from "motion/react";
 import { SidebarSessionListRow } from "@/lib/components/sidebar/_components/SidebarSessionListRow";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
-import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import {
+  repoBasePaths,
+  sessionRowMatchesPath,
+} from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { useOpenChatUnread } from "@/lib/components/sidebar/_utils/useOpenChatUnread";
 import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
 import type { SessionSortOrder } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -28,7 +32,8 @@ interface StatusListProps {
 
 /**
  * The global Sessions sidebar grouped by status (`sessionListSections`):
- * Needs you, Working, Awake and Asleep, each shown only when it has rows.
+ * Needs you, Unread, Working, Awake and Asleep, each shown only when it has
+ * rows.
  * Rows mix apps, so each starts with its app logo unless it shows the
  * question or working mark.
  */
@@ -38,7 +43,12 @@ export function GlobalSessionStatusList({
   ...rowProps
 }: StatusListProps) {
   const sandboxHidden = useSimpleViewPart("sandboxControls");
-  const sections = sessionListSections(entries, sessionSortOrder, sandboxHidden);
+  const unreadOf = useOpenChatUnread(
+    entries
+      .flatMap(({ repo, sessions }) => (sessions ?? []).map((session) => ({ repo, session })))
+      .find(({ repo, session }) => sessionRowMatchesPath(repo, session, rowProps.pathname))?.session,
+  );
+  const sections = sessionListSections(entries, sessionSortOrder, sandboxHidden, unreadOf);
   if (sections.length === 0) {
     return (
       <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">

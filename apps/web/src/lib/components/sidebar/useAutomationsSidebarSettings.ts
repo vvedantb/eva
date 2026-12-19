@@ -6,30 +6,16 @@ import {
   type AutomationSortOrder,
   type AutomationsSidebarSettings,
 } from "./_utils/automationsSidebarSettings";
-import {
-  clampSessionPreviewCount,
-  isAppSortOrder,
-  type AppSortOrder,
-} from "./_utils/sessionsSidebarSettings";
 
 function parseSettings(
   raw: AutomationsSidebarSettings,
 ): AutomationsSidebarSettings {
-  const appSortOrder =
-    typeof raw.appSortOrder === "string" && isAppSortOrder(raw.appSortOrder)
-      ? raw.appSortOrder
-      : DEFAULT_AUTOMATIONS_SIDEBAR_SETTINGS.appSortOrder;
-  const automationSortOrder =
-    typeof raw.automationSortOrder === "string" &&
-    isAutomationSortOrder(raw.automationSortOrder)
-      ? raw.automationSortOrder
-      : DEFAULT_AUTOMATIONS_SIDEBAR_SETTINGS.automationSortOrder;
   return {
-    appSortOrder,
-    automationSortOrder,
-    automationPreviewCount: clampSessionPreviewCount(
-      raw.automationPreviewCount,
-    ),
+    automationSortOrder:
+      typeof raw.automationSortOrder === "string" &&
+      isAutomationSortOrder(raw.automationSortOrder)
+        ? raw.automationSortOrder
+        : DEFAULT_AUTOMATIONS_SIDEBAR_SETTINGS.automationSortOrder,
   };
 }
 
@@ -38,23 +24,10 @@ export function useAutomationsSidebarSettings() {
     AUTOMATIONS_SIDEBAR_SETTINGS_KEY,
     DEFAULT_AUTOMATIONS_SIDEBAR_SETTINGS,
   );
-  const settings = parseSettings(raw);
-
   return {
-    settings,
-    setAppSortOrder: (appSortOrder: AppSortOrder) => {
-      setRaw((prev) => ({ ...parseSettings(prev), appSortOrder }));
-    },
+    settings: parseSettings(raw),
     setAutomationSortOrder: (automationSortOrder: AutomationSortOrder) => {
-      setRaw((prev) => ({ ...parseSettings(prev), automationSortOrder }));
-    },
-    setAutomationPreviewCount: (automationPreviewCount: number) => {
-      setRaw((prev) => ({
-        ...parseSettings(prev),
-        automationPreviewCount: clampSessionPreviewCount(
-          automationPreviewCount,
-        ),
-      }));
+      setRaw({ automationSortOrder });
     },
   };
 }

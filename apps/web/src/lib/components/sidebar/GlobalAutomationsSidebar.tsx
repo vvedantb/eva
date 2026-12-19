@@ -1,113 +1,142 @@
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
-import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
+import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { CenteredSpinner } from "@vvedantb/ui";
-import { GlobalAutomationGroup } from "@/lib/components/sidebar/_components/GlobalAutomationGroup";
-import { sortAppsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { AUTOMATIONS_APP_GROUPS_OPEN_KEY } from "@/lib/components/sidebar/_utils/automationsSidebarSettings";
+import { api } from "@eva/backend";
+import { CenteredSpinner, cn } from "@vvedantb/ui";
+import { AnimatePresence, m } from "motion/react";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
+import { automationMatchesPath } from "@/lib/components/sidebar/_utils/repoAutomationPaths";
+import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
+import { sortSessionsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import { sidebarRowPresence } from "@/lib/components/sidebar/_utils/sidebarRowPresence";
+import {
+  SharedLayoutNav,
+  SharedLayoutNavSurface,
+  sidebarNavLinkClass,
+} from "@/lib/components/sidebar/SharedLayoutNav";
+import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
+import { sidebarTextPreview } from "@/lib/components/sidebar/sidebarTextPreview";
 import { useAutomationsSidebarSettings } from "@/lib/components/sidebar/useAutomationsSidebarSettings";
-import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
+import { entityPathSegment } from "@/lib/numId";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type AutomationListItem = FunctionReturnType<
   typeof api.automations.list
 >[number];
+type AutomationWithApp = AutomationListItem & { app: RepoWithLogo };
 
 interface GlobalAutomationsSidebarProps {
   pathname: string;
   onNavigate?: () => void;
 }
 
+/**
+ * Every app's automations in one list (sorted by the options menu's Sort
+ * automations), each row led by its app's logo. A paused automation's title
+ * is dimmed.
+ */
 export function GlobalAutomationsSidebar({
   pathname,
   onNavigate,
 }: GlobalAutomationsSidebarProps) {
   const { settings } = useAutomationsSidebarSettings();
   const repos = useQuery(api.githubRepos.list, {});
-  const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
-    storageKey: AUTOMATIONS_APP_GROUPS_OPEN_KEY,
-    sectionSegment: "/automations",
-    repos,
-  });
+  const byRepoId = useQueries(perRepoQueries(repos, api.automations.list));
 
-  const automationListQueries = perRepoQueries(repos, api.automations.list);
-  const automationsByRepoId = useQueries(automationListQueries);
-
-  const ownedByRepoId = new Map<string, AutomationListItem[]>();
-  const loadingByRepoId = new Map<string, boolean>();
-  const claimed = new Set<string>();
-  for (const repo of repos ?? []) {
-    const result = automationsByRepoId[repo._id];
-    loadingByRepoId.set(repo._id, result === undefined);
-    if (result === undefined || result instanceof Error) {
-      ownedByRepoId.set(repo._id, []);
-      continue;
-    }
-    const owned: AutomationListItem[] = [];
-    for (const automation of result) {
-      if (automation.repoId === repo._id) {
-        owned.push(automation);
-        claimed.add(automation._id);
-      }
-    }
-    ownedByRepoId.set(repo._id, owned);
+  if (repos === undefined) {
+    return <CenteredSpinner label="Loading automations" className="min-h-48" />;
   }
-  for (const repo of repos ?? []) {
-    const result = automationsByRepoId[repo._id];
+  if (repos.length === 0) {
+    return (
+      <div className="px-3 py-8 text-center">
+        <p className="text-sm font-medium text-foreground">No apps yet</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Connect a codebase from Home.
+        </p>
+      </div>
+    );
+  }
+  if (repos.some((repo) => byRepoId[repo._id] === undefined)) {
+    return <CenteredSpinner label="Loading automations" className="min-h-48" />;
+  }
+
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
+  const seen = new Set<string>();
+  const rows: AutomationWithApp[] = [];
+  for (const repo of repos) {
+    const result = byRepoId[repo._id];
     if (result === undefined || result instanceof Error) continue;
-    const owned = ownedByRepoId.get(repo._id) ?? [];
     for (const automation of result) {
-      if (claimed.has(automation._id)) continue;
-      owned.push(automation);
-      claimed.add(automation._id);
+      if (seen.has(automation._id)) continue;
+      seen.add(automation._id);
+      rows.push({ ...automation, app: repoById.get(automation.repoId) ?? repo });
     }
-    ownedByRepoId.set(repo._id, owned);
   }
+  const sorted = sortSessionsForSidebar(rows, settings.automationSortOrder);
 
-  const latestActivityByAppId = new Map<string, number>();
-  for (const [repoId, automations] of ownedByRepoId) {
-    let latest = 0;
-    for (const automation of automations) {
-      const at = automation.updatedAt ?? automation._creationTime;
-      if (at > latest) latest = at;
-    }
-    if (latest > 0) latestActivityByAppId.set(repoId, latest);
+  if (sorted.length === 0) {
+    return (
+      <p className="px-3 py-8 text-center text-xs font-medium text-foreground">
+        No automations yet
+      </p>
+    );
   }
-
-  const orderedRepos =
-    repos === undefined
-      ? undefined
-      : sortAppsForSidebar(repos, settings.appSortOrder, latestActivityByAppId);
 
   return (
-    <div className="flex-1 space-y-3 px-0 pb-1">
-      {orderedRepos === undefined ? (
-        <CenteredSpinner label="Loading automations" className="min-h-48" />
-      ) : orderedRepos.length === 0 ? (
-        <div className="px-3 py-8 text-center">
-          <p className="text-sm font-medium text-foreground">No apps yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Connect a codebase from Home.
-          </p>
-        </div>
-      ) : (
-        orderedRepos.map((repo) => (
-          <GlobalAutomationGroup
-            key={repo._id}
-            repo={repo}
-            automations={ownedByRepoId.get(repo._id) ?? []}
-            isLoading={loadingByRepoId.get(repo._id) === true}
-            pathname={pathname}
-            automationSortOrder={settings.automationSortOrder}
-            automationPreviewCount={settings.automationPreviewCount}
-            open={isGroupOpen(repo)}
-            onOpenChange={(open) => {
-              setGroupOpen(repo._id, open);
-            }}
-            onNavigate={onNavigate}
-          />
-        ))
-      )}
-    </div>
+    <SharedLayoutNav layoutId="global-automations" className="space-y-0.5">
+      <AnimatePresence initial={false}>
+        {sorted.map((automation) => {
+          const segment = entityPathSegment(automation);
+          if (!segment) return null;
+          const { app } = automation;
+          const isSelected = automationMatchesPath(app, segment, pathname);
+          const href: string = `${repoBasePaths(app)[0]}/automations/${segment}`;
+          return (
+            <m.div key={automation._id} {...sidebarRowPresence}>
+              <SharedLayoutNavSurface
+                itemId={automation._id}
+                isActive={isSelected}
+                className="group"
+              >
+                <SidebarListHoverCard
+                  title={automation.title}
+                  preview={sidebarTextPreview(automation.description)}
+                  createdAt={automation.createdAt}
+                  userId={automation.createdBy}
+                >
+                  <Link
+                    to={href}
+                    onClick={onNavigate}
+                    className={sidebarNavLinkClass(isSelected)}
+                  >
+                    <span
+                      className={SESSIONS_LEADING_SLOT}
+                      title={repoDisplayLabel(app)}
+                    >
+                      <AppLogo repo={app} size={14} />
+                    </span>
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        !automation.enabled && "text-muted-foreground",
+                      )}
+                    >
+                      {automation.title}
+                    </span>
+                    {automation.systemKey !== undefined && (
+                      <span className="shrink-0 rounded-full bg-surface-secondary px-1.5 text-3xs text-muted-foreground">
+                        System
+                      </span>
+                    )}
+                  </Link>
+                </SidebarListHoverCard>
+              </SharedLayoutNavSurface>
+            </m.div>
+          );
+        })}
+      </AnimatePresence>
+    </SharedLayoutNav>
   );
 }

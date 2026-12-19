@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { type MutationCtx, internalMutation } from "../_generated/server";
 import { hasRepoReferences, normalizePath } from "../repoUtils";
 import { findReposByOwnerAndName } from "./helpers";
+import { scheduleLogoSync } from "./logo";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 const upsertArgs = {
@@ -49,7 +50,7 @@ export const upsert = internalMutation({
       await refreshRow(ctx, existing, args);
       return existing._id;
     }
-    return await ctx.db.insert("githubRepos", {
+    const repoId = await ctx.db.insert("githubRepos", {
       owner: args.owner,
       name: args.name,
       installationId: args.installationId,
@@ -62,6 +63,8 @@ export const upsert = internalMutation({
       parentRepoId: args.parentRepoId,
       defaultBaseBranch: "staging",
     });
+    await scheduleLogoSync(ctx, [repoId]);
+    return repoId;
   },
 });
 

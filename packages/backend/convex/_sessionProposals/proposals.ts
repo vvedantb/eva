@@ -90,16 +90,6 @@ async function pendingProposal(
   return proposal;
 }
 
-async function owningSessionId(
-  db: DatabaseReader,
-  parentId: Doc<"sessionProposals">["parentId"],
-): Promise<Id<"sessions"> | undefined> {
-  const rawId = String(parentId);
-  const chatId = db.normalizeId("sessionChats", rawId);
-  if (chatId) return (await db.get(chatId))?.sessionId;
-  return db.normalizeId("sessions", rawId) ?? undefined;
-}
-
 export const start = authMutation({
   args: { proposalId: v.id("sessionProposals") },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
@@ -109,12 +99,10 @@ export const start = authMutation({
       args.proposalId,
       ctx.userId,
     );
-    const fromSessionId = await owningSessionId(ctx.db, proposal.parentId);
     const created = await createSession(ctx, {
       repoId: proposal.repoId,
       title: proposal.title,
       message: proposal.brief,
-      ...(fromSessionId ? { fromSessionId } : {}),
     });
     await ctx.db.patch(proposal._id, {
       status: "started",

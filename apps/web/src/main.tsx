@@ -1,6 +1,6 @@
 import { begin, finish, sampled } from "./lib/rum";
 import { convex, hadSession } from "./lib/appStartup";
-import { MotionProvider } from "@vvedantb/ui";
+import { lazyClerkUI, MotionProvider } from "@vvedantb/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -140,7 +140,7 @@ if (rootElement) {
       <QueryClientProvider client={queryClient}>
         <MotionProvider reducedMotion="never">
           <ClerkProvider
-            prefetchUI={false}
+            ui={{ ClerkUI: lazyClerkUI(clientEnv.VITE_CLERK_PUBLISHABLE_KEY) }}
             publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
             signInFallbackRedirectUrl="/home"
             signUpFallbackRedirectUrl="/home"

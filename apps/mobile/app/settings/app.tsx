@@ -10,7 +10,6 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { View } from "react-native";
 import { CommandsSection } from "@/settings/CommandsSection";
-import { pickAndUploadImage } from "@/settings/imageUpload";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
@@ -60,26 +59,10 @@ function AppSettings({ app }: { app: Doc<"githubRepos"> }) {
 function IdentitySection({ app, onLabel }: { app: Doc<"githubRepos">; onLabel: (label: string) => void }) {
   const theme = EVA_THEME[useScheme()];
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId: app._id });
-  const generateUploadUrl = useMutation(api.githubRepos.generateLogoUploadUrl);
-  const setLogo = useMutation(api.githubRepos.setLogo);
-  const [uploading, setUploading] = useState(false);
+  const refreshLogo = useMutation(api.githubRepos.refreshLogo);
   const [label, setLabel] = useState<string | null>(null);
-  const upload = () => {
-    setUploading(true);
-    pickAndUploadImage(() => generateUploadUrl({ repoId: app._id }))
-      .then(async (storageId) => {
-        if (!storageId) return;
-        await setLogo({ repoId: app._id, storageId });
-        toast.success("Logo updated", { id: "repo-logo-upload" });
-      })
-      .catch(() => toast.error("Couldn't upload logo", { id: "repo-logo-upload" }))
-      .then(() => setUploading(false));
-  };
-  const remove = () => {
-    setLogo({ repoId: app._id, storageId: null }).then(
-      () => toast.success("Logo removed", { id: "repo-logo-remove" }),
-      () => toast.error("Couldn't remove logo", { id: "repo-logo-remove" }),
-    );
+  const refresh = () => {
+    refreshLogo({ repoId: app._id }).catch(() => toast.error("Couldn't refresh logo", { id: "repo-logo-refresh" }));
   };
   return (
     <SettingsSection title="Identity">
@@ -105,14 +88,9 @@ function IdentitySection({ app, onLabel }: { app: Doc<"githubRepos">; onLabel: (
               </View>
             }
           />
-          <Button size="sm" variant="outline" fullWidth={false} disabled={uploading} onPress={upload}>
-            {uploading ? "Uploading..." : logoUrl ? "Change" : "Upload"}
+          <Button size="sm" variant="outline" fullWidth={false} onPress={refresh}>
+            Refresh from codebase
           </Button>
-          {logoUrl ? (
-            <Button size="sm" variant="ghost" fullWidth={false} disabled={uploading} onPress={remove}>
-              Remove
-            </Button>
-          ) : null}
         </View>
       </View>
     </SettingsSection>

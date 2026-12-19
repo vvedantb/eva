@@ -25,3 +25,18 @@ test("babel config resolves every preset and plugin for an Android release bundl
   assert.ok(options, "babel.config.js was ignored for app/_layout.tsx");
   assert.ok(options.plugins.length > 0, "presets resolved to no plugins");
 });
+
+test("mobile bundles import individual icons and preserve aliases", () => {
+  const appDir = mobileDir;
+  const local = createRequire(path.resolve(appDir, "package.json"));
+  const code = babel.transformSync(
+    'import { IconX as Close, Icon123 } from "@tabler/icons-react-native"; import { MaterialIcons } from "@expo/vector-icons";',
+    { configFile: false, babelrc: false, ast: true, plugins: [[local("../../scripts/mobile-icons.cjs"), { appDir }]] },
+  );
+  assert.deepEqual(code.ast.program.body.map(node => [node.specifiers[0].local.name, node.source.value]), [
+    ["Close", "@tabler/icons-react-native/IconX"],
+    ["Icon123", "@tabler/icons-react-native/IconNumber123"],
+    ["MaterialIcons", "@expo/vector-icons/MaterialIcons"],
+  ]);
+  for (const node of code.ast.program.body) assert.ok(local.resolve(node.source.value));
+});

@@ -9,6 +9,7 @@ import {
 import { authQuery, hasRepoAccess } from "../functions";
 import { prStateValidator, sessionRepoFields } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { resolveLogoUrl } from "../_githubRepos/logo";
 import {
   linkedRepoDir,
   PRIMARY_REPO_DIR,
@@ -110,9 +111,7 @@ export const listRepos = authQuery({
       name: repo.name,
       rootDirectory: repo.rootDirectory,
       label: repo.label,
-      logoUrl: repo.logoStorageId
-        ? await ctx.storage.getUrl(repo.logoStorageId)
-        : undefined,
+      logoUrl: await resolveLogoUrl(ctx.storage, repo),
       path: PRIMARY_REPO_DIR,
       branchName,
       baseBranch: resolveSessionBaseBranch(session, repo),
@@ -138,9 +137,7 @@ export const listRepos = authQuery({
           name: link.name,
           rootDirectory: linkedRepo?.rootDirectory,
           label: linkedRepo?.label,
-          logoUrl: linkedRepo?.logoStorageId
-            ? await ctx.storage.getUrl(linkedRepo.logoStorageId)
-            : undefined,
+          logoUrl: await resolveLogoUrl(ctx.storage, linkedRepo),
           path: link.path,
           branchName: link.branchName,
           baseBranch: link.baseBranch,

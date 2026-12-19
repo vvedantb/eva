@@ -4,6 +4,7 @@
     "pnpm": ">=10 <11"
   },
   "scripts": {
+    "bench:apk": "python scripts/bench-apk.py",
     "dev": "pnpm --filter @eva/web dev",
     "mobile": "pnpm --filter @eva/mobile start",
     "convex": "pnpm --filter @eva/backend dev",
@@ -94,7 +95,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.30.0",
+    "@vvedantb/config": "^0.30.5",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",

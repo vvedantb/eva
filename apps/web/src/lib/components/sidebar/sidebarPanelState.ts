@@ -1,6 +1,7 @@
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
+import type { RailViewSection } from "@eva/shared/railView";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import { railViewAt } from "@/lib/components/sidebar/railViewPaths";
@@ -172,6 +173,17 @@ function getGlobalPanelFlags({
     showSettingsPanel:
       isGlobalSettingsPanelPath(pathname) || isAppSettingsPath(pathname),
   };
+}
+
+/** Panels with a pinned "New" button above the scrolling list. */
+export type PinnedSection = RailViewSection | "documents" | "automations";
+
+export function pinnedSection(flags: SidebarPanelFlags): PinnedSection | null {
+  if (flags.showGlobalSessionsPanel) return "sessions";
+  if (flags.showGlobalProjectsPanel) return "projects";
+  if (flags.showGlobalAutomationsPanel) return "automations";
+  if (flags.railSection === "documents") return "documents";
+  return null;
 }
 
 export function getSidebarPanelFlags(

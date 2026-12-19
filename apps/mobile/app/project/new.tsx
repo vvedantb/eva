@@ -20,6 +20,7 @@ import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
+import { EvaAurora } from "@/ui/EvaAurora";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -144,6 +145,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
 function Screen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   return (
     <View className="flex-1">
+      <EvaAurora />
       <StackPageHeader title="New Project" onBack={onBack} />
       {children}
     </View>
