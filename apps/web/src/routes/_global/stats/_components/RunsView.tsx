@@ -73,8 +73,11 @@ export function RunsView({ repoIds, startTime, title, query }: RunsViewProps) {
           totalOutput: groups.totals.outputTokens,
         }}
       />
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
-        <SharedLayoutNav layoutId="runs-nav" className="space-y-4">
+      <div className="grid grid-cols-1 gap-6 md:h-[calc(100dvh-8rem)] md:min-h-96 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <SharedLayoutNav
+          layoutId="runs-nav"
+          className="space-y-4 md:min-h-0 md:overflow-y-auto"
+        >
           {sections.map((section) => (
             <div key={section.title}>
               <p className={sidebarSectionLabelClass}>{section.title}</p>
@@ -140,7 +143,7 @@ function RunGroupPanel({
   });
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 md:min-h-0 md:overflow-y-auto">
       <SettingsSection
         title={group.title}
         description={
