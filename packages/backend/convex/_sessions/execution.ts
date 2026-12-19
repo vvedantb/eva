@@ -1,3 +1,4 @@
+import { canUseSessionSandbox } from "./owner";
 import { v, type Infer } from "convex/values";
 import { MAX_CHAT_ATTACHMENTS, mentionsEva } from "@eva/shared";
 import { internal } from "../_generated/api";
@@ -542,7 +543,11 @@ export const getDaemonPrewarmData = internalQuery({
   ),
   handler: async (ctx, args) => {
     const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, args.userId))) {
+    if (
+      !(await canUseSessionSandbox(session, args.userId, () =>
+        hasRepoAccess(ctx.db, session.repoId, args.userId),
+      ))
+    ) {
       throw new Error("Not authorized");
     }
     if (!session.sandboxId || isSandboxClosingStatus(session.status)) {

@@ -1,6 +1,10 @@
-import { ConvexError } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import {
+  internalQuery,
+  type DatabaseReader,
+  type MutationCtx,
+} from "../_generated/server";
 import { allocateNumId } from "../numId";
 import { getAIModelProvider, normalizeAIModel } from "../validators";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -72,3 +76,15 @@ export async function findAveChat(
   const chat = await findMainChat(db, session._id);
   return chat ? { session, chat } : null;
 }
+
+export const isAveSandbox = internalQuery({
+  args: { sandboxId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const session = await ctx.db
+      .query("sessions")
+      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
+      .first();
+    return session?.owner.kind === "ave";
+  },
+});

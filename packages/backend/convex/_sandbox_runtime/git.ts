@@ -373,17 +373,28 @@ export async function installRuntimeEnv(
   );
 }
 
+async function sandboxGetsRepoEnv(
+  ctx: ActionCtx,
+  sandboxId: string,
+): Promise<boolean> {
+  return !(await ctx.runQuery(internal._ave.session.isAveSandbox, { sandboxId }));
+}
+
 export async function restoreRuntimeCredentials(
   ctx: ActionCtx,
   sandbox: SandboxHandle,
   repoId: Id<"githubRepos">,
 ) {
-  const [repo, { sandboxEnvVars }] = await Promise.all([
+  const [repo, { sandboxEnvVars }, repoEnv] = await Promise.all([
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveSandboxCredentials(ctx, repoId),
+    sandboxGetsRepoEnv(ctx, sandbox.id),
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
-  await installRuntimeEnv(sandbox, repo.installationId, { ...sandboxEnvVars, REPO_ID: repoId });
+  await installRuntimeEnv(sandbox, repo.installationId, {
+    ...(repoEnv ? sandboxEnvVars : {}),
+    REPO_ID: repoId,
+  });
   await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
 }
 
@@ -1762,7 +1773,11 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
+      await installRuntimeEnv(
+        sandbox,
+        installationId,
+        (await sandboxGetsRepoEnv(ctx, sandbox.id)) ? sandboxEnvVars : {},
+      );
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,
