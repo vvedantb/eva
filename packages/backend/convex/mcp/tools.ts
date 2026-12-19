@@ -150,7 +150,7 @@ export function buildTools(
     .enum(["staging", "prod"])
     .default("prod")
     .describe(
-      'Which Convex deployment to query. "prod" (default) reads from PROD_CONVEX_URL/PROD_CONVEX_DEPLOY_KEY. "staging" reads from NEXT_PUBLIC_CONVEX_URL/CONVEX_DEPLOY_KEY.',
+      '"prod" (default) or "staging" Convex deployment.',
     );
 
   tools.push(

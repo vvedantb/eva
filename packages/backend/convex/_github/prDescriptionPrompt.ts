@@ -29,7 +29,7 @@ Stats: +${params.additions} -${params.deletions} across ${params.changedFiles} f
 ${context}
 ## Output format
 
-Write GitHub-flavoured markdown with these sections, in this order. Most reviewers stop early, so what matters comes first. Drop Tradeoffs when there are none.
+Write GitHub-flavoured markdown with these sections, in this order. Most reviewers stop early, so what matters comes first.
 
 ### Why
 The problem: what was wrong or missing, for whom, and how it showed up. Then why this approach fits. One short paragraph. Use real numbers only when the Intent or diff gives them.

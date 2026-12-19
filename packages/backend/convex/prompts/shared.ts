@@ -59,6 +59,13 @@ export function buildRootDirectoryInstruction(rootDirectory: string): string {
   return `\nMonorepo: this session is for "${rootDirectory}". Start there. Change shared packages and backend when the task needs them. Leave other apps alone unless asked.`;
 }
 
+export function buildReadOnlyRootDirectoryInstruction(
+  rootDirectory: string,
+): string {
+  if (!rootDirectory) return "";
+  return `\nMonorepo: the app is in "${rootDirectory}". Start there.`;
+}
+
 export const REPLY_STYLE_INSTRUCTION = `
 
 Reply style. Use these defaults only when no Role style is set; a Role style replaces them. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over both. The visual-change report is always in full.

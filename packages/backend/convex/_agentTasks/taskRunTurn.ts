@@ -11,7 +11,6 @@ import { reconcileTaskCloseTimes } from "./closeTimes";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
-import { taskBranchName } from "../_git/branchNames";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
@@ -96,18 +95,7 @@ export async function startTaskRunTurn(
       chat = (await ctx.db.get(chat._id)) ?? chat;
     }
   }
-  const { prompt } = await buildTaskRunPrompt(ctx, {
-    task,
-    repo,
-    mode,
-    branchName: context.session.branchName || taskBranchName(task),
-    linkedRepoRows: await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("sessionRepos")
-        .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-  });
+  const prompt = await buildTaskRunPrompt(ctx, { task, repo, mode });
   const note = p.note?.trim() || undefined;
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();

@@ -2,6 +2,7 @@ export {
   AGENT_MEMORY_DIR,
   AGENT_MEMORY_FORMAT,
   buildAgentMemoryBlock,
+  buildReadOnlyRootDirectoryInstruction,
   buildRootDirectoryInstruction,
   buildCustomInstructionsBlock,
   buildReadableReposBlock,

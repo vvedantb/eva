@@ -29,7 +29,7 @@ Give every wait or dependency a fallback: "If X is not on the target branch yet,
 A report over 1,500 characters goes to an Eva doc. The task replies with the doc link and a short summary.
 
 ## 7. Model
-Read-only and text-only tasks (audits, reports, docs) run on Sonnet. Code tasks keep the default model.
+Coordinators only: pick the model by the \`create_task\` model guidance. Everyone else omits it.
 
 ## Check before you send
 - Every sentence is a fact, a rule or an acceptance item.

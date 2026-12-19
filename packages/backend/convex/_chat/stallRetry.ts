@@ -21,7 +21,7 @@ export function isStallAlert(message: {
  * the agent picks up from them instead of starting the prompt again.
  */
 export const STALL_CONTINUE_PROMPT =
-  "Your last turn stalled: the sandbox stopped responding, most likely because it ran out of memory. Check git status and your last steps, then continue where you stopped. Do not repeat finished steps. Avoid memory-heavy commands: type-check one package at a time and never start a second dev server.";
+  "Your last turn stalled: the sandbox stopped responding, most likely because it ran out of memory. Check git status, git log -3 and your last steps, then continue where you stopped. Do not repeat finished steps. Avoid memory-heavy commands: type-check one package at a time and never start a second dev server.";
 
 function shouldRetryStall(input: {
   sandboxStopped: boolean;

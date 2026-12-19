@@ -83,7 +83,7 @@ export function fleetTools(
     defineTool({
       name: "list_agents",
       description:
-        "List the other Eva agents running under your user across every repo you can access — sessions and quick tasks alike. Use this first to find an agent id for get_agent_state, send_agent_message, or stop_agent. Your own master session is never listed.",
+        "List the other Eva agents running under your user across every repo you can access — sessions and quick tasks alike. Use this first to find an agent id for get_agent_state, send_agent_message, or stop_agent. Your own chat is never listed.",
       mutating: false,
       input: {
         repoName: z

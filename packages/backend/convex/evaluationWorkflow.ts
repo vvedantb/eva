@@ -8,7 +8,7 @@ import { authMutation, hasRepoAccess } from "./functions";
 import { llmJson } from "./_shared/llmJson";
 import { buildPrBody } from "./prBody";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { buildRootDirectoryInstruction } from "./prompts";
+import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
 import { scheduleArenaCheckCompletion } from "./_arena/browserRun";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
@@ -186,7 +186,7 @@ export const getDocData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -348,7 +348,7 @@ export const getFixData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 

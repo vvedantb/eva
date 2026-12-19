@@ -230,18 +230,11 @@ async function bundle(): Promise<{ agent: string; stub: string }> {
 }
 
 function buildPrompt(brief: Brief, branch: string): string {
-  const message = buildImplementationPrompt(
-    { title: brief.title, description: brief.description, taskNumber: brief.taskNumber },
-    branch,
-    brief.isQuickTask,
-    brief.rootDirectory,
-    brief.repoOwner,
-    brief.repoName,
-    undefined,
-    brief.systemPrompt,
-    [],
-    brief.agentMemoryEnabled,
-  );
+  const message = buildImplementationPrompt({
+    task: { title: brief.title, description: brief.description, taskNumber: brief.taskNumber },
+    isQuickTask: brief.isQuickTask,
+    rootDirectory: brief.rootDirectory,
+  });
   const turn = taskOwnerPrompt(
     { title: brief.title, description: brief.description, tags: brief.tags, taskNumber: brief.taskNumber, status: "in_progress" },
     message,
@@ -255,7 +248,7 @@ function buildPrompt(brief: Brief, branch: string): string {
     systemPrompt: brief.systemPrompt,
     devPort: DEV_PORT,
     staticInSystemPrompt: chatSystemPrompt(AGENT_MODEL) !== undefined,
-    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, runsServices: true, devCommand: "pnpm dev" },
+    runtime: { ownerKey: "task-eval", inProject: !brief.isQuickTask, runsServices: true, devCommand: "pnpm dev", agentMemoryEnabled: brief.agentMemoryEnabled },
   });
 }
 
