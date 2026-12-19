@@ -904,7 +904,7 @@ jobs:
 
           start=$SECONDS
           bash "$BUILD_SCRIPT"
-          echo "Signed APK build took $((SECONDS - start)) seconds." >> "$GITHUB_STEP_SUMMARY"
+          echo "build_seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
 
       # The publish step trusts these values, and V Store's catalog sync
       # trusts the tag, asset names and release.json. Check them against the
@@ -915,6 +915,7 @@ jobs:
         env:
           EXPECTED_VERSION_NAME: ${{ steps.version.outputs.version_name }}
           EXPECTED_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          BUILD_SECONDS: ${{ steps.build.outputs.build_seconds }}
           APK: ${{ steps.build.outputs.apk }}
           RELEASE_JSON: ${{ steps.build.outputs.release_json }}
           VERSION_NAME: ${{ steps.build.outputs.version_name }}
@@ -974,7 +975,7 @@ jobs:
           fi
           [ -z "$failed" ] || exit 1
 
-          python3 scripts/bench-apk.py "$APP_NAME" "$APK"
+          python3 scripts/bench-apk.py "$APP_NAME" "$APK" --build-seconds "$BUILD_SECONDS"
           echo "Checked $expected_apk: versionName $VERSION_NAME, versionCode $VERSION_CODE, SHA-256 $actual_sha256"
           {
             echo "version_name=$VERSION_NAME"

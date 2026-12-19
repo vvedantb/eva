@@ -50,6 +50,8 @@ jobs:
         with:
           bun-version: "1.4.4"
       - run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Test Android release budgets
+        run: python3 scripts/test-apk-budgets.py
       - name: Restore base benchmark
         uses: actions/cache/restore@v6
         with:
