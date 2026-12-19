@@ -40,6 +40,10 @@ import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
+import {
+  type DocsSection,
+  useShowChatDocs,
+} from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
@@ -49,7 +53,6 @@ import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 type DocWithApp = { doc: DocRow; repo: RepoWithLogo; segment: string };
-type DocsSection = "documents" | "testing-arena";
 type DeleteTarget = { id: Id<"docs">; title: string; repo: RepoWithLogo; segment: string };
 
 interface DocsSidebarListProps {
@@ -66,7 +69,8 @@ function docHref({ repo, segment }: DocWithApp, section: DocsSection): string {
 
 /**
  * Every app's documents in one list, most recently updated first, each row
- * led by its app's logo. Documents hides PR recaps and adds a context menu;
+ * led by its app's logo. Chat documents show only when the section's "Show
+ * chat documents" option is on. Documents hides PR recaps and adds a context menu;
  * Testing Arena links each row to its test page.
  */
 export function DocsSidebarList({
@@ -80,6 +84,7 @@ export function DocsSidebarList({
     "docs",
     repos.map((repo) => repo._id),
   );
+  const [showChatDocs] = useShowChatDocs(section);
   if (docs === undefined) {
     return (
       <div className="flex items-center justify-center py-3">
@@ -92,6 +97,7 @@ export function DocsSidebarList({
   const seen = new Set<string>();
   const rows = docs
     .filter((doc) => section !== "documents" || doc.kind !== "pr-recap")
+    .filter((doc) => showChatDocs || !doc.source)
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((doc): DocWithApp[] => {
       const repo = repoById.get(doc.repoId);
