@@ -26,17 +26,14 @@ export function quickTaskLinkHref(
 export interface SessionRoleShape {
   workStatus?: string;
   projectId?: string;
-  owner?: { kind: string };
 }
 
 /**
  * True for standalone work: a session outside any project with a work
- * record. Its page opens on the Task tab. Old shape until tasksIntoSessions
- * runs: `owner.kind === "standalone"`.
+ * record. Its page opens on the Task tab.
  */
 export function isStandaloneWorkSession(session: SessionRoleShape): boolean {
-  if (session.projectId !== undefined) return false;
-  return session.workStatus !== undefined || session.owner?.kind === "standalone";
+  return session.projectId === undefined && session.workStatus !== undefined;
 }
 
 export function sessionOpensOnTask(status: string | undefined): boolean {

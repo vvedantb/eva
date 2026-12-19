@@ -7,7 +7,7 @@ import {
   type SessionChatContext,
 } from "../_sessionChats/helpers";
 import { isSessionArchived } from "../_sessions/archive";
-import { coordinatorProjectId, sessionIdOfTask, withWorkRecord } from "../_sessions/record";
+import { coordinatorProjectId, asWorkSession } from "../_sessions/record";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
 import { entityHref } from "@eva/shared";
@@ -100,18 +100,12 @@ function onExactChat(
 
 /**
  * The phone chat a target id names: a session chat, a session (its main
- * chat) or a project (its coordinator). An old task id (old shape until
- * tasksIntoSessions runs; also old `/quick-task/<id>` links) opens its session.
+ * chat) or a project (its coordinator).
  */
 export async function resolveMobileChat(
   db: GenericDatabaseReader<DataModel>,
   target: string,
 ): Promise<ResolvedMobileChat | null> {
-  const oldTaskId = db.normalizeId("agentTasks", target);
-  if (oldTaskId) {
-    const movedTo = await sessionIdOfTask(db, oldTaskId);
-    return movedTo ? await resolveMobileChat(db, movedTo) : null;
-  }
   const sessionChatId = db.normalizeId("sessionChats", target);
   const sessionId = db.normalizeId("sessions", target);
   if (sessionChatId || sessionId) {
@@ -124,7 +118,7 @@ export async function resolveMobileChat(
       const owner = await resolveMobileChat(db, coordinatorOf);
       return owner && onExactChat(owner, context);
     }
-    const work = await withWorkRecord(db, context.session);
+    const work = asWorkSession(context.session);
     const session = work ?? context.session;
     const project = work?.projectId ? await db.get(work.projectId) : null;
     const repo = await db.get(session.repoId);

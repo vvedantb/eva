@@ -87,7 +87,7 @@ async function setUpPreview(sync: string[] | undefined) {
       repoId,
       userId,
       title: "Data sync (preview)",
-      owner: { kind: "projectPreview", projectId },
+      previewOf: projectId,
       status: "active",
       sandboxId: SANDBOX_ID,
       branchName: buildProjectBranchName(projectId),

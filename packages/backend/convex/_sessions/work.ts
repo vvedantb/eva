@@ -10,7 +10,7 @@ import { insertSessionRepos } from "./insertRepos";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import type { WorkSession } from "./record";
 
-type TaskStatus = Doc<"agentTasks">["status"];
+type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 /** What a new piece of work starts with; everything else stays unset. */
 export type NewWork = {

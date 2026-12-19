@@ -14,7 +14,7 @@ import {
   sessionHasOpenTurn,
 } from "./addToProject";
 import { isStandaloneSession } from "./owner";
-import { coordinatorProjectId, withWorkRecord } from "./record";
+import { coordinatorProjectId, asWorkSession } from "./record";
 
 const MAX_GROUP_SESSIONS = 20;
 const IDLE_RETRY_MS = 30_000;
@@ -100,7 +100,7 @@ async function projectOfSession(
   session: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
   const projectId =
-    coordinatorProjectId(session) ?? (await withWorkRecord(ctx.db, session))?.projectId;
+    coordinatorProjectId(session) ?? asWorkSession(session)?.projectId;
   return projectId === undefined ? null : await ctx.db.get(projectId);
 }
 

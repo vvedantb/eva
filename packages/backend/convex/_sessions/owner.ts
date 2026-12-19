@@ -3,12 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
-import {
-  coordinatorProjectId,
-  isProjectSession,
-  sessionIdOfTask,
-  type WorkSession,
-} from "./record";
+import { isProjectSession, type WorkSession } from "./record";
 
 /**
  * What a session is: standalone work, a project session ("task"), a project
@@ -30,14 +25,16 @@ export const ownedSessionOwnerValidator = v.union(
 /** See `ownedSessionOwnerValidator`. */
 export type OwnedSessionOwner = typeof ownedSessionOwnerValidator.type;
 
-type RoleFields = Pick<Doc<"sessions">, "owner" | "workStatus" | "projectId" | "coordinatorOf">;
+type RoleFields = Pick<
+  Doc<"sessions">,
+  "workStatus" | "projectId" | "coordinatorOf" | "previewOf" | "aveThreadOf"
+>;
 
 /** What a session is (see `SessionOwner`). */
 export function sessionOwner(session: RoleFields): SessionOwner {
-  const projectId = coordinatorProjectId(session);
-  if (projectId !== undefined) return { kind: "project", projectId };
-  const owner = session.owner;
-  if (owner?.kind === "projectPreview" || owner?.kind === "ave") return owner;
+  if (session.coordinatorOf !== undefined) return { kind: "project", projectId: session.coordinatorOf };
+  if (session.previewOf !== undefined) return { kind: "projectPreview", projectId: session.previewOf };
+  if (session.aveThreadOf !== undefined) return { kind: "ave", threadId: session.aveThreadOf };
   return isProjectSession(session) ? { kind: "task" } : { kind: "standalone" };
 }
 
@@ -46,21 +43,14 @@ export function isStandaloneSession(session: RoleFields): boolean {
   return sessionOwner(session).kind === "standalone";
 }
 
-/** The session a chat or link names by kind; a task id is an old id from outside.
- * Old shape until tasksIntoSessions runs: a task id resolves to its session.
- */
+/** The session a chat or link names by kind. */
 export async function findEntitySession(
   db: DatabaseReader,
-  kind: "session" | "task" | "project",
+  kind: "session" | "project",
   id: string,
 ): Promise<Doc<"sessions"> | null> {
   if (kind === "session") {
     const sessionId = db.normalizeId("sessions", id);
-    return sessionId ? await db.get(sessionId) : null;
-  }
-  if (kind === "task") {
-    const taskId = db.normalizeId("agentTasks", id);
-    const sessionId = taskId ? await sessionIdOfTask(db, taskId) : undefined;
     return sessionId ? await db.get(sessionId) : null;
   }
   const projectId = db.normalizeId("projects", id);
@@ -120,11 +110,11 @@ export function sessionSandboxProfile(
  * its repo, and a user in their own Manager Ave session.
  */
 export function canUseSessionSandbox(
-  session: Pick<Doc<"sessions">, "owner" | "userId">,
+  session: Pick<Doc<"sessions">, "aveThreadOf" | "userId">,
   userId: Id<"users">,
   repoAccess: () => Promise<boolean>,
 ): Promise<boolean> {
-  if (session.owner?.kind === "ave" && session.userId === userId) {
+  if (session.aveThreadOf !== undefined && session.userId === userId) {
     return Promise.resolve(true);
   }
   return repoAccess();
@@ -141,24 +131,14 @@ export function assertStandaloneSession(
   }
 }
 
-/**
- * A project's coordinator chat session. Old shape until tasksIntoSessions
- * runs: a coordinator row still marked `owner.kind === "project"`.
- */
+/** A project's coordinator chat session. */
 export async function findCoordinatorSession(
   db: DatabaseReader,
   projectId: Id<"projects">,
 ): Promise<Doc<"sessions"> | null> {
-  const marked = await db
-    .query("sessions")
-    .withIndex("by_coordinator_of", (q) => q.eq("coordinatorOf", projectId))
-    .first();
-  if (marked) return marked;
   return await db
     .query("sessions")
-    .withIndex("by_owner_kind_and_project", (q) =>
-      q.eq("owner.kind", "project").eq("owner.projectId", projectId),
-    )
+    .withIndex("by_coordinator_of", (q) => q.eq("coordinatorOf", projectId))
     .first();
 }
 
@@ -172,16 +152,14 @@ export async function findOwnedSession(
   return session && session.deletedAt === undefined ? session : null;
 }
 
-/** A project's preview session (it keeps `owner.kind === "projectPreview"`). */
+/** A project's preview session. */
 export async function findProjectPreviewSession(
   db: DatabaseReader,
   projectId: Id<"projects">,
 ): Promise<Doc<"sessions"> | null> {
   return await db
     .query("sessions")
-    .withIndex("by_owner_kind_and_project", (q) =>
-      q.eq("owner.kind", "projectPreview").eq("owner.projectId", projectId),
-    )
+    .withIndex("by_preview_of", (q) => q.eq("previewOf", projectId))
     .unique();
 }
 

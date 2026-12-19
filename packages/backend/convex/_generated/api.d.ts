@@ -232,6 +232,7 @@ import type * as _migrations_backfillExperimentalFlags from "../_migrations/back
 import type * as _migrations_backfillNumIds from "../_migrations/backfillNumIds.js";
 import type * as _migrations_backfillQueuedMessageOrder from "../_migrations/backfillQueuedMessageOrder.js";
 import type * as _migrations_backfillSessionChats from "../_migrations/backfillSessionChats.js";
+import type * as _migrations_clearTaskIdFields from "../_migrations/clearTaskIdFields.js";
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
@@ -241,7 +242,6 @@ import type * as _migrations_removeProjectIdField from "../_migrations/removePro
 import type * as _migrations_removeSessionStartupRequestedAt from "../_migrations/removeSessionStartupRequestedAt.js";
 import type * as _migrations_removeSnapshotWarmupFields from "../_migrations/removeSnapshotWarmupFields.js";
 import type * as _migrations_repoSkills from "../_migrations/repoSkills.js";
-import type * as _migrations_tasksIntoSessions from "../_migrations/tasksIntoSessions.js";
 import type * as _mobile_chatTarget from "../_mobile/chatTarget.js";
 import type * as _notifications_digestWindow from "../_notifications/digestWindow.js";
 import type * as _notifications_reminders from "../_notifications/reminders.js";
@@ -885,6 +885,7 @@ declare const fullApi: ApiFromModules<{
   "_migrations/backfillNumIds": typeof _migrations_backfillNumIds;
   "_migrations/backfillQueuedMessageOrder": typeof _migrations_backfillQueuedMessageOrder;
   "_migrations/backfillSessionChats": typeof _migrations_backfillSessionChats;
+  "_migrations/clearTaskIdFields": typeof _migrations_clearTaskIdFields;
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
@@ -894,7 +895,6 @@ declare const fullApi: ApiFromModules<{
   "_migrations/removeSessionStartupRequestedAt": typeof _migrations_removeSessionStartupRequestedAt;
   "_migrations/removeSnapshotWarmupFields": typeof _migrations_removeSnapshotWarmupFields;
   "_migrations/repoSkills": typeof _migrations_repoSkills;
-  "_migrations/tasksIntoSessions": typeof _migrations_tasksIntoSessions;
   "_mobile/chatTarget": typeof _mobile_chatTarget;
   "_notifications/digestWindow": typeof _notifications_digestWindow;
   "_notifications/reminders": typeof _notifications_reminders;

@@ -674,13 +674,7 @@ export async function signAndLaunchScript(
   );
 }
 
-type PersistableSessionId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"projects">
-  | Id<"agentTasks">;
-
-export function sessionClaudeUuid(sessionId: PersistableSessionId): string {
+export function sessionClaudeUuid(sessionId: string): string {
   const hex = createHash("sha256")
     .update(String(sessionId))
     .digest("hex")

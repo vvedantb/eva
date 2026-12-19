@@ -11,7 +11,7 @@ import { createNotification } from "./notifications";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { isEntityArchived, isEntityDeleted } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
-import { isProjectSession, withWorkRecord } from "./_sessions/record";
+import { isProjectSession, asWorkSession } from "./_sessions/record";
 import {
   ensureMainChat,
   findMainChat,
@@ -223,7 +223,7 @@ async function loadSource(
     if (!id) return null;
     const row = await ctx.db.get(id);
     if (!row) return null;
-    const session = (await withWorkRecord(ctx.db, row)) ?? row;
+    const session = asWorkSession(row) ?? row;
     const inProject = isProjectSession(session);
     return {
       sourceKind,

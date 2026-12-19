@@ -11,7 +11,7 @@ import { logTaskEvent } from "./taskEvents";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { requestSessionSandboxStop } from "../_sessions/sandbox";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { branchMerged, taskRunPending } from "./settle";
@@ -68,7 +68,7 @@ export async function reopenMergedTask(
       stopReason: { kind: "task" },
     });
   }
-  const reopened = await loadWorkSessionForWrite(ctx, session._id);
+  const reopened = await loadWorkSession(ctx.db, session._id);
   if (!reopened) return false;
   await startTaskRunTurn(ctx, reopened, {
     userId: p.userId,
@@ -86,7 +86,7 @@ export const reopenTaskOnTurnStart = internalMutation({
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const { session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    const work = await loadWorkSessionForWrite(ctx, session._id);
+    const work = await loadWorkSession(ctx.db, session._id);
     if (!work || !(await needsFreshBranch(ctx.db, work))) return null;
     return await moveToFreshBranch(ctx, work);
   },

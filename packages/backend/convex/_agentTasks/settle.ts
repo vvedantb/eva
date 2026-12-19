@@ -17,7 +17,7 @@ import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
 import { isTrackedWorkflowRunning } from "../workflowManager";
-import { isProjectSession, loadWorkSessionForWrite } from "../_sessions/record";
+import { isProjectSession, loadWorkSession } from "../_sessions/record";
 
 export async function branchMerged(
   db: DatabaseReader,
@@ -85,7 +85,7 @@ export async function settleSessionPrs(
   sessionId: Id<"sessions">,
   ownWorkflowId?: string,
 ): Promise<boolean> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session) return false;
   const projectId = session.projectId;
   if (projectId === undefined) return false;

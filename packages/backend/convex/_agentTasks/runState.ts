@@ -2,7 +2,7 @@ import type { Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { loadWorkSessionForWrite } from "../_sessions/record";
+import { loadWorkSession } from "../_sessions/record";
 import type { taskRunValidator } from "../_validators/tableFields";
 import { cancelScheduledFunction } from "../_scheduling/helpers";
 
@@ -59,7 +59,7 @@ async function applyTaskRunEvent(
   sessionId: Id<"sessions">,
   event: TaskRunEvent,
 ): Promise<TaskRunTransition & { previous: TaskRun | undefined }> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session)
     return { ok: false, reason: "Session not found", previous: undefined };
   const previous = taskRunState(session);

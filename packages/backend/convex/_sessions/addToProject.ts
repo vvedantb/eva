@@ -19,7 +19,7 @@ import { findMainChat } from "../_sessionChats/helpers";
 import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
 import { assertStandaloneSession, sessionOwner } from "./owner";
-import { loadWorkSessionForWrite, withWorkRecord } from "./record";
+import { asWorkSession } from "./record";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 
@@ -28,7 +28,7 @@ const DESCRIPTION_LIMIT = 4000;
 /** The status a session gets when it joins a project, from its PR. */
 export function addedTaskStatus(
   prState: Doc<"sessions">["prState"],
-): Doc<"agentTasks">["status"] {
+): NonNullable<Doc<"sessions">["workStatus"]> {
   if (prState === "merged") return "done";
   if (prState === "open") return "code_review";
   return "in_progress";
@@ -99,7 +99,6 @@ export async function moveSessionIntoProject(
   const { session, project, creator } = params;
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
-  await loadWorkSessionForWrite(ctx, session._id);
   const now = Date.now();
   await ctx.db.patch(session._id, {
     projectId: project._id,
@@ -182,7 +181,7 @@ export async function ownedSessionHref(
   if (owner.kind === "project" || owner.kind === "projectPreview") {
     return await projectPageHref(db, owner.projectId);
   }
-  const work = await withWorkRecord(db, session);
+  const work = asWorkSession(session);
   if (work?.projectId === undefined) return null;
   const project = await db.get(work.projectId);
   const repo = project ? await db.get(project.repoId) : null;

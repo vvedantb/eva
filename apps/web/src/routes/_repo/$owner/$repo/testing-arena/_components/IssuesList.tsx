@@ -44,7 +44,7 @@ export function IssuesList({ report }: { report: EvaluationReport }) {
   const [isCreating, setIsCreating] = useState(false);
   const createTasks = useMutation(api.evaluationReports.createTasksFromIssues);
 
-  const selectableIssues = issues.filter((i) => !i.taskId);
+  const selectableIssues = issues.filter((i) => i.sessionId === undefined);
   const allSelected =
     selectableIssues.length > 0 &&
     selectableIssues.every((i) => selected.has(i.id));

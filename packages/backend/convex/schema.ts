@@ -7,7 +7,6 @@ import {
   automationFields,
   automationRunFields,
   changelogVoteFields,
-  agentTaskFields,
   pullRequestFields,
   sessionFields,
   sessionRepoFields,
@@ -93,7 +92,6 @@ const schema = defineSchema({
     .index("by_team", ["boundTeamId"])
     .index("by_uploader", ["uploadedBy"])
     .index("by_source_session", ["sourceSessionId"])
-    .index("by_source_task", ["sourceTaskId"])
     .index("by_source_project", ["sourceProjectId"])
     .index("by_chat_parent", ["chatParentId"]),
 
@@ -109,44 +107,9 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
 
-  agentTasks: defineTable(agentTaskFields)
-    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
-    .index("by_repo", ["repoId"])
-    .index("by_repo_and_status", ["repoId", "status"])
-    .index("by_repo_status_and_archived", ["repoId", "status", "archivedAt"])
-    .index("by_creator_repo_project_archive_status", ["createdBy", "repoId", "projectId", "archivedAt", "status"])
-    .index("by_repo_creator_project_archive_pr", ["repoId", "createdBy", "projectId", "archivedAt", "prState"])
-    .index("by_repo_status_archived_and_creator", [
-      "repoId",
-      "status",
-      "archivedAt",
-      "createdBy",
-    ])
-    .index("by_repo_and_updatedAt", ["repoId", "updatedAt"])
-    .index("by_repo_project_status_archived_and_updatedAt", [
-      "repoId",
-      "projectId",
-      "status",
-      "archivedAt",
-      "updatedAt",
-    ])
-    .index("by_repo_project_status_archived_and_createdAt", [
-      "repoId",
-      "projectId",
-      "status",
-      "archivedAt",
-      "createdAt",
-    ])
-    .index("by_project", ["projectId"])
-    .index("by_project_and_status", ["projectId", "status"])
-    .index("by_project_archive_pr", ["projectId", "archivedAt", "prState"])
-    .index("by_project_status_archive_retries", ["projectId", "status", "archivedAt", "coordinatorRetries"])
-    .index("by_repo_and_numId", ["repoId", "numId"]),
-
   pullRequests: defineTable(pullRequestFields)
     .index("by_pr_url", ["prUrl"])
     .index("by_session", ["owner.sessionId"])
-    .index("by_task", ["owner.taskId"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
     .index("by_repo_and_createdAt", ["repoId", "createdAt"])
@@ -158,17 +121,14 @@ const schema = defineSchema({
     .index("by_head_and_watch", ["headBranch", "watch.startedAt"]),
 
   agentTaskRunSummaries: defineTable({
-    taskId: v.optional(v.id("agentTasks")),
     sessionId: v.optional(v.id("sessions")),
     repoId: v.id("githubRepos"),
     lastRunStartedAt: v.optional(v.number()),
   })
-    .index("by_task", ["taskId"])
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
 
   taskRuns: defineTable({
-    taskId: v.optional(v.id("agentTasks")),
     sessionId: v.optional(v.id("sessions")),
     repoId: v.id("githubRepos"),
     turnId: v.id("turns"),
@@ -177,7 +137,6 @@ const schema = defineSchema({
     succeeded: v.boolean(),
   })
     .index("by_turn", ["turnId"])
-    .index("by_task", ["taskId"])
     .index("by_session", ["sessionId"])
     .index("by_repo_and_startedAt", ["repoId", "startedAt"])
     .index("by_repo_and_finishedAt", ["repoId", "finishedAt"]),
@@ -190,7 +149,6 @@ const schema = defineSchema({
     .index("by_connected_by", ["connectedBy"]),
 
   taskSubscribers: defineTable(taskSubscriberFields)
-    .index("by_task", ["taskId"])
     .index("by_session", ["sessionId"])
     .index("by_session_and_user", ["sessionId", "userId"]),
 
@@ -216,7 +174,6 @@ const schema = defineSchema({
   projectTaskReports: defineTable(projectTaskReportFields)
     .index("by_project_state_kind", ["projectId", "state", "kind"])
     .index("by_project", ["projectId"])
-    .index("by_task_and_state", ["taskId", "state"])
     .index("by_session_and_state", ["sessionId", "state"]),
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
@@ -236,7 +193,6 @@ const schema = defineSchema({
     .index("by_reply_to", ["replyTo"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
-    .index("by_coordinator_task", ["coordinatorLink.taskId", "timestamp"])
     .index("by_coordinator_session", ["coordinatorLink.sessionId", "timestamp"])
     .index("by_parent_and_task_event", ["parentId", "taskEvent.field"])
     .searchIndex("search_content", {
@@ -256,21 +212,11 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
-    .index("by_user_and_pr_state", ["userId", "prState", "owner.kind", "deletedAt", "archive.archivedAt"])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_status", ["status"])
-    .index("by_repo_owner_deleted_and_archived_at", [
-      "repoId",
-      "owner.kind",
-      "deletedAt",
-      "archive.archivedAt",
-    ])
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
-    .index("by_task_deleted_linked", ["owner.taskId", "deletedAt", "linkedRepoCount"])
-    .index("by_owner_task", ["owner.taskId", "deletedAt"])
-    .index("by_owner_kind_and_project", ["owner.kind", "owner.projectId"])
     .index("by_repo_project_deleted_archived", [
       "repoId",
       "projectId",
@@ -327,6 +273,8 @@ const schema = defineSchema({
     ])
     .index("by_project_deleted_pr", ["projectId", "deletedAt", "prState"])
     .index("by_coordinator_of", ["coordinatorOf"])
+    .index("by_preview_of", ["previewOf"])
+    .index("by_branch", ["branchName"])
     .index("by_repo_and_legacy_task_number", ["repoId", "legacyTaskNumber"]),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
@@ -409,7 +357,6 @@ const schema = defineSchema({
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_session", ["sessionId"])
     .index("by_source_session", ["sourceSessionId"])
-    .index("by_source_task", ["sourceTaskId"])
     .index("by_source_project", ["sourceProjectId"])
     .index("by_chat_parent", ["chatParentId"])
     .index("by_repo_and_pr_url", ["repoId", "prUrl"])
@@ -418,7 +365,6 @@ const schema = defineSchema({
 
   chatLogEntries: defineTable(chatLogEntryFields)
     .index("by_source_session", ["sourceSessionId"])
-    .index("by_source_task", ["sourceTaskId"])
     .index("by_source_project", ["sourceProjectId"])
     .index("by_message", ["messageId"])
     .index("by_repo", ["repoId"]),
@@ -518,7 +464,7 @@ const schema = defineSchema({
     action: v.string(),
     prUrl: v.optional(v.string()),
     merged: v.optional(v.boolean()),
-    taskId: v.optional(v.id("agentTasks")),
+    taskId: v.optional(v.string()),
     sessionId: v.optional(v.id("sessions")),
     status: webhookEventStatusValidator,
     createdAt: v.number(),

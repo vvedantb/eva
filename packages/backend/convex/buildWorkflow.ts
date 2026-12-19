@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { loadWorkSessionForWrite, type WorkSession } from "./_sessions/record";
+import { loadWorkSession, type WorkSession } from "./_sessions/record";
 import { normalizeIdOrThrow } from "./functions";
 import {
   mergeHandedTask,
@@ -30,7 +30,7 @@ async function coordinatorProjectSession(
   projectId: string,
   sessionId: Id<"sessions">,
 ): Promise<WorkSession> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || String(session.projectId) !== projectId) {
     throw new Error("That task is not part of this project.");
   }

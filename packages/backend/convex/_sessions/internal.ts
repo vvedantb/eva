@@ -1,7 +1,7 @@
 import { internal } from "../_generated/api";
 import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { loadWorkSessionForWrite, withWorkRecord } from "./record";
+import { asWorkSession } from "./record";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
@@ -33,23 +33,19 @@ export const getInternal = internalQuery({
   },
 });
 
-/** A work session with its record (`withWorkRecord`), or null. */
+/** A work session with its record (`asWorkSession`), or null. */
 export const getWorkInternal = internalQuery({
   args: { id: v.id("sessions") },
   returns: v.union(sessionValidator, v.null()),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.id);
-    return session ? await withWorkRecord(ctx.db, session) : null;
+    return session ? asWorkSession(session) : null;
   },
 });
 
 export const getForEntityInternal = internalQuery({
   args: {
-    entityKind: v.union(
-      v.literal("session"),
-      v.literal("task"),
-      v.literal("project"),
-    ),
+    entityKind: v.union(v.literal("session"), v.literal("project")),
     entityId: v.string(),
   },
   returns: v.union(sessionValidator, v.null()),
@@ -164,7 +160,6 @@ export const applyGeneratedTitle = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session || !isStandaloneSession(session)) return null;
     if (session.title !== DEFAULT_SESSION_TITLE) return null;
-    await loadWorkSessionForWrite(ctx, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       title: args.title,
       updatedAt: Date.now(),
@@ -237,7 +232,6 @@ export const applyRegeneratedTitle = internalMutation({
       title.length > 0 &&
       title !== session.title &&
       title !== DEFAULT_SESSION_TITLE;
-    if (shouldApply) await loadWorkSessionForWrite(ctx, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),

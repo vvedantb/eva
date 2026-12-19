@@ -78,15 +78,7 @@ async function fixture() {
       createdAt: now,
       updatedAt: now,
     });
-    const taskZ = await ctx.db.insert("agentTasks", {
-      repoId: repoZ,
-      title: "Z task",
-      status: "todo",
-      createdAt: now,
-      updatedAt: now,
-      createdBy: zed,
-    });
-    return { ann, ben, zed, teamA, repoA, repoZ, docZ, taskZ };
+    return { ann, ben, zed, teamA, repoA, repoZ, docZ };
   });
   return {
     t,

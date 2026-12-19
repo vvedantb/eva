@@ -64,19 +64,6 @@ export function useProjectByNumId(
   return resolveEntity(param, project, legacy);
 }
 
-/**
- * An old project task link that names the task by its document id: the path
- * with its old task number, which `/projects/P/N` then redirects through
- * `sessions.legacyTaskPage`. Null when the param is already a number.
- */
-export function useProjectTaskDocIdRedirect(
-  param: string | undefined,
-  repoId: Id<"githubRepos">,
-): string | null {
-  const legacy = useLegacyRedirect(param, repoId, "agentTasks");
-  return legacy.kind === "redirect" ? legacy.to : null;
-}
-
 export function useDocByNumId(
   param: string | undefined,
   repoId: Id<"githubRepos">,

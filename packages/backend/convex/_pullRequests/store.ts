@@ -21,7 +21,6 @@ import {
 import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { extractPrNumber } from "../_github/prUrl";
 import { isEntityArchived, isEntityDeleted } from "../numId";
-import { sessionIdOfTask } from "../_sessions/record";
 import { internal } from "../_generated/api";
 import { isSessionArchived } from "../_sessions/archive";
 import { newPrWatch } from "./watchEvaluate";
@@ -53,15 +52,11 @@ export function derivePrStateFromEvent(
   return null;
 }
 
-/**
- * The owner a stored PR row summarises into. Null for a task-owned row: old
- * shape until tasksIntoSessions runs (the migration re-points it to its session).
- */
-export function ownerRef(owner: PrOwner): PrOwnerRef | null {
+/** The owner a stored PR row summarises into. */
+export function ownerRef(owner: PrOwner): PrOwnerRef {
   if (owner.kind === "session") {
     return { kind: "session", sessionId: owner.sessionId };
   }
-  if (owner.kind === "task") return null;
   return { kind: "project", projectId: owner.projectId };
 }
 
@@ -73,8 +68,7 @@ function sameOwner(a: PrOwnerRef, b: PrOwner): boolean {
 }
 
 async function syncRowOwnerPrSummary(ctx: MutationCtx, owner: PrOwner): Promise<void> {
-  const ref = ownerRef(owner);
-  if (ref) await syncOwnerPrSummary(ctx, ref);
+  await syncOwnerPrSummary(ctx, ownerRef(owner));
 }
 
 export async function listOwnerPullRequests(
@@ -302,13 +296,11 @@ export async function recordPullRequest(
   if (prNumber === null) return null;
   const now = Date.now();
   const existing = await findPullRequestByUrl(ctx.db, args.prUrl);
-  const owner =
-    existing === null || existing.owner.kind === "task" ? args.owner : existing.owner;
+  const owner = existing === null ? args.owner : existing.owner;
   const primary = args.primary || existing?.primary === true;
 
   if (primary) {
-    const ref = ownerRef(owner);
-    for (const row of ref ? await listOwnerPullRequests(ctx.db, ref) : []) {
+    for (const row of await listOwnerPullRequests(ctx.db, ownerRef(owner))) {
       if (row.primary && row.prUrl !== args.prUrl) {
         await ctx.db.patch(row._id, { primary: false, updatedAt: now });
       }
@@ -379,7 +371,6 @@ export async function activePrChat(
     const user = await ctx.db.get(session.userId);
     return user === null ? null : { kind: "session", id: session._id, user };
   }
-  if (owner.kind === "task") return null;
   const project = await ctx.db.get(owner.projectId);
   if (!project || isEntityArchived(project)) return null;
   const user = await ctx.db.get(project.userId);
@@ -609,9 +600,8 @@ async function projectBranchSession(
 /**
  * The owner of a PR opened from an Eva branch: `eva/session-<id>` is the
  * session (or one of its linked repos); `eva/task-<id>` is an old project
- * task branch, owned by the session the task moved into; `eva/project-<id>`
- * is the project session working on the project branch, else the project.
- * Old shape until tasksIntoSessions runs: a task id resolves to its session.
+ * task branch, owned by the session that kept it; `eva/project-<id>` is the
+ * project session working on the project branch, else the project.
  */
 export async function resolvePrOwnerFromBranch(
   db: DatabaseReader,
@@ -625,7 +615,7 @@ export async function resolvePrOwnerFromBranch(
     const sessionId =
       parsed.kind === "session"
         ? db.normalizeId("sessions", parsed.id)
-        : await oldTaskSessionId(db, parsed.id);
+        : await oldTaskBranchSessionId(db, args.branch);
     const session = sessionId ? await db.get(sessionId) : null;
     return session ? await resolveSessionPrOwner(db, session, args.branch, repo) : null;
   }
@@ -652,12 +642,15 @@ export async function resolvePrOwnerFromBranch(
   };
 }
 
-async function oldTaskSessionId(
+async function oldTaskBranchSessionId(
   db: DatabaseReader,
-  id: string,
+  branch: string,
 ): Promise<Id<"sessions"> | null> {
-  const taskId = db.normalizeId("agentTasks", id);
-  return taskId ? ((await sessionIdOfTask(db, taskId)) ?? null) : null;
+  const session = await db
+    .query("sessions")
+    .withIndex("by_branch", (q) => q.eq("branchName", branch))
+    .first();
+  return session?._id ?? null;
 }
 
 export function sessionRepoPullRequest(

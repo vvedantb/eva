@@ -29,7 +29,7 @@ import {
   ownedSessionActivity,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { loadWorkSessionForWrite, type WorkSession } from "../_sessions/record";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { findMainChat } from "../_sessionChats/helpers";
 import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
@@ -359,7 +359,7 @@ async function liveProjectSession(
   projectId: Id<"projects">,
   sessionId: Id<"sessions">,
 ): Promise<WorkSession | null> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   return session && session.projectId === projectId && session.deletedAt === undefined
     ? session
     : null;
@@ -475,7 +475,7 @@ export async function retryFailedTask(
   sessionId: Id<"sessions">,
   note: string,
 ): Promise<void> {
-  const session = await loadWorkSessionForWrite(ctx, sessionId);
+  const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || session.projectId === undefined || session.deletedAt !== undefined) {
     throw new Error("Project task not found");
   }

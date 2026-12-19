@@ -11,7 +11,7 @@ import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stopTaskRun } from "../_agentTasks/taskRunTurn";
 import { cancelChatExecution } from "./execution";
 import { findCoordinatorSession } from "./owner";
-import { withWorkRecord } from "./record";
+import { asWorkSession } from "./record";
 import { requestSessionSandboxStop } from "./sandbox";
 
 /** Stops a chat's turn, and its session's task run when it is a piece of work. */
@@ -19,7 +19,7 @@ export async function stopChat(
   ctx: MutationCtx,
   context: SessionChatContext,
 ): Promise<void> {
-  const work = await withWorkRecord(ctx.db, context.session);
+  const work = asWorkSession(context.session);
   if (work) await stopTaskRun(ctx, work);
   await cancelChatExecution(ctx, context, { holdQueue: true });
 }

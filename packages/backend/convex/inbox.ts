@@ -22,7 +22,7 @@ import { getReadRow, inboxRank, lastChatActivityAt } from "./chatReads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
-import { coordinatorProjectId, isProjectSession, withWorkRecord } from "./_sessions/record";
+import { coordinatorProjectId, isProjectSession, asWorkSession } from "./_sessions/record";
 
 const inboxChatIdValidator = v.union(v.id("projects"), v.id("sessions"));
 
@@ -119,7 +119,7 @@ async function loadInboxChat(
   if (coordinatorOf !== undefined) {
     return resolveOwner ? await loadInboxChat(db, coordinatorOf) : null;
   }
-  const doc = (await withWorkRecord(db, row)) ?? row;
+  const doc = asWorkSession(row) ?? row;
   if (doc.deletedAt !== undefined) return null;
   return isProjectSession(doc) || !isSessionArchived(doc) ? { kind: "session", doc } : null;
 }

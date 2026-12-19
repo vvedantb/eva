@@ -12,8 +12,7 @@ import { loadSessionChat } from "../_sessionChats/helpers";
 import {
   coordinatorProjectId,
   loadWorkSession,
-  loadWorkSessionForWrite,
-  withWorkRecord,
+  asWorkSession,
   type WorkSession,
 } from "../_sessions/record";
 import { loadProjectTaskRows } from "../_projects/taskTable";
@@ -70,13 +69,13 @@ async function sessionCallerOwner(
   if (coordinatorOf !== undefined) {
     return { kind: "project", projectId: String(coordinatorOf) };
   }
-  if (session.owner?.kind === "ave") {
-    const thread = await db.get(session.owner.threadId);
+  if (session.aveThreadOf !== undefined) {
+    const thread = await db.get(session.aveThreadOf);
     return thread && thread.archivedAt === undefined
-      ? { kind: "ave", threadId: String(session.owner.threadId) }
+      ? { kind: "ave", threadId: String(session.aveThreadOf) }
       : null;
   }
-  const work = await withWorkRecord(db, session);
+  const work = asWorkSession(session);
   return work?.projectId === undefined
     ? null
     : {
@@ -261,8 +260,7 @@ export const editSessionAsCoordinator = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = assertInProject(
-      await loadWorkSessionForWrite(
-        ctx,
+      await loadWorkSession(ctx.db,
         normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session"),
       ),
       args.projectId,

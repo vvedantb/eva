@@ -1,7 +1,7 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { withWorkRecord, type WorkSession } from "../_sessions/record";
+import { asWorkSession, type WorkSession } from "../_sessions/record";
 import { undeliveredWakes } from "./coordinatorWake";
 import { postTaskReportInCoordinatorChat } from "./exchange";
 
@@ -101,7 +101,7 @@ export async function forwardTaskMediaToCoordinator(
   },
 ): Promise<void> {
   const parent = await parentSession(ctx.db, params.reply.parentId);
-  const session = parent ? await withWorkRecord(ctx.db, parent) : null;
+  const session = parent ? asWorkSession(parent) : null;
   if (!session || session.projectId === undefined || session.deletedAt !== undefined) return;
   const projectId = session.projectId;
   const names = captureNames(params.mediaStorageIds, params.mediaNames);

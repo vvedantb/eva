@@ -18,7 +18,6 @@ import { findCoordinatorSession } from "../_sessions/owner";
 import {
   isProjectSession,
   loadWorkSession,
-  loadWorkSessionForWrite,
   type WorkSession,
 } from "../_sessions/record";
 import type { SessionChatContext } from "../_sessionChats/helpers";
@@ -194,7 +193,7 @@ export async function routePersonChatMessage(
   },
 ): Promise<PersonChatRoute> {
   if (!isProjectSession(params.context.session)) return "continue";
-  const session = await loadWorkSessionForWrite(ctx, params.context.session._id);
+  const session = await loadWorkSession(ctx.db, params.context.session._id);
   if (!session?.projectId) return "continue";
   if (
     await reopenMergedTask(ctx, session, {
@@ -238,7 +237,7 @@ export const answerAskAsCoordinator = internalMutation({
       projectId: args.projectId,
       sessionId: args.sessionId,
     });
-    const session = await loadWorkSessionForWrite(ctx, sessionId);
+    const session = await loadWorkSession(ctx.db, sessionId);
     if (!session) throw new Error("That task is not part of this project.");
     const open = await findOpenAsk(ctx.db, session._id);
     if (open && !(await canResumeAskingTask(ctx, session))) {

@@ -36,11 +36,6 @@ export function buildSessionBranchName(sessionId: Id<"sessions">): string {
   return `${EVA_BRANCH_PREFIX}session-${String(sessionId)}`;
 }
 
-/** Old shape until tasksIntoSessions runs: the branch an unmigrated project task ran on (`eva/task-<id>`). */
-export function buildTaskBranchName(taskId: Id<"agentTasks">): string {
-  return `${EVA_BRANCH_PREFIX}task-${String(taskId)}`;
-}
-
 type BranchSession = Pick<Doc<"sessions">, "_id" | "branchName">;
 
 /** The branch a work session runs on. */

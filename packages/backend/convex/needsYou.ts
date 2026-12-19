@@ -24,7 +24,7 @@ import {
   coordinatorProjectId,
   isStandaloneWork,
   loadWorkSession,
-  withWorkRecord,
+  asWorkSession,
   type WorkSession,
 } from "./_sessions/record";
 import { LIST_LIMIT, SMALL_SET_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
@@ -197,12 +197,8 @@ async function chatSource(
   };
 }
 
-async function withRecords(
-  db: DatabaseReader,
-  rows: readonly Doc<"sessions">[],
-): Promise<WorkSession[]> {
-  const work = await Promise.all(rows.map((row) => withWorkRecord(db, row)));
-  return work.filter((row) => row !== null);
+function withRecords(rows: readonly Doc<"sessions">[]): WorkSession[] {
+  return rows.map(asWorkSession).filter((row) => row !== null);
 }
 
 async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) {
@@ -222,7 +218,7 @@ async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) 
       .paginate({ cursor, numItems: READ_PAGE_SIZE })),
   ]);
   const sessions = new Map(
-    (await withRecords(db, [...reviews, ...retries])).map(session => [session._id, session]),
+    withRecords([...reviews, ...retries]).map(session => [session._id, session]),
   );
   const asks = new Map<Id<"sessions">, Doc<"projectTaskReports">>();
   for (const report of reports) {
@@ -308,7 +304,7 @@ async function quickTaskRows(
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
   const byStatus = async (status: "code_review" | "business_review" | "todo") =>
-    await withRecords(db, await db
+    withRecords(await db
       .query("sessions")
       .withIndex("by_creator_repo_project_deleted_workStatus", (q) =>
         q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
@@ -318,7 +314,7 @@ async function quickTaskRows(
       .take(PER_KIND_LIMIT));
   const isQuickTask = (session: WorkSession) => session.origin !== "session";
   const reviews = async () => {
-    const open = await withRecords(db, await db.query("sessions")
+    const open = withRecords(await db.query("sessions")
       .withIndex("by_repo_creator_project_deleted_pr", q =>
         q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
           .eq("deletedAt", undefined).eq("prState", "open"))
@@ -476,7 +472,7 @@ async function questionRows(
           href: entityHref("project", repo, project.numId),
         };
       }
-      const work = await withWorkRecord(db, session);
+      const work = asWorkSession(session);
       if (!work) return null;
       if (work.projectId === undefined) {
         if (work.userId !== userId) return null;

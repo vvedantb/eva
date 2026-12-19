@@ -32,7 +32,7 @@ import {
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
 } from "./owner";
-import { withWorkRecord } from "./record";
+import { asWorkSession } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
@@ -230,8 +230,7 @@ export const list = authQuery({
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await filterStartedSessions(
-      ctx.db,
+    const sessions = filterStartedSessions(
       await listRepoSessionsByArchive(ctx.db, args.repoId, false),
     );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
@@ -272,7 +271,7 @@ export const recordStatus = authQuery({
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    return (await withWorkRecord(ctx.db, session))?.workStatus ?? null;
+    return asWorkSession(session)?.workStatus ?? null;
   },
 });
 

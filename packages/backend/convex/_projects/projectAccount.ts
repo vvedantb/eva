@@ -5,7 +5,7 @@ import type { ChatSettingsSource } from "../_sessionChats/helpers";
 import { findWorkChat } from "../_sessions/ownerState";
 import {
   coordinatorProjectId,
-  withWorkRecord,
+  asWorkSession,
   type WorkSession,
 } from "../_sessions/record";
 
@@ -59,7 +59,7 @@ export async function sessionAccountHolder(
 ): Promise<Id<"users">> {
   const fallback = session.createdBy ?? session.userId;
   if (providerAccountId === undefined) return fallback;
-  const projectId = (await withWorkRecord(db, session))?.projectId;
+  const projectId = asWorkSession(session)?.projectId;
   const project = projectId !== undefined ? await db.get(projectId) : null;
   return accountHolder(
     project ? await projectAccount(db, project) : null,
@@ -73,6 +73,6 @@ export async function sessionProject(
   session: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
   const projectId =
-    coordinatorProjectId(session) ?? (await withWorkRecord(db, session))?.projectId;
+    coordinatorProjectId(session) ?? asWorkSession(session)?.projectId;
   return projectId !== undefined ? await db.get(projectId) : null;
 }

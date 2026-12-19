@@ -5,20 +5,19 @@ import {
   isSessionArchived,
   unarchiveSession,
 } from "./archive";
-import { isProjectSession, withWorkRecord } from "./record";
+import { isProjectSession } from "./record";
 
 /** True for Done and Cancelled. */
-export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
+export function isTerminalTaskStatus(status: NonNullable<Doc<"sessions">["workStatus"]>) {
   return status === "done" || status === "cancelled";
 }
 
-async function isFinishedProjectSession(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-): Promise<boolean> {
-  if (!isProjectSession(session)) return false;
-  const work = await withWorkRecord(ctx.db, session);
-  return work !== null && isTerminalTaskStatus(work.workStatus);
+function isFinishedProjectSession(session: Doc<"sessions">): boolean {
+  return (
+    isProjectSession(session) &&
+    session.workStatus !== undefined &&
+    isTerminalTaskStatus(session.workStatus)
+  );
 }
 
 /** Unarchives a finished project session while a turn runs in it. */
@@ -28,7 +27,7 @@ export async function holdFinishedTaskSession(
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
   if (!session || !isSessionArchived(session)) return;
-  if (!(await isFinishedProjectSession(ctx, session))) return;
+  if (!isFinishedProjectSession(session)) return;
   await unarchiveSession(ctx, sessionId, { touch: false });
 }
 
@@ -39,6 +38,6 @@ export async function releaseFinishedTaskSession(
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
   if (!session || isSessionArchived(session)) return;
-  if (!(await isFinishedProjectSession(ctx, session))) return;
+  if (!isFinishedProjectSession(session)) return;
   await archiveSession(ctx, session);
 }

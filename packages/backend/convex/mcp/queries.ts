@@ -10,7 +10,7 @@ import { isSessionArchived } from "../_sessions/archive";
 import { findCoordinatorSession } from "../_sessions/owner";
 import {
   isWorkSession,
-  withWorkRecord,
+  asWorkSession,
   type WorkSession,
 } from "../_sessions/record";
 import { MCP_ENTITY_KINDS, type McpEntityKind } from "./projectScope";
@@ -294,7 +294,7 @@ export const resolveChatTargetForUser = internalQuery({
     }
 
     const session = hit.doc;
-    const work = await withWorkRecord(ctx.db, session);
+    const work = asWorkSession(session);
     const deleted = (work ?? session).deletedAt !== undefined;
     if (deleted && args.includeDeleted !== true) return null;
     const projectId = work?.projectId;
@@ -371,15 +371,11 @@ function rowsPerScan(
   return Math.max(1, Math.min(limit, Math.floor(ENTITY_SCAN_BUDGET / scans)));
 }
 
-async function liveWorkSessions(
-  ctx: QueryCtx,
+function liveWorkSessions(
   rows: readonly Doc<"sessions">[],
   archivedProjects: ReadonlySet<string>,
-): Promise<WorkSession[]> {
-  const records = await Promise.all(
-    rows.map((row) => withWorkRecord(ctx.db, row)),
-  );
-  return records.filter(
+): WorkSession[] {
+  return rows.map(asWorkSession).filter(
     (row): row is WorkSession =>
       row !== null &&
       row.deletedAt === undefined &&
@@ -406,7 +402,7 @@ async function scanSessions(
       )
       .order("desc")
       .take(take);
-    return liveWorkSessions(ctx, rows, archivedProjects);
+    return liveWorkSessions(rows, archivedProjects);
   }
   if (status !== undefined) {
     const narrowed = asSessionStatus(status);
@@ -423,7 +419,7 @@ async function scanSessions(
       (row) => isWorkSession(row) && !isEntityDeleted(row),
       take,
     );
-    return liveWorkSessions(ctx, rows, archivedProjects);
+    return liveWorkSessions(rows, archivedProjects);
   }
   const rows = await takeMatching(
     (cursor, numItems) =>
@@ -435,7 +431,7 @@ async function scanSessions(
     (row) => isWorkSession(row) && !isEntityDeleted(row),
     take,
   );
-  return liveWorkSessions(ctx, rows, archivedProjects);
+  return liveWorkSessions(rows, archivedProjects);
 }
 
 async function scanProjects(
@@ -642,7 +638,7 @@ export const listAgentSessions = internalQuery({
           ),
           archivedProjectIds(ctx.db, repoId),
         ]);
-        const live = await liveWorkSessions(ctx, rows, archivedProjects);
+        const live = liveWorkSessions(rows, archivedProjects);
         return live.map((session) => ({
           kind: "session" as const,
           id: String(session._id),

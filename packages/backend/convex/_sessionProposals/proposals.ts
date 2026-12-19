@@ -1,4 +1,4 @@
-import { sessionIdOfTask, sessionProjectRef } from "../_sessions/record";
+import { sessionProjectRef } from "../_sessions/record";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -30,15 +30,12 @@ async function isProjectChat(
   entityId: string,
 ): Promise<boolean> {
   if (entityKind === "project") return true;
-  const taskId = db.normalizeId("agentTasks", entityId);
-  const sessionId =
-    db.normalizeId("sessions", entityId) ??
-    (taskId ? await sessionIdOfTask(db, taskId) : undefined);
+  const sessionId = db.normalizeId("sessions", entityId);
   const session = sessionId ? await db.get(sessionId) : null;
   return session !== null && sessionProjectRef(session) !== undefined;
 }
 
-/** Old shape until tasksIntoSessions runs: a task id resolves to its session. */
+/** A proposal posted in a chat. */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,

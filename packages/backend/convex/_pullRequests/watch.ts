@@ -22,7 +22,7 @@ import {
 import { resolveChatParent } from "../_chat/chatParent";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
-import { chatEntityKindValidator } from "../_validators/enums";
+import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
 async function scheduleWatchCheck(
   ctx: MutationCtx,
@@ -123,7 +123,7 @@ export const noteBasePush = internalMutation({
 
 function ownerFor(
   ctx: MutationCtx,
-  kind: Doc<"pullRequests">["owner"]["kind"],
+  kind: ChatEntityKind,
   id: string,
 ): PrOwnerRef | null {
   if (kind === "session") {

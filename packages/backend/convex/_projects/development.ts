@@ -6,7 +6,7 @@ import {
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { loadWorkSessionForWrite } from "../_sessions/record";
+import { loadWorkSession } from "../_sessions/record";
 
 export const createFromTasks = authMutation({
   args: {
@@ -21,7 +21,7 @@ export const createFromTasks = authMutation({
     }
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     const sessions = await Promise.all(
-      args.sessionIds.map((id) => loadWorkSessionForWrite(ctx, id)),
+      args.sessionIds.map((id) => loadWorkSession(ctx.db, id)),
     );
     if (sessions.some((session) => session !== null && session.repoId !== args.repoId)) {
       throw new Error("Tasks must belong to this repository");

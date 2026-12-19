@@ -183,7 +183,7 @@ export const setWatch = authMutation({
     const row = await ctx.db.get(pullRequestId);
     if (!row) return null;
     const owner = ownerRef(row.owner);
-    if (!owner || !(await canReadOwner(ctx.db, owner, ctx.userId))) {
+    if (!(await canReadOwner(ctx.db, owner, ctx.userId))) {
       throw new Error("Not authorized");
     }
     if (!watching) {
