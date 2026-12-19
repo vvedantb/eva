@@ -136,7 +136,7 @@ export function UserInitials({
       {!hideLastSeen && user.lastSeenAt && (
         <span
           className={cn(
-            "absolute -bottom-px -right-px block rounded-full border-2 border-background",
+            "absolute bottom-0 right-0 block rounded-full border-2 border-background",
             dotSize,
             online ? "bg-success" : "bg-warning",
           )}

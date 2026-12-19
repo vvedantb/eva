@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { UiConfigProvider } from "@vvedantb/ui";
 import { z } from "zod";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
+import { AvatarSection } from "./_components/ui-gallery/AvatarSection";
 import { FeedbackSection } from "./_components/ui-gallery/FeedbackSection";
 import { ControlsSection } from "./_components/ui-gallery/ControlsSection";
 import {
@@ -26,6 +27,7 @@ import { MarkdownSection } from "./_components/ui-gallery/MarkdownSection";
 
 const SECTION_NAMES = [
   "feedback",
+  "avatars",
   "controls",
   "dialog",
   "popover",
@@ -43,6 +45,7 @@ const SECTION_NAMES = [
 
 const SECTIONS: Record<(typeof SECTION_NAMES)[number], () => ReactNode> = {
   feedback: FeedbackSection,
+  avatars: AvatarSection,
   controls: ControlsSection,
   dialog: DialogSection,
   popover: PopoverSection,

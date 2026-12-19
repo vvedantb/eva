@@ -8,6 +8,7 @@
 - Web `InitialsAvatar` now takes `user` (not `initials`) and builds the initials and tone itself. `user={undefined}` shows a neutral person glyph. It replaces the "U" fallbacks in `UserMessageAvatar` and plan `ChatMessage`.
 - Phone `ui/InitialsAvatar` uses the same tones (`experimental_backgroundImage` + `boxShadow`) and the same person glyph (react-native-svg).
 - The presence dot on `UserInitials` moved from bottom-left to bottom-right.
+- `/dev/ui-gallery?section=avatars` shows every state: tones, no user, sizes, presence and facepile.
 - `userDisplayName` in `userInitials.ts` replaces the local `getUserName` copy; `previewAuthorInitials` is gone.
 
 ## Follow-ups
