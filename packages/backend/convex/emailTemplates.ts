@@ -245,7 +245,6 @@ function formatChangelogWeek(publishedAt: number): string {
   return `Week ${isoWeek(start.getTime())} · ${from}–${formatDate(end.getTime())}`;
 }
 
-/** A rounded pill link with an emoji and a word, for one-click votes. */
 function renderVotePill(href: string, emoji: string, label: string): string {
   return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 6px 8px 0;padding:7px 14px;border-radius:999px;background-color:#ffffff;font-size:13px;line-height:18px;font-weight:600;color:${TEXT};text-decoration:none;white-space:nowrap;">${emoji}&nbsp;&nbsp;${label}</a>`;
 }
