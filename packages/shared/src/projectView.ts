@@ -626,16 +626,18 @@ export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
 
 /**
  * A project row's section (`listSection`): its coordinator's question or
- * turn (`projectListLeadingMark`), else its sandbox.
+ * turn (`projectListLeadingMark`), then `unread`, else its sandbox.
  */
 export function projectListSection(
   project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
   status: Pick<ProjectListStatus, "running"> | undefined,
+  unread: boolean,
 ): ListSection {
   const mark = projectListLeadingMark(project, status);
   return listSection({
     awaitingAnswer: mark === "awaiting_answer",
     working: mark === "running",
+    unread,
     sandbox: projectSandboxDisplayStatus(project),
   });
 }

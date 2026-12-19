@@ -58,6 +58,7 @@ import {
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SidebarSectionLabel } from "@/lib/components/sidebar/_components/SidebarSectionLabel";
+import { useOpenChatUnread } from "@/lib/components/sidebar/_utils/useOpenChatUnread";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -84,7 +85,7 @@ interface SidebarNavProps {
 
 /**
  * Cross-app Projects list for the rail: Board and Timeline rows, then the
- * projects in status sections (Needs you, Working, Awake, Asleep), or as
+ * projects in status sections (Needs you, Unread, Working, Awake, Asleep), or as
  * collapsible groups, one per app or one per stage (the options menu's Group by, sorted by its Sort
  * apps and Sort projects). Only the
  * person's own projects unless "Show all projects" is on. Only To Do
@@ -324,6 +325,9 @@ function ProjectsStatusList({
 }: SidebarNavProps & { repos: RepoWithLogo[] }) {
   const { withApps: rows, statusById } = useSidebarProjectRows(repos);
   const sandboxHidden = useSimpleViewPart("sandboxControls");
+  const unreadOf = useOpenChatUnread(
+    rows?.find((row) => isProjectSelected(row.repo, row.project, pathname))?.project,
+  );
   if (rows === undefined) {
     return (
       <div className="flex items-center justify-center py-3">
@@ -340,7 +344,8 @@ function ProjectsStatusList({
   }
   const sections = sectionRows(
     rows,
-    (row) => projectListSection(row.project, statusById.get(row.project._id)),
+    (row) =>
+      projectListSection(row.project, statusById.get(row.project._id), unreadOf(row.project)),
     sandboxHidden,
   );
   return sections.map((section) => (
