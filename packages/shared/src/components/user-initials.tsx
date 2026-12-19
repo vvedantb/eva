@@ -77,7 +77,7 @@ export function AvatarDisc({
   );
 }
 
-/** Tinted, glossy initials disc; no user shows a neutral person glyph. */
+/** Tinted, glossy initials disc; no user shows a neutral "?". */
 export function InitialsAvatar({
   user,
   size = "sm",
@@ -90,7 +90,7 @@ export function InitialsAvatar({
   if (!user) {
     return (
       <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
-        <PersonGlyph />
+        ?
       </AvatarDisc>
     );
   }
@@ -120,16 +120,6 @@ export function OverflowAvatar({
     <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
       +{count}
     </AvatarDisc>
-  );
-}
-
-function PersonGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-full" fill="currentColor">
-      <circle cx="12" cy="9.75" r="4.1" fill="rgb(255 255 255 / 0.55)" />
-      <circle cx="12" cy="9.4" r="4.1" />
-      <ellipse cx="12" cy="24.5" rx="8" ry="8.5" />
-    </svg>
   );
 }
 
