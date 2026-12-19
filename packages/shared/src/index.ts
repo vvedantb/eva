@@ -253,6 +253,7 @@ export {
   type ArchivableKind,
 } from "./archive";
 export {
+  asProjectTaskSource,
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,

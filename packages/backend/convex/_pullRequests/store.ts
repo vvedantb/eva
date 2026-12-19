@@ -28,7 +28,6 @@ import {
   schedulePrLifecycleActions,
   type PrLifecycleTransition,
 } from "../_github/prLifecycleActions";
-import { CHAT_ENTITY_KINDS, type ChatEntityKind } from "../_validators/enums";
 import type { SiblingPr } from "../prBody";
 
 export type PrOwner = Infer<typeof prOwnerValidator>;
@@ -506,16 +505,19 @@ export async function applyPrLifecycleTransition(
   }
 }
 
+const EVA_OWNER_BRANCH_KINDS = ["session", "task", "project"] as const;
+
 const EVA_OWNER_BRANCH = new RegExp(
-  `^${EVA_BRANCH_PREFIX}(session|task|project)-([^-/]+)(-.+)?$`,
+  `^${EVA_BRANCH_PREFIX}(${EVA_OWNER_BRANCH_KINDS.join("|")})-([^-/]+)(-.+)?$`,
 );
 
+/** The owner an Eva branch names; `task` is an old project task branch. */
 export function parseEvaOwnerBranch(
   branch: string,
-): { kind: ChatEntityKind; id: string } | null {
+): { kind: (typeof EVA_OWNER_BRANCH_KINDS)[number]; id: string } | null {
   const match = EVA_OWNER_BRANCH.exec(branch);
   if (!match) return null;
-  const kind = CHAT_ENTITY_KINDS.find((entry) => entry === match[1]);
+  const kind = EVA_OWNER_BRANCH_KINDS.find((entry) => entry === match[1]);
   if (!kind) return null;
   return { kind, id: match[2] };
 }

@@ -90,7 +90,7 @@ export function notificationHref(
     const href = entityHref("session", repo, session.numId);
     return threadRootId === undefined ? href : `${href}/replies${thread}`;
   }
-  return entityHref("task", repo, undefined);
+  return entityHref("session", repo, undefined);
 }
 
 /**

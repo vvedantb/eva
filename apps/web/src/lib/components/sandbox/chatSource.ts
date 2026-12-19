@@ -1,17 +1,21 @@
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import type { ChatSourceKind } from "@eva/shared";
 import { encodeRepoParam } from "@/lib/utils/repoUrl";
 
 export type ChatSourceArg = FunctionArgs<
   typeof api.docs.listForSource
 >["source"];
 
-export type ChatSource = NonNullable<
+type StoredChatSource = NonNullable<
   FunctionReturnType<typeof api.docs.listForSource>[number]["source"]
 >;
 
-export type ChatSourceKind = ChatSource["kind"];
+export type ChatSource = Omit<StoredChatSource, "kind"> & { kind: ChatSourceKind };
+
+export type { ChatSourceKind } from "@eva/shared";
 export {
+  asProjectTaskSource,
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,

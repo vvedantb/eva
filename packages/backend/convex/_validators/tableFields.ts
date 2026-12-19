@@ -74,20 +74,6 @@ const avePageContextArgFields = {
   timeZone: v.string(),
   selection: v.optional(v.string()),
 };
-/**
- * The retired `sessions.owner`, still stored on project preview and Manager
- * Ave rows until `dataMigrations:sessionOwnerMarkers` moves it to
- * `previewOf` / `aveThreadOf`. No code reads it; a follow-up drops it. Its
- * task kinds went with `agentTasks` (schema-narrowing-ok: tasksIntoSessions).
- */
-export const sessionOwnerValidator = v.union(
-  v.object({
-    kind: v.literal("projectPreview"),
-    projectId: v.id("projects"),
-  }),
-  v.object({ kind: v.literal("ave"), threadId: v.id("aveThreads") }),
-);
-
 export const avePageContextArgValidator = v.object(avePageContextArgFields);
 
 export const avePageEntityValidator = v.object({
@@ -234,7 +220,6 @@ export const repoEntityTypeValidator = v.union(
   v.literal("sessions"),
   v.literal("docs"),
   v.literal("projects"),
-  v.literal("agentTasks"),
   v.literal("automations"),
 );
 
@@ -331,7 +316,6 @@ export const taskEventValidator = v.object({
  */
 export const coordinatorLinkValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
@@ -343,7 +327,6 @@ export const coordinatorLinkValidator = v.object({
  */
 export const sentToTaskValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
 });
 
@@ -354,7 +337,6 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("prCheck") }),
   v.object({
     kind: v.literal("projectUpdate"),
-    taskId: v.optional(v.string()),
     sessionId: v.optional(v.id("sessions")),
   }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
@@ -547,7 +529,9 @@ export const taskRunValidator = v.object({
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
  * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
- * `/projects/P/<task number>` links redirect.
+ * `/projects/P/<task number>` links redirect. The old `owner` field went
+ * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
+ * across tables after schema-narrowing-ok: clearTaskIdFields.
  */
 export const sessionWorkFields = {
   projectId: v.optional(v.id("projects")),
@@ -598,7 +582,6 @@ export const sessionFields = {
       sandboxDeleteAfter: v.optional(v.number()),
     }),
   ),
-  owner: v.optional(sessionOwnerValidator),
   createdBy: v.optional(v.id("users")),
   planContent: v.optional(v.string()),
   lastInteractionMode: v.optional(interactionModeValidator),
@@ -943,7 +926,6 @@ export const automationRunFields = {
   eventKey: v.optional(v.string()),
   targetUrl: v.optional(v.string()),
   eventCursor: v.optional(v.number()),
-  createdTaskId: v.optional(v.string()),
   createdSessionId: v.optional(v.id("sessions")),
   superseded: v.optional(v.boolean()),
   headSha: v.optional(v.string()),
@@ -1066,7 +1048,6 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
-  threadTaskIds: v.optional(v.array(v.string())),
   threadSessionIds: v.optional(v.array(v.id("sessions"))),
   taskEvent: v.optional(taskEventValidator),
   replyQuote: v.optional(
@@ -1074,7 +1055,7 @@ export const messageFields = {
   ),
 };
 
-/** One person's Manager Ave chat: its session (`owner.kind` "ave") runs in the sandbox. */
+/** One person's Manager Ave chat: its session (`aveThreadOf` set) runs in the sandbox. */
 export const aveThreadFields = {
   userId: v.id("users"),
   sessionId: v.optional(v.id("sessions")),
@@ -1111,7 +1092,6 @@ export const queuedMessageFields = {
 };
 
 export const taskSubscriberFields = {
-  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
   userId: v.id("users"),
   subscribed: v.boolean(),
@@ -1210,7 +1190,6 @@ export const sandboxGitCredentialsFields = {
 export const chatSourceFields = {
   sourceKind: v.optional(chatEntityKindValidator),
   sourceSessionId: v.optional(v.id("sessions")),
-  sourceTaskId: v.optional(v.string()),
   sourceProjectId: v.optional(v.id("projects")),
 };
 

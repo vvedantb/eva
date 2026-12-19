@@ -161,7 +161,6 @@ export const conversationMessageValidator = v.object({
  */
 export const findingTriageValidator = v.object({
   severity: findingSeverityValidator,
-  duplicateOfTaskId: v.optional(v.string()),
   duplicateOfSessionId: v.optional(v.id("sessions")),
   duplicateOfNumId: v.optional(v.number()),
   duplicateProbability: v.number(),
@@ -220,7 +219,6 @@ export const automationFindingValidator = v.object({
   severity: findingSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.string()),
   sessionId: v.optional(v.id("sessions")),
   triage: v.optional(findingTriageValidator),
 });

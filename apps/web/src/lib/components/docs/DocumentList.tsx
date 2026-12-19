@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { IconFile } from "@tabler/icons-react";
 import {
@@ -33,21 +34,26 @@ export function DocumentList({
   }
   return (
     <SessionSourceList>
-      {docs.map((doc) => (
-        <SessionSourceRow
-          key={doc._id}
-          title={doc.title}
-          preview={doc.contentPreview ?? null}
-          timeLabel={compactRelativeTime(doc.updatedAt)}
-          icon={<IconFile size={16} />}
-          link={<button type="button" onClick={() => onOpen(doc._id)} />}
-          trailing={
-            showTaskSource && doc.source?.kind === "task" ? (
-              <ChatSourceLink source={doc.source} sandboxTab="documents" />
-            ) : undefined
-          }
-        />
-      ))}
+      {docs.map((doc) => {
+        const taskSource = showTaskSource
+          ? asProjectTaskSource(doc.source)
+          : null;
+        return (
+          <SessionSourceRow
+            key={doc._id}
+            title={doc.title}
+            preview={doc.contentPreview ?? null}
+            timeLabel={compactRelativeTime(doc.updatedAt)}
+            icon={<IconFile size={16} />}
+            link={<button type="button" onClick={() => onOpen(doc._id)} />}
+            trailing={
+              taskSource ? (
+                <ChatSourceLink source={taskSource} sandboxTab="documents" />
+              ) : undefined
+            }
+          />
+        );
+      })}
     </SessionSourceList>
   );
 }

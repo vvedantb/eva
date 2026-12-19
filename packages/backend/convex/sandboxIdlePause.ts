@@ -15,7 +15,12 @@ import {
 } from "./_githubRepos/helpers";
 import { filterActiveEntities } from "./numId";
 import { resolveUserDisplayFirstName } from "./_userProviderAccounts/defaults";
-import { entityHref, sandboxPresenceRoomId } from "@eva/shared";
+import {
+  entityHref,
+  projectTaskPath,
+  repoBasePath,
+  sandboxPresenceRoomId,
+} from "@eva/shared";
 import { firstPresentUserInRoom } from "./presence";
 import {
   openChatEntityIdsFor,
@@ -40,7 +45,6 @@ import {
   resolveIdleThresholds,
   type IdleThresholds,
 } from "./_sandbox/idlePolicy";
-import { chatEntityKindValidator } from "./_validators/enums";
 import {
   sandboxActivitySourceValidator,
   sandboxIdlePauseModeValidator,
@@ -120,7 +124,7 @@ export const switchOffInternal = internalMutation({
 const AWAKE_PER_REPO_LIMIT = 64;
 
 const awakeSandboxValidator = v.object({
-  kind: chatEntityKindValidator,
+  kind: v.union(v.literal("session"), v.literal("task"), v.literal("project")),
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
@@ -158,17 +162,14 @@ export const listAwakeSandboxes = authQuery({
           entities.map(async (entity) => {
             const candidate = await inspectEntity(ctx, entity);
             if (!candidate) return null;
-            const shown = await shownSandboxOwner(ctx, entity.doc);
+            const shown = await shownSandboxOwner(ctx, entity.doc, repo);
             return {
               kind: shown.kind,
               entityId: String(entity.doc._id),
               title: shown.title,
               repoLabel: repoDisplayLabel(repo),
               repoId: repo._id,
-              href:
-                shown.numId === undefined
-                  ? undefined
-                  : entityHref(shown.kind, repo, shown.numId),
+              href: shown.href,
               busy: candidate.busy,
               viewerName: await displayName(ctx, candidate.presentUserId),
               lastUserActivityAt: candidate.lastUserActivityAt,
@@ -217,22 +218,34 @@ async function awakeEntitiesInRepo(
 async function shownSandboxOwner(
   ctx: QueryCtx,
   session: Doc<"sessions">,
+  repo: Doc<"githubRepos">,
 ): Promise<{
   kind: "session" | "task" | "project";
   title: string;
-  numId: number | undefined;
+  href: string | undefined;
 }> {
   const owner = sessionOwner(session);
   if (owner.kind === "task") {
     const work = asWorkSession(session);
-    if (work) return { kind: "task", title: work.title, numId: work.numId };
+    if (work) {
+      const project = work.projectId ? await ctx.db.get(work.projectId) : null;
+      const href =
+        project?.numId !== undefined && work.numId !== undefined
+          ? projectTaskPath(repoBasePath(repo), project.numId, work.numId)
+          : undefined;
+      return { kind: "task", title: work.title, href };
+    }
   } else if (owner.kind === "project" || owner.kind === "projectPreview") {
     const project = await ctx.db.get(owner.projectId);
     if (project) {
-      return { kind: "project", title: project.title, numId: project.numId };
+      const href =
+        project.numId === undefined ? undefined : entityHref("project", repo, project.numId);
+      return { kind: "project", title: project.title, href };
     }
   }
-  return { kind: "session", title: session.title, numId: session.numId };
+  const href =
+    session.numId === undefined ? undefined : entityHref("session", repo, session.numId);
+  return { kind: "session", title: session.title, href };
 }
 
 async function inspectEntity(

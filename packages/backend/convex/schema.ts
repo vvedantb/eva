@@ -464,7 +464,6 @@ const schema = defineSchema({
     action: v.string(),
     prUrl: v.optional(v.string()),
     merged: v.optional(v.boolean()),
-    taskId: v.optional(v.string()),
     sessionId: v.optional(v.id("sessions")),
     status: webhookEventStatusValidator,
     createdAt: v.number(),
