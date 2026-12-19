@@ -12,8 +12,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/accounts/AccountsClient.tsx, shared account "Last used" line: Shared accounts show who last ran on them and when, because a standing share is only safe if its owner can see the spend.
 - apps/web/src/lib/components/accounts/AccountsClient.tsx, sharing help paragraph: The switch explanation is visible text linked by aria-describedby, not a title tooltip, because touch users never see a title.
 - apps/web/src/lib/components/accounts/AddAccountDialog.tsx, provider chip className: Chips gain a 40px minimum height below sm for touch targets, and keep their 30px desktop density.
-- apps/web/src/lib/components/analytics/ActivityTimelineChart.tsx, animation option type: The option keeps the literal easing type from CHART_ANIMATION, not string, because Chart.js only accepts its own easing names.
-- apps/web/src/lib/components/analytics/ActivityTimelineChart.tsx, lineChartModules: chart.js and react-chartjs-2 load through a dynamic import, so stats pages do not pay the bundle cost up front.
+- apps/web/src/lib/components/analytics/RunsOverTimeChart.tsx, lineChartModules: chart.js and react-chartjs-2 load through a dynamic import, so stats pages do not pay the bundle cost up front.
 - apps/web/src/lib/components/analytics/EvaMergeShareChart.tsx, lineChartModules: chart.js and react-chartjs-2 load through a dynamic import, so stats pages do not pay the bundle cost up front.
 - apps/web/src/lib/components/analytics/EvaMergeShareChart.tsx, merged-share data mapping: Buckets with no merges or no history map to null, not 0, because 0% would read as "none by Eva" when the data is simply absent.
 - apps/web/src/lib/components/analytics/Leaderboard.tsx, activityOf: The score bar uses real PR and task counts, not an invented score, and each bar is sized against the top contributor.
