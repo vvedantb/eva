@@ -31,7 +31,7 @@
 - `apps/web/vite/shikiTrim.ts` keeps about 80 common languages (plus the languages they embed) and the github-light and github-dark themes. Other grammars become an empty grammar with the same name, scope and aliases, so those files show as plain text and never throw "language not found". Other themes keep only their editor colours.
 - Removed the `vendor-motion` chunk group so motion features can split out of the entry chunk.
 - After: 17.8 MB of JS in total (-23%), 469 KiB gzip on first load. `bundle.allJsKiB` budget lowered from 28,000 to 20,000.
-- Measured: making `MotionProvider` in `@vvedantb/ui` load `domMax` lazily cuts first load to 437 KiB gzip (-7%). That change belongs in the `@vvedantb/ui` repo.
+- `@vvedantb/ui` 0.106.6 loads `domMax` lazily in `MotionProvider`. First load 473.6 to 441.3 KiB gzip (476.5 on main, -7.4%). `bundle.appGzipKiB` budget lowered from 600 to 480.
 
 ## Decisions
 

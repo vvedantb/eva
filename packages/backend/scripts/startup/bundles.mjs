@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 export const bundleLimits = {
-  "bundle.appGzipKiB": 600,
+  "bundle.appGzipKiB": 480,
   "bundle.handoffGzipKiB": 200,
   "bundle.allJsKiB": 20000,
 };
