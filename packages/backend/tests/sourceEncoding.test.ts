@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
@@ -26,21 +26,27 @@ const TEXT_EXTENSIONS = [
 // oxlint-disable-next-line no-control-regex -- this test hunts control bytes.
 const CONTROL_BYTES = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
 
+const paths = trackedTextFiles();
+
 describe("tracked source files are plain text", () => {
-  test("no source file contains a control byte", () => {
+  test("no source file contains a control byte", async () => {
     const offenders: string[] = [];
-    for (const path of trackedTextFiles()) {
-      const text = readFileSync(join(repoRoot, path)).toString("latin1");
-      const found = new Set(text.match(CONTROL_BYTES));
-      if (found.size > 0) {
-        const codes = [...found]
-          .map(
-            (char) => `0x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
-          )
-          .join(", ");
-        offenders.push(`${path}: ${codes}`);
+    const pending = paths.values();
+    async function scan() {
+      for (const path of pending) {
+        const text = await readFile(join(repoRoot, path), "latin1");
+        const found = new Set(text.match(CONTROL_BYTES));
+        if (found.size > 0) {
+          const codes = [...found]
+            .map(
+              (char) => `0x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
+            )
+            .join(", ");
+          offenders.push(`${path}: ${codes}`);
+        }
       }
     }
+    await Promise.all(Array.from({ length: 32 }, scan));
     expect(
       offenders,
       "delete the control bytes — they are never intentional",
@@ -48,7 +54,7 @@ describe("tracked source files are plain text", () => {
   });
 
   test("the scan actually sees the repo", () => {
-    expect(trackedTextFiles().length).toBeGreaterThan(500);
+    expect(paths.length).toBeGreaterThan(500);
   });
 });
 

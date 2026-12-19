@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 const plugin = resolve(import.meta.dirname, "eva-plugin.mjs");
-const oxlint = resolve(import.meta.dirname, "../../node_modules/.bin/oxlint");
+const oxlint = resolve(import.meta.dirname, "../../node_modules/oxlint/bin/oxlint");
 
 function lint(source) {
   const dir = mkdtempSync(join(tmpdir(), "no-async-route-loader-"));
@@ -20,12 +20,13 @@ function lint(source) {
   );
   writeFileSync(join(dir, "route.tsx"), source);
   try {
-    execFileSync(oxlint, ["-c", join(dir, "config.json"), join(dir, "route.tsx")], {
+    execFileSync(process.execPath, [oxlint, "-c", join(dir, "config.json"), join(dir, "route.tsx")], {
       encoding: "utf8",
       stdio: "pipe",
     });
     return "";
   } catch (error) {
+    if (error.status !== 1) throw error;
     return `${error.stdout}${error.stderr}`;
   }
 }

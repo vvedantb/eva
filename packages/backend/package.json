@@ -16,7 +16,7 @@
     "build:annotation": "node scripts/build-annotation-script.mjs",
     "sync:prod-to-dev": "node scripts/sync-prod-to-dev.mjs",
     "sync:prod-to-local": "node scripts/sync-to-local.mjs",
-    "test": "bun test --parallel --timings=test-timings.json",
+    "test": "bun test --parallel=4 --timings=test-timings.json",
     "test:watch": "bun test --watch",
     "predeploy": "pnpm run build:callback && pnpm run build:annotation",
     "deploy": "convex deploy"
@@ -49,7 +49,7 @@
     "@tiptap/pm": "^3.20.1",
     "@tiptap/starter-kit": "^3.20.1",
     "@vercel/sandbox": "^3.8.0",
-    "@vvedantb/server": "0.26.0",
+    "@vvedantb/server": "0.26.1",
     "ai": "^7.0.159",
     "convex": "^1.40.0",
     "convex-helpers": "0.1.114",
