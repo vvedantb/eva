@@ -54,11 +54,12 @@ describe("buildChangelogEmailHtml", () => {
     expect(html).toContain("Week 42 · 12–18 Oct 2026");
   });
 
-  it("shows the highlighted item once, as the top pick, outside the grid", () => {
-    expect(html).toContain("Top pick this week");
+  it("shows the highlighted item once, as the top pick, outside the sections", () => {
+    expect(html).toContain("Top pick");
     expect(html.match(/Agent &lt;memory&gt;/g)).toHaveLength(1);
-    expect(html).toContain("Also new");
-    expect(html).toContain("Faster, fixed and polished");
+    expect(html).toContain("✨ New Features");
+    expect(html).toContain("🐛 Bug Fixes");
+    expect(html).not.toContain("Smoother");
   });
 
   it("puts item votes on the top pick only, plus one whole-email rating", () => {
