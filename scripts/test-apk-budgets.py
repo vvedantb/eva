@@ -32,7 +32,7 @@ class ReleaseBudgets(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_build_budget(self):
-        limit = REFERENCE * 3 // 2
+        limit = REFERENCE * 7 // 5
         self.assertNotIn("::warning::", self.check_apk("--build-seconds", str(REFERENCE)))
         self.assertIn("::warning::", self.check_apk("--build-seconds", str(limit)))
         self.assertIn("exceeded", self.check_apk("--build-seconds", str(limit + 1), expected=1))

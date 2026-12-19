@@ -5,7 +5,7 @@ Run from the repository root with Node, Bun, pnpm and Chrome installed. Set CHRO
     pnpm bench:startup --output before.json
     pnpm bench:startup --baseline before.json --output after.json
 
-Use the same machine and browser for comparisons. Negative median changes mean faster. CI compares the exact base commit when its artifact is available. The first run or an expired artifact uses the fixed limits alone. The table lists those limits in milliseconds, except the compressed proxy size in KiB. Repeated metrics also fail if the median rises by both more than 50 ms and more than 50%. Treat smaller differences as possible noise. Keep the JSON files outside commits.
+Use the same machine and browser for comparisons. Negative median changes mean faster. CI compares the exact base commit when its artifact is available. The first run or an expired artifact uses the fixed limits alone. The table lists those limits in milliseconds, except the compressed proxy size in KiB. Repeated metrics also fail if the median rises by both more than 50 ms and more than 30%. Treat smaller differences as possible noise. Keep the JSON files outside commits.
 
 ## Backend builds and MCP
 
@@ -15,7 +15,7 @@ The backend suite uses temporary outputs and fresh incremental TypeScript caches
 
 MCP uses the local Convex handler and a fixture with no Supabase credentials. It discards one warmup and times 20 requests per method. The direct call rejects a malformed document ID inside the tool so it exercises dispatch without contacting a remote database. The fixture counts discovery calls and checks response contents. These times exclude network latency, bearer authentication and external services.
 
-See `backend.mjs` for absolute limits. A median increase over 50% fails when it also exceeds 3 ms for MCP or 50 ms for builds. The tool list is limited to 150 KiB and 5% growth.
+See `backend.mjs` for absolute limits. A median increase over 30% fails when it also exceeds 3 ms for MCP or 50 ms for builds. The tool list is limited to 150 KiB and 5% growth.
 
 ## What the numbers cover
 

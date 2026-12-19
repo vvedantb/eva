@@ -33,7 +33,7 @@ summary = (
 )
 if args.build_seconds is not None:
     reference = BUILD_SECONDS[args.app]
-    limit = reference * 3 // 2
+    limit = reference * 7 // 5
     summary += f" Signed build {args.build_seconds}s (reference {reference}s, limit {limit}s)."
 print(summary)
 if os.environ.get("GITHUB_STEP_SUMMARY"):

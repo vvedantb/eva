@@ -14,7 +14,8 @@ test("catches relative regressions and tolerates small timing differences", () =
   const check = (ms, previous) => checkMetric([ms, ms], [300, 500], previous).fail;
   assert.equal(check(151, 100), true);
   assert.equal(check(140, 80), true);
-  assert.equal(check(240, 180), false);
+  assert.equal(check(234, 180), false);
+  assert.equal(check(235, 180), true);
   assert.equal(check(35, 2), false);
   assert.throws(() => check(NaN, 2));
 });
