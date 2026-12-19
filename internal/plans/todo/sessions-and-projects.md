@@ -454,7 +454,6 @@ Agreed 17 to 19 December 2026: the core is projects, sessions and the chat. A pr
 **PR 2 (draft cleanup):**
 - Drop `agentTasks`, `sessions.owner`, the old owner kinds and `by_owner_*`.
 - Drop the reader fallback, the migration and `movedToSessionId`.
-- Drop the task-number redirect lookup, or keep it as a plain map if old links matter.
 - Rename leftover "task" modules (`_agentTasks/`) where they now hold session code.
 
 **Risks:**
@@ -463,9 +462,12 @@ Agreed 17 to 19 December 2026: the core is projects, sessions and the chat. A pr
 - Agents mid-run on old prompts lose the old tool names until their next turn.
 - The new indexes backfill on `sessions` at deploy.
 
-**Open:**
-1. Keep old `/projects/P/<task number>` links working forever (a small map in PR 2) or only until PR 2? Recommended: forever, because chats, PR bodies and Slack hold them.
-2. Is `linkedRepoIds` still needed now that `sessionRepos` holds a session's repos? To check while building.
+**Decided 19 December 2026 (second round):**
+- Old `/projects/P/<task number>` links work forever: each project session keeps `legacyTaskNumber`, and the route redirects through an index on it. PR 2 keeps this.
+- The MCP rename has no aliases. Deploy at a quiet time. An agent mid-run that calls an old name gets "unknown tool" and has the new names on its next turn.
+- Build now, in parallel with the B10 to B13 walkthrough.
+
+**Open:** is `linkedRepoIds` still needed now that `sessionRepos` holds a session's repos? To check while building.
 
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
