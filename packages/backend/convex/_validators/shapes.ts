@@ -91,6 +91,7 @@ export const evalIssueValidator = v.object({
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
   taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
 });
 
 /**
@@ -162,6 +163,7 @@ export const conversationMessageValidator = v.object({
 export const findingTriageValidator = v.object({
   severity: findingSeverityValidator,
   duplicateOfTaskId: v.optional(v.id("agentTasks")),
+  duplicateOfSessionId: v.optional(v.id("sessions")),
   duplicateOfNumId: v.optional(v.number()),
   duplicateProbability: v.number(),
   evaluatedAt: v.number(),
@@ -220,6 +222,7 @@ export const automationFindingValidator = v.object({
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
   taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   triage: v.optional(findingTriageValidator),
 });
 
@@ -376,7 +379,6 @@ export const maskedEnvVarEntryValidator = v.object({
 
 export const chatRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 export type ChatRef = Infer<typeof chatRefValidator>;

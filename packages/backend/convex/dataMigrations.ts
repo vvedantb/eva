@@ -11,22 +11,31 @@ import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
-import { chatPosterId, isLivePrState, withChatPoster } from "@eva/shared";
+import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import {
-  branchMerged,
-  settleTaskPrs,
-  taskRunPending,
-} from "./_agentTasks/settle";
-import { findOwnedSession, sessionOwnerEntityId } from "./_sessions/owner";
-import { taskLeavesProject } from "./_sessions/leaveProject";
-import { recordTaskRun } from "./_agentTasks/taskRuns";
-import {
-  listOwnerPullRequests,
-  schedulePullRequestAction,
-  syncOwnerPrSummary,
-} from "./_pullRequests/store";
+  migrateSessionRow,
+  moveTaskIntoSession,
+  repointArtifact,
+  repointAutomationRun,
+  repointBatch,
+  repointChatLogEntry,
+  repointChatRead,
+  repointDoc,
+  repointEvaluationReport,
+  repointMessage,
+  repointNotification,
+  repointPreviewToolCall,
+  repointProposal,
+  repointPullRequest,
+  repointReport,
+  repointRoutedThread,
+  repointRunSummary,
+  repointSubscriber,
+  repointTaskRun,
+  repointWake,
+  repointWebhookEvent,
+} from "./_migrations/tasksIntoSessions";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -48,18 +57,6 @@ export const rankInboxReads = dataMigrations.define({
   },
 });
 
-export const indexNestedChatReads = dataMigrations.define({
-  table: "chatReads",
-  migrateOne: async ({ db }, row) => {
-    const id = db.normalizeId("sessions", row.parentId);
-    const session = id ? await db.get(id) : null;
-    if (db.normalizeId("sessionChats", row.parentId) || (session && sessionOwnerEntityId(session))) {
-      await db.patch(row._id, { inboxNested: true });
-    }
-  },
-});
-
-/** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({
   table: "repoSkills",
   migrateOne: async (ctx, skill) => {
@@ -232,84 +229,6 @@ export const dropPrWatchPassed = dataMigrations.define({
 });
 
 /**
- * Clears the duplicate PRs Eva opened on a task branch after that branch's
- * PR merged (the turn that merged it pushed once more). A live duplicate
- * kept its done task "In review": it closes. A duplicate that is the task's
- * main PR (closed by hand) hands that role back to the newest merged PR, so
- * the task links to its merged work. Then the task settles. Skips a task
- * with a turn open or queued: run it again later.
- *
- *   npx convex run dataMigrations:closeSpentBranchPrs '{dryRun: true}' --prod
- *   npx convex run dataMigrations:closeSpentBranchPrs --prod
- */
-export const closeSpentBranchPrs = dataMigrations.define({
-  table: "pullRequests",
-  migrateOne: async (ctx, pr) => {
-    if (pr.owner.kind !== "task" || pr.headBranch === undefined) return;
-    const live = isLivePrState(pr.state);
-    if (!live && !(pr.primary && pr.state === "closed")) return;
-    const taskId = pr.owner.taskId;
-    if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
-    if (await taskRunPending(ctx, taskId)) return;
-    const now = Date.now();
-    if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
-    await ctx.db.patch(pr._id, {
-      state: "closed",
-      primary: false,
-      watch: undefined,
-      updatedAt: now,
-    });
-    if (pr.primary) {
-      const [merged] = await listOwnerPullRequests(ctx.db, pr.owner).then(
-        (rows) => rows.filter((row) => row.state === "merged"),
-      );
-      if (merged) await ctx.db.patch(merged._id, { primary: true, updatedAt: now });
-    }
-    await syncOwnerPrSummary(ctx, { kind: "task", taskId });
-    await settleTaskPrs(ctx, taskId);
-  },
-});
-
-/**
- * Settles tasks whose PR merged while a turn was open, and whose turn then
- * closed without a settle (a synthetic continuation, Stop or a stall). They
- * sat in Review or In Progress; they move to Done. Skips a task with a turn
- * open or queued. Safe to re-run.
- *
- *   npx convex run dataMigrations:settleMergedTasks '{dryRun: true}' --prod
- *   npx convex run dataMigrations:settleMergedTasks --prod
- */
-export const settleMergedTasks = dataMigrations.define({
-  table: "pullRequests",
-  migrateOne: async (ctx, pr) => {
-    if (pr.owner.kind !== "task" || pr.state !== "merged") return;
-    await settleTaskPrs(ctx, pr.owner.taskId);
-  },
-});
-
-/**
- * B7: a session's task record that the session's archive hid comes back as a
- * Done or Cancelled card. For a task, `archivedAt` now means deleted; for a
- * session, archived means finished. A record whose session is live or deleted
- * stays as it is. Safe to re-run.
- *
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:unhideSessionRecords"}' --prod
- */
-export const unhideSessionRecords = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.origin !== "session" || task.archivedAt === undefined) return;
-    const session = await findOwnedSession(ctx.db, {
-      kind: "task",
-      taskId: task._id,
-    });
-    if (!session || session.archive === undefined) return;
-    await ctx.db.patch(task._id, { archivedAt: undefined });
-    await reconcileTaskCloseTimes(ctx, task._id);
-  },
-});
-
-/**
  * Moves the retired `simpleView` flag to its eight parts: `true` turns every
  * part on, then the old key goes. A user with no `simpleView` key is skipped,
  * so a second run changes nothing.
@@ -346,54 +265,6 @@ export const dropDisableAutoArchive = dataMigrations.define({
   },
 });
 
-/**
- * Writes a `taskRuns` row for every closed task-mode turn of a task's live
- * session, as `closeTurn` now does for each new one. Turns carry prompts, so
- * the batch is small. A turn that already has its row is skipped, so a
- * second run changes nothing.
- *
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:backfillTaskRuns"}' --prod
- */
-export const backfillTaskRuns = dataMigrations.define({
-  table: "turns",
-  batchSize: 20,
-  migrateOne: async (ctx, turn) => {
-    if (turn.open || turn.taskRun === undefined) return;
-    if (turn.sessionId === undefined) return;
-    const session = await ctx.db.get(turn.sessionId);
-    if (session?.owner.kind !== "task" || session.deletedAt !== undefined) {
-      return;
-    }
-    const task = await ctx.db.get(session.owner.taskId);
-    if (!task) return;
-    await recordTaskRun(
-      ctx,
-      task,
-      turn,
-      turn.finishedAt ?? turn.turnStartedAt,
-      turn.state === "done",
-    );
-  },
-});
-
-/**
- * Converts the draft quick tasks that `quickTasksToSessions` skipped but that
- * already had a task-owned session (10 in prod on 15 December 2026): the
- * session becomes standalone and the task gets `origin: "session"`
- * (`taskLeavesProject`). A deleted draft (`archivedAt`) and a draft with no
- * session are left as is. Safe to re-run. Run once after the deploy:
- *
- *   npx convex run dataMigrations:draftQuickTasksToSessions --prod
- */
-export const draftQuickTasksToSessions = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.projectId !== undefined || task.origin === "session") return;
-    if (task.status !== "draft" || task.archivedAt !== undefined) return;
-    await taskLeavesProject(ctx, task._id);
-  },
-});
-
 const CHAT_POSTERS_BATCH = 5;
 
 /**
@@ -424,3 +295,174 @@ export const backfillChatPosters = dataMigrations.define({
     return { posterIds };
   },
 });
+
+/**
+ * B14, step 1: each `agentTasks` row moves into its session (one with no
+ * sandbox is inserted when it has none); a deleted task's session is deleted.
+ * Safe to re-run: a moved task has `movedToSessionId`.
+ */
+export const tasksIntoSessionsTasks = dataMigrations.define({
+  table: "agentTasks",
+  batchSize: 20,
+  migrateOne: async (ctx, task) => {
+    await moveTaskIntoSession(ctx, task);
+  },
+});
+
+/** B14, step 2: coordinator chats get `coordinatorOf`; leftover old-shape work sessions get their record. */
+export const tasksIntoSessionsSessions = dataMigrations.define({
+  table: "sessions",
+  batchSize: 50,
+  migrateOne: async (ctx, session) => {
+    await migrateSessionRow(ctx, session);
+  },
+});
+
+/** B14, step 3: task-owned PR rows become session-owned. */
+export const tasksIntoSessionsPullRequests = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (ctx, row) => { await repointPullRequest(ctx, row); },
+});
+
+/** B14: subscribers name the session. */
+export const tasksIntoSessionsSubscribers = dataMigrations.define({
+  table: "taskSubscribers",
+  migrateOne: async (ctx, row) => { await repointSubscriber(ctx, row); },
+});
+
+/** B14: task runs name the session. */
+export const tasksIntoSessionsTaskRuns = dataMigrations.define({
+  table: "taskRuns",
+  migrateOne: async (ctx, row) => { await repointTaskRun(ctx, row); },
+});
+
+/** B14: run summaries name the session. */
+export const tasksIntoSessionsRunSummaries = dataMigrations.define({
+  table: "agentTaskRunSummaries",
+  migrateOne: async (ctx, row) => { await repointRunSummary(ctx, row); },
+});
+
+/** B14: project reports and asks name the session. */
+export const tasksIntoSessionsReports = dataMigrations.define({
+  table: "projectTaskReports",
+  migrateOne: async (ctx, row) => { await repointReport(ctx, row); },
+});
+
+/** B14: project batches list sessions. */
+export const tasksIntoSessionsBatches = dataMigrations.define({
+  table: "projectTaskBatches",
+  migrateOne: async (ctx, row) => { await repointBatch(ctx, row); },
+});
+
+/** B14: coordinator wakes name the session. */
+export const tasksIntoSessionsWakes = dataMigrations.define({
+  table: "projectCoordinatorWakes",
+  migrateOne: async (ctx, row) => { await repointWake(ctx, row); },
+});
+
+/** B14: webhook events name the session. */
+export const tasksIntoSessionsWebhookEvents = dataMigrations.define({
+  table: "githubWebhookEvents",
+  migrateOne: async (ctx, row) => { await repointWebhookEvent(ctx, row); },
+});
+
+/** B14: coordinator links, sent-to copies, project update senders and thread lists name sessions. */
+export const tasksIntoSessionsMessages = dataMigrations.define({
+  table: "messages",
+  batchSize: 200,
+  migrateOne: async (ctx, row) => { await repointMessage(ctx, row); },
+});
+
+/** B14: chat sources of docs name the session. */
+export const tasksIntoSessionsDocs = dataMigrations.define({
+  table: "docs",
+  batchSize: 20,
+  migrateOne: async (ctx, row) => { await repointDoc(ctx, row); },
+});
+
+/** B14: chat sources and parents of artifacts name the session. */
+export const tasksIntoSessionsArtifacts = dataMigrations.define({
+  table: "artifacts",
+  migrateOne: async (ctx, row) => { await repointArtifact(ctx, row); },
+});
+
+/** B14: chat sources and parents of chat log entries name the session. */
+export const tasksIntoSessionsChatLogEntries = dataMigrations.define({
+  table: "chatLogEntries",
+  migrateOne: async (ctx, row) => { await repointChatLogEntry(ctx, row); },
+});
+
+/** B14: session proposals made in a task chat belong to the session. */
+export const tasksIntoSessionsProposals = dataMigrations.define({
+  table: "sessionProposals",
+  migrateOne: async (ctx, row) => { await repointProposal(ctx, row); },
+});
+
+/** B14: preview tool calls made in a task chat belong to the session. */
+export const tasksIntoSessionsPreviewToolCalls = dataMigrations.define({
+  table: "previewToolCalls",
+  migrateOne: async (ctx, row) => { await repointPreviewToolCall(ctx, row); },
+});
+
+/** B14: chat reads of a task name the session. */
+export const tasksIntoSessionsChatReads = dataMigrations.define({
+  table: "chatReads",
+  migrateOne: async (ctx, row) => { await repointChatRead(ctx, row); },
+});
+
+/** B14: notification chat targets name the session. */
+export const tasksIntoSessionsNotifications = dataMigrations.define({
+  table: "notifications",
+  batchSize: 200,
+  migrateOne: async (ctx, row) => { await repointNotification(ctx, row); },
+});
+
+/** B14: routed threads started from a task have the session as source. */
+export const tasksIntoSessionsRoutedThreads = dataMigrations.define({
+  table: "routedThreads",
+  migrateOne: async (ctx, row) => { await repointRoutedThread(ctx, row); },
+});
+
+/** B14: automation runs name the sessions they created and matched. */
+export const tasksIntoSessionsAutomationRuns = dataMigrations.define({
+  table: "automationRuns",
+  batchSize: 20,
+  migrateOne: async (ctx, row) => { await repointAutomationRun(ctx, row); },
+});
+
+/** B14: evaluation issues name their fix session. */
+export const tasksIntoSessionsEvaluationReports = dataMigrations.define({
+  table: "evaluationReports",
+  batchSize: 20,
+  migrateOne: async (ctx, row) => { await repointEvaluationReport(ctx, row); },
+});
+
+/**
+ * B14: moves every task into its session, then re-points every task id to
+ * the session id, in order. Safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:tasksIntoSessions --prod
+ */
+export const tasksIntoSessions = dataMigrations.runner([
+  internal.dataMigrations.tasksIntoSessionsTasks,
+  internal.dataMigrations.tasksIntoSessionsSessions,
+  internal.dataMigrations.tasksIntoSessionsPullRequests,
+  internal.dataMigrations.tasksIntoSessionsSubscribers,
+  internal.dataMigrations.tasksIntoSessionsTaskRuns,
+  internal.dataMigrations.tasksIntoSessionsRunSummaries,
+  internal.dataMigrations.tasksIntoSessionsReports,
+  internal.dataMigrations.tasksIntoSessionsBatches,
+  internal.dataMigrations.tasksIntoSessionsWakes,
+  internal.dataMigrations.tasksIntoSessionsWebhookEvents,
+  internal.dataMigrations.tasksIntoSessionsMessages,
+  internal.dataMigrations.tasksIntoSessionsDocs,
+  internal.dataMigrations.tasksIntoSessionsArtifacts,
+  internal.dataMigrations.tasksIntoSessionsChatLogEntries,
+  internal.dataMigrations.tasksIntoSessionsProposals,
+  internal.dataMigrations.tasksIntoSessionsPreviewToolCalls,
+  internal.dataMigrations.tasksIntoSessionsChatReads,
+  internal.dataMigrations.tasksIntoSessionsNotifications,
+  internal.dataMigrations.tasksIntoSessionsRoutedThreads,
+  internal.dataMigrations.tasksIntoSessionsAutomationRuns,
+  internal.dataMigrations.tasksIntoSessionsEvaluationReports,
+]);
