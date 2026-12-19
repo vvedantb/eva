@@ -53,6 +53,16 @@ describe("projectTaskSummaryLine", () => {
     ).toBe("Failed twice");
   });
 
+  it("shows the project number, and the repo-wide number only when there is none", () => {
+    const row = { status: "in_progress" as const, prState: "draft" as const };
+    expect(
+      projectTaskSummaryLine(task({ ...row, taskNumber: 61, numId: 1237 }), view("idle"), none),
+    ).toBe("#61 · Waiting for a free slot");
+    expect(
+      projectTaskSummaryLine(task({ ...row, numId: 1237 }), view("idle"), none),
+    ).toBe("#1237 · Waiting for a free slot");
+  });
+
   it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {
     const line = (prState: "draft" | "merged" | "open") => {
       const row = {
@@ -66,9 +76,9 @@ describe("projectTaskSummaryLine", () => {
       const rowView = projectTaskView(row, false);
       return `${rowView.displayStatus}: ${projectTaskSummaryLine(row, rowView, none)}`;
     };
-    expect(line("draft")).toBe("idle: #12 · #640 · Draft PR");
-    expect(line("merged")).toBe("idle: #12 · #640 · PR merged");
-    expect(line("open")).toBe("blocked: #12 · #640 · Needs you: review PR #1788");
+    expect(line("draft")).toBe("idle: #12 · Draft PR");
+    expect(line("merged")).toBe("idle: #12 · PR merged");
+    expect(line("open")).toBe("blocked: #12 · Needs you: review PR #1788");
   });
 
   it("adds the other repo, the phase and the report count", () => {
