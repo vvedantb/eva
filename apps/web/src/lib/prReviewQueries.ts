@@ -1,4 +1,5 @@
 import {
+  experimental_streamedQuery as streamedQuery,
   queryOptions,
   skipToken,
   type QueryClient,
@@ -52,14 +53,33 @@ export function toPrDiffData(payload: PrDiffPayload): PrDiffData {
   };
 }
 
+type ReviewBatch = FunctionReturnType<typeof api.github.listReviewBatch>;
+type ReviewBatchArgs = FunctionArgs<typeof api.github.listReviewBatch>;
+
 export function prListQuery(
-  run: (args: FunctionArgs<typeof api.github.listPullRequests>) => Promise<FunctionReturnType<typeof api.github.listPullRequests>>,
+  run: (args: ReviewBatchArgs) => Promise<ReviewBatch>,
   repoId: Id<"githubRepos">,
-  state: FunctionArgs<typeof api.github.listPullRequests>["state"],
+  state: ReviewBatchArgs["state"],
 ) {
   return queryOptions({
     queryKey: ["pr", "list", repoId, state],
-    queryFn: () => run({ repoId, state }),
+    queryFn: streamedQuery<ReviewBatch["rows"], ReviewBatch["rows"]>({
+      refetchMode: "replace",
+      initialValue: [],
+      reducer: (rows, batch) => {
+        if (!rows.length) return batch;
+        const seen = new Set(rows.map((row) => row.number));
+        return rows.concat(batch.filter((row) => !seen.has(row.number)));
+      },
+      streamFn: async function* ({ signal }) {
+        const first = await run({ repoId, state });
+        yield first.rows;
+        if (first.next && !signal.aborted) {
+          const remaining = await run({ repoId, state, after: first.next });
+          yield remaining.rows;
+        }
+      },
+    }),
   });
 }
 

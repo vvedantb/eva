@@ -28,6 +28,7 @@ export {
 
 export {
   listPullRequests,
+  listReviewBatch,
   getPullRequestHeader,
   getPullRequestCard,
 } from "./_github/pullRequests";

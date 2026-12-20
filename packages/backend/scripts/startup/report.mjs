@@ -66,7 +66,7 @@ export function checkMetric(samples, limits, base, name = "") {
   const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
   const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
-  const floor = name.startsWith("mcp.") ? 3 : 50;
+  const floor = name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50;
   const regression = base != null && (size
     ? median > base * 1.05
     : p95 !== null && median - base > Math.max(floor, base * 0.3));
@@ -122,7 +122,7 @@ export function writeReport(data, limits, heading, browser) {
   }
   rows.push("", browser
     ? "A median increase over both 50 ms and 30% also fails. Bundle growth over 5% also fails."
-    : "A median increase over 30% also fails if it exceeds 3 ms for MCP or 50 ms for builds. Catalog growth over 5% also fails.",
+    : "A median increase over 30% also fails if it exceeds 3 ms for Reviews and MCP or 50 ms for builds. Catalog growth over 5% also fails.",
   "A dash for p95 indicates a single measurement.");
   const markdown = rows.join("\n") + "\n";
   console.log(markdown);

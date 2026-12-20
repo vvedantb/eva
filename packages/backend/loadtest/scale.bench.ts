@@ -15,7 +15,7 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
     const userId = await db.insert("users", { clerkId: subject });
     const repoId = await db.insert("githubRepos", { owner: "bench", name: "perf", connectedBy: userId, installationId: 1 });
     const projectId = await db.insert("projects", { userId, repoId, rawInput: "Perf", title: "Perf" });
-    const sessionId = await db.insert("sessions", { owner: { kind: "project", projectId }, repoId, userId, title: "Perf", status: "closed" });
+    const sessionId = await db.insert("sessions", { coordinatorOf: projectId, repoId, userId, title: "Perf", status: "closed" });
     const parentId = await db.insert("sessionChats", { sessionId, repoId, userId });
     return { repoId, userId, projectId, parentId };
   });
@@ -29,18 +29,18 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
     return result;
   }
   for (let i = 0; i <= 10; i++) {
-    const id = await measure("create", () => user.mutation(api.agentTasks.submitNewWork, { repoId, prompt: "Create benchmark task " + i, submit: { kind: "save" } }).then((r) => r.taskId));
-    await measure("update", () => user.mutation(api.agentTasks.update, { id, title: "Renamed" }));
+    const id = await measure("create", () => user.mutation(api.sessions.submitNewWork, { repoId, prompt: "Create benchmark task " + i, submit: { kind: "save" } }).then((r) => r.sessionId));
+    await measure("update", () => user.mutation(api.sessions.updateWork, { id, title: "Renamed" }));
     expect((await t.run(ctx => ctx.db.get(id)))?.title).toBe("Renamed");
-    await measure("archive", () => user.mutation(api.agentTasks.archive, { id }));
-    expect((await t.run(ctx => ctx.db.get(id)))?.archivedAt).toBeDefined();
+    await measure("archive", () => user.mutation(api.sessions.deleteWork, { id }));
+    expect((await t.run(ctx => ctx.db.get(id)))?.deletedAt).toBeDefined();
   }
   for (let start = 0; start < 100000; start += 1000) {
     await t.run(async ({ db }) => {
       for (let i = start; i < start + 1000; i++) {
-        if (i < 10000) await db.insert("agentTasks", {
-          repoId, projectId, createdBy: userId, createdAt: i, updatedAt: i, title: "Task " + i,
-          status: i === 9999 ? "code_review" : "done", prState: i === 9999 ? "open" : undefined,
+        if (i < 10000) await db.insert("sessions", {
+          repoId, projectId, userId, status: "closed", createdBy: userId, createdAt: i, updatedAt: i, title: "Task " + i,
+          workStatus: i === 9999 ? "code_review" : "done", prState: i === 9999 ? "open" : undefined,
         });
         await db.insert("messages", { parentId, role: i % 2 ? "assistant" : "user", timestamp: i, content: "Message " + i });
       }
@@ -65,32 +65,29 @@ test("project and preview query latency with 60 task sessions and 12 comments", 
   const t = convexTest(schema, modules);
   const subject = "project-benchmark";
   const user = t.withIdentity({ subject });
-  const { projectId, repoId, userId, chatId, taskIds } = await t.run(async ({ db }) => {
+  const { projectId, repoId, userId, chatId, sessionIds } = await t.run(async ({ db }) => {
     const userId = await db.insert("users", { clerkId: subject });
     const repoId = await db.insert("githubRepos", { owner: "bench", name: "repo", installationId: 1, connectedBy: userId });
     const projectId = await db.insert("projects", { userId, repoId, title: "Project", rawInput: "Project" });
     const sessionId = await db.insert("sessions", {
-      userId, repoId, title: "Coordinator", status: "closed", owner: { kind: "project", projectId },
+      userId, repoId, title: "Coordinator", status: "closed", coordinatorOf: projectId,
     });
     const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
-    const taskIds: Id<"agentTasks">[] = [];
+    const sessionIds: Id<"sessions">[] = [];
     for (let i = 0; i < 60; i++) {
-      const taskId = await db.insert("agentTasks", {
-        repoId, projectId, createdBy: userId, status: i < 30 ? "todo" : "done",
+      const taskId = await db.insert("sessions", {
+        repoId, projectId, userId, status: "closed", createdBy: userId, workStatus: i < 30 ? "todo" : "done",
         title: "Task " + i, createdAt: 1, updatedAt: 1,
       });
-      taskIds.push(taskId);
-      const id = await db.insert("sessions", {
-        userId, repoId, title: "Task", status: "closed", owner: { kind: "task", taskId },
-      });
-      await db.insert("sessionChats", { sessionId: id, userId, repoId });
+      sessionIds.push(taskId);
+      await db.insert("sessionChats", { sessionId: taskId, userId, repoId });
       if (i < 12) {
         await db.insert("messages", { parentId: chatId, role: "user", userId,
           annotation: { element: "button", pagePath: "/" }, content: "Comment", timestamp: i });
         await db.insert("messages", { parentId: chatId, role: "assistant", content: "Reply", timestamp: i, finishedAt: 1 });
       }
     }
-    return { projectId, repoId, userId, chatId, taskIds };
+    return { projectId, repoId, userId, chatId, sessionIds };
   });
   async function measure(name: string, expected: number, query: () => Promise<unknown[]>) {
     const samples: number[] = [];
@@ -106,10 +103,10 @@ test("project and preview query latency with 60 task sessions and 12 comments", 
     if (max > 250) console.warn(name, "exceeded 250 ms");
     expect(max).toBeLessThanOrEqual(500);
   }
-  await measure("agentTasks:listByProject", 60, () => user.query(api.agentTasks.listByProject, { projectId }));
+  await measure("sessions:listByProject", 60, () => user.query(api.sessions.listByProject, { projectId }));
   await measure("needsYou:list", 0, () => user.query(api.needsYou.list, {}));
-  await measure("agentTasks:getTaskIdsWithFailedRun", 0, () =>
-    user.query(api.agentTasks.getTaskIdsWithFailedRun, { repoId, taskIds }));
+  await measure("sessions:listFailedRunIds", 0, () =>
+    user.query(api.sessions.listFailedRunIds, { repoId, sessionIds }));
   await measure("pullRequests:listForProject", 0, () => user.query(api.pullRequests.listForProject, { projectId }));
   await measure("projects:listStatusesForRepo", 1, () => user.query(api.projects.listStatusesForRepo, { repoId }));
   await measure("previewComments:listForUser", 12, () =>

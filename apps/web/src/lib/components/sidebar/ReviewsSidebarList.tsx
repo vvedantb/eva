@@ -39,7 +39,7 @@ export function ReviewsSidebarList({
   listState: PullRequestListState;
   onNavigate?: () => void;
 }) {
-  const listPullRequests = useAction(api.github.listPullRequests);
+  const listPullRequests = useAction(api.github.listReviewBatch);
   const getOverview = useAction(api.github.getPullRequestOverview);
   const queryClient = useQueryClient();
   const [renaming, setRenaming] = useState<Renaming | null>(null);
@@ -67,7 +67,7 @@ export function ReviewsSidebarList({
   );
 
   const pending = queries.some((query) => query.isPending);
-  const failed = queries.filter((query) => query.isError && query.data === undefined);
+  const failed = queries.filter((query) => query.isError);
   const rows = groups
     .flatMap((group, index) =>
       (queries[index].data ?? []).map((pr) => ({ ...group, pr })),
@@ -124,7 +124,7 @@ export function ReviewsSidebarList({
           </AnimatePresence>
         </SharedLayoutNav>
       )}
-      {pending ? (
+      {queries.some((query) => query.isFetching) ? (
         <div className="flex items-center justify-center py-3">
           <Spinner size="sm" />
         </div>

@@ -48,7 +48,7 @@ export function ReviewDetailClient({
     enabled: overview.isError && overview.data === undefined,
   });
   const [listState] = useQueryState("prState", pullRequestListStateParser);
-  const list = useAction(api.github.listPullRequests);
+  const list = useAction(api.github.listReviewBatch);
   const row = useQuery({
     ...prListQuery(list, repoId, listState),
     enabled: false,

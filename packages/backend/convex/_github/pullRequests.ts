@@ -91,15 +91,19 @@ const reviewListQuery = `
   }
 `;
 
+type ReviewBatch = { rows: PullRequestListItem[]; next: string | null };
+type ReviewWindow = { kind: "all" } | { kind: "first" } | { kind: "remaining"; after: string };
+
 async function reviewList(
   octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
   repo: { owner: string; name: string },
   state: "open" | "closed" | "all",
-): Promise<PullRequestListItem[]> {
+  window: ReviewWindow,
+): Promise<ReviewBatch> {
   const states = state === "open" ? ["OPEN"] : state === "closed" ? ["CLOSED", "MERGED"] : ["OPEN", "CLOSED", "MERGED"];
   const rows: PullRequestListItem[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+  let after = window.kind === "remaining" ? window.after : null;
+  for (let page = window.kind === "remaining" ? 1 : 0; page < MAX_LIST_PAGES; page++) {
     const result: ReviewPage = await octokit.graphql<ReviewPage>(reviewListQuery, {
       owner: repo.owner, name: repo.name, states, after,
     });
@@ -120,50 +124,66 @@ async function reviewList(
     if (!pulls.pageInfo.hasNextPage) break;
     after = pulls.pageInfo.endCursor;
     if (!after) throw new Error("Missing GitHub pull request cursor");
+    if (window.kind === "first") return { rows, next: after };
   }
-  return rows;
+  return { rows, next: null };
+}
+
+const listArgs = {
+  repoId: v.id("githubRepos"),
+  state: v.union(v.literal("open"), v.literal("closed"), v.literal("all")),
+};
+
+async function loadReviews(
+  ctx: ActionCtx,
+  args: { repoId: Id<"githubRepos">; state: "open" | "closed" | "all" },
+  window: ReviewWindow,
+): Promise<ReviewBatch> {
+  const repo = await getActionRepoWithAccess(ctx, args.repoId);
+  const octokit = await getInstallationOctokit(repo.installationId);
+  const projected = await reviewList(octokit, repo, args.state, window).catch(() => null);
+  if (projected !== null) return projected;
+  const pulls: PullRequestListItem[] = [];
+  for (let page = window.kind === "remaining" ? 2 : 1; page <= MAX_LIST_PAGES; page++) {
+    const { data } = await octokit.rest.pulls.list({
+      owner: repo.owner,
+      repo: repo.name,
+      state: args.state,
+      sort: "updated",
+      direction: "desc",
+      per_page: 100,
+      page,
+    });
+    for (const pr of data) {
+      pulls.push({
+        number: pr.number,
+        title: pr.title,
+        state: pr.state === "open" ? "open" : "closed",
+        draft: pr.draft === true,
+        authorLogin: pr.user?.login ?? null,
+        updatedAt: pr.updated_at,
+        createdAt: pr.created_at,
+        htmlUrl: pr.html_url,
+      });
+    }
+    if (data.length < 100) break;
+  }
+
+  return { rows: pulls, next: null };
 }
 
 export const listPullRequests = action({
-  args: {
-    repoId: v.id("githubRepos"),
-    state: v.union(v.literal("open"), v.literal("closed"), v.literal("all")),
-  },
+  args: listArgs,
   returns: v.array(pullRequestListItemValidator),
-  handler: async (ctx, args): Promise<PullRequestListItem[]> => {
-    const repo = await getActionRepoWithAccess(ctx, args.repoId);
+  handler: async (ctx, args): Promise<PullRequestListItem[]> =>
+    (await loadReviews(ctx, args, { kind: "all" })).rows,
+});
 
-    const octokit = await getInstallationOctokit(repo.installationId);
-    const projected = await reviewList(octokit, repo, args.state).catch(() => null);
-    if (projected !== null) return projected;
-    const pulls: PullRequestListItem[] = [];
-    for (let page = 1; page <= MAX_LIST_PAGES; page++) {
-      const { data } = await octokit.rest.pulls.list({
-        owner: repo.owner,
-        repo: repo.name,
-        state: args.state,
-        sort: "updated",
-        direction: "desc",
-        per_page: 100,
-        page,
-      });
-      for (const pr of data) {
-        pulls.push({
-          number: pr.number,
-          title: pr.title,
-          state: pr.state === "open" ? "open" : "closed",
-          draft: pr.draft === true,
-          authorLogin: pr.user?.login ?? null,
-          updatedAt: pr.updated_at,
-          createdAt: pr.created_at,
-          htmlUrl: pr.html_url,
-        });
-      }
-      if (data.length < 100) break;
-    }
-
-    return pulls;
-  },
+export const listReviewBatch = action({
+  args: { ...listArgs, after: v.optional(v.string()) },
+  returns: v.object({ rows: v.array(pullRequestListItemValidator), next: v.union(v.string(), v.null()) }),
+  handler: (ctx, args): Promise<ReviewBatch> =>
+    loadReviews(ctx, args, args.after === undefined ? { kind: "first" } : { kind: "remaining", after: args.after }),
 });
 
 export const fetchPullRequestHeader = internalAction({
