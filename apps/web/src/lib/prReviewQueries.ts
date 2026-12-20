@@ -3,7 +3,7 @@ import {
   skipToken,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import {
   buildDiffFileEntries,
@@ -50,6 +50,17 @@ export function toPrDiffData(payload: PrDiffPayload): PrDiffData {
     repoUrl: payload.repoUrl,
     workBranch: payload.workBranch,
   };
+}
+
+export function prListQuery(
+  run: (args: FunctionArgs<typeof api.github.listPullRequests>) => Promise<FunctionReturnType<typeof api.github.listPullRequests>>,
+  repoId: Id<"githubRepos">,
+  state: FunctionArgs<typeof api.github.listPullRequests>["state"],
+) {
+  return queryOptions({
+    queryKey: ["pr", "list", repoId, state],
+    queryFn: () => run({ repoId, state }),
+  });
 }
 
 export function prDiffQuery(
@@ -174,21 +185,11 @@ export function prErrorMessage(error: Error | null, fallback: string): string {
   return error.message;
 }
 
-export interface PrReviewRunners {
-  readonly diff: PrRunner<PrDiffPayload>;
-  readonly overview: PrRunner<PrOverviewPayload>;
-  readonly header: PrRunner<PrHeaderPayload>;
-}
-
 export function prefetchPrReview(
   client: QueryClient,
-  runners: PrReviewRunners,
+  overview: PrRunner<PrOverviewPayload>,
   repoId: Id<"githubRepos">,
   prNumber: number,
 ): void {
-  void client.prefetchQuery(prDiffQuery(runners.diff, repoId, prNumber));
-  void client.prefetchQuery(
-    prOverviewQuery(runners.overview, repoId, prNumber),
-  );
-  void client.prefetchQuery(prHeaderQuery(runners.header, repoId, prNumber));
+  void client.prefetchQuery(prOverviewQuery(overview, repoId, prNumber));
 }

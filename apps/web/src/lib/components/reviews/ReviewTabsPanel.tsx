@@ -1,16 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { cn, Button, Spinner } from "@vvedantb/ui";
-import { WorkerPoolContextProvider } from "@pierre/diffs/react";
 import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react";
 import type { ReviewTab } from "@/lib/search-params";
 import { useKeepAliveTabSlide } from "@/lib/hooks/useKeepAliveTabSlide";
-import { DiffsPanel } from "@/lib/components/sandbox/DiffsPanel";
-import {
-  DIFF_HIGHLIGHTER_OPTIONS,
-  DIFF_POOL_OPTIONS,
-} from "@/lib/components/sandbox/diffWorkerPool";
 import { ReviewSummaryTab } from "./ReviewSummaryTab";
 import { ReviewTimelineTab } from "./ReviewTimelineTab";
 import { usePrOverview, type PrOverviewState } from "./usePrOverview";
@@ -27,6 +21,8 @@ import {
   SINGLE_PR_REVIEW_TABS,
 } from "./_components/reviewTabMeta";
 
+const ReviewDiffTab = lazy(() => import("./ReviewDiffTab"));
+
 interface ReviewTabsPanelProps {
   repoId: Id<"githubRepos">;
   prUrl?: string;
@@ -34,7 +30,6 @@ interface ReviewTabsPanelProps {
   activeTab: ReviewTab;
   onTabChange: (tab: ReviewTab) => void;
   placeholder?: ReactNode;
-  refresh?: { run: () => void; running: boolean };
   pullRequests?: {
     items: readonly ReviewPullRequest[];
     selectedId: Id<"pullRequests"> | undefined;
@@ -49,15 +44,16 @@ export function ReviewTabsPanel({
   activeTab,
   onTabChange,
   placeholder,
-  refresh,
   pullRequests,
 }: ReviewTabsPanelProps) {
   const tabs =
     pullRequests === undefined ? SINGLE_PR_REVIEW_TABS : REVIEW_TAB_ORDER;
+  const [visited, setVisited] = useState(() => new Set([activeTab]));
+  if (!visited.has(activeTab)) setVisited(new Set(visited).add(activeTab));
   const slide = useKeepAliveTabSlide(activeTab, tabs);
   const recapDoc = useQuery(
     api.docs.getRecapByPrUrl,
-    prUrl ? { repoId, prUrl } : "skip",
+    prUrl && visited.has("summary") ? { repoId, prUrl } : "skip",
   );
   const { state, reload } = usePrOverview(repoId, prNumber);
   const overview = state.status === "ready" ? state.overview : null;
@@ -80,59 +76,49 @@ export function ReviewTabsPanel({
     />
   );
 
-  if (state.status === "loading") {
-    return <PrOverviewLoading />;
-  }
-
   return (
-    <WorkerPoolContextProvider
-      poolOptions={DIFF_POOL_OPTIONS}
-      highlighterOptions={DIFF_HIGHLIGHTER_OPTIONS}
-    >
-      <div className="relative flex h-full min-h-0 w-full flex-col">
-        {overview === null ? (
-          <div className="shrink-0">
-            {placeholder === undefined ? null : (
-              <div className="px-4 pt-3 pb-2">{placeholder}</div>
-            )}
-            {nav}
-          </div>
-        ) : (
-          <ReviewHeader
-            repoId={repoId}
-            overview={overview}
-            refreshing={
-              refresh?.running === true ||
-              (state.status === "ready" && state.refreshing)
-            }
-            onRefresh={refresh?.run ?? reload}
-            onChanged={reload}
-            nav={nav}
-          />
-        )}
+    <div className="relative flex h-full min-h-0 w-full flex-col">
+      {overview === null ? (
+        <div className="shrink-0">
+          {placeholder === undefined ? null : (
+            <div className="px-4 pt-3 pb-2">{placeholder}</div>
+          )}
+          {nav}
+        </div>
+      ) : (
+        <ReviewHeader
+          repoId={repoId}
+          overview={overview}
+          refreshing={state.status === "ready" && state.refreshing}
+          onRefresh={reload}
+          onChanged={reload}
+          nav={nav}
+        />
+      )}
 
-        <div
-          className="relative min-h-0 flex-1 overflow-hidden"
-          {...slide.container}
-        >
-          {tabs.map((tab) => (
-            <div
-              key={tab}
-              {...slide.pane(tab)}
-              className={cn(
-                "absolute inset-0",
-                activeTab !== tab && "invisible",
-              )}
-              inert={activeTab !== tab}
-            >
-              {tab === "prs" && pullRequests !== undefined ? (
-                <PullRequestsTab
-                  items={pullRequests.items}
-                  selectedId={pullRequests.selectedId}
-                  onSelect={pullRequests.onSelect}
-                />
-              ) : tab === "diffs" ? (
-                <DiffsPanel
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        {...slide.container}
+      >
+        {tabs.filter((tab) => visited.has(tab)).map((tab) => (
+          <div
+            key={tab}
+            {...slide.pane(tab)}
+            className={cn(
+              "absolute inset-0",
+              activeTab !== tab && "invisible",
+            )}
+            inert={activeTab !== tab}
+          >
+            {tab === "prs" && pullRequests !== undefined ? (
+              <PullRequestsTab
+                items={pullRequests.items}
+                selectedId={pullRequests.selectedId}
+                onSelect={pullRequests.onSelect}
+              />
+            ) : tab === "diffs" ? (
+              <Suspense fallback={<PrOverviewLoading />}>
+                <ReviewDiffTab
                   prUrl={prUrl}
                   repoId={repoId}
                   commits={overview?.commits ?? []}
@@ -140,44 +126,45 @@ export function ReviewTabsPanel({
                   onCommitChange={setCodeCommit}
                   controlsSlot={activeTab === "diffs" ? codeControlsSlot : null}
                 />
-              ) : (
-                <OverviewGate state={state} reload={reload}>
-                  {(ready) =>
-                    tab === "summary" ? (
-                      <ReviewSummaryTab
-                        repoId={repoId}
-                        prUrl={prUrl}
-                        overview={ready}
-                        recapDoc={recapDoc}
-                        onChanged={reload}
-                      />
-                    ) : (
-                      <ReviewTimelineTab
-                        repoId={repoId}
-                        overview={ready}
-                        onOpenCommit={openCommit}
-                      />
-                    )
-                  }
-                </OverviewGate>
-              )}
-            </div>
-          ))}
-        </div>
-        {overview === null ? null : (
-          <div className="absolute right-4 bottom-4 z-20 lg:right-20">
-            <PrComposer
-              repoId={repoId}
-              prNumber={overview.number}
-              isOpen={overview.status === "open"}
-              onPosted={reload}
-            />
+              </Suspense>
+            ) : (
+              <OverviewGate state={state} reload={reload}>
+                {(ready) =>
+                  tab === "summary" ? (
+                    <ReviewSummaryTab
+                      repoId={repoId}
+                      prUrl={prUrl}
+                      overview={ready}
+                      recapDoc={recapDoc}
+                      onChanged={reload}
+                    />
+                  ) : (
+                    <ReviewTimelineTab
+                      repoId={repoId}
+                      overview={ready}
+                      onOpenCommit={openCommit}
+                    />
+                  )
+                }
+              </OverviewGate>
+            )}
           </div>
-        )}
+        ))}
       </div>
-    </WorkerPoolContextProvider>
+      {overview === null ? null : (
+        <div className="absolute right-4 bottom-4 z-20 lg:right-20">
+          <PrComposer
+            repoId={repoId}
+            prNumber={overview.number}
+            isOpen={overview.status === "open"}
+            onPosted={reload}
+          />
+        </div>
+      )}
+    </div>
   );
 }
+
 function OverviewGate({
   state,
   reload,

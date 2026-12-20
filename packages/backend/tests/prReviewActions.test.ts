@@ -80,10 +80,45 @@ describe("pull request review actions", () => {
     github.graphql.mockResolvedValue(null);
   });
 
+  test("review list projects closed and merged PRs and follows only necessary cursors", async () => {
+    const { ids, asUser } = await fixture();
+    const page = (number: number, state: string, endCursor: string | null) => ({
+      repository: {
+        pullRequests: {
+          nodes: [{
+            number, state, title: "Review", isDraft: false,
+            author: number === 2 ? { __typename: "Bot", login: "eva" } : null,
+            createdAt: "2026-11-09T10:00:00Z", updatedAt: "2026-11-10T10:00:00Z",
+            url: "https://github.com/acme/widgets/pull/" + number,
+          }],
+          pageInfo: { hasNextPage: endCursor !== null, endCursor },
+        },
+      },
+    });
+    github.graphql.mockResolvedValueOnce(page(2, "MERGED", "next")).mockResolvedValueOnce(page(1, "CLOSED", null));
+    const rows = await asUser.action(api.github.listPullRequests, { repoId: ids.repoId, state: "closed" });
+    expect(rows.map(row => [row.number, row.state, row.authorLogin])).toEqual([[2, "closed", "eva[bot]"], [1, "closed", null]]);
+    expect(github.graphql).toHaveBeenCalledTimes(2);
+    expect(github.graphql).toHaveBeenLastCalledWith(expect.any(String), {
+      owner: "acme", name: "widgets", states: ["CLOSED", "MERGED"], after: "next",
+    });
+    expect(github.list).not.toHaveBeenCalled();
+  }, TIMEOUT_MS);
+
+  test("review list checks access before requesting GitHub data", async () => {
+    const { ids, asUser } = await fixture();
+    await expect(asUser.action(api.github.listPullRequests, {
+      repoId: ids.strangerRepoId, state: "open",
+    })).rejects.toThrow();
+    expect(github.graphql).not.toHaveBeenCalled();
+    expect(github.list).not.toHaveBeenCalled();
+  }, TIMEOUT_MS);
+
   test(
     "lists the repo's pull requests, recently updated first, in the row shape",
     async () => {
       const { ids, asUser } = await fixture();
+      github.graphql.mockRejectedValueOnce(new Error("GraphQL unavailable"));
       github.list.mockResolvedValue({
         data: [
           {

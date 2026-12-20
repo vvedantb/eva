@@ -62,6 +62,68 @@ type PullRequestHeader = {
   changedFiles: number;
 };
 
+type ReviewPage = {
+  repository: {
+    pullRequests: {
+      nodes: Array<{
+        number: number;
+        title: string;
+        state: "OPEN" | "CLOSED" | "MERGED";
+        isDraft: boolean;
+        author: { login: string; __typename: string } | null;
+        updatedAt: string;
+        createdAt: string;
+        url: string;
+      }>;
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
+  } | null;
+};
+
+const reviewListQuery = `
+  query ReviewList($owner: String!, $name: String!, $states: [PullRequestState!], $after: String) {
+    repository(owner: $owner, name: $name) {
+      pullRequests(first: 100, after: $after, states: $states, orderBy: {field: UPDATED_AT, direction: DESC}) {
+        nodes { number title state isDraft author { __typename login } updatedAt createdAt url }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+`;
+
+async function reviewList(
+  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
+  repo: { owner: string; name: string },
+  state: "open" | "closed" | "all",
+): Promise<PullRequestListItem[]> {
+  const states = state === "open" ? ["OPEN"] : state === "closed" ? ["CLOSED", "MERGED"] : ["OPEN", "CLOSED", "MERGED"];
+  const rows: PullRequestListItem[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+    const result: ReviewPage = await octokit.graphql<ReviewPage>(reviewListQuery, {
+      owner: repo.owner, name: repo.name, states, after,
+    });
+    const pulls = result.repository?.pullRequests;
+    if (!pulls) throw new Error("Missing GitHub pull request list");
+    for (const pr of pulls.nodes) {
+      rows.push({
+        number: pr.number,
+        title: pr.title,
+        state: pr.state === "OPEN" ? "open" : "closed",
+        draft: pr.isDraft,
+        authorLogin: pr.author?.__typename === "Bot" ? pr.author.login + "[bot]" : pr.author?.login ?? null,
+        updatedAt: pr.updatedAt,
+        createdAt: pr.createdAt,
+        htmlUrl: pr.url,
+      });
+    }
+    if (!pulls.pageInfo.hasNextPage) break;
+    after = pulls.pageInfo.endCursor;
+    if (!after) throw new Error("Missing GitHub pull request cursor");
+  }
+  return rows;
+}
+
 export const listPullRequests = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -72,6 +134,8 @@ export const listPullRequests = action({
     const repo = await getActionRepoWithAccess(ctx, args.repoId);
 
     const octokit = await getInstallationOctokit(repo.installationId);
+    const projected = await reviewList(octokit, repo, args.state).catch(() => null);
+    if (projected !== null) return projected;
     const pulls: PullRequestListItem[] = [];
     for (let page = 1; page <= MAX_LIST_PAGES; page++) {
       const { data } = await octokit.rest.pulls.list({

@@ -1,5 +1,8 @@
-import { describe, expect, test } from "bun:test";
-import { prErrorMessage, toPrDiffData } from "./prReviewQueries";
+import { describe, expect, test, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import type { Id } from "@eva/backend";
+import { z } from "zod";
+import { prefetchPrReview, prListQuery, prOverviewQuery, prErrorMessage, toPrDiffData } from "./prReviewQueries";
 
 const DIFF = `diff --git a/src/one.ts b/src/one.ts
 index 1111111..2222222 100644
@@ -76,4 +79,25 @@ describe("prErrorMessage", () => {
     expect(prErrorMessage(new Error(""), "fallback")).toBe("fallback");
     expect(prErrorMessage(null, "fallback")).toBe("fallback");
   });
+});
+
+test("Reviews reuses list requests and repeated hover starts only one overview", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
+  const repoId = z.custom<Id<"githubRepos">>().parse("repo");
+  const list = vi.fn(async () => []);
+  const options = prListQuery(list, repoId, "open");
+  await Promise.all([client.fetchQuery(options), client.fetchQuery(options)]);
+  await client.fetchQuery(options);
+  expect(list).toHaveBeenCalledTimes(1);
+  await client.fetchQuery(prListQuery(list, repoId, "closed"));
+  expect(list).toHaveBeenCalledTimes(2);
+
+  const overview = vi.fn(async () => { throw new Error("offline"); });
+  prefetchPrReview(client, overview, repoId, 4);
+  prefetchPrReview(client, overview, repoId, 4);
+  const query = prOverviewQuery(overview, repoId, 4);
+  await expect(client.fetchQuery(query)).rejects.toThrow("offline");
+  expect(overview).toHaveBeenCalledTimes(1);
+  expect(client.getQueryCache().getAll().map(item => item.queryKey[1])).toEqual(["list", "list", "overview"]);
+  client.clear();
 });

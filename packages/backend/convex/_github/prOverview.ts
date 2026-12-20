@@ -305,7 +305,7 @@ export const fetchPullRequestOverview = internalAction({
       commitRes,
       checksRes,
       statusRes,
-      deploymentRes,
+      previews,
       stack,
     ] = await Promise.all([
       prPromise.then((res) => res.data),
@@ -365,32 +365,33 @@ export const fetchPullRequestOverview = internalAction({
             per_page: MAX_PREVIEWS,
           }),
         )
-        .catch(() => ({ data: [] })),
+        .catch(() => ({ data: [] }))
+        .then(async (deploymentRes): Promise<PullRequestPreview[]> => {
+          return (
+            await Promise.all(
+              deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
+                const latest = await fetchLatestDeploymentStatus({
+                  repos: octokit.rest.repos,
+                  owner: repo.owner,
+                  repo: repo.name,
+                  deploymentId: deployment.id,
+                }).catch(() => null);
+                return {
+                  environment: deployment.environment,
+                  url: latest?.environment_url ?? null,
+                  state: latest?.state ?? "queued",
+                  updatedAt: latest?.created_at ?? deployment.updated_at,
+                };
+              }),
+            )
+          ).filter((preview) => preview.state !== "inactive");
+        }),
       fetchPullRequestStack(octokit, {
         owner: repo.owner,
         repo: repo.name,
         pull_number: args.prNumber,
       }),
     ]);
-
-    const previews: PullRequestPreview[] = (
-      await Promise.all(
-        deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
-          const latest = await fetchLatestDeploymentStatus({
-            repos: octokit.rest.repos,
-            owner: repo.owner,
-            repo: repo.name,
-            deploymentId: deployment.id,
-          }).catch(() => null);
-          return {
-            environment: deployment.environment,
-            url: latest?.environment_url ?? null,
-            state: latest?.state ?? "queued",
-            updatedAt: latest?.created_at ?? deployment.updated_at,
-          };
-        }),
-      )
-    ).filter((preview) => preview.state !== "inactive");
 
     const checkRuns: PullRequestCheck[] = checksRes.data.check_runs
       .slice(0, MAX_CHECKS)
