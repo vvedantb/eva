@@ -19,7 +19,7 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-type PullRequest = FunctionReturnType<typeof api.github.listPullRequests>[number];
+type PullRequest = FunctionReturnType<typeof api.github.listReviewBatch>["rows"][number];
 
 type Row = { app: App; pr: PullRequest };
 
@@ -38,7 +38,7 @@ const META_TEXT = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
  */
 export function ReviewsSection() {
   const repos = useQuery(api.githubRepos.list, {});
-  const listPullRequests = useAction(api.github.listPullRequests);
+  const listPullRequests = useAction(api.github.listReviewBatch);
   const [listState, setListState] = useState<PullRequestListState>("open");
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -48,8 +48,8 @@ export function ReviewsSection() {
     async () => {
       const results = await Promise.all(
         primaries.map((app) =>
-          listPullRequests({ repoId: app._id, state: listState }).then(
-            (prs): RepoResult => ({ status: "ready", rows: prs.map((pr) => ({ app, pr })) }),
+          listPullRequests({ repoId: app._id, state: listState, full: true }).then(
+            ({ rows }): RepoResult => ({ status: "ready", rows: rows.map((pr) => ({ app, pr })) }),
             (cause: Error): RepoResult => ({ status: "error", message: cause.message || "Couldn't load pull requests" }),
           ),
         ),

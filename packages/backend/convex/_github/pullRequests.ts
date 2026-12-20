@@ -180,10 +180,12 @@ export const listPullRequests = action({
 });
 
 export const listReviewBatch = action({
-  args: { ...listArgs, after: v.optional(v.string()) },
+  args: { ...listArgs, after: v.optional(v.string()), full: v.optional(v.boolean()) },
   returns: v.object({ rows: v.array(pullRequestListItemValidator), next: v.union(v.string(), v.null()) }),
   handler: (ctx, args): Promise<ReviewBatch> =>
-    loadReviews(ctx, args, args.after === undefined ? { kind: "first" } : { kind: "remaining", after: args.after }),
+    loadReviews(ctx, args, args.after !== undefined
+      ? { kind: "remaining", after: args.after }
+      : { kind: args.full ? "all" : "first" }),
 });
 
 export const fetchPullRequestHeader = internalAction({

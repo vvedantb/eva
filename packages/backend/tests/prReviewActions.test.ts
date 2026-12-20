@@ -103,6 +103,9 @@ describe("pull request review actions", () => {
       owner: "acme", name: "widgets", states: ["CLOSED", "MERGED"], after: "next",
     });
     expect(github.list).not.toHaveBeenCalled();
+    github.graphql.mockResolvedValueOnce(page(2, "MERGED", "next")).mockResolvedValueOnce(page(1, "CLOSED", null));
+    const mobile = await asUser.action(api.github.listReviewBatch, { repoId: ids.repoId, state: "closed", full: true });
+    expect(mobile).toEqual({ rows, next: null });
   }, TIMEOUT_MS);
 
   test("review list checks access before requesting GitHub data", async () => {

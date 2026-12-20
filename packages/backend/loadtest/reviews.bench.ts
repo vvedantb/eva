@@ -78,15 +78,21 @@ test("Reviews streams the first page, shares the hover and reuses warm data", as
     const list = prListQuery(async args => {
       listCalls++;
       if (args.after) {
-        first = performance.now() - start;
+        expect(first).toBeGreaterThan(0);
         expect(pages).toBe(1);
         expect(queryClient.getQueryData(["pr", "list", repoId, "open"])).toHaveLength(100);
       }
       return user.action(api.github.listReviewBatch, args);
     }, repoId, "open");
     const start = performance.now();
+    const unsubscribe = queryClient.getQueryCache().subscribe(event => {
+      if (event.type === "updated" && event.action.type === "success" && !first) {
+        first = performance.now() - start;
+      }
+    });
     void queryClient.prefetchQuery(list);
     const rows = await queryClient.fetchQuery(list);
+    unsubscribe();
     const full = performance.now() - start;
     expect(first).toBeGreaterThan(0);
     expect(rows).toHaveLength(300);
