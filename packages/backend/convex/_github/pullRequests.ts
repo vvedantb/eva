@@ -9,6 +9,12 @@ import { getInstallationOctokit, getRepoOctokit } from "../githubAuth";
 import { getActionRepoWithAccess } from "../functions";
 
 const MAX_LIST_PAGES = 3;
+const REST_NEXT = "rest:2";
+
+function reviewSummary(text: string, head: string, base: string) {
+  const prefix = text.slice(0, 1200).replace(/[\uD800-\uDBFF]$/, "");
+  return { head, base, body: prefix, truncated: prefix.length < text.length };
+}
 
 const PR_HEADER_CACHE_TTL_MS = 60_000;
 
@@ -21,6 +27,12 @@ const pullRequestListItemValidator = v.object({
   updatedAt: v.string(),
   createdAt: v.string(),
   htmlUrl: v.string(),
+  summary: v.optional(v.object({
+    head: v.string(),
+    base: v.string(),
+    body: v.string(),
+    truncated: v.boolean(),
+  })),
 });
 
 type PullRequestListItem = {
@@ -32,6 +44,7 @@ type PullRequestListItem = {
   updatedAt: string;
   createdAt: string;
   htmlUrl: string;
+  summary?: { head: string; base: string; body: string; truncated: boolean };
 };
 
 const pullRequestHeaderValidator = v.object({
@@ -70,6 +83,9 @@ type ReviewPage = {
         title: string;
         state: "OPEN" | "CLOSED" | "MERGED";
         isDraft: boolean;
+        body?: string;
+        headRefName?: string;
+        baseRefName?: string;
         author: { login: string; __typename: string } | null;
         updatedAt: string;
         createdAt: string;
@@ -81,10 +97,15 @@ type ReviewPage = {
 };
 
 const reviewListQuery = `
-  query ReviewList($owner: String!, $name: String!, $states: [PullRequestState!], $after: String) {
+  query ReviewList($owner: String!, $name: String!, $states: [PullRequestState!], $after: String, $summary: Boolean!) {
     repository(owner: $owner, name: $name) {
       pullRequests(first: 100, after: $after, states: $states, orderBy: {field: UPDATED_AT, direction: DESC}) {
-        nodes { number title state isDraft author { __typename login } updatedAt createdAt url }
+        nodes {
+          number title state isDraft author { __typename login } updatedAt createdAt url
+          body @include(if: $summary)
+          headRefName @include(if: $summary)
+          baseRefName @include(if: $summary)
+        }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -105,7 +126,7 @@ async function reviewList(
   let after = window.kind === "remaining" ? window.after : null;
   for (let page = window.kind === "remaining" ? 1 : 0; page < MAX_LIST_PAGES; page++) {
     const result: ReviewPage = await octokit.graphql<ReviewPage>(reviewListQuery, {
-      owner: repo.owner, name: repo.name, states, after,
+      owner: repo.owner, name: repo.name, states, after, summary: window.kind !== "all",
     });
     const pulls = result.repository?.pullRequests;
     if (!pulls) throw new Error("Missing GitHub pull request list");
@@ -119,6 +140,9 @@ async function reviewList(
         updatedAt: pr.updatedAt,
         createdAt: pr.createdAt,
         htmlUrl: pr.url,
+        ...(pr.body !== undefined && pr.headRefName && pr.baseRefName
+          ? { summary: reviewSummary(pr.body, pr.headRefName, pr.baseRefName) }
+          : {}),
       });
     }
     if (!pulls.pageInfo.hasNextPage) break;
@@ -141,8 +165,10 @@ async function loadReviews(
 ): Promise<ReviewBatch> {
   const repo = await getActionRepoWithAccess(ctx, args.repoId);
   const octokit = await getInstallationOctokit(repo.installationId);
-  const projected = await reviewList(octokit, repo, args.state, window).catch(() => null);
-  if (projected !== null) return projected;
+  if (window.kind !== "remaining" || window.after !== REST_NEXT) {
+    const projected = await reviewList(octokit, repo, args.state, window).catch(() => null);
+    if (projected !== null) return projected;
+  }
   const pulls: PullRequestListItem[] = [];
   for (let page = window.kind === "remaining" ? 2 : 1; page <= MAX_LIST_PAGES; page++) {
     const { data } = await octokit.rest.pulls.list({
@@ -164,9 +190,13 @@ async function loadReviews(
         updatedAt: pr.updated_at,
         createdAt: pr.created_at,
         htmlUrl: pr.html_url,
+        ...(window.kind !== "all" && pr.head && pr.base
+          ? { summary: reviewSummary(pr.body ?? "", pr.head.ref, pr.base.ref) }
+          : {}),
       });
     }
     if (data.length < 100) break;
+    if (window.kind === "first") return { rows: pulls, next: REST_NEXT };
   }
 
   return { rows: pulls, next: null };

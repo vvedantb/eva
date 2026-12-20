@@ -76,6 +76,13 @@ export function ReviewsSidebarRow({
           >
             <Link
               to={href}
+              search={(prev) => prev}
+              preload="intent"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                cancelIntent();
+                prefetch?.();
+              }}
               onClick={(event) => {
                 openPrOnGithubClick(event, githubUrl);
                 onNavigate?.();

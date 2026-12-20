@@ -14,9 +14,22 @@ const repo = { owner: "bench", name: "reviews" };
 const empty = async () => ({ data: [] });
 let pages = 0;
 let details = 0;
+let deploymentReads = 0;
+let restReads = 0;
+let head = "abc";
 
 const octokit = {
   graphql: async (query: string, args: { after?: string }) => {
+    if (query.includes("query ReviewDeployments")) {
+      deploymentReads++;
+      return { repository: { pullRequest: { commits: { nodes: [{ commit: {
+        oid: head,
+        deployments: { nodes: ["SUCCESS", "INACTIVE"].map(state => ({
+          environment: "Preview", updatedAt: timestamp,
+          latestStatus: { environmentUrl: "https://example.org", state, createdAt: timestamp },
+        })) },
+      } }] } } } };
+    }
     if (!query.includes("query ReviewList")) return null;
     pages++;
     const page = Number(args.after ?? 0);
@@ -24,6 +37,7 @@ const octokit = {
       nodes: Array.from({ length: 100 }, (_, i) => {
         const number = 300 - page * 100 - i;
         return {
+          body: i ? "Description" : "x".repeat(5000), baseRefName: "main", headRefName: "branch",
           number, title: "Benchmark pull request " + number, state: "OPEN", isDraft: false,
           author: { login: "octocat", __typename: "User" }, updatedAt: timestamp,
           createdAt: timestamp, url: "https://github.com/bench/reviews/pull/" + number,
@@ -46,7 +60,7 @@ const octokit = {
       listReviewComments: empty, listReviews: empty, listCommits: empty,
     },
     issues: { listComments: empty },
-    repos: { listDeployments: empty, getCombinedStatusForRef: async () => ({ data: { statuses: [] } }) },
+    repos: { listDeployments: () => { restReads++; return empty(); }, getCombinedStatusForRef: async () => ({ data: { statuses: [] } }) },
     checks: { listForRef: async () => ({ data: { check_runs: [], total_count: 0 } }) },
   },
 };
@@ -72,6 +86,8 @@ test("Reviews streams the first page, shares the hover and reuses warm data", as
     queryClient.clear();
     pages = 0;
     details = 0;
+    deploymentReads = 0;
+    restReads = 0;
     let first = 0;
     let listCalls = 0;
     let overviewCalls = 0;
@@ -80,7 +96,11 @@ test("Reviews streams the first page, shares the hover and reuses warm data", as
       if (args.after) {
         expect(first).toBeGreaterThan(0);
         expect(pages).toBe(1);
-        expect(queryClient.getQueryData(["pr", "list", repoId, "open"])).toHaveLength(100);
+        const cached = queryClient.getQueryData(list.queryKey);
+        expect(cached).toHaveLength(100);
+        expect(cached?.[0]?.summary?.body).toHaveLength(1200);
+        expect(cached?.[0]?.summary?.truncated).toBe(true);
+        expect(cached?.[1]?.summary?.body).toBe("Description");
       }
       return user.action(api.github.listReviewBatch, args);
     }, repoId, "open");
@@ -107,6 +127,10 @@ test("Reviews streams the first page, shares the hover and reuses warm data", as
     const detail = await queryClient.fetchQuery(overview);
     const cold = performance.now() - opened;
     expect(detail.number).toBe(300);
+    expect(detail.previews).toEqual([{
+      environment: "Preview", state: "success", updatedAt: timestamp, url: "https://example.org",
+    }]);
+    expect([deploymentReads, restReads]).toEqual([1, 0]);
     const revisit = performance.now();
     await Promise.all([queryClient.fetchQuery(list), queryClient.fetchQuery(overview)]);
     const warm = performance.now() - revisit;
@@ -117,6 +141,10 @@ test("Reviews streams the first page, shares the hover and reuses warm data", as
       }
     }
   }
+  head = "older";
+  const changed = await user.action(api.github.getPullRequestOverview, { repoId, prNumber: 300, force: true });
+  expect(changed.previews).toEqual([]);
+  expect(restReads).toBe(1);
   queryClient.clear();
   if (process.env.EVA_REVIEW_SAMPLES) await Bun.write(process.env.EVA_REVIEW_SAMPLES, JSON.stringify(data));
 }, 30000);

@@ -1,14 +1,18 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useAction } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useQueryClient } from "@tanstack/react-query";
+import { prDiffQuery } from "@/lib/prReviewQueries";
 import { api, type Id } from "@eva/backend";
-import { cn, Button, Spinner } from "@vvedantb/ui";
+import { cn, Button, Markdown, RelativeDateTime } from "@vvedantb/ui";
 import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react";
 import type { ReviewTab } from "@/lib/search-params";
 import { useKeepAliveTabSlide } from "@/lib/hooks/useKeepAliveTabSlide";
 import { ReviewSummaryTab } from "./ReviewSummaryTab";
 import { ReviewTimelineTab } from "./ReviewTimelineTab";
 import { usePrOverview, type PrOverviewState } from "./usePrOverview";
-import type { PrOverview } from "./_components/prOverviewMeta";
+import { MARKDOWN_CLASS, type PrOverview } from "./_components/prOverviewMeta";
 import { PrComposer } from "./_components/PrComposer";
 import { ReviewHeader } from "./_components/ReviewHeader";
 import { ReviewTabNav } from "./_components/ReviewTabNav";
@@ -21,7 +25,9 @@ import {
   SINGLE_PR_REVIEW_TABS,
 } from "./_components/reviewTabMeta";
 
-const ReviewDiffTab = lazy(() => import("./ReviewDiffTab"));
+const loadDiffTab = () => import("./ReviewDiffTab");
+const ReviewDiffTab = lazy(loadDiffTab);
+type ReviewRow = FunctionReturnType<typeof api.github.listReviewBatch>["rows"][number];
 
 interface ReviewTabsPanelProps {
   repoId: Id<"githubRepos">;
@@ -30,6 +36,7 @@ interface ReviewTabsPanelProps {
   activeTab: ReviewTab;
   onTabChange: (tab: ReviewTab) => void;
   placeholder?: ReactNode;
+  initialRow?: ReviewRow;
   pullRequests?: {
     items: readonly ReviewPullRequest[];
     selectedId: Id<"pullRequests"> | undefined;
@@ -44,6 +51,7 @@ export function ReviewTabsPanel({
   activeTab,
   onTabChange,
   placeholder,
+  initialRow,
   pullRequests,
 }: ReviewTabsPanelProps) {
   const tabs =
@@ -67,12 +75,21 @@ export function ReviewTabsPanel({
     onTabChange("diffs");
   };
 
+  const queryClient = useQueryClient();
+  const getDiff = useAction(api.github.getPrDiff);
+  const warmCode = () => {
+    if (prNumber === undefined || activeTab === "diffs") return;
+    void loadDiffTab().catch(() => undefined);
+    void queryClient.prefetchQuery(prDiffQuery(getDiff, repoId, prNumber));
+  };
+
   const nav = (
     <ReviewTabNav
       tabs={tabs}
       activeTab={activeTab}
       onTabChange={onTabChange}
       controlsRef={setCodeControlsSlot}
+      warmCode={warmCode}
     />
   );
 
@@ -128,7 +145,7 @@ export function ReviewTabsPanel({
                 />
               </Suspense>
             ) : (
-              <OverviewGate state={state} reload={reload}>
+              <OverviewGate state={state} reload={reload} initialRow={initialRow}>
                 {(ready) =>
                   tab === "summary" ? (
                     <ReviewSummaryTab
@@ -166,10 +183,12 @@ export function ReviewTabsPanel({
 }
 
 function OverviewGate({
+  initialRow,
   state,
   reload,
   children,
 }: {
+  initialRow?: ReviewRow;
   state: PrOverviewState;
   reload: () => void;
   children: (overview: PrOverview) => ReactNode;
@@ -185,7 +204,7 @@ function OverviewGate({
     );
   }
   if (state.status === "loading") {
-    return <PrOverviewLoading />;
+    return <PrOverviewLoading row={initialRow} />;
   }
   if (state.status === "error") {
     return (
@@ -201,11 +220,35 @@ function OverviewGate({
   return children(state.overview);
 }
 
-function PrOverviewLoading() {
+function PrOverviewLoading({ row }: { row?: ReviewRow }) {
+  const summary = row?.summary;
   return (
-    <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-      <Spinner size="sm" />
-      Loading pull request…
+    <div aria-busy="true" className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-3">
+        {row ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {row.authorLogin && <span>{row.authorLogin}</span>}
+            {summary && <span className="break-all">{summary.head} &rarr; {summary.base}</span>}
+            <RelativeDateTime at={Date.parse(row.updatedAt)} />
+          </div>
+        ) : null}
+        {summary?.body ? (
+          <section className="space-y-2">
+            <h2 className="text-xs font-medium text-muted-foreground">Description</h2>
+            {summary.truncated ? (
+              <p className="whitespace-pre-wrap break-words text-sm">{summary.body}&hellip;</p>
+            ) : (
+              <Markdown className={MARKDOWN_CLASS}>{summary.body}</Markdown>
+            )}
+          </section>
+        ) : null}
+        <div role="status" className="space-y-3 motion-safe:animate-pulse">
+          <span className="sr-only">Loading pull request</span>
+          <div className="h-3 w-1/3 rounded bg-muted" />
+          <div className="h-3 w-3/4 rounded bg-muted" />
+          <div className="h-3 w-1/2 rounded bg-muted" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -124,7 +124,7 @@ export function ReviewsSidebarList({
           </AnimatePresence>
         </SharedLayoutNav>
       )}
-      {queries.some((query) => query.isFetching) ? (
+      {rows.length === 0 && queries.some((query) => query.isFetching) ? (
         <div className="flex items-center justify-center py-3">
           <Spinner size="sm" />
         </div>

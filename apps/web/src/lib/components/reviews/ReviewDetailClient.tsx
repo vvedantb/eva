@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
-import { Spinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { PendingReviewCommentsProvider } from "@/lib/contexts/PendingReviewCommentsContext";
 import { githubPrUrl } from "@eva/shared";
@@ -87,9 +86,7 @@ export function ReviewDetailClient({
         {prErrorMessage(headerQuery.error, "Couldn't load pull request")}
       </p>
     ) : (
-      <div className="flex h-6 items-center">
-        <Spinner size="sm" />
-      </div>
+      <h1 className="text-base font-medium">Pull request #{prNumber}</h1>
     );
 
   return (
@@ -101,6 +98,7 @@ export function ReviewDetailClient({
         activeTab={tab}
         onTabChange={goToTab}
         placeholder={placeholder}
+        initialRow={row.data}
         key={prNumber}
       />
     </PendingReviewCommentsProvider>

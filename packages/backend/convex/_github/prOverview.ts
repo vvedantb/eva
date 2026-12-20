@@ -282,6 +282,58 @@ function toPullRequestCommit(commit: GithubPrCommit): PullRequestCommit {
   };
 }
 
+const reviewDeploymentsQuery = `query ReviewDeployments($owner: String!, $repo: String!, $number: Int!, $limit: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            deployments(first: $limit, orderBy: {field: CREATED_AT, direction: DESC}) {
+              nodes { environment updatedAt latestStatus { environmentUrl state createdAt } }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+type DeploymentQuery = {
+  repository: {
+    pullRequest: {
+      commits: { nodes: Array<{ commit: {
+        oid: string;
+        deployments: { nodes: Array<{
+          environment: string;
+          updatedAt: string;
+          latestStatus: { environmentUrl: string | null; state: string; createdAt: string } | null;
+        }> };
+      } }> };
+    };
+  };
+};
+
+async function reviewDeployments(
+  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
+  owner: string,
+  repo: string,
+  number: number,
+) {
+  const result = await octokit.graphql<DeploymentQuery>(reviewDeploymentsQuery, {
+    owner, repo, number, limit: MAX_PREVIEWS,
+  });
+  const commit = result.repository.pullRequest.commits.nodes[0]?.commit;
+  if (!commit || commit.deployments.nodes.some(node => typeof node.environment !== "string")) return null;
+  const previews = commit.deployments.nodes.map(({ environment, updatedAt, latestStatus }) => ({
+    environment,
+    url: latestStatus?.environmentUrl ?? null,
+    state: latestStatus?.state.toLowerCase() ?? "queued",
+    updatedAt: latestStatus?.createdAt ?? updatedAt,
+  })).filter(preview => preview.state !== "inactive");
+  return { oid: commit.oid, previews };
+}
+
 export const fetchPullRequestOverview = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -291,6 +343,7 @@ export const fetchPullRequestOverview = internalAction({
   handler: async (ctx, args): Promise<PullRequestOverview> => {
     const { repo, octokit } = await getRepoOctokit(ctx, args.repoId);
 
+    const deploymentSnapshot = reviewDeployments(octokit, repo.owner, repo.name, args.prNumber).catch(() => null);
     const prPromise = octokit.rest.pulls.get({
       owner: repo.owner,
       repo: repo.name,
@@ -356,17 +409,15 @@ export const fetchPullRequestOverview = internalAction({
           }),
         )
         .catch(() => ({ data: { statuses: [] } })),
-      prPromise
-        .then((res) =>
-          octokit.rest.repos.listDeployments({
+      Promise.all([prPromise, deploymentSnapshot])
+        .then(async ([res, snapshot]): Promise<PullRequestPreview[]> => {
+          if (snapshot?.oid === res.data.head.sha) return snapshot.previews;
+          const deploymentRes = await octokit.rest.repos.listDeployments({
             owner: repo.owner,
             repo: repo.name,
             sha: res.data.head.sha,
             per_page: MAX_PREVIEWS,
-          }),
-        )
-        .catch(() => ({ data: [] }))
-        .then(async (deploymentRes): Promise<PullRequestPreview[]> => {
+          }).catch(() => ({ data: [] }));
           return (
             await Promise.all(
               deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
