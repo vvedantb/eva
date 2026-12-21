@@ -8,4 +8,5 @@
 ## After
 
 - `chatPreviewWakeKind` in `@eva/shared/previewWake` maps a project chat to `project-preview`. `get_preview_url` (`mcp/entityTools.ts`) and the phone `chatPreviewOpener` use it.
-- `previewWake.test.ts` checks that a project chat link opens `/p/project-preview/<id>`.
+- The 18 December fix (b14c60693) swapped the sandbox behind `rawPreviewUrl` but left the wake link kind as `project`, and its test covered only the sandbox swap.
+- `mcpEntityTools.test.ts` now resolves the project chat link through `sandboxWake.resolveTarget` and expects the project preview.
