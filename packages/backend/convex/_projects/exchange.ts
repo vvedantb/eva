@@ -14,6 +14,7 @@ import {
 } from "../validators";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
 import { linkThreadToTasks } from "../_messages/replies";
+import { linkTurnCommentsToTasks } from "./commentTasks";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
 export type CoordinatorLink = Infer<typeof coordinatorLinkValidator>;
@@ -65,7 +66,18 @@ export async function linkCoordinatorThreadToTasks(
   sessionIds: readonly Id<"sessions">[],
 ): Promise<void> {
   const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
-  await linkThreadToTasks(ctx, chat._id, sessionIds);
+  await linkTurnWorkToTasks(ctx, chat._id, sessionIds);
+}
+
+async function linkTurnWorkToTasks(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+  sessionIds: readonly Id<"sessions">[],
+): Promise<void> {
+  await Promise.all([
+    linkThreadToTasks(ctx, chatId, sessionIds),
+    linkTurnCommentsToTasks(ctx, chatId, sessionIds),
+  ]);
 }
 
 export const recordCoordinatorSend = internalMutation({
@@ -89,7 +101,7 @@ export const recordCoordinatorSend = internalMutation({
       sentViaOrchestrator: true,
       sentToTask: { projectId: link.projectId, sessionId: link.sessionId },
     });
-    await linkThreadToTasks(ctx, chat._id, [link.sessionId]);
+    await linkTurnWorkToTasks(ctx, chat._id, [link.sessionId]);
     return null;
   },
 });

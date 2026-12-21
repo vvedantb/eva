@@ -43,7 +43,8 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
-import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {

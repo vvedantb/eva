@@ -97,6 +97,8 @@
     "./notificationTitle": "./src/notificationTitle.ts",
     "./parseActivitySteps": "./src/utils/parseActivitySteps.ts",
     "./pendingQuestion": "./src/pendingQuestion.ts",
+    "./questionAnswers": "./src/questionAnswers.ts",
+    "./threadMarkdown": "./src/threadMarkdown.ts",
     "./previewAnnotationContext": "./src/previewAnnotationContext.ts",
     "./previewAnnotationDisplay": "./src/previewAnnotationDisplay.ts",
     "./previewWake": "./src/previewWake.ts",

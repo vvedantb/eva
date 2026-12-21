@@ -12,7 +12,8 @@ import {
   type ResolvedMediaEntry,
   threadPendingQuestion,
 } from "@eva/shared";
-import { formatQuestionAnswers, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { formatQuestionAnswers } from "@eva/shared/questionAnswers";
 import { findNewMessageIds, useThreadReadState } from "@eva/shared/chatReadState";
 import { ChoiceQuestion, MessageContent, PromptInput } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";

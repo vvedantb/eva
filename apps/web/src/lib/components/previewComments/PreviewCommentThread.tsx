@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useTransition, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
@@ -33,6 +33,9 @@ import {
   ChatMessageMenuButton,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import { previewCommentLinkHref } from "@eva/shared/messageLink";
+import { ChatInlineQuestion } from "@/lib/components/chat/ChatQuestionDock";
+import { catchMutationError } from "@/lib/utils/mutationToast";
+import { PreviewPostMarkdown } from "./PreviewPostMarkdown";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { copyLink } from "@/lib/utils/copyLink";
 import {
@@ -202,10 +205,14 @@ export function PreviewCommentThread({
                 />
               ) : (
                 <>
-                  <MentionText
-                    text={post.text}
-                    className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
-                  />
+                  {post.eva ? (
+                    <PreviewPostMarkdown text={post.text} className="mt-1 pl-7 text-sm" />
+                  ) : (
+                    <MentionText
+                      text={post.text}
+                      className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
+                    />
+                  )}
                   <CommentAttachments
                     attachments={post.attachments}
                     className="mt-2 mb-0 pl-7"
@@ -215,6 +222,7 @@ export function PreviewCommentThread({
             </div>
           </ChatMessageContextMenu>
         ))}
+        <ThreadQuestion commentId={comment.id} />
         </ConversationContent>
         <ConversationScrollButton resetKey={comment.id} />
       </Conversation>
@@ -229,6 +237,32 @@ export function PreviewCommentThread({
         />
       </div>
     </>
+  );
+}
+
+function ThreadQuestion({ commentId }: { commentId: MessageComment["id"] }) {
+  const pinned = useQuery(api.previewComments.question, { id: commentId });
+  const answerQuestion = useMutation(api.previewComments.answerQuestion);
+  const [answering, startAnswer] = useTransition();
+  if (!pinned) return null;
+  const onAnswer = async (answer: string) => {
+    startAnswer(async () => {
+      await catchMutationError(
+        answerQuestion({ id: commentId, askedAt: pinned.askedAt, answer }),
+        PREVIEW_COMMENTS_COPY.answerFailed,
+        "preview-comment-answer",
+      ).catch(() => {});
+    });
+  };
+  return (
+    <div className="pl-7">
+      <ChatInlineQuestion
+        key={pinned.askedAt}
+        questions={pinned.questions}
+        onAnswer={onAnswer}
+        isLoading={answering}
+      />
+    </div>
   );
 }
 

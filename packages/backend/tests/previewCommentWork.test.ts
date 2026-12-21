@@ -1,0 +1,186 @@
+import { convexTest } from "convex-test";
+import workflow from "@convex-dev/workflow/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { DEFAULT_AI_MODEL } from "../convex/validators";
+import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
+import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { ensureOwnerChat } from "../convex/_sessions/ownedSession";
+import { createProjectSession } from "./_helpers/projectSessions";
+import { modules } from "./_helpers/convexModules";
+
+const TIMEOUT_MS = 30_000;
+const CLERK_ID = "clerk|preview-comment-work";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  process.env.WEB_APP_URL = "https://eva.test";
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function fixture() {
+  const t = convexTest(schema, modules);
+  workflow.register(t);
+  const ids = await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const projectId = await ctx.db.insert("projects", {
+      repoId,
+      userId,
+      title: "Project",
+      rawInput: "Project",
+      numId: 1,
+    });
+    const project = await ctx.db.get(projectId);
+    if (!project) throw new Error("project missing");
+    const taskId = await createProjectSession(ctx, {
+      repoId,
+      projectId,
+      title: "Filters",
+      workStatus: "in_progress",
+      approvedAt: 1,
+      createdBy: userId,
+    });
+    const { session, chat } = await ensureOwnerChat(ctx, { kind: "project", project });
+    const commentId = await ctx.db.insert("messages", {
+      parentId: chat._id,
+      role: "user",
+      content: "Bring back the four filters\n\n[Annotated <div.m> on /finder]",
+      timestamp: Date.now(),
+      userId,
+      annotation: { element: "div.m", pagePath: "/finder" },
+    });
+    return { userId, repoId, projectId, taskId, coordinatorId: session._id, chatId: chat._id, commentId };
+  });
+  return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+async function coordinatorTurn(f: Fixture, reply: string, prompt?: string) {
+  return await f.t.run(async (ctx) => {
+    const placeholderMessageId = await ctx.db.insert("messages", {
+      parentId: f.chatId,
+      role: "assistant",
+      content: reply,
+      timestamp: Date.now(),
+    });
+    const turnId = await openSessionChatTurn(ctx, {
+      chatId: f.chatId,
+      sessionId: f.coordinatorId,
+      streamingEntityId: String(f.chatId),
+      model: DEFAULT_AI_MODEL,
+      repoId: f.repoId,
+      placeholderMessageId,
+      prompt,
+    });
+    const turn = await ctx.db.get(turnId);
+    if (!turn) throw new Error("turn missing");
+    return { turn, placeholderMessageId };
+  });
+}
+
+describe("a preview comment's work in a project", () => {
+  test(
+    "the coordinator's result on a wake turn shows in the comment's thread, with its question",
+    async () => {
+      const f = await fixture();
+      const dispatch = await coordinatorTurn(f, "I asked task #1 to do it.");
+      await f.t.run((ctx) => ctx.db.patch(f.commentId, { answerId: dispatch.placeholderMessageId }));
+      await f.t.mutation(internal._projects.exchange.recordCoordinatorSend, {
+        projectId: f.projectId,
+        sessionId: f.taskId,
+        message: "Bring back the four filters.",
+      });
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(dispatch.placeholderMessageId, { finishedAt: Date.now() });
+        await closeTurn(ctx, dispatch.turn, "done");
+        await requestCoordinatorWake(ctx, {
+          projectId: f.projectId,
+          reason: "turn_end",
+          sessionId: f.taskId,
+          key: "turn_end:1",
+          text: "Task #1 finished a turn.",
+        });
+      });
+      await f.t.mutation(internal._projects.coordinatorWakeDelivery.deliverCoordinatorWakes, {
+        projectId: f.projectId,
+      });
+      const wakePrompt = await f.t.run(async (ctx) => {
+        const queued = await ctx.db.query("queuedMessages").collect();
+        return queued.find((row) => row.systemSender?.kind === "projectUpdate")?.content;
+      });
+      expect(wakePrompt).toContain(`Preview comment ${f.commentId}`);
+      expect(wakePrompt).toContain(`<reply to="${f.commentId}">`);
+
+      const wake = await coordinatorTurn(
+        f,
+        "The four filters are back. Open [the task](/vvedantb/eva/projects/1/2).",
+        wakePrompt,
+      );
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(wake.placeholderMessageId, {
+          finishedAt: Date.now(),
+          replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
+        });
+        await ctx.db.patch(f.chatId, {
+          pinnedQuestion: {
+            payload: JSON.stringify({
+              questions: [
+                {
+                  question: "Keep the warning icon?",
+                  header: "Icon",
+                  multiSelect: false,
+                  options: [
+                    { label: "Keep", description: "" },
+                    { label: "Drop", description: "" },
+                  ],
+                },
+              ],
+            }),
+            askedAt: 1,
+            messageId: wake.placeholderMessageId,
+          },
+        });
+      });
+
+      const thread = await f.asUser.query(api.previewComments.thread, { id: f.commentId });
+      expect(thread.map((post) => post.text)).toEqual([
+        "I asked task #1 to do it.",
+        expect.stringContaining("The four filters are back."),
+      ]);
+      expect(thread[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
+      const [listed] = await f.asUser.query(api.previewComments.list, { chatId: f.chatId });
+      expect(listed?.kind === "message" ? listed.reply : undefined).toEqual({
+        status: "done",
+        excerpt: "The four filters are back. Open the task.",
+      });
+
+      const question = await f.asUser.query(api.previewComments.question, { id: f.commentId });
+      expect(question?.questions.map((entry) => entry.question)).toEqual(["Keep the warning icon?"]);
+      await f.asUser.mutation(api.previewComments.answerQuestion, {
+        id: f.commentId,
+        askedAt: 1,
+        answer: "Q: Keep the warning icon?\nA: Keep",
+      });
+      expect(await f.asUser.query(api.previewComments.question, { id: f.commentId })).toBeNull();
+      const sent = await f.t.run(async (ctx) => {
+        const [messages, queued] = await Promise.all([
+          ctx.db.query("messages").collect(),
+          ctx.db.query("queuedMessages").collect(),
+        ]);
+        return [...messages, ...queued].some((row) => row.content.includes("A: Keep"));
+      });
+      expect(sent).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+});
