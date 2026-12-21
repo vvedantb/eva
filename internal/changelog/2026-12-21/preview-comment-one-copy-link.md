@@ -14,5 +14,5 @@
 
 ## Architectural
 
-- `previewCommentLinkHref(previewHref, commentId, replyId?)` in `@eva/shared/messageLink` builds the link; `commentMenuItems` takes one `linkHref`.
-- `ChatMessageScroll` moved to its own file, so the comments UI bundle does not pull in `search-params` (and zod) through `chat/messageLink`. The bundle was regenerated (303 KiB gzip, budget 305).
+- `previewCommentLinkHref` and `replyThreadLinkHref` in `@eva/shared/messageLink` take an optional `replyId`. `ThreadView` takes `linkHref(replyId?)` and `linkedReplyId`, so the drawer, the popover and the Replies pane all link to a thread or one reply. `commentMenuItems` takes one `linkHref`.
+- `ChatMessageScroll` moved to its own file, so the comments UI bundle does not pull in `search-params` (and zod) through `chat/messageLink`. The bundle was regenerated.

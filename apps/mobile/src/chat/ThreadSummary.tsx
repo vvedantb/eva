@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
@@ -8,11 +9,13 @@ import { useScheme } from "@/ui/theme";
 export function ThreadSummary({
   rootId,
   replyCount,
+  lastReplyAt,
   className,
   onPress,
 }: {
   rootId: string;
   replyCount: number;
+  lastReplyAt?: number;
   className?: string;
   onPress: () => void;
 }) {
@@ -29,6 +32,11 @@ export function ThreadSummary({
       <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.primary }}>
         {replyCount === 1 ? "1 reply" : `${replyCount} replies`}
       </Text>
+      {lastReplyAt !== undefined ? (
+        <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+          {compactRelativeTime(lastReplyAt)}
+        </Text>
+      ) : null}
       {unread > 0 ? (
         <View className="ml-1 rounded-full px-1.5" style={{ backgroundColor: theme.mention }}>
           <Text

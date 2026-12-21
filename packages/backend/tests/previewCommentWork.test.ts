@@ -152,26 +152,28 @@ describe("a preview comment's work in a project", () => {
         });
       });
 
-      const thread = await f.asUser.query(api.previewComments.thread, { id: f.commentId });
-      expect(thread.map((post) => post.text)).toEqual([
+      const thread = await f.asUser.query(api.threads.posts, { rootId: f.commentId });
+      const posts = thread?.posts ?? [];
+      expect(posts.map((post) => post.text)).toEqual([
         "I asked task #1 to do it.",
         expect.stringContaining("The four filters are back."),
       ]);
-      expect(thread[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
+      expect(posts[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
       const [listed] = await f.asUser.query(api.previewComments.list, { chatId: f.chatId });
       expect(listed?.kind === "message" ? listed.reply : undefined).toEqual({
         status: "done",
         excerpt: "The four filters are back. Open the task.",
       });
 
-      const question = await f.asUser.query(api.previewComments.question, { id: f.commentId });
+      const question = await f.asUser.query(api.threads.question, { rootId: f.commentId });
+      expect(question?.kind).toBe("pinned");
       expect(question?.questions.map((entry) => entry.question)).toEqual(["Keep the warning icon?"]);
-      await f.asUser.mutation(api.previewComments.answerQuestion, {
-        id: f.commentId,
-        askedAt: 1,
+      await f.asUser.mutation(api.threads.answerQuestion, {
+        rootId: f.commentId,
+        target: { kind: "pinned", askedAt: 1 },
         answer: "Q: Keep the warning icon?\nA: Keep",
       });
-      expect(await f.asUser.query(api.previewComments.question, { id: f.commentId })).toBeNull();
+      expect(await f.asUser.query(api.threads.question, { rootId: f.commentId })).toBeNull();
       const sent = await f.t.run(async (ctx) => {
         const [messages, queued] = await Promise.all([
           ctx.db.query("messages").collect(),
@@ -180,6 +182,37 @@ describe("a preview comment's work in a project", () => {
         return [...messages, ...queued].some((row) => row.content.includes("A: Keep"));
       });
       expect(sent).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the Replies list shows a preview comment with its card and a chat thread as a thread",
+    async () => {
+      const f = await fixture();
+      const chatRootId = await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.commentId, { replyCount: 2, lastReplyAt: 300 });
+        return ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "user",
+          content: "Ship it?",
+          timestamp: 100,
+          userId: f.userId,
+          replyCount: 1,
+          lastReplyAt: 200,
+        });
+      });
+      const threads = await f.asUser.query(api.messages.listThreadSummaries, { parentId: f.chatId });
+      expect(
+        threads.map((thread) =>
+          thread.kind === "preview"
+            ? { kind: thread.kind, id: thread.rootId, page: thread.comment.pagePath, replies: thread.comment.replies }
+            : { kind: thread.kind, id: thread.rootId, lastReplyAt: thread.lastReplyAt },
+        ),
+      ).toEqual([
+        { kind: "preview", id: f.commentId, page: "/finder", replies: 2 },
+        { kind: "chat", id: chatRootId, lastReplyAt: 200 },
+      ]);
     },
     TIMEOUT_MS,
   );

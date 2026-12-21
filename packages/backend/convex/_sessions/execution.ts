@@ -103,16 +103,6 @@ type TurnSettings = {
   attachmentStorageIds?: Id<"_storage">[];
 };
 
-const turnSettingsArgs = {
-  model: aiModelValidator,
-  reasoningLevel: v.optional(reasoningLevelValidator),
-  thinkingEnabled: v.optional(v.boolean()),
-  use1mContext: v.optional(v.boolean()),
-  fastMode: v.optional(v.boolean()),
-  providerAccountId: v.optional(v.id("userProviderAccounts")),
-  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-};
-
 const sendOutcomeValidator = v.union(
   v.literal("started"),
   v.literal("queued"),
@@ -626,24 +616,6 @@ export const sendFromMcp = internalMutation({
       sentViaOrchestrator: args.sentViaOrchestrator,
       systemSender: args.systemSender,
       coordinatorLink,
-    });
-  },
-});
-
-export const addReply = authMutation({
-  args: {
-    rootId: v.string(),
-    content: v.string(),
-    ...turnSettingsArgs,
-  },
-  returns: v.id("messages"),
-  handler: async (ctx, args) => {
-    const { rootId, content, ...settings } = args;
-    return await addThreadReply(ctx, {
-      userId: ctx.userId,
-      rootId,
-      content,
-      settings,
     });
   },
 });

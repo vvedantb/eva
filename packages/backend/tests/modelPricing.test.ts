@@ -22,7 +22,7 @@ describe("resolveModelPricing", () => {
     );
   });
 
-  test("prefers the longest matching key", () => {
+  test("prices each minor version on its own row", () => {
     expect(resolveModelPricing("claude-fable-5-1")).toBe(
       CLAUDE_PRICING_PER_MILLION["claude-fable-5-1"],
     );
@@ -40,9 +40,20 @@ describe("resolveModelPricing", () => {
     expect(resolveModelPricing("claude-sonnet-5-5")).toBe(
       CLAUDE_PRICING_PER_MILLION["claude-sonnet-5-5"],
     );
+    expect(resolveModelPricing("claude-opus-5-6")).toMatchObject({
+      inputPerMillion: 4,
+      cacheReadPerMillion: 0.2,
+      outputPerMillion: 20,
+    });
+    expect(resolveModelPricing("claude-sonnet-5-6")).toMatchObject({
+      inputPerMillion: 2,
+      cacheReadPerMillion: 0.1,
+      outputPerMillion: 10,
+    });
   });
 
-  test("a prefix must end at a segment boundary", () => {
+  test("an unlisted version does not borrow another version's price", () => {
+    expect(resolveModelPricing("claude-opus-5-99")).toBeNull();
     expect(resolveModelPricing("claude-opus-4-50")).toBeNull();
   });
 

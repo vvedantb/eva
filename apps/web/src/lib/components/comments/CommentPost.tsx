@@ -13,7 +13,7 @@ import {
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import { copyLink } from "@/lib/utils/copyLink";
 
-type CommentAuthor = { kind: "eva" } | { kind: "person"; name: string };
+export type CommentAuthor = { kind: "eva" } | { kind: "person"; name: string };
 
 /**
  * One comment or reply: avatar, name, time and the dots menu over `children`,
