@@ -25,7 +25,11 @@ import { coordinatorPreviewRefusal, projectCallerOf } from "./projectScope";
 import { defineTool, type EvaTool } from "./registry";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { DEFAULT_PREVIEW_PORT, previewWakeUrl } from "@eva/shared";
+import {
+  DEFAULT_PREVIEW_PORT,
+  chatPreviewWakeKind,
+  previewWakeUrl,
+} from "@eva/shared";
 
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
@@ -75,7 +79,7 @@ function wakePreviewUrl(
   if (mode !== "on") return undefined;
   try {
     return previewWakeUrl(getEvaBaseUrl(), {
-      kind: target.kind,
+      kind: chatPreviewWakeKind(target.kind),
       id: target.targetId,
       port: target.devPort,
       path,
