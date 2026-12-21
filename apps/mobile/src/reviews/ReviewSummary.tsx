@@ -13,7 +13,6 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconArrowUpRight,
-  IconArrowsSort,
   IconChevronRight,
   IconExternalLink,
   IconFileCode,
@@ -31,15 +30,14 @@ import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
-import { z } from "zod";
-import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
+import { COMMENT_ORDER_KEYS } from "@eva/shared/commentOrder";
 import { ToneIcon } from "@/reviews/prAppearance";
 import { DescriptionEditSheet, LabelDot, PrMetaEditButton, usePrMetaEdit } from "@/reviews/PrMetaEdit";
 import { ReviewRecap } from "@/reviews/ReviewRecap";
 import { timeAgo } from "@/ui/format";
 import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
 
-const commentOrder = persistedStore<"newest" | "oldest">("prCommentOrder", "newest", jsonParser(z.enum(["newest", "oldest"])));
 
 const COMMENT_PAGE = 10;
 
@@ -365,31 +363,17 @@ function Note({ scheme, boxed = false, children }: { scheme: Scheme; boxed?: boo
 }
 
 function Comments({ overview, scheme }: { overview: PrOverview; scheme: Scheme }) {
-  const order = commentOrder.useValue("all");
-  const setOrder = (next: "newest" | "oldest") => commentOrder.set("all", next);
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.prSummary);
   const [shown, setShown] = useState(COMMENT_PAGE);
   const all = buildSummaryComments(overview);
   const { people, bots } = splitSummaryComments(all, order);
   const visible = people.slice(0, shown);
   const hidden = people.length - visible.length;
-  const muted = EVA_THEME[scheme].mutedForeground;
 
   return (
     <Section
       title={`Comments (${all.length}${overview.commentsTruncated ? "+" : ""})`}
-      actions={
-        <Button
-          size="sm"
-          variant="ghost"
-          fullWidth={false}
-          className="self-center"
-          leftIcon={<IconArrowsSort size={14} color={muted} />}
-          accessibilityLabel={order === "newest" ? "Show oldest comments first" : "Show newest comments first"}
-          onPress={() => setOrder(order === "newest" ? "oldest" : "newest")}
-        >
-          {order === "newest" ? "Newest first" : "Oldest first"}
-        </Button>
-      }
+      actions={<CommentOrderButton order={order} onChange={setOrder} />}
     >
       {overview.commentsTruncated ? (
         <Note scheme={scheme} boxed>

@@ -8,10 +8,20 @@ import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
 import { messageLinkUrl } from "@/lib/components/chat/messageLink";
 import { replyThreadLinkHref } from "@eva/shared/messageLink";
+import {
+  COMMENT_ORDER_KEYS,
+  inCommentOrder,
+  type CommentOrder,
+} from "@eva/shared/commentOrder";
+import {
+  CommentOrderButton,
+  useCommentOrder,
+} from "@/lib/components/comments/CommentOrderButton";
 
 /**
  * The Replies tab with no thread open: a Replies title over the chat's
- * messages that have replies, latest first. A row opens its thread.
+ * messages that have replies, by latest reply in the chosen order. A row
+ * opens its thread.
  */
 export function ReplyThreadList({
   chatParentId,
@@ -23,22 +33,32 @@ export function ReplyThreadList({
   const threads = useQuery(api.messages.listThreadSummaries, {
     parentId: chatParentId,
   });
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.replies);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 px-3">
         <IconMessages className="size-4 text-muted-foreground" />
         <span className="text-sm font-medium">Replies</span>
+        {threads && threads.length > 1 ? (
+          <div className="ml-auto">
+            <CommentOrderButton order={order} onChange={setOrder} />
+          </div>
+        ) : null}
       </div>
-      {threads ? <ReplyThreadRows threads={threads} onOpen={onOpen} /> : null}
+      {threads ? (
+        <ReplyThreadRows threads={threads} order={order} onOpen={onOpen} />
+      ) : null}
     </div>
   );
 }
 
 function ReplyThreadRows({
   threads,
+  order,
   onOpen,
 }: {
   threads: FunctionReturnType<typeof api.messages.listThreadSummaries>;
+  order: CommentOrder;
   onOpen: (rootId: string) => void;
 }) {
   if (threads.length === 0) {
@@ -52,7 +72,7 @@ function ReplyThreadRows({
   }
   return (
     <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-      {threads.map((thread) => (
+      {inCommentOrder(threads, order).map((thread) => (
         <li key={thread.rootId}>
           <CommentPost
             card

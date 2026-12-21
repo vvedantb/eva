@@ -47,6 +47,14 @@ import {
   RIGHT_PANEL_ID,
   TOP_PANEL_ID,
 } from "@/lib/hooks/usePersistentPanelSize";
+import {
+  COMMENT_ORDER_KEYS,
+  inCommentOrder,
+} from "@eva/shared/commentOrder";
+import {
+  CommentOrderButton,
+  useCommentOrder,
+} from "@/lib/components/comments/CommentOrderButton";
 import { PreviewCommentThread } from "./PreviewCommentThread";
 import type { PreviewBox } from "./useIframeBox";
 import type { PinFocus } from "./pinTargets";
@@ -147,6 +155,7 @@ export function PreviewCommentsDrawer({
   const links = usePreviewCommentLinks(chatId);
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [view, setView] = useState<PreviewCommentsView>(
     initialThreadId ? { kind: "thread", id: initialThreadId } : { kind: "list" },
   );
@@ -173,7 +182,7 @@ export function PreviewCommentsDrawer({
     (comment) => pagePathname(comment.pagePath) === currentPage,
   ).length;
   const resolvedCount = withScope.filter(isResolved).length;
-  const shown = withStatus.filter(inScope);
+  const shown = inCommentOrder(withStatus.filter(inScope), order);
   const groups =
     scope === "all"
       ? groupByPage(shown)
@@ -418,23 +427,28 @@ export function PreviewCommentsDrawer({
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Tabs
-            value={status}
-            onValueChange={(value) => {
-              if (value === "open" || value === "resolved") setStatus(value);
-            }}
-          >
-            <TabsList
-              size="sm"
-              variant="segmented"
-              aria-label="Open or resolved"
+          <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
+            <Tabs
+              value={status}
+              onValueChange={(value) => {
+                if (value === "open" || value === "resolved") setStatus(value);
+              }}
             >
-              <TabsTrigger value="open">
-                Open ({withScope.length - resolvedCount})
-              </TabsTrigger>
-              <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
-            </TabsList>
-          </Tabs>
+              <TabsList
+                size="sm"
+                variant="segmented"
+                aria-label="Open or resolved"
+              >
+                <TabsTrigger value="open">
+                  Open ({withScope.length - resolvedCount})
+                </TabsTrigger>
+                <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {shown.length > 1 ? (
+              <CommentOrderButton order={order} onChange={setOrder} />
+            ) : null}
+          </div>
         </div>
         <div
           ref={restoreListScroll}

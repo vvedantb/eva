@@ -12,6 +12,7 @@
     "./evaReply": "./src/evaReply.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",
+    "./commentOrder": "./src/commentOrder.ts",
     "./previewComments": "./src/previewComments.ts",
     "./previewCommentsApi": "./src/previewCommentsApi.ts",
     "./previewCommentsUi": "./src/previewCommentsUi.ts",
