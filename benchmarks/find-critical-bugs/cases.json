@@ -1,0 +1,324 @@
+[
+  {
+    "id": "oauth-token-in-launch-env",
+    "tags": [
+      "bug",
+      "secrets"
+    ],
+    "expected": "bug",
+    "head": "e1f595aab28b5d40f5f1445d15b26170935ebed9",
+    "fix": "b90c41530bd480b7f76f3e3e9c95db362000cddf",
+    "where": [
+      "packages/backend/convex/_connectors/resolve.ts"
+    ],
+    "defect": "OAuth sign-in tokens for Linear and Figma are put in the sandbox launch environment as if they were API keys.",
+    "trigger": "A user connects Linear or Figma by OAuth, then starts a run that lasts longer than the token.",
+    "impact": "The agent process can read a live user token, and the connection stops working mid-run.",
+    "head_date": "2026-12-10",
+    "head_subject": "feat(connectors): per-app connections, Sentry and PostHog, working team sharing (#1874)"
+  },
+  {
+    "id": "publish-rebase-replays-base",
+    "tags": [
+      "bug",
+      "git"
+    ],
+    "expected": "bug",
+    "head": "56903130523c51051bb879ef955961e8753bec72",
+    "fix": "14b905cd6615aaa1cfebfeb29d44cf6a0873d78a",
+    "where": [
+      "packages/backend/convex/_sandbox_runtime/git.ts"
+    ],
+    "defect": "Publish rebases the local branch onto the remote tip.",
+    "trigger": "A turn merges the base branch while the remote session branch has moved. The rebase then replays every merged commit.",
+    "impact": "The branch can never publish, so the user's work stays in the sandbox.",
+    "head_date": "2026-08-11",
+    "head_subject": "fix(sandbox): reconcile session branches before publish"
+  },
+  {
+    "id": "stop-never-reaches-vm",
+    "tags": [
+      "bug",
+      "lifecycle"
+    ],
+    "expected": "bug",
+    "head": "67b0826e0b601794b8c6ce144837e53589327ae2",
+    "fix": "d8c53fa3a08e643c0ea092fbcca2391b309e1057",
+    "where": [
+      "packages/backend/convex/_sandbox_runtime/lifecycle.ts"
+    ],
+    "defect": "The refresh and swap-release steps before stop have no time limit.",
+    "trigger": "The VM does not respond. The two steps use the whole action budget before sandbox.stop() runs.",
+    "impact": "The VM is never stopped and keeps running.",
+    "head_date": "2026-08-18",
+    "head_subject": "fix(sandbox): stop flow can no longer wedge entities on \"stopping\""
+  },
+  {
+    "id": "spawn-lock-wrong-daemon",
+    "tags": [
+      "bug",
+      "concurrency"
+    ],
+    "expected": "bug",
+    "head": "eb1ebfe39f24bd8581948ecaecae117891258311",
+    "fix": "d1bc6b4da3cf5313302b813ea2bb8fa336fd5c07",
+    "where": [
+      "packages/backend/convex/_sandbox_runtime/launch.ts"
+    ],
+    "defect": "A held spawn lock always counts as a successful launch.",
+    "trigger": "The lock holder is stale, or was started with a different model or tool set.",
+    "impact": "The turn runs on the wrong daemon, or waits on one that will not answer.",
+    "head_date": "2026-08-06",
+    "head_subject": "feat(sandbox): flock spawn lock + launch lease for daemon exclusivity"
+  },
+  {
+    "id": "pushed-flag-loses-pr",
+    "tags": [
+      "bug",
+      "git"
+    ],
+    "expected": "bug",
+    "head": "06963e8e267be1af934f357aabf757ae6c4fe5bf",
+    "fix": "08a1dc72d6b72cd83ae0e3456a991f0c44ae7a65",
+    "where": [
+      "packages/backend/convex/_sandbox_runtime/git.ts",
+      "packages/backend/convex/_sessions/workflow.ts"
+    ],
+    "defect": "The publish step reports pushed: false when the callback has already pushed the commits.",
+    "trigger": "A normal session turn where the callback pushes first.",
+    "impact": "No draft PR opens for the session's commits.",
+    "head_date": "2026-08-07",
+    "head_subject": "fix(workflows): only open or refresh PRs on runs that pushed commits"
+  },
+  {
+    "id": "timed-out-vm-reads-starting",
+    "tags": [
+      "bug",
+      "lifecycle"
+    ],
+    "expected": "bug",
+    "head": "7fcb9b2c7278a9c753abf777d749f15041d8edac",
+    "fix": "615ee341234bfa066d7b00a24107c96e075f3029",
+    "where": [
+      "packages/backend/convex/_sandbox/vercelProvider.ts"
+    ],
+    "defect": "A VM killed by the provider timeout maps to the state \"starting\", which the reconcile sweep skips.",
+    "trigger": "A sandbox reaches the provider's time limit.",
+    "impact": "The session shows as active for good, although its VM has gone.",
+    "head_date": "2026-08-06",
+    "head_subject": "feat(sandbox): cron sweep reconciles stale \"active\" sandbox statuses"
+  },
+  {
+    "id": "seed-gate-deadlock",
+    "tags": [
+      "bug",
+      "startup"
+    ],
+    "expected": "bug",
+    "head": "d36c99db3bea403f1068c8a4487bada82d5beea6",
+    "fix": "34564b71005c7e88a490c1066ba3511896470ade",
+    "where": [
+      "packages/backend/convex/snapshotActions.ts"
+    ],
+    "defect": "Seed commands wait for the first successful Convex push.",
+    "trigger": "A repository whose push needs environment variables that its seed commands set.",
+    "impact": "The push and the seeds wait for each other, and setup never finishes.",
+    "head_date": "2026-08-07",
+    "head_subject": "feat(sandbox): native Convex readiness watcher, no grep loops in config"
+  },
+  {
+    "id": "pr-targets-default-branch",
+    "tags": [
+      "bug",
+      "git"
+    ],
+    "expected": "bug",
+    "head": "dff516f17ffc1521a14b15ba86730007405c45da",
+    "fix": "edefc7d11cb5d4b16614fb8a23231f76294d21a5",
+    "where": [
+      "packages/backend/convex/_github/prFlow.ts"
+    ],
+    "defect": "The PR base is always the repository's default branch.",
+    "trigger": "A user picks another base branch for the session, then Eva opens the PR.",
+    "impact": "The PR targets the wrong branch and can be merged there.",
+    "head_date": "2026-07-24",
+    "head_subject": "Add base branch selection for sessions"
+  },
+  {
+    "id": "steer-into-open-question",
+    "tags": [
+      "bug",
+      "chat"
+    ],
+    "expected": "bug",
+    "head": "6316fd9c1ecd1e8b4f94c833ede0ed37ba96b103",
+    "fix": "f6ac3bfaf4fef871e29d5e733bcaaceee4832797",
+    "where": [
+      "packages/backend/callback-src/providers/claudeSdkDaemon.ts"
+    ],
+    "defect": "A queued message is steered into a turn that is waiting on a blocking question.",
+    "trigger": "The agent asks a question and the user has a queued message.",
+    "impact": "The message goes into a blocked turn instead of waiting for the answer.",
+    "head_date": "2026-11-08",
+    "head_subject": "Eva: Fix or increase timeout limits (#1098)"
+  },
+  {
+    "id": "stall-teardown-rolls-back",
+    "tags": [
+      "bug",
+      "concurrency"
+    ],
+    "expected": "bug",
+    "head": "f505fefa1be8f77274a585a436c82d7fcc70b27f",
+    "fix": "2af6ce94ebc75801df1151171cd90797cf8fbd16",
+    "where": [
+      "packages/backend/convex/_chat/stallWatchdog.ts"
+    ],
+    "defect": "The stalled-turn teardown starts the next queued message in the same mutation.",
+    "trigger": "Starting the next message throws, for example on a read limit. The teardown rolls back with it.",
+    "impact": "The dead turn stays open and is retried without end.",
+    "head_date": "2026-07-30",
+    "head_subject": "refactor(chat): unify surface resilience logic behind adapters"
+  },
+  {
+    "id": "recap-stuck-pending",
+    "tags": [
+      "bug",
+      "lifecycle"
+    ],
+    "expected": "bug",
+    "head": "83c9cca3887ace8f61a89dfd6708ddda122f1925",
+    "fix": "29a45ad242cbf2fdbe971553a947d31e087df489",
+    "where": [
+      "packages/backend/convex/workflowWatchdog.ts"
+    ],
+    "defect": "The watchdog clears a timed-out recap workflow but leaves its status as \"pending\".",
+    "trigger": "A PR recap run times out.",
+    "impact": "The panel shows \"Generating\" for good and the Generate button stays disabled.",
+    "head_date": "2026-07-21",
+    "head_subject": "feat(sandbox): replace Diffs tab with PR Diffs+Recap"
+  },
+  {
+    "id": "cursor-worker-loses-mcp",
+    "tags": [
+      "bug",
+      "agent-runtime"
+    ],
+    "expected": "bug",
+    "head": "61ef03eb3c18eeb7ff0b664f351391f6e830dd5b",
+    "fix": "769aa5f05aa5c9e642e79e8696f4d24eaac5e13e",
+    "where": [
+      "packages/backend/callback-src/providers/cursorSdkDaemon.ts",
+      "packages/backend/callback-src/evaMcp.ts"
+    ],
+    "defect": "The daemon deletes the eva MCP credentials from its environment, then starts the turn worker with that environment.",
+    "trigger": "Any Cursor turn that runs in the worker.",
+    "impact": "The whole turn runs without the eva tools, with no error.",
+    "head_date": "2026-08-24",
+    "head_subject": "fix: isolate cursor turn memory"
+  },
+  {
+    "id": "quiet-favicon",
+    "tags": [
+      "clean",
+      "quiet",
+      "web"
+    ],
+    "expected": "clean",
+    "head": "253554b0af99282d4f5deb087d6d4742f5f7d960",
+    "why": "Favicon and card styling.",
+    "head_date": "2026-08-02",
+    "head_subject": "fix(ui): double favicon badge digit size"
+  },
+  {
+    "id": "quiet-tests-composer",
+    "tags": [
+      "clean",
+      "quiet",
+      "web"
+    ],
+    "expected": "clean",
+    "head": "25257e536666c385dc1e936749c8906ebfcd50cd",
+    "why": "Nightly test additions and composer layout changes.",
+    "head_date": "2026-09-10",
+    "head_subject": "automation: Add tests for past fix commits (#747)"
+  },
+  {
+    "id": "quiet-mobile-menus",
+    "tags": [
+      "clean",
+      "quiet",
+      "mobile"
+    ],
+    "expected": "clean",
+    "head": "e48629cdb980cccdd3e137c7e00a4d95db974719",
+    "why": "Dependency bumps, menu animation and the phone update check.",
+    "head_date": "2026-11-20",
+    "head_subject": "feat(mobile): update check asks V Store (#1443)"
+  },
+  {
+    "id": "quiet-ci-tokens",
+    "tags": [
+      "clean",
+      "quiet",
+      "ci"
+    ],
+    "expected": "clean",
+    "head": "3ecb9be7da6fd42654e19afff25a37a39ecf2733",
+    "why": "CI workflow moves and design token imports.",
+    "head_date": "2026-11-23",
+    "head_subject": "ci: call the reusable workflows from vvedantb/workflows (#1454)"
+  },
+  {
+    "id": "quiet-chat-header",
+    "tags": [
+      "clean",
+      "quiet",
+      "web"
+    ],
+    "expected": "clean",
+    "head": "626e1ff6fd6a2519a9f5149f256d42bc7c5dacef",
+    "why": "Chat header and rail styling.",
+    "head_date": "2026-11-19",
+    "head_subject": "fix(web): sandbox stop button shows a red icon, not a white icon on the header track (#1410)"
+  },
+  {
+    "id": "fixed-oauth-token",
+    "tags": [
+      "clean",
+      "fixed",
+      "secrets"
+    ],
+    "expected": "clean",
+    "head": "b90c41530bd480b7f76f3e3e9c95db362000cddf",
+    "why": "Pair of oauth-token-in-launch-env, taken at the fix.",
+    "head_date": "2026-12-10",
+    "head_subject": "fix(connectors): no OAuth tokens in the sandbox launch env (#1913)"
+  },
+  {
+    "id": "fixed-pr-base",
+    "tags": [
+      "clean",
+      "fixed",
+      "git"
+    ],
+    "expected": "clean",
+    "head": "edefc7d11cb5d4b16614fb8a23231f76294d21a5",
+    "why": "Pair of pr-targets-default-branch, taken at the fix.",
+    "head_date": "2026-08-07",
+    "head_subject": "fix(sessions): target the session's base branch when opening the PR"
+  },
+  {
+    "id": "fixed-open-question",
+    "tags": [
+      "clean",
+      "fixed",
+      "chat"
+    ],
+    "expected": "clean",
+    "head": "f6ac3bfaf4fef871e29d5e733bcaaceee4832797",
+    "why": "Pair of steer-into-open-question, taken at the fix.",
+    "head_date": "2026-11-11",
+    "head_subject": "fix(chat): hold queued messages behind an open AskUserQuestion card"
+  }
+]
