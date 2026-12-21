@@ -157,6 +157,11 @@ async function evaPostsOf(
   return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
+/** Eva posts the thread shows: a stopped or failed turn is left out. */
+function isShownEvaPost(row: Doc<"messages">): boolean {
+  return row.stopped !== true && row.errorDetail === undefined && row.errorType === undefined;
+}
+
 /**
  * Eva's latest post on the comment, and whether the caller has not read it
  * yet. Only for threads the caller is in: their own comment, or one they
@@ -165,9 +170,10 @@ async function evaPostsOf(
 async function evaReplyOf(
   ctx: QueryCtx,
   comment: Doc<"messages">,
+  evaPosts: Doc<"messages">[],
   userId: Id<"users">,
 ) {
-  const latest = (await evaPostsOf(ctx, comment)).at(-1);
+  const latest = evaPosts.at(-1);
   if (!latest) return { reply: undefined, unread: false };
   const reply = replyOf(latest);
   if (latest.finishedAt === undefined) return { reply, unread: false };
@@ -314,10 +320,16 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const [{ reply, unread }, pin] = await Promise.all([
-          evaReplyOf(ctx, row, userId),
+        const [evaPosts, pin] = await Promise.all([
+          evaPostsOf(ctx, row),
           pinOf(ctx, annotation, row.attachmentStorageIds),
         ]);
+        const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
+        // Eva's answer to the comment is a chat message, not a `replyTo` row,
+        // so `replyCount` misses it; the thread shows both.
+        const evaAnswers = evaPosts.filter(
+          (post) => isShownEvaPost(post) && post.replyTo !== row._id,
+        ).length;
         const { resolvedAt, resolvedBy } = annotation;
         return {
           kind: "message" as const,
@@ -329,7 +341,7 @@ async function listComments(
             ? { heldUntil }
             : {}),
           timestamp: row.timestamp,
-          replies: row.replyCount ?? 0,
+          replies: (row.replyCount ?? 0) + evaAnswers,
           replierIds: row.replierIds ?? [],
           ...(row.lastReplyAt !== undefined
             ? { lastReplyAt: row.lastReplyAt }
@@ -605,10 +617,7 @@ async function threadOf(
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_COMMENTS);
-  const evaPosts = (await evaPostsOf(ctx, root)).filter(
-    (row) =>
-      row.stopped !== true && row.errorDetail === undefined && row.errorType === undefined,
-  );
+  const evaPosts = (await evaPostsOf(ctx, root)).filter(isShownEvaPost);
   const posts = [
     ...evaPosts,
     ...rows.filter((row) => row.isSystemAlert !== true && !isTaskEvent(row)),
