@@ -128,16 +128,15 @@ async function stageAndStartChatTurn(
   const { chat, session } = params.context;
   const { settings } = params;
   const [stickyProviderAccountId, user] = await Promise.all([
-    resolveTurnProviderAccountId(ctx.db, {
-      requestedAccountId: settings.providerAccountId,
-      ownerUserId: await sessionAccountHolder(
-        ctx.db,
-        session,
-        settings.providerAccountId,
-      ),
-      model: settings.model,
-      changePolicy: "owner-pool",
-    }),
+    sessionAccountHolder(ctx.db, session, settings.providerAccountId).then(
+      (ownerUserId) =>
+        resolveTurnProviderAccountId(ctx.db, {
+          requestedAccountId: settings.providerAccountId,
+          ownerUserId,
+          model: settings.model,
+          changePolicy: "owner-pool",
+        }),
+    ),
     ctx.db.get(params.actingUserId),
   ]);
   const credentialOwnerUserId = await sessionAccountHolder(
