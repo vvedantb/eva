@@ -58,6 +58,15 @@ export interface BotFeedback {
   selfLogin: string;
 }
 
+/**
+ * Bot comments that only link a ticket or summarise a review run. Any real
+ * finding arrives as its own review or inline comment, so these wake no one.
+ */
+const INFORMATIONAL_BOT_MARKERS = [
+  "<!-- linear-linkback -->",
+  "<!-- codex-pull-request-review-summary -->",
+];
+
 export function collectFeedback(
   raw: RawFeedback,
   after: number,
@@ -73,7 +82,13 @@ export function collectFeedback(
     if (user === null) return;
     const bot = user.type === "Bot";
     if (bot) {
-      if (bots === undefined || isDeployPreviewBot(user.login)) return;
+      if (
+        bots === undefined ||
+        isDeployPreviewBot(user.login) ||
+        INFORMATIONAL_BOT_MARKERS.some((marker) => item.body.includes(marker))
+      ) {
+        return;
+      }
       const self =
         user.login.toLowerCase() === bots.selfLogin.toLowerCase();
       if (self && !item.body.includes(AUTOMATION_COMMENT_MARKER)) return;

@@ -75,20 +75,40 @@ export function orderChatRows<M extends ShownAtRow>(rows: M[]): M[] {
  * The rows a transcript draws, in the order the reader saw them
  * (`orderChatRows`). Simple view omits every system alert; sandbox
  * start, stop and reconnect rows, "[project-update]" prompts
- * (`isProjectUpdate`: Eva's reply shows as a normal message) and a wake
- * turn's silent reply (`isSilentReply`) are always hidden. The rows stay in Convex: this only affects rendering, the empty
+ * (`isProjectUpdate`: Eva's reply shows as a normal message), a silent
+ * reply (`isSilentReply`) and the PR-watch update it answered are always
+ * hidden. The rows stay in Convex: this only affects rendering, the empty
  * state and last-message targeting. The same array comes back when nothing is
  * hidden or moved.
  */
 export function visibleChatMessages<
   M extends { isSystemAlert?: boolean; content: string; activityLog?: string } & Pick<ChatUserAttribution, "role" | "systemSender"> & ShownAtRow,
 >(messages: M[], hideSystemAlerts: boolean): M[] {
+  const silencedUpdates = silencedPrWatchUpdates(messages);
   const hidden = (message: M) =>
     isSandboxLifecycleAlert(message) ||
     isProjectUpdate(message) ||
     isSilentReply(message) ||
+    silencedUpdates.has(message) ||
     (hideSystemAlerts && message.isSystemAlert === true);
   return withQuestionAnswers(orderChatRows(messages.some(hidden) ? messages.filter((message) => !hidden(message)) : messages));
+}
+
+/** PR-watch updates whose turn ended in a silent reply: the next reply after each, in creation order. */
+function silencedPrWatchUpdates<M extends { isSystemAlert?: boolean; content: string } & Pick<ChatUserAttribution, "role" | "systemSender">>(
+  messages: readonly M[],
+): Set<M> {
+  const silenced = new Set<M>();
+  let update: M | null = null;
+  for (const message of messages) {
+    if (message.role === "user" && message.systemSender?.kind === "prCheck") {
+      update = message;
+    } else if (update !== null && message.role === "assistant" && message.isSystemAlert !== true) {
+      if (isSilentReply(message)) silenced.add(update);
+      update = null;
+    }
+  }
+  return silenced;
 }
 
 function withQuestionAnswers<M extends { content: string; activityLog?: string } & Pick<ChatUserAttribution, "role" | "isSystemAlert">>(rows: M[]): M[] {

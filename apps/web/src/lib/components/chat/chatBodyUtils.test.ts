@@ -19,7 +19,7 @@ import {
   type ChatBodyMessage,
 } from "./chatBodyUtils";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
-import { sandboxComposerState, SANDBOX_CHAT_COPY } from "@eva/shared";
+import { sandboxComposerState, SANDBOX_CHAT_COPY, SILENT_REPLY } from "@eva/shared";
 
 type OpenChatTurn = NonNullable<
   FunctionReturnType<typeof api.turns.getChatStatus>
@@ -200,6 +200,21 @@ describe("visibleChatMessages", () => {
 
   test("an alerts-only transcript is empty when hiding", () => {
     expect(visibleChatMessages([alert("started")], true)).toEqual([]);
+  });
+
+  test("drops a PR-watch update only when its reply is silent", () => {
+    const update = (label: string) => ({ ...user(label), systemSender: { kind: "prCheck" as const } });
+    const messages = [
+      update("noop"),
+      alert("paused", "Sandbox paused after 12 min idle"),
+      finished("silent", SILENT_REPLY),
+      update("review"),
+      finished("fixed"),
+    ];
+    expect(visibleChatMessages(messages, false).map((m) => m.label)).toEqual([
+      "review",
+      "fixed",
+    ]);
   });
 });
 

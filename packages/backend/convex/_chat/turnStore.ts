@@ -4,6 +4,7 @@ import {
 } from "../_agentTasks/taskRunStatus";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
+import { isSilentReply } from "@eva/shared";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -402,7 +403,11 @@ export async function closeTurn(
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);
-  if (chatParentId) {
+  const reply =
+    turn.placeholderMessageId === undefined
+      ? null
+      : await ctx.db.get(turn.placeholderMessageId);
+  if (chatParentId && !(reply !== null && isSilentReply(reply))) {
     await stampChatActivity(ctx, chatParentId, {
       lastTurnFinishedAt: finishedAt,
     });
