@@ -135,16 +135,22 @@ function parseComment(raw: unknown): EvaComment | null {
   };
 }
 
-export async function listComments(session: EvaSession): Promise<EvaComment[]> {
+export interface EvaCommentList {
+  comments: EvaComment[];
+  /** The user's Select element shortcut, in TanStack Hotkeys form ("Mod+Shift+C"). */
+  selectShortcut: string;
+}
+
+export async function listComments(session: EvaSession): Promise<EvaCommentList> {
   const data = await callPreviewCommentsApi(session, "list", {});
   const raw = typeof data === "object" && data ? Reflect.get(data, "comments") : null;
-  if (!Array.isArray(raw)) return [];
-  const out: EvaComment[] = [];
-  for (const item of raw) {
-    const comment = parseComment(item);
-    if (comment) out.push(comment);
-  }
-  return out;
+  const comments = Array.isArray(raw)
+    ? raw.flatMap((item: unknown) => {
+        const comment = parseComment(item);
+        return comment ? [comment] : [];
+      })
+    : [];
+  return { comments, selectShortcut: str(data, "selectShortcut") };
 }
 
 export async function sendComment(

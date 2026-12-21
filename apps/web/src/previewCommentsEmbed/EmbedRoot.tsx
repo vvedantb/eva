@@ -7,7 +7,6 @@ import {
   clampPreviewCommentsDrawerWidth,
   type PreviewCommentsDrawerOffset,
 } from "@eva/shared/previewOverlay";
-import { PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY } from "@eva/shared/previewFrameMessages";
 import type { PreviewCommentsUiHost } from "@eva/shared/previewCommentsUi";
 import type { PromptInputMessage } from "@vvedantb/ui";
 import { AnnotationCommentCard } from "@/lib/components/previewComments/AnnotationCommentCard";
@@ -101,7 +100,7 @@ export function EmbedRoot({
           detached={state.detached}
           focus={overlay.focus}
           previewPath={pagePath()}
-          selectShortcut={<Kbd hotkey={PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY} />}
+          selectShortcut={<Kbd hotkey={state.selectShortcut} />}
           onView={view}
           onOpenPage={host.onOpenPage}
           onSelectElement={host.onSelectElement}

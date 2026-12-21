@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
@@ -99,6 +100,30 @@ export async function countUnreadReplies(
     ).length,
     MAX_UNREAD_REPLIES,
   );
+}
+
+export const threadReadStateValidator = v.union(
+  v.null(),
+  v.object({
+    following: v.boolean(),
+    lastReadAt: v.optional(v.number()),
+    unread: v.number(),
+  }),
+);
+
+/** The caller's read state in a thread; null when they are not in it. */
+export async function threadReadState(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  rootId: Id<"messages">,
+) {
+  const row = await findThreadParticipant(db, userId, rootId);
+  if (!row) return null;
+  return {
+    following: row.following,
+    lastReadAt: row.lastReadAt,
+    unread: row.following ? await countUnreadReplies(db, row) : 0,
+  };
 }
 
 export async function newestReplyAt(

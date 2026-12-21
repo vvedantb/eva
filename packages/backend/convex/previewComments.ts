@@ -34,12 +34,24 @@ import {
   previewPagePointValidator,
 } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
+import { SHORTCUT_DEFS } from "./_validators/shortcuts";
 import { taskHref } from "./_agentTasks/taskHref";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
   addThreadReply,
   stickyTurnSettings,
 } from "./_sessions/execution";
+import {
+  markThreadRead,
+  threadReadState,
+  threadReadStateValidator,
+} from "./_messages/threadParticipants";
+import {
+  dataMentionItemValidator,
+  entityValidator,
+  homeRepoMentionItems,
+  readableEntity,
+} from "./_mentions/listData";
 
 const MAX_COMMENTS = 200;
 const EXCERPT_LENGTH = 280;
@@ -427,6 +439,19 @@ export const listForUser = internalQuery({
       normalizeIdOrThrow(ctx.db, "sessionChats", args.chatId, "Chat"),
       normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
     ),
+});
+
+/** The user's Select element shortcut, so a direct link matches the Preview tab. */
+export const selectShortcutForUser = internalQuery({
+  args: { userId: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(normalizeIdOrThrow(ctx.db, "users", args.userId, "User"));
+    return (
+      user?.shortcutOverrides?.previewSelectElement ??
+      SHORTCUT_DEFS.previewSelectElement.defaultHotkey
+    );
+  },
 });
 
 /** Throws unless the token's user may still open the token's chat. */
@@ -839,6 +864,58 @@ export const replyByToken = mutation({
       attachmentStorageIds: args.attachments ?? [],
       inChat: caller.chatId,
     });
+  },
+});
+
+/** `threads.readState` for a direct link, limited to the token chat's comments. */
+export const threadReadStateByToken = query({
+  args: { token: v.string(), rootId: v.id("messages") },
+  returns: threadReadStateValidator,
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.rootId);
+    return await threadReadState(ctx.db, caller.userId, args.rootId);
+  },
+});
+
+/** `threads.markRead` for a direct link, limited to the token chat's comments. */
+export const markThreadReadByToken = mutation({
+  args: { token: v.string(), rootId: v.id("messages") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.rootId);
+    const root = await ctx.db.get(args.rootId);
+    if (root) await markThreadRead(ctx, caller.userId, root, false);
+    return null;
+  },
+});
+
+/**
+ * `mentions.listData` for a direct link: the `#` candidates of the token
+ * chat's repo. Other repos stay out, since the previewed page can read the token.
+ */
+export const mentionDataByToken = query({
+  args: { token: v.string() },
+  returns: v.array(dataMentionItemValidator),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return [];
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await homeRepoMentionItems(ctx.db, session.repoId);
+  },
+});
+
+/** `mentions.getEntity` for a direct link, limited to the token chat's repo. */
+export const mentionEntityByToken = query({
+  args: { token: v.string(), id: v.string() },
+  returns: v.union(entityValidator, v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await readableEntity(ctx.db, args.id, caller.userId, session.repoId);
   },
 });
 
