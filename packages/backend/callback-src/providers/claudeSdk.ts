@@ -18,7 +18,6 @@ import {
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
   OUTPUT_SCHEMA_JSON,
-  SYSTEM_PROMPT,
   WORK_DIR,
   WORKSPACE_ROOT,
   claudeEffort,
@@ -30,8 +29,11 @@ import {
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
 import {
   buildClaudeStartupStep,
+  claudeSystemPrompt,
+  instructionUpdateAfterCompaction,
   markClaudeContextLost,
   withContextLossNotice,
+  withInstructionUpdate,
 } from "../session/claudeSession.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import {
@@ -40,7 +42,7 @@ import {
   trimBufferHead,
 } from "../runtime/buffers.js";
 import { buildCanUseTool } from "../runtime/pendingQuestion.js";
-import { lowMemoryNotice } from "../runtime/vmMemory.js";
+import { lowMemoryNotice, memoryKillNotice } from "../runtime/vmMemory.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   startClaudeUsageReport,
@@ -295,9 +297,6 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 
-const EVA_SDK_SYSTEM_APPEND =
-  "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
-
 const UNSUPPORTED_TOOLS = [
   "EnterPlanMode",
   "ExitPlanMode",
@@ -305,6 +304,16 @@ const UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents",
 ];
+
+/** `allowedTools` only pre-approves; a tool missing from it must be denied here. */
+function deniedTools(): string[] {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...(allowed.has("Edit") ? [] : ["NotebookEdit"]),
+  ];
+}
 
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
@@ -373,22 +382,16 @@ function buildSdkOptionsFromParts(
     ...(WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {}),
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT
-      ? {
-          type: "preset",
-          preset: "claude_code",
-          append: `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`,
-        }
-      : {
-          type: "preset",
-          preset: "claude_code",
-          append: EVA_SDK_SYSTEM_APPEND,
-        },
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: claudeSystemPrompt(sessionMode.mode),
+    },
     ...permissionOption,
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
-    disallowedTools: UNSUPPORTED_TOOLS,
+    disallowedTools: deniedTools(),
     env,
     ...(sessionMode.mode === "session" && sessionMode.sessionId
       ? { sessionId: sessionMode.sessionId }
@@ -404,13 +407,30 @@ function buildSdkOptionsFromParts(
     ...effortOption,
     ...thinkingOption,
     ...outputFormatOption,
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] },
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      SessionStart: [{ matcher: "compact", hooks: [repeatInstructionUpdate] }],
+    },
   };
 }
 
-const warnOnLowMemory: HookCallback = async () => {
-  const notice = lowMemoryNotice();
-  return notice === null
+const repeatInstructionUpdate: HookCallback = async () => {
+  const update = instructionUpdateAfterCompaction();
+  return update === null
+    ? {}
+    : {
+        hookSpecificOutput: {
+          hookEventName: "SessionStart",
+          additionalContext: update,
+        },
+      };
+};
+
+const warnOnMemoryPressure: HookCallback = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()]
+    .filter((text) => text !== null)
+    .join(" ");
+  return notice === ""
     ? {}
     : {
         hookSpecificOutput: {
@@ -437,7 +457,8 @@ export async function runClaudeSdkAttempt(
 
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
-  const turnPrompt = withContextLossNotice(readTurnPrompt());
+  const userPrompt = withContextLossNotice(readTurnPrompt());
+  const turnPrompt = withInstructionUpdate(userPrompt);
   let q = sdk.query({
     prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode),
@@ -528,7 +549,7 @@ export async function runClaudeSdkAttempt(
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: withContextLossNotice(turnPrompt),
+          prompt: withContextLossNotice(userPrompt),
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();

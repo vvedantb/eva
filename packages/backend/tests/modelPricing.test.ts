@@ -45,6 +45,11 @@ describe("resolveModelPricing", () => {
       cacheReadPerMillion: 0.2,
       outputPerMillion: 20,
     });
+    expect(resolveModelPricing("claude-haiku-5-5")).toMatchObject({
+      inputPerMillion: 0.1,
+      cacheReadPerMillion: 0.01,
+      outputPerMillion: 0.5,
+    });
     expect(resolveModelPricing("claude-sonnet-5-6")).toMatchObject({
       inputPerMillion: 2,
       cacheReadPerMillion: 0.1,

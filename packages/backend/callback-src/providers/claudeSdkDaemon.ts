@@ -42,6 +42,7 @@ import {
   syncClaudeStateToPersist,
   prepareClaudeSessionState,
   withContextLossNotice,
+  withInstructionUpdate,
 } from "../session/claudeSession.js";
 import {
   buildSdkOptions,
@@ -792,7 +793,7 @@ async function startRealAgentTurn(
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(withContextLossNotice(turn.prompt));
+  agentRunner.push(withInstructionUpdate(withContextLossNotice(turn.prompt)));
   S.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");

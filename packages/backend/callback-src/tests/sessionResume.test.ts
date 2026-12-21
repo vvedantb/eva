@@ -21,6 +21,14 @@ mock.module("../config.js", () => {
     sandbox.root + "/persist/" + provider;
   return {
     ...original,
+    SYSTEM_PROMPT: "current instructions",
+    CLAUDE_BASE_CONFIG_DIR: sandbox.root + "/no-base-config",
+    CLAUDE_RUNTIME_CONFIG_DIR: runtime("claude"),
+    CLAUDE_LOCAL_PROJECT_DIR: runtime("claude") + "/projects",
+    CLAUDE_LOCAL_STATE_FILE: runtime("claude") + "/session-state.json",
+    CLAUDE_PERSIST_DIR: persist("claude"),
+    CLAUDE_PERSIST_PROJECT_DIR: persist("claude") + "/projects",
+    CLAUDE_PERSIST_STATE_FILE: persist("claude") + "/session-state.json",
     CODEX_RUNTIME_HOME_DIR: runtime("codex"),
     CODEX_PERSIST_DIR: persist("codex"),
     CODEX_LOCAL_STATE_FILE: runtime("codex") + "/session-state.json",
@@ -43,6 +51,13 @@ mock.module("../config.js", () => {
 
 const { callbackState: S, resetStateForTests } =
   await import("../runtime/state.js");
+const {
+  claudeSystemPrompt,
+  instructionUpdateAfterCompaction,
+  prepareClaudeSessionState,
+  syncClaudeStateToPersist,
+  withInstructionUpdate,
+} = await import("../session/claudeSession.js");
 const { prepareCodexSessionState, syncCodexStateToPersist } =
   await import("../session/codexSession.js");
 const { prepareCursorSessionState, syncCursorStateToPersist } =
@@ -115,5 +130,56 @@ describe.each(providers)("$name session across a sandbox restart", (p) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     expect(p.prepare()).toEqual({ mode: "none", sessionId: null });
+  });
+});
+
+describe("Claude instructions that change while a chat is saved", () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const claudeDir = sandbox.root + "/persist/claude";
+
+  beforeEach(() => {
+    process.env.CLAUDE_SESSION_ID = sessionId;
+    mkdirSync(claudeDir + "/projects", { recursive: true });
+    writeFileSync(claudeDir + "/projects/" + sessionId + ".jsonl", "{}\n");
+    writeFileSync(
+      claudeDir + "/session-state.json",
+      JSON.stringify({
+        resumeSessionId: sessionId,
+        systemPrompt: "old instructions",
+        latestSystemPrompt: "old instructions",
+      }),
+    );
+  });
+
+  afterEach(() => {
+    delete process.env.CLAUDE_SESSION_ID;
+  });
+
+  test("keeps the original system prompt and sends the change once", () => {
+    const { mode } = prepareClaudeSessionState();
+    expect(mode).toBe("resume");
+    expect(claudeSystemPrompt(mode)).toBe("old instructions");
+
+    const firstTurn = withInstructionUpdate("fix the bug");
+    expect(firstTurn).toContain("current instructions");
+    expect(firstTurn.endsWith("fix the bug")).toBe(true);
+    expect(withInstructionUpdate("next")).toBe("next");
+
+    syncClaudeStateToPersist("test");
+    restartSandbox();
+    expect(claudeSystemPrompt(prepareClaudeSessionState().mode)).toBe(
+      "old instructions",
+    );
+    expect(withInstructionUpdate("next")).toBe("next");
+    expect(instructionUpdateAfterCompaction()).toContain(
+      "current instructions",
+    );
+  });
+
+  test("a fresh session starts on the current instructions", () => {
+    prepareClaudeSessionState();
+    expect(claudeSystemPrompt("session")).toContain("current instructions");
+    expect(withInstructionUpdate("hello")).toBe("hello");
+    expect(instructionUpdateAfterCompaction()).toBeNull();
   });
 });

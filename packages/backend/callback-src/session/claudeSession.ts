@@ -6,6 +6,7 @@ import {
   CLAUDE_PERSIST_PROJECT_DIR,
   CLAUDE_PERSIST_STATE_FILE,
   CLAUDE_RUNTIME_CONFIG_DIR,
+  SYSTEM_PROMPT,
   WORK_DIR,
 } from "../config.js";
 import { pushNoticeStep, updateThinkingStep } from "../parse/canonical.js";
@@ -72,7 +73,56 @@ export function withContextLossNotice(prompt: string): string {
   return CONTEXT_LOST_NOTICE + "\n\n" + prompt;
 }
 
-function readClaudeSessionState(): { resumeSessionId: string } | null {
+const EVA_SDK_SYSTEM_APPEND =
+  "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+
+const LAUNCH_SYSTEM_TEXT = SYSTEM_PROMPT
+  ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
+  : EVA_SDK_SYSTEM_APPEND;
+
+/**
+ * `used` is the system text the conversation started with. It must not change
+ * on resume: the API ties the saved thinking blocks to it and can answer 400.
+ * `latest` is the newest text the model has been given, in the system prompt
+ * or in a later turn.
+ */
+type HeldSystemPrompt = { used: string; latest: string };
+
+const launchSystemPrompt = (): HeldSystemPrompt => ({
+  used: LAUNCH_SYSTEM_TEXT,
+  latest: LAUNCH_SYSTEM_TEXT,
+});
+
+let heldSystemPrompt = launchSystemPrompt();
+
+/** The system text for a query: a resumed chat keeps the one it started with. */
+export function claudeSystemPrompt(mode: SessionMode["mode"]): string {
+  if (mode !== "resume") heldSystemPrompt = launchSystemPrompt();
+  return heldSystemPrompt.used;
+}
+
+function instructionUpdate(): string {
+  return `Note from Eva: the instructions for this chat changed. These replace the earlier Eva instructions:\n\n${LAUNCH_SYSTEM_TEXT}`;
+}
+
+/** Puts changed instructions in front of the next turn, once per change. */
+export function withInstructionUpdate(prompt: string): string {
+  if (heldSystemPrompt.latest === LAUNCH_SYSTEM_TEXT) return prompt;
+  heldSystemPrompt = { ...heldSystemPrompt, latest: LAUNCH_SYSTEM_TEXT };
+  return `${instructionUpdate()}\n\n${prompt}`;
+}
+
+/** Compaction can drop an update sent in an earlier turn, so it is sent again. */
+export function instructionUpdateAfterCompaction(): string | null {
+  return heldSystemPrompt.used === LAUNCH_SYSTEM_TEXT
+    ? null
+    : instructionUpdate();
+}
+
+function readClaudeSessionState(): {
+  resumeSessionId: string;
+  systemPrompt: HeldSystemPrompt | null;
+} | null {
   if (!existsSync(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
   }
@@ -87,7 +137,14 @@ function readClaudeSessionState(): { resumeSessionId: string } | null {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  return { resumeSessionId };
+  const { systemPrompt: used, latestSystemPrompt: latest } = parsed;
+  return {
+    resumeSessionId,
+    systemPrompt:
+      typeof used === "string" && typeof latest === "string"
+        ? { used, latest }
+        : null,
+  };
 }
 
 function writeClaudeSessionState(): void {
@@ -109,6 +166,8 @@ function writeClaudeSessionState(): void {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
+        systemPrompt: heldSystemPrompt.used,
+        latestSystemPrompt: heldSystemPrompt.latest,
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -284,6 +343,10 @@ export function prepareClaudeSessionState(): SessionMode {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
+  heldSystemPrompt =
+    (sessionMode.mode === "resume"
+      ? readClaudeSessionState()?.systemPrompt
+      : null) ?? launchSystemPrompt();
   S.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",

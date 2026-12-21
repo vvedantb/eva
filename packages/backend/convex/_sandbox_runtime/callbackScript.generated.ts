@@ -100,6 +100,8 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
+  // Rate for prompts up to 100K tokens; longer prompts cost 5x.
+  "claude-haiku-5-5": anthropicRow(0.1, 0.01, 0.125, 0.5),
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
@@ -1255,8 +1257,12 @@ var LOW_MEMORY_AVAILABLE_MB = 1024;
 function isLowMemory(sample) {
   return sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB || sample.swapTotalMb > 0 && sample.swapUsedMb * 2 > sample.swapTotalMb;
 }
+var lowMemoryReported = false;
 function lowMemoryNotice(sample = readVmMemory()) {
-  if (sample === null || !isLowMemory(sample)) return null;
+  if (sample === null) return null;
+  const alreadyReported = lowMemoryReported;
+  lowMemoryReported = isLowMemory(sample);
+  if (!lowMemoryReported || alreadyReported) return null;
   return [
     \`Eva: this sandbox is low on memory (\${sample.memAvailableMb} MB RAM free, \${sample.swapUsedMb} of \${sample.swapTotalMb} MB swap used).\`,
     "A memory-heavy command now can freeze the VM and end this turn.",
@@ -1323,20 +1329,20 @@ function killWorstProcess(sample) {
     log(
       \`memory guard killed pid=\${victim.pid} name=\${victim.name} rssMb=\${victim.rssMb} oomScore=\${victim.oomScore} memAvailableMb=\${sample.memAvailableMb} swapUsedMb=\${sample.swapUsedMb}/\${sample.swapTotalMb}\`
     );
-    return true;
+    return victim.name;
   }
-  return false;
+  return null;
 }
 function startMemoryGuard() {
   const timer = setInterval(() => {
     const sample = readVmMemory();
     if (sample === null || !isCriticalMemory(sample)) return;
     if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
-    if (killWorstProcess(sample)) {
-      try {
-        writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "");
-      } catch {
-      }
+    const victimName = killWorstProcess(sample);
+    if (victimName === null) return;
+    try {
+      writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, victimName);
+    } catch {
     }
   }, MEMORY_GUARD_INTERVAL_MS);
   timer.unref();
@@ -1347,6 +1353,18 @@ function lastGuardKillAt() {
   } catch {
     return 0;
   }
+}
+var lastReportedKillAt = Date.now();
+function memoryKillNotice() {
+  const killedAt = lastGuardKillAt();
+  if (killedAt <= lastReportedKillAt) return null;
+  lastReportedKillAt = killedAt;
+  let victimName = "";
+  try {
+    victimName = readFileSync3(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "utf8");
+  } catch {
+  }
+  return \`Eva stopped the process \${victimName || "(unknown)"} because this sandbox was about to run out of memory. If it was your command, run it on one package or file instead. If it was the dev server, Eva restarts it.\`;
 }
 
 // packages/backend/callback-src/http/convexClient.ts
@@ -2590,6 +2608,34 @@ function withContextLossNotice(prompt) {
   contextLostReason = null;
   return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
 }
+var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var LAUNCH_SYSTEM_TEXT = SYSTEM_PROMPT ? \`\${EVA_SDK_SYSTEM_APPEND}
+
+\${SYSTEM_PROMPT}\` : EVA_SDK_SYSTEM_APPEND;
+var launchSystemPrompt = () => ({
+  used: LAUNCH_SYSTEM_TEXT,
+  latest: LAUNCH_SYSTEM_TEXT
+});
+var heldSystemPrompt = launchSystemPrompt();
+function claudeSystemPrompt(mode) {
+  if (mode !== "resume") heldSystemPrompt = launchSystemPrompt();
+  return heldSystemPrompt.used;
+}
+function instructionUpdate() {
+  return \`Note from Eva: the instructions for this chat changed. These replace the earlier Eva instructions:
+
+\${LAUNCH_SYSTEM_TEXT}\`;
+}
+function withInstructionUpdate(prompt) {
+  if (heldSystemPrompt.latest === LAUNCH_SYSTEM_TEXT) return prompt;
+  heldSystemPrompt = { ...heldSystemPrompt, latest: LAUNCH_SYSTEM_TEXT };
+  return \`\${instructionUpdate()}
+
+\${prompt}\`;
+}
+function instructionUpdateAfterCompaction() {
+  return heldSystemPrompt.used === LAUNCH_SYSTEM_TEXT ? null : instructionUpdate();
+}
 function readClaudeSessionState() {
   if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
@@ -2602,7 +2648,11 @@ function readClaudeSessionState() {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  return { resumeSessionId };
+  const { systemPrompt: used, latestSystemPrompt: latest } = parsed;
+  return {
+    resumeSessionId,
+    systemPrompt: typeof used === "string" && typeof latest === "string" ? { used, latest } : null
+  };
 }
 function writeClaudeSessionState() {
   if (!process.env.CLAUDE_SESSION_ID) {
@@ -2619,6 +2669,8 @@ function writeClaudeSessionState() {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
+        systemPrompt: heldSystemPrompt.used,
+        latestSystemPrompt: heldSystemPrompt.latest,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
       null,
@@ -2753,6 +2805,7 @@ function prepareClaudeSessionState() {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
+  heldSystemPrompt = (sessionMode.mode === "resume" ? readClaudeSessionState()?.systemPrompt : null) ?? launchSystemPrompt();
   callbackState.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",
@@ -3307,6 +3360,15 @@ function parseModelReroute(event) {
   if (subtype === "model_reroute" || subtype === "model_fallback") {
     const reason = trimmedString(event.reason) ?? trimmedString(event.message) ?? trimmedString(event.content);
     return pushNoticeStep2("Model rerouted", reason);
+  }
+  if (subtype === "model_refusal_fallback") {
+    return pushNoticeStep2(
+      "Request declined, model changed",
+      trimmedString(event.content)
+    );
+  }
+  if (subtype === "model_refusal_no_fallback") {
+    return pushNoticeStep2("Request declined", trimmedString(event.content));
   }
   if (subtype === "informational") {
     const content = trimmedString(event.content);
@@ -6359,7 +6421,6 @@ function buildSdkOptions(sessionMode) {
   const extraArgs = { settings: settingsJson };
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
-var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 var UNSUPPORTED_TOOLS = [
   "EnterPlanMode",
   "ExitPlanMode",
@@ -6367,6 +6428,14 @@ var UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents"
 ];
+function deniedTools() {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...allowed.has("Edit") ? [] : ["NotebookEdit"]
+  ];
+}
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6402,22 +6471,16 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT ? {
+    systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: \`\${EVA_SDK_SYSTEM_APPEND}
-
-\${SYSTEM_PROMPT}\`
-    } : {
-      type: "preset",
-      preset: "claude_code",
-      append: EVA_SDK_SYSTEM_APPEND
+      append: claudeSystemPrompt(sessionMode.mode)
     },
     ...permissionOption,
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
-    disallowedTools: UNSUPPORTED_TOOLS,
+    disallowedTools: deniedTools(),
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
@@ -6427,12 +6490,24 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...effortOption,
     ...thinkingOption,
     ...outputFormatOption,
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      SessionStart: [{ matcher: "compact", hooks: [repeatInstructionUpdate] }]
+    }
   };
 }
-var warnOnLowMemory = async () => {
-  const notice = lowMemoryNotice();
-  return notice === null ? {} : {
+var repeatInstructionUpdate = async () => {
+  const update = instructionUpdateAfterCompaction();
+  return update === null ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: update
+    }
+  };
+};
+var warnOnMemoryPressure = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()].filter((text) => text !== null).join(" ");
+  return notice === "" ? {} : {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       additionalContext: notice
@@ -6452,7 +6527,8 @@ async function runClaudeSdkAttempt(sessionMode) {
   let sawZeroWorkTaskNotification = false;
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
-  const turnPrompt = withContextLossNotice(readTurnPrompt());
+  const userPrompt = withContextLossNotice(readTurnPrompt());
+  const turnPrompt = withInstructionUpdate(userPrompt);
   let q = sdk.query({
     prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode)
@@ -6532,7 +6608,7 @@ async function runClaudeSdkAttempt(sessionMode) {
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: withContextLossNotice(turnPrompt),
+          prompt: withContextLossNotice(userPrompt),
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -7565,7 +7641,7 @@ async function startRealAgentTurn(turn, agentRunner) {
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(withContextLossNotice(turn.prompt));
+  agentRunner.push(withInstructionUpdate(withContextLossNotice(turn.prompt)));
   callbackState.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");

@@ -559,6 +559,9 @@ Transcript, oldest first (the newest part when it is long):
 ${context.transcript || "(no messages)"}`,
     providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
   });
+  if (result.finishReason !== "stop") {
+    throw new Error(`Recap did not finish: ${result.finishReason}`);
+  }
   return keepKnownMentions(stripWrappingQuotes(result.text), context.allowedIds);
 }
 

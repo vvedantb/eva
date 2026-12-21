@@ -206,6 +206,7 @@ import type * as _mcp_postgresSsrfGuard from "../_mcp/postgresSsrfGuard.js";
 import type * as _mcp_previewTools from "../_mcp/previewTools.js";
 import type * as _mcp_renderHtmlTool from "../_mcp/renderHtmlTool.js";
 import type * as _mcp_renderUiTool from "../_mcp/renderUiTool.js";
+import type * as _mcp_reportBrokenEnvironmentTool from "../_mcp/reportBrokenEnvironmentTool.js";
 import type * as _mcp_sendEmailTool from "../_mcp/sendEmailTool.js";
 import type * as _mcp_submitFeedbackTool from "../_mcp/submitFeedbackTool.js";
 import type * as _measure from "../_measure.js";
@@ -862,6 +863,7 @@ declare const fullApi: ApiFromModules<{
   "_mcp/previewTools": typeof _mcp_previewTools;
   "_mcp/renderHtmlTool": typeof _mcp_renderHtmlTool;
   "_mcp/renderUiTool": typeof _mcp_renderUiTool;
+  "_mcp/reportBrokenEnvironmentTool": typeof _mcp_reportBrokenEnvironmentTool;
   "_mcp/sendEmailTool": typeof _mcp_sendEmailTool;
   "_mcp/submitFeedbackTool": typeof _mcp_submitFeedbackTool;
   _measure: typeof _measure;

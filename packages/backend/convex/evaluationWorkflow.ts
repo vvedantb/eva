@@ -220,32 +220,18 @@ No markdown, no explanation, no text outside the JSON.${rootDirInstruction}`;
   },
 });
 
-const evalJsonSchema = z
-  .object({
-    issues: z
-      .array(
-        z
-          .object({
-            title: z.string().catch("Untitled issue"),
-            description: z.string().catch(""),
-            severity: z
-              .enum(["critical", "high", "medium", "low"])
-              .catch("medium"),
-            filePaths: z.array(z.string()).optional().catch(undefined),
-            suggestedFix: z.string().optional().catch(undefined),
-          })
-          .catch({
-            title: "Untitled issue",
-            description: "",
-            severity: "medium",
-            filePaths: undefined,
-            suggestedFix: undefined,
-          }),
-      )
-      .catch([]),
-    summary: z.string().catch("Evaluation completed"),
-  })
-  .catch({ issues: [], summary: "Evaluation completed" });
+const evalJsonSchema = z.object({
+  issues: z.array(
+    z.object({
+      title: z.string().catch("Untitled issue"),
+      description: z.string().catch(""),
+      severity: z.enum(["critical", "high", "medium", "low"]).catch("medium"),
+      filePaths: z.array(z.string()).optional().catch(undefined),
+      suggestedFix: z.string().optional().catch(undefined),
+    }),
+  ),
+  summary: z.string().catch("Evaluation completed"),
+});
 
 export const saveResult = internalMutation({
   args: {
@@ -261,10 +247,9 @@ export const saveResult = internalMutation({
 
     if (args.success && args.result) {
       const { json } = llmJson.extract(args.result);
-      if (json.length > 0) {
-        const parsed = evalJsonSchema.parse(json[0]);
-
-        const issues = parsed.issues.map((issue, i) => ({
+      const evaluation = evalJsonSchema.safeParse(json[0]);
+      if (evaluation.success) {
+        const issues = evaluation.data.issues.map((issue, i) => ({
           id: `issue-${i}`,
           title: issue.title,
           description: issue.description,
@@ -276,7 +261,7 @@ export const saveResult = internalMutation({
         await ctx.db.patch(args.reportId, {
           status: "completed",
           issues,
-          summary: parsed.summary,
+          summary: evaluation.data.summary,
           activeWorkflowId: undefined,
           updatedAt: Date.now(),
         });
