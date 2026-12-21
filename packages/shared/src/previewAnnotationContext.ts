@@ -18,6 +18,8 @@ const sourceSchema = z.object({
   line: z.number().int().positive().optional(),
   column: z.number().int().positive().optional(),
   component: z.string().optional(),
+  /** "jsx": where the element's JSX was written. "component": where the nearest component is defined (no JSX debug info). */
+  kind: z.enum(["jsx", "component"]).catch("jsx"),
 });
 
 export type PreviewSourceLocation = z.infer<typeof sourceSchema>;

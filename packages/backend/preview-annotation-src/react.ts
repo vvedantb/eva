@@ -42,7 +42,8 @@ const INTERNAL_NAMES = new Set([
 const INTERNAL_PATTERN = /^(Client(Page|Segment)Root|Segment(ViewNode|StateProvider)|LayoutSegment|Server(Root|Insert))/;
 
 /** Stack frames from library code, React itself, or the browser; never the user's JSX. */
-const LIBRARY_FRAME = /\/node_modules\/|\/\.vite\/deps\/|react-dom|react\.(development|production)|react-stack-bottom-frame|<anonymous>/;
+const LIBRARY_FRAME =
+  /\/node_modules\/|\/\.vite\/deps\/|\/__eva_preview_proxy\/|react-dom|react\.(development|production)|react-stack-bottom-frame|<anonymous>/;
 
 function objectAt(target: object, key: string): object | null {
   const value: unknown = Reflect.get(target, key);
@@ -87,6 +88,18 @@ function componentName(fiber: object): string | null {
   }
 }
 
+/** React 19 records the Server Components that produced a client fiber in `_debugInfo` (Next.js App Router pages). */
+function serverComponentNames(fiber: object): string[] {
+  const info: unknown = Reflect.get(fiber, "_debugInfo");
+  if (!Array.isArray(info)) return [];
+  const names: string[] = [];
+  for (const entry of info) {
+    const name: unknown = entry && typeof entry === "object" ? Reflect.get(entry, "name") : undefined;
+    if (typeof name === "string" && name) names.push(name);
+  }
+  return names;
+}
+
 function isUserComponent(name: string): boolean {
   if (name.length <= 2 || (name.length <= 3 && name === name.toLowerCase())) return false;
   return !INTERNAL_NAMES.has(name) && !INTERNAL_PATTERN.test(name);
@@ -97,8 +110,9 @@ export function collectReactNames(element: Element, max = MAX_COMPONENTS): strin
   const names: string[] = [];
   let fiber = fiberOf(element);
   for (let depth = 0; fiber && depth < MAX_FIBER_DEPTH && names.length < max; depth += 1) {
-    const name = componentName(fiber);
-    if (name && isUserComponent(name) && names[names.length - 1] !== name) names.push(name);
+    for (const name of [componentName(fiber), ...serverComponentNames(fiber)]) {
+      if (name && isUserComponent(name) && names[names.length - 1] !== name) names.push(name);
+    }
     fiber = objectAt(fiber, "return");
   }
   return names;
@@ -110,9 +124,16 @@ function parseStackFrame(line: string): StackFrame | null {
   return { url: match[1], line: Number(match[2]), column: Number(match[3]) };
 }
 
-function firstUserFrame(stack: string): StackFrame | null {
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** First frame outside library code; with `name`, the first frame of that function (the probed component). */
+function firstUserFrame(stack: string, name?: string): StackFrame | null {
+  const own = name ? new RegExp(`(?:at (?:Object\\.)?|^)${escapeRegExp(name)}(?: \\(|@| \\[)`) : null;
   for (const line of stack.split("\n")) {
     if (LIBRARY_FRAME.test(line)) continue;
+    if (own && !own.test(line.trim())) continue;
     const frame = parseStackFrame(line);
     if (frame) return frame;
   }
@@ -150,6 +171,7 @@ function sourceCandidates(element: Element): SourceCandidate[] {
           ...(typeof line === "number" && line > 0 ? { line } : {}),
           ...(typeof column === "number" && column > 0 ? { column } : {}),
           ...(component ? { component } : {}),
+          kind: "jsx",
         },
       });
       break;
@@ -163,9 +185,106 @@ function sourceCandidates(element: Element): SourceCandidate[] {
   return out;
 }
 
+type ProbeTarget = { call: (props: object) => void; name: string };
+
+function probeTarget(fiber: object): ProbeTarget | null {
+  const tag: unknown = Reflect.get(fiber, "tag");
+  const elementType = objectAt(fiber, "elementType");
+  const fn =
+    tag === FORWARD_REF
+      ? elementType && objectAt(elementType, "render")
+      : tag === MEMO_COMPONENT || tag === SIMPLE_MEMO_COMPONENT
+        ? elementType && objectAt(elementType, "type")
+        : tag === FUNCTION_COMPONENT || tag === INDETERMINATE_COMPONENT
+          ? objectAt(fiber, "type")
+          : null;
+  if (typeof fn !== "function") return null;
+  const prototype = objectAt(fn, "prototype");
+  if (prototype && Reflect.get(prototype, "isReactComponent")) return null;
+  const name: unknown = Reflect.get(fn, "name");
+  return {
+    call: (props) => {
+      Reflect.apply(fn, undefined, [props]);
+    },
+    name: typeof name === "string" ? name.replace(/^bound /, "") : "",
+  };
+}
+
+type DispatcherSlot = { get: () => object | null; set: (dispatcher: object | null) => void };
+
+/** The renderer's hooks dispatcher, via the DevTools hook (`early.ts` installs one before the app loads). React 19 keeps it in `.H`, React 16–18 in `.current`. */
+function dispatcherSlot(): DispatcherSlot | null {
+  const hook = objectAt(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__");
+  const renderers: unknown = hook ? Reflect.get(hook, "renderers") : null;
+  if (!(renderers instanceof Map)) return null;
+  for (const renderer of renderers.values()) {
+    const ref = renderer && typeof renderer === "object" ? objectAt(renderer, "currentDispatcherRef") : null;
+    const key = ref ? ("H" in ref ? "H" : "current" in ref ? "current" : null) : null;
+    if (!ref || !key) continue;
+    return { get: () => objectAt(ref, key), set: (dispatcher) => Reflect.set(ref, key, dispatcher) };
+  }
+  return null;
+}
+
+const PROBE_MESSAGE = "eva-source-probe";
+const MAX_PROBE_DEPTH = 15;
+const probed = new WeakMap<object, StackFrame | null>();
+
+/**
+ * Where a component is defined, for builds without JSX debug info (React 19.0, some SWC setups). Calls the component
+ * with a hooks dispatcher that throws on first use and reads the component's frame from that error's stack.
+ */
+function probeComponent(fiber: object, slot: DispatcherSlot): StackFrame | null {
+  const target = probeTarget(fiber);
+  const key = objectAt(fiber, "elementType") ?? objectAt(fiber, "type");
+  if (!target || !target.name || !key) return null;
+  if (probed.has(key)) return probed.get(key) ?? null;
+  let frame: StackFrame | null = null;
+  const original = slot.get();
+  slot.set(
+    new Proxy(
+      {},
+      {
+        get() {
+          throw new Error(PROBE_MESSAGE);
+        },
+      },
+    ),
+  );
+  try {
+    target.call({});
+  } catch (error) {
+    if (error instanceof Error && error.message === PROBE_MESSAGE && error.stack) {
+      frame = firstUserFrame(error.stack, target.name);
+    }
+  } finally {
+    slot.set(original);
+  }
+  probed.set(key, frame);
+  return frame;
+}
+
+async function probeSource(element: Element): Promise<PreviewSourceLocation | undefined> {
+  const slot = dispatcherSlot();
+  if (!slot) return undefined;
+  let fiber = fiberOf(element);
+  for (let depth = 0; fiber && depth < MAX_PROBE_DEPTH; depth += 1) {
+    const frame = probeComponent(fiber, slot);
+    const component = componentName(fiber);
+    if (frame) {
+      const position = await resolveSourcePosition(frame);
+      if (position && !LIBRARY_FRAME.test(position.file)) {
+        return { ...position, ...(component ? { component } : {}), kind: "component" };
+      }
+    }
+    fiber = objectAt(fiber, "return");
+  }
+  return undefined;
+}
+
 const pending = new WeakMap<Element, Promise<PreviewSourceLocation | undefined>>();
 
-/** The source file and line of the JSX that rendered `element`, from React's dev-only debug info. Cached per element. */
+/** The source file and line of the JSX that rendered `element`, else of the nearest component's definition. Dev builds only. Cached per element. */
 export function resolveElementSource(element: Element): Promise<PreviewSourceLocation | undefined> {
   const cached = pending.get(element);
   if (cached) return cached;
@@ -174,9 +293,9 @@ export function resolveElementSource(element: Element): Promise<PreviewSourceLoc
       if (candidate.kind === "exact") return candidate.source;
       const position = await resolveSourcePosition(candidate.frame);
       if (!position || LIBRARY_FRAME.test(position.file)) continue;
-      return { ...position, ...(candidate.component ? { component: candidate.component } : {}) };
+      return { ...position, ...(candidate.component ? { component: candidate.component } : {}), kind: "jsx" as const };
     }
-    return undefined;
+    return probeSource(element);
   })().catch(() => undefined);
   pending.set(element, result);
   return result;

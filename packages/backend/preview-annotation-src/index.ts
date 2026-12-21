@@ -100,7 +100,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   const ATTR = "data-eva-annotate";
   const STYLE_DEFAULTS = [
     "rgba(0, 0, 0, 0)",
-    "rgb(0, 0, 0)",
     "none",
     "normal",
     "auto",
@@ -109,37 +108,38 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     "visible",
     "start",
   ];
-  const TEXT_TAGS = [
-    "p",
-    "span",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "a",
-    "li",
-    "label",
-    "strong",
-    "em",
-    "td",
-    "th",
-  ];
-  const INPUT_TAGS = ["input", "select", "textarea"];
-  const MEDIA_TAGS = ["img", "video", "svg", "canvas"];
-  const CONTAINER_TAGS = [
-    "div",
-    "section",
-    "main",
-    "article",
-    "aside",
-    "header",
-    "footer",
-    "nav",
-    "ul",
-    "ol",
-    "form",
+  /** Computed styles sent with a comment; values that are browser defaults are left out. */
+  const STYLE_PROPERTIES = [
+    "color",
+    "background-color",
+    "font-size",
+    "font-weight",
+    "font-family",
+    "line-height",
+    "letter-spacing",
+    "text-align",
+    "width",
+    "height",
+    "padding",
+    "margin",
+    "border",
+    "border-radius",
+    "display",
+    "position",
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "z-index",
+    "flex-direction",
+    "justify-content",
+    "align-items",
+    "gap",
+    "grid-template-columns",
+    "opacity",
+    "overflow",
+    "box-shadow",
+    "transform",
   ];
   const FOCUSABLE_SELECTOR = "a, button, input, select, textarea, [tabindex]";
   const root = document.documentElement;
@@ -414,56 +414,12 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return parts.join(" > ");
   }
 
-  function stylePropertiesFor(element: Element): string[] {
-    const tag = element.tagName.toLowerCase();
-    if (
-      tag === "button" ||
-      (tag === "a" && element.getAttribute("role") === "button")
-    ) {
-      return [
-        "background-color",
-        "color",
-        "padding",
-        "border-radius",
-        "font-size",
-      ];
-    }
-    if (TEXT_TAGS.indexOf(tag) !== -1) {
-      return [
-        "color",
-        "font-size",
-        "font-weight",
-        "font-family",
-        "line-height",
-      ];
-    }
-    if (INPUT_TAGS.indexOf(tag) !== -1) {
-      return [
-        "background-color",
-        "color",
-        "padding",
-        "border-radius",
-        "font-size",
-      ];
-    }
-    if (MEDIA_TAGS.indexOf(tag) !== -1) {
-      return ["width", "height", "object-fit", "border-radius"];
-    }
-    if (CONTAINER_TAGS.indexOf(tag) !== -1) {
-      return ["display", "padding", "margin", "gap", "background-color"];
-    }
-    return ["color", "font-size", "margin", "padding", "background-color"];
-  }
-
   function describeStyles(element: Element): string {
     const styles = window.getComputedStyle(element);
-    const properties = stylePropertiesFor(element);
     const parts: string[] = [];
-    for (let i = 0; i < properties.length; i++) {
-      const property = properties[i];
-      if (!property) continue;
+    for (const property of STYLE_PROPERTIES) {
       const value = styles.getPropertyValue(property).trim();
-      if (!value || STYLE_DEFAULTS.indexOf(value) !== -1) continue;
+      if (!value || STYLE_DEFAULTS.indexOf(value) !== -1 || value.startsWith("0px none")) continue;
       parts.push(property + ": " + value);
     }
     return parts.join("; ");
@@ -489,7 +445,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   async function captureContext(
-    element: HTMLElement,
+    element: Element,
     point: PreviewPagePoint,
   ): Promise<PreviewAnnotationContext> {
     const source = sourceWithin(element);
@@ -658,18 +614,25 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
   }
 
+  /**
+   * The element under the pointer, read from the composed path so clicks inside open shadow roots reach the real
+   * element, not its host. Parts of an inline SVG resolve to the `<svg>` itself. Eva's own overlay UI is ignored.
+   */
+  function pickTarget(event: MouseEvent): HTMLElement | SVGSVGElement | null {
+    const path = event.composedPath();
+    for (const node of path) {
+      if (node instanceof Element && node.getAttribute("data-eva-annotate-overlay") === "1") return null;
+    }
+    const first = path[0];
+    if (first instanceof HTMLElement) return first;
+    if (first instanceof SVGElement) return first instanceof SVGSVGElement ? first : first.ownerSVGElement;
+    return null;
+  }
+
   function onMouseMove(event: MouseEvent): void {
     if (!modeActive) return;
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (
-      target === overlay ||
-      target === labelEl ||
-      (target instanceof HTMLElement &&
-        target.getAttribute("data-eva-annotate-overlay") === "1")
-    ) {
-      return;
-    }
+    const target = pickTarget(event);
+    if (!target) return;
     if (selectedEl) return;
     paintBox(target, chipLabel(target), false);
     void resolveElementSource(target);
@@ -682,7 +645,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   function openCard(
-    target: HTMLElement,
+    target: Element,
     context: PreviewAnnotationContext,
     rect: DOMRect,
   ): void {
@@ -738,15 +701,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   function onClick(event: MouseEvent): void {
     if (!modeActive) return;
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (
-      target === overlay ||
-      target === labelEl ||
-      target.getAttribute("data-eva-annotate-overlay") === "1"
-    ) {
-      return;
-    }
+    const target = pickTarget(event);
+    if (!target) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     selectedEl = target;
@@ -759,7 +715,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
   }
 
-  function showSelection(target: HTMLElement, context: PreviewAnnotationContext): void {
+  function showSelection(target: Element, context: PreviewAnnotationContext): void {
     const rect = target.getBoundingClientRect();
     if (!embedded) {
       openCard(target, context, rect);

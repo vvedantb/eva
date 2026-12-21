@@ -35,8 +35,17 @@ function selectorSegment(node: Element, scope: ParentNode): string {
   return segment;
 }
 
-/** Shortest readable selector that matches only `element` on the page; falls back to the full nth-of-type path. */
+/**
+ * Shortest readable selector that matches only `element` on the page; falls back to the full nth-of-type path.
+ * Inside an open shadow root it is relative to that root, prefixed with the host's selector and `>>>`.
+ */
 export function generateSelector(element: Element): string {
+  const root = element.getRootNode();
+  const inner = selectorInRoot(element);
+  return root instanceof ShadowRoot ? generateSelector(root.host) + " >>> " + inner : inner;
+}
+
+function selectorInRoot(element: Element): string {
   const root = element.getRootNode();
   const scope: ParentNode = root instanceof Document || root instanceof ShadowRoot ? root : document;
   const parts: string[] = [];

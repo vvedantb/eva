@@ -59,7 +59,8 @@ function annotationLines(ctx: PreviewAnnotationContext): string[] {
   lines.push(`- Page: \`${ctx.pagePath}\`${title ? ` (${title.slice(0, PAGE_TITLE_LENGTH)})` : ""}`);
   lines.push(`- Element: \`${elementChip(ctx)}\``);
   if (ctx.source) {
-    const via = ctx.source.component ? ` (JSX for \`<${ctx.source.component}>\`)` : "";
+    const component = ctx.source.component ? `\`<${ctx.source.component}>\`` : "";
+    const via = !component ? "" : ctx.source.kind === "component" ? ` (inside ${component})` : ` (JSX for ${component})`;
     lines.push(`- Source: \`${formatSourceLocation(ctx.source)}\`${via}`);
   }
   if (ctx.reactComponents.length > 0) {

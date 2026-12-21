@@ -6,7 +6,7 @@ export interface StackFrame {
   column: number;
 }
 
-type SourcePosition = Omit<PreviewSourceLocation, "component">;
+type SourcePosition = Omit<PreviewSourceLocation, "component" | "kind">;
 
 /** [generated column, source index, original line, original column], all 0-based. */
 type Segment = [number, number, number, number];
