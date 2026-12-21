@@ -58,12 +58,24 @@ for (const device of ["desktop", "mobile"]) {
   budgets[device + ".slowFrames"] = [1, 4];
 }
 
+const BASELINE_RUNS = 5;
+
+function medianOf(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function baselineHistory(previous) {
+  if (!previous) return [];
+  return previous.history ?? [previous.median];
+}
+
 export function checkMetric(samples, limits, base, name = "") {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
   const sorted = [...samples].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  const median = medianOf(sorted);
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
   const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
   const floor = name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50;
@@ -112,17 +124,21 @@ export function writeReport(data, limits, heading, browser) {
     const samples = data.get(name);
     if (!samples) throw new Error("Missing samples for " + name);
     const single = samples.length === 1;
-    const base = previous?.metrics[name]?.median;
+    const history = baselineHistory(previous?.metrics[name]);
+    const base = history.length ? medianOf(history) : undefined;
     const { median, p95, fail } = checkMetric(samples, limits[name], base, name);
     const delta = base == null ? "-" : (median - base).toFixed(2);
     if (fail) process.exitCode = 1;
-    metrics[name] = { median, p95, samples };
+    metrics[name] = {
+      median, p95, samples, history: [...history, median].slice(-BASELINE_RUNS),
+    };
     rows.push(["", name, median.toFixed(2), p95?.toFixed(2) ?? "-", delta,
       single ? medianLimit : medianLimit + " / " + tailLimit, fail ? "FAIL" : "pass", ""].join(" | ").trim());
   }
   rows.push("", browser
     ? "A median increase over both 50 ms and 30% also fails. Bundle growth over 5% also fails."
     : "A median increase over 30% also fails if it exceeds 3 ms for Reviews and MCP or 50 ms for builds. Catalog growth over 5% also fails.",
+  "Median change compares with the median of main's last " + BASELINE_RUNS + " runs.",
   "A dash for p95 indicates a single measurement.");
   const markdown = rows.join("\n") + "\n";
   console.log(markdown);
