@@ -6,7 +6,6 @@ import { api } from "@eva/backend";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
-import { messageLinkUrl } from "@/lib/components/chat/messageLink";
 import { replyThreadLinkHref } from "@eva/shared/messageLink";
 import {
   COMMENT_ORDER_KEYS,
@@ -85,8 +84,7 @@ function ReplyThreadRows({
             content={thread.content}
             menuItems={commentMenuItems({
               onReply: () => onOpen(thread.rootId),
-              messageHref: messageLinkUrl(thread.rootId),
-              threadHref: replyThreadLinkHref(window.location.href, thread.rootId),
+              linkHref: replyThreadLinkHref(window.location.href, thread.rootId),
             })}
           >
             <Button

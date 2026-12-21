@@ -1,18 +1,25 @@
 import { useQueryState } from "nuqs";
-import { PREVIEW_COMMENT_LINK_PARAM } from "@eva/shared/messageLink";
+import {
+  PREVIEW_COMMENT_LINK_PARAM,
+  PREVIEW_REPLY_LINK_PARAM,
+} from "@eva/shared/messageLink";
 import { previewCommentLinkParser } from "@/lib/search-params";
 import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 
-/** The thread a `?comment=` link names, once the preview shows and the comment exists. */
+/** The thread a `?comment=` link names, once the preview shows and the comment exists, and the `?reply=` in it. */
 export function useLinkedPreviewComment({
   ready,
   comments,
 }: {
   ready: boolean;
   comments: readonly PreviewComment[];
-}): { id: string | null; clear: () => void } {
+}): { id: string | null; replyId: string | null; clear: () => void } {
   const [linked, setLinked] = useQueryState(
     PREVIEW_COMMENT_LINK_PARAM,
+    previewCommentLinkParser,
+  );
+  const [replyId, setReplyId] = useQueryState(
+    PREVIEW_REPLY_LINK_PARAM,
     previewCommentLinkParser,
   );
   const id =
@@ -23,8 +30,10 @@ export function useLinkedPreviewComment({
       : null;
   return {
     id,
+    replyId: id === null ? null : replyId,
     clear: () => {
       if (linked !== null) void setLinked(null);
+      if (replyId !== null) void setReplyId(null);
     },
   };
 }

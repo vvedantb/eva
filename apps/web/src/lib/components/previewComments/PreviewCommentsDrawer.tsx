@@ -128,7 +128,7 @@ export function PreviewCommentsDrawer({
   comments,
   detached,
   focus,
-  initialThreadId,
+  linkedThread,
   previewPath,
   selectShortcut,
   onView,
@@ -143,7 +143,8 @@ export function PreviewCommentsDrawer({
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
-  initialThreadId?: string;
+  /** The thread a link opened, and the reply in it to scroll to. */
+  linkedThread?: { id: string; replyId?: string };
   previewPath: string;
   selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
@@ -157,7 +158,7 @@ export function PreviewCommentsDrawer({
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [view, setView] = useState<PreviewCommentsView>(
-    initialThreadId ? { kind: "thread", id: initialThreadId } : { kind: "list" },
+    linkedThread ? { kind: "thread", id: linkedThread.id } : { kind: "list" },
   );
   const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
@@ -355,6 +356,9 @@ export function PreviewCommentsDrawer({
           comment={threadComment}
           detached={detached.has(threadComment.id)}
           links={links}
+          linkedReplyId={
+            linkedThread?.id === threadComment.id ? linkedThread.replyId : undefined
+          }
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {

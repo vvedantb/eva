@@ -507,7 +507,11 @@ export function WebPreviewPanel({
               onView={viewComment}
               onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
-              initialThreadId={linkedComment.id ?? undefined}
+              linkedThread={
+                linkedComment.id === null
+                  ? undefined
+                  : { id: linkedComment.id, replyId: linkedComment.replyId ?? undefined }
+              }
               onClose={closeComments}
             />
           ) : null}

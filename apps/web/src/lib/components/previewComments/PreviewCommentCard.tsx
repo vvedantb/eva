@@ -15,7 +15,7 @@ import {
   IconCheck,
   IconMessageReply,
 } from "@tabler/icons-react";
-import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
+import { previewCommentLinkHref } from "@eva/shared/messageLink";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -38,16 +38,13 @@ export function usePreviewCommentLinks(
   );
 }
 
-/** A preview comment's absolute links; the copy actions need both. */
-export function previewCommentHrefs(
+/** The absolute link to a comment's thread, or to one reply in it. */
+export function previewCommentHref(
   links: PreviewCommentLinks | undefined,
   commentId: string,
-): { messageHref?: string; threadHref?: string } {
-  if (!links) return {};
-  return {
-    messageHref: messageLinkHref(links.chatUrl, commentId),
-    threadHref: previewCommentLinkHref(links.previewUrl, commentId),
-  };
+  replyId?: string,
+): string | undefined {
+  return links ? previewCommentLinkHref(links.previewUrl, commentId, replyId) : undefined;
 }
 
 export function PreviewCommentCard({
@@ -75,7 +72,7 @@ export function PreviewCommentCard({
         comment.kind === "message"
           ? commentMenuItems({
               onReply: () => onOpenThread(comment.id),
-              ...previewCommentHrefs(links, comment.id),
+              linkHref: previewCommentHref(links, comment.id),
             })
           : []
       }

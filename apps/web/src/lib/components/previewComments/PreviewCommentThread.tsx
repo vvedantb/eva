@@ -23,12 +23,12 @@ import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
-import { previewCommentLinkHref } from "@eva/shared/messageLink";
 import { ChatInlineQuestion } from "@/lib/components/chat/ChatQuestionDock";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PreviewPostMarkdown } from "./PreviewPostMarkdown";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { copyLink } from "@/lib/utils/copyLink";
+import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
 import {
   CommentAttachments,
   CommentImages,
@@ -36,7 +36,7 @@ import {
   ResolveButton,
   ResolvedNote,
   ViewButton,
-  previewCommentHrefs,
+  previewCommentHref,
   type PreviewComment,
   type PreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -48,6 +48,7 @@ export function PreviewCommentThread({
   comment,
   detached,
   links,
+  linkedReplyId,
   previous,
   next,
   onBack,
@@ -60,6 +61,7 @@ export function PreviewCommentThread({
   comment: MessageComment;
   detached: boolean;
   links: PreviewCommentLinks | undefined;
+  linkedReplyId?: string;
   previous: string | null;
   next: string | null;
   onBack: () => void;
@@ -71,6 +73,7 @@ export function PreviewCommentThread({
   const replies = useQuery(api.previewComments.thread, { id: comment.id });
   const reply = useMutation(api.previewComments.reply);
   useThreadReadState({ rootId: comment.id, active: true, evaUnread: comment.unread });
+  const linkHref = previewCommentHref(links, comment.id);
   return (
     <>
       <div
@@ -87,15 +90,13 @@ export function PreviewCommentThread({
           {PREVIEW_COMMENTS_COPY.back}
         </Button>
         <div className="ml-auto flex items-center gap-1">
-          {links ? (
+          {linkHref ? (
             <Button
               size="icon-sm"
               variant="ghost"
               className="sm:size-6"
-              aria-label={messageMenuLabel("copy-thread-link")}
-              onClick={() =>
-                copyLink(previewCommentLinkHref(links.previewUrl, comment.id))
-              }
+              aria-label={messageMenuLabel("copy-link")}
+              onClick={() => copyLink(linkHref)}
             >
               <IconLink size={14} aria-hidden />
             </Button>
@@ -141,7 +142,7 @@ export function PreviewCommentThread({
           author={{ kind: "person", name: comment.author }}
           at={comment.timestamp}
           content={comment.feedback}
-          menuItems={commentMenuItems(previewCommentHrefs(links, comment.id))}
+          menuItems={commentMenuItems({ linkHref })}
         >
           <MentionText
             text={withEvaMentionToken(comment.feedback)}
@@ -166,8 +167,10 @@ export function PreviewCommentThread({
             author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
             at={post.timestamp}
             content={post.working ? "" : post.text}
+            commentId={post.id}
+            className={post.id === linkedReplyId ? "rounded-md t-anchor-flash" : undefined}
             menuItems={commentMenuItems({
-              threadHref: previewCommentHrefs(links, comment.id).threadHref,
+              linkHref: previewCommentHref(links, comment.id, post.id),
             })}
           >
             {post.working ? (
@@ -190,6 +193,9 @@ export function PreviewCommentThread({
             )}
           </CommentPost>
         ))}
+        {linkedReplyId && replies?.some((post) => post.id === linkedReplyId) ? (
+          <ChatMessageScroll messageId={linkedReplyId} block="center" />
+        ) : null}
         <ThreadQuestion commentId={comment.id} />
         </ConversationContent>
         <ConversationScrollButton resetKey={comment.id} />
