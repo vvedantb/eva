@@ -12,9 +12,11 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 
 - Greenfield OK — breaking changes fine.
 - Implementing from an agreed plan: just implement.
-- Simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
+- Simplest solution wins.
+- When a request is unclear, take the sensible reading, say which one you took and carry on. Ask first only when a wrong guess is costly or hard to undo.
+- A question about a large change ("can we…", "should we…") is not a go-ahead: answer with a plan and wait for a yes.
 - Plans cover every step and unresolved question, in few words; use `grill-me` / AskUserQuestion to interview until shared understanding.
-- In a long task, post a one-line update in chat after each finished step; keep the full report for the end.
+- Before you start, say in a sentence or two what you plan to do. After that, post a short update when you start a major part, change the plan or run something slow.
 - Explain changes when done. Check web/docs when needed.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
@@ -50,7 +52,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Sandbox provider is Vercel; Daytona is legacy. Sandboxes: IPv4 only (no IPv6).
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.
-- Backend changes may break old APKs: delete old functions and args now, no compat shims; prod Convex deploys with the next phone release.
+- Backend changes may break old APKs: delete old functions and args now, no compat shims; the Vercel production build deploys prod Convex on every push to main.
 
 ## UI copy
 - Subtext is the exception, not the default. Most sections, cards and rows show a title only.
