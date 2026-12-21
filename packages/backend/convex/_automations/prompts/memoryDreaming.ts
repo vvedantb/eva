@@ -25,6 +25,6 @@ ${AGENT_MEMORY_FORMAT}
 
 ## Output
 
-If you open a PR, summarize:
+In your summary, cover:
 - Entries merged, corrected, and removed (with counts)
 - Any entry removed for containing sensitive data (describe the kind, never the content)`;

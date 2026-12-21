@@ -6,7 +6,8 @@ import { groupRuns, logTotals } from "@eva/shared/usageLogs";
 import { internalMutation, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
-import { insertLog, readResultEvent } from "./_logs/resultEvents";
+import { contextUsageValidator, readContextUsage } from "./_logs/contextUsage";
+import { insertLog } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -14,7 +15,6 @@ function readLogsByEntity(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
   entityId: string,
-  order: "asc" | "desc",
 ) {
   return readAllPages((cursor) =>
     pagedReader(db)
@@ -22,7 +22,17 @@ function readLogsByEntity(
       .withIndex("by_repo_and_entity", (q) =>
         q.eq("repoId", repoId).eq("entityId", entityId),
       )
-      .order(order)
+      .order("desc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readLogsByProject(db: DatabaseReader, projectId: Id<"projects">) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("logs")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .order("desc")
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
 }
@@ -80,23 +90,6 @@ const logDtoValidator = v.object({
   ...logUsageFields,
 });
 
-const logWithEventValidator = v.object({
-  ...logDtoValidator.fields,
-  rawResultEvent: v.optional(v.string()),
-});
-
-function withResultEvents(
-  db: DatabaseReader,
-  entries: Array<{ entry: Doc<"logs">; projectId: Id<"projects"> | undefined }>,
-) {
-  return Promise.all(
-    entries.map(async ({ entry, projectId }) => ({
-      ...toLogDto(entry, projectId),
-      rawResultEvent: await readResultEvent(db, entry),
-    })),
-  );
-}
-
 export const log = internalMutation({
   args: {
     entityType: v.string(),
@@ -113,56 +106,29 @@ export const log = internalMutation({
   },
 });
 
-export const getByEntityId = authQuery({
+/** The context meter of one chat, or of a project across every run tagged with it. */
+export const contextUsage = authQuery({
   args: {
     repoId: v.id("githubRepos"),
-    entityId: v.string(),
+    scope: v.union(
+      v.object({ kind: v.literal("chat"), entityId: v.string() }),
+      v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+    ),
   },
-  returns: v.array(logWithEventValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
+  returns: v.union(contextUsageValidator, v.null()),
+  handler: async (ctx, { repoId, scope }) => {
+    if (!(await hasRepoAccess(ctx.db, repoId, ctx.userId))) return null;
+    if (scope.kind === "chat") {
+      return readContextUsage(
+        ctx.db,
+        await readLogsByEntity(ctx.db, repoId, scope.entityId),
+      );
     }
-
-    const logs = await readLogsByEntity(
+    const project = await ctx.db.get(scope.projectId);
+    if (!project || project.repoId !== repoId) return null;
+    return readContextUsage(
       ctx.db,
-      args.repoId,
-      args.entityId,
-      "desc",
-    );
-
-    return withResultEvents(
-      ctx.db,
-      logs.map((entry) => ({ entry, projectId: entry.projectId })),
-    );
-  },
-});
-
-/** Gets every run tagged with a project: its chats, its tasks' chats and its quick tasks. */
-export const getByProjectId = authQuery({
-  args: {
-    repoId: v.id("githubRepos"),
-    projectId: v.id("projects"),
-  },
-  returns: v.array(logWithEventValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-    const project = await ctx.db.get(args.projectId);
-    if (!project || project.repoId !== args.repoId) {
-      return [];
-    }
-    const logs = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("logs")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .order("desc")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    return withResultEvents(
-      ctx.db,
-      logs.map((entry) => ({ entry, projectId: args.projectId })),
+      await readLogsByProject(ctx.db, scope.projectId),
     );
   },
 });

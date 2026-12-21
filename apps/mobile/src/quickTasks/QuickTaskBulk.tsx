@@ -19,7 +19,7 @@ import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
 import { TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
-type QuickTask = FunctionReturnType<typeof api.sessions.listWork>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Sheet = "status" | "labels" | "project" | "schedule" | "run" | "archive";
 

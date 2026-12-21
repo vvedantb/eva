@@ -1,10 +1,11 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import {
-  aggregateUsage,
   CONTEXT_OVERLOAD_RATIO,
   contextCompactsAutomatically,
+  contextUsageScope,
   contextUsedRatio,
 } from "@eva/shared/contextUsage";
 import type { Id, PrOwnerRef } from "@eva/backend";
@@ -34,7 +35,7 @@ export function ContextUsageDisplay({
   defaultOpen = false,
   onCompact,
 }: {
-  aggregated: ReturnType<typeof aggregateUsage>;
+  aggregated: FunctionReturnType<typeof api.logs.contextUsage>;
   defaultOpen?: boolean;
   onCompact?: () => void;
 }) {
@@ -131,56 +132,6 @@ export function ContextUsageDisplay({
   );
 }
 
-interface EntityContextUsageProps {
-  repoId: Id<"githubRepos">;
-  entityId: string;
-  seedAggregated?: NonNullable<ReturnType<typeof aggregateUsage>>;
-  defaultOpen?: boolean;
-  onCompact?: () => void;
-}
-
-function EntityContextUsage({
-  repoId,
-  entityId,
-  seedAggregated,
-  defaultOpen,
-  onCompact,
-}: EntityContextUsageProps) {
-  const hideUsageDetails = useSimpleViewPart("usageDetails");
-  const logs = useQuery(
-    api.logs.getByEntityId,
-    hideUsageDetails || seedAggregated ? "skip" : { repoId, entityId },
-  );
-  if (hideUsageDetails) return null;
-  const aggregated = seedAggregated ?? aggregateUsage(logs);
-  return (
-    <ContextUsageDisplay
-      aggregated={aggregated}
-      defaultOpen={defaultOpen}
-      onCompact={onCompact}
-    />
-  );
-}
-
-interface ProjectContextUsageProps {
-  repoId: Id<"githubRepos">;
-  projectId: Id<"projects">;
-}
-
-function ProjectContextUsage({
-  repoId,
-  projectId,
-}: ProjectContextUsageProps) {
-  const hideUsageDetails = useSimpleViewPart("usageDetails");
-  const logs = useQuery(
-    api.logs.getByProjectId,
-    hideUsageDetails ? "skip" : { repoId, projectId },
-  );
-  if (hideUsageDetails) return null;
-  const aggregated = aggregateUsage(logs);
-  return <ContextUsageDisplay aggregated={aggregated} />;
-}
-
 export function OwnerContextUsage({
   repoId,
   owner,
@@ -190,9 +141,15 @@ export function OwnerContextUsage({
   owner: PrOwnerRef;
   chatId: Id<"sessionChats"> | undefined;
 }) {
-  if (owner.kind === "project") {
-    return <ProjectContextUsage repoId={repoId} projectId={owner.projectId} />;
-  }
-  if (chatId === undefined) return null;
-  return <EntityContextUsage repoId={repoId} entityId={chatId} />;
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const scope = contextUsageScope(
+    owner.kind === "project" ? owner.projectId : undefined,
+    chatId,
+  );
+  const usage = useQuery(
+    api.logs.contextUsage,
+    hideUsageDetails || scope === undefined ? "skip" : { repoId, scope },
+  );
+  if (hideUsageDetails) return null;
+  return <ContextUsageDisplay aggregated={usage ?? null} />;
 }

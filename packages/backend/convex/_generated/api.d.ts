@@ -9,6 +9,7 @@
  */
 
 import type * as _agentJobs_completion from "../_agentJobs/completion.js";
+import type * as _agentJobs_outputSchema from "../_agentJobs/outputSchema.js";
 import type * as _agentJobs_owner from "../_agentJobs/owner.js";
 import type * as _agentJobs_runOneShotAgent from "../_agentJobs/runOneShotAgent.js";
 import type * as _agentJobs_slot from "../_agentJobs/slot.js";
@@ -196,6 +197,7 @@ import type * as _jev_client from "../_jev/client.js";
 import type * as _jev_images from "../_jev/images.js";
 import type * as _jev_jsonValue from "../_jev/jsonValue.js";
 import type * as _loadTest_seed from "../_loadTest/seed.js";
+import type * as _logs_contextUsage from "../_logs/contextUsage.js";
 import type * as _logs_resolveProjectId from "../_logs/resolveProjectId.js";
 import type * as _logs_resultEvents from "../_logs/resultEvents.js";
 import type * as _logs_usage from "../_logs/usage.js";
@@ -666,6 +668,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   "_agentJobs/completion": typeof _agentJobs_completion;
+  "_agentJobs/outputSchema": typeof _agentJobs_outputSchema;
   "_agentJobs/owner": typeof _agentJobs_owner;
   "_agentJobs/runOneShotAgent": typeof _agentJobs_runOneShotAgent;
   "_agentJobs/slot": typeof _agentJobs_slot;
@@ -853,6 +856,7 @@ declare const fullApi: ApiFromModules<{
   "_jev/images": typeof _jev_images;
   "_jev/jsonValue": typeof _jev_jsonValue;
   "_loadTest/seed": typeof _loadTest_seed;
+  "_logs/contextUsage": typeof _logs_contextUsage;
   "_logs/resolveProjectId": typeof _logs_resolveProjectId;
   "_logs/resultEvents": typeof _logs_resultEvents;
   "_logs/usage": typeof _logs_usage;

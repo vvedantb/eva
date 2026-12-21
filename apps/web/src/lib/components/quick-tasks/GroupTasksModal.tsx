@@ -39,7 +39,7 @@ import { IconGripVertical } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-type Task = FunctionReturnType<typeof api.sessions.listWork>[number];
+type Task = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 
 interface GroupTasksModalProps {
   isOpen: boolean;

@@ -73,8 +73,7 @@ export {
   listByProject,
   getWork,
   legacyTaskPage,
-  listWork,
-  listBoardNav,
+  listTags,
   listDeletedWork,
   listAttachments,
 } from "./_agentTasks/queries";

@@ -177,7 +177,7 @@ ${formatRequirements(doc.requirements ?? [])}
 ${formatUserFlows(doc.userFlows ?? [])}
 
 ## Steps:
-1. Read CLAUDE.md for tech stack and testing conventions
+1. Read CLAUDE.md or AGENTS.md, if present, for tech stack and testing conventions
 2. Explore the codebase for existing test patterns and frameworks
 3. Find the source code implementing this feature
 4. Generate test files covering each requirement and user flow

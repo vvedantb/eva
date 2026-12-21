@@ -11,6 +11,7 @@ export {
   saveResult,
   handleCompletion,
   claimPendingTurn,
+  hasPendingClaim,
   ensurePendingTurn,
   restageOpenTurn,
   openSyntheticTurn,
