@@ -4,11 +4,8 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import {
-  annotationRef,
-  buildAnnotationPrompt,
-  parseAnnotationContext,
-} from "@eva/shared/previewAnnotationContext";
+import { parseAnnotationContext } from "@eva/shared/previewAnnotationContext";
+import { annotationRef, buildAnnotationPrompt } from "@eva/shared/previewAnnotationPrompt";
 import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
 import { verifyPreviewCommentsToken } from "./_auth/previewCommentsToken";
 

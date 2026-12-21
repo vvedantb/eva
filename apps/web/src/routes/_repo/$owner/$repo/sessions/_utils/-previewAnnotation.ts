@@ -9,8 +9,8 @@ export {
   annotationRef,
   buildAnnotationDisplay,
   buildAnnotationPrompt,
-  type PreviewAnnotationContext,
-} from "@eva/shared/previewAnnotationContext";
+} from "@eva/shared/previewAnnotationPrompt";
+export type { PreviewAnnotationContext };
 
 export type PreviewAnnotationInbound =
   | { type: "ready" }
