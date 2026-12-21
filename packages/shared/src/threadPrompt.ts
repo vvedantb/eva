@@ -1,12 +1,9 @@
 import type { PrState } from "./prState";
+import { SHORT_REPLY_RULE } from "./shortReplyRule";
 
 export const THREAD_PROMPT_MAX_REPLIES = 30;
 
 export const THREAD_PROMPT_MAX_POST_CHARS = 2000;
-
-/** How Eva writes a chat or thread reply: short and human, like a teammate. */
-export const SHORT_REPLY_RULE =
-  'Reply like a teammate in chat: one or two short sentences, plain words, outcome first. Leave out headings, preamble, the restated ask, details nobody asked about, that you changed no code, promises to report back, and offered follow-ups unless needed. Do not @mention the person you answer.';
 
 export type ThreadPostAuthor =
   | { kind: "eva" }

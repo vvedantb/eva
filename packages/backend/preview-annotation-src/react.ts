@@ -1,7 +1,6 @@
 import type { PreviewSourceLocation } from "@eva/shared/previewAnnotationContext";
 import { resolveSourcePosition, type StackFrame } from "./sourceMap";
 
-// React fiber work tags (react-reconciler/src/ReactWorkTags.js).
 const FUNCTION_COMPONENT = 0;
 const CLASS_COMPONENT = 1;
 const INDETERMINATE_COMPONENT = 2;
@@ -41,7 +40,6 @@ const INTERNAL_NAMES = new Set([
 ]);
 const INTERNAL_PATTERN = /^(Client(Page|Segment)Root|Segment(ViewNode|StateProvider)|LayoutSegment|Server(Root|Insert))/;
 
-/** Stack frames from library code, React itself, or the browser; never the user's JSX. */
 const LIBRARY_FRAME =
   /\/node_modules\/|\/\.vite\/deps\/|\/__eva_preview_proxy\/|react-dom|react\.(development|production)|react-stack-bottom-frame|<anonymous>/;
 
@@ -88,7 +86,6 @@ function componentName(fiber: object): string | null {
   }
 }
 
-/** React 19 records the Server Components that produced a client fiber in `_debugInfo` (Next.js App Router pages). */
 function serverComponentNames(fiber: object): string[] {
   const info: unknown = Reflect.get(fiber, "_debugInfo");
   if (!Array.isArray(info)) return [];
@@ -128,7 +125,6 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** First frame outside library code; with `name`, the first frame of that function (the probed component). */
 function firstUserFrame(stack: string, name?: string): StackFrame | null {
   const own = name ? new RegExp(`(?:at (?:Object\\.)?|^)${escapeRegExp(name)}(?: \\(|@| \\[)`) : null;
   for (const line of stack.split("\n")) {
@@ -150,10 +146,6 @@ function fiberLabel(fiber: object, depth: number): string | undefined {
   return componentName(fiber) ?? (typeof type === "string" ? type : undefined);
 }
 
-/**
- * Where the element's JSX was written, nearest first. React 16–18 dev builds keep `_debugSource` (exact file and line);
- * React 19 keeps `_debugStack`, an Error captured at the JSX call, whose position needs the dev server's source map.
- */
 function sourceCandidates(element: Element): SourceCandidate[] {
   const out: SourceCandidate[] = [];
   let fiber = fiberOf(element);
@@ -212,7 +204,6 @@ function probeTarget(fiber: object): ProbeTarget | null {
 
 type DispatcherSlot = { get: () => object | null; set: (dispatcher: object | null) => void };
 
-/** The renderer's hooks dispatcher, via the DevTools hook (`early.ts` installs one before the app loads). React 19 keeps it in `.H`, React 16–18 in `.current`. */
 function dispatcherSlot(): DispatcherSlot | null {
   const hook = objectAt(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__");
   const renderers: unknown = hook ? Reflect.get(hook, "renderers") : null;
@@ -230,10 +221,6 @@ const PROBE_MESSAGE = "eva-source-probe";
 const MAX_PROBE_DEPTH = 15;
 const probed = new WeakMap<object, StackFrame | null>();
 
-/**
- * Where a component is defined, for builds without JSX debug info (React 19.0, some SWC setups). Calls the component
- * with a hooks dispatcher that throws on first use and reads the component's frame from that error's stack.
- */
 function probeComponent(fiber: object, slot: DispatcherSlot): StackFrame | null {
   const target = probeTarget(fiber);
   const key = objectAt(fiber, "elementType") ?? objectAt(fiber, "type");

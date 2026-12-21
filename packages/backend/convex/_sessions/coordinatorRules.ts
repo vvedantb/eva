@@ -3,7 +3,7 @@ import {
   replyPartOpenTag,
 } from "@eva/shared/coordinatorReplyParts";
 import { SILENT_REPLY } from "@eva/shared";
-import { SHORT_REPLY_RULE } from "@eva/shared/threadPrompt";
+import { SHORT_REPLY_RULE } from "@eva/shared/shortReplyRule";
 import { chatSystemPrompt } from "./prompts";
 import { AVE_RULES } from "../_ave/prompt";
 import { PEOPLE_SAID_HEADING } from "./quietMessages";
