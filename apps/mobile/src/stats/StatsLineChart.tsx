@@ -130,7 +130,6 @@ function PathPair({ area, line, color, fillOpacity }: { area: string; line: stri
   );
 }
 
-/** Running totals: entry i is the sum of series 0..i-1 at each point (entry 0 is all zeros). */
 function stackBases(series: ReadonlyArray<ChartSeries>, count: number, stacked: boolean): number[][] {
   const bases: number[][] = [Array.from({ length: count }, () => 0)];
   if (!stacked) return bases;
@@ -141,7 +140,6 @@ function stackBases(series: ReadonlyArray<ChartSeries>, count: number, stacked: 
   return bases;
 }
 
-/** Index runs between null points, so a gap breaks the line. */
 function segments(values: ReadonlyArray<number | null>): number[][] {
   const runs: number[][] = [];
   let current: number[] = [];
@@ -155,7 +153,6 @@ function segments(values: ReadonlyArray<number | null>): number[][] {
   return runs;
 }
 
-/** Rounds a peak up to 1, 2 or 5 times a power of ten, so axis labels stay whole. */
 function niceCeiling(value: number): number {
   const power = 10 ** Math.floor(Math.log10(value));
   const step = [1, 2, 5, 10].find((multiple) => multiple * power >= value) ?? 10;

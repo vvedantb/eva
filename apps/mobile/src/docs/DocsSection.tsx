@@ -38,7 +38,6 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   project: IconLayoutKanban,
 };
 
-/** Whether the list includes documents a session, quick task or project wrote; on by default, as the web's Documents. */
 const showChatDocsStore = persistedStore<boolean>("docs-show-chat-docs", true, jsonParser(z.boolean()));
 
 export function DocsOptionsButton() {

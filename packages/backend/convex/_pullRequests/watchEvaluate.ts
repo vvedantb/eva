@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { SILENT_REPLY } from "@eva/shared";
 import type { prWatchValidator } from "../validators";
 import type { CiCompleted } from "../_automationEvents/events";
 import {
@@ -190,7 +191,10 @@ function changeLines(
 const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be wrong, and bots (\`[bot]\` authors) often are, so check every claim against the code.
 - A confirmed bug, a broken behaviour or a failed check: fix it, push, and reply on the comment with what changed.
 - A suggestion to build it another way, a matter of taste or scope, or a claim you cannot confirm: do not change the code. Ask the user in this chat, with your recommendation, and call \`notify_user\`.
-- A wrong claim: reply on the comment with why.`;
+- A wrong claim: reply on the comment with why.
+- Nothing to act on (a review that finds nothing new, a status summary, a link-back): do not reply on GitHub.`;
+
+const SILENT_WHEN_NOTHING = `If nothing here needs the person (no fix pushed, no decision, no failure), reply with exactly ${SILENT_REPLY} and nothing else: the person then sees neither this update nor your reply.`;
 
 function stopReason(end: PrWatchEnd): string {
   switch (end) {
@@ -231,6 +235,7 @@ export function buildPrWatchMessage(params: {
       ...(remarks.length > 0
         ? [quoteFeedback(remarks), REMARK_TRIAGE]
         : []),
+      SILENT_WHEN_NOTHING,
       closing,
     ].join("\n\n"),
   );

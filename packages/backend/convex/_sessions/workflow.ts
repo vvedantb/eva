@@ -46,7 +46,7 @@ import {
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
 import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
-import { wakeTurnReply } from "@eva/shared";
+import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -851,18 +851,13 @@ async function notifyAnswerInThread(
   });
 }
 
-function silentWakeReply(
+function silentReplyContent(
   turn: Doc<"turns"> | null,
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
-  if (
-    !result.success ||
-    result.pendingQuestion !== undefined ||
-    !isCoordinatorWakePrompt(turn?.prompt)
-  ) {
-    return undefined;
-  }
-  return wakeTurnReply(result.result);
+  if (!result.success || result.pendingQuestion !== undefined) return undefined;
+  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 
 export const saveResult = internalMutation({
@@ -919,7 +914,7 @@ export const saveResult = internalMutation({
       content:
         designParsed !== null
           ? designParsed.summary || "Here are the design variations:"
-          : silentWakeReply(turn, args),
+          : silentReplyContent(turn, args),
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;

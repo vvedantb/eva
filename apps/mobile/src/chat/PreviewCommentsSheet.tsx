@@ -36,7 +36,6 @@ type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number
 type PostedComment = Extract<PreviewComment, { kind: "message" }>;
 type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number];
 
-/** The list keeps the scroll offset it had when a thread opened, so Back returns to the same place, as the web. */
 type SheetScreen = { kind: "list"; restoreY: number } | { kind: "thread"; id: Id<"messages">; listY: number };
 
 const SHEET_HEIGHT_SHARE = 0.85;
@@ -247,7 +246,6 @@ function CommentCard({
   );
 }
 
-/** Resolves or reopens a posted comment; on its card and in its thread header, as the web. */
 function ResolveButton({ comment }: { comment: PostedComment }) {
   const theme = EVA_THEME[useScheme()];
   const setResolved = useMutation(api.previewComments.setResolved);
