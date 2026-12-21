@@ -61,12 +61,11 @@ export function resolveCredentialSourceLabel(
   return label && label.length > 0 ? label : "Team";
 }
 
-export function usageLimitRecoveryTitle(currentLabel: string, providerLabel: string): string {
-  const ownerLabel = currentLabel === "Team" ? "The team" : `${currentLabel}'s`;
-  return `${ownerLabel} ${providerLabel} account is out of usage`;
+export function usageLimitRecoveryTitle(currentLabel: string): string {
+  return currentLabel === "Team" ? "Team account is out of usage" : `${currentLabel}'s account is out of usage`;
 }
 
-export const USAGE_LIMIT_RETRY_HINT = "Retry on another account — same model and reasoning";
+export const USAGE_LIMIT_RETRY_HINT = "Retry now on";
 export const USAGE_LIMIT_WAKE_HINT = "Wake the sandbox to retry.";
 export const USAGE_LIMIT_RETRY_FAILED = "Couldn't retry on that account";
 

@@ -92,7 +92,7 @@ export function UsageLimitRecoveryBanner({
       currentAccountId,
       accounts,
     );
-    const title = usageLimitRecoveryTitle(currentLabel, providerLabel);
+    const title = usageLimitRecoveryTitle(currentLabel);
     const hold = findUsageLimitHold(recovery.messages.toReversed(), now);
     const resumeAt =
       hold !== null &&
@@ -154,20 +154,13 @@ export function UsageLimitRecoveryBanner({
             className="mt-0.5 shrink-0 text-destructive"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">
-              {title}
-            </p>
+            <p className="truncate text-sm font-medium">{title}</p>
             <p className="text-xs text-muted-foreground">{subtitle}</p>
           </div>
-          {candidates.length > 0 ? (
-            <span className="hidden max-w-56 shrink-0 text-right text-xs text-muted-foreground sm:block">
-              {USAGE_LIMIT_RETRY_HINT}
-            </span>
-          ) : null}
           {resumeAt !== undefined && sendCommand ? (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               className="shrink-0"
               disabled={isTogglingResume}
@@ -190,6 +183,9 @@ export function UsageLimitRecoveryBanner({
           </p>
         ) : (
           <div className="flex flex-col gap-1">
+            <p className="px-1 text-xs text-muted-foreground">
+              {USAGE_LIMIT_RETRY_HINT}
+            </p>
             {candidates.map((candidate) => (
               <UsageLimitAccountOption
                 key={candidate.key}

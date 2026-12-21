@@ -93,8 +93,8 @@ export function UsageLimitRecoveryCard({
           <IconAlertTriangle size={18} color={theme.destructive} />
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-            {usageLimitRecoveryTitle(resolveCredentialSourceLabel(currentAccountId, accounts), label)}
+          <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+            {usageLimitRecoveryTitle(resolveCredentialSourceLabel(currentAccountId, accounts))}
           </Text>
           <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
             {resumeAt !== undefined && autoResume !== undefined
@@ -105,7 +105,7 @@ export function UsageLimitRecoveryCard({
         {resumeAt === undefined ? null : (
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             fullWidth={false}
             loading={togglingResume}
             disabled={togglingResume}
@@ -202,11 +202,7 @@ function AccountRow({
             </Text>
           ) : null}
         </Text>
-        {utilization === undefined ? (
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            {usedLabel}
-          </Text>
-        ) : (
+        {utilization === undefined ? null : (
           <View className="flex-row items-center gap-1.5">
             <View className="w-16">
               <UsageBar ratio={utilization / 100} color={colors.fill} />
@@ -230,12 +226,7 @@ function AccountRow({
           </Text>
         </View>
       ) : (
-        <View className="flex-row items-center gap-1">
-          <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.primary, fontWeight: "500" }}>
-            Retry here
-          </Text>
-          <IconArrowRight size={14} color={theme.primary} />
-        </View>
+        <IconArrowRight size={16} color={theme.mutedForeground} />
       )}
     </Pressable>
   );
