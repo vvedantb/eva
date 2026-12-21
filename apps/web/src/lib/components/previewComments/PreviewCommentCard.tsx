@@ -14,14 +14,15 @@ import {
   IconArrowBackUp,
   IconArrowUpRight,
   IconCheck,
-  IconMessageReply,
 } from "@tabler/icons-react";
 import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
-import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { ThreadCard } from "@/lib/components/comments/ThreadCard";
+import { PreviewCommentContent } from "./PreviewCommentContent";
 
 export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
@@ -72,8 +73,7 @@ export function PreviewCommentCard({
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
-    <CommentPost
-      card
+    <ThreadCard
       commentId={comment.id}
       author={{ kind: "person", name: comment.author }}
       at={comment.timestamp}
@@ -87,39 +87,42 @@ export function PreviewCommentCard({
           : []
       }
       className={resolved ? "opacity-70" : undefined}
+      thread={
+        comment.kind === "message"
+          ? {
+              rootId: comment.id,
+              replyCount: comment.replies,
+              replierIds: comment.replierIds,
+              lastReplyAt: comment.lastReplyAt,
+            }
+          : null
+      }
+      onOpenThread={() => {
+        if (comment.kind === "message") onOpenThread(comment.id);
+      }}
+      actions={
+        comment.kind === "message" ? (
+          <>
+            <ResolveButton comment={comment} />
+            {onView ? <ViewButton comment={comment} onView={onView} /> : null}
+          </>
+        ) : null
+      }
     >
-      {page}
-      <MentionText
-        text={withEvaMentionToken(comment.feedback)}
-        className="whitespace-pre-wrap break-words text-sm"
+      <PreviewCommentContent
+        page={page}
+        text={
+          <MentionText
+            text={withEvaMentionToken(comment.feedback)}
+            className="whitespace-pre-wrap break-words text-sm"
+          />
+        }
+        attachments={<CommentImages comment={comment} />}
       />
-      <CommentImages comment={comment} />
       <DetachedNote detached={detached} />
       <WaitingNote comment={comment} />
       <ResolvedNote comment={comment} />
-      {comment.kind === "message" ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={() => onOpenThread(comment.id)}
-          >
-            <IconMessageReply className="size-3.5" aria-hidden />
-            {comment.replies > 0
-              ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
-              : PREVIEW_COMMENTS_COPY.reply}
-            {comment.replies > 0 && comment.lastReplyAt !== undefined ? (
-              <span className="font-normal text-muted-foreground tabular-nums">
-                {compactRelativeTime(comment.lastReplyAt)}
-              </span>
-            ) : null}
-          </Button>
-          <ResolveButton comment={comment} />
-          {onView ? <ViewButton comment={comment} onView={onView} /> : null}
-        </div>
-      ) : null}
-    </CommentPost>
+    </ThreadCard>
   );
 }
 

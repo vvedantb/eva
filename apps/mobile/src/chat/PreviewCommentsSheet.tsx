@@ -10,7 +10,7 @@ import {
   PREVIEW_COMMENTS_COPY,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
@@ -30,6 +30,8 @@ import { MessageMarkdown } from "@/chat/MentionChip";
 import { QuestionCard } from "@/chat/InlineQuestion";
 import { WorkingBubble } from "@/chat/TypingIndicator";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
+import { ThreadCard } from "@/chat/ThreadCard";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -57,7 +59,6 @@ const THREAD_COPY = {
   back: "Back to comments",
   previous: "Previous thread",
   next: "Next thread",
-  viewReplies: (count: number) => `View replies (${count})`,
   replyFailed: "Couldn't post the reply",
   waitForUploads: "Wait for the attachments to upload",
 };
@@ -211,23 +212,38 @@ export function CommentCard({
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   const waiting = previewCommentWaitingText(comment);
   return (
-    <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
-      <View className="flex-row items-center gap-1.5">
-        <InitialsAvatar user={{ fullName: comment.author }} size={16} />
-        <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
-          {comment.author}
-        </Text>
-        <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-          {compactRelativeTime(comment.timestamp)}
-        </Text>
-      </View>
-      {page}
-      <Text className="text-sm" style={{ color: theme.foreground }}>
-        {comment.feedback}
-      </Text>
-      <View className="-mb-2">
-        <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
-      </View>
+    <ThreadCard
+      avatar={<InitialsAvatar user={{ fullName: comment.author }} size={16} />}
+      author={comment.author}
+      at={comment.timestamp}
+      dimmed={resolved !== undefined}
+      thread={comment.kind === "message" ? { rootId: comment.id, replyCount: comment.replies, lastReplyAt: comment.lastReplyAt } : null}
+      onOpenThread={() => {
+        if (comment.kind === "message") onOpenThread(comment.id);
+      }}
+      actions={
+        comment.kind === "message" ? (
+          <>
+            <ResolveButton comment={comment} />
+            <View className="flex-1" />
+            {onView ? <ViewCommentButton comment={comment} onView={onView} /> : null}
+          </>
+        ) : null
+      }
+    >
+      <PreviewCommentContent
+        page={page}
+        text={
+          <Text className="text-sm" style={{ color: theme.foreground }}>
+            {comment.feedback}
+          </Text>
+        }
+        attachments={
+          <View className="-mb-2">
+            <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
+          </View>
+        }
+      />
       {waiting !== null ? (
         <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
           <Text className="text-xs" style={{ color: theme.warning }}>
@@ -240,32 +256,7 @@ export function CommentCard({
           Resolved by {resolved.byName} · {compactRelativeTime(resolved.at)}
         </Text>
       ) : null}
-      {comment.kind === "message" ? (
-        <View className="flex-row items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            fullWidth={false}
-            leftIcon={
-              comment.replies > 0 ? <IconMessages size={14} color={theme.foreground} /> : <IconMessageReply size={14} color={theme.foreground} />
-            }
-            onPress={() => onOpenThread(comment.id)}
-          >
-            {comment.replies > 0 ? THREAD_COPY.viewReplies(comment.replies) : PREVIEW_COMMENTS_COPY.reply}
-          </Button>
-          {comment.replies > 0 && comment.lastReplyAt !== undefined ? (
-            <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-              {compactRelativeTime(comment.lastReplyAt)}
-            </Text>
-          ) : null}
-          <ResolveButton comment={comment} />
-          <View className="flex-1" />
-          {onView ? (
-            <ViewCommentButton comment={comment} onView={onView} />
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+    </ThreadCard>
   );
 }
 

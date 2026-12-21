@@ -1,4 +1,5 @@
 import type { PreviewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
+import { previewCommentAttachments } from "@eva/shared/attachmentLabels";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconWorld } from "@tabler/icons-react-native";
 import { Pressable, Text, View } from "react-native";
@@ -32,6 +33,17 @@ export function PreviewCommentPage({
         {pagePath}
       </Text>
     </Pressable>
+  );
+}
+
+/** A chat preview comment's snapshot and files, below its text. */
+export function PreviewCommentAttachments({ message }: { message: Parameters<typeof previewCommentAttachments>[0] }) {
+  const attachments = previewCommentAttachments(message);
+  if (attachments.length === 0) return null;
+  return (
+    <View className="mt-2 -mb-2">
+      <UserAttachments attachments={attachments} />
+    </View>
   );
 }
 

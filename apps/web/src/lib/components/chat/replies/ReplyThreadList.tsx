@@ -3,9 +3,9 @@ import { IconMessages } from "@tabler/icons-react";
 import { Button, ConversationEmptyState } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
-import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { ThreadCard } from "@/lib/components/comments/ThreadCard";
 import { messageLinkUrl } from "@/lib/components/chat/messageLink";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { PreviewCommentCard } from "@/lib/components/previewComments/PreviewCommentCard";
@@ -121,8 +121,7 @@ function ChatThreadCard({
   onOpen: (rootId: string) => void;
 }) {
   return (
-    <CommentPost
-      card
+    <ThreadCard
       author={
         thread.authorId
           ? { kind: "person", name: thread.author }
@@ -134,6 +133,8 @@ function ChatThreadCard({
         onReply: () => onOpen(thread.rootId),
         ...threadHrefs(thread.rootId),
       })}
+      thread={thread}
+      onOpenThread={() => onOpen(thread.rootId)}
     >
       <Button
         variant="ghost"
@@ -142,15 +143,6 @@ function ChatThreadCard({
       >
         <span className="line-clamp-4 break-words">{thread.preview}</span>
       </Button>
-      <div className="mt-2">
-        <ThreadSummary
-          rootId={thread.rootId}
-          replyCount={thread.replyCount}
-          replierIds={thread.replierIds}
-          lastReplyAt={thread.lastReplyAt}
-          onOpen={() => onOpen(thread.rootId)}
-        />
-      </div>
-    </CommentPost>
+    </ThreadCard>
   );
 }

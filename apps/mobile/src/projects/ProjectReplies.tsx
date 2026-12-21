@@ -9,11 +9,10 @@ import { useRouter } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { CommentCard } from "@/chat/PreviewCommentsSheet";
 import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
-import { ThreadSummary } from "@/chat/ThreadSummary";
+import { ThreadCard } from "@/chat/ThreadCard";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
-import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -60,30 +59,19 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
         }
         const author = thread.authorId ? users?.find((user) => user._id === thread.authorId) : undefined;
         return (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open(thread.rootId)}
-            className="rounded-2xl p-3 active:opacity-80"
-            style={{ backgroundColor: theme.secondary }}
+          <ThreadCard
+            avatar={thread.authorId ? <InitialsAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
+            author={thread.author}
+            at={thread.rootAt}
+            thread={thread}
+            onOpenThread={() => open(thread.rootId)}
           >
-            <View className="flex-row items-center gap-2 pb-1">
-              {thread.authorId ? <InitialsAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
-              <Text numberOfLines={1} className="shrink font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
-                {thread.author}
+            <Pressable accessibilityRole="button" onPress={() => open(thread.rootId)} className="active:opacity-80">
+              <Text numberOfLines={4} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
+                {thread.preview}
               </Text>
-              <TimeAgo at={thread.rootAt} className="ml-auto text-xs" style={{ color: theme.mutedForeground }} />
-            </View>
-            <Text numberOfLines={4} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
-              {thread.preview}
-            </Text>
-            <ThreadSummary
-              className="mt-2"
-              rootId={thread.rootId}
-              replyCount={thread.replyCount}
-              lastReplyAt={thread.lastReplyAt}
-              onPress={() => open(thread.rootId)}
-            />
-          </Pressable>
+            </Pressable>
+          </ThreadCard>
         );
       }}
     />

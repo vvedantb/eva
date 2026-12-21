@@ -7,7 +7,6 @@ import {
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
   messageAttachments,
-  previewCommentAttachments,
   threadAnswerContent,
   type ResolvedMediaEntry,
   threadPendingQuestion,
@@ -43,7 +42,8 @@ import {
   TeammateBubble,
   TeammateName,
 } from "@/chat/TeammateTurn";
-import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentAttachments, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { useMentionComposer } from "@/chat/useMentionComposer";
@@ -175,9 +175,18 @@ export default function ReplyThreadScreen() {
     const comment = previewCommentDisplay(message);
     const text = (
       <>
-        <UserAttachments attachments={comment ? previewCommentAttachments(message) : messageAttachments(message)} />
-        {comment ? <PreviewCommentPage comment={comment} onOpenPage={openPreviewPage} /> : null}
-        <UserMessageText content={comment?.text ?? message.content} />
+        {comment ? (
+          <PreviewCommentContent
+            page={<PreviewCommentPage comment={comment} onOpenPage={openPreviewPage} />}
+            text={<UserMessageText content={comment.text} />}
+            attachments={<PreviewCommentAttachments message={message} />}
+          />
+        ) : (
+          <>
+            <UserAttachments attachments={messageAttachments(message)} />
+            <UserMessageText content={message.content} />
+          </>
+        )}
       </>
     );
     if (mine) {
