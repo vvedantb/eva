@@ -27,6 +27,7 @@ type Args = Record<string, ServerValue | boolean | number>;
 const QUERIES: Record<string, FunctionReference<"query">> = {
   "previewComments:list": api.previewComments.listByToken,
   "previewComments:thread": api.previewComments.threadByToken,
+  "previewComments:links": api.previewComments.linksByToken,
   "teamMembers:listForRepo": api.previewComments.peopleByToken,
 };
 

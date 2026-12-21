@@ -21,6 +21,7 @@ import {
   IconArrowLeft,
   IconChevronDown,
   IconChevronUp,
+  IconLink,
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
@@ -31,6 +32,9 @@ import {
   ChatMessageContextMenu,
   ChatMessageMenuButton,
 } from "@/lib/components/chat/ChatMessageContextMenu";
+import { previewCommentLinkHref } from "@eva/shared/messageLink";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { copyLink } from "@/lib/utils/copyLink";
 import {
   CommentAttachments,
   CommentImages,
@@ -38,7 +42,10 @@ import {
   ResolveButton,
   ResolvedNote,
   ViewButton,
+  messageLinkItems,
+  threadLinkItems,
   type PreviewComment,
+  type PreviewCommentLinks,
 } from "./PreviewCommentCard";
 
 type MessageComment = Extract<PreviewComment, { kind: "message" }>;
@@ -47,6 +54,7 @@ export function PreviewCommentThread({
   repoId,
   comment,
   detached,
+  links,
   previous,
   next,
   onBack,
@@ -58,6 +66,7 @@ export function PreviewCommentThread({
   repoId: Id<"githubRepos"> | undefined;
   comment: MessageComment;
   detached: boolean;
+  links: PreviewCommentLinks | undefined;
   previous: string | null;
   next: string | null;
   onBack: () => void;
@@ -85,6 +94,19 @@ export function PreviewCommentThread({
           {PREVIEW_COMMENTS_COPY.back}
         </Button>
         <div className="ml-auto flex items-center gap-1">
+          {links ? (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="sm:size-6"
+              aria-label={messageMenuLabel("copy-thread-link")}
+              onClick={() =>
+                copyLink(previewCommentLinkHref(links.previewUrl, comment.id))
+              }
+            >
+              <IconLink size={14} aria-hidden />
+            </Button>
+          ) : null}
           <ResolveButton comment={comment} />
           <Button
             size="icon-sm"
@@ -122,7 +144,14 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <ChatMessageContextMenu menuButton="inChild" content={comment.feedback}>
+        <ChatMessageContextMenu
+          menuButton="inChild"
+          content={comment.feedback}
+          extraItems={[
+            ...messageLinkItems(links, comment.id),
+            ...threadLinkItems(links, comment.id),
+          ]}
+        >
           <div>
             <PostHeader
               avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
@@ -152,6 +181,7 @@ export function PreviewCommentThread({
             key={post.id}
             menuButton="inChild"
             content={post.working ? "" : post.text}
+            extraItems={threadLinkItems(links, comment.id)}
           >
             <div>
               <PostHeader
