@@ -8,6 +8,10 @@ import { sleep } from "../_shared/async";
 import { internal } from "../_generated/api";
 import { getInstallationOctokit } from "../githubAuth";
 import { fetchFeedback, type RepoRef } from "../_automationEvents/flush";
+import type { FeedbackItem } from "../_automationEvents/messages";
+import { readBoolean } from "../_jev/answers";
+import { evaluateDecision } from "../_jev/client";
+import { MAX_QUESTIONS } from "../_jev/schema";
 import {
   buildPrWatchMessage,
   evaluatePrWatch,
@@ -172,6 +176,60 @@ function toMergeability(value: string): Mergeability {
   return "unknown";
 }
 
+const WAKE_THRESHOLD = 0.3;
+const MAX_JUDGED_BODY_CHARS = 4_000;
+
+/**
+ * The remarks worth a turn. Jev judges each bot remark; a person's remark
+ * always wakes, and so does every remark when Jev cannot answer.
+ */
+async function remarksForAgent(
+  remarks: ReadonlyArray<FeedbackItem>,
+): Promise<FeedbackItem[]> {
+  const judged = remarks
+    .map((remark, index) => ({ remark, id: `r${index}` }))
+    .filter(({ remark }) => remark.bot)
+    .slice(0, MAX_QUESTIONS);
+  if (judged.length === 0) return [...remarks];
+  const outcome = await evaluateDecision(
+    {
+      state: Object.fromEntries(
+        judged.map(({ remark, id }) => [
+          id,
+          {
+            author: remark.author,
+            file: remark.path,
+            body: remark.body.slice(0, MAX_JUDGED_BODY_CHARS),
+          },
+        ]),
+      ),
+      questions: Object.fromEntries(
+        judged.map(({ id }) => [
+          id,
+          {
+            type: "boolean" as const,
+            instructions: `Does PR comment ${id} need the PR author to act?`,
+            criteria: {
+              true: "It asks for a code or description change, reports a bug, a failing check or a risk to fix before merge, or asks a question the author must answer.",
+              false: "It only links a ticket, summarises a review or check run, approves, or finds nothing new to fix.",
+            },
+          },
+        ]),
+      ),
+    },
+    { tag: "eva-pr-watch-wake" },
+  );
+  if (!outcome.ok) {
+    console.warn(`[prWatch] Jev could not judge remarks: ${outcome.error}`);
+    return [...remarks];
+  }
+  return remarks.filter((remark, index) => {
+    if (!remark.bot) return true;
+    const needsAgent = readBoolean(outcome, `r${index}`);
+    return needsAgent === null || needsAgent >= WAKE_THRESHOLD;
+  });
+}
+
 const MERGEABLE_READS = 3;
 const MERGEABLE_WAIT_MS = 5_000;
 
@@ -239,7 +297,7 @@ export const check = internalAction({
         headSha: pr.headSha,
         checks: pr.checks,
         mergeability: pr.mergeability,
-        remarks: feedback.items,
+        remarks: await remarksForAgent(feedback.items),
         remarksNewestAt: feedback.newestAt,
       });
       if (report.changes.length > 0) {
