@@ -54,6 +54,7 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -982,7 +983,7 @@ function ChatBodyInner({
           sandboxRunning={sandboxRunning}
           turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
-            message.errorType !== undefined ? handleRetryTurn : undefined
+            hasInlineRetry(message.errorType) ? handleRetryTurn : undefined
           }
           precedingUser={precedingUser}
           citeHighlight={citations?.highlightedMessageId === message._id}

@@ -11,6 +11,7 @@ import {
   findStreamingTargetMessage,
   forkThreadTitle,
   formatForkPrompt,
+  hasInlineRetry,
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
@@ -379,7 +380,7 @@ export default function ChatScreen() {
           ? { sentiment: mine.get(message._id)?.sentiment, onRate: (next) => rateReply(message._id, next) }
           : undefined,
       onFork: forkFrom ? () => forkFrom(message._id) : undefined,
-      onRetry: message.errorType !== undefined ? retryFor(message._id) : undefined,
+      onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
         message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
@@ -585,7 +586,7 @@ export default function ChatScreen() {
                 outputs={outputs.byMessageId.get(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
-                onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
+                onRetryTurn={hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
                 onOpenPreviewPage={openPreviewPage}

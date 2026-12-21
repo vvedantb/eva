@@ -560,7 +560,7 @@ export {
   type SandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-export { stripErrorPrefix, turnErrorTitle } from "./turnError";
+export { hasInlineRetry, stripErrorPrefix, turnErrorTitle } from "./turnError";
 export {
   PREVIEW_SANDBOX_ALLOWED_STATUSES,
   sandboxAutoWakeEligible,
