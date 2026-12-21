@@ -1,5 +1,4 @@
-import { IconQuote } from "@tabler/icons-react";
-import { cn, Surface } from "@vvedantb/ui";
+import { cn } from "@vvedantb/ui";
 
 const LINE_CLAMP = { 2: "line-clamp-2", 4: "line-clamp-4" } as const;
 
@@ -13,22 +12,25 @@ export function QuoteCard({
   lines?: keyof typeof LINE_CLAMP;
 }) {
   return (
-    <Surface density="none" className="overflow-hidden">
-      {/* design-check-ignore-next-line — a full-width quote row inside the Surface; Button would force control height and padding */}
-      <button
-        type="button"
-        disabled={!onShow}
-        onClick={onShow}
-        title={onShow ? "Show in conversation" : undefined}
+    // design-check-ignore-next-line — a full-width quote row; Button would force control height and padding
+    <button
+      type="button"
+      disabled={!onShow}
+      onClick={onShow}
+      title={onShow ? "Show in conversation" : undefined}
+      className={cn(
+        "group flex w-full gap-2 text-left text-xs leading-relaxed text-muted-foreground",
+        onShow && "transition-colors hover:text-foreground",
+      )}
+    >
+      <span
+        aria-hidden
         className={cn(
-          "flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs leading-relaxed text-muted-foreground",
-          onShow &&
-            "transition-colors hover:bg-surface-secondary/40 hover:text-foreground",
+          "w-0.5 shrink-0 rounded-full bg-foreground/22",
+          onShow && "transition-colors group-hover:bg-foreground/45",
         )}
-      >
-        <IconQuote className="mt-0.5 size-3.5 shrink-0" />
-        <span className={cn("min-w-0", LINE_CLAMP[lines])}>{text}</span>
-      </button>
-    </Surface>
+      />
+      <span className={cn("min-w-0", LINE_CLAMP[lines])}>{text}</span>
+    </button>
   );
 }

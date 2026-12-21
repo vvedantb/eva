@@ -115,8 +115,8 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
         accessibilityLabel={`Remove citation: ${label}`}
         hitSlop={{ top: 6, bottom: 6 }}
         onPress={() => quotes.remove(quote.id)}
-        className="h-8 max-w-full flex-row items-center gap-1 rounded-md border pl-2 pr-1.5 active:opacity-70"
-        style={{ backgroundColor: theme.card, borderColor: theme.border }}
+        className="h-8 max-w-full flex-row items-center gap-1 rounded-lg pl-1.5 pr-1.5 active:opacity-70"
+        style={{ backgroundColor: `${theme.foreground}0f` }}
       >
         <IconQuote size={14} color={theme.mutedForeground} />
         <Text numberOfLines={1} className="shrink font-instrument-sans text-sm" style={{ color: theme.foreground }}>
@@ -144,12 +144,9 @@ export function QuoteCard({
       onPress={onPress}
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
-      className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5 active:opacity-70"
-      style={{ backgroundColor: theme.card, borderColor: theme.border }}
+      className="flex-row gap-2 active:opacity-70"
     >
-      <View className="pt-0.5">
-        <IconQuote size={14} color={theme.mutedForeground} />
-      </View>
+      <View className="w-0.5 rounded-full" style={{ backgroundColor: `${theme.foreground}38` }} />
       <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>
