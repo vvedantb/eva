@@ -70,7 +70,7 @@ function resolveAgentCwd(workDir, workspaceRoot, useRoot) {
 
 // packages/shared/src/modelPricing.ts
 var ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
-var ANTHROPIC_PRICING_AS_OF = "2026-11-09";
+var ANTHROPIC_PRICING_AS_OF = "2026-12-21";
 function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion, outputPerMillion) {
   return {
     inputPerMillion,
@@ -88,13 +88,15 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-mythos-5-1": anthropicRow(10, 0.25, 12.5, 50),
   "claude-fable-5": anthropicRow(10, 1, 12.5, 50),
   "claude-mythos-5": anthropicRow(10, 1, 12.5, 50),
+  "claude-opus-5-6": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5-5": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-8": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-7": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-6": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-5": anthropicRow(5, 0.5, 6.25, 25),
-  "claude-sonnet-5-5": anthropicRow(2, 0.2, 2.5, 10),
+  "claude-sonnet-5-6": anthropicRow(2, 0.1, 2.5, 10),
+  "claude-sonnet-5-5": anthropicRow(2, 0.1, 2.5, 10),
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
@@ -114,9 +116,6 @@ var CODEX_PRICING_PER_MILLION = {
   "gpt-5.2-codex": { input: 1.25, cached: 0.125, output: 10 },
   "gpt-5-codex": { input: 1.25, cached: 0.125, output: 10 }
 };
-var CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
-  (a, b) => b.length - a.length
-);
 
 // packages/backend/callback-src/config.ts
 var CONVEX_URL = process.env.CONVEX_URL;
