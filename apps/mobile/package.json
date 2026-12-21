@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android --clean",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "test:babel": "node --test babel.config.test.mjs",
+    "test:babel": "node --test babel.config.test.mjs metro.config.test.mjs",
     "test:logging": "node --test src/logging/unhandledRejections.test.mjs",
     "test": "pnpm test:logging && pnpm test:babel",
     "web:export": "expo export --platform web"

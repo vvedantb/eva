@@ -12,7 +12,7 @@ import {
   prepareLinkedRepoSteps,
   publishLinkedRepoSteps,
 } from "./linkedRepoSteps";
-import { authMutation, hasRepoAccess } from "../functions";
+import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -951,7 +951,35 @@ export const saveResult = internalMutation({
 });
 
 /**
- * Daemon-pull turn claim. The warm sandbox daemon polls this every ~50ms; when
+ * True while `claimPendingTurn` has something to hand over. A warm daemon
+ * subscribes to this, so it claims when work arrives and stays silent otherwise.
+ */
+export const hasPendingClaim = authQuery({
+  args: daemonChatTargetArgs,
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const chatId = await resolveDaemonChatId(ctx.db, args);
+    const chat = chatId === null ? null : await ctx.db.get(chatId);
+    if (!chat) return false;
+    if (
+      chat.userId !== ctx.userId &&
+      !(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId))
+    ) {
+      throw new Error("Not authorized");
+    }
+    return (
+      chat.pendingTurn !== undefined ||
+      chat.cancelRequestedAt !== undefined ||
+      chat.steerRequestedAt !== undefined ||
+      chat.usageRefreshRequestedAt !== undefined ||
+      (chat.pendingTaskStops ?? []).length > 0
+    );
+  },
+});
+
+/**
+ * Daemon-pull turn claim. The warm sandbox daemon calls this when
+ * `hasPendingClaim` turns true, and polls it while that signal is down; when
  * a send has staged a prompt in `chat.pendingTurn`, this atomically
  * hands it over and clears the field so the same prompt is never claimed twice
  * (which would double-execute the turn). Returns `{ prompt: null }` when nothing

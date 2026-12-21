@@ -23,7 +23,7 @@ import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
-  FunctionReturnType<typeof api.sessions.listWork>[number],
+  FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number],
   "_id" | "deletedAt" | "numId" | "projectId" | "repoId" | "workStatus" | "title"
 >;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];

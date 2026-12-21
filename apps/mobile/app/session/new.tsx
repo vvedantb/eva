@@ -94,7 +94,7 @@ function NewWorkForm({
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
-  const tasks = useQuery(api.sessions.listWork, repoArgs);
+  const repoTags = useQuery(api.sessions.listTags, repoArgs);
   const projects = useQuery(api.projects.list, repoArgs);
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
@@ -160,7 +160,7 @@ function NewWorkForm({
     return () => queueMicrotask(unsubscribe);
   }, [navigation, draftToSave, saveDraft]);
 
-  const allTags = [...new Set([...TASK_TAGS, ...(tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
+  const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
   const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
 
   const changeRepo = (repoId: Id<"githubRepos">) => {

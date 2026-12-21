@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { insertWorkSession } from "../convex/_sessions/work";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
 
 
@@ -40,9 +41,7 @@ describe("unarchiving a quick task", () => {
     async () => {
       const f = await fixture();
       await f.asUser.mutation(api.sessions.deleteWork, { id: f.taskId });
-      const afterArchive = await f.asUser.query(api.sessions.listWork, {
-        repoId: f.repoId,
-      });
+      const afterArchive = await readBoard(f.asUser, f.repoId);
       expect(afterArchive.map((task) => task._id)).toEqual([]);
       const archived = await f.asUser.query(api.sessions.listDeletedWork, {
         repoId: f.repoId,
@@ -51,9 +50,7 @@ describe("unarchiving a quick task", () => {
 
       await f.asUser.mutation(api.sessions.restoreWork, { id: f.taskId });
 
-      const afterRestore = await f.asUser.query(api.sessions.listWork, {
-        repoId: f.repoId,
-      });
+      const afterRestore = await readBoard(f.asUser, f.repoId);
       expect(afterRestore.map((task) => task._id)).toEqual([f.taskId]);
       const row = await f.t.run((ctx) => ctx.db.get(f.taskId));
       expect(row?.deletedAt).toBeUndefined();
@@ -67,9 +64,7 @@ describe("unarchiving a quick task", () => {
     async () => {
       const f = await fixture();
       await f.asUser.mutation(api.sessions.restoreWork, { id: f.taskId });
-      const tasks = await f.asUser.query(api.sessions.listWork, {
-        repoId: f.repoId,
-      });
+      const tasks = await readBoard(f.asUser, f.repoId);
       expect(tasks.map((task) => task._id)).toEqual([f.taskId]);
     },
     TIMEOUT_MS,

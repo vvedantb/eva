@@ -48,13 +48,11 @@ export function TaskDetailInline({ taskId, routing }: TaskDetailInlineProps) {
   const chatId = taskSession.owned?.chatId;
   const isAgentActive = useTaskAgentActive(chatId);
   const { request: requestConfirm } = useRequestConfirm();
-  const repoTasks = useQuery(
-    api.sessions.listBoardNav,
-    task?.repoId ? { repoId: task.repoId, q: "", withLastRun: false } : "skip",
-  );
-  const allTags = [
-    ...new Set((repoTasks ?? []).flatMap((row) => row.tags ?? [])),
-  ].sort();
+  const allTags =
+    useQuery(
+      api.sessions.listTags,
+      task?.repoId ? { repoId: task.repoId } : "skip",
+    ) ?? [];
 
   if (isLoading) {
     return (
