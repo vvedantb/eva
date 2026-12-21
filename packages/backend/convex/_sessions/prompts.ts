@@ -54,7 +54,7 @@ function devServerLines(
 const PROJECT_PREVIEW_SECTION = `
 
 ## App preview (project preview sandbox):
-Your sandbox never runs the app: it is too small, and a dev server here starves your own turn. Never start a dev server, background command or startup command in it. The app runs in the project preview sandbox: start it with eva MCP \`start_project_preview\`, run a command there with \`run_project_preview_command\`, read its logs with \`get_project_preview_logs\` and relaunch its background commands with \`restart_project_preview\`. When someone asks you to run, test or sign in to the app, use that sandbox.`;
+Your sandbox never runs the app: it is too small, and a dev server here starves your own turn. Never start a dev server, background command or startup command in it. The app runs in the project preview sandbox: start it with eva MCP \`start_project_preview\`, run a command there with \`run_project_preview_command\`, read its logs with \`get_project_preview_logs\` and relaunch its background commands with \`restart_project_preview\`. When someone asks you to run, test or sign in to the app, use that sandbox. For a preview link, paste only the \`previewUrl\` from eva MCP \`get_preview_url\`; never share a URL of your own sandbox.`;
 
 function buildChatRuntimeSection(
   runtime: ChatRuntimeFacts,
