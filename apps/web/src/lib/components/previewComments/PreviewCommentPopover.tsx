@@ -6,7 +6,10 @@ import {
   previewThreadStep,
 } from "@eva/shared/previewComments";
 import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
-import type { PreviewComment } from "./PreviewCommentCard";
+import {
+  usePreviewCommentLinks,
+  type PreviewComment,
+} from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
 import { PreviewCommentThread } from "./PreviewCommentThread";
 import type { PreviewBox } from "./useIframeBox";
@@ -23,6 +26,7 @@ function focusOnMount(node: HTMLDivElement | null) {
 export function PreviewCommentPopover({
   box,
   frameElement,
+  chatId,
   repoId,
   popover,
   comments,
@@ -34,6 +38,7 @@ export function PreviewCommentPopover({
 }: {
   box: PreviewBox;
   frameElement: HTMLIFrameElement | null;
+  chatId: Id<"sessionChats"> | undefined;
   repoId: Id<"githubRepos"> | undefined;
   popover: PinPopover;
   comments: readonly PreviewComment[];
@@ -44,6 +49,7 @@ export function PreviewCommentPopover({
   onClose: () => void;
 }) {
   const portalTarget = usePortalTarget();
+  const links = usePreviewCommentLinks(chatId);
   const comment = comments.find(
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
@@ -91,6 +97,7 @@ export function PreviewCommentPopover({
       <PreviewCommentThread
         key={comment.id}
         repoId={repoId}
+        links={links}
         comment={comment}
         detached={detached.has(comment.id)}
         previous={previewThreadStep(ids, comment.id, -1)}

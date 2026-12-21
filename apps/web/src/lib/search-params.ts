@@ -319,6 +319,7 @@ export const inboxHistoryParser = parseAsBoolean
   .withOptions(searchOptions);
 
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
+export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
 
 export type { PullRequestListState } from "@eva/shared";
 export const pullRequestListStateParser = parseAsStringLiteral(PR_LIST_STATES)

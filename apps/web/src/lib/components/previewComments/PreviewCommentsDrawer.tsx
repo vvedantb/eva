@@ -19,6 +19,7 @@ import { usePortalTarget } from "@/lib/portalTarget";
 import {
   PreviewCommentCard,
   type PreviewComment,
+  usePreviewCommentLinks,
 } from "./PreviewCommentCard";
 import {
   groupPreviewCommentsByPage,
@@ -114,10 +115,12 @@ export function usePreviewCommentsDrawerSize(
 export function PreviewCommentsDrawer({
   box,
   size,
+  chatId,
   repoId,
   comments,
   detached,
   focus,
+  initialThreadId,
   previewPath,
   selectShortcut,
   onView,
@@ -127,10 +130,12 @@ export function PreviewCommentsDrawer({
 }: {
   box: PreviewBox;
   size: PreviewCommentsDrawerSize;
+  chatId: Id<"sessionChats"> | undefined;
   repoId: Id<"githubRepos"> | undefined;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
+  initialThreadId?: string;
   previewPath: string;
   selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
@@ -139,9 +144,12 @@ export function PreviewCommentsDrawer({
   onClose: () => void;
 }) {
   const portalTarget = usePortalTarget();
+  const links = usePreviewCommentLinks(chatId);
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const [view, setView] = useState<PreviewCommentsView>({ kind: "list" });
+  const [view, setView] = useState<PreviewCommentsView>(
+    initialThreadId ? { kind: "thread", id: initialThreadId } : { kind: "list" },
+  );
   const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
   if (focus && focus !== shownFocus) {
@@ -337,6 +345,7 @@ export function PreviewCommentsDrawer({
           repoId={repoId}
           comment={threadComment}
           detached={detached.has(threadComment.id)}
+          links={links}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
@@ -468,6 +477,7 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
+                        links={links}
                         onView={viewComment}
                         onOpenThread={openThread}
                       />

@@ -7,11 +7,14 @@ export const MESSAGE_MENU_ACTIONS = [
   "copy-markdown",
   "select",
   "copy-link",
+  "copy-thread-link",
   "fork",
   "retry",
   "turn-diff",
   "turn-restore",
 ] as const;
+
+export const MESSAGE_MENU_BUTTON_LABEL = "Message actions";
 
 export type MessageMenuActionKey = (typeof MESSAGE_MENU_ACTIONS)[number];
 
@@ -21,6 +24,7 @@ const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {
   "copy-markdown": "Copy as markdown",
   select: "Select text",
   "copy-link": "Copy link",
+  "copy-thread-link": "Copy thread link",
   fork: "Fork from here",
   retry: "Retry",
   "turn-diff": DIFF_TURN_LABEL,
