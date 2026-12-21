@@ -20,7 +20,7 @@
         "sleep 3"
       ],
       "snapshot": {
-        "build": [],
+        "build": ["rm -rf packages/backend/.convex/local"],
         "seed": [
           "cd packages/backend && CONVEX_SOURCE_DEPLOY_KEY=\"$CONVEX_SOURCE_DEPLOY_KEY\" node scripts/sync-to-local.mjs --sandbox-env --out /tmp/eva-staging-backup.zip"
         ]
