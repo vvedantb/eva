@@ -449,6 +449,7 @@ import type * as _systemSkills_evaResolveConflicts from "../_systemSkills/evaRes
 import type * as _systemSkills_evaSetup from "../_systemSkills/evaSetup.js";
 import type * as _systemSkills_evaTaskBrief from "../_systemSkills/evaTaskBrief.js";
 import type * as _systemSkills_registry from "../_systemSkills/registry.js";
+import type * as _threads_thread from "../_threads/thread.js";
 import type * as _usageLimits_claudeUsage from "../_usageLimits/claudeUsage.js";
 import type * as _usageLimits_rows from "../_usageLimits/rows.js";
 import type * as _userProviderAccounts_credentialSource from "../_userProviderAccounts/credentialSource.js";
@@ -1104,6 +1105,7 @@ declare const fullApi: ApiFromModules<{
   "_systemSkills/evaSetup": typeof _systemSkills_evaSetup;
   "_systemSkills/evaTaskBrief": typeof _systemSkills_evaTaskBrief;
   "_systemSkills/registry": typeof _systemSkills_registry;
+  "_threads/thread": typeof _threads_thread;
   "_usageLimits/claudeUsage": typeof _usageLimits_claudeUsage;
   "_usageLimits/rows": typeof _usageLimits_rows;
   "_userProviderAccounts/credentialSource": typeof _userProviderAccounts_credentialSource;

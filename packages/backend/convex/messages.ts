@@ -274,40 +274,6 @@ export const listTaskEvents = authQuery({
   },
 });
 
-/**
- * One reply thread: its root message and the replies under it, oldest first
- * (at most `MAX_THREAD_REPLIES`). Null when the root is gone or the caller
- * cannot read its chat. Activity payloads ship trimmed, as in `listByParent`.
- */
-export const listReplies = authQuery({
-  args: { rootId: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({ root: messageValidator, replies: v.array(messageValidator) }),
-  ),
-  handler: async (ctx, args) => {
-    const rootId = ctx.db.normalizeId("messages", args.rootId);
-    const root = rootId ? await ctx.db.get(rootId) : null;
-    if (!root || root.replyTo !== undefined) return null;
-    await assertMessageParentAccess(ctx.db, root.parentId, ctx.userId);
-    const replies = await ctx.db
-      .query("messages")
-      .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
-      .take(MAX_THREAD_REPLIES);
-    const trim = async (message: Doc<"messages">) => {
-      const resolved = await withMessageUrls(ctx, message);
-      const activityLog = trimActivityLogForTranscript(message.activityLog);
-      return activityLog === message.activityLog
-        ? resolved
-        : Object.assign({}, resolved, { activityLog });
-    };
-    const [rootRow, replyRows] = await Promise.all([
-      trim(root),
-      Promise.all(replies.map(trim)),
-    ]);
-    return { root: rootRow, replies: replyRows };
-  },
-});
 
 /**
  * A chat's thread roots in transcript order, for the thread panel's previous
@@ -330,10 +296,6 @@ export const listThreadRoots = authQuery({
   },
 });
 
-/**
- * A chat's threads for the Replies tab list, latest reply first: each root's
- * first words, its reply count and when it last got a reply.
- */
 const chatThreadSummaryValidator = v.object({
   kind: v.literal("chat"),
   rootId: v.id("messages"),
@@ -357,7 +319,6 @@ const threadSummaryValidator = v.union(
   }),
 );
 
-/** Preview comment roots as the drawer shows them, with the chat's usage-limit wait. */
 async function commentsOfRoots(
   ctx: QueryCtx,
   parentId: Doc<"messages">["parentId"],

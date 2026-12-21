@@ -1,16 +1,11 @@
 import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconCheck } from "@tabler/icons-react";
 import { Button, toast } from "@vvedantb/ui";
 import { api } from "@eva/backend";
-import type { ThreadReadState } from "@eva/shared/chatReadState";
 
-export function ThreadFollowButton({
-  rootId,
-  state,
-}: {
-  rootId: string;
-  state: ThreadReadState | undefined;
-}) {
+export function ThreadFollowButton({ rootId }: { rootId: string }) {
+  const state = useQuery(api.threads.readState, { rootId });
   const setFollowing = useMutation(api.threads.setFollowing);
   if (state === undefined) return null;
   const following = state?.following ?? false;

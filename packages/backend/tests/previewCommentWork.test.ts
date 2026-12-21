@@ -152,26 +152,28 @@ describe("a preview comment's work in a project", () => {
         });
       });
 
-      const thread = await f.asUser.query(api.previewComments.thread, { id: f.commentId });
-      expect(thread.map((post) => post.text)).toEqual([
+      const thread = await f.asUser.query(api.threads.posts, { rootId: f.commentId });
+      const posts = thread?.posts ?? [];
+      expect(posts.map((post) => post.text)).toEqual([
         "I asked task #1 to do it.",
         expect.stringContaining("The four filters are back."),
       ]);
-      expect(thread[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
+      expect(posts[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
       const [listed] = await f.asUser.query(api.previewComments.list, { chatId: f.chatId });
       expect(listed?.kind === "message" ? listed.reply : undefined).toEqual({
         status: "done",
         excerpt: "The four filters are back. Open the task.",
       });
 
-      const question = await f.asUser.query(api.previewComments.question, { id: f.commentId });
+      const question = await f.asUser.query(api.threads.question, { rootId: f.commentId });
+      expect(question?.kind).toBe("pinned");
       expect(question?.questions.map((entry) => entry.question)).toEqual(["Keep the warning icon?"]);
-      await f.asUser.mutation(api.previewComments.answerQuestion, {
-        id: f.commentId,
-        askedAt: 1,
+      await f.asUser.mutation(api.threads.answerQuestion, {
+        rootId: f.commentId,
+        target: { kind: "pinned", askedAt: 1 },
         answer: "Q: Keep the warning icon?\nA: Keep",
       });
-      expect(await f.asUser.query(api.previewComments.question, { id: f.commentId })).toBeNull();
+      expect(await f.asUser.query(api.threads.question, { rootId: f.commentId })).toBeNull();
       const sent = await f.t.run(async (ctx) => {
         const [messages, queued] = await Promise.all([
           ctx.db.query("messages").collect(),

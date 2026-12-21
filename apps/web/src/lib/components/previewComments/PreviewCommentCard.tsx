@@ -14,7 +14,10 @@ import {
   IconArrowBackUp,
   IconArrowUpRight,
   IconCheck,
+  IconLink,
 } from "@tabler/icons-react";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { copyLink } from "@/lib/utils/copyLink";
 import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
@@ -123,6 +126,28 @@ export function PreviewCommentCard({
       <WaitingNote comment={comment} />
       <ResolvedNote comment={comment} />
     </ThreadCard>
+  );
+}
+
+/** Copies the comment's preview link, in a thread's header. */
+export function CopyThreadLinkButton({
+  links,
+  commentId,
+}: {
+  links: PreviewCommentLinks | undefined;
+  commentId: string;
+}) {
+  if (!links) return null;
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="sm:size-6"
+      aria-label={messageMenuLabel("copy-thread-link")}
+      onClick={() => copyLink(previewCommentLinkHref(links.previewUrl, commentId))}
+    >
+      <IconLink size={14} aria-hidden />
+    </Button>
   );
 }
 

@@ -7,11 +7,13 @@ import {
 } from "@eva/shared/previewComments";
 import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
 import {
+  CopyThreadLinkButton,
+  previewCommentHrefs,
   usePreviewCommentLinks,
   type PreviewComment,
 } from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
 import type { PreviewBox } from "./useIframeBox";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
@@ -94,18 +96,18 @@ export function PreviewCommentPopover({
         if (event.key === "Escape") onClose();
       }}
     >
-      <PreviewCommentThread
+      <ThreadView
         key={comment.id}
+        rootId={comment.id}
         repoId={repoId}
-        links={links}
-        comment={comment}
+        active
+        hrefs={previewCommentHrefs(links, comment.id)}
         detached={detached.has(comment.id)}
+        actions={<CopyThreadLinkButton links={links} commentId={comment.id} />}
         previous={previewThreadStep(ids, comment.id, -1)}
         next={previewThreadStep(ids, comment.id, 1)}
         onBack={onExpand}
         onStep={onStep}
-        onView={undefined}
-        onOpenPage={undefined}
         onClose={onClose}
       />
     </div>,

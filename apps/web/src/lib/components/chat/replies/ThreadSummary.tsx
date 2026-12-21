@@ -1,7 +1,7 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
+import { UserInitials } from "@eva/shared/user-initials";
 
 export function ThreadSummary({
   rootId,
@@ -27,7 +27,7 @@ export function ThreadSummary({
       {replierIds.length > 0 ? (
         <span className="flex -space-x-1">
           {replierIds.map((userId) => (
-            <UserMessageAvatar key={userId} userId={userId} />
+            <UserInitials key={userId} userId={userId} hideLastSeen size="sm" />
           ))}
         </span>
       ) : null}

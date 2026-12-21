@@ -51,7 +51,7 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
           return (
             <CommentCard
               comment={comment}
-              page={<PreviewCommentPage comment={{ text: comment.feedback, pagePath: comment.pagePath, pageTitle: comment.pageTitle }} />}
+              page={<PreviewCommentPage comment={comment} />}
               onView={undefined}
               onOpenThread={open}
             />

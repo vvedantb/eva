@@ -88,11 +88,7 @@ function ReplyThreadRows({
               page={
                 <PreviewCommentPage
                   messageId={thread.rootId}
-                  comment={{
-                    text: thread.comment.feedback,
-                    pagePath: thread.comment.pagePath,
-                    pageTitle: thread.comment.pageTitle,
-                  }}
+                  comment={thread.comment}
                 />
               }
               onOpenThread={onOpen}

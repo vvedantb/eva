@@ -8,10 +8,8 @@ import { newestChatRows } from "../_messages/taskEvents";
 import { findUsageLimitHold, isHeldByUsageLimit } from "../_queues/usageLimitReset";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import { normalizeAIModel } from "../_validators/aiModels";
-import {
-  previewAnnotationValidator,
-  previewPagePointValidator,
-} from "../_validators/tableFields";
+import { previewPagePointValidator } from "../_validators/tableFields";
+import type { previewAnnotationValidator } from "../_validators/tableFields";
 import { findThreadParticipant } from "../_messages/threadParticipants";
 
 export const MAX_COMMENTS = 200;
@@ -42,7 +40,6 @@ const commentFields = {
   point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
-  /** Waiting for the chat's usage limit to reset; Eva carries on at this time. */
   heldUntil: v.optional(v.number()),
 };
 
@@ -121,11 +118,6 @@ export async function evaPostsOf(
   return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-/**
- * Eva's latest post on the comment, and whether the caller has not read it
- * yet. Only for threads the caller is in: their own comment, or one they
- * replied to or were mentioned in.
- */
 async function evaReplyOf(
   ctx: QueryCtx,
   comment: Doc<"messages">,
