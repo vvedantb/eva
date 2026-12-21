@@ -6,6 +6,7 @@ export {
   clearStuckWorkingState,
   addAssistantPlaceholder,
   getSessionData,
+  recordDeliveredContext,
   updateSandboxId,
   clearSessionClosedStatus,
   saveResult,

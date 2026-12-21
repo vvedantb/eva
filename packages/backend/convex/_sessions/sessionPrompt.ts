@@ -6,7 +6,12 @@ import type { Doc } from "../_generated/dataModel";
 import { entityVisible } from "../numId";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
-import { buildEditPrompt, chatSystemPrompt } from "./prompts";
+import {
+  buildEditPrompt,
+  chatSystemPrompt,
+  platformInstructionsHash,
+  type ChatRuntimeFacts,
+} from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
@@ -339,6 +344,24 @@ export async function buildSessionPrompt(
   );
   const instructionsHeld =
     followUp && owner.held?.instructionsHash === instructionsHash;
+  const runtime: ChatRuntimeFacts = {
+    ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
+    inProject: owner.inProject,
+    runsServices: sessionSandboxProfile(sessionOwner(session)).runsServices,
+    prUrl: owner.prUrl,
+    devCommand: session.devCommand ?? repo.devCommand,
+    startupCommands: repo.startupCommands,
+    backgroundCommands: repo.backgroundCommands,
+    agentMemoryEnabled: repo.agentMemoryEnabled,
+    askTeammatesEnabled: resolveExperimentalFlags(user).askTeammates,
+  };
+  const platform = {
+    branchName,
+    devPort: session.devPort ?? repo.devPort,
+    staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
+    runtime,
+  };
+  const platformHash = platformInstructionsHash(platform);
   const linkedRepos = linkedRepoRows.map((row) => ({
     owner: row.owner,
     name: row.name,
@@ -352,28 +375,16 @@ export async function buildSessionPrompt(
       name: repo.name,
       baseBranch: resolveSessionBaseBranch(session, repo),
     },
-    branchName,
+    ...platform,
     message: owner.message,
     rootDirectory,
     customInstructionsBlock,
     systemPrompt: owner.repoPromptHeld ? undefined : repo.systemPrompt,
-    devPort: session.devPort ?? repo.devPort,
     readableRepos,
     linkedRepos,
     followUp,
     instructionsHeld,
-    staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
-    runtime: {
-      ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
-      inProject: owner.inProject,
-      runsServices: sessionSandboxProfile(sessionOwner(session)).runsServices,
-      prUrl: owner.prUrl,
-      devCommand: session.devCommand ?? repo.devCommand,
-      startupCommands: repo.startupCommands,
-      backgroundCommands: repo.backgroundCommands,
-      agentMemoryEnabled: repo.agentMemoryEnabled,
-      askTeammatesEnabled: resolveExperimentalFlags(user).askTeammates,
-    },
+    platformHeld: owner.held?.platformHash === platformHash,
   });
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
@@ -389,7 +400,7 @@ export async function buildSessionPrompt(
     branchName,
     coordinatorContext:
       getAIModelProvider(args.model) === "claude"
-        ? { ...owner.coordinatorContext, instructionsHash }
-        : owner.coordinatorContext,
+        ? { ...owner.coordinatorContext, instructionsHash, platformHash }
+        : { platformHash },
   };
 }

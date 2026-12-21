@@ -8,3 +8,4 @@
 - Automations and evaluations get `report_broken_environment`, which writes to the Feedback page.
 - Task and automation prompts no longer tell the agent to read files before editing them.
 - Claude Haiku 5.5 has its own price row, at the rate for prompts up to 100K tokens. Longer prompts cost 5 times more, which the row does not cover.
+- The rules for the dev server, preview link and Eva controls now reach a running chat when they change, on every provider. Codex, Cursor and OpenCode chats also get changed standard instructions. `platformInstructionsHash` compares them with what the chat last received, so an unchanged chat gets nothing extra.
