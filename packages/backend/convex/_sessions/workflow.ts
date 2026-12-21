@@ -1,5 +1,13 @@
-import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  deploymentTarget,
+  POLL_INTERVAL_MS,
+  startDeploymentPoll,
+} from "../_deployment/poll";
+import {
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -61,6 +69,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import { backgroundAgentEntryValidator } from "../_validators/tableFields";
@@ -68,7 +77,6 @@ import { mergeBackgroundAgents } from "./backgroundAgents";
 import { claimedHeldContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
-import { isStreamingActivityStale } from "../_chat/turnLease";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import {
   advanceTurn,
@@ -133,12 +141,10 @@ async function finalizeOpenSyntheticTurn(
   if (syntheticTurnMessageId === undefined) return;
   const syntheticMessage = await ctx.db.get(syntheticTurnMessageId);
   if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) =>
-        q.eq("entityId", sessionChatStreamingEntityId(chatId)),
-      )
-      .first();
+    const streaming = await readStreamingActivity(
+      ctx,
+      sessionChatStreamingEntityId(chatId),
+    );
     await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
   }
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
@@ -524,8 +530,7 @@ export const sessionExecuteWorkflow = workflow.define({
             sessionId,
           });
         } catch (error) {
-          const errorDetail =
-            errorMessage(error);
+          const errorDetail = errorMessage(error);
           console.error(
             `[sessionWorkflow] createDraftSessionPr failed sessionId=${sessionId}: ${errorDetail}`,
           );
@@ -632,9 +637,17 @@ export const postSystemAlert = internalMutation({
       ...(args.errorDetail !== undefined && { errorDetail: args.errorDetail }),
     };
     if (args.chatId === undefined) {
-      await ctx.db.insert("messages", { parentId: chatId, role: "assistant", ...alert });
+      await ctx.db.insert("messages", {
+        parentId: chatId,
+        role: "assistant",
+        ...alert,
+      });
     } else {
-      await insertTurnFollowUp(ctx, { parentId: chatId, role: "assistant", ...alert });
+      await insertTurnFollowUp(ctx, {
+        parentId: chatId,
+        role: "assistant",
+        ...alert,
+      });
     }
     await ctx.db.patch(chatId, { updatedAt: Date.now() });
     await ctx.db.patch(context.session._id, { updatedAt: Date.now() });
@@ -677,7 +690,10 @@ export const clearStuckWorkingState = internalMutation({
         chat.syntheticTurnMessageId,
       );
     }
-    await clearStreamingActivity(ctx, sessionChatStreamingEntityId(args.chatId));
+    await clearStreamingActivity(
+      ctx,
+      sessionChatStreamingEntityId(args.chatId),
+    );
     await ctx.db.patch(args.chatId, {
       pendingTurn: undefined,
       syntheticTurnMessageId: undefined,
@@ -856,7 +872,8 @@ function silentReplyContent(
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
   if (!result.success || result.pendingQuestion !== undefined) return undefined;
-  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  if (isCoordinatorWakePrompt(turn?.prompt))
+    return wakeTurnReply(result.result);
   return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 
@@ -879,9 +896,7 @@ export const saveResult = internalMutation({
     if (!context) return null;
     const { chat, session } = context;
     const turn = await ctx.db.get(args.turnId);
-    if (
-      isSupersededChatResult(turn, await openTurnWorkflowId(ctx, chat._id))
-    ) {
+    if (isSupersededChatResult(turn, await openTurnWorkflowId(ctx, chat._id))) {
       return null;
     }
 
@@ -1474,13 +1489,8 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
-    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-      .first();
-    const streamingStale = isStreamingActivityStale(streaming);
-    if (!streamingStale) {
+    const openTurn = await findOpenTurn(ctx, chat._id);
+    if (openTurn && openTurn.leaseExpiresAt > Date.now()) {
       await ctx.scheduler.runAfter(
         10 * 60 * 1000,
         internal.sessionWorkflow.handleStaleSyntheticTurn,
@@ -1489,8 +1499,9 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
+    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
+    const streaming = await readStreamingActivity(ctx, streamingEntityId);
     await finalizeCancelledAssistantMessage(ctx, message, streaming);
-    const openTurn = await findOpenTurn(ctx, chat._id);
     if (openTurn?.placeholderMessageId === args.messageId) {
       await closeTurn(ctx, openTurn, "error", {
         error: "Synthetic turn stopped reporting activity",

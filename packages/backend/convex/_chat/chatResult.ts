@@ -2,6 +2,8 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
+  type StreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
@@ -50,11 +52,9 @@ export async function salvageAndClearStreamingActivity(
   streamingEntityId: string,
   reportedActivityLog: string | null,
 ): Promise<string | undefined> {
-  const streaming = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-    .first();
-  const activityLog = reportedActivityLog || streaming?.currentActivity;
+  const activityLog =
+    reportedActivityLog ||
+    (await readStreamingActivity(ctx, streamingEntityId))?.currentActivity;
   await clearStreamingActivity(ctx, streamingEntityId);
   return activityLog || undefined;
 }
@@ -251,7 +251,7 @@ export async function insertAssistantPlaceholderIfNeeded(
 export async function finalizeOpenSyntheticTurnOnCancel(
   ctx: MutationCtx,
   syntheticTurnMessageId: Id<"messages"> | undefined,
-  streaming: Doc<"streamingActivity"> | null,
+  streaming: StreamingActivity | null,
 ): Promise<void> {
   if (syntheticTurnMessageId === undefined) return;
   const syntheticMessage = await ctx.db.get(syntheticTurnMessageId);

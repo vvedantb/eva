@@ -20,7 +20,9 @@
         "sleep 3"
       ],
       "snapshot": {
-        "build": [],
+        "build": [
+          "rm -rf packages/backend/.convex/local/default/convex_local_backend.sqlite3* packages/backend/.convex/local/default/convex_local_storage"
+        ],
         "seed": [
           "cd packages/backend && CONVEX_SOURCE_DEPLOY_KEY=\"$CONVEX_SOURCE_DEPLOY_KEY\" node scripts/sync-to-local.mjs --sandbox-env --out /tmp/eva-staging-backup.zip"
         ]

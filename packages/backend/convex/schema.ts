@@ -79,7 +79,13 @@ import {
 
 const schema = defineSchema({
   performanceSamples: defineTable({
-    source: v.union(v.literal("web"), v.literal("compact"), v.literal("android"), v.literal("ios"), v.literal("server")),
+    source: v.union(
+      v.literal("web"),
+      v.literal("compact"),
+      v.literal("android"),
+      v.literal("ios"),
+      v.literal("server"),
+    ),
     samples: v.array(v.object({ name: v.string(), value: v.number() })),
   }),
   users: defineTable(userFields)
@@ -101,7 +107,10 @@ const schema = defineSchema({
   ),
 
   projects: defineTable(projectFields)
-    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["repoId"],
+    })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
@@ -158,7 +167,12 @@ const schema = defineSchema({
 
   chatReads: defineTable(chatReadFields)
     .index("by_user_inbox_rank", ["userId", "inboxNested", "inboxRank"])
-    .index("by_user_repo_inbox_rank", ["userId", "repoId", "inboxNested", "inboxRank"])
+    .index("by_user_repo_inbox_rank", [
+      "userId",
+      "repoId",
+      "inboxNested",
+      "inboxRank",
+    ])
     .index("by_parent", ["parentId"])
     .index("by_user_parent", ["userId", "parentId"])
     .index("by_user_repo", ["userId", "repoId"]),
@@ -208,9 +222,16 @@ const schema = defineSchema({
   queuedMessages: defineTable(queuedMessageFields)
     .index("by_parent_and_created", ["parentId", "createdAt"])
     .index("by_parent_and_order", ["parentId", "order"])
-    .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
+    .index("by_parent_and_reply_to_and_order", [
+      "parentId",
+      "replyTo",
+      "order",
+    ]),
   sessions: defineTable(sessionFields)
-    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["repoId"],
+    })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
@@ -343,7 +364,13 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
+    chunks: v.optional(
+      v.array(
+        v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
+      ),
+    ),
   }).index("by_entity", ["entityId"]),
+  streamingActivityChunks: defineTable({ steps: v.string() }),
   daemonLaunchLeases: defineTable({
     entityId: v.string(),
     expiresAt: v.number(),
@@ -359,7 +386,10 @@ const schema = defineSchema({
     .index("by_entity", ["entityId"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
   docs: defineTable(docFields)
-    .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
+    .searchIndex("search_title", {
+      searchField: "title",
+      filterFields: ["repoId"],
+    })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_session", ["sessionId"])

@@ -18,7 +18,16 @@ import {
   type SandboxOwner,
 } from "./_sandbox/owner";
 import { findDocWithAccess } from "./_docs/access";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
+import {
+  hashChunk,
+  joinActivity,
+  splitActivity,
+} from "./_streaming/activityChunks";
+import {
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 /**
  * Finalize an in-flight assistant message after the user hits stop.
@@ -29,7 +38,7 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits"
 export async function finalizeCancelledAssistantMessage(
   ctx: MutationCtx,
   message: Doc<"messages">,
-  streaming: Doc<"streamingActivity"> | null,
+  streaming: StreamingActivity | null,
 ): Promise<void> {
   const outcome = cancelledMessageOutcome(message, streaming);
   if (outcome.kind === "skip") return;
@@ -45,16 +54,6 @@ export async function finalizeCancelledAssistantMessage(
     finishedAt: Date.now(),
     stopped: true,
   });
-}
-
-export const STREAMING_TOUCH_COALESCE_MS = 2_000;
-
-export function shouldCoalesceStreamingTouch(
-  lastUpdatedAt: number | undefined,
-  now: number,
-): boolean {
-  if (lastUpdatedAt === undefined) return false;
-  return now - lastUpdatedAt < STREAMING_TOUCH_COALESCE_MS;
 }
 
 const activityStateValidator = v.union(
@@ -73,19 +72,77 @@ const setArgs = {
   pendingQuestion: v.optional(v.string()),
 };
 
-export async function readStreamingActivity(ctx: QueryCtx, entityId: string) {
-  const streaming = await ctx.db
+export type StreamingActivity = {
+  currentActivity: string;
+  currentContent: string;
+  pendingQuestion: string | undefined;
+};
+
+function findStreamingRow(db: QueryCtx["db"], entityId: string) {
+  return db
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", entityId))
     .first();
+}
+
+/**
+ * The live output of an entity. The row's own `currentActivity` holds only the
+ * steps after the last full chunk, so read the step list through here.
+ */
+export async function readStreamingActivity(
+  ctx: Pick<QueryCtx, "db">,
+  entityId: string,
+): Promise<StreamingActivity | null> {
+  const streaming = await findStreamingRow(ctx.db, entityId);
   if (!streaming) return null;
+  const chunks = await Promise.all(
+    (streaming.chunks ?? []).map((chunk) => ctx.db.get(chunk.id)),
+  );
   return {
-    currentActivity: streaming.currentActivity,
+    currentActivity: joinActivity(
+      chunks.flatMap((chunk) => (chunk ? [chunk.steps] : [])),
+      streaming.currentActivity,
+    ),
     currentContent: streaming.currentContent ?? "",
     pendingQuestion: streaming.pendingQuestion,
   };
 }
 
+type StoredChunks = NonNullable<Doc<"streamingActivity">["chunks"]>;
+
+async function storeChunks(
+  ctx: MutationCtx,
+  stored: StoredChunks,
+  chunks: readonly string[],
+): Promise<{ chunks: StoredChunks; changed: boolean }> {
+  const hashes = await Promise.all(chunks.map(hashChunk));
+  const next: StoredChunks = [];
+  let changed = stored.length !== chunks.length;
+  for (const [index, steps] of chunks.entries()) {
+    const hash = hashes[index];
+    const existing = stored[index];
+    if (existing?.hash === hash) {
+      next.push(existing);
+      continue;
+    }
+    changed = true;
+    if (existing) await ctx.db.replace(existing.id, { steps });
+    const id =
+      existing?.id ??
+      (await ctx.db.insert("streamingActivityChunks", { steps }));
+    next.push({ id, hash });
+  }
+  for (const extra of stored.slice(chunks.length)) {
+    await ctx.db.delete(extra.id);
+  }
+  return { chunks: next, changed };
+}
+
+/**
+ * Stores the live output of an entity. Every beat sends the whole turn so far,
+ * and only the chunks and fields that differ are written. A beat that changes
+ * nothing writes nothing: the turn lease, not this row, says an agent is alive.
+ */
 export async function upsertStreamingActivity(
   ctx: MutationCtx,
   args: {
@@ -95,38 +152,27 @@ export async function upsertStreamingActivity(
     pendingQuestion?: string;
   },
 ): Promise<void> {
-  const existing = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-    .first();
-  const now = Date.now();
-  const nextContent = args.currentContent ?? "";
-  if (existing) {
-    const activityChanged = existing.currentActivity !== args.currentActivity;
-    const contentChanged = (existing.currentContent ?? "") !== nextContent;
-    const questionChanged =
-      (existing.pendingQuestion ?? "") !== (args.pendingQuestion ?? "");
-    if (activityChanged || contentChanged || questionChanged) {
-      await ctx.db.patch(existing._id, {
-        currentActivity: args.currentActivity,
-        currentContent: nextContent,
-        pendingQuestion: args.pendingQuestion,
-        lastUpdatedAt: now,
-      });
-    } else if (!shouldCoalesceStreamingTouch(existing.lastUpdatedAt, now)) {
-      await ctx.db.patch(existing._id, {
-        lastUpdatedAt: now,
-      });
-    }
-  } else {
-    await ctx.db.insert("streamingActivity", {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity,
-      currentContent: nextContent,
-      pendingQuestion: args.pendingQuestion,
-      lastUpdatedAt: now,
-    });
+  const existing = await findStreamingRow(ctx.db, args.entityId);
+  const { chunks, tail } = splitActivity(args.currentActivity);
+  const stored = await storeChunks(ctx, existing?.chunks ?? [], chunks);
+  const next = {
+    entityId: args.entityId,
+    currentActivity: tail,
+    currentContent: args.currentContent ?? "",
+    pendingQuestion: args.pendingQuestion,
+    lastUpdatedAt: Date.now(),
+    chunks: stored.chunks.length > 0 ? stored.chunks : undefined,
+  };
+  if (!existing) {
+    await ctx.db.insert("streamingActivity", next);
+    return;
   }
+  const changed =
+    stored.changed ||
+    existing.currentActivity !== next.currentActivity ||
+    (existing.currentContent ?? "") !== next.currentContent ||
+    (existing.pendingQuestion ?? "") !== (next.pendingQuestion ?? "");
+  if (changed) await ctx.db.replace(existing._id, next);
 }
 
 export async function clearStreamingActivity(
@@ -140,6 +186,7 @@ export async function clearStreamingActivity(
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   for (const streaming of streamingRows) {
+    for (const chunk of streaming.chunks ?? []) await ctx.db.delete(chunk.id);
     await ctx.db.delete(streaming._id);
   }
 }
@@ -191,7 +238,9 @@ async function canReadStream(
 ): Promise<boolean> {
   switch (owner.kind) {
     case "sandboxOwner":
-      return (await resolveSandboxOwnerForUser(db, userId, owner.owner)) !== null;
+      return (
+        (await resolveSandboxOwnerForUser(db, userId, owner.owner)) !== null
+      );
     case "sessionChat": {
       const chat = await db.get(owner.chatId);
       return chat !== null && (await hasRepoAccess(db, chat.repoId, userId));
@@ -230,37 +279,6 @@ export const internalGet = internalQuery({
   args: { entityId: v.string() },
   returns: activityStateValidator,
   handler: async (ctx, args) => readStreamingActivity(ctx, args.entityId),
-});
-
-export async function touchStreamingEntity(
-  ctx: MutationCtx,
-  entityId: string,
-): Promise<boolean> {
-  const now = Date.now();
-  const existing = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .first();
-  if (!existing) {
-    await ctx.db.insert("streamingActivity", {
-      entityId,
-      currentActivity: "[]",
-      currentContent: "",
-      lastUpdatedAt: now,
-    });
-    return true;
-  }
-  if (shouldCoalesceStreamingTouch(existing.lastUpdatedAt, now)) {
-    return true;
-  }
-  await ctx.db.patch(existing._id, { lastUpdatedAt: now });
-  return true;
-}
-
-export const internalTouch = internalMutation({
-  args: { entityId: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => touchStreamingEntity(ctx, args.entityId),
 });
 
 export const internalSet = internalMutation({

@@ -12,22 +12,17 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-  authMutation,
-  getSessionWithAccess,
-} from "../functions";
+import { authMutation, getSessionWithAccess } from "../functions";
 import { workflow } from "../workflowManager";
 import { chatDaemonPrewarmArgs } from "./daemonTurn";
 import { chatDaemonPrewarmArgsFields } from "./daemonPrewarmArgs";
 import { normalizeAIModel } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
-import {
-  seedSandboxStartupActivity,
-  clearSandboxStartupActivity,
-} from "../_sandbox/startupActivity";
+import { seedSandboxStartupActivity } from "../_sandbox/startupActivity";
 import { markAllRunningExited } from "../backgroundProcesses";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import { detachPendingQuestions } from "../pendingQuestions";
@@ -140,7 +135,7 @@ export async function requestSessionSandboxStart(
     updatedAt: Date.now(),
   });
   await seedSandboxStartupActivity(
-    ctx.db,
+    ctx,
     sandboxStartupEntityId({ kind: "session", sessionId: session._id }),
   );
   const reusableSandboxId = session.sandboxId;
@@ -299,8 +294,8 @@ export async function requestSessionSandboxStop(
     return;
   }
 
-  await clearSandboxStartupActivity(
-    ctx.db,
+  await clearStreamingActivity(
+    ctx,
     sandboxStartupEntityId({ kind: "session", sessionId }),
   );
 
@@ -308,10 +303,7 @@ export async function requestSessionSandboxStop(
     const streamingEntityId = sessionChatStreamingEntityId(chat._id);
     const syntheticMessage = await ctx.db.get(chat.syntheticTurnMessageId);
     if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-      const streaming = await ctx.db
-        .query("streamingActivity")
-        .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-        .first();
+      const streaming = await readStreamingActivity(ctx, streamingEntityId);
       await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
     }
     await clearStreamingActivity(ctx, streamingEntityId);
