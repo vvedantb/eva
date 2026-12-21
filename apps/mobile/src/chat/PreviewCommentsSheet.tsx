@@ -8,6 +8,7 @@ import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
+  previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
@@ -205,6 +206,7 @@ function CommentCard({
 }) {
   const theme = EVA_THEME[useScheme()];
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
+  const waiting = previewCommentWaitingText(comment);
   return (
     <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
       <View className="flex-row items-center gap-1.5">
@@ -222,10 +224,10 @@ function CommentCard({
       <View className="-mb-2">
         <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
       </View>
-      {comment.kind === "queued" ? (
+      {waiting !== null ? (
         <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
           <Text className="text-xs" style={{ color: theme.warning }}>
-            {PREVIEW_COMMENTS_COPY.queued}
+            {waiting}
           </Text>
         </View>
       ) : null}

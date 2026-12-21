@@ -9,7 +9,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn } from "../_chat/turnStore";
 import { LIST_LIMIT } from "../_shared/readLimits";
 
-const MAX_HINTS_PER_TASK = 5;
 const MAX_COMMENTS_PER_TURN = 20;
 
 function isOpenComment(row: Doc<"messages"> | null): row is Doc<"messages"> {
@@ -93,7 +92,7 @@ export async function commentHintLines(
       db.get(sessionId),
       Promise.all(newest.map((link) => db.get(link.commentId))),
     ]);
-    const open = comments.filter(isOpenComment).slice(0, MAX_HINTS_PER_TASK);
+    const open = comments.filter(isOpenComment);
     for (const comment of open) {
       const words = replyQuoteText(parseAnnotationDisplay(comment.content)?.feedback ?? comment.content);
       lines.push(

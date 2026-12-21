@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { newestChatRows } from "./taskEvents";
 
 const MAX_COMMENTS_PER_ANSWER = 50;
 
@@ -21,6 +22,33 @@ export async function linkCommentAnswers(
       }
     }),
   );
+}
+
+const MAX_ROWS_TO_SCAN = 50;
+
+/**
+ * A main-chat turn takes over the comments of the usage-limited turns just
+ * before it, back to the last reply that worked: the auto-resume and the next
+ * message carry on that work, so the comment's thread and task link follow.
+ */
+export async function claimUsageLimitedComments(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+  answerId: Id<"messages">,
+): Promise<void> {
+  const recent = await newestChatRows(ctx.db, chatId, MAX_ROWS_TO_SCAN);
+  for (const row of recent) {
+    if (
+      row._id === answerId ||
+      row.role !== "assistant" ||
+      row.isSystemAlert === true ||
+      row.replyTo !== undefined
+    ) {
+      continue;
+    }
+    if (row.errorType !== "rate_limit") return;
+    await moveCommentAnswers(ctx, row._id, answerId);
+  }
 }
 
 /** A retried turn's new assistant message takes over the comments the failed one answered. */

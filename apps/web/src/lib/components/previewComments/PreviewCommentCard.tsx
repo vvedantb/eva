@@ -1,7 +1,10 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import {
+  PREVIEW_COMMENTS_COPY,
+  previewCommentWaitingText,
+} from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -84,7 +87,7 @@ export function PreviewCommentCard({
       />
       <CommentImages comment={comment} />
       <DetachedNote detached={detached} />
-      <QueuedNote comment={comment} />
+      <WaitingNote comment={comment} />
       <ResolvedNote comment={comment} />
       {comment.kind === "message" ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -214,11 +217,12 @@ export function ResolveButton({
   );
 }
 
-function QueuedNote({ comment }: { comment: PreviewComment }) {
-  if (comment.kind !== "queued") return null;
+function WaitingNote({ comment }: { comment: PreviewComment }) {
+  const text = previewCommentWaitingText(comment);
+  if (text === null) return null;
   return (
     <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
-      {PREVIEW_COMMENTS_COPY.queued}
+      {text}
     </p>
   );
 }
