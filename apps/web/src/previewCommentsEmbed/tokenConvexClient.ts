@@ -28,12 +28,14 @@ const QUERIES: Record<string, FunctionReference<"query">> = {
   "previewComments:list": api.previewComments.listByToken,
   "previewComments:thread": api.previewComments.threadByToken,
   "previewComments:links": api.previewComments.linksByToken,
+  "previewComments:question": api.previewComments.questionByToken,
   "teamMembers:listForRepo": api.previewComments.peopleByToken,
 };
 
 const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
   "previewComments:setResolved": api.previewComments.setResolvedByToken,
   "previewComments:reply": api.previewComments.replyByToken,
+  "previewComments:answerQuestion": api.previewComments.answerQuestionByToken,
   "messages:generateUploadUrl": api.previewComments.generateUploadUrlByToken,
 };
 

@@ -180,6 +180,7 @@ export const PREVIEW_COMMENTS_COPY = {
   reopen: "Reopen",
   view: "View",
   resolveFailed: "Could not resolve the comment",
+  answerFailed: "Could not send your answer",
   reopenFailed: "Could not reopen the comment",
 };
 

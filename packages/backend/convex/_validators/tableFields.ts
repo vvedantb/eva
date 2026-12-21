@@ -492,6 +492,7 @@ const prSummaryFields = {
 export const pinnedQuestionValidator = v.object({
   payload: v.string(),
   askedAt: v.number(),
+  messageId: v.optional(v.id("messages")),
 });
 
 export const sessionChatFields = {

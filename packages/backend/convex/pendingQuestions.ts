@@ -12,6 +12,7 @@ import { schedulePush } from "./push";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { pinnedQuestionValidator } from "./_validators/tableFields";
 import { newestChatRow } from "./_messages/taskEvents";
+import { findOpenTurn } from "./_chat/turnStore";
 
 async function listEntityQuestions(
   db: GenericDatabaseReader<DataModel>,
@@ -164,9 +165,17 @@ export const post = authMutation({
     if (access === "denied") throw new Error("Not authorized");
     const pinChatId = await nonBlockingCoordinatorChatId(ctx.db, args.entityId);
     if (pinChatId) {
-      const previous = (await ctx.db.get(pinChatId))?.pinnedQuestion;
+      const [chat, turn] = await Promise.all([
+        ctx.db.get(pinChatId),
+        findOpenTurn(ctx, pinChatId),
+      ]);
+      const previous = chat?.pinnedQuestion;
       await ctx.db.patch(pinChatId, {
-        pinnedQuestion: { payload: args.payload, askedAt: Date.now() },
+        pinnedQuestion: {
+          payload: args.payload,
+          askedAt: Date.now(),
+          messageId: turn?.placeholderMessageId,
+        },
       });
       if (previous?.payload !== args.payload) {
         await pushQuestion(ctx, args.entityId, args.payload);
