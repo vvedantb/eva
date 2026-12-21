@@ -70,7 +70,7 @@ export function PreviewCommentThread({
 }) {
   const replies = useQuery(api.previewComments.thread, { id: comment.id });
   const reply = useMutation(api.previewComments.reply);
-  useThreadReadState({ rootId: comment.id, active: true });
+  useThreadReadState({ rootId: comment.id, active: true, evaUnread: comment.unread });
   return (
     <>
       <div
