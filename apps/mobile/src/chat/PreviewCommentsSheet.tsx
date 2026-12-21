@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_MENTION_ITEM } from "@eva/shared";
+import { COMMENT_ORDER_KEYS, inCommentOrder } from "@eva/shared/commentOrder";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
@@ -28,6 +29,7 @@ import { MessageMarkdown } from "@/chat/MentionChip";
 import { QuestionCard } from "@/chat/InlineQuestion";
 import { WorkingBubble } from "@/chat/TypingIndicator";
 import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { StepButton } from "@/ui/StepButton";
@@ -73,6 +75,7 @@ export function PreviewCommentsSheet({
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [screen, setScreen] = useState<SheetScreen>({ kind: "list", restoreY: 0 });
   const listY = useRef(0);
   const listScroller = useRef<{ scrollTo: (options: { y: number; animated: boolean }) => void }>(null);
@@ -83,7 +86,10 @@ export function PreviewCommentsSheet({
     if (open) setScreen({ kind: "list", restoreY: 0 });
   }
   const resolvedCount = comments.filter(isPreviewCommentResolved).length;
-  const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
+  const shown = inCommentOrder(
+    comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved")),
+    order,
+  );
   const groups = groupPreviewCommentsByPage(shown);
   const threads = groups.flatMap((group) => group.comments.filter((comment): comment is PostedComment => comment.kind === "message"));
   const threadComment =
@@ -128,6 +134,11 @@ export function PreviewCommentsSheet({
               ]}
               onChange={setStatus}
             />
+            {shown.length > 1 ? (
+              <View className="flex-row justify-end">
+                <CommentOrderButton order={order} onChange={setOrder} />
+              </View>
+            ) : null}
             <SheetBody
               {...fillBody}
               {...listBodyRefProp}
