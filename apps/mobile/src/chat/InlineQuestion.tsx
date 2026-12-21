@@ -8,12 +8,15 @@ import { View } from "react-native";
 import { useChatSend } from "@/chat/useChatSend";
 import { useScheme } from "@/ui/theme";
 
+/** Eva's question as choices. `onAnswerStructured`, when given, takes the raw answers instead of the formatted text. */
 export function QuestionCard({
   questions,
   onAnswer,
+  onAnswerStructured,
 }: {
   questions: ParsedQuestion[];
   onAnswer: (answer: string) => Promise<void>;
+  onAnswerStructured?: (answers: Record<string, string>) => Promise<void>;
 }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -23,7 +26,9 @@ export function QuestionCard({
         buttonWeight="semibold"
         onSubmit={async (answers) => {
           try {
-            await onAnswer(formatQuestionAnswers(questions, answers));
+            await (onAnswerStructured
+              ? onAnswerStructured(answers)
+              : onAnswer(formatQuestionAnswers(questions, answers)));
           } catch {
             toast.error("Couldn't send your answer");
           }

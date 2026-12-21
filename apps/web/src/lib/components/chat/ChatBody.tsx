@@ -126,10 +126,8 @@ import {
   parsePendingQuestion,
 } from "@eva/shared/pendingQuestion";
 
-import {
-  ChatMessageScroll,
-  useLinkedMessageId,
-} from "@/lib/components/chat/messageLink";
+import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
+import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
 
 export interface ChatSendOptions {
   draftContent?: string;

@@ -15,7 +15,6 @@ import {
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
-  previewCommentAttachments,
   type ResolvedMediaEntry,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
@@ -87,7 +86,8 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
-import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentAttachments, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
@@ -1018,15 +1018,18 @@ function ChatMessageRow({
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
-      <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
+        <PreviewCommentContent
+          page={<PreviewCommentPage comment={comment} onOpenPage={onOpenPreviewPage} />}
+          text={<UserMessageText content={comment.text} />}
+          attachments={<PreviewCommentAttachments message={message} />}
+        />
+      ) : (
         <>
-          <PreviewCommentPage comment={comment} onOpenPage={onOpenPreviewPage} />
-          <UserMessageText content={comment.text} />
+          <UserAttachments attachments={attachments} />
+          {message.content ? <UserMessageText content={message.content} /> : null}
         </>
-      ) : message.content ? (
-        <UserMessageText content={message.content} />
-      ) : null}
+      )}
     </>
   );
   const evaTeammate =
@@ -1071,7 +1074,7 @@ function ChatMessageRow({
   const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
-      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
+      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} lastReplyAt={message.lastReplyAt} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
     <SwipeDetailsRow

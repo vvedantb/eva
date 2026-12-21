@@ -11,7 +11,7 @@ import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBindin
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import { ReplyThreadList } from "./ReplyThreadList";
-import { ReplyThreadView } from "./ReplyThreadView";
+import { RepliesThread } from "./RepliesThread";
 
 /** The Replies rail tab every sandbox chat's panel shows. */
 export const REPLIES_TAB: SandboxTabDescriptor = {
@@ -31,7 +31,7 @@ export function RepliesPane({
   binding: SandboxChatBinding;
   active: boolean;
 }) {
-  const { repo, basePath } = useRepo();
+  const { repo } = useRepo();
   const [threadId, setThreadId] = useQueryState(
     REPLY_THREAD_LINK_PARAM,
     replyThreadParser,
@@ -48,12 +48,11 @@ export function RepliesPane({
     >
       {parentId ? (
         threadId ? (
-          <ReplyThreadView
+          <RepliesThread
             rootId={threadId}
             chatParentId={parentId}
-            repo={{ id: repo._id, basePath }}
-            model={binding.model}
-            isOpen={active}
+            repoId={repo._id}
+            active={active}
             onOpen={(rootId) => {
               void setThreadId(rootId);
               void setLinkedMessage(rootId);

@@ -1,16 +1,26 @@
-import type { PreviewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { IconArrowUpRight, IconWorld } from "@tabler/icons-react";
 import { cn } from "@vvedantb/ui";
 import { useOpenPreviewPage } from "@/lib/contexts/OpenPreviewPageContext";
 
+/**
+ * A preview comment's page; a click opens it in the preview. `onOpen` opens
+ * it where the caller owns the preview (the comments drawer); otherwise the
+ * chat's Preview tab opens it.
+ */
 export function PreviewCommentPage({
   messageId,
   comment: { pagePath, pageTitle },
+  onOpen,
 }: {
   messageId: string;
-  comment: PreviewCommentDisplay;
+  comment: { pagePath: string; pageTitle?: string | undefined };
+  onOpen?: (pagePath: string) => void;
 }) {
-  const openPreviewPage = useOpenPreviewPage();
+  const openInTab = useOpenPreviewPage();
+  const openPreviewPage =
+    onOpen === undefined
+      ? openInTab
+      : (page: { pagePath: string }) => onOpen(page.pagePath);
   return (
     // design-check-ignore-next-line — a content-width page chip; Button forces control height and padding
     <button
