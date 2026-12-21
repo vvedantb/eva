@@ -93,21 +93,22 @@ test("project PRs preserve archive order and skip inaccessible tasks and private
   expect(prs.map(row => row.prNumber)).toEqual([2, 1]);
 }, 30000);
 
-test("preview replies stop at the next user and ignore alerts", async () => {
+test("a preview comment shows the answer it records, not the next assistant row", async () => {
   const { t, userId, repoId, projectId } = await fixture();
   const chatId = await t.run(async ({ db }) => {
     const sessionId = await db.insert("sessions", { coordinatorOf: projectId, userId, repoId,
       title: "Coordinator", status: "closed" });
     const parentId = await db.insert("sessionChats", { sessionId, userId, repoId });
     const annotation = { element: "button", pagePath: "/" };
-    await db.insert("messages", { parentId, userId, role: "user", annotation, timestamp: 1, content: "First" });
+    const first = await db.insert("messages", { parentId, userId, role: "user", annotation, timestamp: 1, content: "First" });
     await db.insert("messages", { parentId, userId, role: "user", annotation, timestamp: 2, content: "Second" });
-    await db.insert("messages", { parentId, role: "assistant", isSystemAlert: true, timestamp: 3, content: "Alert" });
-    await db.insert("messages", { parentId, role: "assistant", timestamp: 4, content: "Answer", finishedAt: 5 });
+    const answer = await db.insert("messages", { parentId, role: "assistant", timestamp: 3, content: "Answer", finishedAt: 4 });
+    await db.patch(first, { answerId: answer });
     return parentId;
   });
   const rows = await t.query(internal.previewComments.listForUser, { chatId, userId });
-  expect(rows.map(row => row.kind === "message" ? row.reply?.status : undefined)).toEqual(["done", undefined]);
+  expect(rows.map(row => row.kind === "message" ? [row.feedback, row.reply?.status] : undefined))
+    .toEqual([["Second", undefined], ["First", "done"]]);
 }, 30000);
 
 test("inbox ranks recent activity across old reads and counts only top-level conversations", async () => {

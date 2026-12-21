@@ -39,7 +39,6 @@ import {
 } from "./_sessions/execution";
 
 const MAX_COMMENTS = 200;
-const REPLY_SCAN_LIMIT = 6;
 const EXCERPT_LENGTH = 280;
 
 const replyValidator = v.union(
@@ -110,25 +109,7 @@ function replyOf(row: Doc<"messages">) {
 }
 
 async function findReplyRow(ctx: QueryCtx, comment: Doc<"messages">) {
-  const after = ctx.db
-    .query("messages")
-    .withIndex("by_parent_and_reply_to", (q) =>
-      q
-        .eq("parentId", comment.parentId)
-        .eq("replyTo", undefined)
-        .gt("_creationTime", comment._creationTime),
-    )
-    .order("asc");
-  let scanned = 0;
-  for await (const row of after) {
-    if (row.isSystemAlert !== true && !isTaskEvent(row)) {
-      if (row.role === "user") return undefined;
-      if (row.role === "assistant") return row;
-    }
-    scanned++;
-    if (scanned === REPLY_SCAN_LIMIT) break;
-  }
-  return undefined;
+  return comment.answerId === undefined ? null : await ctx.db.get(comment.answerId);
 }
 
 async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
@@ -244,7 +225,7 @@ async function listComments(
         const annotation = row.annotation;
         if (!annotation) return null;
         const [reply, pin] = await Promise.all([
-          row.quiet === true ? undefined : findReply(ctx, row),
+          findReply(ctx, row),
           pinOf(ctx, annotation, row.attachmentStorageIds),
         ]);
         const { resolvedAt, resolvedBy } = annotation;
@@ -497,7 +478,7 @@ async function threadOf(
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_COMMENTS);
-  const answer = root.quiet === true ? undefined : await findReplyRow(ctx, root);
+  const answer = await findReplyRow(ctx, root);
   const answered =
     answer && answer.stopped !== true && answer.errorDetail === undefined && answer.errorType === undefined
       ? [answer]

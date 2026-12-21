@@ -88,6 +88,7 @@ import {
 } from "../_sessionChats/helpers";
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
+import { moveCommentAnswers } from "../_messages/commentAnswers";
 
 type TurnSettings = {
   model: Doc<"turns">["model"];
@@ -130,7 +131,7 @@ async function stageAndStartChatTurn(
     replyTo?: Id<"messages">;
     taskRun?: Doc<"turns">["taskRun"];
   },
-): Promise<void> {
+): Promise<Id<"messages">> {
   const { chat, session } = params.context;
   const { settings } = params;
   const [stickyProviderAccountId, user] = await Promise.all([
@@ -246,6 +247,7 @@ async function stageAndStartChatTurn(
 
   await bindTurnWorkflow(ctx, turnId, String(workflowId));
   await trackSessionChatWorkflow(ctx, chat._id, workflowId);
+  return placeholderMessageId;
 }
 
 async function threadTurnMessage(
@@ -354,7 +356,7 @@ export const retryStalledSessionTurn = internalMutation({
     if (!repo) return null;
 
     const actingUserId = session.createdBy ?? session.userId;
-    await stageAndStartChatTurn(ctx, {
+    const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
       actingUserId,
@@ -372,6 +374,9 @@ export const retryStalledSessionTurn = internalMutation({
         attachmentStorageIds: turn.attachmentStorageIds,
       },
     });
+    if (turn.placeholderMessageId !== undefined) {
+      await moveCommentAnswers(ctx, turn.placeholderMessageId, answerId);
+    }
     console.log(
       `[sessions] retryStalledSessionTurn chatId=${args.chatId} turnId=${args.turnId} resumes=${retry.resumes}`,
     );
@@ -400,7 +405,7 @@ export const retryLastTurnWithAccount = authMutation({
     }
     const recent = await newestChatRows(ctx.db, chat._id, 20);
     const userMessage = selectUsageLimitRetryUserMessage(recent);
-    const failedReplyTo = resultTargetMessage(recent)?.replyTo;
+    const failed = resultTargetMessage(recent);
 
     const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
@@ -419,7 +424,7 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
-    await stageAndStartChatTurn(ctx, {
+    const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
       actingUserId: ctx.userId,
@@ -427,7 +432,7 @@ export const retryLastTurnWithAccount = authMutation({
       ...(await threadTurnMessage(
         ctx,
         session,
-        failedReplyTo,
+        failed?.replyTo,
         userMessage.content,
       )),
       settings: {
@@ -440,6 +445,7 @@ export const retryLastTurnWithAccount = authMutation({
         attachmentStorageIds: userMessage.attachmentStorageIds,
       },
     });
+    if (failed) await moveCommentAnswers(ctx, failed._id, answerId);
     console.log(
       `[sessions] retryLastTurnWithAccount chatId=${args.chatId} providerAccountId=${String(args.providerAccountId)}`,
     );

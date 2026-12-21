@@ -13,6 +13,7 @@ import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
+import { isTaskEvent } from "./_messages/taskEvents";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -270,5 +271,55 @@ export const backfillChatPosters = dataMigrations.define({
       if (posterIds.length === 2) break;
     }
     return { posterIds };
+  },
+});
+
+const COMMENT_ANSWERS_BATCH = 5;
+const COMMENT_ANSWER_SCAN_LIMIT = 6;
+
+/**
+ * Fills `messages.answerId` for preview comments from before the field, with
+ * the rule the drawer used then: the first top-level assistant row after the
+ * comment, unless a person's message comes first. Reads only each chat's
+ * comments (`by_parent_and_annotation_page`). Safe to re-run:
+ *
+ *   npx convex run dataMigrations:backfillCommentAnswers --prod
+ */
+export const backfillCommentAnswers = dataMigrations.define({
+  table: "sessionChats",
+  batchSize: COMMENT_ANSWERS_BATCH,
+  migrateOne: async (ctx, chat) => {
+    for await (const comment of ctx.db
+      .query("messages")
+      .withIndex("by_parent_and_annotation_page", (q) =>
+        q.eq("parentId", chat._id).gte("annotation.pagePath", ""),
+      )) {
+      if (
+        comment.role !== "user" ||
+        comment.replyTo !== undefined ||
+        comment.answerId !== undefined ||
+        comment.quiet === true
+      ) {
+        continue;
+      }
+      const after = await ctx.db
+        .query("messages")
+        .withIndex("by_parent_and_reply_to", (q) =>
+          q
+            .eq("parentId", chat._id)
+            .eq("replyTo", undefined)
+            .gt("_creationTime", comment._creationTime),
+        )
+        .take(COMMENT_ANSWER_SCAN_LIMIT);
+      const next = after.find(
+        (row) =>
+          row.isSystemAlert !== true &&
+          !isTaskEvent(row) &&
+          (row.role === "user" || row.role === "assistant"),
+      );
+      if (next?.role === "assistant") {
+        await ctx.db.patch(comment._id, { answerId: next._id });
+      }
+    }
   },
 });
