@@ -18,7 +18,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useConversation } from "@vvedantb/native-ui/ai";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
@@ -132,14 +132,10 @@ export function QuoteCard({
   text,
   lines = 4,
   onPress,
-  icon,
-  pressLabel = `Show quoted message: ${text}`,
 }: {
   text: string;
   lines?: number;
   onPress?: () => void;
-  icon?: ReactNode;
-  pressLabel?: string;
 }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -147,11 +143,13 @@ export function QuoteCard({
       disabled={!onPress}
       onPress={onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={onPress ? pressLabel : undefined}
+      accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
       className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5 active:opacity-70"
       style={{ backgroundColor: theme.card, borderColor: theme.border }}
     >
-      <View className="pt-0.5">{icon ?? <IconQuote size={14} color={theme.mutedForeground} />}</View>
+      <View className="pt-0.5">
+        <IconQuote size={14} color={theme.mutedForeground} />
+      </View>
       <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>

@@ -552,10 +552,7 @@ function UserTurnBubble({
     ) : (
       <>
         <UserMessageAttachments attachments={previewCommentAttachments(message)} />
-        <PreviewCommentPage
-          messageId={message._id}
-          pagePath={comment.pagePath}
-        />
+        <PreviewCommentPage messageId={message._id} comment={comment} />
         <UserMessageText text={comment.text} repo={repo} />
       </>
     );

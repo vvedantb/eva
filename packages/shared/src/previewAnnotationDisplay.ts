@@ -37,11 +37,12 @@ export function parseAnnotationDisplay(
 export interface PreviewCommentDisplay {
   text: string;
   pagePath: string;
+  pageTitle: string | undefined;
 }
 
 export function previewCommentDisplay(message: {
   content: string;
-  annotation?: PreviewAnnotationRef;
+  annotation?: Pick<PreviewAnnotation, "pagePath" | "element" | "pageTitle">;
 }): PreviewCommentDisplay | null {
   const parsed = parseAnnotationDisplay(message.content);
   const ref = message.annotation ?? parsed;
@@ -49,5 +50,6 @@ export function previewCommentDisplay(message: {
   return {
     text: parsed?.feedback ?? message.content,
     pagePath: ref.pagePath,
+    pageTitle: message.annotation?.pageTitle?.trim() || undefined,
   };
 }

@@ -29,12 +29,13 @@ describe("preview annotation display text", () => {
     expect(
       previewCommentDisplay({
         content,
-        annotation: { pagePath: "/home", element: "<nav.top>" },
+        annotation: { pagePath: "/home", element: "<nav.top>", pageTitle: " Home " },
       }),
-    ).toEqual({ text: "Too tight", pagePath: "/home" });
+    ).toEqual({ text: "Too tight", pagePath: "/home", pageTitle: "Home" });
     expect(previewCommentDisplay({ content })).toEqual({
       text: "Too tight",
       pagePath: "/old",
+      pageTitle: undefined,
     });
   });
 });
