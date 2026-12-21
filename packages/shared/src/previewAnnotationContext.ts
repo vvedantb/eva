@@ -3,6 +3,7 @@ import {
   type PreviewAnnotation,
 } from "./previewAnnotationDisplay";
 import { elementFingerprint, type PreviewPagePoint } from "./previewComments";
+import { SHORT_REPLY_RULE } from "./threadPrompt";
 
 export interface PreviewAnnotationContext {
   tagName: string;
@@ -314,5 +315,6 @@ export function buildAnnotationPrompt(
     description += `- Environment: ${ctx.environment.viewportWidth}×${ctx.environment.viewportHeight} @${ctx.environment.devicePixelRatio}x\n`;
   }
   description += `\n\`\`\`html\n${ctx.outerHTML}\n\`\`\``;
+  description += `\n\nYour reply also shows under this comment in the preview. ${SHORT_REPLY_RULE}`;
   return description;
 }
