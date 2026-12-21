@@ -71,6 +71,7 @@ interface QuickTaskCardProps {
   isAgentActive?: boolean;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
+  awaitingHint?: string;
   layout?: "card" | "row";
 }
 
@@ -98,6 +99,7 @@ export function QuickTaskCard({
   isAgentActive = false,
   hasUnread = false,
   isAwaitingAnswer = false,
+  awaitingHint = "Eva asked you a question",
   layout = "card",
 }: QuickTaskCardProps) {
   const isRow = layout === "row";
@@ -197,7 +199,7 @@ export function QuickTaskCard({
         </CardHint>
       ) : null}
       {isAwaitingAnswer ? (
-        <CardHint armed={armed} hint="Eva asked you a question">
+        <CardHint armed={armed} hint={awaitingHint}>
           <span className="relative flex items-center hit-target">
             <AwaitingAnswerMark />
           </span>
