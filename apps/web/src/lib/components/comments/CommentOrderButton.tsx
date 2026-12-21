@@ -3,7 +3,7 @@ import { Button } from "@vvedantb/ui";
 import { IconArrowsSort } from "@tabler/icons-react";
 import {
   COMMENT_ORDER_COPY,
-  commentOrderSchema,
+  parseCommentOrder,
   toggledCommentOrder,
   type CommentOrder,
   type CommentOrderKey,
@@ -12,10 +12,7 @@ import {
 /** A comment list's order, saved per list in this browser. */
 export function useCommentOrder(key: CommentOrderKey) {
   return useLocalStorage<CommentOrder>(`eva:${key}`, "newest", {
-    deserializer: (raw) => {
-      const parsed = commentOrderSchema.safeParse(JSON.parse(raw));
-      return parsed.success ? parsed.data : "newest";
-    },
+    deserializer: (raw) => parseCommentOrder(JSON.parse(raw)),
   });
 }
 

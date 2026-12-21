@@ -373,7 +373,7 @@ async function listComments(
 }
 
 const linksValidator = v.union(
-  v.object({ chatUrl: v.string(), previewUrl: v.string() }),
+  v.object({ chatUrl: v.string(), chatTitle: v.string(), previewUrl: v.string() }),
   v.null(),
 );
 
@@ -386,10 +386,10 @@ async function linksOf(
   const repo = await ctx.db.get(session.repoId);
   if (!repo) return null;
   const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${await taskHref(ctx.db, repo, session)}`;
-  return { chatUrl, previewUrl: `${chatUrl}/preview` };
+  return { chatUrl, chatTitle: session.title, previewUrl: `${chatUrl}/preview` };
 }
 
-/** The chat's Eva page and its Preview tab, so a comment link opens Eva from inside the preview too. */
+/** The chat that gets the comments: its title and Eva page, and its Preview tab, so a comment link opens Eva from inside the preview too. */
 export const links = authQuery({
   args: { chatId: v.id("sessionChats") },
   returns: linksValidator,

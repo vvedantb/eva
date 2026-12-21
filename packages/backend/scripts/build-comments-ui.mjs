@@ -321,7 +321,18 @@ console.log(
   `comments-ui: ${(js.length / 1024).toFixed(0)} KiB, ${gzipKib.toFixed(0)} KiB gzip (css ${(css.length / 1024).toFixed(0)} KiB), ${inputs.length} modules`,
 );
 if (gzipKib > MAX_GZIP_KIB) {
-  console.error(`comments-ui is over its ${MAX_GZIP_KIB} KiB gzip budget`);
+  console.error(`comments-ui is over its ${MAX_GZIP_KIB} KiB gzip budget. Largest packages (KiB before gzip):`);
+  const byPackage = new Map();
+  for (const [path, input] of Object.entries(output.inputs)) {
+    const name = path.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/)?.[1] ?? path.split("/").slice(0, 4).join("/");
+    byPackage.set(name, (byPackage.get(name) ?? 0) + input.bytesInOutput);
+  }
+  for (const [name, bytes] of [...byPackage].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
+    console.error(`  ${name}: ${(bytes / 1024).toFixed(0)}`);
+  }
+  if (needsFullGraph) {
+    console.error(`An optional package (${optionalPackages.slice(0, 6).join(", ")}…) is in use, so the build bundled the full graph.`);
+  }
   process.exit(1);
 }
 
