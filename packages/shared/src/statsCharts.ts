@@ -89,3 +89,79 @@ export function runTypeSeries(timeline: ReadonlyArray<RunTimelineBucket>): RunSe
   }
   return series;
 }
+
+export interface UsageChartBucket {
+  bucketStart: number;
+  model: string;
+  costUsd: number;
+}
+
+export interface UsageSeries {
+  model: string;
+  data: number[];
+}
+
+/** Spend (USD) per bucket start for each model, largest total first. */
+export function buildUsageSeries(buckets: ReadonlyArray<UsageChartBucket>, starts: ReadonlyArray<number>): UsageSeries[] {
+  const indexByStart = new Map(starts.map((start, index) => [start, index]));
+  const byModel = new Map<string, { data: number[]; total: number }>();
+  for (const bucket of buckets) {
+    const index = indexByStart.get(bucket.bucketStart);
+    if (index === undefined) continue;
+    let series = byModel.get(bucket.model);
+    if (!series) {
+      series = { data: Array.from({ length: starts.length }, () => 0), total: 0 };
+      byModel.set(bucket.model, series);
+    }
+    series.data[index] = (series.data[index] ?? 0) + bucket.costUsd;
+    series.total += bucket.costUsd;
+  }
+  return [...byModel.entries()].sort((a, b) => b[1].total - a[1].total).map(([model, series]) => ({ model, data: series.data }));
+}
+
+export type HeatmapDay = { date: string; count: number };
+
+export const HEATMAP_MAX_LEVEL = 4;
+
+/** Each day's level 0–4 against the busiest day, and the total count. */
+export function heatmapLevels(data: ReadonlyArray<HeatmapDay>): { days: Array<HeatmapDay & { level: number }>; totalCount: number } {
+  let max = 0;
+  let totalCount = 0;
+  for (const entry of data) {
+    if (entry.count > max) max = entry.count;
+    totalCount += entry.count;
+  }
+  const safeMax = max || 1;
+  const days = data.map((entry) => ({
+    ...entry,
+    level: entry.count === 0 ? 0 : Math.min(HEATMAP_MAX_LEVEL, Math.ceil((entry.count / safeMax) * HEATMAP_MAX_LEVEL)),
+  }));
+  return { days, totalCount };
+}
+
+/** Days in a row with activity ending today, and the longest such run. */
+export function activityStreaks(data: ReadonlyArray<HeatmapDay>, today = new Date()): { currentStreak: number; longestStreak: number } {
+  const countMap = new Map<string, number>();
+  for (const entry of data) countMap.set(entry.date, entry.count);
+  const cursor = new Date(today);
+  cursor.setHours(0, 0, 0, 0);
+  let currentStreak = 0;
+  while ((countMap.get(cursor.toISOString().slice(0, 10)) ?? 0) > 0) {
+    currentStreak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  let longestStreak = 0;
+  let streak = 0;
+  let prevDate: Date | undefined;
+  for (const [dateStr, count] of [...countMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const date = new Date(`${dateStr}T00:00:00`);
+    if (count > 0) {
+      streak = prevDate && date.getTime() - prevDate.getTime() === 86_400_000 ? streak + 1 : 1;
+      if (streak > longestStreak) longestStreak = streak;
+    } else {
+      streak = 0;
+    }
+    prevDate = date;
+  }
+  return { currentStreak, longestStreak };
+}

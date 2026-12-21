@@ -37,7 +37,9 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
-import { StatsLineChart } from "./StatsLineChart";
+import { ActivityHeatmap } from "./ActivityHeatmap";
+import { EvaMergeShare } from "./EvaMergeShare";
+import { StatsChart } from "./StatsChart";
 import { RunsList } from "./RunsList";
 import { UsageOverview } from "./UsageOverview";
 
@@ -60,9 +62,10 @@ const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
 /**
  * The web Stats page (`StatsClient`) for every app or one: the range (24h to
  * All; 30 days first, as the web) and the web's tabs. Impact: the KPIs with
- * their change against the window before, Estimated Hours Saved, Runs over
- * time, Session to PR and Top contributors; the web's other charts are not
- * drawn on the phone. Usage: spend, tokens and cache hit rate (`UsageOverview`). Runs: groups by project and
+ * their change against the window before, as the web: the Activity heatmap,
+ * the KPIs, Estimated Hours Saved, PRs shipped over time, Merged by Eva, Runs
+ * over time, Session to PR and Top contributors. Usage: spend, tokens, cache
+ * hit rate and spend over time (`UsageOverview`). Runs: groups by project and
  * by type, each opening its runs a page at a time (`RunsList`).
  */
 export function StatsSection() {
@@ -144,16 +147,19 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
   const startTime = getStartTime(range, now);
   const stats = useQuery(api.analytics.getImpactStats, { repoIds, startTime, previousStartTime: getPreviousStartTime(range, now) });
   const leaderboard = useQuery(api.analytics.getLeaderboard, { repoIds, startTime });
-  const timeline = useQuery(api.analytics.getActivityTimeline, {
-    repoIds,
-    startTime: startTime ?? now - 90 * DAY_MS,
-    endTime: now,
-    bucketSizeMs: getBucketSize(range),
-  });
-  if (stats === undefined || leaderboard === undefined || timeline === undefined) return <CenteredSpinner label="Loading stats" />;
+  const timelineStart = startTime ?? now - 90 * DAY_MS;
+  const bucketSizeMs = getBucketSize(range);
+  const timeline = useQuery(api.analytics.getActivityTimeline, { repoIds, startTime: timelineStart, endTime: now, bucketSizeMs });
+  const heatmap = useQuery(api.analytics.getActivityHeatmap, { repoIds, startTime: now - 365 * DAY_MS });
+  if (stats === undefined || leaderboard === undefined || timeline === undefined || heatmap === undefined) {
+    return <CenteredSpinner label="Loading stats" />;
+  }
   const runSeries = runTypeSeries(timeline);
   return (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 12 }}>
+          <Card title="Activity">
+            <ActivityHeatmap data={heatmap} now={now} />
+          </Card>
           <View className="flex-row flex-wrap gap-3">
             <Kpi icon={IconGitPullRequest} label="PRs Shipped" value={String(stats.prsShipped)} trend={"prevPrsShipped" in stats ? trendPercent(stats.prsShipped, stats.prevPrsShipped) : null} />
             <Kpi
@@ -199,13 +205,23 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
             trend={null}
             wide
           />
+          <Card title="PRs shipped over time">
+            <StatsChart
+              variant="bar"
+              series={[{ label: "PRs Shipped", color: CHART_SERIES_COLORS[0], data: timeline.map((bucket) => bucket.prsShipped) }]}
+              labels={timeline.map((bucket) => dayjs(bucket.date).format("D MMM"))}
+            />
+          </Card>
+          <Card title="Merged by Eva">
+            <EvaMergeShare repoIds={repoIds} startTime={timelineStart} endTime={now} bucketSizeMs={bucketSizeMs} />
+          </Card>
           <Card title="Runs over time">
             {runSeries.length === 0 ? (
               <Text className="font-instrument-sans py-6 text-center text-sm" style={{ color: theme.mutedForeground }}>
                 No runs yet
               </Text>
             ) : (
-              <StatsLineChart
+              <StatsChart
                 series={runSeries.map((entry) => ({
                   label: entry.label,
                   color: entry.colorIndex === null ? theme.mutedForeground : (CHART_SERIES_COLORS[entry.colorIndex] ?? theme.mutedForeground),

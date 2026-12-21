@@ -1,6 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { bucketStartsBetween, buildCacheHitSeries, CHART_SERIES_COLORS, formatBucketLabel } from "@eva/shared/statsCharts";
+import {
+  bucketStartsBetween,
+  buildCacheHitSeries,
+  buildUsageSeries,
+  CHART_SERIES_COLORS,
+  formatBucketLabel,
+} from "@eva/shared/statsCharts";
 import { DAY_MS, getPreviousStartTime, getStartTime, HOUR_MS, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
 import { formatCost, formatCostPerMergedPr, formatTokens, sharePercent, usageOverviewNotes } from "@eva/shared/usageFormat";
 import { IconChartBarOff } from "@tabler/icons-react-native";
@@ -9,13 +15,13 @@ import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
-import { StatsLineChart } from "./StatsLineChart";
+import { StatsChart } from "./StatsChart";
 
 /**
  * The web Stats page's Usage tab: the period's spend, cost per merged PR,
  * cache savings, completions and token counts (`usage.summary`), its
- * footnotes, the cache hit rate chart (not for "All time", as the web), and
- * spend by model with each model's share. The web's spend chart is not here.
+ * footnotes, the cache hit rate and spend over time charts (not for "All
+ * time", as the web), and spend by model with each model's share.
  */
 export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; range: TimeRange; now: number }) {
   const theme = EVA_THEME[useScheme()];
@@ -51,6 +57,7 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
   ];
   const notes = usageOverviewNotes(totals);
   const starts = range === "all" ? [] : bucketStartsBetween(startTime, endTime, bucketMs, tzOffsetMinutes * 60_000);
+  const usage = buildUsageSeries(summary.buckets, starts);
   return (
     <View className="gap-6">
       <SettingsSection title={title}>
@@ -79,11 +86,27 @@ export function UsageOverview({ repoIds, range, now }: { repoIds: Id<"githubRepo
       </SettingsSection>
       {starts.length > 0 ? (
         <SettingsSection title="Cache hit rate">
-          <StatsLineChart
+          <StatsChart
             series={[{ label: "Cache hit rate", color: CHART_SERIES_COLORS[0], data: buildCacheHitSeries(summary.buckets, starts) }]}
             labels={starts.map((start) => formatBucketLabel(start, bucket))}
             yMax={100}
             formatY={(value) => `${Math.round(value)}%`}
+          />
+        </SettingsSection>
+      ) : null}
+      {starts.length > 0 ? (
+        <SettingsSection title="Spend over time">
+          <StatsChart
+            variant="bar"
+            stacked
+            legend={usage.length > 1}
+            series={usage.map((entry, index) => ({
+              label: entry.model,
+              color: CHART_SERIES_COLORS[index % CHART_SERIES_COLORS.length] ?? CHART_SERIES_COLORS[0],
+              data: entry.data,
+            }))}
+            labels={starts.map((start) => formatBucketLabel(start, bucket))}
+            formatY={formatCost}
           />
         </SettingsSection>
       ) : null}
