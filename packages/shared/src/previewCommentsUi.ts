@@ -65,6 +65,8 @@ export interface PreviewCommentsUi {
   isDrawerOpen: () => boolean;
   openPopover: (id: string, pin: PreviewPinRect) => void;
   setDetached: (ids: string[]) => void;
+  /** The user's Select element shortcut, in TanStack Hotkeys form. */
+  setSelectShortcut: (binding: string) => void;
 }
 
 export interface PreviewCommentsUiModule {

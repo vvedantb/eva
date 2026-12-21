@@ -2,9 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useConvex } from "convex/react";
 import { api } from "@eva/backend";
 import { useChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
-import { entityPathSegment } from "@/lib/numId";
-import { sessionRowHref } from "@/lib/utils/sessionRowHref";
-import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
+import { dataMentionPath } from "@/lib/dataMentionPath";
 
 export function useDataMentionNavigate() {
   const navigate = useNavigate();
@@ -18,29 +16,7 @@ export function useDataMentionNavigate() {
       return;
     }
     const entity = await convex.query(api.mentions.getEntity, { id: entityId });
-    if (!entity) return;
-
-    const segment =
-      entity.numId !== undefined
-        ? entityPathSegment({ numId: entity.numId })
-        : null;
-    if (!segment) return;
-
-    const basePath = entity.repoPath;
-    if (entity.kind === "document") {
-      navigate({
-        to: `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
-      });
-      return;
-    }
-    if (entity.kind === "session") {
-      navigate({ to: `${basePath}/sessions/${segment}` });
-      return;
-    }
-    if (entity.kind === "project") {
-      navigate({ to: `${basePath}/projects/${segment}` });
-      return;
-    }
-    navigate({ to: sessionRowHref(basePath, entity) });
+    const path = entity ? dataMentionPath(entity) : null;
+    if (path) navigate({ to: path });
   };
 }
