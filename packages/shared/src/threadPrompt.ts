@@ -4,6 +4,10 @@ export const THREAD_PROMPT_MAX_REPLIES = 30;
 
 export const THREAD_PROMPT_MAX_POST_CHARS = 2000;
 
+/** How Eva writes a chat or thread reply: short and human, like a teammate. */
+export const SHORT_REPLY_RULE =
+  'Reply like a teammate in chat: one or two short sentences, plain words, outcome first. Leave out headings, preamble, the restated ask, details nobody asked about, that you changed no code, promises to report back, and offered follow-ups unless needed. Do not @mention the person you answer.';
+
 export type ThreadPostAuthor =
   | { kind: "eva" }
   | { kind: "person"; name: string }
@@ -106,7 +110,7 @@ const AGREEMENT_RULES = [
   "- First read what the post that asks you wants. When it asks a question or for your view (\"thoughts?\", \"what do you think?\"), answer with your opinion in this thread. Then do not create or message tasks, change code or revert anything.",
   "- Act only when the thread asks you to do something. Then follow the rules below.",
   "- Read every post. Act on what the people agreed most recently, not on what the root message asked.",
-  "- Before you act, write one line: \"Acting on: <outcome> (agreed by <names>).\"",
+  "- When you act, say what you are doing and, when several people agreed, whose call it follows, in the same sentence: \"Removing the filter line, as Sam and Ann agreed.\"",
   "- If there is no clear agreement, or people still disagree, do not act. Ask in this thread: name the people (@Name) and say what each one wants.",
   "- When you change code, end your answer with the commit you pushed. Leave the thread open: the person who raised it resolves it.",
 ] as const;
@@ -150,6 +154,6 @@ export function threadPrompt(input: ThreadPromptInput): string {
   }
   lines.push("", ...AGREEMENT_RULES);
   if (input.work.length > 0) lines.push("", ...revertRules(input.surface));
-  lines.push("", "Answer in this thread, in a few short lines.");
+  lines.push("", SHORT_REPLY_RULE);
   return lines.join("\n");
 }

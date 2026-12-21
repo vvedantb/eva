@@ -1,7 +1,7 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import Svg, { Line, Path } from "react-native-svg";
+import Svg, { Line, Path, Rect } from "react-native-svg";
 import { useScheme } from "@/ui/theme";
 
 const CHART_HEIGHT = 160;
@@ -11,12 +11,14 @@ const TOP_PAD = 6;
 export type ChartSeries = { label: string; color: string; data: ReadonlyArray<number | null> };
 
 /**
- * The phone's line chart for the Stats tab, drawn with `react-native-svg`:
- * straight segments, a filled area under each series, three y gridlines and
- * the first and last x labels. `stacked` piles each series on the ones before
- * it, as the web's Chart.js `fill: "-1"`. A null point leaves a gap.
+ * The phone's chart for the Stats tab, drawn with `react-native-svg`: three y
+ * gridlines and the first and last x labels. `line` draws straight segments
+ * with a filled area under each series; a null point leaves a gap. `bar` draws
+ * one bar per point. `stacked` piles each series on the ones before it, as the
+ * web's Chart.js stacked scales.
  */
-export function StatsLineChart({
+export function StatsChart({
+  variant = "line",
   series,
   labels,
   stacked = false,
@@ -24,6 +26,7 @@ export function StatsLineChart({
   formatY = (value) => String(Math.round(value)),
   legend = false,
 }: {
+  variant?: "line" | "bar";
   series: ReadonlyArray<ChartSeries>;
   labels: ReadonlyArray<string>;
   stacked?: boolean;
@@ -41,7 +44,9 @@ export function StatsLineChart({
   const peak = Math.max(1, ...stackedTops.flat().map((value) => value ?? 0));
   const max = yMax ?? niceCeiling(peak);
   const plotWidth = Math.max(0, width - AXIS_WIDTH);
+  const slot = count === 0 ? 0 : plotWidth / count;
   const x = (index: number) => AXIS_WIDTH + (count <= 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth);
+  const barWidth = Math.max(1, slot * 0.7);
   const y = (value: number) => TOP_PAD + (1 - value / max) * (CHART_HEIGHT - TOP_PAD);
 
   return (
@@ -60,7 +65,29 @@ export function StatsLineChart({
                 strokeWidth={1}
               />
             ))}
-            {series.map((entry, index) => {
+            {variant === "bar"
+              ? series.map((entry, index) => {
+                  const top = stackedTops[index] ?? [];
+                  const base = stacked ? (bases[index] ?? []) : top.map(() => 0);
+                  return top.map((value, point) => {
+                    if (value === null || value === (base[point] ?? 0)) return null;
+                    const upper = y(value);
+                    return (
+                      <Rect
+                        key={`${entry.label}-${point}`}
+                        x={AXIS_WIDTH + point * slot + (slot - barWidth) / 2}
+                        y={upper}
+                        width={barWidth}
+                        height={Math.max(0, y(base[point] ?? 0) - upper)}
+                        rx={Math.min(2, barWidth / 2)}
+                        fill={entry.color}
+                        fillOpacity={0.85}
+                      />
+                    );
+                  });
+                })
+              : null}
+            {variant === "line" && series.map((entry, index) => {
               const top = stackedTops[index] ?? [];
               const base = stacked ? (bases[index] ?? []) : top.map(() => 0);
               return segments(top).map((run) => {

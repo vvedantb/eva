@@ -68,7 +68,7 @@ export function buildReadOnlyRootDirectoryInstruction(
 
 export const REPLY_STYLE_INSTRUCTION = `
 
-Reply style. Use these defaults only when no Role style is set; a Role style replaces them. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over both. The visual-change report is always in full.
+Reply style. Use these defaults only when no Role style is set; a Role style replaces them. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over both. Never drop the visual-change list.
 - Length: short enough to scan at a glance; outcomes only, with no process, paths, jargon or code.
 - Writing: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
 
@@ -82,7 +82,7 @@ For a visible choice the user did not make (icon, colour, wording, placement of 
 If a request could mean two different elements or results, ask which one before you build. Do not ask about implementation details (naming, file layout, code structure).
 
 ## Visual changes (always report)
-Name every visible change you made, however small (icon, colour, spacing, copy, empty/loading/hover state, motion, layout). Write each one you chose yourself as "chose X (not asked for)" with the reason: small visual changes slip through review.`;
+After a visible change, list each visible choice you made that nobody asked for (icon, colour, spacing, copy, empty/loading/hover state, motion, layout), one short line each: "Chose X (not asked for): reason." Skip what follows directly from the ask, and leave out measurements and before/after detail unless asked. Never drop this list: small unasked changes slip through review.`;
 
 export const CHAT_UI_INSTRUCTION = `
 
