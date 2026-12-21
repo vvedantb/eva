@@ -1045,7 +1045,6 @@ export const messageFields = {
   afterShas: v.optional(v.array(repoShaValidator)),
   scopeCheck: v.optional(scopeCheckValidator),
   replyTo: v.optional(v.id("messages")),
-  /** A preview comment's answer: the assistant message of the turn it started or steered. */
   answerId: v.optional(v.id("messages")),
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),

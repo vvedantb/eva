@@ -33,6 +33,8 @@ import {
   previewPagePointValidator,
 } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
+import { taskHref } from "./_agentTasks/taskHref";
+import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
   addThreadReply,
   stickyTurnSettings,
@@ -276,6 +278,30 @@ async function listComments(
     ];
   }
 }
+
+const linksValidator = v.union(
+  v.object({ chatUrl: v.string(), previewUrl: v.string() }),
+  v.null(),
+);
+
+async function linksOf(
+  ctx: QueryCtx,
+  chatId: Id<"sessionChats">,
+  userId: Id<"users">,
+) {
+  const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+  const repo = await ctx.db.get(session.repoId);
+  if (!repo) return null;
+  const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${await taskHref(ctx.db, repo, session)}`;
+  return { chatUrl, previewUrl: `${chatUrl}/preview` };
+}
+
+/** The chat's Eva page and its Preview tab, so a comment link opens Eva from inside the preview too. */
+export const links = authQuery({
+  args: { chatId: v.id("sessionChats") },
+  returns: linksValidator,
+  handler: (ctx, args) => linksOf(ctx, args.chatId, ctx.userId),
+});
 
 export const list = authQuery({
   args: { chatId: v.id("sessionChats") },
@@ -597,6 +623,16 @@ export const listByToken = query({
   handler: async (ctx, args) => {
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
     return caller ? await listComments(ctx, caller.chatId, caller.userId) : null;
+  },
+});
+
+/** `previewComments.links` for a direct link. */
+export const linksByToken = query({
+  args: { token: v.string() },
+  returns: linksValidator,
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    return caller ? await linksOf(ctx, caller.chatId, caller.userId) : null;
   },
 });
 

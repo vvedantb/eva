@@ -21,6 +21,7 @@ import {
   IconArrowLeft,
   IconChevronDown,
   IconChevronUp,
+  IconLink,
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
@@ -28,13 +29,23 @@ import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
 import {
+  ChatMessageContextMenu,
+  ChatMessageMenuButton,
+} from "@/lib/components/chat/ChatMessageContextMenu";
+import { previewCommentLinkHref } from "@eva/shared/messageLink";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { copyLink } from "@/lib/utils/copyLink";
+import {
   CommentAttachments,
   CommentImages,
   DetachedNote,
   ResolveButton,
   ResolvedNote,
   ViewButton,
+  messageLinkItems,
+  threadLinkItems,
   type PreviewComment,
+  type PreviewCommentLinks,
 } from "./PreviewCommentCard";
 
 type MessageComment = Extract<PreviewComment, { kind: "message" }>;
@@ -43,6 +54,7 @@ export function PreviewCommentThread({
   repoId,
   comment,
   detached,
+  links,
   previous,
   next,
   onBack,
@@ -54,6 +66,7 @@ export function PreviewCommentThread({
   repoId: Id<"githubRepos"> | undefined;
   comment: MessageComment;
   detached: boolean;
+  links: PreviewCommentLinks | undefined;
   previous: string | null;
   next: string | null;
   onBack: () => void;
@@ -81,6 +94,19 @@ export function PreviewCommentThread({
           {PREVIEW_COMMENTS_COPY.back}
         </Button>
         <div className="ml-auto flex items-center gap-1">
+          {links ? (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="sm:size-6"
+              aria-label={messageMenuLabel("copy-thread-link")}
+              onClick={() =>
+                copyLink(previewCommentLinkHref(links.previewUrl, comment.id))
+              }
+            >
+              <IconLink size={14} aria-hidden />
+            </Button>
+          ) : null}
           <ResolveButton comment={comment} />
           <Button
             size="icon-sm"
@@ -118,60 +144,76 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <div>
-          <PostHeader
-            avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
-            name={comment.author}
-            at={comment.timestamp}
-          />
-          <MentionText
-            text={withEvaMentionToken(comment.feedback)}
-            className="mt-1.5 whitespace-pre-wrap break-words text-sm"
-          />
-          <CommentImages comment={comment} />
-          <DetachedNote detached={detached} />
-          <PageCard
-            comment={comment}
-            onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
-          />
-          <ResolvedNote comment={comment} />
-          {onView ? (
-            <div className="mt-1.5 flex">
-              <ViewButton comment={comment} onView={onView} />
-            </div>
-          ) : null}
-        </div>
-        {replies?.map((post) => (
-          <div key={post.id}>
+        <ChatMessageContextMenu
+          menuButton="inChild"
+          content={comment.feedback}
+          extraItems={[
+            ...messageLinkItems(links, comment.id),
+            ...threadLinkItems(links, comment.id),
+          ]}
+        >
+          <div>
             <PostHeader
-              avatar={
-                post.eva ? (
-                  <IconEva title="Eva" size={20} />
-                ) : (
-                  <InitialsAvatar initials={previewAuthorInitials(post.author)} />
-                )
-              }
-              name={post.author}
-              at={post.timestamp}
+              avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
+              name={comment.author}
+              at={comment.timestamp}
             />
-            {post.working ? (
-              <WorkingBubble
-                label={PREVIEW_COMMENTS_COPY.working}
-                className="mt-1 ml-7"
-              />
-            ) : (
-              <>
-                <MentionText
-                  text={post.text}
-                  className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
-                />
-                <CommentAttachments
-                  attachments={post.attachments}
-                  className="mt-2 mb-0 pl-7"
-                />
-              </>
-            )}
+            <MentionText
+              text={withEvaMentionToken(comment.feedback)}
+              className="mt-1.5 whitespace-pre-wrap break-words text-sm"
+            />
+            <CommentImages comment={comment} />
+            <DetachedNote detached={detached} />
+            <PageCard
+              comment={comment}
+              onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
+            />
+            <ResolvedNote comment={comment} />
+            {onView ? (
+              <div className="mt-1.5 flex">
+                <ViewButton comment={comment} onView={onView} />
+              </div>
+            ) : null}
           </div>
+        </ChatMessageContextMenu>
+        {replies?.map((post) => (
+          <ChatMessageContextMenu
+            key={post.id}
+            menuButton="inChild"
+            content={post.working ? "" : post.text}
+            extraItems={threadLinkItems(links, comment.id)}
+          >
+            <div>
+              <PostHeader
+                avatar={
+                  post.eva ? (
+                    <IconEva title="Eva" size={20} />
+                  ) : (
+                    <InitialsAvatar initials={previewAuthorInitials(post.author)} />
+                  )
+                }
+                name={post.author}
+                at={post.timestamp}
+              />
+              {post.working ? (
+                <WorkingBubble
+                  label={PREVIEW_COMMENTS_COPY.working}
+                  className="mt-1 ml-7"
+                />
+              ) : (
+                <>
+                  <MentionText
+                    text={post.text}
+                    className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
+                  />
+                  <CommentAttachments
+                    attachments={post.attachments}
+                    className="mt-2 mb-0 pl-7"
+                  />
+                </>
+              )}
+            </div>
+          </ChatMessageContextMenu>
         ))}
         </ConversationContent>
         <ConversationScrollButton resetKey={comment.id} />
@@ -206,6 +248,7 @@ function PostHeader({
         {name}
       </span>
       <span className="shrink-0 tabular-nums">{compactRelativeTime(at)}</span>
+      <ChatMessageMenuButton className="-my-1 ml-auto size-5" />
     </div>
   );
 }

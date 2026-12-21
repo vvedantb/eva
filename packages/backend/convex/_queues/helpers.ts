@@ -110,7 +110,6 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     next: Doc<"queuedMessages">,
     providerAccountId: Id<"userProviderAccounts"> | undefined,
   ) => Promise<ChatQueueGuardResult<TPrepared>>;
-  /** Returns the turn's prompt messages: the bubble it adds, or the ones instant send already showed. */
   insertUserMessage: (
     ctx: MutationCtx,
     id: TId,

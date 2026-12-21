@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useQueryState } from "nuqs";
 import { useStickToBottomContext } from "use-stick-to-bottom";
-import { toast } from "@vvedantb/ui";
+import { copyLink } from "@/lib/utils/copyLink";
 import { MESSAGE_LINK_PARAM, messageLinkHref } from "@eva/shared/messageLink";
 import { messageLinkParser } from "@/lib/search-params";
 
@@ -10,9 +10,7 @@ export function messageLinkUrl(messageId: string): string {
 }
 
 export function copyMessageLink(messageId: string) {
-  void navigator.clipboard
-    .writeText(messageLinkUrl(messageId))
-    .then(() => toast.success("Link copied"));
+  copyLink(messageLinkUrl(messageId));
 }
 
 export function useLinkedMessageId(): string | null {

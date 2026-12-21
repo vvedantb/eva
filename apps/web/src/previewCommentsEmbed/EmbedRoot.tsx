@@ -95,6 +95,7 @@ export function EmbedRoot({
         <PreviewCommentsDrawer
           box={box}
           size={size}
+          chatId={hasSession ? TOKEN_CHAT : undefined}
           repoId={TOKEN_REPO}
           comments={comments}
           detached={state.detached}
@@ -111,6 +112,7 @@ export function EmbedRoot({
         <PreviewCommentPopover
           box={box}
           frameElement={null}
+          chatId={hasSession ? TOKEN_CHAT : undefined}
           repoId={TOKEN_REPO}
           popover={overlay.popover}
           comments={comments}
