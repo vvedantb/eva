@@ -143,7 +143,6 @@ export function PreviewCommentsDrawer({
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
-  /** The thread a link opened, and the reply in it to scroll to. */
   linkedThread?: { id: string; replyId?: string };
   previewPath: string;
   selectShortcut: ReactNode;
