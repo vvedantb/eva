@@ -74,14 +74,13 @@ export function SessionTaskTab({
   onRan: () => void;
 }) {
   const projects = useQuery(api.projects.list, { repoId });
-  const tasks = useQuery(api.sessions.listWork, { repoId });
+  const allTags = useQuery(api.sessions.listTags, { repoId }) ?? [];
   const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
   const readOnly = task.deletedAt !== undefined;
   const theme = EVA_THEME[useScheme()];
   const updateTask = useMutation(api.sessions.updateWork);
   const taskModel = useTaskChatModel(task._id);
-  const allTags = [...new Set((tasks ?? []).flatMap((entry) => entry.tags ?? []))].sort();
 
   const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.workStatus, hasActiveRun);
   const update: UpdateTask = (fields, failure) => {

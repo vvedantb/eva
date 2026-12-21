@@ -19,7 +19,7 @@ import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { AppTag, type App } from "@/ui/AppFilter";
 
-type QuickTask = FunctionReturnType<typeof api.sessions.listWork>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
   QuickTask,
   "_id" | "_creationTime" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"

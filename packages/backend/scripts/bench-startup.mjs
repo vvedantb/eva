@@ -7,11 +7,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { basename, resolve } from "node:path";
-import { report, runs } from "./startup/report.mjs";
+import { benchOptions, report, runs } from "./startup/report.mjs";
 import { gzipSync } from "node:zlib";
 
 const dir = fileURLToPath(new URL("./startup/", import.meta.url));
 const web = resolve(dir, "../../../../apps/web");
+const { suite } = benchOptions();
 const data = new Map();
 function sample(name, value) {
   if (!Number.isFinite(value) || value < 0) throw new Error("Invalid measurement " + name);
@@ -158,100 +159,108 @@ try {
     names.forEach((name, index) => sample(name, values[index]));
   }
 
-  for (let i = 0; i <= runs; i++) {
-    await page.goto(origin + "/app");
-    await timings("eva-shell-frame", ["eva-clerk-ready", "eva-convex-connected", "eva-convex-ready", "eva-shell-frame"]);
-    sample("route.navigation", await page.evaluate(() => window.navigateNext()));
-    for (const name of ["repository", "project", "session", "inbox", "pull"])
-      sample("route." + name, await page.evaluate(key => window.navigateNext(key), name));
-    await page.goto(origin + "/iframe?" + preview);
-    await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
-  }
-  for (const mode of ["standalone", "connected"]) {
-    if (mode === "connected") {
-      connectedScenario = true;
-      const peer = await context.newPage();
-      await peer.goto(origin + "/peer");
-      await page.bringToFront();
+  async function measureStartup() {
+    for (let i = 0; i <= runs; i++) {
+      await page.goto(origin + "/app");
+      await timings("eva-shell-frame", ["eva-clerk-ready", "eva-convex-connected", "eva-convex-ready", "eva-shell-frame"]);
+      sample("route.navigation", await page.evaluate(() => window.navigateNext()));
+      for (const name of ["repository", "project", "session", "inbox", "pull"])
+        sample("route." + name, await page.evaluate(key => window.navigateNext(key), name));
+      await page.goto(origin + "/iframe?" + preview);
+      await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
+    }
+    for (const mode of ["standalone", "connected"]) {
+      if (mode === "connected") {
+        connectedScenario = true;
+        const peer = await context.newPage();
+        await peer.goto(origin + "/peer");
+        await page.bringToFront();
+      }
+      for (let i = 0; i <= runs; i++) {
+        await page.goto(origin + "/p/session/test?port=3000&path=/preview", { waitUntil: "commit" });
+        await page.waitForURL(preview);
+        await timings("eva-preview-navigation-to-paint", mode === "standalone" ? ["eva-preview-navigation-to-paint"] : []);
+        const navigation = await page.evaluate(() => {
+          const nav = performance.getEntriesByType("navigation")[0];
+          return {
+            paint: performance.timeOrigin + performance.getEntriesByName("first-contentful-paint")[0].startTime,
+            ...Object.fromEntries(nav.serverTiming.map(entry => [entry.name, entry.duration])),
+          };
+        });
+        await page.goto(origin + "/result");
+        const handoff = await page.evaluate(() => JSON.parse(sessionStorage.getItem("handoff")));
+        sample(mode + ".handoff", handoff?.[mode]);
+        sample(mode + ".linkToPaint", navigation.paint - handoff?.origin);
+        if (mode === "connected") continue;
+        sample("preview.auth", handoff.auth);
+        sample("preview.grant", handoff.grant);
+        sample("proxy.beforeUpstream", navigation["eva-proxy"]);
+        sample("proxy.upstreamHeaders", navigation["eva-upstream"]);
+      }
     }
     for (let i = 0; i <= runs; i++) {
-      await page.goto(origin + "/p/session/test?port=3000&path=/preview", { waitUntil: "commit" });
-      await page.waitForURL(preview);
-      await timings("eva-preview-navigation-to-paint", mode === "standalone" ? ["eva-preview-navigation-to-paint"] : []);
-      const navigation = await page.evaluate(() => {
-        const nav = performance.getEntriesByType("navigation")[0];
-        return {
-          paint: performance.timeOrigin + performance.getEntriesByName("first-contentful-paint")[0].startTime,
-          ...Object.fromEntries(nav.serverTiming.map(entry => [entry.name, entry.duration])),
-        };
+      const started = performance.now();
+      const response = await fetch(new URL("/asset.js", preview), {
+        headers: { "sec-fetch-dest": "script", "accept-encoding": "br" },
       });
-      await page.goto(origin + "/result");
-      const handoff = await page.evaluate(() => JSON.parse(sessionStorage.getItem("handoff")));
-      sample(mode + ".handoff", handoff?.[mode]);
-      sample(mode + ".linkToPaint", navigation.paint - handoff?.origin);
-      if (mode === "connected") continue;
-      sample("preview.auth", handoff.auth);
-      sample("preview.grant", handoff.grant);
-      sample("proxy.beforeUpstream", navigation["eva-proxy"]);
-      sample("proxy.upstreamHeaders", navigation["eva-upstream"]);
+      const content = await response.text();
+      if (response.headers.get("content-encoding") !== "br" || !content.startsWith(asset))
+        throw new Error("Proxy did not serve the Brotli fixture");
+      sample("proxy.assetRoundTrip", performance.now() - started);
     }
+    await previewBench(browser, preview, origin, sample);
+    await sandboxBench(server, preview, browser, sample);
   }
-  for (let i = 0; i <= runs; i++) {
-    const started = performance.now();
-    const response = await fetch(new URL("/asset.js", preview), {
-      headers: { "sec-fetch-dest": "script", "accept-encoding": "br" },
+
+  async function measureInteractions() {
+    await page.goto(origin + "/interactions");
+    const cdp = await context.newCDPSession(page);
+    const heap = async () => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    };
+    for (const device of ["desktop", "mobile"]) {
+      if (device === "mobile") {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await cdp.send("Network.emulateNetworkConditions", {
+          offline: false, latency: 100, downloadThroughput: 200000, uploadThroughput: 100000,
+        });
+        await page.goto(origin + "/interactions");
+      }
+      for (let i = 0; i <= runs; i++) {
+        const previous = { ...traffic };
+        const result = await page.evaluate(i => window.interact(i), i);
+        for (const [key, value] of Object.entries(result)) sample(device + "." + key, value);
+        sample(device + ".reads", traffic.reads - previous.reads);
+        sample(device + ".bytes", traffic.bytes - previous.bytes);
+      }
+    }
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
     });
-    const content = await response.text();
-    if (response.headers.get("content-encoding") !== "br" || !content.startsWith(asset))
-      throw new Error("Proxy did not serve the Brotli fixture");
-    sample("proxy.assetRoundTrip", performance.now() - started);
-  }
-  await previewBench(browser, preview, origin, sample);
-  await page.goto(origin + "/interactions");
-  const cdp = await context.newCDPSession(page);
-  const heap = async () => {
-    await cdp.send("HeapProfiler.collectGarbage");
-    return (await cdp.send("Runtime.getHeapUsage")).usedSize;
-  };
-  for (const device of ["desktop", "mobile"]) {
-    if (device === "mobile") {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-      await cdp.send("Network.emulateNetworkConditions", {
-        offline: false, latency: 100, downloadThroughput: 200000, uploadThroughput: 100000,
-      });
-      await page.goto(origin + "/interactions");
+    await page.evaluate(() => window.cycle(3));
+    const before = await heap();
+    await page.evaluate(() => window.cycle(50));
+    sample("heapGrowthKiB", Math.max(0, (await heap() - before) / 1024));
+    const seconds = Number(process.env.EVA_STREAM_SECONDS ?? 5);
+    if (!Number.isFinite(seconds) || seconds < 1) throw new Error("Invalid stream duration");
+    await page.evaluate(() => window.streamFor(10));
+    const streamingHeap = await heap();
+    const streaming = performance.now();
+    let frames = 0;
+    while (performance.now() - streaming < seconds * 1000) {
+      await page.evaluate(() => window.streamFor(60));
+      frames += 60;
     }
-    for (let i = 0; i <= runs; i++) {
-      const previous = { ...traffic };
-      const result = await page.evaluate(i => window.interact(i), i);
-      for (const [key, value] of Object.entries(result)) sample(device + "." + key, value);
-      sample(device + ".reads", traffic.reads - previous.reads);
-      sample(device + ".bytes", traffic.bytes - previous.bytes);
-    }
+    const elapsed = performance.now() - streaming;
+    sample("stream.frame", elapsed / frames);
+    sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
   }
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  await cdp.send("Network.emulateNetworkConditions", {
-    offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-  });
-  await page.evaluate(() => window.cycle(3));
-  const before = await heap();
-  await page.evaluate(() => window.cycle(50));
-  sample("heapGrowthKiB", Math.max(0, (await heap() - before) / 1024));
-  const seconds = Number(process.env.EVA_STREAM_SECONDS ?? 5);
-  if (!Number.isFinite(seconds) || seconds < 1) throw new Error("Invalid stream duration");
-  await page.evaluate(() => window.streamFor(10));
-  const streamingHeap = await heap();
-  const streaming = performance.now();
-  let frames = 0;
-  while (performance.now() - streaming < seconds * 1000) {
-    await page.evaluate(() => window.streamFor(60));
-    frames += 60;
-  }
-  const elapsed = performance.now() - streaming;
-  sample("stream.frame", elapsed / frames);
-  sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
-  await sandboxBench(server, preview, browser, sample);
+
+  if (suite !== "interactions") await measureStartup();
+  if (suite !== "startup") await measureInteractions();
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {

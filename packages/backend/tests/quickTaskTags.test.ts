@@ -6,7 +6,7 @@ import { insertWorkSession } from "../convex/_sessions/work";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
-const CLERK_ID = "clerk|quick-task-nav";
+const CLERK_ID = "clerk|quick-task-tags";
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -14,7 +14,7 @@ async function fixture() {
     const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
-      name: "quick-task-nav-test",
+      name: "quick-task-tags-test",
       installationId: 1,
       connectedBy: userId,
     });
@@ -23,41 +23,44 @@ async function fixture() {
     const projectId = await ctx.db.insert("projects", {
       repoId,
       userId,
-      title: "Nav project",
-      rawInput: "nav",
+      title: "Tags project",
+      rawInput: "tags",
       numId: 1,
       updatedAt: Date.now(),
     });
     const work = async (
       title: string,
-      extra: { description?: string; projectId?: typeof projectId },
+      extra: { tags?: string[]; projectId?: typeof projectId },
     ) =>
       (await insertWorkSession(ctx, { repo, createdBy: userId, title, workStatus: "todo", ...extra }))._id;
-    const describedId = await work("Fix login", { description: "The banana button breaks" });
-    const plainId = await work("Tidy styles", {});
-    const deletedId = await work("Deleted session", {});
+    await work("Fix login", { tags: ["ui", "bug"] });
+    await work("Tidy styles", { tags: ["ui"] });
+    await work("No tags", {});
+    const deletedId = await work("Deleted session", { tags: ["deleted"] });
     await ctx.db.patch(deletedId, { deletedAt: Date.now() });
-    await work("Project task", { projectId });
-    return { repoId, describedId, plainId };
+    await work("Project task", { projectId, tags: ["project"] });
+    return { repoId };
   });
-  return { ...ids, asUser: t.withIdentity({ subject: CLERK_ID }) };
+  return { ...ids, t, asUser: t.withIdentity({ subject: CLERK_ID }) };
 }
 
-describe("sessions.listBoardNav", () => {
+describe("sessions.listTags", () => {
   test(
-    "lists live work outside projects as lean rows and resolves the search on the server",
+    "lists each tag of the live work outside projects once, sorted",
     async () => {
       const f = await fixture();
-      const rows = await f.asUser.query(api.sessions.listBoardNav, {
-        repoId: f.repoId,
-        q: "BANANA",
-        withLastRun: false,
-      });
-      expect(rows.map((row) => row._id).sort()).toEqual([f.describedId, f.plainId].sort());
-      expect(rows.every((row) => !("description" in row))).toBe(true);
-      const matches = Object.fromEntries(rows.map((row) => [row._id, row.matchesSearch]));
-      expect(matches[f.describedId]).toBe(true);
-      expect(matches[f.plainId]).toBe(false);
+      expect(await f.asUser.query(api.sessions.listTags, { repoId: f.repoId })).toEqual(["bug", "ui"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "shows nothing to a user without access to the repo",
+    async () => {
+      const f = await fixture();
+      await f.t.run((ctx) => ctx.db.insert("users", { clerkId: "clerk|outsider" }));
+      const outsider = f.t.withIdentity({ subject: "clerk|outsider" });
+      expect(await outsider.query(api.sessions.listTags, { repoId: f.repoId })).toEqual([]);
     },
     TIMEOUT_MS,
   );

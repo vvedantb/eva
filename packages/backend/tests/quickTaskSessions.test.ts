@@ -6,6 +6,7 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { insertWorkSession } from "../convex/_sessions/work";
 import { findMainChat } from "../convex/_sessionChats/helpers";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -61,7 +62,7 @@ describe("work on the Board is one session row", () => {
       expect(rows).toHaveLength(2);
       expect(new Set(rows.map((row) => row.numId)).size).toBe(2);
       expect(rows.every((row) => row.status === "closed")).toBe(true);
-      const board = await f.asUser.query(api.sessions.listWork, { repoId: f.repoId });
+      const board = await readBoard(f.asUser, f.repoId);
       expect(board.map((row) => row._id).sort()).toEqual([f.sessionId, created].sort());
       expect(board.every((row) => row.workStatus === "todo")).toBe(true);
     },

@@ -23,6 +23,7 @@ import {
 import { SKILL_TOKEN_REGEX } from "../convex/_mentions/skillToken";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -628,7 +629,7 @@ describe("mobile api", () => {
       const { sessionId: created } = await asUser.mutation(api.sessions.submitNewWork, {
         ...input, submit: schedule(scheduledAt),
       });
-      const rows = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const rows = await readBoard(asUser, ids.repoId);
       expect(rows.filter((task) => task.title === input.prompt)).toHaveLength(1);
       const draft = await asUser.mutation(api.sessions.saveDraft, { repoId: ids.repoId, description: input.prompt });
       const activation = { ...input, draftId: draft };
@@ -680,7 +681,7 @@ describe("mobile api", () => {
         prompt: "Billing step",
         projectId: ids.projectId,
       });
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
       expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
@@ -713,7 +714,7 @@ describe("mobile api", () => {
           createdBy: teammate,
         });
       });
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       const plan = runAllPlan(listed, await asUser.query(api.auth.me, {}));
       expect(plan.owned.map((task) => task._id)).toEqual([mine]);
       expect(plan.skippedCount).toBe(1);
@@ -740,7 +741,7 @@ describe("mobile api", () => {
       await asUser.mutation(api.sessions.saveDraft, { id: draftId, repoId: ids.repoId, description: "Half an idea, v2\nMore later" });
       const drafts = await asUser.query(api.sessions.listDrafts, { repoId: ids.repoId });
       expect(drafts.map((draft) => draft.title)).toEqual(["Half an idea, v2"]);
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       expect(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()).map((task) => task.title)).not.toContain(
         "Half an idea, v2",
       );
