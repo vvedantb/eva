@@ -1,35 +1,23 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import {
-  PREVIEW_COMMENTS_COPY,
-  previewAuthorInitials,
-} from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
-import { InitialsAvatar } from "@eva/shared/user-initials";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { cn, Button } from "@vvedantb/ui";
+import { Button } from "@vvedantb/ui";
 import {
   IconArrowBackUp,
   IconArrowUpRight,
   IconCheck,
-  IconLink,
   IconMessageReply,
-  IconMessages,
 } from "@tabler/icons-react";
 import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
-import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
-import {
-  ChatMessageContextMenu,
-  ChatMessageMenuButton,
-  type ChatMessageActionItem,
-} from "@/lib/components/chat/ChatMessageContextMenu";
-import { copyLink } from "@/lib/utils/copyLink";
+import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
 
 export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
@@ -47,34 +35,16 @@ export function usePreviewCommentLinks(
   );
 }
 
-export function threadLinkItems(
+/** A preview comment's absolute links; the copy actions need both. */
+export function previewCommentHrefs(
   links: PreviewCommentLinks | undefined,
   commentId: string,
-): ChatMessageActionItem[] {
-  if (!links) return [];
-  return [
-    {
-      key: "copy-thread-link",
-      label: messageMenuLabel("copy-thread-link"),
-      icon: <IconLink />,
-      onClick: () => copyLink(previewCommentLinkHref(links.previewUrl, commentId)),
-    },
-  ];
-}
-
-export function messageLinkItems(
-  links: PreviewCommentLinks | undefined,
-  messageId: string,
-): ChatMessageActionItem[] {
-  if (!links) return [];
-  return [
-    {
-      key: "copy-link",
-      label: messageMenuLabel("copy-link"),
-      icon: <IconLink />,
-      onClick: () => copyLink(messageLinkHref(links.chatUrl, messageId)),
-    },
-  ];
+): { messageHref?: string; threadHref?: string } {
+  if (!links) return {};
+  return {
+    messageHref: messageLinkHref(links.chatUrl, commentId),
+    threadHref: previewCommentLinkHref(links.previewUrl, commentId),
+  };
 }
 
 export function PreviewCommentCard({
@@ -92,68 +62,48 @@ export function PreviewCommentCard({
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
-    <ChatMessageContextMenu
-      menuButton="inChild"
+    <CommentPost
+      card
+      commentId={comment.id}
+      author={{ kind: "person", name: comment.author }}
+      at={comment.timestamp}
       content={comment.feedback}
-      extraItems={
+      menuItems={
         comment.kind === "message"
-          ? [
-              {
-                key: "reply",
-                label: messageMenuLabel("reply"),
-                icon: <IconMessages />,
-                onClick: () => onOpenThread(comment.id),
-              },
-              ...messageLinkItems(links, comment.id),
-              ...threadLinkItems(links, comment.id),
-            ]
+          ? commentMenuItems({
+              onReply: () => onOpenThread(comment.id),
+              ...previewCommentHrefs(links, comment.id),
+            })
           : []
       }
+      className={resolved ? "opacity-70" : undefined}
     >
-      <div
-        data-comment-id={comment.id}
-        className={cn(
-          "rounded-surface bg-card p-2.5 smooth-shadow-ring",
-          resolved && "opacity-70",
-        )}
-      >
-        <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
-          <InitialsAvatar initials={previewAuthorInitials(comment.author)} />
-          <span className="shrink-0 font-medium text-foreground">
-            {comment.author}
-          </span>
-          <span className="ml-auto shrink-0 tabular-nums">
-            {compactRelativeTime(comment.timestamp)}
-          </span>
-          <ChatMessageMenuButton className="-my-1 size-5" />
+      <MentionText
+        text={withEvaMentionToken(comment.feedback)}
+        className="whitespace-pre-wrap break-words text-sm"
+      />
+      <CommentImages comment={comment} />
+      <DetachedNote detached={detached} />
+      <QueuedNote comment={comment} />
+      <ResolvedNote comment={comment} />
+      {comment.kind === "message" ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            onClick={() => onOpenThread(comment.id)}
+          >
+            <IconMessageReply className="size-3.5" aria-hidden />
+            {comment.replies > 0
+              ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
+              : PREVIEW_COMMENTS_COPY.reply}
+          </Button>
+          <ResolveButton comment={comment} />
+          <ViewButton comment={comment} onView={onView} />
         </div>
-        <MentionText
-          text={withEvaMentionToken(comment.feedback)}
-          className="whitespace-pre-wrap break-words text-sm"
-        />
-        <CommentImages comment={comment} />
-        <DetachedNote detached={detached} />
-        <QueuedNote comment={comment} />
-        <ResolvedNote comment={comment} />
-        {comment.kind === "message" ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              onClick={() => onOpenThread(comment.id)}
-            >
-              <IconMessageReply className="size-3.5" aria-hidden />
-              {comment.replies > 0
-                ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
-                : PREVIEW_COMMENTS_COPY.reply}
-            </Button>
-            <ResolveButton comment={comment} />
-            <ViewButton comment={comment} onView={onView} />
-          </div>
-        ) : null}
-      </div>
-    </ChatMessageContextMenu>
+      ) : null}
+    </CommentPost>
   );
 }
 

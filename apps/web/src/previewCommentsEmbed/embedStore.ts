@@ -9,7 +9,7 @@ import type {
   PinPopover,
 } from "@/lib/components/previewComments/pinTargets";
 
-export type EmbedOverlay =
+type EmbedOverlay =
   | { kind: "closed" }
   | { kind: "drawer"; focus: PinFocus | null }
   | { kind: "popover"; popover: PinPopover };

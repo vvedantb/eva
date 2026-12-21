@@ -107,7 +107,7 @@ function useCommentMentions(repoId: Id<"githubRepos"> | undefined) {
   };
 }
 
-export type AnnotationCardMode = "send" | "copy";
+type AnnotationCardMode = "send" | "copy";
 
 interface AnnotationCommentCardProps {
   cardRef: Ref<HTMLDivElement>;

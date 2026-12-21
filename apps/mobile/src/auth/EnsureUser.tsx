@@ -9,7 +9,7 @@ import { CustomThemeSync } from "@/settings/customTheme";
 import { NativePerformance } from "./NativePerformance";
 import { AccountThemeSync } from "@/settings/themeMode";
 
-export const ENSURE_USER_TIMEOUT_MS = 20_000;
+const ENSURE_USER_TIMEOUT_MS = 20_000;
 
 type State = { kind: "pending" } | { kind: "ready" } | { kind: "error"; code: string; message: string };
 

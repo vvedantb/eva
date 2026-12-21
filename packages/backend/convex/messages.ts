@@ -16,7 +16,13 @@ import {
 } from "./_messages/media";
 import { trimActivityLogForTranscript } from "./_messages/activityLog";
 import { resolveStorageEntries } from "./_chat/storageUrls";
-import { collectForkPrefix, threadRootPreview } from "@eva/shared";
+import {
+  collectForkPrefix,
+  threadCardText,
+  threadRootContent,
+  threadRootPreview,
+} from "@eva/shared";
+import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import {
   isTaskEvent,
@@ -327,7 +333,9 @@ export const listThreadSummaries = authQuery({
     v.object({
       rootId: v.id("messages"),
       preview: v.string(),
+      content: v.string(),
       authorId: v.optional(v.id("users")),
+      author: v.string(),
       rootAt: v.number(),
       replyCount: v.number(),
       lastReplyAt: v.number(),
@@ -343,15 +351,37 @@ export const listThreadSummaries = authQuery({
       )
       .order("desc")
       .take(MAX_THREAD_REPLIES);
-    return roots.map((root) => ({
-      rootId: root._id,
-      preview: threadRootPreview(root.content),
-      authorId: root.role === "user" ? root.userId : undefined,
-      rootAt: root.timestamp,
-      replyCount: root.replyCount ?? 0,
-      lastReplyAt: root.lastReplyAt ?? 0,
-      replierIds: root.replierIds ?? [],
-    }));
+    const authorIds = [
+      ...new Set(
+        roots.flatMap((root) =>
+          root.role === "user" && root.userId ? [root.userId] : [],
+        ),
+      ),
+    ];
+    const authors = await Promise.all(authorIds.map((id) => ctx.db.get(id)));
+    const names = new Map(
+      authorIds.map((id, index) => {
+        const user = authors[index];
+        return [id, user ? getUserDisplayName(user) : "Someone"];
+      }),
+    );
+    return roots.map((root) => {
+      const authorId = root.role === "user" ? root.userId : undefined;
+      return {
+        rootId: root._id,
+        preview: threadCardText(root.content),
+        content: threadRootContent(root.content),
+        authorId,
+        author:
+          root.role === "user"
+            ? ((authorId && names.get(authorId)) ?? "Someone")
+            : "Eva",
+        rootAt: root.timestamp,
+        replyCount: root.replyCount ?? 0,
+        lastReplyAt: root.lastReplyAt ?? 0,
+        replierIds: root.replierIds ?? [],
+      };
+    });
   },
 });
 

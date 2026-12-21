@@ -171,6 +171,8 @@ export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
   threadPendingQuestion,
+  threadCardText,
+  threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
 } from "./replyThreads";

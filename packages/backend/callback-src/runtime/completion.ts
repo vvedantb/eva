@@ -83,7 +83,7 @@ export function writeDoneFile(
   }
 }
 
-export function computeCodexCostUsd(
+function computeCodexCostUsd(
   model: string,
   inputTokens: number,
   cachedInputTokens: number,
@@ -99,7 +99,7 @@ export function computeCodexCostUsd(
   );
 }
 
-export function buildClaudeShapedResult(args: {
+function buildClaudeShapedResult(args: {
   provider: string;
   totalCostUsd: number;
   durationMs: number;
@@ -740,7 +740,7 @@ export function hasToolActivity(): boolean {
   return S.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
 }
 
-export function resultEventText(parsed: JsonObject): string | null {
+function resultEventText(parsed: JsonObject): string | null {
   const answer = parsed.structured_output ?? parsed.result;
   if (answer === undefined) return null;
   return typeof answer === "string" ? answer : JSON.stringify(answer);

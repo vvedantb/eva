@@ -49,9 +49,15 @@
         "convex/**/*.ts",
         "callback-src/**/*.ts",
         "scripts/**/*.{ts,mjs}",
-        "tests/**/*.ts"
+        "tests/**/*.ts",
+        "preview-annotation-src/index.ts"
       ],
-      "project": ["convex/**/*.ts", "callback-src/**/*.ts", "tests/**/*.ts"],
+      "project": [
+        "convex/**/*.ts",
+        "callback-src/**/*.ts",
+        "tests/**/*.ts",
+        "preview-annotation-src/**/*.ts"
+      ],
       "ignore": ["scripts/vercel-sandbox-spike/**"],
       "includeEntryExports": true
     },

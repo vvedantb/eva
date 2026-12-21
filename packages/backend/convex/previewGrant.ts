@@ -8,7 +8,7 @@ import type { Id } from "./_generated/dataModel";
 import { importJWK, SignJWT, type JWK } from "jose";
 import {
   PREVIEW_COMMENTS_AUDIENCE,
-  PREVIEW_COMMENTS_TTL_SECONDS,
+  PREVIEW_SESSION_TTL_SECONDS,
   PREVIEW_GRANT_AUDIENCE,
   PREVIEW_GRANT_ISSUER,
   PREVIEW_GRANT_PARAM,
@@ -62,7 +62,7 @@ export async function signPreviewCommentsToken(params: {
     .setIssuer(PREVIEW_GRANT_ISSUER)
     .setAudience(PREVIEW_COMMENTS_AUDIENCE)
     .setIssuedAt(now)
-    .setExpirationTime(now + PREVIEW_COMMENTS_TTL_SECONDS)
+    .setExpirationTime(now + PREVIEW_SESSION_TTL_SECONDS)
     .sign(key);
 }
 

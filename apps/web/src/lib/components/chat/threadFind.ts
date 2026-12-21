@@ -8,8 +8,6 @@ export {
   stepThreadFindIndex,
   threadFindCountLabel,
   type ThreadFindDocument,
-  type ThreadFindMatch,
-  type ThreadFindRange,
 } from "@eva/shared/threadFind";
 
 const CHAT_FIND_SCOPE = "[data-thread-find-scope], [data-chat-pane]";

@@ -13,5 +13,3 @@ export const PREVIEW_SESSION_COOKIE = "__eva_preview_session";
 export const PREVIEW_GRANT_PARAM = "__eva_grant";
 
 export const PREVIEW_COMMENTS_AUDIENCE = "eva-preview-comments";
-
-export const PREVIEW_COMMENTS_TTL_SECONDS = PREVIEW_SESSION_TTL_SECONDS;

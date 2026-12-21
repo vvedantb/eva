@@ -7,8 +7,8 @@ export type ScopeCheckTone = "clear" | "review" | "flagged";
 export const SCOPE_REVIEW_THRESHOLD = 0.35;
 export const SCOPE_FLAGGED_THRESHOLD = 0.65;
 export const MENTION_THRESHOLD = 0.5;
-export const VISIBLE_THRESHOLD = 0.5;
-export const SHOWS_REQUEST_THRESHOLD = 0.5;
+const VISIBLE_THRESHOLD = 0.5;
+const SHOWS_REQUEST_THRESHOLD = 0.5;
 
 export function unmentionedHunks(check: ScopeCheck): ScopeCheckHunk[] {
   return check.flagged.filter(
@@ -61,7 +61,7 @@ export function isUnmentioned(hunk: ScopeCheckHunk): boolean {
   return hunk.mentioned !== undefined && hunk.mentioned < MENTION_THRESHOLD;
 }
 
-export function isVisibleInScreenshot(hunk: ScopeCheckHunk): boolean {
+function isVisibleInScreenshot(hunk: ScopeCheckHunk): boolean {
   return hunk.visible !== undefined && hunk.visible >= VISIBLE_THRESHOLD;
 }
 

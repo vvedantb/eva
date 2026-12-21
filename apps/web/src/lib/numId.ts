@@ -6,7 +6,7 @@ export function parseRouteNumId(value: string): number | null {
   return parsed;
 }
 
-export type EntityResolveStatus = "loading" | "not-found" | "ready";
+type EntityResolveStatus = "loading" | "not-found" | "ready";
 
 export type EntityResolveResult<TDoc extends { _id: string }> = {
   status: EntityResolveStatus;

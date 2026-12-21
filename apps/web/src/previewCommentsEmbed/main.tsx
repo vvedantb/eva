@@ -54,8 +54,6 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   element.setAttribute("data-eva-annotate-overlay", "1");
   element.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;z-index:${PREVIEW_OVERLAY_Z.drawer};`;
   const shadow = element.attachShadow({ mode: "open" });
-  // Leaving the shadow root retargets key events to this host div, so the
-  // previewed app's shortcuts think nobody is typing and swallow the key.
   for (const type of ["keydown", "keypress", "keyup"]) {
     element.addEventListener(type, (event) => {
       const origin = event.composedPath()[0];

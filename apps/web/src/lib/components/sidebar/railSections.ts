@@ -11,7 +11,7 @@ import {
 import { IconSunrise } from "@tabler/icons-react";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 
-export type RailTileGroup = "catch-up" | "main";
+type RailTileGroup = "catch-up" | "main";
 
 interface RailSectionTile {
   section: RailSection | "projects" | "automations" | "stats" | "today";

@@ -550,14 +550,7 @@ function isAgentNotFound(error: Error): boolean {
   );
 }
 
-/**
- * Cursor's backend rejects a run with the Connect-RPC code
- * `resource_exhausted` (its HTTP 429: rate limit or usage quota) — observed in
- * prod as a grok-4.6 turn erroring after ~40s with zero tokens used. The
- * condition is usually transient, so retry with backoff before surfacing, and
- * surface a readable message instead of the raw `[resource_exhausted] Error`.
- */
-export const RESOURCE_EXHAUSTED_RETRY_DELAYS_MS = [15_000, 30_000];
+const RESOURCE_EXHAUSTED_RETRY_DELAYS_MS = [15_000, 30_000];
 
 export function isResourceExhaustedMessage(text: string): boolean {
   return text.includes("resource_exhausted");

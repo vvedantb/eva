@@ -3,7 +3,6 @@ import type { ThemeAppearance } from "@/lib/hooks/useThemeMode";
 export {
   EVA_STAR_PATH,
   EVA_STAR_VIEWBOX,
-  EVA_STAR_INK,
   EVA_DISC_STAR_TRANSFORM,
 } from "@eva/shared/evaMark";
 import {

@@ -1,22 +1,16 @@
-import { useTransition, type ReactNode } from "react";
+import { useTransition } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { compactRelativeTime } from "@eva/shared/dates";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
-import { InitialsAvatar } from "@eva/shared/user-initials";
-import {
-  PREVIEW_COMMENTS_COPY,
-  previewAuthorInitials,
-} from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import {
   Button,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
 } from "@vvedantb/ui";
-import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconArrowLeft,
   IconChevronDown,
@@ -28,10 +22,7 @@ import {
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
-import {
-  ChatMessageContextMenu,
-  ChatMessageMenuButton,
-} from "@/lib/components/chat/ChatMessageContextMenu";
+import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
 import { previewCommentLinkHref } from "@eva/shared/messageLink";
 import { ChatInlineQuestion } from "@/lib/components/chat/ChatQuestionDock";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -45,8 +36,7 @@ import {
   ResolveButton,
   ResolvedNote,
   ViewButton,
-  messageLinkItems,
-  threadLinkItems,
+  previewCommentHrefs,
   type PreviewComment,
   type PreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -147,80 +137,58 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <ChatMessageContextMenu
-          menuButton="inChild"
+        <CommentPost
+          author={{ kind: "person", name: comment.author }}
+          at={comment.timestamp}
           content={comment.feedback}
-          extraItems={[
-            ...messageLinkItems(links, comment.id),
-            ...threadLinkItems(links, comment.id),
-          ]}
+          menuItems={commentMenuItems(previewCommentHrefs(links, comment.id))}
         >
-          <div>
-            <PostHeader
-              avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
-              name={comment.author}
-              at={comment.timestamp}
-            />
-            <MentionText
-              text={withEvaMentionToken(comment.feedback)}
-              className="mt-1.5 whitespace-pre-wrap break-words text-sm"
-            />
-            <CommentImages comment={comment} />
-            <DetachedNote detached={detached} />
-            <PageCard
-              comment={comment}
-              onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
-            />
-            <ResolvedNote comment={comment} />
-            {onView ? (
-              <div className="mt-1.5 flex">
-                <ViewButton comment={comment} onView={onView} />
-              </div>
-            ) : null}
-          </div>
-        </ChatMessageContextMenu>
-        {replies?.map((post) => (
-          <ChatMessageContextMenu
-            key={post.id}
-            menuButton="inChild"
-            content={post.working ? "" : post.text}
-            extraItems={threadLinkItems(links, comment.id)}
-          >
-            <div>
-              <PostHeader
-                avatar={
-                  post.eva ? (
-                    <IconEva title="Eva" size={20} />
-                  ) : (
-                    <InitialsAvatar initials={previewAuthorInitials(post.author)} />
-                  )
-                }
-                name={post.author}
-                at={post.timestamp}
-              />
-              {post.working ? (
-                <WorkingBubble
-                  label={PREVIEW_COMMENTS_COPY.working}
-                  className="mt-1 ml-7"
-                />
-              ) : (
-                <>
-                  {post.eva ? (
-                    <PreviewPostMarkdown text={post.text} className="mt-1 pl-7 text-sm" />
-                  ) : (
-                    <MentionText
-                      text={post.text}
-                      className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
-                    />
-                  )}
-                  <CommentAttachments
-                    attachments={post.attachments}
-                    className="mt-2 mb-0 pl-7"
-                  />
-                </>
-              )}
+          <MentionText
+            text={withEvaMentionToken(comment.feedback)}
+            className="whitespace-pre-wrap break-words text-sm"
+          />
+          <CommentImages comment={comment} />
+          <DetachedNote detached={detached} />
+          <PageCard
+            comment={comment}
+            onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
+          />
+          <ResolvedNote comment={comment} />
+          {onView ? (
+            <div className="mt-1.5 flex">
+              <ViewButton comment={comment} onView={onView} />
             </div>
-          </ChatMessageContextMenu>
+          ) : null}
+        </CommentPost>
+        {replies?.map((post) => (
+          <CommentPost
+            key={post.id}
+            author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
+            at={post.timestamp}
+            content={post.working ? "" : post.text}
+            menuItems={commentMenuItems({
+              threadHref: previewCommentHrefs(links, comment.id).threadHref,
+            })}
+          >
+            {post.working ? (
+              <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} className="ml-7" />
+            ) : (
+              <>
+                {post.eva ? (
+                  <PreviewPostMarkdown text={post.text} className="pl-7 text-sm" />
+                ) : (
+                  <MentionText
+                    text={post.text}
+                    className="whitespace-pre-wrap break-words pl-7 text-sm"
+                  />
+                )}
+                <CommentAttachments
+                  attachments={post.attachments}
+                  className="mt-2 mb-0 pl-7"
+                />
+              </>
+            )}
+          </CommentPost>
         ))}
         <ThreadQuestion commentId={comment.id} />
         </ConversationContent>
@@ -262,27 +230,6 @@ function ThreadQuestion({ commentId }: { commentId: MessageComment["id"] }) {
         onAnswer={onAnswer}
         isLoading={answering}
       />
-    </div>
-  );
-}
-
-function PostHeader({
-  avatar,
-  name,
-  at,
-}: {
-  avatar: ReactNode;
-  name: string;
-  at: number;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 text-2xs text-muted-foreground">
-      {avatar}
-      <span className="min-w-0 truncate text-xs font-medium text-foreground">
-        {name}
-      </span>
-      <span className="shrink-0 tabular-nums">{compactRelativeTime(at)}</span>
-      <ChatMessageMenuButton className="-my-1 ml-auto size-5" />
     </div>
   );
 }

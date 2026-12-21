@@ -189,8 +189,6 @@ export const previewWakeKindValidator = v.union(
   ...PREVIEW_WAKE_KINDS.map((kind) => v.literal(kind)),
 );
 
-export const routedSourceKindValidator = chatEntityKindValidator;
-
 export const routedThreadStatusValidator = v.union(
   v.literal("open"),
   v.literal("waiting_human"),
@@ -253,7 +251,6 @@ export const runModeValidator = v.union(
   v.literal("implementation"),
   v.literal("resolve_conflicts"),
 );
-
 
 export const webhookEventStatusValidator = v.union(
   v.literal("pending"),
@@ -327,7 +324,6 @@ export const letterSpacingValidator = v.union(
   v.literal("wide"),
   v.literal("wider"),
 );
-
 
 export const FINDING_SEVERITIES = [
   "low",

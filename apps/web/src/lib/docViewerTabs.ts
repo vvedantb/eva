@@ -1,4 +1,3 @@
-/** Kept apart from `search-params` so light bundles (the direct-link comment UI) can build doc links. */
 const docViewerTabs = ["content", "html", "recap", "summary"] as const;
 export type DocViewerTab = (typeof docViewerTabs)[number];
 

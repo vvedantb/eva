@@ -297,7 +297,7 @@ export function PendingCommentCount({ count }: { count: number }) {
   );
 }
 
-export function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
+function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
   return (

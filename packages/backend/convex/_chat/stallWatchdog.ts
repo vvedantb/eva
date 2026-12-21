@@ -15,7 +15,7 @@ import {
 } from "../pendingQuestions";
 import { newestChatRows } from "../_messages/taskEvents";
 
-export async function cancelStaleWorkflow(
+async function cancelStaleWorkflow(
   ctx: MutationCtx,
   workflowId: string,
   streamingEntityIds: string[],

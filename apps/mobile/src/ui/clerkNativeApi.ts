@@ -13,11 +13,7 @@ const clerkEnvironmentSchema = z.object({
     .optional(),
 });
 
-/**
- * Clerk publishable keys encode `<frontend-api-host>$` as base64 after
- * `pk_live_` / `pk_test_`. Returns null if the key is not that shape.
- */
-export function clerkFrontendApiHost(publishableKey: string = PUBLISHABLE_KEY): string | null {
+function clerkFrontendApiHost(publishableKey: string = PUBLISHABLE_KEY): string | null {
   const match = /^pk_(?:live|test)_(.+)$/.exec(publishableKey);
   if (!match) return null;
   let body = match[1];

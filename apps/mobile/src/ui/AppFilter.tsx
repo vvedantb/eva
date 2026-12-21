@@ -47,7 +47,7 @@ export function AppTag({ app }: { app: App }) {
   );
 }
 
-export function AppPicker({ repos, value, onChange }: { repos: App[]; value: string; onChange: (value: string) => void }) {
+function AppPicker({ repos, value, onChange }: { repos: App[]; value: string; onChange: (value: string) => void }) {
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
   const selected = repos.find((repo) => repo._id === value);

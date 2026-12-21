@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-export function CardSurface({ children, testID }: { children: ReactNode; testID?: string }) {
+function CardSurface({ children, testID }: { children: ReactNode; testID?: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <View testID={testID} className="gap-3 rounded-xl border p-3" style={{ backgroundColor: theme.card, borderColor: theme.border }}>

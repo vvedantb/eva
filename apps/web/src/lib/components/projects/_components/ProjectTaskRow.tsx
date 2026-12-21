@@ -62,7 +62,7 @@ export function ProjectInlineRowBody({
   );
 }
 
-export function RowAge({
+function RowAge({
   at,
   className,
 }: {
