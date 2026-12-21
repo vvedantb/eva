@@ -86,6 +86,31 @@ const radixPortal = {
   },
 };
 
+const staticMotion = {
+  name: "static-motion-features",
+  setup(build) {
+    build.onLoad({ filter: /@vvedantb[\\/]ui[\\/]dist[\\/]src[\\/]motion[\\/]lazy-features\.js$/ }, (args) => ({
+      loader: "js",
+      resolveDir: dirname(args.path),
+      contents:
+        'import { domAnimation, domMax } from "motion/react";\n' +
+        "export const loadDomAnimation = () => Promise.resolve(domAnimation);\n" +
+        "export const loadDomMax = () => Promise.resolve(domMax);\n",
+    }));
+  },
+};
+
+const externalKitChunks = {
+  name: "external-kit-chunks",
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, (args) => {
+      if (args.kind === "dynamic-import" && args.importer.replaceAll("\\", "/").includes("/@vvedantb/ui/dist/")) {
+        return { path: args.path, external: true };
+      }
+    });
+  },
+};
+
 const DEDUPE = ["react", "react-dom", "convex", "convex-helpers", "sonner", "@vvedantb/ui", "motion"];
 const PURE = /\/packages\/(backend|shared)\/|\/node_modules\/(\.pnpm\/[^/]+\/node_modules\/)?(ai|@ai-sdk\/[\w-]+|zod)\//;
 
@@ -169,7 +194,7 @@ const optionalPackages = [
   ...BANNED.map(name => name.endsWith("/") ? name + "*" : name),
 ];
 
-function bundle(external) {
+function bundle(external, plugins = []) {
   return esbuild.build({
     entryPoints: [entry],
     absWorkingDir: webRoot,
@@ -191,7 +216,7 @@ function bundle(external) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [embedCss, radixPortal, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, staticMotion, tabler, appResolution],
     logLevel: "warning",
   });
 }
@@ -213,7 +238,7 @@ async function compileCss(cssImports) {
   });
 }
 
-const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages), compileCss([])]);
+const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages, [externalKitChunks]), compileCss([])]);
 const needsFullGraph = Object.values(fast.metafile.outputs).some(output =>
   output.imports.some(item => item.external && item.path !== "fs"),
 );
