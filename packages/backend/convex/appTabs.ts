@@ -79,7 +79,6 @@ export const create = authMutation({
   },
 });
 
-/** Updates a custom tab's name, icon, and port. */
 export const update = authMutation({
   args: {
     id: v.id("appTabs"),
@@ -107,7 +106,6 @@ export const update = authMutation({
   },
 });
 
-/** Toggles whether a custom tab is shown in sessions. */
 export const toggleEnabled = authMutation({
   args: { id: v.id("appTabs"), enabled: v.boolean() },
   returns: v.null(),
@@ -121,7 +119,6 @@ export const toggleEnabled = authMutation({
   },
 });
 
-/** Deletes a custom tab. */
 export const remove = authMutation({
   args: { id: v.id("appTabs") },
   returns: v.null(),

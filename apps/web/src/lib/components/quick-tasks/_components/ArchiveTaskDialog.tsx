@@ -10,34 +10,29 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-/**
- * Archives and unarchives quick tasks, one or a selection. Archive toasts
- * "Task archived" with an Undo, as a session archive does. Shared by the
- * confirm dialogs, the Alt-click bypass and the Unarchive menu items.
- */
 export function useTaskArchive() {
   const { repoId } = useRepo();
-  const archiveTask = useMutation(api.agentTasks.archive).withOptimisticUpdate(
+  const archiveTask = useMutation(api.sessions.deleteWork).withOptimisticUpdate(
     (localStore, args) => {
       patchQuickTask(localStore, args.id, "remove");
     },
   );
   const unarchiveTask = useMutation(
-    api.agentTasks.unarchive,
+    api.sessions.restoreWork,
   ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(localStore, api.agentTasks.listArchived, { repoId }, (cur) =>
+    patchLoadedQuery(localStore, api.sessions.listDeletedWork, { repoId }, (cur) =>
       cur.filter((task) => task._id !== args.id),
     );
   });
 
-  const unarchive = (ids: ReadonlyArray<Id<"agentTasks">>) => {
+  const unarchive = (ids: ReadonlyArray<Id<"sessions">>) => {
     const copy = archiveCopy("task", ids.length);
     return Promise.all(ids.map((id) => unarchiveTask({ id }))).then(
       () => mutationSuccess(copy.unarchived, "task-unarchive"),
       () => mutationError(copy.unarchiveFailed, "task-unarchive"),
     );
   };
-  const archive = (ids: ReadonlyArray<Id<"agentTasks">>) => {
+  const archive = (ids: ReadonlyArray<Id<"sessions">>) => {
     const copy = archiveCopy("task", ids.length);
     return Promise.all(ids.map((id) => archiveTask({ id }))).then(
       () => {
@@ -64,7 +59,7 @@ interface ArchiveTaskDialogProps {
   open: boolean;
   onClose: () => void;
   onDone?: () => void;
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   taskTitle: string;
 }
 

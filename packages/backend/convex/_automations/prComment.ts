@@ -16,12 +16,12 @@ import { resolveAutomationDoc } from "./systemAutomations";
 
 const MAX_BODY_CHARS = 60_000;
 
-/** Posts the run's comment once it succeeds. Only PR-event runs have a head. */
 export async function postRunCommentLater(
   ctx: MutationCtx,
   run: Doc<"automationRuns">,
 ): Promise<void> {
   if (run.headSha === undefined || run.targetUrl === undefined) return;
+  if (run.eventKind === "mentioned") return;
   await ctx.scheduler.runAfter(
     0,
     internal._automations.prComment.postRunComment,
@@ -99,7 +99,6 @@ export const setCommentNodeId = internalMutation({
   },
 });
 
-/** The comment: the automation, the commit it ran on, its result, a link. */
 export function runCommentBody(input: {
   title: string;
   headSha: string;

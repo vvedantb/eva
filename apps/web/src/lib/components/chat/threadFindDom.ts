@@ -101,11 +101,6 @@ export function paintThreadFindHighlights(
   if (active) registry.set(ACTIVE_HIGHLIGHT_NAME, new Highlight(active));
 }
 
-/**
- * The element holding the active match, for scroll-to. Kept separate from
- * painting so that jumping to a match and repainting a growing transcript can
- * be triggered independently — repainting must not yank the scroll position.
- */
 export function findThreadFindMatchElement(
   root: ParentNode,
   query: string,

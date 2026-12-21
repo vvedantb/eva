@@ -8,7 +8,6 @@ export interface ActiveFilterChip<K extends string> {
   label: ReactNode;
 }
 
-/** The "Filtered by" chips above a list (quick tasks, projects): a click clears one filter. */
 export function ActiveFiltersBar<K extends string>({
   filters,
   onClearFilter,

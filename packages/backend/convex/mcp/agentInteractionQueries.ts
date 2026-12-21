@@ -9,16 +9,13 @@ import { hasRepoAccess } from "../functions";
 import { findMainChat } from "../_sessionChats/helpers";
 import { entityVisible } from "../numId";
 import { createNotification } from "../notifications";
-import {
-  chatEntityKindValidator,
-  notificationUrgencyValidator,
-} from "../validators";
+import { notificationUrgencyValidator } from "../validators";
+import { mcpEntityKindValidator } from "./queries";
 
 const PENDING_SCAN_LIMIT = 500;
 
 type ChatHit =
   | { kind: "session"; doc: Doc<"sessions"> }
-  | { kind: "task"; doc: Doc<"agentTasks"> }
   | { kind: "project"; doc: Doc<"projects"> };
 
 async function findChat(ctx: QueryCtx, id: string): Promise<ChatHit | null> {
@@ -32,11 +29,6 @@ async function findChat(ctx: QueryCtx, id: string): Promise<ChatHit | null> {
     return doc ? { kind: "session", doc } : null;
   }
   if (chatId) return null;
-  const taskId = ctx.db.normalizeId("agentTasks", id);
-  if (taskId) {
-    const doc = await ctx.db.get(taskId);
-    return doc ? { kind: "task", doc } : null;
-  }
   const projectId = ctx.db.normalizeId("projects", id);
   if (projectId) {
     const doc = await ctx.db.get(projectId);
@@ -55,22 +47,6 @@ async function questionEntityIds(
   return chat ? [String(chat._id)] : [];
 }
 
-async function chatRepoId(
-  ctx: QueryCtx,
-  hit: ChatHit,
-): Promise<Id<"githubRepos"> | null> {
-  if (hit.kind !== "task") return hit.doc.repoId;
-  if (hit.doc.repoId) return hit.doc.repoId;
-  if (!hit.doc.projectId) return null;
-  const project = await ctx.db.get(hit.doc.projectId);
-  return project?.repoId ?? null;
-}
-
-/**
- * Unanswered AskUserQuestion prompts on chats the user can reach. Narrow with
- * `entityId` (one chat) or `questionId` (one row). Rows on chats the user
- * cannot reach are dropped silently, so a stranger's id confirms nothing.
- */
 export const listPendingQuestionsForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -84,8 +60,9 @@ export const listPendingQuestionsForUser = internalQuery({
       payload: v.string(),
       createdAt: v.number(),
       entityId: v.string(),
-      kind: chatEntityKindValidator,
+      kind: mcpEntityKindValidator,
       numId: v.optional(v.number()),
+      projectNumId: v.optional(v.number()),
       title: v.string(),
       repoOwner: v.string(),
       repoName: v.string(),
@@ -122,18 +99,22 @@ export const listPendingQuestionsForUser = internalQuery({
         if (row.answer !== undefined) return null;
         const hit = await findChat(ctx, row.entityId);
         if (!hit) return null;
-        const repoId = await chatRepoId(ctx, hit);
-        if (!repoId) return null;
-        const [hasAccess, repo] = await Promise.all([
+        const repoId = hit.doc.repoId;
+        const projectId =
+          hit.kind === "session" ? hit.doc.projectId : undefined;
+        const [hasAccess, repo, project] = await Promise.all([
           hasRepoAccess(ctx.db, repoId, userId),
           ctx.db.get(repoId),
+          projectId === undefined ? null : ctx.db.get(projectId),
         ]);
-        return hasAccess && repo ? { row, hit, repo } : null;
+        return hasAccess && repo
+          ? { row, hit, repo, projectNumId: project?.numId }
+          : null;
       }),
     );
     for (const entry of resolved) {
       if (entry === null) continue;
-      const { row, hit, repo } = entry;
+      const { row, hit, repo, projectNumId } = entry;
       result.push({
         questionId: row._id,
         toolUseId: row.toolUseId,
@@ -142,6 +123,7 @@ export const listPendingQuestionsForUser = internalQuery({
         entityId: row.entityId,
         kind: hit.kind,
         numId: hit.doc.numId,
+        projectNumId,
         title: hit.doc.title,
         repoOwner: repo.owner,
         repoName: repo.name,
@@ -152,17 +134,6 @@ export const listPendingQuestionsForUser = internalQuery({
   },
 });
 
-/**
- * Puts an agent's message in the user's own inbox through the shared
- * `createNotification` path (href derivation, email scheduling). The chat, if
- * any, was already resolved and access-checked by the MCP tool; it is
- * re-normalised here so a bad id links nothing rather than throwing.
- *
- * Urgency is the modifier on the routing table
- * (`@eva/shared/notificationRouting`): `normal` rides the daily digest, `low`
- * stays in the inbox only (no digest, no toast or chime). With a chat it is a
- * Needs you question.
- */
 export const notifyUserFromAgent = internalMutation({
   args: {
     userId: v.string(),
@@ -170,7 +141,7 @@ export const notifyUserFromAgent = internalMutation({
     message: v.optional(v.string()),
     urgency: notificationUrgencyValidator,
     chat: v.optional(
-      v.object({ kind: chatEntityKindValidator, id: v.string() }),
+      v.object({ kind: mcpEntityKindValidator, id: v.string() }),
     ),
   },
   returns: v.id("notifications"),
@@ -181,7 +152,6 @@ export const notifyUserFromAgent = internalMutation({
       repoId?: Id<"githubRepos">;
       sessionId?: Id<"sessions">;
       projectId?: Id<"projects">;
-      taskId?: Id<"agentTasks">;
     } = {};
     const chat = args.chat;
     if (chat?.kind === "session") {
@@ -190,6 +160,7 @@ export const notifyUserFromAgent = internalMutation({
       if (session) {
         link.repoId = session.repoId;
         link.sessionId = session._id;
+        link.projectId = session.projectId;
       }
     } else if (chat?.kind === "project") {
       const projectId = ctx.db.normalizeId("projects", chat.id);
@@ -197,17 +168,6 @@ export const notifyUserFromAgent = internalMutation({
       if (project) {
         link.repoId = project.repoId;
         link.projectId = project._id;
-      }
-    } else if (chat?.kind === "task") {
-      const taskId = ctx.db.normalizeId("agentTasks", chat.id);
-      const task = taskId ? await ctx.db.get(taskId) : null;
-      if (task) {
-        link.taskId = task._id;
-        link.projectId = task.projectId;
-        const project = task.projectId
-          ? await ctx.db.get(task.projectId)
-          : null;
-        link.repoId = task.repoId ?? project?.repoId;
       }
     }
 

@@ -32,7 +32,8 @@ const teamWithLogoValidator = v.object({
   userRole: v.union(v.literal("owner"), v.literal("member")),
 });
 
-async function resolveDisplayName(
+/** The team's name as the user sees it: personal teams read "My Team" or "<owner>'s Team". */
+export async function resolveDisplayName(
   ctx: QueryCtx,
   team: Doc<"teams">,
   currentUserId: Id<"users">,
@@ -67,7 +68,6 @@ async function assertTeamMember(
   }
 }
 
-/** Gets the user's personal team, creating one (with owner membership) if it doesn't exist. */
 export const getOrCreatePersonal = internalMutation({
   args: { userId: v.id("users") },
   returns: v.id("teams"),
@@ -102,7 +102,6 @@ export const getOrCreatePersonal = internalMutation({
   },
 });
 
-/** Creates a new team and adds the current user as owner. */
 export const create = authMutation({
   args: {
     name: v.string(),
@@ -130,7 +129,6 @@ export const create = authMutation({
   },
 });
 
-/** Lists all teams the current user belongs to, with display names, logos, and user role. */
 export const list = authQuery({
   args: {},
   returns: v.array(teamWithLogoValidator),
@@ -178,7 +176,6 @@ export const get = authQuery({
   },
 });
 
-/** Updates team settings (name). Only team owners can update. */
 export const update = authMutation({
   args: {
     id: v.id("teams"),
@@ -201,7 +198,6 @@ export const update = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a team logo (any team member). */
 export const generateLogoUploadUrl = authMutation({
   args: { teamId: v.id("teams") },
   returns: v.string(),
@@ -240,7 +236,6 @@ export const setLogo = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a team sidebar background (any member). */
 export const generateBackgroundUploadUrl = authMutation({
   args: { teamId: v.id("teams") },
   returns: v.string(),
@@ -317,6 +312,16 @@ export const remove = authMutation({
     );
     for (const repo of teamRepos) {
       await ctx.db.patch(repo._id, { teamId: undefined });
+    }
+
+    const teamConnections = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("connectedAccounts")
+        .withIndex("by_team_and_provider", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    for (const connection of teamConnections) {
+      await ctx.db.delete(connection._id);
     }
 
     const teamEnvVars = await ctx.db

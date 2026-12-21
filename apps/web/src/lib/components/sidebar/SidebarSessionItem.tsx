@@ -7,7 +7,6 @@ import {
   HoverCardContent,
   HoverCardTrigger,
   LoadingState,
-  RelativeDateTime,
   UnreadDot,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
@@ -33,6 +32,7 @@ import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessions
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -116,7 +116,6 @@ function SessionPrIcon({
   );
 }
 
-/** A sidebar row's leading slot: question mark, working grid, else the sandbox dot. */
 export function SessionStatusLeading({
   label,
   dotClassName,
@@ -149,7 +148,6 @@ export function SessionStatusLeading({
   );
 }
 
-/** Muted "Regenerating…" beside the title while a new one is being written. */
 export function TitleRegeneratingHint({
   show,
   className,
@@ -273,10 +271,7 @@ export function SidebarSessionItem({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <SessionPrIcon prUrl={prUrl} prState={prState} />
-              <RelativeDateTime
-                at={activityAt}
-                className="shrink-0 text-2xs text-muted-foreground"
-              />
+              <SidebarRowTime at={activityAt} />
             </div>
           </div>
         </div>
@@ -289,10 +284,6 @@ export function SidebarSessionItem({
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
-          <RelativeDateTime
-            at={activityAt}
-            className="shrink-0 text-2xs text-muted-foreground"
-          />
           {trailingMark}
         </div>
       )}
@@ -314,6 +305,7 @@ export function SidebarSessionItem({
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}
+          updatedAt={updatedAt}
           userId={userId}
           baseBranch={baseBranch}
         />

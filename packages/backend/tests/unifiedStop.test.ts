@@ -4,6 +4,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { SANDBOX_HELD_ERROR } from "../convex/_sessions/stop";
 import { modules } from "./_helpers/convexModules";
+import { insertCoordinatorSession, insertProjectSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|stop-owner";
@@ -33,40 +34,33 @@ async function fixture() {
       numId: 1,
       updatedAt: 0,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "project", projectId },
+    const sessionId = await insertCoordinatorSession(ctx.db, {
+      projectId,
       repoId,
       userId,
       title: "Billing revamp",
       status: "active",
       sandboxId: "sbx_project",
     });
-    const taskId = await ctx.db.insert("agentTasks", {
-      title: "Split invoices",
-      status: "in_progress",
-      numId: 2,
-      repoId,
+    const taskSessionId = await insertProjectSession(ctx.db, {
       projectId,
-      createdAt: 0,
-      updatedAt: 0,
-      createdBy: userId,
-    });
-    const quickTaskId = await ctx.db.insert("agentTasks", {
-      title: "Bump deps",
-      status: "todo",
-      numId: 3,
       repoId,
-      createdAt: 0,
-      updatedAt: 0,
-      createdBy: userId,
-    });
-    return {
       userId,
-      projectId,
-      sessionId,
-      taskId,
-      quickTaskId,
-    };
+      title: "Split invoices",
+      workStatus: "in_progress",
+      status: "active",
+      sandboxId: "sbx_task",
+      numId: 2,
+    });
+    const emptyProjectId = await ctx.db.insert("projects", {
+      repoId,
+      userId,
+      title: "Not started",
+      rawInput: "not started",
+      numId: 3,
+      updatedAt: 0,
+    });
+    return { userId, repoId, projectId, sessionId, taskSessionId, emptyProjectId };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
 }
@@ -77,20 +71,10 @@ describe("stopWorkSandbox", () => {
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
-        const repoId = (await ctx.db.get(f.sessionId))?.repoId;
-        if (!repoId) throw new Error("fixture session missing");
-        const taskSessionId = await ctx.db.insert("sessions", {
-          owner: { kind: "task", taskId: f.taskId },
-          repoId,
-          userId: f.userId,
-          title: "Split invoices",
-          status: "active",
-          sandboxId: "sbx_task",
-        });
         await ctx.db.insert("turns", {
-          entityId: taskSessionId,
-          sessionId: taskSessionId,
-          streamingEntityId: String(taskSessionId),
+          entityId: f.taskSessionId,
+          sessionId: f.taskSessionId,
+          streamingEntityId: String(f.taskSessionId),
           taskRun: { mode: "implementation" },
           state: "running",
           open: true,
@@ -98,13 +82,13 @@ describe("stopWorkSandbox", () => {
           leaseExpiresAt: Date.now() + 120_000,
           leaseGeneration: 1,
           model: "claude:sonnet",
-          repoId,
+          repoId: f.repoId,
           workflowId: "wf_task_run",
         });
       });
       await expect(
         f.asUser.mutation(api.sessions.stopWorkSandbox, {
-          target: { taskId: f.taskId },
+          target: { sessionId: f.taskSessionId },
         }),
       ).rejects.toThrow(SANDBOX_HELD_ERROR);
     },
@@ -112,21 +96,21 @@ describe("stopWorkSandbox", () => {
   );
 
   test(
-    "never creates a session (the web Stop used to)",
+    "never creates a coordinator session (the web Stop used to)",
     async () => {
       const f = await fixture();
       expect(
         await f.asUser.mutation(api.sessions.stopWorkSandbox, {
-          target: { taskId: f.quickTaskId },
+          target: { projectId: f.emptyProjectId },
         }),
       ).toBeNull();
-      const sessions = await f.t.run(async (ctx) =>
+      const coordinator = await f.t.run(async (ctx) =>
         ctx.db
           .query("sessions")
-          .filter((q) => q.eq(q.field("owner.kind"), "task"))
-          .collect(),
+          .withIndex("by_coordinator_of", (q) => q.eq("coordinatorOf", f.emptyProjectId))
+          .first(),
       );
-      expect(sessions).toEqual([]);
+      expect(coordinator).toBeNull();
     },
     TIMEOUT_MS,
   );

@@ -1,5 +1,6 @@
 import { cn } from "@vvedantb/ui";
 import { m } from "motion/react";
+import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   createContext,
   use,
@@ -36,7 +37,6 @@ function useSharedLayoutNav() {
 const sidebarNavPillClass =
   "pointer-events-none absolute inset-0 rounded-menu-item bg-sidebar-accent";
 
-/** Animated nav list — shared `layoutId` background slides between items on hover/active. */
 export function SharedLayoutNav({
   layoutId,
   children,
@@ -57,13 +57,6 @@ export function SharedLayoutNav({
   );
 }
 
-/**
- * Per-item surface; highlight follows hover, else the active route.
- *
- * Remaining props land on the outer element so the surface can be the child of
- * an `asChild` trigger (context menus, tooltips) — those pass their handlers and
- * ref down as props, and a surface that swallowed them would never open.
- */
 export function SharedLayoutNavSurface({
   itemId,
   isActive,
@@ -97,20 +90,16 @@ export function SharedLayoutNavSurface({
   );
 }
 
-export function sidebarNavLinkClass(
-  isActive: boolean,
-  collapsed?: boolean,
-): string {
+export function sidebarNavLinkClass(isActive: boolean): string {
   return cn(
-    "group motion-press active:scale-[0.99] flex w-full items-center gap-2 rounded-menu-item px-4 py-1.5 text-2sm leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/35",
-    collapsed && "lg:justify-center lg:px-0",
+    "group motion-press active:scale-[0.99] flex w-full items-center gap-2 rounded-menu-item py-1.5 text-2sm leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/35",
+    SESSIONS_ROW_X,
     isActive
       ? "font-medium text-sidebar-primary"
       : "text-sidebar-foreground/80 hover:text-sidebar-foreground",
   );
 }
 
-/** Section group label above a cluster of sidebar nav rows (Build / Ship / …). */
 export const sidebarSectionLabelClass =
   "px-4 py-1 text-2xs font-medium text-muted-foreground/55";
 

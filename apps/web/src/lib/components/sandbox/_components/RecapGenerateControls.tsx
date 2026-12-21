@@ -22,11 +22,6 @@ interface RecapGenerateControlsProps {
   variant?: "default" | "ghost";
 }
 
-/**
- * Model picker (traits live in the same menu) and Generate button for a PR
- * recap. Mounted in both the empty state and the panel toolbar so a recap can
- * be regenerated on a different model without leaving the tab.
- */
 export function RecapGenerateControls({
   repoId,
   model,

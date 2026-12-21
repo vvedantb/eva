@@ -17,19 +17,12 @@ import {
   SheetTitle,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
+import { useConversation } from "@vvedantb/native-ui/ai";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web's "Cite" on a phone. A press on a highlighted span cannot work
- * there: a press and hold opens the message menu. So the menu has "Select
- * text", which opens the reply as selectable text in a sheet; the person
- * highlights a part and taps "Quote". Each quote waits above the field as a
- * chip, and goes with the next send as a `<cited_assistant>` block, as the
- * web's (`appendCitationsToPrompt`). Kept by the chat screen, so the hold
- * menu (in the transcript) and the composer (in the dock) share them.
- */
 export function useQuotes() {
   const [items, setItems] = useState<AssistantCitation[]>([]);
   const [selecting, setSelecting] = useState<{ messageId: string; text: string } | null>(null);
@@ -111,11 +104,6 @@ function SelectTextSheet({
   );
 }
 
-/**
- * The quotes waiting above the field, as the web `PendingCitationChips`: a
- * quote mark and the start of the quote in a bordered card chip. A tap takes
- * it out (it shows ×), as the phone's mention chips; 32 high, 44 with slop.
- */
 export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"> }) {
   const theme = EVA_THEME[useScheme()];
   return quotes.items.map((quote) => {
@@ -127,8 +115,8 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
         accessibilityLabel={`Remove citation: ${label}`}
         hitSlop={{ top: 6, bottom: 6 }}
         onPress={() => quotes.remove(quote.id)}
-        className="h-8 max-w-full flex-row items-center gap-1 rounded-md border pl-2 pr-1.5 active:opacity-70"
-        style={{ backgroundColor: theme.card, borderColor: theme.border }}
+        className="h-8 max-w-full flex-row items-center gap-1 rounded-lg pl-1.5 pr-1.5 active:opacity-70"
+        style={{ backgroundColor: `${theme.foreground}0f` }}
       >
         <IconQuote size={14} color={theme.mutedForeground} />
         <Text numberOfLines={1} className="shrink font-instrument-sans text-sm" style={{ color: theme.foreground }}>
@@ -140,20 +128,54 @@ export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"
   });
 }
 
-/**
- * A quote in a sent message, as the web `CitationCard`: the quote in a card,
- * muted with a quote mark, at most four lines, and the note under it.
- */
-export function QuoteCard({ text }: { text: string }) {
+export function QuoteCard({
+  text,
+  lines = 4,
+  onPress,
+}: {
+  text: string;
+  lines?: number;
+  onPress?: () => void;
+}) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <View className="flex-row items-start gap-2 rounded-lg border px-3 py-2.5" style={{ backgroundColor: theme.card, borderColor: theme.border }}>
-      <View className="pt-0.5">
-        <IconQuote size={14} color={theme.mutedForeground} />
-      </View>
-      <Text numberOfLines={4} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={onPress ? `Show quoted message: ${text}` : undefined}
+      className="flex-row gap-2 active:opacity-70"
+    >
+      <View className="w-0.5 rounded-full" style={{ backgroundColor: `${theme.foreground}38` }} />
+      <Text numberOfLines={lines} className="min-w-0 flex-1 font-instrument-sans text-xs" style={{ color: theme.mutedForeground, lineHeight: 19 }}>
         {text}
       </Text>
+    </Pressable>
+  );
+}
+
+export function ReplyQuote({
+  quote,
+  rowIndex,
+  onShown,
+}: {
+  quote: { messageId: string; text: string };
+  rowIndex: (messageId: string) => number;
+  onShown: (messageId: string) => void;
+}) {
+  const { scrollRef } = useConversation();
+  const reduceMotion = useReducedMotion();
+  return (
+    <View className="mb-2">
+      <QuoteCard
+        text={quote.text}
+        lines={2}
+        onPress={() => {
+          const row = rowIndex(quote.messageId);
+          if (row >= 0) scrollRef.current?.scrollToIndex?.({ index: row, animated: !reduceMotion, viewPosition: 0.5 });
+          onShown(quote.messageId);
+        }}
+      />
     </View>
   );
 }

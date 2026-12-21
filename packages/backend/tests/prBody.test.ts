@@ -9,21 +9,6 @@ import {
 } from "../convex/prBody";
 import { insertPrDescription } from "../convex/_github/prDescriptionPrompt";
 
-test("buildTaskPrSections numbers change requests", () => {
-  const sections = buildTaskPrSections("Ship the toggle", [
-    "Bump contrast",
-    "Fix focus ring",
-  ]);
-
-  expect(sections).toEqual([
-    { heading: "Task", content: "Ship the toggle" },
-    {
-      heading: "Change Requests",
-      content: "1. Bump contrast\n2. Fix focus ring",
-    },
-  ]);
-});
-
 test("buildProjectPrSections lists completed tasks with optional descriptions", () => {
   expect(
     buildProjectPrSections("Carepulse rollout", "Phase 1", [
@@ -56,7 +41,7 @@ test("buildPrBody joins sections and appends Eva footer link", () => {
 test("upsertRelatedPrsBlock lists a task's sibling PRs once, above the footer", () => {
   const evaUrl = "https://eva.example.com/task/1";
   const body = buildPrBody(
-    buildTaskPrSections("Merge api #12 first", []),
+    buildTaskPrSections("Merge api #12 first"),
     evaUrl,
   );
   const api = { label: "acme/api", url: "https://github.com/acme/api/pull/12" };

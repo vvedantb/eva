@@ -30,7 +30,7 @@ type TaskStatus = DisplayTaskStatus;
 interface ChangeStatusModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   onSuccess: () => void;
 }
 
@@ -41,10 +41,10 @@ export function ChangeStatusModal({
   onSuccess,
 }: ChangeStatusModalProps) {
   const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
+    api.sessions.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     patchQuickTask(localStore, args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
     });
   });

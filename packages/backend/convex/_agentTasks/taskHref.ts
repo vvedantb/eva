@@ -1,23 +1,20 @@
-import { entityHref } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
-import { findWorkSession } from "../_sessions/owner";
 
-/**
- * The page a task opens: its session's `/sessions/N` for a quick task or a
- * session's task record, so links skip the `/quick-tasks/N` redirect. A
- * project's task, or a task with no session yet, keeps `/quick-tasks/N`.
- */
+/** The page of a piece of work: its project page for a project session, else its session page. */
 export async function taskHref(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
-  task: Pick<Doc<"agentTasks">, "_id" | "numId" | "projectId">,
+  session: Pick<Doc<"sessions">, "_id" | "numId" | "projectId">,
+  knownProject?: Doc<"projects"> | null,
 ): Promise<string> {
-  if (task.projectId === undefined) {
-    const session = await findWorkSession(db, task);
-    if (session?.numId !== undefined) {
-      return entityHref("session", repo, session.numId);
-    }
+  if (session.projectId === undefined) {
+    return entityHref("session", repo, session.numId);
   }
-  return entityHref("task", repo, task.numId);
+  const project =
+    knownProject === undefined ? await db.get(session.projectId) : knownProject;
+  return project?.numId !== undefined && session.numId !== undefined
+    ? projectTaskPath(repoBasePath(repo), project.numId, session.numId)
+    : entityHref("session", repo, session.numId);
 }

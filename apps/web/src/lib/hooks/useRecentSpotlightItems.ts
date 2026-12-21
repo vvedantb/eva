@@ -24,11 +24,6 @@ function parseRecents(value: RecentSpotlightItem[]): RecentSpotlightItem[] {
   );
 }
 
-/**
- * The last few results opened from spotlight, shown before anything has been
- * typed. Deduped by href, so opening the same session twice does not push
- * everything else out of the list.
- */
 export function useRecentSpotlightItems() {
   const [stored, setStored] = useLocalStorage<RecentSpotlightItem[]>(
     SPOTLIGHT_RECENTS_KEY,

@@ -19,7 +19,7 @@ import { readBoolean } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
 import { buildTitleDigest } from "./_sessions/prompts";
 import { ownedSessionOwnerValidator } from "./_sessions/owner";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 
 const TEXT_GEN_MODEL = "openai/gpt-6-luna";
 
@@ -111,7 +111,7 @@ export const generateOwnerTitle = internalAction({
   handler: async (ctx, args) => {
     try {
       const title = await generateRequestTitle(
-        args.owner.kind,
+        args.owner.kind === "work" ? "task" : "project",
         tokenizedToDisplayText(args.prompt),
       );
       if (!title) {
@@ -221,7 +221,7 @@ export const regenerateProjectTitle = action({
  */
 export const generateTaskTags = internalAction({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     title: v.string(),
     description: v.optional(v.string()),
     existingTags: v.array(v.string()),
@@ -277,8 +277,8 @@ export const generateTaskTags = internalAction({
       if (tags.length === 0) {
         return null;
       }
-      await ctx.runMutation(internal.agentTasks.applyGeneratedTags, {
-        taskId: args.taskId,
+      await ctx.runMutation(internal._agentTasks.internal.applyGeneratedTags, {
+        sessionId: args.sessionId,
         tags,
       });
     } catch (error) {
@@ -390,7 +390,7 @@ function cleanPrediction(raw: string): string {
  */
 export const predictNextMessageInternal = internalAction({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     replyId: v.id("messages"),
   },
   returns: v.string(),
@@ -437,7 +437,7 @@ const predictionCache = new ActionCache(components.actionCache, {
  */
 export const predictNextMessage = action({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
   },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
@@ -548,7 +548,7 @@ Rules:
 - Then at most two short paragraphs, separated by a blank line: first what was built or decided, then what is waiting on the user (approvals, questions, unpushed work, failures).
 - Write them as normal sentences. Never start a paragraph with a label such as "Built:" or "Waiting on the user:".
 - If nothing is waiting on the user, leave that out; do not say so.
-- Hard limit: 80 words in total. Cut detail before you go over. Plain prose, no headings, no bullet lists, no code or backticks.
+- The reader scans this card in seconds: keep only what they need to act. Plain prose, no headings, no bullet lists, no code or backticks.
 - Write in the third person about the agent ("the agent", or no subject); never copy its "I" sentences.
 - State only facts from the transcript. Do not invent names, numbers or results.${chips}
 
@@ -559,6 +559,9 @@ Transcript, oldest first (the newest part when it is long):
 ${context.transcript || "(no messages)"}`,
     providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
   });
+  if (result.finishReason !== "stop") {
+    throw new Error(`Recap did not finish: ${result.finishReason}`);
+  }
   return keepKnownMentions(stripWrappingQuotes(result.text), context.allowedIds);
 }
 

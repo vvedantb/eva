@@ -49,7 +49,6 @@ describe("isSandboxVmTab", () => {
   test("tabs that read Convex, not the VM, do not", () => {
     for (const tab of [
       "review",
-      "agents",
       "prd",
       "designs",
       "artifacts",

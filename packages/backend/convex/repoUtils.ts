@@ -4,7 +4,6 @@ import { findRepoEnvVarDoc } from "./_envVars/documentStore";
 
 type Ctx = { db: GenericDatabaseReader<DataModel> };
 
-/** Checks whether any table in the system still references the given repo. */
 export async function hasRepoReferences(
   ctx: Ctx,
   repoId: Id<"githubRepos">,
@@ -29,10 +28,6 @@ export async function hasRepoReferences(
     findRepoEnvVarDoc(ctx.db, repoId),
     ctx.db
       .query("repoSnapshots")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .first(),
-    ctx.db
-      .query("agentTasks")
       .withIndex("by_repo", (q) => q.eq("repoId", repoId))
       .first(),
     ctx.db

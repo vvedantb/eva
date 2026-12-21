@@ -1,12 +1,11 @@
 import { v } from "convex/values";
-import { authQuery, hasRepoAccess } from "./functions";
+import { accessibleRepoIds, authQuery } from "./functions";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import {
   DAY_MS,
   HOUR_MS,
   summariseUsage,
 } from "./_logs/usageSummary";
-
-const MAX_ROWS = 5000;
 
 const usageTotalsFields = {
   costUsd: v.number(),
@@ -32,11 +31,10 @@ const emptySummary = {
   },
   byModel: [],
   buckets: [],
-  truncated: false,
 };
 
 /**
- * Spend and token usage for a repo over `[startTime, endTime)`, aggregated
+ * Spend and token usage for one or more repos over `[startTime, endTime)`, aggregated
  * from the denormalised usage columns only. The client passes both bounds
  * (quantised) so the query never reads the clock; `tzOffsetMinutes` follows
  * `Date.prototype.getTimezoneOffset` so buckets align to the user's local
@@ -44,7 +42,7 @@ const emptySummary = {
  */
 export const summary = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: v.array(v.id("githubRepos")),
     startTime: v.number(),
     endTime: v.number(),
     bucket: v.union(v.literal("hour"), v.literal("day")),
@@ -67,31 +65,34 @@ export const summary = authQuery({
         completions: v.number(),
         inputTokens: v.number(),
         outputTokens: v.number(),
+        cacheReadTokens: v.number(),
+        cacheCreationTokens: v.number(),
       }),
     ),
-    truncated: v.boolean(),
   }),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return emptySummary;
-    }
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    if (repoIds.length === 0) return emptySummary;
 
-    const rows = await ctx.db
-      .query("logs")
-      .withIndex("by_repo_and_created", (q) =>
-        q
-          .eq("repoId", args.repoId)
-          .gte("createdAt", args.startTime)
-          .lt("createdAt", args.endTime),
-      )
-      .order("desc")
-      .take(MAX_ROWS);
+    const perRepo = await Promise.all(
+      repoIds.map((repoId) =>
+        readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("logs")
+            .withIndex("by_repo_and_created", (q) =>
+              q
+                .eq("repoId", repoId)
+                .gte("createdAt", args.startTime)
+                .lt("createdAt", args.endTime),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
+      ),
+    );
 
-    const aggregated = summariseUsage(rows, {
+    return summariseUsage(perRepo.flat(), {
       bucketMs: args.bucket === "hour" ? HOUR_MS : DAY_MS,
       tzOffsetMs: (args.tzOffsetMinutes ?? 0) * 60_000,
     });
-
-    return { ...aggregated, truncated: rows.length >= MAX_ROWS };
   },
 });

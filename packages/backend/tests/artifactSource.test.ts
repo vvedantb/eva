@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|artifact-source";
@@ -34,17 +33,21 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
       repoId,
       userId,
+      createdBy: userId,
+      workStatus: "in_progress",
       title: "Build the artifacts tab",
       status: "active",
       numId: 42,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const quickSessionId = await ctx.db.insert("sessions", {
       repoId,
+      userId,
       title: "Quick artifact",
-      status: "code_review",
+      status: "closed",
+      workStatus: "code_review",
       numId: 7,
       createdAt: now,
       updatedAt: now,
@@ -84,7 +87,7 @@ async function fixture() {
       strangerUserId,
       teamId,
       sessionId,
-      taskId,
+      quickSessionId,
       projectId,
       sessionArtifactId,
       unlinkedId,
@@ -117,7 +120,7 @@ describe("artifact source linkage", () => {
 
       expect(
         await f.asUser.query(api.artifacts.listForSource, {
-          source: { kind: "task", taskId: f.taskId },
+          source: { kind: "session", sessionId: f.quickSessionId },
         }),
       ).toEqual([]);
     },

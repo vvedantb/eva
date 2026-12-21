@@ -1,11 +1,6 @@
 const WEBHOOK_HOST = "api2.cursor.sh";
 const WEBHOOK_PATH_PREFIX = "/automations/webhook/";
 
-/**
- * Accepts only Cursor Grok Bot routine webhooks.
- * Rejects other hosts, http, credentials, ports, query, and hash so a stored
- * URL cannot be used as SSRF.
- */
 export function parseGrokBotWebhookUrl(raw: string): string | null {
   const trimmed = raw.trim();
   let parsed: URL;
@@ -27,7 +22,6 @@ export function parseGrokBotWebhookUrl(raw: string): string | null {
   return `https://${WEBHOOK_HOST}${WEBHOOK_PATH_PREFIX}${id}`;
 }
 
-/** Strips a leading `Bearer ` if the user pasted the full header. */
 export function normalizeGrokBotWebhookKey(raw: string): string | null {
   let trimmed = raw.trim();
   if (trimmed.toLowerCase().startsWith("bearer ")) {

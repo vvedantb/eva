@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
@@ -150,10 +150,8 @@ function RunAccordion({
   const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
   const cancelRun = useMutation(api.automations.cancelRun);
 
-  const streamingEntityId = `automation-run-${run._id}`;
-  const streaming = useQuery(
-    api.streaming.get,
-    isActive ? { entityId: streamingEntityId } : "skip",
+  const streaming = useStreamingActivity(
+    isActive ? `automation-run-${run._id}` : undefined,
   );
 
   const elapsed = useActivityElapsedSeconds(run.startedAt, isActive);

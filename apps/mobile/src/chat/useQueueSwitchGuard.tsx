@@ -29,13 +29,6 @@ type PendingSwitch =
   | { kind: "model"; model: AIModel }
   | { kind: "account"; accountId: Id<"userProviderAccounts"> | null };
 
-/**
- * The web `useChatQueueGate` model and account guard: while queued messages
- * wait out a usage limit, a switch to another provider or account would send
- * them now, so it asks first ("Send queued messages now?"), then switches the
- * held messages to the new credential (`queuedMessages.switchCredential`).
- * Returns the guarded pick and the confirm to render.
- */
 export function useQueueSwitchGuard({
   parentId,
   messagesNewestFirst,

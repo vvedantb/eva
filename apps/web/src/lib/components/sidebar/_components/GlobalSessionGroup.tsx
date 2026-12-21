@@ -5,6 +5,7 @@ import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { Spinner, CountPop, countLabel } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { AnimatePresence } from "motion/react";
 import {
   RepoSectionGroup,
@@ -15,7 +16,6 @@ import { SidebarSessionListRow } from "@/lib/components/sidebar/_components/Side
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 import {
   repoBasePaths,
-  repoSessionsIndexPath,
   sessionRowMatchesPath,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { previewSessions } from "@/lib/components/sidebar/_utils/sessionListPreview";
@@ -43,11 +43,6 @@ interface GlobalSessionGroupProps {
   listMode: SessionListMode;
 }
 
-/**
- * One collapsible app group in the global Sessions sidebar: logo + title,
- * `+` â†’ that app's sessions composer, then Active or Archived rows for the
- * current list mode (capped with Show more).
- */
 export function GlobalSessionGroup({
   repo,
   pathname,
@@ -62,6 +57,7 @@ export function GlobalSessionGroup({
   listMode,
 }: GlobalSessionGroupProps) {
   const navigate = useNavigate();
+  const newWork = useNewWork();
   const [isListExpanded, setIsListExpanded] = useState(false);
   const label = repoDisplayLabel(repo);
   const baseUrl = `${repoBasePaths(repo)[0]}/sessions`;
@@ -120,7 +116,7 @@ export function GlobalSessionGroup({
             label={`New session in ${label}`}
             icon={IconPlus}
             onClick={() => {
-              navigate({ to: repoSessionsIndexPath(repo) });
+              newWork.open({ repoId: repo._id });
               onNavigate?.();
             }}
           />

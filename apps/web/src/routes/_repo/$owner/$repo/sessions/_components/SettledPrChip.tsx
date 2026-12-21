@@ -1,5 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { DONE_LABELS, settledPrLabel } from "@eva/shared";
+import { isStandaloneWorkSession } from "@eva/shared/quickTaskSessionPage";
 import { useLocation } from "@tanstack/react-router";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
 import { IconCheck } from "@tabler/icons-react";
@@ -8,12 +9,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 
-/**
- * On the composer's chip row of a live standalone session whose PRs are all
- * merged or closed: "Mark as Done", with "PR merged" or "PR closed" as its
- * tooltip. The session stays live until someone marks it done; the toast's
- * Undo reopens it.
- */
 export function SettledPrChip({ session }: { session: Doc<"sessions"> }) {
   const { repo } = useRepo();
   const { pathname } = useLocation();
@@ -26,7 +21,7 @@ export function SettledPrChip({ session }: { session: Doc<"sessions"> }) {
   if (
     label === undefined ||
     pathSegment === null ||
-    session.owner.kind !== "standalone"
+    !isStandaloneWorkSession(session)
   ) {
     return null;
   }

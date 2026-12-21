@@ -1,6 +1,6 @@
 export {
   list,
-  countActiveSessions,
+  listActiveSessionStarters,
   get,
   getAccessibleForAction,
   getByIdString,
@@ -27,10 +27,10 @@ export {
   updateConfig,
   updateMcpRootPrompt,
   toggleHidden,
-  generateLogoUploadUrl,
-  setLogo,
   deleteInternal,
 } from "./_githubRepos/mutations";
+
+export { refreshLogo } from "./_githubRepos/logo";
 
 export {
   upsert,

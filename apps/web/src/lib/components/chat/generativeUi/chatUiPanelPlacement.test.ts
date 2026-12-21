@@ -41,6 +41,16 @@ describe("placeChatUiPanels", () => {
     expect(trailing).toEqual([]);
   });
 
+  it("holds back panels older than the window until older history is known", () => {
+    const { byMessageId, trailing } = placeChatUiPanels(
+      [panel("old", 5, "unloaded")],
+      [row("m1", 10)],
+      undefined,
+    );
+    expect(byMessageId.size).toBe(0);
+    expect(trailing).toEqual([]);
+  });
+
   it("trails a panel older than every row once all history is loaded", () => {
     const { trailing } = placeChatUiPanels(
       [panel("a", 5)],

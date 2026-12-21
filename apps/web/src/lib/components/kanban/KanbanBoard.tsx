@@ -13,6 +13,7 @@ import {
 } from "@eva/shared/quickTaskColumns";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
+import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
 import {
   cn,
   KanbanCard,
@@ -38,7 +39,7 @@ interface BaseTask {
   _id: string;
   title: string;
   description?: string;
-  status: TaskStatus;
+  workStatus: TaskStatus;
 }
 
 interface KanbanBoardProps<T extends BaseTask> {
@@ -56,8 +57,7 @@ interface KanbanBoardProps<T extends BaseTask> {
   columnFooter?: (status: TaskStatus) => ReactNode;
 }
 
-/** `capped`: the server stopped counting, so `count` is a lower bound. */
-export type ColumnCount = { count: number; capped: boolean };
+type ColumnCount = { count: number; capped: boolean };
 
 const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({
   id: status,
@@ -89,7 +89,7 @@ export function KanbanBoard<T extends BaseTask>({
   const kanbanData: KanbanItem[] = items.map((item) => ({
     id: item._id,
     name: item.title,
-    column: item.status,
+    column: item.workStatus,
   }));
 
   const itemsByStatus = new Map<string, T[]>();
@@ -97,7 +97,7 @@ export function KanbanBoard<T extends BaseTask>({
     itemsByStatus.set(status, []);
   }
   for (const item of items) {
-    itemsByStatus.get(item.status)?.push(item);
+    itemsByStatus.get(item.workStatus)?.push(item);
   }
 
   const countByStatus: Record<string, number> = {};
@@ -128,8 +128,8 @@ export function KanbanBoard<T extends BaseTask>({
     if (!activeItemData) return;
 
     const targetStatus = KANBAN_STATUSES.find((s) => s === overId);
-    const status = targetStatus ?? itemsById.get(overId)?.status;
-    if (status === undefined || status === activeItemData.status) return;
+    const status = targetStatus ?? itemsById.get(overId)?.workStatus;
+    if (status === undefined || status === activeItemData.workStatus) return;
     setDroppedId(activeId);
     try {
       await onStatusChange(activeId, status);
@@ -268,9 +268,12 @@ function VirtualKanbanColumn<T extends BaseTask>({
       headerExtra={headerExtra}
       scrollRef={(node) => {
         scrollRef(node);
-        return node && !seen
-          ? watchUntilNearView(node, () => setSeen(true))
-          : undefined;
+        if (!node || seen) return undefined;
+        if (isAlreadyNearView(node)) {
+          setSeen(true);
+          return undefined;
+        }
+        return watchUntilNearView(node, () => setSeen(true));
       }}
     >
       {lead}
@@ -279,6 +282,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
           <Virtuoso
             customScrollParent={scrollParent}
             totalCount={items.length}
+            initialItemCount={firstPaintItemCount(items.length)}
             overscan={200}
             endReached={onEndReached}
             itemContent={(index) => {
@@ -303,6 +307,16 @@ function VirtualKanbanColumn<T extends BaseTask>({
 }
 
 const NEAR_VIEW_PX = 64;
+
+function isAlreadyNearView(column: HTMLElement): boolean {
+  const scroller = column.closest("[data-kanban-scroller]");
+  if (!scroller) return true;
+  const box = column.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  return (
+    box.right >= view.left - NEAR_VIEW_PX && box.left <= view.right + NEAR_VIEW_PX
+  );
+}
 
 function watchUntilNearView(column: HTMLElement, onNear: () => void) {
   const observer = new IntersectionObserver(

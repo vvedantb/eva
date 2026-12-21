@@ -31,11 +31,6 @@ async function fitForJev(source: Uint8Array): Promise<Uint8Array | null> {
   return new Uint8Array(output);
 }
 
-/**
- * Loads each stored image and fits it for Jev. Missing files, non-image
- * blobs and shapes Jev cannot take come back in `skipped` by name rather than
- * failing the call, so a caller can judge what did load.
- */
 export async function loadImages(
   storage: { get(storageId: Id<"_storage">): Promise<Blob | null> },
   refs: readonly { name: string; storageId: Id<"_storage"> }[],

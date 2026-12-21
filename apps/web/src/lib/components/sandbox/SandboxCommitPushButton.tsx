@@ -18,13 +18,6 @@ type SandboxGitTarget = FunctionArgs<
   typeof api.sandbox.commitAndPushSandbox
 >["target"];
 
-/**
- * Header control beside the sandbox stop button: commits and pushes the
- * branch the sandbox is on. Shown only while work there is not on GitHub
- * (the daemon reports `sandboxGitSync` live); the counts sit in the tooltip.
- * Simple view keeps it, worded for non-developers, because unsaved work is
- * exactly what that view must not hide.
- */
 export function SandboxCommitPushButton({
   gitSync,
   isSandboxActive,

@@ -10,11 +10,6 @@ type StreamedState = {
   currentActivity?: string;
 } | null;
 
-/**
- * `skip` leaves the message alone (not ours, or already finished); `delete`
- * removes an empty bubble; `patch` keeps what streamed, filling only the fields
- * the message does not already have.
- */
 export type CancelledMessageOutcome =
   | { kind: "skip" }
   | { kind: "delete" }
@@ -26,11 +21,6 @@ function hasToolActivity(activity: string | undefined): boolean {
   return trimmed.length > 0 && trimmed !== "[]";
 }
 
-/**
- * The stop path used to overwrite the message with "Execution cancelled by
- * user.", throwing away the answer the agent had already streamed. So the rule
- * is: persist the stream, and only delete when the turn truly produced nothing.
- */
 export function cancelledMessageOutcome(
   message: CancelledMessage,
   streaming: StreamedState,

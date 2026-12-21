@@ -21,10 +21,6 @@ function pruneSpentInstallers(home: string): string {
   ].join("\n");
 }
 
-/**
- * Shell run just before `sandbox.snapshot()`. Idempotent and always exits 0.
- * Ordered largest-first so a timeout still gets the big wins.
- */
 export function snapshotPruneScript(): string {
   return [
     ...localCachePruneLines(),

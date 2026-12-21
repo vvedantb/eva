@@ -13,81 +13,18 @@ import {
 import type { ContributionGraphActivity } from "@vvedantb/ui";
 import { IconFlame } from "@tabler/icons-react";
 import { Widget } from "@/lib/components/Widget";
+import { activityStreaks, heatmapLevels } from "@eva/shared/statsCharts";
 
 interface ActivityHeatmapProps {
   data: Array<{ date: string; count: number }>;
 }
 
-const MAX_LEVEL = 4;
-
 function toActivities(data: Array<{ date: string; count: number }>): {
   activities: ContributionGraphActivity[];
   totalCount: number;
 } {
-  let max = 0;
-  let totalCount = 0;
-  for (const entry of data) {
-    if (entry.count > max) max = entry.count;
-    totalCount += entry.count;
-  }
-
-  const safeMax = max || 1;
-  const activities: ContributionGraphActivity[] = data.map((entry) => ({
-    date: entry.date,
-    count: entry.count,
-    level:
-      entry.count === 0
-        ? 0
-        : Math.min(MAX_LEVEL, Math.ceil((entry.count / safeMax) * MAX_LEVEL)),
-  }));
-
-  return { activities, totalCount };
-}
-
-function computeStreak(data: Array<{ date: string; count: number }>): {
-  currentStreak: number;
-  longestStreak: number;
-} {
-  const countMap = new Map<string, number>();
-  for (const entry of data) {
-    countMap.set(entry.date, entry.count);
-  }
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  let currentStreak = 0;
-  const cursor = new Date(today);
-  while (true) {
-    const dateStr = cursor.toISOString().slice(0, 10);
-    const count = countMap.get(dateStr) ?? 0;
-    if (count === 0) break;
-    currentStreak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-
-  let longestStreak = 0;
-  let streak = 0;
-  const sorted = [...countMap.entries()].sort((a, b) =>
-    a[0].localeCompare(b[0]),
-  );
-  let prevDate: Date | undefined;
-  for (const [dateStr, count] of sorted) {
-    const d = new Date(dateStr + "T00:00:00");
-    if (count > 0) {
-      if (prevDate && d.getTime() - prevDate.getTime() === 86_400_000) {
-        streak++;
-      } else {
-        streak = 1;
-      }
-      if (streak > longestStreak) longestStreak = streak;
-    } else {
-      streak = 0;
-    }
-    prevDate = d;
-  }
-
-  return { currentStreak, longestStreak };
+  const { days, totalCount } = heatmapLevels(data);
+  return { activities: days, totalCount };
 }
 
 function formatDate(dateStr: string): string {
@@ -101,7 +38,7 @@ function formatDate(dateStr: string): string {
 
 export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
   const { activities, totalCount } = toActivities(data);
-  const { currentStreak, longestStreak } = computeStreak(data);
+  const { currentStreak, longestStreak } = activityStreaks(data);
   const countedTotal = useCountUpDisplay(totalCount);
 
   return (

@@ -7,11 +7,11 @@ import {
   projectStatusFromRows,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
-  projectTaskSummaryLine,
+  projectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
-import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { SectionList, Text, View } from "react-native";
@@ -28,32 +28,19 @@ const toggledProjectTaskStatuses = persistedIdSet("projectTaskDisplayStatusesTog
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type ProjectPr = FunctionReturnType<typeof api.pullRequests.listForProject>[number];
 type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; pr: ProjectPr };
 
 const PULL_REQUESTS = "pull_requests";
 
-/**
- * The web project Tasks panel at phone width: a thin progress bar and the
- * counts as one muted line, then a collapsible group per display status
- * that has tasks, Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`; Archived starts folded, and holds the tasks
- * archived on their own, whose menu offers Unarchive), and the tasks'
- * Pull requests: every task's PRs, one row each, newest first. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
- * No "+": people ask Eva in her chat for new tasks. An archived project's
- * list is read-only: no row menu.
- */
 export function ProjectTasks({
   project,
   repo,
-  users,
   tasks,
   failedTaskIds,
 }: {
   project: Project;
   repo: Repo;
-  users: User[] | undefined;
   tasks: ProjectTaskListRow[] | undefined;
   failedTaskIds: ReadonlySet<string>;
 }) {
@@ -62,26 +49,25 @@ export function ProjectTasks({
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
-  const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
+  const archivedTasks = useQuery(api.sessions.listByProject, { projectId: project._id, archived: true });
   const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
-  const actions = useQuickTaskActions({ repos: [repo], users, projects });
+  const actions = useQuickTaskActions({ repos: [repo], projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
-  const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 
-  if (tasks === undefined) {
-    return (
-      <SkeletonList
-        label="Loading tasks"
-        divided={false}
-        className="px-3"
-        renderRow={(row) => <SkeletonRow index={row} lines={2} trailing={false} minHeight={44} className="px-2" />}
-      />
-    );
+  if (
+    tasks === undefined ||
+    archivedTasks === undefined ||
+    projectPrs === undefined ||
+    repos === undefined ||
+    notesByTask === undefined
+  ) {
+    return null;
   }
+  const sections = projectTaskStatusSections(tasks, failedTaskIds, archivedTasks);
   const live = project.archivedAt === undefined;
-  const reposById = new Map((repos ?? []).map((entry) => [String(entry._id), entry]));
-  const numIdById = new Map([...tasks, ...(archivedTasks ?? [])].map((task) => [String(task._id), task.numId]));
-  const pullRequests = projectPullRequestsNewestFirst(projectPrs ?? []);
+  const reposById = new Map(repos.map((entry) => [String(entry._id), entry]));
+  const numIdById = new Map([...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]));
+  const pullRequests = projectPullRequestsNewestFirst(projectPrs);
   const status = projectStatusFromRows(tasks, failedTaskIds, project.completedAt);
   const groups = [
     ...sections.map((section) => ({
@@ -109,7 +95,7 @@ export function ProjectTasks({
     ) : undefined;
   const lineFor = (row: ProjectTaskListRow, view: ProjectTaskView) => {
     const otherRepo = row.repoId !== undefined && row.repoId !== project.repoId ? reposById.get(String(row.repoId)) : undefined;
-    return projectTaskSummaryLine(row, view, {
+    return projectTaskRowLine(row, view, {
       notes: notesByTask.get(row._id),
       failed: failedTaskIds.has(row._id),
       otherRepoLabel: otherRepo ? repoDisplayLabel(otherRepo) : undefined,

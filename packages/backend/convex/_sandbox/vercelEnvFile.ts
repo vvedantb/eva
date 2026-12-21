@@ -1,7 +1,9 @@
-/** Path for the sourced env file written into Vercel sandboxes. */
 export const EVA_ENV_FILE = "/vercel/sandbox/.eva-env.sh";
 
-/** Shell snippet that loads sandbox env when the file exists. */
+export const RUNTIME_DIR = "/dev/shm/eva-runtime";
+export const RUNTIME_ENV = `${RUNTIME_DIR}/env.sh`;
+export const RUNTIME_ENV_LOADER = `if [ -f ${RUNTIME_ENV} ]; then . ${RUNTIME_ENV}; fi\n`;
+
 export const EVA_ENV_SOURCE_CMD = `[ -f ${EVA_ENV_FILE} ] && . ${EVA_ENV_FILE}`;
 
 /**
@@ -23,19 +25,11 @@ export const COREPACK_SANDBOX_ENV: Record<string, string> = {
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
 };
 
-/** Where each launch installs the registry-latest Claude / Codex CLI (see launch.ts). */
 export const CLAUDE_CLI_INSTALL_DIR = "/tmp/claude-cli";
 export const CODEX_CLI_INSTALL_DIR = "/tmp/codex-cli";
 
-/**
- * Puts the launch-installed CLIs ahead of the image's copies, so `claude` /
- * `codex` typed in a terminal runs the same latest build the agent does rather
- * than the version the snapshot was seeded with. Raw line, not an
- * `renderEvaEnvFile` entry: `$PATH` must expand when sourced.
- */
 export const AGENT_CLI_PATH_LINE = `export PATH="${CLAUDE_CLI_INSTALL_DIR}/bin:${CODEX_CLI_INSTALL_DIR}/bin:$PATH"\n`;
 
-/** Renders env vars as sourceable `export K='V'` lines (single-quote-escaped). */
 export function renderEvaEnvFile(env: Record<string, string>): string {
   return (
     Object.entries(env)
@@ -44,10 +38,6 @@ export function renderEvaEnvFile(env: Record<string, string>): string {
   );
 }
 
-/**
- * `tmux new-session` command that starts an interactive bash with sandbox env
- * already loaded (so Console typing matches agent/`exec` and launch scripts).
- */
 export function tmuxNewSessionWithEvaEnv(
   sessionName: string,
   cwd: string,

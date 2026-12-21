@@ -88,7 +88,6 @@ function messageContent(message: JsonObject): JsonValue | undefined {
   return inner.content;
 }
 
-/** True for a root assistant frame the model wrote (not command output). */
 export function isGoalWorkFrame(message: JsonObject): boolean {
   if (message.type !== "assistant" || !isRootFrame(message)) return false;
   const model = assistantModel(message);
@@ -107,10 +106,6 @@ function stopHookReason(text: string, objective: string): string | undefined {
   return end === -1 ? undefined : rest.slice(end + 3).trim();
 }
 
-/**
- * The goal after one SDK frame: a new goal, `null` when it was cleared, or
- * `undefined` when the frame says nothing about it (including unknown text).
- */
 export function nextClaudeGoal(
   current: ClaudeGoal | null,
   message: JsonObject,
@@ -202,7 +197,6 @@ export function goalAfterTurn(
   };
 }
 
-/** True when a `result` frame reports a normal, error-free turn end. */
 export function isCleanTurnEnd(result: JsonObject): boolean {
   if (result.type !== "result") return false;
   if (result.subtype !== "success" || result.is_error === true) return false;

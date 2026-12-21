@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { type ConvexReactClient, useConvex } from "convex/react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type Entry<Result> = {
   result: Result | undefined;
@@ -10,11 +10,6 @@ type Entry<Result> = {
   listeners: Set<() => void>;
 };
 
-/**
- * A query read once, not followed live: each args key fetches on first use
- * and again when a reader mounts after `maxAgeMs`. For lists whose freshness
- * does not matter enough to re-run them on every write they read.
- */
 export function pointInTimeQuery<Args, Result>(
   fetch: (client: ConvexReactClient, args: Args) => Promise<Result>,
   maxAgeMs: number,
@@ -70,13 +65,38 @@ export function pointInTimeQuery<Args, Result>(
   };
 }
 
-/**
- * Data `@` candidates for a repo (`mentions.listData`). Every composer used
- * to follow this live, and it re-ran on each session, task or doc write in
- * the repo. The picker can show a list up to a minute old.
- */
 export const useMentionData = pointInTimeQuery(
   (client, args: { repoId: Id<"githubRepos"> }) =>
     client.query(api.mentions.listData, args),
   60_000,
 );
+
+const useOtherRepoMentionSearch = pointInTimeQuery(
+  (client, args: { repoId: Id<"githubRepos">; query: string }) =>
+    client.query(api.mentions.searchOtherRepos, args),
+  60_000,
+);
+
+const OTHER_REPO_SEARCH_DEBOUNCE_MS = 200;
+const OTHER_REPO_SEARCH_MIN_LENGTH = 2;
+
+export function useOtherRepoMentionData(
+  repoId: Id<"githubRepos"> | undefined,
+  hashQuery: string | null,
+) {
+  const typed = hashQuery?.trim() ?? "";
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), OTHER_REPO_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const searching =
+    repoId !== undefined && settled.length >= OTHER_REPO_SEARCH_MIN_LENGTH;
+  const result = useOtherRepoMentionSearch(
+    searching ? { repoId, query: settled } : "skip",
+  );
+  const [lastResult, setLastResult] = useState(result);
+  if (result !== undefined && result !== lastResult) setLastResult(result);
+  if (!searching) return undefined;
+  return result ?? lastResult;
+}

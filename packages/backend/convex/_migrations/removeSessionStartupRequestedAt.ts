@@ -31,14 +31,6 @@ function stripLegacySessionFields(
   return rest;
 }
 
-/**
- * Drops `startupRequestedAt` from session docs left over after the field was
- * removed from sessionFields. Without this, sessions:list fails validation on
- * dev deployments that still have the legacy column.
- *
- * Run once: `npx convex run migrations:removeSessionStartupRequestedAt`
- * Delete this function after it has run everywhere it was needed.
- */
 export const removeSessionStartupRequestedAt = internalMutation({
   args: {},
   returns: v.object({ sessionsPatched: v.number() }),

@@ -18,7 +18,7 @@ import { withMutationToast } from "@/lib/utils/mutationToast";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 interface TaskForLabel {
-  _id: Id<"agentTasks">;
+  _id: Id<"sessions">;
   tags?: string[];
 }
 
@@ -35,7 +35,7 @@ export function AddLabelsModal({
   selectedTasks,
   onSuccess,
 }: AddLabelsModalProps) {
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       if (args.tags === undefined) return;
       patchQuickTask(localStore, args.id, { tags: args.tags });

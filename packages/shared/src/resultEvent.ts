@@ -134,11 +134,6 @@ function occupancyFromUsage(usage: {
   );
 }
 
-/**
- * Parses a result event, or returns null when the payload is missing, not
- * JSON, or not the expected shape. Field-level tolerance still applies: a
- * present object with odd field types parses with zero defaults.
- */
 export function tryParseResultEvent(
   raw: string | undefined,
 ): ParsedResultEvent | null {
@@ -161,7 +156,6 @@ export function tryParseResultEvent(
   };
 }
 
-/** Like `tryParseResultEvent` but yields zero-valued defaults on failure. */
 export function parseResultEvent(raw: string | undefined): ParsedResultEvent {
   return tryParseResultEvent(raw) ?? EMPTY_PARSED;
 }

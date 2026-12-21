@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalQuery } from "./_generated/server";
 import { assertMessageParentAccess, authQuery } from "./functions";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
+import { newestChatRows } from "./_messages/taskEvents";
 
 const PREDICTION_CONTEXT_MESSAGE_LIMIT = 30;
 
@@ -24,23 +25,22 @@ function waitsOnUser(message: Doc<"messages">): boolean {
  * most idle chats, and the user is still answering that reply.
  */
 export const getPredictionTarget = authQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .order("desc")
-      .take(PREDICTION_CONTEXT_MESSAGE_LIMIT);
+    const recent = await newestChatRows(
+      ctx.db,
+      args.parentId,
+      PREDICTION_CONTEXT_MESSAGE_LIMIT,
+    );
     const latest = recent.find((message) => message.isSystemAlert !== true);
     return latest && waitsOnUser(latest) ? latest._id : null;
   },
 });
 
-/** The recent transcript, oldest first, for the prediction prompt. */
 export const getPredictionMessages = internalQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.array(
     v.object({
       role: v.string(),
@@ -49,11 +49,11 @@ export const getPredictionMessages = internalQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const newestFirst = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .order("desc")
-      .take(PREDICTION_CONTEXT_MESSAGE_LIMIT);
+    const newestFirst = await newestChatRows(
+      ctx.db,
+      args.parentId,
+      PREDICTION_CONTEXT_MESSAGE_LIMIT,
+    );
     return newestFirst.reverse().map((message) => ({
       role: message.role,
       content: message.content,

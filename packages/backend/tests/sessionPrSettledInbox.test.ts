@@ -4,7 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { sessionPrSettledNotificationCopy } from "../convex/_sessions/prSettled";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -107,7 +107,7 @@ describe("session PR settled inbox copy", () => {
 
 describe("inbox notification when a session's PRs settle", () => {
   test(
-    "a merge creates one inbox item and keeps the session live",
+    "a merge creates one inbox item and keeps the session live; its task status stays",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
       const expected = sessionPrSettledNotificationCopy({
@@ -135,6 +135,68 @@ describe("inbox notification when a session's PRs settle", () => {
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
       expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("merged");
+      expect(session?.workStatus).toBe("in_progress");
+
+      await t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        sessionId,
+        workflowId: "no-workflow",
+      });
+      const afterTurn = await t.run(async (ctx) => ctx.db.get(sessionId));
+      expect(afterTurn?.workStatus, "a turn's end does not settle it either").toBe(
+        "in_progress",
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a project session's PR merge still moves it to Done",
+    async () => {
+      const { t, ownerUserId, repoId } = await fixture();
+      const taskPrUrl = "https://github.com/vvedantb/eva/pull/665";
+      const projectSessionId = await t.run(async (ctx) => {
+        const projectId = await ctx.db.insert("projects", {
+          repoId,
+          userId: ownerUserId,
+          title: "Project",
+          rawInput: "Project",
+          numId: 1,
+        });
+        const id = await insertProjectSession(ctx.db, {
+          repoId,
+          userId: ownerUserId,
+          projectId,
+          title: "Project task",
+          status: "closed",
+          workStatus: "code_review",
+          numId: 7,
+          createdAt: 1,
+          updatedAt: 1,
+          createdBy: ownerUserId,
+        });
+        await ctx.db.insert("pullRequests", {
+          repoId,
+          prUrl: taskPrUrl,
+          prNumber: 665,
+          headBranch: `eva/session-${id}`,
+          state: "open",
+          primary: true,
+          origin: "eva",
+          owner: { kind: "session", sessionId: id },
+          createdAt: 1,
+          updatedAt: 1,
+        });
+        return id;
+      });
+
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+        prUrl: taskPrUrl,
+        action: "closed",
+        merged: true,
+      });
+
+      const task = await t.run(async (ctx) => ctx.db.get(projectSessionId));
+      expect(task?.workStatus).toBe("done");
     },
     TIMEOUT_MS,
   );
@@ -317,7 +379,7 @@ describe("a session holding several pull requests", () => {
   );
 
   test(
-    "merging one PR leaves the session live while another is open",
+    "merging one PR leaves the session live while another is open; the last one notifies once and the session stays live",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
       await openSidePr(t, sessionId);

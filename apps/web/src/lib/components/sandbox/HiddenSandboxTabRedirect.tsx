@@ -5,8 +5,7 @@ import { isHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 
 type HiddenSandboxTabRedirectTo =
   | "/$owner/$repo/sessions/$numId/$sandboxTab"
-  | "/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
-  | "/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab";
+  | "/$owner/$repo/projects/$numId/eva/$sandboxTab";
 
 interface HiddenSandboxTabRedirectProps {
   activeTab: string;
@@ -14,7 +13,6 @@ interface HiddenSandboxTabRedirectProps {
   params: { owner: string; repo: string; numId: string };
 }
 
-/** Bounces sandbox URLs for tabs this user does not see to Preview. */
 export function HiddenSandboxTabRedirect({
   activeTab,
   to,

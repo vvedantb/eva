@@ -4,13 +4,6 @@ import { api, type Id } from "@eva/backend";
 import { Button, Spinner, Textarea } from "@vvedantb/ui";
 import { prErrorMessage } from "@/lib/prReviewQueries";
 
-/**
- * The composer's Comment mode: GitHub's conversation comment box. The draft is
- * owned by the composer above, so dismissing the popover keeps it.
- *
- * `onPosted` refetches the overview — the comment lives on GitHub, so the
- * timeline only learns about it by asking again.
- */
 export function PrCommentForm({
   repoId,
   prNumber,

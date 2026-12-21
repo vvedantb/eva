@@ -49,7 +49,6 @@ interface SidebarAppGroupOpenOptions {
   repos: RepoRow[] | undefined;
 }
 
-/** Persisted expand/collapse for app groups in a global sidebar section. */
 export function useSidebarAppGroupOpen(
   pathname: string,
   options: SidebarAppGroupOpenOptions,

@@ -1,10 +1,8 @@
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
-import { Easing, ReduceMotion, useDerivedValue, withTiming } from "react-native-reanimated";
 import { segmentTrough } from "@/ui/HeaderRail";
 import { useScheme } from "@/ui/theme";
 
-const THUMB_SLIDE = { duration: 200, easing: Easing.bezier(0.22, 1, 0.36, 1), reduceMotion: ReduceMotion.System };
 export function SegmentedTabs<Value extends string>({
   value,
   options,
@@ -16,8 +14,6 @@ export function SegmentedTabs<Value extends string>({
 }) {
   const scheme = useScheme();
   const largerText = useLargerText();
-  const index = Math.max(0, options.findIndex((option) => option.value === value));
-  const progress = useDerivedValue(() => withTiming(index, THUMB_SLIDE));
   return (
     <Tabs
       value={value}
@@ -26,7 +22,6 @@ export function SegmentedTabs<Value extends string>({
       <TabsList
         variant="segmented"
         size="sm"
-        progress={progress}
         className="gap-0 self-stretch p-1"
         style={{ backgroundColor: segmentTrough(scheme) }}
       >

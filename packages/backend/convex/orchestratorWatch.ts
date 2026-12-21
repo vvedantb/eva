@@ -3,7 +3,6 @@ import {
   authMutation,
   getProjectWithAccess,
   getSessionWithAccess,
-  hasTaskAccess,
 } from "./functions";
 import { assertOwnAveThread } from "./_ave/threads";
 
@@ -26,29 +25,6 @@ export const setSessionWatchedBy = authMutation({
       ctx.userId,
     );
     await ctx.db.patch(args.sessionId, { watchedByAve });
-    return null;
-  },
-});
-
-/** Task counterpart of `setSessionWatchedBy`. */
-export const setTaskWatchedBy = authMutation({
-  args: {
-    taskId: v.id("agentTasks"),
-    aveThreadId: v.optional(v.id("aveThreads")),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task) throw new Error("Task not found");
-    if (!(await hasTaskAccess(ctx.db, task, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const watchedByAve = await assertOwnAveThread(
-      ctx.db,
-      args.aveThreadId,
-      ctx.userId,
-    );
-    await ctx.db.patch(args.taskId, { watchedByAve });
     return null;
   },
 });

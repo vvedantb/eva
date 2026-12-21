@@ -37,7 +37,7 @@ export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
 
   const defaults = defaultSelectedIds(findings);
   const sorted = sortFindings(findings);
-  const selectableFindings = sorted.filter((f) => !f.taskId);
+  const selectableFindings = sorted.filter((f) => !f.sessionId);
   const selectableIds = selectableFindings.map((f) => f.id);
   const selectedIds = selectableIds.filter((id) =>
     isSelected(id, defaults, overrides),

@@ -18,12 +18,10 @@ function toneAppearance(tone: ProjectTone, scheme: Scheme) {
   return statusAppearance(tone, scheme);
 }
 
-/** A project stage's icon and colours. */
 export function projectStageAppearance(stage: ProjectStage, scheme: Scheme) {
   return toneAppearance(PROJECT_STAGE_TONE[stage], scheme);
 }
 
-/** A child task's display status: the task list groups, a project's task counts and its progress bar. */
 export function taskDisplayStatusAppearance(status: ProjectTaskDisplayStatus, scheme: Scheme) {
   return toneAppearance(PROJECT_TASK_DISPLAY_STATUS_TONE[status], scheme);
 }

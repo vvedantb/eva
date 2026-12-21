@@ -16,22 +16,14 @@ import { MentionKindIcon } from "./MentionRow";
 
 interface DataMentionHoverCardBodyProps {
   entityId: string;
-  repoId: Id<"githubRepos">;
 }
 
 const KIND_PILL_CLASS = "bg-surface-secondary/60 text-muted-foreground";
 
-/**
- * Hover preview for Data `@` chips and Eva links in chat. Documents show
- * content; sessions, quick tasks and projects use the GitHub link card layout.
- * A project task's pill shows its live status, and any task with a PR links
- * to it.
- */
 export function DataMentionHoverCardBody({
   entityId,
-  repoId,
 }: DataMentionHoverCardBodyProps) {
-  const entity = useQuery(api.mentions.getEntity, { id: entityId, repoId });
+  const entity = useQuery(api.mentions.getEntity, { id: entityId });
 
   if (entity === undefined) {
     return (
@@ -71,7 +63,7 @@ export function DataMentionHoverCardBody({
       <ProjectTaskLinkCard
         entity={entity}
         projectId={entity.projectId}
-        repoId={repoId}
+        repoId={entity.repoId}
         kindPill={kindPill}
       />
     );

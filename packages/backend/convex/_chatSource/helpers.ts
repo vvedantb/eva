@@ -8,10 +8,7 @@ import {
   listProjectTasksForUser,
 } from "../functions";
 import { isEntityDeleted } from "../numId";
-import {
-  sessionOwnerEntityId,
-  sessionOwner,
-} from "../_sessions/owner";
+import { coordinatorProjectId, asWorkSession } from "../_sessions/record";
 import {
   chatEntityKindValidator,
   chatRefValidator,
@@ -22,33 +19,28 @@ import {
 export const chatSourceArgValidator = chatRefValidator;
 export type ChatSourceArg = ChatRef;
 
+export const chatSourceObjectValidator = v.object({
+  kind: chatEntityKindValidator,
+  id: v.string(),
+  title: v.string(),
+  numId: v.optional(v.number()),
+  owner: v.string(),
+  repo: v.string(),
+  rootDirectory: v.optional(v.string()),
+});
+
 export const chatSourceSummaryValidator = v.union(
   v.null(),
-  v.object({
-    kind: chatEntityKindValidator,
-    id: v.string(),
-    title: v.string(),
-    numId: v.optional(v.number()),
-    owner: v.string(),
-    repo: v.string(),
-    rootDirectory: v.optional(v.string()),
-  }),
+  chatSourceObjectValidator,
 );
 type ChatSourceSummary = Infer<typeof chatSourceSummaryValidator>;
 
 export type ChatSourceStoredFields = {
   sourceKind?: ChatEntityKind;
   sourceSessionId?: Id<"sessions">;
-  sourceTaskId?: Id<"agentTasks">;
   sourceProjectId?: Id<"projects">;
 };
 
-/**
- * Stored source fields for a chat id with no caller check. For system writes
- * keyed by a sandbox entity id or a message parent; null when the id is not a
- * live session, quick task or project. A session chat id resolves to its
- * session, which owns docs, artifacts and the Log.
- */
 export async function chatSourceFieldsForEntityId(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
@@ -60,22 +52,16 @@ export async function chatSourceFieldsForEntityId(
     if (!chat || !session) return null;
     return chatSourceFieldsForEntityId(
       db,
-      String(sessionOwnerEntityId(session) ?? session._id),
+      String(coordinatorProjectId(session) ?? session._id),
     );
   }
   const sessionId = db.normalizeId("sessions", entityId);
   if (sessionId) {
     const session = await db.get(sessionId);
     if (!session) return null;
-    const ownerId = sessionOwnerEntityId(session);
-    if (ownerId) return chatSourceFieldsForEntityId(db, ownerId);
+    const projectId = coordinatorProjectId(session);
+    if (projectId) return chatSourceFieldsForEntityId(db, projectId);
     return { sourceKind: "session", sourceSessionId: sessionId };
-  }
-  const taskId = db.normalizeId("agentTasks", entityId);
-  if (taskId) {
-    return (await db.get(taskId))
-      ? { sourceKind: "task", sourceTaskId: taskId }
-      : null;
   }
   const projectId = db.normalizeId("projects", entityId);
   if (projectId) {
@@ -86,7 +72,6 @@ export async function chatSourceFieldsForEntityId(
   return null;
 }
 
-/** The chat's repo; a quick task without one falls back to its project's. */
 export async function repoIdForSource(
   db: GenericDatabaseReader<DataModel>,
   source: ChatSourceStoredFields,
@@ -97,22 +82,14 @@ export async function repoIdForSource(
   if (source.sourceProjectId) {
     return (await db.get(source.sourceProjectId))?.repoId;
   }
-  if (!source.sourceTaskId) return undefined;
-  const task = await db.get(source.sourceTaskId);
-  if (!task) return undefined;
-  if (task.repoId) return task.repoId;
-  return task.projectId ? (await db.get(task.projectId))?.repoId : undefined;
+  return undefined;
 }
 
-/** Inverse of the stored fields: the chat arg a row belongs to. */
 export function chatSourceArgFromFields(
   row: ChatSourceStoredFields,
 ): ChatSourceArg | null {
   if (row.sourceKind === "session" && row.sourceSessionId) {
     return { kind: "session", sessionId: row.sourceSessionId };
-  }
-  if (row.sourceKind === "task" && row.sourceTaskId) {
-    return { kind: "task", taskId: row.sourceTaskId };
   }
   if (row.sourceKind === "project" && row.sourceProjectId) {
     return { kind: "project", projectId: row.sourceProjectId };
@@ -122,11 +99,6 @@ export function chatSourceArgFromFields(
 
 export type RepoCache = Map<string, Doc<"githubRepos"> | null>;
 
-/**
- * Binds a create() source arg to stored fields, or skips a missing entity.
- * Throws when the caller cannot reach that chat; `noun` names the row in the
- * error ("document", "artifact").
- */
 export async function chatSourceFieldsFromArg(
   ctx: { db: GenericDatabaseReader<DataModel>; userId: Id<"users"> },
   source: ChatSourceArg | undefined,
@@ -140,22 +112,10 @@ export async function chatSourceFieldsFromArg(
     if (!sessionId) return {};
     const session = await ctx.db.get(sessionId);
     if (!session) return {};
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw denied();
-    }
-    const owner = sessionOwner(session);
-    if (owner.kind !== "standalone") {
-      return chatSourceFieldsFromArg(ctx, owner, noun);
-    }
+    if (!(await canSeeSession(ctx.db, session, ctx.userId))) throw denied();
+    const projectId = coordinatorProjectId(session);
+    if (projectId) return chatSourceFieldsFromArg(ctx, { kind: "project", projectId }, noun);
     return { sourceKind: "session", sourceSessionId: sessionId };
-  }
-  if (source.kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", String(source.taskId));
-    if (!taskId) return {};
-    const task = await ctx.db.get(taskId);
-    if (!task) return {};
-    if (!(await hasTaskAccess(ctx.db, task, ctx.userId))) throw denied();
-    return { sourceKind: "task", sourceTaskId: taskId };
   }
   const projectId = ctx.db.normalizeId("projects", String(source.projectId));
   if (!projectId) return {};
@@ -167,20 +127,24 @@ export async function chatSourceFieldsFromArg(
   return { sourceKind: "project", sourceProjectId: projectId };
 }
 
-/** True when the caller can open the chat (gates `listForSource`). */
+async function canSeeSession(
+  db: GenericDatabaseReader<DataModel>,
+  session: Doc<"sessions">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  const work = asWorkSession(session);
+  return work
+    ? await hasTaskAccess(db, work, userId)
+    : await hasRepoAccess(db, session.repoId, userId);
+}
+
 export async function callerCanSeeChatSource(
   ctx: QueryCtx & { userId: Id<"users"> },
   source: ChatSourceArg,
 ): Promise<boolean> {
   if (source.kind === "session") {
     const session = await ctx.db.get(source.sessionId);
-    return session
-      ? await hasRepoAccess(ctx.db, session.repoId, ctx.userId)
-      : false;
-  }
-  if (source.kind === "task") {
-    const task = await ctx.db.get(source.taskId);
-    return task ? await hasTaskAccess(ctx.db, task, ctx.userId) : false;
+    return session ? await canSeeSession(ctx.db, session, ctx.userId) : false;
   }
   const project = await ctx.db.get(source.projectId);
   return project
@@ -188,7 +152,7 @@ export async function callerCanSeeChatSource(
     : false;
 }
 
-async function repoFromCache(
+export async function repoFromCache(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
   cache: RepoCache,
@@ -234,10 +198,6 @@ async function summariseSession(
   );
 }
 
-/**
- * Resolves a row's stored source to its display summary. `fallbackSessionId`
- * covers docs saved from a session Plan, which predate `sourceKind`.
- */
 export async function resolveChatSource(
   ctx: QueryCtx,
   row: ChatSourceStoredFields,
@@ -246,17 +206,6 @@ export async function resolveChatSource(
 ): Promise<ChatSourceSummary> {
   if (row.sourceKind === "session" && row.sourceSessionId) {
     return summariseSession(ctx, row.sourceSessionId, cache);
-  }
-  if (row.sourceKind === "task" && row.sourceTaskId) {
-    const task = await ctx.db.get(row.sourceTaskId);
-    if (!task) return null;
-    const repoId = task.repoId
-      ? task.repoId
-      : task.projectId
-        ? (await ctx.db.get(task.projectId))?.repoId
-        : undefined;
-    if (!repoId) return null;
-    return summarise("task", task, await repoFromCache(ctx, repoId, cache));
   }
   if (row.sourceKind === "project" && row.sourceProjectId) {
     const project = await ctx.db.get(row.sourceProjectId);
@@ -275,66 +224,60 @@ export async function resolveChatSource(
 
 type ChatSourceTable = "docs" | "artifacts" | "chatLogEntries";
 
-/** Rows of `table` created from one chat, via its `by_source_*` index. */
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "docs",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"docs">[]>;
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "artifacts",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"artifacts">[]>;
 export function listRowsForChatSource(
   ctx: QueryCtx,
   table: "chatLogEntries",
   source: ChatSourceArg,
+  createdAfter?: number,
 ): Promise<Doc<"chatLogEntries">[]>;
 export async function listRowsForChatSource(
   ctx: QueryCtx,
   table: ChatSourceTable,
   source: ChatSourceArg,
+  createdAfter = 0,
 ): Promise<Doc<ChatSourceTable>[]> {
-  return sourceRows(ctx, table, source);
+  return sourceRows(ctx, table, source, createdAfter);
 }
 
 async function sourceRows(
   ctx: QueryCtx,
   table: ChatSourceTable,
   source: ChatSourceArg,
+  createdAfter = 0,
 ): Promise<Doc<ChatSourceTable>[]> {
   const query = ctx.db.query(table);
   if (source.kind === "session") {
     return query
       .withIndex("by_source_session", (q) =>
-        q.eq("sourceSessionId", source.sessionId),
+        q
+          .eq("sourceSessionId", source.sessionId)
+          .gt("_creationTime", createdAfter),
       )
-      .order("desc")
-      .collect();
-  }
-  if (source.kind === "task") {
-    return query
-      .withIndex("by_source_task", (q) => q.eq("sourceTaskId", source.taskId))
       .order("desc")
       .collect();
   }
   return query
     .withIndex("by_source_project", (q) =>
-      q.eq("sourceProjectId", source.projectId),
+      q
+        .eq("sourceProjectId", source.projectId)
+        .gt("_creationTime", createdAfter),
     )
     .order("desc")
     .collect();
 }
 
-/**
- * Rows for a chat's Documents, Artifacts and Log panels. A session or task
- * reads its own rows (`listRowsForChatSource`). A project rolls up: its own
- * rows plus the rows of every child task the user can open
- * (`listProjectTasksForUser`), newest first. Rows are read in place, never
- * copied; a child task's row names it in `sourceTaskId`. The caller checks
- * the user can see `source`.
- */
 export function listRowsForChatRollUp(
   ctx: QueryCtx & { userId: Id<"users"> },
   table: "docs",
@@ -356,18 +299,16 @@ export async function listRowsForChatRollUp(
   source: ChatSourceArg,
 ): Promise<Doc<ChatSourceTable>[]> {
   if (source.kind !== "project") return sourceRows(ctx, table, source);
-  const tasks = await listProjectTasksForUser(
+  const sessions = await listProjectTasksForUser(
     ctx.db,
     source.projectId,
     ctx.userId,
   );
   const groups = await Promise.all([
     sourceRows(ctx, table, source),
-    ...tasks
-      .filter((row) => row.canAccess)
-      .map(({ task }) =>
-        sourceRows(ctx, table, { kind: "task", taskId: task._id }),
-      ),
+    ...sessions.map((session) =>
+      sourceRows(ctx, table, { kind: "session", sessionId: session._id }),
+    ),
   ]);
   return groups.flat().sort((a, b) => b._creationTime - a._creationTime);
 }

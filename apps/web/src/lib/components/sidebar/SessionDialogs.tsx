@@ -36,10 +36,6 @@ interface SessionDialogsProps {
   onMarkedDone?: () => void;
 }
 
-/**
- * Rename and Mark as Done confirm dialogs shared by every session menu: the
- * sessions sidebar, the Chrome session tab strip and the chat header.
- */
 export function SessionDialogs({
   pathname,
   renameTarget,

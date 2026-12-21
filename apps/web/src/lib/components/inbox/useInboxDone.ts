@@ -3,29 +3,23 @@ import type { OptimisticLocalStore } from "convex/browser";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
-import { inboxDoneTarget } from "@eva/shared/inbox";
+import { inboxDoneTarget, needsYouInboxRow } from "@eva/shared/inbox";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { undoToast } from "@/lib/utils/undoToast";
 
 export type InboxRow = FunctionReturnType<typeof api.inbox.list>[number];
-export type InboxListArgs = FunctionArgs<typeof api.inbox.list>;
+export type InboxListArgs = FunctionArgs<typeof api.needsYou.list>;
 
 function patchRows(
   localStore: OptimisticLocalStore,
   listArgs: InboxListArgs,
   keep: (row: InboxRow) => boolean,
 ): void {
-  patchLoadedQuery(localStore, api.inbox.list, listArgs, (rows) =>
-    rows.filter(keep),
-  );
+  patchLoadedQuery(localStore, api.inbox.list, { ...listArgs, section: "chats" }, rows => rows.filter(keep));
+  patchLoadedQuery(localStore, api.inbox.list, { ...listArgs, section: "alerts" }, rows => rows.filter(keep));
+  patchLoadedQuery(localStore, api.needsYou.list, listArgs, rows => rows.filter(row => keep(needsYouInboxRow(row))));
 }
 
-/**
- * Done (E) for one row, with a "Done · Undo" toast. A chat leaves until
- * something newer happens in it (`inbox.markDone`); a notification is
- * archived. The row leaves at once (optimistic), so the toast fires with it.
- * Returns undefined for a row Done cannot act on.
- */
 export function useInboxDone(listArgs: InboxListArgs) {
   const markDone = useMutation(api.inbox.markDone).withOptimisticUpdate(
     (localStore, args) =>

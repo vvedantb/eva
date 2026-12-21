@@ -1,5 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
+import type { DatabaseReader } from "../_generated/server";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { resolveProjectBranchName } from "../_git/branchNames";
 
 type RepoBaseBranchSource = Pick<
   Doc<"githubRepos">,
@@ -16,19 +18,43 @@ function firstBranchOrFallback(
   return FALLBACK_GIT_BASE_BRANCH;
 }
 
+type TaskProjectSource = Pick<
+  Doc<"projects">,
+  "_id" | "repoId" | "branchName" | "branchVersion" | "usesProjectBranch"
+> | null;
+
 /**
- * The branch a task's run works from and opens its PR to: the task's own
- * base, else the repo default. A project's child task follows the same rule
- * (its PR goes straight to main), never the project's branch.
+ * The branch a task works from and opens its PR to. A child task of a project
+ * with a project branch (`usesProjectBranch`) targets that branch, but only in
+ * the project's home repo: the branch exists nowhere else. Any other task
+ * (a linked or other repo too) uses its own base, else the repo default.
  */
 export function resolveTaskWorkflowBaseBranch(
-  task: Pick<Doc<"agentTasks">, "baseBranch">,
+  task: Pick<Doc<"sessions">, "baseBranch" | "repoId">,
+  project: TaskProjectSource,
   repo: RepoBaseBranchSource,
 ): string {
+  if (
+    project?.usesProjectBranch === true &&
+    task.repoId === project.repoId
+  ) {
+    return resolveProjectBranchName(project._id, project);
+  }
   return firstBranchOrFallback(task.baseBranch, repo?.defaultBaseBranch);
 }
 
-/** A new task's base branch: the explicit pick, else the repo default. */
+export async function loadTaskBaseBranch(
+  db: DatabaseReader,
+  task: Pick<Doc<"sessions">, "baseBranch" | "projectId" | "repoId">,
+  repo?: RepoBaseBranchSource,
+): Promise<string> {
+  const [project, loadedRepo] = await Promise.all([
+    task.projectId !== undefined ? db.get(task.projectId) : null,
+    repo !== undefined ? repo : db.get(task.repoId),
+  ]);
+  return resolveTaskWorkflowBaseBranch(task, project, loadedRepo);
+}
+
 export function resolveNewTaskBaseBranch(
   explicitBaseBranch: string | undefined,
   repo: RepoBaseBranchSource,
@@ -36,7 +62,6 @@ export function resolveNewTaskBaseBranch(
   return firstBranchOrFallback(explicitBaseBranch, repo?.defaultBaseBranch);
 }
 
-/** A project's base branch; a blank one counts as missing. */
 export function resolveProjectBaseBranch(
   project: Pick<Doc<"projects">, "baseBranch">,
   repo: RepoBaseBranchSource,

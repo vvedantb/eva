@@ -238,16 +238,6 @@ function derivePrStatus(
   return state === "open" ? "open" : "closed";
 }
 
-/**
- * Collapse a review history into what GitHub shows: one row per reviewer. A
- * later "commented" review does not clear an earlier approval or change
- * request, so decisive states win and only then does recency decide.
- *
- * Takes review *events* (which carry `body` for the conversation timeline) but
- * returns the sidebar shape, which does not — reviews are built as fresh
- * objects here rather than reused, so a stray `body` field never reaches the
- * `pullRequestReviewValidator` return validator.
- */
 export function latestReviewPerAuthor(
   reviews: PullRequestReviewEvent[],
 ): PullRequestReview[] {
@@ -292,10 +282,58 @@ function toPullRequestCommit(commit: GithubPrCommit): PullRequestCommit {
   };
 }
 
-/**
- * Uncached GitHub Overview fetch — wrapped by ActionCache. Auth is enforced by
- * the public `getPullRequestOverview` wrapper before `fetch`.
- */
+const reviewDeploymentsQuery = `query ReviewDeployments($owner: String!, $repo: String!, $number: Int!, $limit: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            deployments(first: $limit, orderBy: {field: CREATED_AT, direction: DESC}) {
+              nodes { environment updatedAt latestStatus { environmentUrl state createdAt } }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+type DeploymentQuery = {
+  repository: {
+    pullRequest: {
+      commits: { nodes: Array<{ commit: {
+        oid: string;
+        deployments: { nodes: Array<{
+          environment: string;
+          updatedAt: string;
+          latestStatus: { environmentUrl: string | null; state: string; createdAt: string } | null;
+        }> };
+      } }> };
+    };
+  };
+};
+
+async function reviewDeployments(
+  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
+  owner: string,
+  repo: string,
+  number: number,
+) {
+  const result = await octokit.graphql<DeploymentQuery>(reviewDeploymentsQuery, {
+    owner, repo, number, limit: MAX_PREVIEWS,
+  });
+  const commit = result.repository.pullRequest.commits.nodes[0]?.commit;
+  if (!commit || commit.deployments.nodes.some(node => typeof node.environment !== "string")) return null;
+  const previews = commit.deployments.nodes.map(({ environment, updatedAt, latestStatus }) => ({
+    environment,
+    url: latestStatus?.environmentUrl ?? null,
+    state: latestStatus?.state.toLowerCase() ?? "queued",
+    updatedAt: latestStatus?.createdAt ?? updatedAt,
+  })).filter(preview => preview.state !== "inactive");
+  return { oid: commit.oid, previews };
+}
+
 export const fetchPullRequestOverview = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -305,6 +343,7 @@ export const fetchPullRequestOverview = internalAction({
   handler: async (ctx, args): Promise<PullRequestOverview> => {
     const { repo, octokit } = await getRepoOctokit(ctx, args.repoId);
 
+    const deploymentSnapshot = reviewDeployments(octokit, repo.owner, repo.name, args.prNumber).catch(() => null);
     const prPromise = octokit.rest.pulls.get({
       owner: repo.owner,
       repo: repo.name,
@@ -319,7 +358,7 @@ export const fetchPullRequestOverview = internalAction({
       commitRes,
       checksRes,
       statusRes,
-      deploymentRes,
+      previews,
       stack,
     ] = await Promise.all([
       prPromise.then((res) => res.data),
@@ -370,41 +409,40 @@ export const fetchPullRequestOverview = internalAction({
           }),
         )
         .catch(() => ({ data: { statuses: [] } })),
-      prPromise
-        .then((res) =>
-          octokit.rest.repos.listDeployments({
+      Promise.all([prPromise, deploymentSnapshot])
+        .then(async ([res, snapshot]): Promise<PullRequestPreview[]> => {
+          if (snapshot?.oid === res.data.head.sha) return snapshot.previews;
+          const deploymentRes = await octokit.rest.repos.listDeployments({
             owner: repo.owner,
             repo: repo.name,
             sha: res.data.head.sha,
             per_page: MAX_PREVIEWS,
-          }),
-        )
-        .catch(() => ({ data: [] })),
+          }).catch(() => ({ data: [] }));
+          return (
+            await Promise.all(
+              deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
+                const latest = await fetchLatestDeploymentStatus({
+                  repos: octokit.rest.repos,
+                  owner: repo.owner,
+                  repo: repo.name,
+                  deploymentId: deployment.id,
+                }).catch(() => null);
+                return {
+                  environment: deployment.environment,
+                  url: latest?.environment_url ?? null,
+                  state: latest?.state ?? "queued",
+                  updatedAt: latest?.created_at ?? deployment.updated_at,
+                };
+              }),
+            )
+          ).filter((preview) => preview.state !== "inactive");
+        }),
       fetchPullRequestStack(octokit, {
         owner: repo.owner,
         repo: repo.name,
         pull_number: args.prNumber,
       }),
     ]);
-
-    const previews: PullRequestPreview[] = (
-      await Promise.all(
-        deploymentRes.data.slice(0, MAX_PREVIEWS).map(async (deployment) => {
-          const latest = await fetchLatestDeploymentStatus({
-            repos: octokit.rest.repos,
-            owner: repo.owner,
-            repo: repo.name,
-            deploymentId: deployment.id,
-          }).catch(() => null);
-          return {
-            environment: deployment.environment,
-            url: latest?.environment_url ?? null,
-            state: latest?.state ?? "queued",
-            updatedAt: latest?.created_at ?? deployment.updated_at,
-          };
-        }),
-      )
-    ).filter((preview) => preview.state !== "inactive");
 
     const checkRuns: PullRequestCheck[] = checksRes.data.check_runs
       .slice(0, MAX_CHECKS)
@@ -544,12 +582,6 @@ const prOverviewCache = new ActionCache(components.actionCache, {
   ttl: PR_OVERVIEW_CACHE_TTL_MS,
 });
 
-/**
- * Everything the Reviews Overview tab shows: description, conversation,
- * checks and commit statuses, reviews, commits, and mergeability. Soft-capped
- * to keep action payloads bounded. ActionCache-backed (60s TTL); pass `force`
- * to bypass (Retry, and after a merge).
- */
 export const getPullRequestOverview = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -568,13 +600,6 @@ export const getPullRequestOverview = action({
   },
 });
 
-/**
- * Renames a pull request, rewrites its description, or closes/reopens it. Both
- * cached payloads that
- * carry those fields are dropped afterwards — without that, the overview and the
- * page header would keep serving the old text for up to their TTL and the edit
- * would look as though it had been undone.
- */
 export const updatePullRequest = action({
   args: {
     repoId: v.id("githubRepos"),
@@ -623,12 +648,6 @@ export const updatePullRequest = action({
   },
 });
 
-/**
- * Drops both cached payloads that describe a pull request. Anything that changes
- * it on GitHub has to call this: without it the overview and the page header keep
- * serving the old text for up to their TTL, and the edit looks as though it had
- * been undone.
- */
 export async function invalidatePrOverviewCache(
   ctx: ActionCtx,
   key: { repoId: Id<"githubRepos">; prNumber: number },
@@ -649,10 +668,6 @@ type PullRequestCommits = {
   truncated: boolean;
 };
 
-/**
- * Uncached full commit listing — wrapped by ActionCache. Auth is enforced by the
- * public `getPullRequestCommits` wrapper before `fetch`.
- */
 export const fetchPullRequestCommits = internalAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -681,12 +696,6 @@ const prCommitsCache = new ActionCache(components.actionCache, {
   ttl: PR_OVERVIEW_CACHE_TTL_MS,
 });
 
-/**
- * Every commit on a pull request, for the timeline's Load more: the overview
- * carries only the first page, and a long branch hides its most recent work
- * behind it. Separate from the overview so the common case still pays for one
- * page instead of up to 250 commits.
- */
 export const getPullRequestCommits = action({
   args: {
     repoId: v.id("githubRepos"),

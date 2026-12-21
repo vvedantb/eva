@@ -3,10 +3,21 @@ import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
 import {
-  countUnreadReplies,
+  answerQuestionIn,
+  questionAnswerTargetValidator,
+  replyIn,
+  threadChat,
+  threadOf,
+  threadQuestionOf,
+  threadQuestionValidator,
+  threadValidator,
+} from "./_threads/thread";
+import {
   findThreadParticipant,
   markThreadRead,
   newestReplyAt,
+  threadReadState,
+  threadReadStateValidator,
 } from "./_messages/threadParticipants";
 
 async function readableRoot(
@@ -23,24 +34,10 @@ async function readableRoot(
 
 export const readState = authQuery({
   args: { rootId: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      following: v.boolean(),
-      lastReadAt: v.optional(v.number()),
-      unread: v.number(),
-    }),
-  ),
+  returns: threadReadStateValidator,
   handler: async (ctx, args) => {
     const root = await readableRoot(ctx.db, args.rootId, ctx.userId);
-    if (!root) return null;
-    const row = await findThreadParticipant(ctx.db, ctx.userId, root._id);
-    if (!row) return null;
-    return {
-      following: row.following,
-      lastReadAt: row.lastReadAt,
-      unread: row.following ? await countUnreadReplies(ctx.db, row) : 0,
-    };
+    return root ? await threadReadState(ctx.db, ctx.userId, root._id) : null;
   },
 });
 
@@ -84,4 +81,57 @@ export const setFollowing = authMutation({
     });
     return null;
   },
+});
+
+/** A thread's root and replies as posts, oldest first. Null when the root is gone. */
+export const posts = authQuery({
+  args: { rootId: v.string() },
+  returns: threadValidator,
+  handler: async (ctx, args) => {
+    const thread = await threadChat(ctx, args.rootId, ctx.userId);
+    return thread ? await threadOf(ctx, thread, ctx.userId) : null;
+  },
+});
+
+/** The open question Eva asked in the thread, or null. */
+export const question = authQuery({
+  args: { rootId: v.string() },
+  returns: threadQuestionValidator,
+  handler: async (ctx, args) => {
+    const thread = await threadChat(ctx, args.rootId, ctx.userId);
+    return thread ? await threadQuestionOf(ctx, thread) : null;
+  },
+});
+
+/**
+ * Replies in a thread on the chat's sticky model. A typed "@Eva" becomes the
+ * token, so it wakes Eva. `attachments`: files from `messages.generateUploadUrl`.
+ */
+export const reply = authMutation({
+  args: {
+    rootId: v.string(),
+    content: v.string(),
+    attachments: v.optional(v.array(v.id("_storage"))),
+  },
+  returns: v.id("messages"),
+  handler: (ctx, args) =>
+    replyIn(ctx, {
+      userId: ctx.userId,
+      rootId: args.rootId,
+      content: args.content,
+      attachmentStorageIds: args.attachments ?? [],
+    }),
+});
+
+/** Answers the thread's open question the way `target` (from `threads.question`) says. */
+export const answerQuestion = authMutation({
+  args: { rootId: v.string(), target: questionAnswerTargetValidator, answer: v.string() },
+  returns: v.null(),
+  handler: (ctx, args) =>
+    answerQuestionIn(ctx, {
+      userId: ctx.userId,
+      rootId: args.rootId,
+      target: args.target,
+      answer: args.answer,
+    }),
 });

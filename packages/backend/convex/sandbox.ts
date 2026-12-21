@@ -23,6 +23,7 @@ export {
   runBackgroundCommands,
   watchConvexReadiness,
   getPreviewUrl,
+  openPreviewLink,
   previewUrlForAuthorizedSandbox,
   createOrResumeSandbox,
   fetchBaseBranch,

@@ -9,7 +9,6 @@ function isRepoId(id: string): id is Id<"githubRepos"> {
   return id.length > 0 && !/\s/.test(id);
 }
 
-/** Resolves and decrypts all environment variables for a repo (team + repo-level merged). */
 export const getDecryptedRepoEnvVars = internalAction({
   args: { repoId: v.string() },
   returns: v.array(v.object({ key: v.string(), value: v.string() })),

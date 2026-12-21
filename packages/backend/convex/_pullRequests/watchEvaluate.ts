@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { SILENT_REPLY } from "@eva/shared";
 import type { prWatchValidator } from "../validators";
 import type { CiCompleted } from "../_automationEvents/events";
 import {
@@ -10,7 +11,6 @@ import {
 export type PrWatch = Infer<typeof prWatchValidator>;
 export type PrCiState = NonNullable<PrWatch["ciState"]>;
 
-/** One word for a set of checks: any failed is red, else any pending is pending. */
 export function prCiState(checks: ReadonlyArray<WatchedCheck>): PrCiState {
   if (checks.length === 0) return "none";
   if (checks.some((check) => check.state === "failed")) return "red";
@@ -18,7 +18,6 @@ export function prCiState(checks: ReadonlyArray<WatchedCheck>): PrCiState {
   return "green";
 }
 
-/** Why a watch ended by itself; the chat gets a record of it. */
 export const prWatchEndValidator = v.union(
   v.literal("bot_limit"),
   v.literal("comment_limit"),
@@ -26,22 +25,10 @@ export const prWatchEndValidator = v.union(
 );
 export type PrWatchEnd = Infer<typeof prWatchEndValidator>;
 
-/**
- * Comment-only wakes in a row before the watch ends. Check or conflict news
- * resets the count, so this only stops a reviewer loop, not a long review.
- */
 export const PR_WATCH_COMMENT_WAKE_LIMIT = 10;
-/**
- * Wakes with bot remarks before a person comments. A review bot that comments
- * on every push, and an agent that pushes a fix for each comment, would
- * otherwise wake each other for ever; passing checks do not reset this.
- */
 export const PR_WATCH_BOT_WAKE_LIMIT = 5;
-/** One check after a burst of webhooks (several check suites finish together). */
 export const PR_WATCH_DEBOUNCE_MS = 60_000;
-/** A PR GitHub cannot read for this long ends the watch. */
 export const PR_WATCH_UNREADABLE_MS = 15 * 60_000;
-/** Retry delay after a failed read or send. */
 export const PR_WATCH_RETRY_MS = 2 * 60_000;
 const LISTED_CHECKS = 10;
 
@@ -55,7 +42,6 @@ export interface WatchedCheck {
 
 export type Mergeability = "mergeable" | "conflicting" | "unknown";
 
-/** The PR as GitHub reports it now. */
 export interface PrSnapshot {
   headSha: string;
   checks: ReadonlyArray<WatchedCheck>;
@@ -75,11 +61,6 @@ export interface PrWatchReport {
   ended: Extract<PrWatchEnd, "bot_limit" | "comment_limit"> | null;
 }
 
-/**
- * PRs a webhook may have changed for a watch: a new comment or review
- * (`parsePrCommentActivity`), or a check suite that completed, whatever its
- * conclusion. Commit statuses name branches, not PRs: see `noteHeadStatus`.
- */
 export function prWatchUrls(
   commentPrUrl: string | null,
   ci: CiCompleted | null,
@@ -92,7 +73,6 @@ export function prWatchUrls(
   return [...urls];
 }
 
-/** A new watch: only what happens from now on is reported. */
 export function newPrWatch(now: number): PrWatch {
   return {
     startedAt: now,
@@ -104,13 +84,6 @@ export function newPrWatch(now: number): PrWatch {
   };
 }
 
-/**
- * Compares the PR with what the agent was last told. Each check is reported as
- * soon as it fails, so one slow check cannot hold the news back. Passing
- * checks never wake the agent: there is nothing for it to do. A new head
- * commit starts the check record over. The first read (no `headSha` yet) only
- * records the baseline, plus any new comments.
- */
 export function evaluatePrWatch(
   watch: PrWatch,
   snapshot: PrSnapshot,
@@ -218,7 +191,10 @@ function changeLines(
 const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be wrong, and bots (\`[bot]\` authors) often are, so check every claim against the code.
 - A confirmed bug, a broken behaviour or a failed check: fix it, push, and reply on the comment with what changed.
 - A suggestion to build it another way, a matter of taste or scope, or a claim you cannot confirm: do not change the code. Ask the user in this chat, with your recommendation, and call \`notify_user\`.
-- A wrong claim: reply on the comment with why.`;
+- A wrong claim: reply on the comment with why.
+- Nothing to act on (a review that finds nothing new, a status summary, a link-back): do not reply on GitHub.`;
+
+const SILENT_WHEN_NOTHING = `If nothing here needs the person (no fix pushed, no decision, no failure), reply with exactly ${SILENT_REPLY} and nothing else: the person then sees neither this update nor your reply.`;
 
 function stopReason(end: PrWatchEnd): string {
   switch (end) {
@@ -231,12 +207,10 @@ function stopReason(end: PrWatchEnd): string {
   }
 }
 
-/** The chat's record that a watch ended by itself, for the user. */
 export function prWatchEndedAlert(prNumber: number, end: PrWatchEnd): string {
   return `Eva stopped watching #${prNumber} ${stopReason(end)}. Turn it back on in the PR menu.`;
 }
 
-/** The message that wakes the agent. */
 export function buildPrWatchMessage(params: {
   prNumber: number;
   prUrl: string;
@@ -261,6 +235,7 @@ export function buildPrWatchMessage(params: {
       ...(remarks.length > 0
         ? [quoteFeedback(remarks), REMARK_TRIAGE]
         : []),
+      SILENT_WHEN_NOTHING,
       closing,
     ].join("\n\n"),
   );

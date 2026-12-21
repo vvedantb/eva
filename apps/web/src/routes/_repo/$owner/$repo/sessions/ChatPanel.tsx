@@ -3,8 +3,6 @@ import { api, type Doc } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@vvedantb/ui";
-import { proposedPlanForMessage } from "@eva/shared/proposedPlan";
-import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
@@ -12,10 +10,7 @@ import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
 import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
-import { ProposedPlanCard } from "./_components/ProposedPlanCard";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
-import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";
-import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
 
 interface ChatPanelProps {
@@ -28,17 +23,11 @@ interface ChatPanelProps {
   onSandboxToggle: (action: "start" | "stop") => void;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
+  onThreadOpen: (rootId: string) => void;
   isRouteActive: boolean;
 }
 
-/**
- * A session's chat: the shared sandbox chat (`SandboxChatPanel`) on a
- * session binding, plus what only a session has — its header,
- * read-only banner, proposed plans, fork, checkpoints, publish recovery and
- * background processes.
- */
 export function ChatPanel({
   session,
   chat,
@@ -49,8 +38,8 @@ export function ChatPanel({
   onSandboxToggle,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
   onOpenDocument,
+  onThreadOpen,
   isRouteActive,
 }: ChatPanelProps) {
   const { repo, basePath } = useRepo();
@@ -84,21 +73,6 @@ export function ChatPanel({
     }
   };
 
-  const proposedPlans = useHeldQuery(
-    api.proposedPlans.listBySession,
-    isRouteActive ? { sessionId } : "skip",
-  );
-  const { implementPlan, implementInNewSession } =
-    useSessionPlanImplementation(binding);
-  const {
-    savePlan,
-    saveAsDocument,
-    saveAsDocumentLabel,
-    isSaving,
-    isSavingDoc,
-  } = useSessionPlanDocument(sessionId);
-  const capturedPlans = proposedPlans ?? [];
-
   return (
     <SandboxChatPanel
       binding={binding}
@@ -109,8 +83,8 @@ export function ChatPanel({
       onSandboxToggle={onSandboxToggle}
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
-      onOpenAgentsTab={onOpenAgentsTab}
       onOpenDocument={onOpenDocument}
+      onThreadOpen={onThreadOpen}
       onForkTranscript={handleForkTranscript}
       turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (
@@ -143,32 +117,6 @@ export function ChatPanel({
           )}
         </>
       }
-      afterMessage={(messageId, state) => {
-        const plan = proposedPlanForMessage(capturedPlans, messageId);
-        if (!plan) return null;
-        const canImplement = plan.implementedAt === undefined;
-        return (
-          <ProposedPlanCard
-            planMarkdown={plan.planMarkdown}
-            implemented={plan.implementedAt !== undefined}
-            onImplement={
-              canImplement
-                ? () => implementPlan(plan, state.handleSend)
-                : undefined
-            }
-            onImplementInNewSession={
-              canImplement
-                ? () => void implementInNewSession(plan.planMarkdown, plan)
-                : undefined
-            }
-            onSave={savePlan}
-            onSaveAsDocument={saveAsDocument}
-            saveAsDocumentLabel={saveAsDocumentLabel}
-            isSaving={isSaving}
-            isSavingDoc={isSavingDoc}
-          />
-        );
-      }}
     />
   );
 }

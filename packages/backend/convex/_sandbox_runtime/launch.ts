@@ -1,7 +1,7 @@
 "use node";
 
 import { requiredEnv, errorMessage } from "@vvedantb/server";
-import { createHmac } from "crypto";
+import { createHmac, randomUUID } from "crypto";
 import { quote } from "shell-quote";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import {
   resolvePublicConvexCloudUrl,
   resolvePublicConvexSiteUrl,
 } from "../_env/publicConvexUrls";
+import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
 import { DAEMON_PID_LIVE_FN, entityDaemonPaths } from "./daemonPaths";
@@ -22,6 +23,7 @@ import {
   CLAUDE_CLI_INSTALL_DIR,
   CODEX_CLI_INSTALL_DIR,
   EVA_ENV_SOURCE_CMD,
+  RUNTIME_DIR,
 } from "../_sandbox/vercelEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
@@ -57,18 +59,6 @@ const CALLBACK_READY_POLL_INTERVAL_MS = 250;
 
 const RUNNER_LOG_TAIL_MAX_CHARS = 2_000;
 
-/**
- * Condenses a runner log tail before it is quoted into an error message. These
- * errors are written straight into the chat as the failed turn's assistant
- * bubble, and a retrying daemon repeats the same line dozens of times — one
- * observed failure produced a 17.8KB bubble of identical "streaming heartbeat
- * attempt N failed" lines, which is unreadable and slow to render.
- *
- * Collapses runs of identical lines into `line (xN)` and keeps the LAST
- * `RUNNER_LOG_TAIL_MAX_CHARS` characters, since the tail is where the actual
- * failure lands. Redacts before clipping so a cut cannot leave a token whose
- * prefix no longer matches.
- */
 export function condenseRunnerLogTail(log: string): string {
   const collapsed: string[] = [];
   let shown: string | undefined;
@@ -181,20 +171,6 @@ export function resolveCodexCliVersion(): Promise<string> {
   return resolveLatestCliVersion(CODEX_CLI_PACKAGE, CODEX_CLI_VERSION);
 }
 
-/**
- * Makes the resolved Claude CLI available on the sandbox.
- *
- * Version-checked, not existence-checked: models are gated on the CLI's own
- * version, and a sandbox seeded before the pin moved keeps its stale global
- * `claude` for life (only a reseed upgrades the global). Session 62 on a 14 Aug
- * snapshot failed every Fable 5.1 turn with "Claude Code 2.1.232 does not
- * support this model" because the old guard only installed when `claude` was
- * missing. When neither the `claude` on PATH nor the fallback prefix holds the
- * pin, the pin is installed under the fallback prefix (user-writable; the
- * global npm root is root-owned), and the callback prefers it over a drifted
- * global — see `claudeExecutablePath` in callback-src/providers/claudeSdk.ts
- * and `pinnedCliInstallCommand` for why only the PATH copy counts.
- */
 export async function ensureClaudeCliAvailable(
   sandbox: SandboxHandle,
   version: string,
@@ -212,17 +188,6 @@ export async function ensureClaudeCliAvailable(
   );
 }
 
-/**
- * Shell guard that installs `packageName@version` under the fallback prefix
- * unless the binary on PATH, or the fallback, is already that version.
- *
- * Checks the package behind `command -v <bin>` (`<prefix>/bin/<bin>` →
- * `<prefix>/lib/node_modules/<package>`), not every global root: the callback's
- * `resolvePinnedCliBinary` runs whatever PATH finds first, so a matching copy
- * anywhere else must not count. A `claude update` in the terminal installs into
- * the user's npm prefix, behind the image's copy on PATH; probing that root
- * skipped this install and left the agent on the image's stale CLI.
- */
 export function pinnedCliInstallCommand(cli: {
   binName: string;
   packageName: string;
@@ -321,7 +286,6 @@ function runnerFlockPath(entityIdField: string, entityId: string): string {
   return `/tmp/eva-runner.${entityIdField}-${entityId}.lock`;
 }
 
-/** Uploads the bundled callback runner + fingerprint without starting a process. */
 export async function uploadCallbackScriptBundle(
   sandbox: SandboxHandle,
 ): Promise<void> {
@@ -335,7 +299,6 @@ export async function uploadCallbackScriptBundle(
   ]);
 }
 
-/** Uploads prompt and callback script to the sandbox, then launches the AI runner process. */
 export async function launchScript(
   sandbox: SandboxHandle,
   prompt: string,
@@ -350,6 +313,7 @@ export async function launchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     mcpToken?: string;
+    renewal?: string;
     mcpBaseUrl?: string;
     systemSkillsJson?: string;
     claimMutation?: string;
@@ -429,7 +393,6 @@ export async function launchScript(
   );
   const envParts = [
     `CONVEX_URL=${quote([convexUrl])}`,
-    `CONVEX_TOKEN=${quote([convexToken])}`,
     `ENTITY_ID=${quote([entityId])}`,
     `COMPLETION_MUTATION=${quote([completionMutation])}`,
     `ENTITY_ID_FIELD=${quote([entityIdField])}`,
@@ -502,7 +465,6 @@ export async function launchScript(
     }
   }
   if (opts.mcpBaseUrl && opts.mcpToken) {
-    envParts.push(`EVA_MCP_AUTH=${quote([opts.mcpToken])}`);
     envParts.push(`EVA_MCP_BASE_URL=${quote([opts.mcpBaseUrl])}`);
   }
   for (const [key, val] of Object.entries(
@@ -517,7 +479,7 @@ export async function launchScript(
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     EVA_ENV_SOURCE_CMD,
-    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json",
+    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json /tmp/eva-launch-runner.sh",
     ...exportLines,
     'rm -f "$0"',
     "if command -v flock >/dev/null 2>&1; then",
@@ -528,19 +490,24 @@ export async function launchScript(
     "echo $! > /tmp/run-design.pid",
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
-  await writeSandboxFile(
-    sandbox,
-    "/tmp/eva-launch-runner.sh",
-    runnerLaunchScript,
-  );
+  const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
+  await prepareRuntimeDirectory(sandbox);
+  await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,
     "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/run-design.done",
     5,
   );
   await sandbox.execDetached(
-    "chmod +x /tmp/eva-launch-runner.sh && /tmp/eva-launch-runner.sh",
-    { timeoutSeconds: 15 },
+    `bash ${launchPath}`,
+    {
+      timeoutSeconds: 15,
+      env: {
+        CONVEX_TOKEN: convexToken,
+        ...(opts.renewal ? { EVA_VM_RENEWAL: opts.renewal } : {}),
+        ...(opts.mcpBaseUrl && opts.mcpToken ? { EVA_MCP_AUTH: opts.mcpToken } : {}),
+      },
+    },
   );
   await waitForRunnerReady(sandbox, entityId, {
     runnerLockPath,

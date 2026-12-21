@@ -15,7 +15,6 @@ const REPO_SECTION_LABELS: Record<string, string> = {
   drafts: "Drafts",
   inbox: "Inbox",
   projects: "Projects",
-  "quick-tasks": "Quick tasks",
   reviews: "Reviews",
   sessions: "Sessions",
   settings: "Settings",
@@ -23,14 +22,6 @@ const REPO_SECTION_LABELS: Record<string, string> = {
   "testing-arena": "Testing arena",
 };
 
-/**
- * Turns a teammate's `lastSeenPath` into a readable location, e.g.
- * `/acme/web/sessions/12` → "acme/web · Sessions". Returns null when there is
- * no path to describe, so callers can fall back to "Online".
- *
- * Deliberately segment-based rather than route-matched: a label only needs the
- * first segments of the pathname, so the query string is dropped.
- */
 export function describeLocation(path?: string): string | null {
   if (!path) return null;
   const pathname = path.split("?")[0] ?? "";

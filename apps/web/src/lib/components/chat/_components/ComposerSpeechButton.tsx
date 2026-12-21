@@ -12,11 +12,6 @@ import {
 import { useGatewayDictation } from "@/lib/hooks/useGatewayDictation";
 import { useTranscriptPolish } from "@/lib/hooks/useTranscriptPolish";
 
-/**
- * Mic control for chat composers. When voice dictation is enabled, streams
- * through AI Gateway STT; otherwise falls back to the browser Web Speech API
- * wired through the prompt controller (fixes the old textarea-query no-op).
- */
 export function ComposerSpeechButton({ disabled }: { disabled?: boolean }) {
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
@@ -54,7 +49,8 @@ function GatewaySpeechButton({
   value: string;
   setInput: (value: string) => void;
 }) {
-  const { isListening, isConnecting, toggle } = useGatewayDictation(setInput);
+  const { isListening, isConnecting, toggle, warm } =
+    useGatewayDictation(setInput);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value,
     setInput,
@@ -79,6 +75,8 @@ function GatewaySpeechButton({
       tooltip={label}
       aria-label={label}
       onClick={() => handleToggle({ isListening, toggle })}
+      onPointerEnter={warm}
+      onFocus={warm}
       disabled={disabled || isPolishing}
       className={isListening && !isConnecting ? "text-destructive" : undefined}
     >

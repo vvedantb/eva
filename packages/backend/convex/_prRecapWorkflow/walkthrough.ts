@@ -1,11 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { z } from "zod";
 
-/**
- * One stop of a recap walkthrough. The app renders it natively: the summary as
- * markdown, then each named file's PR diff. `files` are changed paths only; the
- * server drops anything else before the step is stored.
- */
 export const recapWalkthroughStepValidator = v.object({
   title: v.string(),
   summary: v.string(),
@@ -15,17 +10,10 @@ export const recapWalkthroughStepValidator = v.object({
 
 export type RecapWalkthroughStep = Infer<typeof recapWalkthroughStepValidator>;
 
-/** Title of the step the server adds for files the agent left out. */
 export const OTHER_CHANGES_STEP_TITLE = "Other changes";
 
-/** Title of the one step stored when the agent's walkthrough is unusable. */
 export const ALL_CHANGES_STEP_TITLE = "All changes";
 
-/**
- * The walkthrough stored when the agent's JSON cannot be used: one step with
- * every changed file. The markdown recap is still good, so the run succeeds
- * and the reader still gets every diff, just without a guided order.
- */
 export function fallbackRecapWalkthrough(
   changedFiles: readonly string[],
 ): RecapWalkthroughStep[] {
@@ -58,13 +46,6 @@ const agentWalkthroughSchema = z
   })
   .pipe(z.object({ steps: z.array(agentStepSchema).min(1) }));
 
-/**
- * Parses the agent's walkthrough JSON and holds it to the change: a file path
- * that is not in the PR is dropped, a file named twice stays only in its first
- * step, and every changed file the agent skipped lands in a final "Other
- * changes" step, so no file is ever hidden from the reader. Null when the JSON
- * is not a walkthrough at all.
- */
 export function parseRecapWalkthrough(
   raw: string,
   changedFiles: readonly string[],

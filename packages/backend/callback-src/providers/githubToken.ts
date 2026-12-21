@@ -1,5 +1,5 @@
-import { CONVEX_TOKEN, CONVEX_URL, REPO_ID } from "../config.js";
-import { fetchWithTimeout } from "../http/convexClient.js";
+import { CONVEX_URL, REPO_ID } from "../config.js";
+import { currentVmToken, fetchWithTimeout } from "../http/convexClient.js";
 import type { JsonValue } from "../types.js";
 import { isJsonObject, readResponseJson } from "../utils.js";
 
@@ -45,10 +45,6 @@ function applyGithubTokenToEnv(token: string): void {
   process.env.GH_TOKEN = token;
 }
 
-/**
- * Refreshes `GITHUB_TOKEN` / `GH_TOKEN` when Convex credentials are present.
- * Callers decide *when*; this owns the HTTP + env write.
- */
 export async function ensureGithubToken(params: {
   convexUrl: string | undefined;
   convexToken: string | undefined;
@@ -70,13 +66,12 @@ export async function ensureGithubToken(params: {
   return { refreshed: true };
 }
 
-/** Refreshes the in-sandbox GitHub token from the daemon's Convex env. */
 export async function refreshDaemonGithubTokenFromEnv(): Promise<{
   refreshed: boolean;
 }> {
   return ensureGithubToken({
     convexUrl: CONVEX_URL,
-    convexToken: CONVEX_TOKEN,
+    convexToken: await currentVmToken(),
     repoId: REPO_ID,
   });
 }

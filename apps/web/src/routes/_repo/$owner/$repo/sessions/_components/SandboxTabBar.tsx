@@ -1,3 +1,8 @@
+import { useConvex } from "convex/react";
+import { api, type Doc, type Id } from "@eva/backend";
+import { preparePreview } from "@/lib/components/sandbox/previewPrefetch";
+import { useAuth } from "@clerk/react";
+import { startPreviewOpen } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   IconWorld,
@@ -5,7 +10,6 @@ import {
   IconBrowser,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import type { Doc } from "@eva/backend";
 import { isAgentBrowsingActive } from "@eva/shared";
 import { useCycleSandboxTabHotkey } from "@/lib/components/sandbox/useCycleSandboxTabHotkey";
 import { useSandboxViewHotkeys } from "@/lib/components/sandbox/useSandboxViewHotkeys";
@@ -21,9 +25,7 @@ import {
   buildSandboxPaletteCommands,
   type SandboxCommandTab,
 } from "@/lib/components/sandbox/sandboxPaletteCommands";
-import {
-  useIsHiddenSandboxTab,
-} from "@/lib/hooks/simpleViewHidden";
+import { useIsHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
 import {
   cn,
@@ -53,6 +55,11 @@ const allTabs: ReadonlyArray<SandboxCommandTab> = [
 ];
 
 interface SandboxTabBarProps {
+  previewTarget?: {
+    sandboxId: string;
+    repoId: Id<"githubRepos">;
+    port: number;
+  };
   activeTab: string;
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
@@ -66,11 +73,10 @@ interface SandboxTabBarProps {
   showDocumentsTab?: boolean;
   documentCount?: number;
   showFilesTab?: boolean;
-  showAgentsTab?: boolean;
-  hasRunningAgents?: boolean;
   enabledTabs?: ReadonlyArray<SandboxTab>;
   customTabs?: ReadonlyArray<Doc<"appTabs">>;
   leadingTabs?: ReadonlyArray<SandboxTabDescriptor>;
+  trailingTabs?: ReadonlyArray<SandboxTabDescriptor>;
   agentBrowsingAt?: number;
   hotkeysEnabled?: boolean;
   className?: string;
@@ -82,6 +88,7 @@ interface SandboxTabBarProps {
 }
 
 export function SandboxTabBar({
+  previewTarget,
   activeTab,
   onTabChange,
   onNewPreview,
@@ -95,11 +102,10 @@ export function SandboxTabBar({
   showDocumentsTab = true,
   documentCount,
   showFilesTab = false,
-  showAgentsTab = false,
-  hasRunningAgents = false,
   enabledTabs,
   customTabs,
   leadingTabs = [],
+  trailingTabs = [],
   agentBrowsingAt,
   hotkeysEnabled = true,
   className,
@@ -124,7 +130,6 @@ export function SandboxTabBar({
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
 
   const showFiles = showFilesTab && !isHiddenTab("files");
-  const showAgents = showAgentsTab && !simpleSandboxTabs;
   const visibleCustomTabs = simpleSandboxTabs ? [] : (customTabs ?? []);
   const customTabSlugs = visibleCustomTabs.map((tab) =>
     slugifyAppTabName(tab.name),
@@ -133,23 +138,22 @@ export function SandboxTabBar({
   const tabDescriptors = [
     ...leadingTabs,
     ...buildSandboxTabDescriptors({
-    baseTabs: tabs,
-    showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
-    showEditorTab: showEditorItem,
-    showComputerTab: showDesktopItem,
-    showFilesTab: showFiles,
-    showAgentsTab: showAgents,
-    hasRunningAgents,
-    showPrdTab,
-    hasPrdContent,
-    showDesignsTab,
-    hasDesignsContent,
-    showArtifactsTab,
-    artifactCount,
-    showDocumentsTab,
-    documentCount,
+      baseTabs: tabs,
+      showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
+      showEditorTab: showEditorItem,
+      showComputerTab: showDesktopItem,
+      showFilesTab: showFiles,
+      showPrdTab,
+      hasPrdContent,
+      showDesignsTab,
+      hasDesignsContent,
+      showArtifactsTab,
+      artifactCount,
+      showDocumentsTab,
+      documentCount,
       customTabs: visibleCustomTabs,
     }),
+    ...trailingTabs,
   ];
   const iconOnly = !isMobile && !showLabels;
   const collapseLabels = isMobile && tabDescriptors.length > MAX_LABELLED_TABS;
@@ -171,7 +175,19 @@ export function SandboxTabBar({
     if (collapsed && onToggle) onToggle();
   };
 
+  const convex = useConvex();
+  const { sessionId } = useAuth();
+  const warmPreview = () => {
+    if (!sessionId || !previewTarget || (activeTab === "preview" && !collapsed))
+      return;
+    preparePreview(sessionId, previewTarget, (args) =>
+      convex.action(api.sandbox.getPreviewUrl, args),
+    );
+  };
   const handleTabChange = (tab: string) => {
+    if (tab === "preview" && previewTarget) {
+      startPreviewOpen(previewTarget.sandboxId);
+    }
     onTabChange(tab);
     expandIfCollapsed();
   };
@@ -192,8 +208,10 @@ export function SandboxTabBar({
     showArtifactsTab,
     showDocumentsTab,
     showFilesTab: showFiles,
-    showAgentsTab: showAgents,
-    customTabSlugs,
+    customTabSlugs: [
+      ...customTabSlugs,
+      ...trailingTabs.map((tab) => tab.value),
+    ],
     leadingTabSlugs: leadingTabs.map((tab) => tab.value),
     showComputerTab: showDesktopItem,
     showEditorTab: showEditorItem,
@@ -213,7 +231,6 @@ export function SandboxTabBar({
     activeTab: resolvedTab,
     tabs,
     showFilesTab: showFiles,
-    showAgentsTab: showAgents,
     showPrdTab,
     showDesignsTab,
     showArtifactsTab,
@@ -251,6 +268,7 @@ export function SandboxTabBar({
             >
               <SandboxTabTrigger
                 tab={tab}
+                onPreload={tab.value === "preview" ? warmPreview : undefined}
                 onReselect={onActiveTabClick}
                 reselectHint={
                   tab.value === resolvedTab ? activeTabHint : undefined

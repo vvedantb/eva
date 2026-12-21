@@ -3,7 +3,6 @@ import { type Hotkey } from "@tanstack/react-hotkeys";
 import { ShortcutRecorder } from "@/lib/components/settings/shortcuts/_components/ShortcutRecorder";
 import { shortcutDef, type ShortcutId } from "@/lib/hotkeys/registry";
 
-/** One rebindable shortcut: what it does, its current combo, and how to change it. */
 export function ShortcutRow({
   id,
   binding,

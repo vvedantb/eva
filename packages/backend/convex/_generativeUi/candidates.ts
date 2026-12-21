@@ -7,7 +7,6 @@ const LAYOUT_MAX_USES = 12;
 
 const BLOCK_ID_PREFIX = "block_";
 
-/** True for a candidate that carries the agent's content, not layout. */
 export function isBlockCandidate(candidate: Candidate): boolean {
   return candidate.id.startsWith(BLOCK_ID_PREFIX);
 }
@@ -166,10 +165,6 @@ function layoutCandidates(title: string | undefined): Candidate[] {
   ];
 }
 
-/**
- * Layout recipes plus one candidate per content block. Blocks keep their input
- * order in the id so a reader can line a composed spec back up with the call.
- */
 export function buildChatUiCandidates(
   blocks: readonly ChatUiBlock[],
   title: string | undefined,

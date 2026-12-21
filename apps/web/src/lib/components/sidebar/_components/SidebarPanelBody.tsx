@@ -47,7 +47,6 @@ interface SidebarPanelBodyProps {
   onNavigate: () => void;
 }
 
-/** Animated, lazily loaded nav list for the active sidebar panel. */
 export function SidebarPanelBody({
   panelKey,
   flags,
@@ -79,7 +78,7 @@ export function SidebarPanelBody({
           />
         ) : flags.showHomePanel ? (
           <HomeSidebar pathname={pathname} onNavigate={onNavigate} />
-        ) : flags.showSettingsPanel ? (
+        ) : flags.settingsPanel !== null ? (
           <SettingsPanel pathname={pathname} onNavigate={onNavigate} />
         ) : null}
       </Suspense>

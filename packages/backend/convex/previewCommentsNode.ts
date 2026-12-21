@@ -4,16 +4,23 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import {
-  annotationRef,
-  buildAnnotationPrompt,
-  parseAnnotationContext,
-} from "@eva/shared/previewAnnotationContext";
-import { verifyPreviewCommentsToken } from "./previewGrant";
+import { parseAnnotationContext } from "@eva/shared/previewAnnotationContext";
+import { annotationRef, buildAnnotationPrompt } from "@eva/shared/previewAnnotationPrompt";
+import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
+import { verifyPreviewCommentsToken } from "./_auth/previewCommentsToken";
+
+const SNAPSHOT_PREFIX = "data:image/jpeg;base64,";
+const SNAPSHOT_MAX_CHARS = 1_500_000;
 
 const sendBody = z.object({
   feedback: z.string().max(4_000),
   context: z.object({}).loose(),
+  snapshot: z
+    .string()
+    .max(SNAPSHOT_MAX_CHARS)
+    .startsWith(SNAPSHOT_PREFIX)
+    .optional(),
+  attachments: z.array(z.string()).max(MAX_CHAT_ATTACHMENTS).optional(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
 
@@ -24,7 +31,12 @@ interface HandleResult {
 
 export const handle = internalAction({
   args: {
-    op: v.union(v.literal("list"), v.literal("send"), v.literal("resolve")),
+    op: v.union(
+      v.literal("list"),
+      v.literal("send"),
+      v.literal("upload"),
+      v.literal("resolve"),
+    ),
     token: v.string(),
     body: v.string(),
   },
@@ -39,29 +51,47 @@ export const handle = internalAction({
     const { userId, chatId } = claims;
     try {
       if (args.op === "list") {
-        const comments: unknown = await ctx.runQuery(
-          internal.previewComments.listForUser,
-          { userId, chatId },
-        );
-        return { status: 200, json: JSON.stringify({ comments }) };
+        const [comments, selectShortcut] = await Promise.all([
+          ctx.runQuery(internal.previewComments.listForUser, { userId, chatId }),
+          ctx.runQuery(internal.previewComments.selectShortcutForUser, { userId }),
+        ]);
+        return { status: 200, json: JSON.stringify({ comments, selectShortcut }) };
+      }
+      await ctx.runQuery(internal.previewComments.requireAccessForUser, {
+        userId,
+        chatId,
+      });
+      if (args.op === "upload") {
+        const url = await ctx.storage.generateUploadUrl();
+        return { status: 200, json: JSON.stringify({ url }) };
       }
       const raw: unknown = JSON.parse(args.body || "{}");
       if (args.op === "send") {
         const body = sendBody.parse(raw);
         const context = parseAnnotationContext(body.context);
         if (!context) return fail(400, "Invalid request");
+        const snapshot = body.snapshot
+          ? await ctx.storage.store(
+              new Blob(
+                [Buffer.from(body.snapshot.slice(SNAPSHOT_PREFIX.length), "base64")],
+                { type: "image/jpeg" },
+              ),
+            )
+          : undefined;
         await ctx.runMutation(internal.previewComments.sendForUser, {
           userId,
           chatId,
           feedback: body.feedback,
           prompt: buildAnnotationPrompt(body.feedback, context),
-          ref: annotationRef(context),
+          ref: { ...annotationRef(context), ...(snapshot ? { snapshot } : {}) },
+          attachments: body.attachments ?? [],
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }
       const body = resolveBody.parse(raw);
       await ctx.runMutation(internal.previewComments.setResolvedForUser, {
         userId,
+        chatId,
         id: body.id,
         resolved: body.resolved,
       });

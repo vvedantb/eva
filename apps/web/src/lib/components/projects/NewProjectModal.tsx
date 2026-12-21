@@ -15,7 +15,7 @@ import {
 } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import { newProjectSubmitBlocker } from "@eva/shared";
+import { newProjectSubmitBlocker, projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useBaseBranchState } from "@/lib/hooks/useBaseBranchState";
@@ -30,6 +30,7 @@ import {
 } from "@/lib/components/tasks/_components/DescriptionMentionEditor";
 import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
 import type { Priority } from "@/lib/components/priority/priorityMeta";
+import { EvaAurora } from "@/lib/components/EvaAurora";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
@@ -42,13 +43,6 @@ interface NewProjectModalProps {
   onPromptChange?: (prompt: string) => void;
 }
 
-/**
- * A new project from one prompt, as a new session starts: the prompt is the
- * project's brief, and the server titles the project from it. A project has
- * no interview or plan step: it opens on its coordinator chat. "Save"
- * (Ctrl/⌘+Enter; Enter is a newline) sends nothing; "Save and Run" also sends the prompt as the coordinator
- * chat's first message (`projects.create` `run`).
- */
 export function NewProjectModal({
   isOpen,
   onClose,
@@ -116,7 +110,7 @@ export function NewProjectModal({
       } else {
         navigate({
           to: toInternalRepoHref(
-            `${basePath}/projects/${projectId}/sandbox/documents`,
+            projectEvaPath(basePath, projectId, "documents"),
           ),
         });
       }
@@ -144,18 +138,19 @@ export function NewProjectModal({
       }}
     >
       <DialogContent
-        className="max-w-2xl gap-0 p-0"
+        className="isolate max-w-2xl gap-0 overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           editorRef.current?.focus();
         }}
       >
+        <EvaAurora className="opacity-60" />
         <div className="scrollbar px-5 pt-5 min-h-[160px] max-h-[50dvh] overflow-y-auto">
           <DescriptionMentionEditor
             ref={editorRef}
             value={prompt}
             onValueChange={setPrompt}
-            placeholder="Describe the project… @ for data, / for skills."
+            placeholder="Describe the project… # for data, / for skills."
             ariaLabel="Describe the project"
             minHeight="min-h-[160px]"
             className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"

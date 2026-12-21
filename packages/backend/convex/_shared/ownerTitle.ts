@@ -3,16 +3,10 @@ import { titleFromPrompt } from "@eva/shared";
 import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { ownedSessionOwnerValidator } from "../_sessions/owner";
-import { mirrorOwnerIntoSession } from "../_sessions/ownedSession";
+import { mirrorProjectIntoCoordinator } from "../_sessions/ownedSession";
 
 type TitledOwner = Infer<typeof ownedSessionOwnerValidator>;
 
-/**
- * A new task's or project's title. An explicit one (an agent's) is kept. A
- * person's form sends only the prompt: the title is its first line
- * (`titleFromPrompt`) until `scheduleGeneratedTitle` replaces it. Throws when
- * there is neither.
- */
 export function initialTitle(
   explicit: string | undefined,
   prompt: string | undefined,
@@ -24,11 +18,6 @@ export function initialTitle(
   return { title, generate: true };
 }
 
-/**
- * Writes a generated title in the background (`textGen.generateOwnerTitle`),
- * as a session's first message does. It lands only while the title is still
- * `fallbackTitle`, so a rename made in the meantime stays.
- */
 export async function scheduleGeneratedTitle(
   ctx: MutationCtx,
   owner: TitledOwner,
@@ -42,7 +31,6 @@ export async function scheduleGeneratedTitle(
   });
 }
 
-/** Applies a generated title while the owner still has its first-line title. */
 export const applyGeneratedTitle = internalMutation({
   args: {
     owner: ownedSessionOwnerValidator,
@@ -51,23 +39,16 @@ export const applyGeneratedTitle = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (args.owner.kind === "task") {
-      const task = await ctx.db.get(args.owner.taskId);
-      if (!task || task.title !== args.fallbackTitle) return null;
-      await ctx.db.patch(task._id, { title: args.title, updatedAt: Date.now() });
-      await mirrorOwnerIntoSession(ctx, {
-        kind: "task",
-        task: { ...task, title: args.title },
-      });
+    if (args.owner.kind === "work") {
+      const session = await ctx.db.get(args.owner.sessionId);
+      if (!session || session.title !== args.fallbackTitle) return null;
+      await ctx.db.patch(session._id, { title: args.title, updatedAt: Date.now() });
       return null;
     }
     const project = await ctx.db.get(args.owner.projectId);
     if (!project || project.title !== args.fallbackTitle) return null;
     await ctx.db.patch(project._id, { title: args.title });
-    await mirrorOwnerIntoSession(ctx, {
-      kind: "project",
-      project: { ...project, title: args.title },
-    });
+    await mirrorProjectIntoCoordinator(ctx, { ...project, title: args.title });
     return null;
   },
 });

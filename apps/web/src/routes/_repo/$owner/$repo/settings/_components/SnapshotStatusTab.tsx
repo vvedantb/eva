@@ -24,7 +24,6 @@ function formatSchedule(schedule: string) {
   return result.valid ? result.text : schedule;
 }
 
-/** Status tab body; only rendered once a snapshot config exists. */
 export function SnapshotStatusTab({
   snapshot,
   builds,

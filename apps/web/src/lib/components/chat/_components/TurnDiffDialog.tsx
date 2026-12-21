@@ -13,11 +13,6 @@ import {
 import { DiffEntriesDialogBody } from "@/lib/components/reviews/_components/DiffEntriesDialogBody";
 import { compareDiffQuery, prErrorMessage } from "@/lib/prReviewQueries";
 
-/**
- * "Diff this turn": everything the agent committed between the checkpoints on
- * one assistant message. Controlled, so the message row can open it from both
- * the hover actions and the context menu.
- */
 export function TurnDiffDialog({
   open,
   onOpenChange,

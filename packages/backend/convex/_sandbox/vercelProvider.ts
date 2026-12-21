@@ -31,6 +31,7 @@ import type { DesktopStreamer } from "./desktopStreamer";
 import { VOXL_INSTALL_SCRIPT } from "./voxlInstall";
 import { VERCEL_DESKTOP_INTERNAL_PORT } from "../_sandbox_runtime/previewProxy";
 import { snapshotPruneScript } from "./snapshotPrune";
+import { sandboxNetworkPolicy } from "./networkPolicy";
 import { foreignSandboxDeployment } from "./tags";
 import { EVA_ENV_SOURCE_CMD } from "./vercelEnvFile";
 import { SANDBOX_REGION, sandboxPlacement } from "./vercelRegion";
@@ -740,6 +741,8 @@ class VercelSandboxHandle implements SandboxHandle {
         await this.refresh();
         continue;
       }
+      const networkPolicy = sandboxNetworkPolicy(this.sandbox.tags);
+      if (networkPolicy) await this.sandbox.update({ networkPolicy });
       const resumeCallStartedAt = Date.now();
       try {
         this.sandbox = withoutLazyResume(
@@ -930,6 +933,9 @@ class VercelSandboxHandle implements SandboxHandle {
       if (!VERCEL_DEFAULT_EXPOSED_PORTS.includes(port)) {
         throw error;
       }
+      if (!this.sandbox.routes.some((r) => r.port === DEFAULT_PREVIEW_PORT)) {
+        throw error;
+      }
       await this.sandbox.update({ ports: [...VERCEL_DEFAULT_EXPOSED_PORTS] });
       await this.refresh();
       return { url: this.sandbox.domain(port), port };
@@ -1055,6 +1061,7 @@ class VercelSandboxClient implements SandboxClient {
     const base = {
       ...this.creds,
       onResume: rewireDriveCacheOnResume,
+      networkPolicy: sandboxNetworkPolicy(params.lifecycle.labels),
       region,
       failoverRegions,
       timeout: Math.max(params.lifecycle.autoStopMinutes, 24 * 60) * 60 * 1000,
@@ -1150,7 +1157,6 @@ class VercelSandboxClient implements SandboxClient {
   }
 }
 
-/** Recovers the underlying Vercel sandbox from a handle (PTY, etc.). */
 export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   if (handle instanceof VercelSandboxHandle) {
     return handle.unwrap();
@@ -1158,7 +1164,6 @@ export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
   throw new Error("Expected a Vercel-backed sandbox handle.");
 }
 
-/** Constructs a Vercel-backed {@link SandboxClient} from access-token credentials. */
 export function createVercelClient(
   creds: VercelCredentials,
   vcpus: number,

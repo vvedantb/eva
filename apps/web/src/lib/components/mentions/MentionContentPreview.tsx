@@ -5,11 +5,9 @@ interface MentionContentPreviewProps {
   children: ReactNode;
 }
 
-/** The floating surface every mention hover card draws (width set by caller). */
 export const MENTION_PREVIEW_SURFACE_CLASS =
   "max-w-[calc(100vw-2rem)] rounded-surface bg-popover/95 p-3 backdrop-blur-md smooth-shadow-ring-lg";
 
-/** Scrollable hover preview for doc/skill mention chips. */
 export function MentionContentPreview({
   title,
   children,

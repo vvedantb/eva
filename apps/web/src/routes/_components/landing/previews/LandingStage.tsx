@@ -38,7 +38,6 @@ function useDocumentAppearance(): "light" | "dark" {
   );
 }
 
-/** Props every landing demo takes from the showcase. */
 export interface LandingDemoProps {
   onEnd?: () => void;
 }
@@ -56,16 +55,6 @@ interface LandingStageProps<S extends object> extends LandingDemoProps {
   ) => ReactNode;
 }
 
-/**
- * A Stageshow stage set up for the landing page: the shared sizes, Eva's design
- * tokens (`landingStage.css`), the visitor's light or dark theme, and one loop
- * seam for all of them.
- *
- * The seam is a cut, not a rewind: the cursor goes back to its rest point, the
- * scene fades out (`data-mark="veil"`), state snaps to `initial` while hidden,
- * and the opening frame fades back. "Data never rewinds in view" — a fixed bug
- * reappearing on screen would read as a regression.
- */
 export function LandingStage<S extends object>({
   className,
   initial,

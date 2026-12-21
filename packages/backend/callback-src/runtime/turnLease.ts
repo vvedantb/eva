@@ -14,18 +14,8 @@ export type LeaseTerminalReason =
   | "timeout"
   | "cancelled";
 
-/**
- * Who installed the current ownership. Only a claim can be completed through
- * `appendClaimedTurnCompletion`, and only a claim blocks a second claim from
- * starting; a synthetic turn or the boot lease owns the heartbeat without
- * occupying the claim slot.
- */
 export type TurnOwner = "claim" | "provider";
 
-/**
- * The single fact behind "does this process own a turn": ownership plus the
- * durable lease that fences its writes. Every agent turn holds a lease.
- */
 export type TurnOwnership =
   | { status: "idle" }
   | {
@@ -48,7 +38,6 @@ export function getTurnOwnership(): TurnOwnership {
   return turnOwnership;
 }
 
-/** Installs ownership before execution or heartbeat emission begins. */
 export function beginTurnOwnership(
   owner: TurnOwner,
   turnLease: TurnLeaseIdentity,
@@ -57,20 +46,11 @@ export function beginTurnOwnership(
   terminalReason = null;
 }
 
-/** Clears ownership between turns in a warm provider process. */
 export function endTurnOwnership(): void {
   turnOwnership = { status: "idle" };
   terminalReason = null;
 }
 
-/**
- * The completion mutation is the last fenced write of a turn, and the server
- * closes the turn as part of handling it. Call this once the completion payload
- * carries the lease and before the request is sent: from that point every
- * heartbeat this process could still emit would be answered `terminal: closed`
- * for a turn it has already finished, and `noteHeartbeatResponse` must be able
- * to tell that apart from a rival taking the turn over.
- */
 export function releaseTurnLeaseForCompletion(): void {
   endTurnOwnership();
 }
@@ -79,16 +59,10 @@ export function getCurrentTurnLease(): TurnLeaseIdentity | null {
   return turnOwnership.status === "owned" ? turnOwnership.turnLease : null;
 }
 
-/**
- * Only an owned turn heartbeats: the server answers a heartbeat without a
- * lease with a terminal verdict. A daemon owns one once a claim grants it; a
- * one-shot runner owns one from launch (`TURN_ID`).
- */
 export function canSendTurnHeartbeat(ownership: TurnOwnership): boolean {
   return ownership.status === "owned";
 }
 
-/** Adds the current fence to any callback mutation payload when one is owned. */
 export function appendCurrentTurnLease(args: JsonObject): void {
   const identity = getCurrentTurnLease();
   if (identity === null) return;
@@ -113,11 +87,6 @@ export type TurnLeaseExitDecision =
   | { action: "wait" }
   | { action: "exit"; reason: LeaseTerminalReason };
 
-/**
- * A terminal lease means a successor owns this turn, so this process must stop
- * writing and exit. The scheduling latch is pure so the decision can be tested
- * without a real `process.exit`.
- */
 export function decideTurnLeaseExit(input: {
   terminalReason: LeaseTerminalReason | null;
   exitScheduled: boolean;
@@ -140,17 +109,6 @@ function parseTerminalReason(value: JsonValue): LeaseTerminalReason | null {
   return null;
 }
 
-/**
- * Records a terminal lease verdict, but only for the lease this process still
- * owns. `sentUnder` is the identity the heartbeat carried when it left: a
- * heartbeat can be answered after this daemon has itself completed that turn
- * (the server closes a synthetic turn inside `completeSyntheticTurn`, and the
- * workflow closes a real one moments after `handleCompletion`), and the reply
- * is then `terminal: closed` for a lease nobody here holds any more. Treating
- * that as "a rival owns this turn" exited the daemon 400ms after it had minted
- * the next synthetic turn, which stalled with no heartbeater (session 225,
- * 21 Sep 2026).
- */
 export function noteHeartbeatResponse(
   response: string | JsonValue,
   sentUnder: TurnLeaseIdentity,

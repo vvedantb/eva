@@ -5,7 +5,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { requestSessionSandboxStart } from "../convex/_sessions/sandbox";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 

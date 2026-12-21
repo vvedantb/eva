@@ -25,18 +25,6 @@ function consoleLaunchScriptPath(sessionName: string): string {
   return `/tmp/eva-console-dev-${sessionName}.sh`;
 }
 
-/**
- * Starts the app dev server inside the Preview Console's shared tmux session
- * so logs stream into the Console pane (not `/tmp/devserver.log`).
- *
- * Safe to call when the browser already attached: send-keys goes into the
- * existing session. Skips when the listen port is already open.
- *
- * `dir` defaults to the primary repo's workspace root. A linked repo's own
- * console session (see `launchLinkedRepoDevServerInVercelConsole`) passes its
- * own clone directory instead, via a distinct `ownerKey` so it never fights
- * the primary's tmux session.
- */
 export async function launchDevServerInVercelConsole(
   handle: SandboxHandle,
   ownerKey: string,
@@ -111,25 +99,6 @@ export async function launchDevServerInVercelConsole(
   );
 }
 
-/**
- * Starts one linked repo's dev server in its own Preview Console tmux session
- * (`ownerKey` should be unique per repo, e.g. `session-<id>-<repoName>`, so it
- * never shares a tmux session — or launch script — with the primary's).
- * Sources that repo's own `.env.eva` first when present, never the
- * sandbox-wide env file, since linked-repo env vars are scoped to that repo
- * alone (see `linkedRepos.ts`'s `prepareLinkedRepo`).
- *
- * There is no framework auto-detection here, unlike the primary's
- * `resolveVercelConsoleDevCommand` — a linked repo only ever gets a dev server
- * when its `sessionRepos` row has an explicit `devCommand` and `devPort`.
- *
- * `devPort` needs no registration at sandbox-create time: Vercel exposes a
- * fixed four-port set (`VERCEL_DEFAULT_EXPOSED_PORTS`, all four already taken
- * by the auth proxy, editor, desktop and Supabase) and every app port —
- * including the primary's own — is reached through the in-sandbox navigation
- * proxy on 3000 instead (`execution.ts`'s `ensurePreviewNavigationProxy`). So
- * a linked repo's dev server just listens on its own internal port.
- */
 export async function launchLinkedRepoDevServerInVercelConsole(
   handle: SandboxHandle,
   ownerKey: string,

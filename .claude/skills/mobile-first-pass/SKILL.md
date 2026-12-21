@@ -1,6 +1,6 @@
 ---
 name: mobile-first-pass
-description: Audit the Eva phone app (apps/mobile) against a 20-point mobile-first and native-feel checklist (back, sheets, keyboard, touch targets, gestures, swipes, haptics, motion) and fix what fails, without changing the look. Use after building or changing phone screens, before shipping a mobile PR, or when the user asks for a "mobile-first pass", "mobile checklist", "check it works on a phone", or back/keyboard/touch/list issues on mobile.
+description: Audit the Eva phone app (apps/mobile) against a 20-point mobile-first checklist and fix what fails. Use after changing phone screens or before shipping a mobile PR.
 ---
 
 # Mobile-first pass

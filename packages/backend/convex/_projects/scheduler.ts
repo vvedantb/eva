@@ -2,72 +2,99 @@ import { errorMessage } from "@vvedantb/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
+  maxOpusTasksLabel,
   projectTaskStage,
   tasksToStart,
   type ProjectTaskFacts,
+  type TaskStageFacts,
 } from "@eva/shared/projectStatus";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { ChatSettingsSource } from "../_sessionChats/helpers";
+import { isOpusModel } from "../validators";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { filterUnarchived, isEntityArchived } from "../numId";
+import { isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
   hasActiveTaskRun,
   lastTaskRunOutcome,
+  taskRunState,
+  taskTurnOpen,
 } from "../_agentTasks/taskRunStatus";
 import {
   cancelTaskRunSchedule,
   taskScheduledAt,
 } from "../_agentTasks/runState";
-import { findOwnedSession, type OwnedSessionOwner } from "../_sessions/owner";
 import {
-  ownedSessionBusy,
+  ownedSessionActivity,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
-import { evaChatSettings } from "./projectAccount";
-import { findWorkChat } from "../_sessions/ownerState";
+import { findMainChat } from "../_sessionChats/helpers";
+import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 import { askFiledDuring, findOpenAsk } from "./reports";
 
-/** A project's child tasks that are not deleted. */
+/** A project's live sessions (not deleted), lowest number first. */
 export async function listProjectTasks(
   db: DatabaseReader,
   projectId: Id<"projects">,
-): Promise<Doc<"agentTasks">[]> {
-  return filterUnarchived(
+): Promise<WorkSession[]> {
+  return workSessionsByNumber(
     await readAllPages((cursor) =>
       pagedReader(db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .query("sessions")
+        .withIndex("by_project_deleted_pr", (q) =>
+          q.eq("projectId", projectId).eq("deletedAt", undefined),
+        )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
   );
 }
 
-/** What every task's facts read of its project, loaded once. */
+/** The work sessions among `rows` (their record set), lowest number first. */
+export function workSessionsByNumber(rows: readonly Doc<"sessions">[]): WorkSession[] {
+  return rows
+    .flatMap((row) => {
+      const { workStatus } = row;
+      return workStatus === undefined ? [] : [{ ...row, workStatus }];
+    })
+    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
+}
+
+/** A session's stage facts as the shared project rules read them. */
+export function sessionStageFacts(
+  session: Pick<WorkSession, "workStatus" | "prState">,
+): TaskStageFacts {
+  return { status: session.workStatus, prState: session.prState };
+}
+
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
   coordinatorBusy: boolean;
+  coordinatorTurnOpen: boolean;
   coordinatorIdleSince?: number;
+  evaChat: ChatSettingsSource | null;
 }
 
-/** Loads the project half of the facts (`ProjectFactsContext`). */
 export async function loadProjectFactsContext(
   db: DatabaseReader,
   project: Doc<"projects">,
   now: number,
 ): Promise<ProjectFactsContext> {
-  const owner: OwnedSessionOwner = { kind: "project", projectId: project._id };
-  const [session, busy] = await Promise.all([
-    findOwnedSession(db, owner),
-    ownedSessionBusy(db, owner),
-  ]);
+  const { session, turnOpen, busy } = await ownedSessionActivity(db, {
+    kind: "project",
+    projectId: project._id,
+  });
+  const evaChat = session ? await findMainChat(db, session._id) : null;
   return {
     project,
     now,
     coordinatorBusy: busy,
+    coordinatorTurnOpen: turnOpen,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
+    evaChat,
   };
 }
 
@@ -82,35 +109,41 @@ function openAskHolder(
   return passed ? "person" : "coordinator";
 }
 
-async function runsOnEvaAccount(
-  db: DatabaseReader,
-  project: Doc<"projects">,
-  task: Doc<"agentTasks">,
-): Promise<boolean> {
-  const [eva, own] = await Promise.all([
-    evaChatSettings(db, project),
-    findWorkChat(db, { kind: "task", task }),
-  ]);
-  return own?.chat.providerAccountId === eva?.providerAccountId;
+function nextRunModel(
+  context: ProjectFactsContext,
+  own: ChatSettingsSource | undefined,
+  usageLimited: boolean,
+): string {
+  const eva = usageLimited ? context.evaChat?.lastModel : undefined;
+  return eva ?? own?.lastModel ?? projectTaskModel(context.project);
 }
 
 export async function projectTaskFacts(
   db: DatabaseReader,
   context: ProjectFactsContext,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
+  knownAsk?: Doc<"projectTaskReports"> | null,
+  displayOnly = false,
 ): Promise<ProjectTaskFacts> {
-  const { project, now } = context;
-  const [latest, ask, active] = await Promise.all([
-    task.status === "todo" ? lastTaskRunOutcome(db, task) : null,
-    findOpenAsk(db, task._id),
-    hasActiveTaskRun(db, task),
+  const stage = projectTaskStage(sessionStageFacts(session));
+  if (stage === "launched" || stage === "cancelled") {
+    return settledTaskFacts(session, await taskTurnOpen(db, session));
+  }
+  const { now } = context;
+  const run = taskRunState(db, session, session.workStatus === "todo");
+  const [{ latest, active, turnOpen }, ask, own] = await Promise.all([
+    run,
+    knownAsk === undefined ? findOpenAsk(db, session._id) : knownAsk,
+    displayOnly
+      ? run.then(({ latest }) => latest?.usageLimited ? findMainChat(db, session._id) : null)
+      : findMainChat(db, session._id),
   ]);
-  const scheduled = taskScheduledAt(task) !== undefined;
+  const scheduled = taskScheduledAt(session) !== undefined;
   const runPending = active;
   const usageLimited =
     latest?.usageLimited === true &&
     (latest.limitResetAt === undefined || latest.limitResetAt > now) &&
-    (await runsOnEvaAccount(db, project, task));
+    own?.providerAccountId === context.evaChat?.providerAccountId;
   const halted =
     runPending ||
     scheduled ||
@@ -121,95 +154,152 @@ export async function projectTaskFacts(
       : latest.state === "error"
         ? "failed"
         : latest.state === "cancelled" ||
-            (await askFiledDuring(db, task._id, latest.startedAt))
+            (await askFiledDuring(db, session._id, latest.startedAt))
           ? "cancelled"
           : undefined;
   return {
-    id: String(task._id),
-    taskNumber: task.taskNumber,
-    status: task.status,
-    prState: task.prState,
-    approved: task.approvedAt !== undefined,
-    withCoordinator:
-      task.status === "todo" && task.handedToCoordinatorAt !== undefined,
+    ...taskOwnFacts(session),
     halted,
     usageLimited,
     runPending,
+    turnOpen,
     scheduled,
-    coordinatorRetries: task.coordinatorRetries,
     openAsk: openAskHolder(ask, context),
+    opus: isOpusModel(
+      nextRunModel(context, own ?? undefined, latest?.usageLimited === true),
+    ),
   };
 }
 
-/**
- * Starts one child task's run: a task-mode turn in its own chat
- * (`startTaskRunTurn`), which waits behind a turn already running there.
- * False when it did not start: a failure here never stops the other tasks.
- */
+export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
+  const [sessions, activity, asks] = await Promise.all([
+    listProjectTasks(db, project._id),
+    ownedSessionActivity(db, { kind: "project", projectId: project._id }),
+    readAllPages(cursor => pagedReader(db).query("projectTaskReports")
+      .withIndex("by_project_state_kind", q => q.eq("projectId", project._id).eq("state", "open").eq("kind", "ask"))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+  ]);
+  const bySession = new Map<Id<"sessions">, Doc<"projectTaskReports">>();
+  for (const ask of asks) {
+    if (ask.sessionId !== undefined && !bySession.has(ask.sessionId)) bySession.set(ask.sessionId, ask);
+  }
+  const context: ProjectFactsContext = {
+    project,
+    now: Date.now(),
+    coordinatorBusy: activity.busy,
+    coordinatorTurnOpen: activity.turnOpen,
+    coordinatorIdleSince: activity.busy ? undefined : activity.session?.lastTurnFinishedAt,
+    evaChat: activity.session && sessions.some(session => session.workStatus === "todo")
+      ? await findMainChat(db, activity.session._id) : null,
+  };
+  const facts = await Promise.all(sessions.map(async (session): Promise<ProjectTaskFacts> => {
+    const ask = bySession.get(session._id) ?? null;
+    if (session.workStatus === "todo") return await projectTaskFacts(db, context, session, ask, true);
+    const stage = projectTaskStage(sessionStageFacts(session));
+    return {
+      ...taskOwnFacts(session),
+      openAsk: openAskHolder(ask, context),
+      runPending: stage === "in_review" && session.prState !== "closed" &&
+        openAskHolder(ask, context) !== "person" && await hasActiveTaskRun(db, session),
+      turnOpen: false,
+      scheduled: false,
+      usageLimited: false,
+      opus: false,
+    };
+  }));
+  return { facts, coordinatorTurnOpen: activity.turnOpen };
+}
+
+export function settledTaskFacts(session: WorkSession, turnOpen: boolean): ProjectTaskFacts {
+  return {
+    ...taskOwnFacts(session),
+    usageLimited: false,
+    runPending: false,
+    turnOpen,
+    scheduled: taskScheduledAt(session) !== undefined,
+    opus: false,
+  };
+}
+
+function taskOwnFacts(session: WorkSession) {
+  return {
+    id: String(session._id),
+    numId: session.numId,
+    status: session.workStatus,
+    prState: session.prState,
+    approved: session.approvedAt !== undefined,
+    withCoordinator:
+      session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
+    coordinatorRetries: session.coordinatorRetries,
+  };
+}
+
 export async function startProjectTask(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   note?: string,
 ): Promise<boolean> {
   try {
-    await startTaskRunTurn(ctx, task, { userId: task.createdBy, note });
+    await startTaskRunTurn(ctx, session, {
+      userId: session.createdBy ?? session.userId,
+      note,
+    });
     return true;
   } catch (error) {
     console.error(
-      `[project-scheduler] task=${task._id} did not start: ${errorMessage(error)}`,
+      `[project-scheduler] session=${session._id} did not start: ${errorMessage(error)}`,
     );
     return false;
   }
 }
 
-/** Starts the project's ready tasks (see the module comment); returns their ids. */
 export async function scheduleReadyProjectTasks(
   ctx: MutationCtx,
   projectId: Id<"projects">,
-): Promise<Id<"agentTasks">[]> {
+): Promise<Id<"sessions">[]> {
   const project = await ctx.db.get(projectId);
   if (!project || isEntityArchived(project)) return [];
-  const [tasks, context] = await Promise.all([
+  const [sessions, context] = await Promise.all([
     listProjectTasks(ctx.db, projectId),
     loadProjectFactsContext(ctx.db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map((task) => projectTaskFacts(ctx.db, context, task)),
+    sessions.map((session) => projectTaskFacts(ctx.db, context, session)),
   );
-  const byId = new Map(tasks.map((task) => [String(task._id), task]));
-  const started: Id<"agentTasks">[] = [];
-  for (const id of tasksToStart(facts)) {
-    const task = byId.get(id);
-    if (task && (await startProjectTask(ctx, task))) started.push(task._id);
+  const byId = new Map(sessions.map((session) => [String(session._id), session]));
+  const started: Id<"sessions">[] = [];
+  for (const id of tasksToStart(facts, projectMaxOpusTasks(project))) {
+    const session = byId.get(id);
+    if (session && (await startProjectTask(ctx, session))) started.push(session._id);
   }
-  await requestEventWakes(ctx, tasks, facts);
+  await requestEventWakes(ctx, projectId, sessions, facts);
   return started;
 }
 
 async function requestEventWakes(
   ctx: MutationCtx,
-  tasks: readonly Doc<"agentTasks">[],
+  projectId: Id<"projects">,
+  sessions: readonly WorkSession[],
   facts: readonly ProjectTaskFacts[],
 ): Promise<void> {
-  const projectId = tasks[0]?.projectId;
-  if (projectId === undefined) return;
+  if (sessions.length === 0) return;
   const factsById = new Map(facts.map((fact) => [fact.id, fact]));
-  for (const task of tasks) {
-    const fact = factsById.get(String(task._id));
+  for (const session of sessions) {
+    const fact = factsById.get(String(session._id));
     if (
       fact?.halted !== "failed" ||
-      (task.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES
+      (session.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES
     ) {
       continue;
     }
-    const run = await lastTaskRunOutcome(ctx.db, task);
+    const run = await lastTaskRunOutcome(ctx.db, session);
     if (!run) continue;
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "failed",
-      taskId: task._id,
+      sessionId: session._id,
       key: `failed:${run.id}`,
-      text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
+      text: `Task ${taskLabel(session)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_session and a note on what to change.`,
     });
   }
   const batches = await readAllPages((cursor) =>
@@ -219,7 +309,7 @@ async function requestEventWakes(
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   for (const batch of batches) {
-    const batchFacts = batch.taskIds.flatMap((id) => {
+    const batchFacts = (batch.sessionIds ?? []).flatMap((id) => {
       const fact = factsById.get(String(id));
       return fact ? [fact] : [];
     });
@@ -233,19 +323,25 @@ async function requestEventWakes(
   }
 }
 
-/** `#12 "Title"`: how wake-ups and the task table name a task. */
-export function taskLabel(
-  task: Pick<Doc<"agentTasks">, "taskNumber" | "title">,
-): string {
-  return `${task.taskNumber !== undefined ? `#${task.taskNumber} ` : ""}"${task.title}"`;
+async function opusSlotFree(
+  db: DatabaseReader,
+  context: ProjectFactsContext,
+): Promise<boolean> {
+  const sessions = await listProjectTasks(db, context.project._id);
+  const facts = await Promise.all(
+    sessions.map((session) => projectTaskFacts(db, context, session)),
+  );
+  const running = facts.filter((fact) => fact.opus && fact.runPending).length;
+  return running < projectMaxOpusTasks(context.project);
 }
 
-/**
- * A batch ended when some of it was approved (the coordinator's tasks are,
- * at creation) and every one of its tasks is launched, cancelled, or failed
- * after the coordinator's retry. A batch with no approved task never ends by
- * itself.
- */
+/** How the coordinator's texts name a project session: its number and title. */
+export function taskLabel(
+  session: Pick<Doc<"sessions">, "numId" | "title">,
+): string {
+  return `${session.numId !== undefined ? `#${session.numId} ` : ""}"${session.title}"`;
+}
+
 export function isBatchFinished(tasks: readonly ProjectTaskFacts[]): boolean {
   if (tasks.length === 0 || !tasks.some((task) => task.approved)) return false;
   return tasks.every((task) => {
@@ -258,53 +354,53 @@ export function isBatchFinished(tasks: readonly ProjectTaskFacts[]): boolean {
   });
 }
 
-/**
- * Hands people's asks to the coordinator (Eva): every `todo` task of
- * `taskIds` nobody approved yet is approved and marked
- * `handedToCoordinatorAt`, so the scheduler never starts it, and one
- * coordinator wake lists them. The coordinator starts each (`start_task`) or
- * adds it to an open task (`merge_task_into`). Every project task a person,
- * an agent outside the coordinator or feedback adds comes here at once:
- * nothing waits for an approval. Tasks already approved keep their state.
- * Refuses a task of another project. `key` makes the wake idempotent
- * (default: the handed task ids). Returns the tasks it handed over.
- */
+async function liveProjectSession(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  sessionId: Id<"sessions">,
+): Promise<WorkSession | null> {
+  const session = await loadWorkSession(ctx.db, sessionId);
+  return session && session.projectId === projectId && session.deletedAt === undefined
+    ? session
+    : null;
+}
+
 export async function handTasksToCoordinator(
   ctx: MutationCtx,
   projectId: Id<"projects">,
-  taskIds: readonly Id<"agentTasks">[],
+  sessionIds: readonly Id<"sessions">[],
   key?: string,
-): Promise<Doc<"agentTasks">[]> {
+): Promise<WorkSession[]> {
   const now = Date.now();
-  const tasks = await Promise.all(taskIds.map((taskId) => ctx.db.get(taskId)));
-  const handed: Doc<"agentTasks">[] = [];
-  for (const task of tasks) {
-    if (!task || task.projectId !== projectId || isEntityArchived(task)) {
-      throw new Error("Task not found in this project");
-    }
-    if (task.status === "todo" && task.approvedAt === undefined) {
-      await ctx.db.patch(task._id, {
+  const sessions = await Promise.all(
+    sessionIds.map((sessionId) => liveProjectSession(ctx, projectId, sessionId)),
+  );
+  const handed: WorkSession[] = [];
+  for (const session of sessions) {
+    if (!session) throw new Error("Task not found in this project");
+    if (session.workStatus === "todo" && session.approvedAt === undefined) {
+      await ctx.db.patch(session._id, {
         approvedAt: now,
         handedToCoordinatorAt: now,
         updatedAt: now,
       });
-      handed.push(task);
+      handed.push(session);
     }
   }
   if (handed.length === 0) return handed;
   const authors = await Promise.all(
-    handed.map((task) => ctx.db.get(task.createdBy)),
+    handed.map((session) => ctx.db.get(session.createdBy ?? session.userId)),
   );
-  const lines = handed.map((task, index) => {
+  const lines = handed.map((session, index) => {
     const author = authors[index];
     const by = author?.firstName ?? author?.fullName;
-    return `- ${taskLabel(task)} (${task._id})${by ? ` (added by ${by})` : ""}`;
+    return `- ${taskLabel(session)} (${session._id})${by ? ` (added by ${by})` : ""}`;
   });
   await requestCoordinatorWake(ctx, {
     projectId,
     reason: "triage",
-    key: key ?? `handed:${handed.map((task) => task._id).join(",")}`,
-    text: `${handed.length === 1 ? "A new ask was" : `${handed.length} new asks were`} handed to you. Group related asks into one task: add each to an open task that covers its area (send_chat_message to that task, then merge_task_into), or start it as its own task (start_task). Then reply with where each one went.\n${lines.join("\n")}`,
+    key: key ?? `handed:${handed.map((session) => session._id).join(",")}`,
+    text: `${handed.length === 1 ? "A new ask was" : `${handed.length} new asks were`} handed to you. Group related asks into one task: add each to an open task that covers its area (send_chat_message to that task, then merge_session_into), or start it as its own task (start_session). Then reply with where each one went.\n${lines.join("\n")}`,
   });
   return handed;
 }
@@ -312,36 +408,29 @@ export async function handTasksToCoordinator(
 async function coordinatorTodoTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
-  taskId: Id<"agentTasks">,
-): Promise<Doc<"agentTasks">> {
-  const task = await ctx.db.get(taskId);
-  if (!task || task.projectId !== projectId || isEntityArchived(task)) {
-    throw new Error("That task is not part of this project.");
-  }
-  if (task.status !== "todo" || task.approvedAt === undefined) {
+  sessionId: Id<"sessions">,
+): Promise<WorkSession> {
+  const session = await liveProjectSession(ctx, projectId, sessionId);
+  if (!session) throw new Error("That task is not part of this project.");
+  if (session.workStatus !== "todo" || session.approvedAt === undefined) {
     throw new Error(
       "Only a task that has not started yet can be started or merged.",
     );
   }
-  return task;
+  return session;
 }
 
-/**
- * The coordinator starts a task handed to it, or a scheduled task now
- * (`start_task`): it stops being held and loses its schedule, so the
- * scheduler starts it like any approved task.
- */
 export async function startHandedTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const task = await coordinatorTodoTask(ctx, projectId, taskId);
-  if (taskScheduledAt(task) !== undefined) {
-    await cancelTaskRunSchedule(ctx, task._id);
+  const session = await coordinatorTodoTask(ctx, projectId, sessionId);
+  if (taskScheduledAt(session) !== undefined) {
+    await cancelTaskRunSchedule(ctx, session._id);
   }
-  if (task.handedToCoordinatorAt !== undefined) {
-    await ctx.db.patch(task._id, {
+  if (session.handedToCoordinatorAt !== undefined) {
+    await ctx.db.patch(session._id, {
       handedToCoordinatorAt: undefined,
       updatedAt: Date.now(),
     });
@@ -349,85 +438,72 @@ export async function startHandedTask(
   await scheduleReadyProjectTasks(ctx, projectId);
 }
 
-/**
- * The coordinator adds a handed task to an open task of the same
- * project (`merge_task_into`): the item is cancelled and remembers the task
- * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`; a launched target reopens on it first).
- * Refuses a finished or cancelled target, the item itself, and a task of another project.
- */
 export async function mergeHandedTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
-  taskId: Id<"agentTasks">,
-  intoTaskId: Id<"agentTasks">,
-): Promise<Doc<"agentTasks">> {
-  const task = await coordinatorTodoTask(ctx, projectId, taskId);
-  if (intoTaskId === taskId) {
+  sessionId: Id<"sessions">,
+  intoSessionId: Id<"sessions">,
+): Promise<WorkSession> {
+  const session = await coordinatorTodoTask(ctx, projectId, sessionId);
+  if (intoSessionId === sessionId) {
     throw new Error("A task cannot be merged into itself.");
   }
-  const into = await ctx.db.get(intoTaskId);
-  if (!into || into.projectId !== projectId || isEntityArchived(into)) {
-    throw new Error("The target task is not part of this project.");
-  }
+  const into = await liveProjectSession(ctx, projectId, intoSessionId);
+  if (!into) throw new Error("The target task is not part of this project.");
   if (
-    into.status === "done" ||
-    into.status === "cancelled" ||
+    into.workStatus === "done" ||
+    into.workStatus === "cancelled" ||
     into.prState === "closed"
   ) {
     throw new Error(
-      "The target task is finished. Pick an open task, or start this one with start_task.",
+      "The target task is finished. Pick an open task, or start this one with start_session.",
     );
   }
-  await ctx.db.patch(task._id, {
-    status: "cancelled",
-    mergedIntoTaskId: into._id,
+  await ctx.db.patch(session._id, {
+    workStatus: "cancelled",
+    mergedIntoSessionId: into._id,
     handedToCoordinatorAt: undefined,
     updatedAt: Date.now(),
   });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "cancelled");
-  await reconcileTaskCloseTimes(ctx, task._id);
+  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
+  await reconcileTaskCloseTimes(ctx, session._id);
   return into;
 }
 
-/**
- * The coordinator's one restart of a failed child task (decision 17): only
- * while `coordinatorRetries` is 0, and it sets it to 1. A second failure then
- * waits for a person ("needs you"); a person's restart never uses the count.
- * The retry is a new run in the same task session, on the same branch.
- */
 export async function retryFailedTask(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   note: string,
 ): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (!task || task.projectId === undefined || isEntityArchived(task)) {
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session || session.projectId === undefined || session.deletedAt !== undefined) {
     throw new Error("Project task not found");
   }
-  if ((task.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES) {
+  if ((session.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES) {
     throw new Error(
       "The coordinator already retried this task once. A person decides now.",
     );
   }
-  const project = await ctx.db.get(task.projectId);
+  const project = await ctx.db.get(session.projectId);
   if (!project) throw new Error("Project not found");
-  const facts = await projectTaskFacts(
-    ctx.db,
-    await loadProjectFactsContext(ctx.db, project, Date.now()),
-    task,
-  );
+  const context = await loadProjectFactsContext(ctx.db, project, Date.now());
+  const facts = await projectTaskFacts(ctx.db, context, session);
   if (facts.halted !== "failed") {
     throw new Error("Only a task whose last run failed can be retried");
   }
-  await ctx.db.patch(taskId, {
-    coordinatorRetries: (task.coordinatorRetries ?? 0) + 1,
+  if (facts.opus && !(await opusSlotFree(ctx.db, context))) {
+    throw new Error(
+      `${maxOpusTasksLabel(projectMaxOpusTasks(project))} in this project. Retry when an Opus task ends, or pass another model.`,
+    );
+  }
+  await ctx.db.patch(sessionId, {
+    coordinatorRetries: (session.coordinatorRetries ?? 0) + 1,
   });
   const trimmed = note.trim();
   if (
     !(await startProjectTask(
       ctx,
-      task,
+      session,
       trimmed
         ? `The project coordinator retried this task after its last run failed. Its note:\n${trimmed}`
         : undefined,

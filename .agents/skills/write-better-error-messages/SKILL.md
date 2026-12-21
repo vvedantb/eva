@@ -1,6 +1,6 @@
 ---
 name: write-better-error-messages
-description: Review, critique, rewrite, or design product error messages and error-handling UX. Use when Codex is asked to improve validation errors, server failure messages, empty/failure states, toast/dialog copy, support escalation paths, or error-message inventories so users understand what happened, what was not affected, and what to do next.
+description: Review, rewrite or design product error messages and error-handling UX. Use when improving validation errors, failure states, toasts or dialog copy.
 ---
 
 # Write Better Error Messages

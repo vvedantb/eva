@@ -20,13 +20,6 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `PublishRecoveryBanner` above a session chat's composer: the newest
- * message is the refusal to publish a branch whose history was rewritten, so
- * one button force-pushes it (after the web's confirm). The force-push posts
- * its own outcome alert, which becomes the newest message and removes the
- * banner. A multi-repo session adds a row per published linked repo.
- */
 export function PublishRecoveryBanner({
   sessionId,
   newest,

@@ -6,11 +6,6 @@ import {
 } from "@vvedantb/ui";
 import type { MentionPopupPlacement } from "./mentionPopupPosition";
 
-/**
- * `caret` is the compact list next to the caret (comment boxes, modals, task
- * descriptions). `panel` is the full-width sheet anchored above the composer
- * card.
- */
 export type MentionPopupLayout = "caret" | "panel";
 
 interface MentionPickerPopupProps<TItem extends { id: string }> {

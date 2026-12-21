@@ -16,14 +16,6 @@ const emptyDaemonEntitySnapshot = {
 
 const DAEMON_LAUNCH_LEASE_MS = 30_000;
 
-/**
- * Single-flight claim for a warm-daemon launch. Convex mutations are
- * serializable, so exactly one concurrent caller wins. Prewarm losers wait
- * for this lease to drop rather than skipping: a skip stranded the
- * pending-turn model when page-open had already claimed with lastModel.
- * The winner releases via releaseDaemonLaunchLease when its launch settles;
- * the in-sandbox spawn flock still dedupes any launch that slips past it.
- */
 export const claimDaemonLaunchLease = internalMutation({
   args: { entityId: v.string(), ttlMs: v.optional(v.number()) },
   returns: v.boolean(),
@@ -47,7 +39,6 @@ export const claimDaemonLaunchLease = internalMutation({
   },
 });
 
-/** Releases a launch lease once the launch settled (success or failure). */
 export const releaseDaemonLaunchLease = internalMutation({
   args: { entityId: v.string() },
   returns: v.null(),
@@ -61,14 +52,6 @@ export const releaseDaemonLaunchLease = internalMutation({
   },
 });
 
-/**
- * Fences turn claims across a prewarm daemon kill. Prewarm sets this before it
- * reads the entity's turn state, so the read is authoritative: no claim can
- * slip in between the decision to kill and the process dying, which is what
- * left a claimed turn's 2-minute lease with nobody heartbeating it. Prewarm
- * clears it the moment the kill exec returns; the TTL only covers a prewarm
- * that died mid-kill.
- */
 export const setDaemonClaimPause = internalMutation({
   args: {
     entityTable: v.union(v.literal("sessionChats"), v.literal("sessions")),
@@ -95,7 +78,6 @@ export const setDaemonClaimPause = internalMutation({
   },
 });
 
-/** Reads daemon-relevant fields for mid-turn respawn deferral decisions. */
 export const readDaemonEntitySnapshot = internalQuery({
   args: {
     entityTable: v.union(v.literal("sessionChats"), v.literal("sessions")),
@@ -165,11 +147,6 @@ const activeSandboxEntityValidator = v.object({
   repoId: v.id("githubRepos"),
 });
 
-/**
- * Every session whose sandbox status says "active", with the fields the
- * reconcile sweep needs to verify that against the provider. Indexed on the
- * status alone, so a sweep reads only the few live sandboxes.
- */
 export const listActiveSandboxEntities = internalQuery({
   args: {},
   returns: v.array(activeSandboxEntityValidator),
@@ -195,18 +172,6 @@ export const listActiveSandboxEntities = internalQuery({
   },
 });
 
-/**
- * Reconciles a stale "active" sandbox status to "closed" when prewarm
- * observes the sandbox is not actually running. On Vercel, a stopped VM
- * with a lingering "active" status would otherwise let the Console/PTY
- * path lazily resume it without its dev server, Convex backend, or tmux
- * session — those only launch in the startup workflow. Flipping to
- * "closed" makes the UI offer Start, the one path that relaunches them.
- *
- * Only flips when the doc still points at the sandbox the caller observed
- * and the current status is exactly "active" — "starting"/"stopping"/
- * "closed" are left alone since the start/stop flows own those.
- */
 export const reconcileStoppedSandboxStatus = internalMutation({
   args: {
     entityTable: v.union(v.literal("sessionChats"), v.literal("sessions")),

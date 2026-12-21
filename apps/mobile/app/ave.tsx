@@ -1,7 +1,7 @@
 import { AVE_COPY } from "@eva/shared/ave";
-import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel, systemMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconPlayerStop } from "@tabler/icons-react-native";
+import { IconChevronDown, IconPlayerStop, IconPlus } from "@tabler/icons-react-native";
 import {
   Conversation,
   ConversationDock,
@@ -14,7 +14,7 @@ import {
   PromptInputButton,
 } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
+import { CenteredSpinner, HeaderIconButton } from "@vvedantb/native-ui/primitives";
 import { useIsFocused } from "expo-router";
 import { Text, View } from "react-native";
 import { AveMark } from "@/ave/AveMark";
@@ -36,15 +36,6 @@ import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
 
-/**
- * Manager Ave's chat, the web `/ave` page: Ave starts and checks on sessions
- * and quick tasks across your codebases and reports back here. It has no repo,
- * model picker or attachments, as on the web. Questions Eva routed to you dock
- * above the composer (`RoutedQuestionDock`); messages typed while Ave works
- * wait in the queue panel until its next run. Opened from the Inbox header.
- * As on the web, Ave shows no reasoning trace: "Ave is typing…" while it
- * works, then the reply in its own filled bubble (`AveReply`).
- */
 export default function AveScreen() {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -54,7 +45,15 @@ export default function AveScreen() {
   const newestFirst = [...chat.messages].reverse();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title={AVE_COPY.title} fallbackHref="/" />
+      <RouterStackPageHeader
+        title={AVE_COPY.title}
+        fallbackHref="/"
+        headerRight={
+          <HeaderIconButton label={AVE_COPY.newChat} onPress={chat.reset}>
+            <IconPlus size={20} color={theme.foreground} />
+          </HeaderIconButton>
+        }
+      />
       <Conversation>
         <SwipeDetailsProvider>
         <ConversationList
@@ -67,7 +66,11 @@ export default function AveScreen() {
             chat.isLoading ? (
               <CenteredSpinner label="Loading messages" />
             ) : (
-              <ConversationEmptyState icon={AveEmptyIcon} title={AVE_COPY.emptyTitle} description={AVE_COPY.emptyDescription} />
+              <ConversationEmptyState
+                icon={AveEmptyIcon}
+                title={chat.isConfigured ? AVE_COPY.emptyTitle : AVE_COPY.notSetUpTitle}
+                description={chat.isConfigured ? AVE_COPY.emptyDescription : AVE_COPY.notSetUpDescription}
+              />
             )
           }
           ListHeaderComponent={
@@ -132,7 +135,7 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
   if (isSystemSentMessage(message)) {
     return (
       <SwipeDetailsRow className={INSET}>
-        <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
+        <SentMessageLine label={systemMessageLabel(message)} content={message.content} sender={systemMessageSender(message)} />
       </SwipeDetailsRow>
     );
   }

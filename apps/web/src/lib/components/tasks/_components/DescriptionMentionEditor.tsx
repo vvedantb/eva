@@ -28,8 +28,7 @@ interface DescriptionMentionEditorProps {
   minHeight?: string;
   ariaLabel?: string;
   onBlur?: () => void;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
+  initialTokenMap?: Map<string, string>;
   disabled?: boolean;
   completionContext?: string;
   onImageFiles?: (files: File[]) => void;
@@ -48,8 +47,7 @@ export const DescriptionMentionEditor = forwardRef<
     minHeight = "min-h-[120px]",
     ariaLabel,
     onBlur,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     disabled,
     completionContext,
     onImageFiles,
@@ -67,7 +65,7 @@ export const DescriptionMentionEditor = forwardRef<
   );
   const navigate = useNavigate();
   const items = useDataMentionItems(repo._id);
-  const navigateToData = useDataMentionNavigate(basePath, repo._id);
+  const navigateToData = useDataMentionNavigate();
 
   const handleMentionChipClick = (id: string) => {
     void navigateToData(id);
@@ -84,12 +82,11 @@ export const DescriptionMentionEditor = forwardRef<
       value={value}
       onValueChange={onValueChange}
       items={items}
+      otherReposFrom={repo._id}
       slashItems={slashItems}
-      mentionPopupTitle="Data"
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       disabled={disabled}
       onImageFiles={onImageFiles}
       onLargeTextPaste={onLargeTextPaste}
@@ -99,7 +96,7 @@ export const DescriptionMentionEditor = forwardRef<
       }
       onDismissSuggestion={dismiss}
       renderMentionChipHoverCard={(id) => (
-        <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
+        <DataMentionHoverCardBody entityId={id} />
       )}
       renderSkillChipHoverCard={(id) =>
         isSkillTokenId(id) ? <SkillMentionHoverCardBody skillId={id} /> : null

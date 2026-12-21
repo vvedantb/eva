@@ -41,7 +41,6 @@ const repoSkillContentValidator = v.object({
   content: v.string(),
 });
 
-/** Lists all skills for a repo (resolved to canonical repo for monorepos). */
 export const listByRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(repoSkillListItemValidator),
@@ -76,7 +75,6 @@ export const listByRepo = authQuery({
   },
 });
 
-/** Returns full SKILL.md content for the settings viewer (lazy-loaded). */
 export const getContentById = authQuery({
   args: { skillId: v.id("repoSkills") },
   returns: v.union(v.null(), repoSkillContentValidator),
@@ -109,7 +107,6 @@ const syncTargetValidator = v.object({
   ref: v.string(),
 });
 
-/** Resolves the GitHub repo and ref used by the authenticated sync action. */
 export const getSyncTarget = internalQuery({
   args: { repoId: v.id("githubRepos"), userId: v.id("users") },
   returns: syncTargetValidator,

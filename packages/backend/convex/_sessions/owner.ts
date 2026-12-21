@@ -1,195 +1,128 @@
-import { v, type Infer } from "convex/values";
-import type { FilterBuilder, NamedTableInfo } from "convex/server";
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import { v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
+import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
+import { isProjectSession, type WorkSession } from "./record";
 
 /**
- * Who a session belongs to. One field, `sessions.owner`, holds it:
- *
- *   standalone   a session the user opened; listed in the sessions sidebar.
- *                Its `taskId` is its task record (status, priority, labels),
- *                so it shows on the Board; it keeps the session page
- *   task         the hidden session behind one task (`agentTasks`), a quick
- *                task or a project's child task
- *   project      the hidden session of a project's coordinator chat
- *
- * The id lives inside its kind, so "task session without a task" cannot be
- * written. The owner is set at insert. It changes once at most: "Add to
- * project" (`_sessions/addToProject.ts`) turns a standalone session into a
- * project task's session. Readers compute from the current owner, never from
- * a copy taken at insert.
+ * What a session is: standalone work, a project session ("task"), a project
+ * coordinator, a project preview or Manager Ave. Derived from the row by
+ * `sessionOwner`.
  */
-export const sessionOwnerValidator = v.union(
-  v.object({
-    kind: v.literal("standalone"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
-  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
-);
+export type SessionOwner =
+  | { kind: "standalone" }
+  | { kind: "task" }
+  | { kind: "project"; projectId: Id<"projects"> }
+  | { kind: "projectPreview"; projectId: Id<"projects"> }
+  | { kind: "ave"; threadId: Id<"aveThreads"> };
 
-export type SessionOwner = Infer<typeof sessionOwnerValidator>;
-
-/** A task or project owner, as an argument (`sessions.getOwnedWithSeed` / `ensureOwned`). */
+/** A session a surface opens by what it belongs to: a piece of work, or a project's coordinator. */
 export const ownedSessionOwnerValidator = v.union(
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
+  v.object({ kind: v.literal("work"), sessionId: v.id("sessions") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
-/** A task or project owner: the kinds that own at most one session each. */
-export type OwnedSessionOwner = Exclude<SessionOwner, { kind: "standalone" }>;
+/** See `ownedSessionOwnerValidator`. */
+export type OwnedSessionOwner = typeof ownedSessionOwnerValidator.type;
 
-type OwnerFields = Pick<Doc<"sessions">, "owner">;
+type RoleFields = Pick<
+  Doc<"sessions">,
+  "workStatus" | "projectId" | "coordinatorOf" | "previewOf" | "aveThreadOf"
+>;
 
-/**
- * The task record of a session: a standalone session's own, or the task that
- * owns it. Undefined for a project's session.
- */
-export function sessionRecordTaskId(
-  session: OwnerFields,
-): Id<"agentTasks"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "project" ? undefined : owner.taskId;
+/** What a session is (see `SessionOwner`). */
+export function sessionOwner(session: RoleFields): SessionOwner {
+  if (session.coordinatorOf !== undefined) return { kind: "project", projectId: session.coordinatorOf };
+  if (session.previewOf !== undefined) return { kind: "projectPreview", projectId: session.previewOf };
+  if (session.aveThreadOf !== undefined) return { kind: "ave", threadId: session.aveThreadOf };
+  return isProjectSession(session) ? { kind: "task" } : { kind: "standalone" };
 }
 
-export function sessionOwner(session: OwnerFields): SessionOwner {
-  return session.owner;
-}
-
-export function isStandaloneSession(session: OwnerFields): boolean {
+/** True for work outside any project: the Sessions list and Board rows. */
+export function isStandaloneSession(session: RoleFields): boolean {
   return sessionOwner(session).kind === "standalone";
 }
 
-/**
- * Query filter for the user-facing session surfaces (mentions, search,
- * analytics): a task's or project's session is reached through its owner.
- * The Sessions list itself reads `by_repo_owner_deleted_and_archived_at`.
- */
-export function standaloneOnly(
-  q: FilterBuilder<NamedTableInfo<DataModel, "sessions">>,
-) {
-  return q.eq(q.field("owner.kind"), "standalone");
-}
-
-type WorkTask = Pick<Doc<"agentTasks">, "_id">;
-
-/** Anything that works on an owned session: a task, or a loaded owner. */
-export type WorkTarget = WorkTask | OwnerEntity;
-
-/**
- * The one rule for which session something works on (runs, chat, sandbox):
- * every task owns its own session, also when it belongs to a project; a
- * project owns its coordinator session.
- */
-export function workSessionOwner(target: WorkTarget): OwnedSessionOwner {
-  if (!("kind" in target)) return { kind: "task", taskId: target._id };
-  return target.kind === "task"
-    ? { kind: "task", taskId: target.task._id }
-    : { kind: "project", projectId: target.project._id };
-}
-
-/**
- * The session a task or owner works on (`workSessionOwner`), or null before
- * anything needed it (the owner then still keeps its sandbox fields on its
- * own row). Every reader of a task's session asks here; a bare project id
- * reads `findOwnedSession` directly.
- */
-export async function findWorkSession(
-  db: DatabaseReader,
-  target: WorkTarget,
-): Promise<Doc<"sessions"> | null> {
-  return await findOwnedSession(db, workSessionOwner(target));
-}
-
-/**
- * The session that holds the sandbox of a session, task or project named by
- * a bare id (an MCP token's entity): the session itself, a task's own, or a
- * project's. Null for a malformed id or before the session exists.
- */
+/** The session a chat or link names by kind. */
 export async function findEntitySession(
   db: DatabaseReader,
-  kind: "session" | "task" | "project",
+  kind: "session" | "project",
   id: string,
 ): Promise<Doc<"sessions"> | null> {
   if (kind === "session") {
     const sessionId = db.normalizeId("sessions", id);
     return sessionId ? await db.get(sessionId) : null;
   }
-  if (kind === "task") {
-    const taskId = db.normalizeId("agentTasks", id);
-    const task = taskId ? await db.get(taskId) : null;
-    return task ? await findWorkSession(db, task) : null;
-  }
   const projectId = db.normalizeId("projects", id);
-  return projectId
-    ? await findOwnedSession(db, { kind: "project", projectId })
-    : null;
+  return projectId ? await findCoordinatorSession(db, projectId) : null;
 }
 
 /**
  * The one rule for a read-only sandbox: a project coordinator's (plan
- * decision 6). Every GitHub token such a sandbox gets is read-only
+ * decision 6) and a project preview's, which only pulls its branch. Every GitHub token such a sandbox gets is read-only
  * (`mintSandboxGitToken`): the env token at create, the clone, the runner's
  * refresh (its VM token carries `EVA_READ_ONLY_GIT_CLAIM`) and the credential
  * helper (`sandboxGitCredentials.resolveCredentialRequest`).
  */
 export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
-  return owner.kind === "project";
+  return (
+    owner.kind === "project" ||
+    owner.kind === "projectPreview" ||
+    owner.kind === "ave"
+  );
 }
 
 /** How a session's sandbox boots, by its owner. */
 export interface SessionSandboxProfile {
   vcpus: number | undefined;
   runsServices: boolean;
+  ports: readonly number[] | undefined;
+  holdsRepo: boolean;
 }
 
 /**
- * A project coordinator only reads code (plan decision 22): a small sandbox
+ * A project coordinator only reads code (plan decision 22), and Manager Ave
+ * only orchestrates: a small sandbox
  * (`COORDINATOR_VCPUS`), no dependency install, and no dev server,
- * background or startup commands, so it has no Preview. Every other owner
- * gets the app's size and its services. Unknown owner: the default.
+ * background or startup commands, so it has no Preview. It publishes only the
+ * editor and desktop ports: a server started by hand stays unreachable, so
+ * nobody can enter data in it by mistake. Every other owner,
+ * a project preview included, gets the app's size and its services.
+ * Manager Ave's sandbox holds nothing of the Ave repo: no clone, GitHub token,
+ * env vars or snapshot, only an empty local git workspace. Its users need no
+ * access to that repo. Unknown owner: the default.
  */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
-  return owner !== undefined && isReadOnlySandboxOwner(owner)
-    ? { vcpus: COORDINATOR_VCPUS, runsServices: false }
-    : { vcpus: undefined, runsServices: true };
-}
-
-/** The task a session belongs to, or undefined for any other owner. */
-export function sessionOwnerTaskId(
-  session: OwnerFields,
-): Id<"agentTasks"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "task" ? owner.taskId : undefined;
-}
-
-/** The project a session belongs to, or undefined for any other owner. */
-export function sessionOwnerProjectId(
-  session: OwnerFields,
-): Id<"projects"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "project" ? owner.projectId : undefined;
+  return owner?.kind === "project" || owner?.kind === "ave"
+    ? {
+        vcpus: COORDINATOR_VCPUS,
+        runsServices: false,
+        ports: [EDITOR_PORT, DESKTOP_PORT],
+        holdsRepo: owner.kind !== "ave",
+      }
+    : { vcpus: undefined, runsServices: true, ports: undefined, holdsRepo: true };
 }
 
 /**
- * The task or project that owns the session, or undefined for a standalone
- * one. Attribution (docs, unread, mentions, watches) routes through it.
+ * Who may run a session's sandbox and its MCP tools: anyone with access to
+ * its repo, and a user in their own Manager Ave session.
  */
-export function sessionOwnerEntityId(
-  session: OwnerFields,
-): Id<"agentTasks"> | Id<"projects"> | undefined {
-  return sessionOwnerTaskId(session) ?? sessionOwnerProjectId(session);
+export function canUseSessionSandbox(
+  session: Pick<Doc<"sessions">, "aveThreadOf" | "userId">,
+  userId: Id<"users">,
+  repoAccess: () => Promise<boolean>,
+): Promise<boolean> {
+  if (session.aveThreadOf !== undefined && session.userId === userId) {
+    return Promise.resolve(true);
+  }
+  return repoAccess();
 }
 
-/**
- * Guard for the session-only actions an owned session refuses: fork, add to a
- * group, open another chat, rename. A task's or project's session mirrors its
- * owner; those actions belong to the owner, or to standalone sessions.
- */
+/** Throws unless the session is standalone work. */
 export function assertStandaloneSession(
-  session: OwnerFields,
+  session: RoleFields,
   action: string,
 ): void {
   const owner = sessionOwner(session);
@@ -198,41 +131,45 @@ export function assertStandaloneSession(
   }
 }
 
-/**
- * The one session a task or project owns, or null when it has none yet. A
- * raw lookup by owner: what a task or project works on is `findWorkSession`.
- * Throws when two sessions claim the same owner: that is a bug upstream.
- */
+/** A project's coordinator chat session. */
+export async function findCoordinatorSession(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+): Promise<Doc<"sessions"> | null> {
+  return await db
+    .query("sessions")
+    .withIndex("by_coordinator_of", (q) => q.eq("coordinatorOf", projectId))
+    .first();
+}
+
+/** The session an owned-session target names: the work itself, or the project's coordinator. */
 export async function findOwnedSession(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<Doc<"sessions"> | null> {
-  switch (owner.kind) {
-    case "task":
-      return await db
-        .query("sessions")
-            .withIndex("by_owner_task", (q) =>
-          q.eq("owner.taskId", owner.taskId).eq("deletedAt", undefined),
-        )
-        .unique();
-    case "project":
-      return await db
-        .query("sessions")
-        .withIndex("by_owner_project", (q) =>
-          q.eq("owner.projectId", owner.projectId),
-        )
-        .unique();
-  }
+  if (owner.kind === "project") return await findCoordinatorSession(db, owner.projectId);
+  const session = await db.get(owner.sessionId);
+  return session && session.deletedAt === undefined ? session : null;
 }
 
-/** The loaded task or project an owned session belongs to. */
+/** A project's preview session. */
+export async function findProjectPreviewSession(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+): Promise<Doc<"sessions"> | null> {
+  return await db
+    .query("sessions")
+    .withIndex("by_preview_of", (q) => q.eq("previewOf", projectId))
+    .unique();
+}
+
+/** What a chat surface belongs to: a piece of work, or a project (its coordinator). */
 export type OwnerEntity =
-  | { kind: "task"; task: Doc<"agentTasks"> }
+  | { kind: "work"; session: WorkSession }
   | { kind: "project"; project: Doc<"projects"> };
 
-/** A session and one of its chats. */
+/** A session and its main chat. */
 export type OwnerChat = {
   session: Doc<"sessions">;
   chat: Doc<"sessionChats">;
 };
-

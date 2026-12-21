@@ -19,12 +19,6 @@ import { formatDurationMs } from "@eva/shared/duration";
 import type { Id } from "@eva/backend";
 import { COMPOSER_CHIP_CLASS } from "@/lib/components/chat/composerChip";
 
-/**
- * Chip beside the background agents chip that counts the agent-spawned
- * background Bash processes of a session. The list, with Stop, opens in a
- * popover, so it never pushes the composer down. Self-contained: query +
- * reconcile + kill.
- */
 export function BackgroundProcessesChip({
   sessionId,
   isRouteActive = true,
@@ -48,9 +42,7 @@ export function BackgroundProcessesChip({
   const live = isRouteActive && count > 0;
   const ticking = live && popoverOpen;
 
-  /* eslint-disable no-effect/no-external-store-subscription, no-effect/no-adjust-state-on-prop-change --
-     The "store" is the clock: a ticking timer that only runs while the tab is
-     visible and the popover is open. There is no snapshot to read. */
+  /* eslint-disable no-effect/no-external-store-subscription, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!ticking) return;
     let intervalId = 0;

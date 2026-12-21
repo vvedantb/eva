@@ -1,3 +1,7 @@
+import { record } from "@/lib/rum";
+import { useAuth } from "@clerk/react";
+import { rememberVisiblePreview, takePreview } from "./previewPrefetch";
+import { previewRetryDelay } from "@/lib/utils/previewRetry";
 import { useEffect, useRef, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -52,15 +56,6 @@ function clearLegacyPreviewUrlCache(): void {
   }
 }
 
-/**
- * Drives the WebPreview pane: resolves a sandbox+port to a live URL and polls
- * until the dev server is reachable. Signed Vercel preview URLs are kept in
- * memory only because persisting them can resurrect stale iframe targets.
- *
- * Polls only while `previewOpen`: each poll asks the backend to start the dev
- * server, and Eva starts it on demand, not with the sandbox. Closing the tab
- * pauses polling and keeps the loaded preview.
- */
 export function useSandboxPreview({
   owner,
   sandboxId,
@@ -70,6 +65,7 @@ export function useSandboxPreview({
   repoId,
   devPort,
 }: UseSandboxPreviewArgs): SandboxPreviewApi {
+  const { sessionId } = useAuth();
   const [linkPort, setLinkPort] = useQueryState("port", previewPortParser);
   const setPreviewPort = useMutation(api.sandboxPanes.setPreviewPort);
   const effectivePort = linkPort ?? devPort ?? DEFAULT_PREVIEW_PORT;
@@ -88,10 +84,7 @@ export function useSandboxPreview({
     await setPreviewPort({ owner, port: next });
   };
 
-  /* eslint-disable no-effect/no-event-handler --
-     The deep link arrives with navigation, not a click: apply it once. Only
-     the route-active shell applies it; cached sibling sessions share the URL
-     and must not take another session's port. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (linkPort === null || !isRouteActive) return;
     void setPreviewPort({ owner, port: linkPort })
@@ -101,6 +94,7 @@ export function useSandboxPreview({
   /* eslint-enable no-effect/no-event-handler */
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
+  const pollingStarted = useRef(0);
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
   const loadedUrlRef = useRef<string | null>(seed?.strippedTarget ?? null);
@@ -110,6 +104,33 @@ export function useSandboxPreview({
     clearLegacyPreviewUrlCache();
   }, []);
 
+  useEffect(() => {
+    if (
+      !isRouteActive ||
+      !previewOpen ||
+      !isActive ||
+      !sandboxId ||
+      !previewInfo ||
+      previewInfo.port !== effectivePort
+    )
+      return;
+    const remember = () =>
+      rememberVisiblePreview(
+        { sandboxId, repoId, port: effectivePort },
+        previewInfo.url,
+      );
+    window.addEventListener("pagehide", remember);
+    return () => window.removeEventListener("pagehide", remember);
+  }, [
+    isRouteActive,
+    previewOpen,
+    isActive,
+    sandboxId,
+    previewInfo,
+    repoId,
+    effectivePort,
+  ]);
+
   const stopPolling = () => {
     if (pollingRef.current) {
       clearTimeout(pollingRef.current);
@@ -117,7 +138,8 @@ export function useSandboxPreview({
     }
   };
 
-  const fetchPreview = async () => {
+  const fetchPreview = async (misses = 0) => {
+    if (!misses) pollingStarted.current = performance.now();
     if (!sandboxId || !isActive) return;
     const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
@@ -125,17 +147,31 @@ export function useSandboxPreview({
     }
     setError(null);
     stopPolling();
-    try {
-      const data = await getPreviewUrl({
+    let prepared: ReturnType<typeof takePreview> = null;
+    if (sessionId && !misses && !loadedUrlRef.current) {
+      prepared = takePreview(sessionId, {
         sandboxId,
-        port: effectivePort,
-        checkReady: true,
-        navigationSync: true,
         repoId,
+        port: effectivePort,
       });
+    }
+    try {
+      let data = null;
+      if (prepared) data = await prepared;
+      if (generation !== generationRef.current) return;
+      if (!data) {
+        data = await getPreviewUrl({
+          sandboxId,
+          port: effectivePort,
+          checkReady: true,
+          navigationSync: true,
+          repoId,
+        });
+      }
       if (generation !== generationRef.current) return;
       if (data.ready) {
         if (generation !== generationRef.current) return;
+        if (misses) record("previewDevReady", performance.now() - pollingStarted.current);
         const target = stripPreviewGrant(data.url);
         if (loadedUrlRef.current !== target) {
           loadedUrlRef.current = target;
@@ -153,8 +189,8 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview();
-        }, 3000);
+          void fetchPreview(misses + 1);
+        }, previewRetryDelay(misses));
       }
     } catch (err) {
       if (generation !== generationRef.current) return;
@@ -168,9 +204,7 @@ export function useSandboxPreview({
     await fetchPreview();
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     Starts and stops a polling loop against the sandbox and drops cached
-     preview grants; all of that is external work, not derivable state. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isRouteActive || (isActive && !previewOpen)) {
       generationRef.current++;

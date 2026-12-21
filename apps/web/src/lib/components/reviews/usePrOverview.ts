@@ -5,7 +5,6 @@ import type { Id } from "@eva/backend";
 import {
   prCommitsQuery,
   prErrorMessage,
-  prHeaderQuery,
   prOverviewQuery,
   type PrCommitsData,
 } from "@/lib/prReviewQueries";
@@ -18,16 +17,6 @@ export type PrOverviewState =
   | { status: "error"; message: string }
   | { status: "ready"; overview: PrOverview; refreshing: boolean };
 
-/**
- * Loads the Overview payload through TanStack Query, so a PR opened before in
- * this session (or warmed by hovering the reviews list) paints immediately and
- * revalidates behind the scenes. `reload` refetches with both the client cache
- * and the server ActionCache bypassed.
- *
- * Read once per review surface, above the tabs, because the header and the
- * Overview tab are two views of this one payload; the query key is shared, so
- * even a second reader would cost no extra request.
- */
 export function usePrOverview(
   repoId: Id<"githubRepos">,
   prNumber: number | undefined,
@@ -112,41 +101,4 @@ export function usePrCommits(
       ? prErrorMessage(load.error, "Couldn't load commits")
       : null,
   };
-}
-
-/**
- * Refresh for a surface that owns chrome above the tabs: the standalone Reviews
- * page shows one Refresh control, and that control has to renew both payloads
- * visible there — the title block and the Overview tab. Forced, so the server
- * ActionCache is bypassed as well, and written straight into the same query
- * entries the panels read, so nothing refetches afterwards.
- */
-export function usePrRefresh(
-  repoId: Id<"githubRepos">,
-  prNumber: number,
-): { refresh: () => void; refreshing: boolean } {
-  const getOverview = useAction(api.github.getPullRequestOverview);
-  const getHeader = useAction(api.github.getPullRequestHeader);
-  const queryClient = useQueryClient();
-
-  const overviewOptions = prOverviewQuery(getOverview, repoId, prNumber);
-  const headerOptions = prHeaderQuery(getHeader, repoId, prNumber);
-
-  const refresh = useMutation({
-    mutationFn: () =>
-      catchMutationError(
-        Promise.all([
-          getOverview({ repoId, prNumber, force: true }),
-          getHeader({ repoId, prNumber, force: true }),
-        ]),
-        "Couldn't refresh pull request",
-        "pr-refresh",
-      ),
-    onSuccess: ([overview, header]) => {
-      queryClient.setQueryData(overviewOptions.queryKey, overview);
-      queryClient.setQueryData(headerOptions.queryKey, header);
-    },
-  });
-
-  return { refresh: () => refresh.mutate(), refreshing: refresh.isPending };
 }

@@ -1,21 +1,22 @@
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { chatEntityKindValidator, prStateValidator } from "../validators";
-import { mcpPullRequestValidator, toMcpPullRequests } from "./queries";
+import { prStateValidator } from "../validators";
+import {
+  mcpEntityKindValidator,
+  mcpPullRequestValidator,
+  toMcpPullRequests,
+} from "./queries";
+import type { McpEntityKind } from "./projectScope";
 import {
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { sandboxOwnerKey } from "@eva/shared";
-import {
-  findOwnedSession,
-  findWorkSession,
-} from "../_sessions/owner";
+import { findCoordinatorSession } from "../_sessions/owner";
 import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 const chatDetailsValidator = v.object({
@@ -65,7 +66,7 @@ type ChatOwnerFields = Pick<
 
 async function ownerFields(
   ctx: QueryCtx,
-  kind: Infer<typeof chatEntityKindValidator>,
+  kind: McpEntityKind,
   id: string,
 ): Promise<ChatOwnerFields | null> {
   if (kind === "session") {
@@ -83,30 +84,10 @@ async function ownerFields(
       previewPath: session.previewPath,
     };
   }
-  if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    const task = taskId ? await ctx.db.get(taskId) : null;
-    if (!task) return null;
-    const session = await findWorkSession(ctx.db, task);
-    if (!session) return null;
-    return {
-      owner: { kind: "task", taskId: task._id },
-      ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
-      baseBranch: task.baseBranch,
-      prUrl: await loadTaskPrUrl(ctx.db, task),
-      prState: task.prState,
-      devPort: session.devPort,
-      devCommand: session.devCommand,
-      previewPath: session.previewPath,
-    };
-  }
   const projectId = ctx.db.normalizeId("projects", id);
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (!project) return null;
-  const session = await findOwnedSession(ctx.db, {
-    kind: "project",
-    projectId: project._id,
-  });
+  const session = await findCoordinatorSession(ctx.db, project._id);
   if (!session) return null;
   return {
     owner: { kind: "project", projectId: project._id },
@@ -137,15 +118,9 @@ function linkedRepoRow(
   };
 }
 
-/**
- * Everything `get_chat_context`, `get_dev_server_logs` and
- * `start_dev_server` need about one chat beyond what `resolveEntityTarget`
- * returns. The entity's own dev port/command win over the repo defaults, the
- * same precedence the Preview pane uses.
- */
 export const getChatDetails = internalQuery({
   args: {
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
     repoId: v.id("githubRepos"),
   },
@@ -196,10 +171,6 @@ export const getChatDetails = internalQuery({
   },
 });
 
-/**
- * The repo an env var tool names with repoId/repoName, for `list_env_vars` and
- * `request_env_var` when it is not the chat's own. Callers check access first.
- */
 export const getEnvVarRepo = internalQuery({
   args: { repoId: v.string() },
   returns: v.union(

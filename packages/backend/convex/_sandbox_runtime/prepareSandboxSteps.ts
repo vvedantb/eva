@@ -28,11 +28,6 @@ const BRANCH_STEP_RETRY = {
   retry: { maxAttempts: 3, initialBackoffMs: 2500, base: 2 },
 };
 
-/**
- * Stages this run walks through after the sandbox exists, in order. The UI
- * shows the ones not reached yet as pending. A stage can still drop out (a
- * failed task-branch fetch, a startup-commands marker that already exists).
- */
 export function plannedStartupStages(
   args: Pick<PrepareSandboxArgs, "branchName" | "baseBranch" | "skipStartupCommands">,
 ): string[] {
@@ -67,7 +62,6 @@ type PrepareSandboxResult = {
   resumeFellBack: boolean;
 };
 
-/** Orchestrates sandbox creation and local branch setup as a multi-step workflow. */
 export async function prepareSandboxSteps(
   step: WorkflowCtx,
   args: PrepareSandboxArgs,

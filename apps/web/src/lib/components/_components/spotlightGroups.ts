@@ -56,8 +56,6 @@ function iconForPageTitle(title: string): SpotlightIcon {
       return IconTerminal2;
     case "Projects":
       return IconLayoutKanban;
-    case "Quick Tasks":
-      return IconChecklist;
     case "Documents":
       return IconFileText;
     case "Testing Arena":
@@ -81,7 +79,6 @@ export function iconForHit(type: HitType, title: string): SpotlightIcon {
   return type === "page" ? iconForPageTitle(title) : TYPE_ICON[type];
 }
 
-/** Icon for a recent entry, which carries its type as a plain string. */
 export function iconForRecent(type: string, title: string): SpotlightIcon {
   return isHitType(type) ? iconForHit(type, title) : IconSearch;
 }

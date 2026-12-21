@@ -3,13 +3,14 @@ import { z } from "zod";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
-import { EVA_BRANCH_PREFIX } from "./_git/branchNames";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { authMutation, hasRepoAccess } from "./functions";
 import { llmJson } from "./_shared/llmJson";
 import { buildPrBody } from "./prBody";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { buildRootDirectoryInstruction } from "./prompts";
+import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
 import { scheduleArenaCheckCompletion } from "./_arena/browserRun";
+import { buildOutputSchema } from "./_agentJobs/outputSchema";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
@@ -42,7 +43,11 @@ export const evaluationWorkflow = workflow.define({
         name: docData.repoName,
       },
       sandbox: { kind: "ephemeral", baseBranch: args.branchName },
-      agent: { model: "sonnet", allowedTools: "Read,Glob,Grep" },
+      agent: {
+        model: "sonnet",
+        allowedTools: "Read,Glob,Grep",
+        outputSchema: EVALUATION_OUTPUT_SCHEMA,
+      },
       prompt: docData.prompt,
       onResult: async (result) => {
         await step.runMutation(internal.evaluationWorkflow.saveResult, {
@@ -159,7 +164,6 @@ export const fixWorkflow = workflow.define({
   },
 });
 
-/** Sets the evaluation report status to running. */
 export const setRunning = internalMutation({
   args: { reportId: v.id("evaluationReports") },
   returns: v.null(),
@@ -172,7 +176,6 @@ export const setRunning = internalMutation({
   },
 });
 
-/** Fetches document and repo data and builds the evaluation prompt with requirements. */
 export const getDocData = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.object({
@@ -188,7 +191,7 @@ export const getDocData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -201,17 +204,14 @@ ${doc.content}
 Use the specification above as the source of truth. Search the codebase (routes, components, API handlers, schemas, business logic) for anything that is missing, incomplete, broken, or contradicts the specification.
 
 ## Phase 2: Report issues
-Output ONLY valid JSON listing the issues you found, ranked most severe first:
-{"issues": [{"title": "...", "description": "...", "severity": "critical", "filePaths": ["..."], "suggestedFix": "..."}], "summary": "..."}
+List the issues you found, ranked most severe first.
 
 Rules:
 - Report only real gaps between the spec and the code; if the code fully satisfies the spec, return an empty "issues" array.
 - "severity" must be one of: "critical", "high", "medium", "low".
 - "title": short label for the issue. "description": plain-language explanation of the gap.
 - "filePaths" and "suggestedFix" are optional but helpful when known.
-- "summary": one-sentence overview of the codebase's state against the spec.
-
-No markdown, no explanation, no text outside the JSON.${rootDirInstruction}`;
+- "summary": one-sentence overview of the codebase's state against the spec.${rootDirInstruction}`;
 
     return {
       repoOwner: repo.owner,
@@ -222,34 +222,21 @@ No markdown, no explanation, no text outside the JSON.${rootDirInstruction}`;
   },
 });
 
-const evalJsonSchema = z
-  .object({
-    issues: z
-      .array(
-        z
-          .object({
-            title: z.string().catch("Untitled issue"),
-            description: z.string().catch(""),
-            severity: z
-              .enum(["critical", "high", "medium", "low"])
-              .catch("medium"),
-            filePaths: z.array(z.string()).optional().catch(undefined),
-            suggestedFix: z.string().optional().catch(undefined),
-          })
-          .catch({
-            title: "Untitled issue",
-            description: "",
-            severity: "medium",
-            filePaths: undefined,
-            suggestedFix: undefined,
-          }),
-      )
-      .catch([]),
-    summary: z.string().catch("Evaluation completed"),
-  })
-  .catch({ issues: [], summary: "Evaluation completed" });
+const evaluationResultSchema = z.object({
+  issues: z.array(
+    z.object({
+      title: z.string(),
+      description: z.string(),
+      severity: z.enum(["critical", "high", "medium", "low"]),
+      filePaths: z.array(z.string()).optional(),
+      suggestedFix: z.string().optional(),
+    }),
+  ),
+  summary: z.string(),
+});
 
-/** Saves evaluation results, parsing the LLM JSON into a severity-ranked issue list. */
+const EVALUATION_OUTPUT_SCHEMA = buildOutputSchema(evaluationResultSchema);
+
 export const saveResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -264,10 +251,9 @@ export const saveResult = internalMutation({
 
     if (args.success && args.result) {
       const { json } = llmJson.extract(args.result);
-      if (json.length > 0) {
-        const parsed = evalJsonSchema.parse(json[0]);
-
-        const issues = parsed.issues.map((issue, i) => ({
+      const reply = evaluationResultSchema.safeParse(json[0]);
+      if (reply.success) {
+        const issues = reply.data.issues.map((issue, i) => ({
           id: `issue-${i}`,
           title: issue.title,
           description: issue.description,
@@ -279,7 +265,7 @@ export const saveResult = internalMutation({
         await ctx.db.patch(args.reportId, {
           status: "completed",
           issues,
-          summary: parsed.summary,
+          summary: reply.data.summary,
           activeWorkflowId: undefined,
           updatedAt: Date.now(),
         });
@@ -297,7 +283,6 @@ export const saveResult = internalMutation({
   },
 });
 
-/** Records a workflow-level failure, handling both eval and fix phase errors. */
 export const saveWorkflowFailure = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -332,7 +317,6 @@ export const saveWorkflowFailure = internalMutation({
   },
 });
 
-/** Fetches failed evaluation results and builds the fix prompt and PR description. */
 export const getFixData = internalQuery({
   args: { reportId: v.id("evaluationReports"), docId: v.id("docs") },
   returns: v.object({
@@ -353,7 +337,7 @@ export const getFixData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -400,7 +384,6 @@ ${issues.map((issue) => `- [${issue.severity}] ${issue.title}: ${issue.descripti
   },
 });
 
-/** Saves the fix result with the PR URL and marks fix as completed. */
 export const saveFixResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -418,7 +401,6 @@ export const saveFixResult = internalMutation({
   },
 });
 
-/** Marks the fix phase as errored and clears the active workflow. */
 export const saveFixError = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),

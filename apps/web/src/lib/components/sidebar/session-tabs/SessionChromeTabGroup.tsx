@@ -33,16 +33,6 @@ interface SessionChromeTabGroupProps {
   hideWhenEmpty?: boolean;
 }
 
-/**
- * Chrome tab group: a group-name pill, that app's active session tabs, and the
- * coloured line Chrome draws underneath to tie them together. Selection is
- * resolved here rather than per tab so a tab knows whether its neighbour is
- * selected — Chrome drops the separator hairline next to the selected tab.
- *
- * Clicking the pill collapses the group to a chip, as in Chrome. A collapsed
- * group still shows the selected tab: hiding the session you are reading would
- * leave the strip claiming you are nowhere.
- */
 export function SessionChromeTabGroup({
   repo,
   pathname,

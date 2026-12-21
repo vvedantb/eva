@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
@@ -27,8 +26,9 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   ToggleSearch,
+  cn,
 } from "@vvedantb/ui";
-import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
+import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
 import {
   IconLayoutKanban,
   IconPlus,
@@ -73,12 +73,6 @@ type ProjectStatusRow = FunctionReturnType<
   typeof api.projects.listStatusesForRepo
 >[number];
 
-/**
- * Projects for one app or every app, opened from the rail. Each app's
- * projects and statuses load with the per-app queries and join into one
- * list, so search, sort, counts and select-all work across apps. On "All
- * apps" each card shows its app.
- */
 export function ProjectsClient({ view }: { view: ProjectView }) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
@@ -119,12 +113,6 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   const stageOf = (projectId: string): ProjectStage =>
     statuses?.get(projectId)?.stage ?? "todo";
   const [isCreating, setIsCreating] = useState(false);
-  const [newProjectAppId, setNewProjectAppId] = useState<string | null>(null);
-  const [newProjectDraft, setNewProjectDraft] = useState("");
-  const newProjectApp =
-    repos?.find((repo) => repo._id === newProjectAppId) ??
-    appFilter.selected ??
-    repos?.[0];
   const [
     {
       q,
@@ -197,7 +185,12 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   };
 
   const toolbarContent = (
-    <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+    <div
+      className={cn(
+        "flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2",
+        projects === undefined && "invisible",
+      )}
+    >
       <AppFilter
         value={appFilter.value}
         onChange={appFilter.setValue}
@@ -306,15 +299,6 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Button
-        size="sm"
-        aria-label="New project"
-        className="motion-press hover:scale-[1.01] active:scale-[0.96]"
-        onClick={() => setIsCreating(true)}
-      >
-        <IconPlus size={16} aria-hidden />
-        <span className="hidden sm:inline">New Project</span>
-      </Button>
     </div>
   );
 
@@ -421,29 +405,8 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
           )}
         </div>
       </PageWrapper>
-      {isCreating && newProjectApp ? (
-        <AppRepoScope key={newProjectApp._id} app={newProjectApp}>
-          <NewProjectModal
-            isOpen
-            onClose={() => {
-              setIsCreating(false);
-              setNewProjectDraft("");
-            }}
-            initialPrompt={newProjectDraft}
-            onPromptChange={setNewProjectDraft}
-            appPicker={
-              (repos?.length ?? 0) > 1 ? (
-                <AppFilter
-                  allowAll={false}
-                  value={newProjectApp._id}
-                  onChange={setNewProjectAppId}
-                  repos={repos ?? []}
-                  className="h-7"
-                />
-              ) : undefined
-            }
-          />
-        </AppRepoScope>
+      {isCreating ? (
+        <NewProjectDialog onClose={() => setIsCreating(false)} />
       ) : null}
       <ProjectArchiveDialog
         target={projectArchive.target}

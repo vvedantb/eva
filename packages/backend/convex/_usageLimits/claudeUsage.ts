@@ -68,12 +68,6 @@ export const claudeUsageBodySchema = z
 
 export type ClaudeUsageBody = z.infer<typeof claudeUsageBodySchema>;
 
-/**
- * Whether the body is a usage report at all. The endpoint answers a rejected
- * token with HTTP 200 and an error envelope, which parses cleanly against the
- * all-optional schema above — so "did it report any rate limits" is the only
- * honest test, and a body that reports none must not overwrite a stored row.
- */
 export function hasPlanRateLimits(body: ClaudeUsageBody): boolean {
   return readClaudeUsageWindows(body).length > 0;
 }
@@ -130,14 +124,6 @@ const UNIFIED_HEADER_WINDOWS = [
   },
 ] as const;
 
-/**
- * Plan windows from a Messages response's unified rate-limit headers.
- *
- * Setup-tokens (`sk-ant-oat…`, scope `user:inference`) cannot call `/usage`
- * (`user:profile` required, HTTP 403). The same token's inference responses
- * still carry 5h / weekly / Fable utilisation as a 0–1 fraction and a
- * unix-seconds reset.
- */
 export function readUnifiedRateLimitHeaders(
   header: (name: string) => string | undefined,
 ): UsageWindow[] {
@@ -165,7 +151,6 @@ type UnifiedScopedLimit = {
   scope: { model: { display_name: string } };
 };
 
-/** The `/usage` body shape for windows read off inference headers. */
 export function claudeUsageBodyFromUnifiedHeaders(
   header: (name: string) => string | undefined,
 ): ClaudeUsageBody | null {
@@ -219,13 +204,6 @@ function unixSecondsToMs(value: string | undefined): number | undefined {
   return Math.round(parsed * 1000);
 }
 
-/**
- * Every populated window in a `/usage` body, in display order.
- *
- * `extra_usage` is deliberately excluded: it meters spend beyond the plan, not
- * headroom within it, so folding it in would let a spend figure stand in for
- * how close the plan is to refusing work.
- */
 export function readClaudeUsageWindows(body: ClaudeUsageBody): UsageWindow[] {
   const windows: UsageWindow[] = [];
   const nested = body.rate_limits;

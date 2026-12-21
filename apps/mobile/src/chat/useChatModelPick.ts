@@ -7,7 +7,6 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { ModelPick } from "@/chat/ModelChip";
 
-/** An open chat (`mobile.getChat`). */
 export type Chat = NonNullable<FunctionReturnType<typeof api.chats.get>>;
 
 function patchChat(store: OptimisticLocalStore, target: string, patch: (chat: Chat) => Partial<Chat>) {
@@ -27,23 +26,18 @@ function mergeTraits(
   };
 }
 
-/**
- * The chat composer's model chip, wired as the web chat it opens. Every chat
- * (a session chat, a quick task's or project's Main chat, a project task's
- * own chat) picks its model and traits through `mobile.setChatModel`, which
- * creates a task's or project's session chat on first need. An account
- * switch saves on that session chat (created through `sessions.ensureOwned`
- * when missing), then waits for the new daemon (the web
- * `useProviderAccountHandoff`), and `switching` holds sends until then. The
- * account rows list what the web picker lists (the session's or task's
- * owner's accounts, the viewer's own for a project) and only for whoever the
- * web lets change it.
- */
-export function useChatModelPick(target: string, chat: Chat | null | undefined, me: Id<"users"> | undefined) {
+export function useChatModelPick(target: string, chat: Chat | null | undefined) {
   const [switching, setSwitching] = useState(false);
-  const sessionAccounts = useQuery(api.userProviderAccounts.listForSessionOwner, chat?.session ? { sessionId: chat.session.id } : "skip");
-  const taskAccounts = useQuery(api.userProviderAccounts.listForTaskOwner, chat?.task ? { taskId: chat.task.id } : "skip");
-  const ownAccounts = useQuery(api.userProviderAccounts.listSelectable, chat?.project ? {} : "skip");
+  const session = chat?.session;
+  const sessionAccounts = useQuery(
+    api.userProviderAccounts.listForSessionOwner,
+    session && session.projectId === undefined ? { sessionId: session.id } : "skip",
+  );
+  const taskAccounts = useQuery(
+    api.userProviderAccounts.listForTaskOwner,
+    session?.projectId !== undefined ? { sessionId: session.id } : "skip",
+  );
+  const projectAccounts = useQuery(api.userProviderAccounts.listForProjectOwner, chat?.project ? { projectId: chat.project.id } : "skip");
   const setChatModel = useMutation(api.chats.setModel).withOptimisticUpdate((store, pick) =>
     patchChat(store, target, (current) => ({ model: pick.model ?? current.model, traits: mergeTraits(current.traits, pick) })),
   );
@@ -54,11 +48,10 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
   const prewarmSession = useAction(api.sessionWorkflow.prewarmDaemonNow);
 
   if (!chat) return { pick: undefined, switching, switchAccount: undefined };
-  const { session, task, project } = chat;
-  const sessionChatId = session?.chatId ?? task?.sessionChatId ?? project?.sessionChatId;
+  const { project } = chat;
+  const sessionChatId = chat.session?.chatId ?? project?.sessionChatId;
   const resolveChatId = async (): Promise<Id<"sessionChats"> | undefined> => {
     if (sessionChatId) return sessionChatId;
-    if (task) return (await ensureOwned({ owner: { kind: "task", taskId: task.id } })).chatId;
     if (project) return (await ensureOwned({ owner: { kind: "project", projectId: project.id } })).chatId;
     return undefined;
   };
@@ -93,8 +86,7 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
   const changeAccount = (providerAccountId: Id<"userProviderAccounts"> | null) => {
     switchAccount(providerAccountId).catch(() => toast.error("Couldn't switch the account"));
   };
-  const accounts = sessionAccounts ?? taskAccounts ?? ownAccounts;
-  const canChangeAccount = chat.accountOwnerId === undefined || chat.accountOwnerId === me;
+  const accounts = sessionAccounts ?? taskAccounts ?? projectAccounts;
 
   const pick: Omit<ModelPick, "repoId"> = {
     model: normalizeAIModel(chat.model),
@@ -104,7 +96,7 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
     },
     onTraitsChange: pickTraits,
     account:
-      accounts && canChangeAccount
+      accounts
         ? { accounts: toPickerAccounts(accounts), value: chat.providerAccountId ?? null, onChange: changeAccount }
         : undefined,
   };

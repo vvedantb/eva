@@ -7,11 +7,6 @@ type LandingHeroProps = {
   compact?: boolean;
 };
 
-/**
- * The shared Project V hero, so every app opens the same way, on both versions
- * of the landing page. The product mock is not a hero visual; on the full page
- * it sits in `LandingPreview` directly below.
- */
 export function LandingHero({ compact = false }: LandingHeroProps) {
   const clerk = useClerk();
 

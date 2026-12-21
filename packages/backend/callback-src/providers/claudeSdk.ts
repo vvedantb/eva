@@ -17,16 +17,23 @@ import {
   MAX_TOTAL_RUNTIME_MS,
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
+  OUTPUT_SCHEMA_JSON,
   SYSTEM_PROMPT,
   WORK_DIR,
   WORKSPACE_ROOT,
   claudeEffort,
   claudeThinkingDisabled,
   normalizedClaudeModel,
+  CLAUDE_AUTO_COMPACT_WINDOW_TOKENS,
   settingsJson,
 } from "../config.js";
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
-import { buildClaudeStartupStep } from "../session/claudeSession.js";
+import {
+  buildClaudeStartupStep,
+  markClaudeContextLost,
+  takeInstructionUpdate,
+  withContextLossNotice,
+} from "../session/claudeSession.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import {
   recordSdkAttemptFailure,
@@ -34,7 +41,7 @@ import {
   trimBufferHead,
 } from "../runtime/buffers.js";
 import { buildCanUseTool } from "../runtime/pendingQuestion.js";
-import { lowMemoryNotice } from "../runtime/vmMemory.js";
+import { lowMemoryNotice, memoryKillNotice } from "../runtime/vmMemory.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   startClaudeUsageReport,
@@ -60,7 +67,6 @@ export type JsonLike =
   | JsonLike[]
   | { [key: string]: JsonLike };
 
-/** Official SDK types are erased from the standalone callback bundle. */
 export type SdkCanUseTool = CanUseTool;
 export type SdkOptions = Options;
 export type SdkUserMessage = SDKUserMessage;
@@ -136,21 +142,6 @@ function installedPackageVersion(packageRoot: string): string | null {
   }
 }
 
-/**
- * Absolute entry path for an agent SDK pinned to `version`, preferring a global
- * install from the seed (see `globalNpmRoots` for why more than one root is
- * searched) and falling back to a one-time user-local prefix install under the
- * eva home (the callback runs as an unprivileged user, so a global `npm i -g`
- * fails with EACCES on the root-owned npm root).
- *
- * Every root is version-checked rather than merely tested for existence. The
- * seed guard in snapshotActions only asserts the package directory is present,
- * so a snapshot built before a pin moved keeps serving the old version forever.
- * That drift fails quietly instead of loudly: the stream parsers match one
- * SDK's event names exactly, so an unexpected version yields zero canonical
- * events and the turn reports no activity at all while still returning its
- * final answer.
- */
 export function resolvePinnedSdkEntry(pin: {
   packageName: string;
   version: string;
@@ -219,7 +210,6 @@ export function sdkMessageJson(serialized: string): JsonObject | null {
   return tryParseJsonObject(serialized);
 }
 
-/** Imports the Agent SDK version this callback's parsers were written for. */
 export async function loadSdk(): Promise<SdkModule> {
   const mod: SdkModule = await import(
     resolvePinnedSdkEntry({
@@ -242,27 +232,6 @@ function binPackageVersion(
   );
 }
 
-/**
- * Locates the CLI binary a provider SDK should drive.
- *
- * The image's global install wins only while it is at the version this launch
- * provisioned (`<PROVIDER>_CLI_PINNED_VERSION`, set by launch.ts). Otherwise the
- * `<PROVIDER>_BIN_PATH` fallback that launch.ts installs is used. Models are
- * gated on the CLI's own version, so preferring the global unconditionally left
- * snapshots seeded with an older CLI failing every turn ("does not support this
- * model", or a process that exits before its first message and reads as "ended
- * without a reply"). Both roots are checked by manifest, like
- * resolvePinnedSdkEntry, so a stale fallback never wins either.
- *
- * The global check reads the manifest of the exact binary `command -v` returns
- * (see `binPackageVersion`), mirroring the install guard in launch.ts — the two
- * must agree on which copy counts, or launch skips the fallback install while
- * this falls back to a stale global.
- *
- * Shared by the Claude and Codex loaders: both are an SDK compiled into this
- * bundle spawning a separately installed binary, and both float that binary to
- * the registry's latest, so both need the same drift check.
- */
 export function resolvePinnedCliBinary(cli: {
   packageName: string;
   binName: string;
@@ -330,6 +299,23 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
 const EVA_SDK_SYSTEM_APPEND =
   "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 
+const UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents",
+];
+
+function deniedTools(): string[] {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...(allowed.has("Edit") ? [] : ["NotebookEdit"]),
+  ];
+}
+
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
   extraArgs: Record<string, string>,
@@ -363,8 +349,10 @@ function buildSdkOptionsFromParts(
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     ENABLE_TOOL_SEARCH: "true",
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: CLAUDE_AUTO_COMPACT_WINDOW_TOKENS,
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
@@ -380,29 +368,34 @@ function buildSdkOptionsFromParts(
       : {};
 
   const thinkingOption: Pick<SdkOptions, "thinking"> = claudeThinkingDisabled
-    ? {}
+    ? { thinking: { type: "disabled" } }
     : { thinking: { type: "adaptive", display: "summarized" } };
+
+  const outputSchema = OUTPUT_SCHEMA_JSON
+    ? tryParseJsonObject(OUTPUT_SCHEMA_JSON)
+    : null;
+  const outputFormatOption: Pick<SdkOptions, "outputFormat"> = outputSchema
+    ? { outputFormat: { type: "json_schema", schema: outputSchema } }
+    : {};
 
   return {
     cwd: WORK_DIR,
     ...(WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {}),
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT
-      ? {
-          type: "preset",
-          preset: "claude_code",
-          append: `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`,
-        }
-      : {
-          type: "preset",
-          preset: "claude_code",
-          append: EVA_SDK_SYSTEM_APPEND,
-        },
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: SYSTEM_PROMPT
+        ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
+        : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true,
+    },
     ...permissionOption,
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: deniedTools(),
     env,
     ...(sessionMode.mode === "session" && sessionMode.sessionId
       ? { sessionId: sessionMode.sessionId }
@@ -417,13 +410,31 @@ function buildSdkOptionsFromParts(
       : {}),
     ...effortOption,
     ...thinkingOption,
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] },
+    ...outputFormatOption,
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }],
+    },
   };
 }
 
-const warnOnLowMemory: HookCallback = async () => {
-  const notice = lowMemoryNotice();
-  return notice === null
+const sendInstructionUpdate: HookCallback = async () => {
+  const update = takeInstructionUpdate();
+  return update === null
+    ? {}
+    : {
+        hookSpecificOutput: {
+          hookEventName: "UserPromptSubmit",
+          additionalContext: update,
+        },
+      };
+};
+
+const warnOnMemoryPressure: HookCallback = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()]
+    .filter((text) => text !== null)
+    .join(" ");
+  return notice === ""
     ? {}
     : {
         hookSpecificOutput: {
@@ -433,15 +444,6 @@ const warnOnLowMemory: HookCallback = async () => {
       };
 };
 
-/**
- * Runs one Claude turn via the Agent SDK (`query()`).
- *
- * Integration model: every SDKMessage the query yields is serialized to a JSON
- * line and pushed through the realtime pipeline (`processRealtimeStdoutChunk`
- * -> claudeParseLine -> canonical events -> accumulated steps / session
- * capture / result detection), so streaming, activity, session persistence and
- * completion share the same parser as other stream-json providers.
- */
 export async function runClaudeSdkAttempt(
   sessionMode: SessionMode,
 ): Promise<ProviderAttemptResult> {
@@ -459,8 +461,9 @@ export async function runClaudeSdkAttempt(
 
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
-    prompt: readTurnPrompt(),
+    prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode),
   });
 
@@ -528,7 +531,7 @@ export async function runClaudeSdkAttempt(
         );
         sawZeroWorkTaskNotification = false;
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: turnPrompt,
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();
@@ -541,15 +544,15 @@ export async function runClaudeSdkAttempt(
         effectiveMode.sessionId &&
         messageText.includes("No conversation found with session ID")
       ) {
-        log(
-          "runClaudeSdkAttempt: resume target missing — retrying as a new session with the same id",
-        );
         recordSdkRetry(messageText);
+        markClaudeContextLost(
+          "Claude could not find the saved conversation, so a fresh session started.",
+        );
         sawResult = false;
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();

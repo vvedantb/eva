@@ -3,11 +3,6 @@ import { cn } from "@vvedantb/ui";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 
-/**
- * Renders a repo's uploaded logo image when present, otherwise the page's
- * existing fallback icon. Kept presentational so both the home and team repo
- * cards render the logo identically.
- */
 export function RepoLogo({
   logoUrl,
   fallback,
@@ -35,7 +30,6 @@ export function RepoLogo({
   );
 }
 
-/** The repo fields `RepoAppMark` reads: identity, custom label, logo. */
 export interface RepoAppMarkRepo {
   owner: string;
   name: string;
@@ -44,10 +38,6 @@ export interface RepoAppMarkRepo {
   logoUrl?: string | null;
 }
 
-/**
- * Small app mark: the uploaded logo, or the app's first letter on its tile
- * colour. Used where a row or chip must say which app it belongs to.
- */
 export function RepoAppMark({
   repo,
   className,

@@ -37,7 +37,6 @@ import { useClosePullRequest } from "./useClosePullRequest";
 import { useSetPrWatch } from "./useSetPrWatch";
 import { useStackNewSession } from "./useStackNewSession";
 
-/** The fields of a `pullRequests.listForOwner` row these menus need. */
 export interface PrMenuPullRequest {
   _id: Id<"pullRequests">;
   prUrl: string;
@@ -51,14 +50,6 @@ export interface PrMenuPullRequest {
 
 const INLINE_PR_LIMIT = 2;
 
-/**
- * The PR entries of a chat's "…" menu and right-click menu: one row per pull
- * request, drawn like the stack popover's (`PrRow`). Each opens the same
- * actions as the review header's menu — View on GitHub, Copy link, Stack a new
- * session, Close without merging — so a PR can be handled without opening its
- * review first. More than `INLINE_PR_LIMIT` PRs fold into one "Pull requests
- * (N)" submenu, open and draft first, so the chat's own actions stay in view.
- */
 export function PrActionsSubmenus({
   variant,
   prs,

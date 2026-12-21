@@ -13,6 +13,6 @@
 set -euo pipefail
 # The reusable workflow does not install dependencies, and the bin below comes
 # from @vvedantb/config, so install first.
-pnpm install --frozen-lockfile --filter '@eva/mobile...' --filter '{.}'
-exec pnpm exec vvedantb-android-release --config scripts/android-release.config.json
+pnpm install --frozen-lockfile --prefer-offline --filter '@eva/mobile...' --filter '{.}'
+exec pnpm exec vvedantb-android-release --dependencies-installed --compact-native --config scripts/android-release.config.json
 

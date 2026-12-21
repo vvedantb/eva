@@ -22,11 +22,6 @@ function getDisplayName(user: Member["user"]): string {
   );
 }
 
-/**
- * Who on this team is online right now, what page they are on, and a button to
- * follow them. Follow goes through the same `FollowContext` as the sidebar's
- * online avatars, so `FollowOverlay` drives the navigation either way.
- */
 export function TeamActivityTab({ members }: { members: Array<Member> }) {
   const currentUserId = useQuery(api.auth.me);
   const { following, startFollowing, stopFollowing } = useFollow();

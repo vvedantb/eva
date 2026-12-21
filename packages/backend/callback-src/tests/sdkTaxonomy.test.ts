@@ -234,3 +234,20 @@ test("parseClaudeSdkTaxonomy ignores malformed events without throwing", () => {
   expect(S.accumulatedSteps).toHaveLength(1);
   expect(S.accumulatedSteps[0]?.detail).toBeUndefined();
 });
+
+test("parseClaudeSdkTaxonomy shows a declined request as a notice", () => {
+  applyCanonicalEvents(
+    parseClaudeSdkTaxonomy({
+      type: "system",
+      subtype: "model_refusal_no_fallback",
+      content: "The model declined this request.",
+    }),
+  );
+  expect(S.accumulatedSteps).toContainEqual(
+    expect.objectContaining({
+      type: "notice",
+      label: "Request declined",
+      detail: "The model declined this request.",
+    }),
+  );
+});

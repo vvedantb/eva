@@ -133,14 +133,6 @@ const STATUS: Record<"OPEN" | "CLOSED" | "MERGED", PullRequestStackEntry["status
   MERGED: "merged",
 };
 
-/**
- * The stack a pull request belongs to, or null when it is not stacked — and
- * also null when the repository has no access to the preview, so a GraphQL
- * schema error must never take the rest of the overview down with it.
- *
- * A partial answer (a page short, positions with gaps) is treated as no stack
- * rather than a guessed one: the merge box would otherwise count the wrong PRs.
- */
 export async function fetchPullRequestStack(
   octokit: InstallationOctokit,
   target: PullRequestTarget,
@@ -217,15 +209,6 @@ const asyncMergeErrorSchema = z.object({
 
 export type StackMergeOutcome = "merged" | "enqueued";
 
-/**
- * Merges a stacked pull request and every open entry below it in one step,
- * through GitHub's asynchronous merge endpoint. The plain merge API would land
- * only this PR, into the branch of the one below it, which is not what a reader
- * pressing "Merge 3 PRs" asked for.
- *
- * Returns null when the endpoint does not exist for this repository (404), so
- * the caller can fall back to the ordinary merge.
- */
 export async function mergeStackAsync(
   octokit: InstallationOctokit,
   target: PullRequestTarget,
@@ -274,17 +257,6 @@ const remoteStackSchema = z.object({
   pull_requests: z.array(z.object({ number: z.number() })),
 });
 
-/**
- * Puts `child` on top of `parent` in GitHub's stack model. A PR whose base is
- * another PR's head branch is only a chain of branches; GitHub counts it as a
- * stack only after the Stacks API links the two (what `gh stack link` does).
- *
- * - `parent` already tops a stack: `child` is appended to it.
- * - `parent` is in no stack: a new two-entry stack is created.
- * - `parent` sits mid-stack: refused, since a stack is one line, not a tree.
- *
- * Returns the stack number. GitHub validates the base-to-head chain itself.
- */
 export async function addPullRequestToStack(
   octokit: InstallationOctokit,
   target: { owner: string; repo: string },

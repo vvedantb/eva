@@ -30,11 +30,6 @@ export function isBlockedPostgresAddress(address: string): boolean {
 
 const BLOCKED_MESSAGE = "Postgres host is not allowed";
 
-/**
- * DNS lookup that fails when any resolved address is blocked. The socket
- * connects to the addresses this lookup returns, so the check and the
- * connection see the same DNS answer (no rebinding window).
- */
 export const safePostgresLookup: LookupFunction = (
   hostname,
   options,

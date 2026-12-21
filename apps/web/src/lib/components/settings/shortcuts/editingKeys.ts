@@ -1,11 +1,5 @@
 import { type Hotkey } from "@tanstack/react-hotkeys";
 
-/**
- * Keys handled by a focused input, list, or dialog rather than registered
- * globally. They are listed for reference only: rebinding Enter or Escape
- * inside a text field breaks form accessibility and IME composition, so these
- * stay fixed.
- */
 export const EDITING_KEYS: ReadonlyArray<{
   keys: ReadonlyArray<Hotkey>;
   description: string;

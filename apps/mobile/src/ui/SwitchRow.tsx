@@ -4,7 +4,6 @@ import { Switch } from "@vvedantb/native-ui/primitives";
 import { tokens } from "@vvedantb/native-ui/theme";
 import { useScheme } from "@/ui/theme";
 
-/** A settings row with Eva's switch (muted off track, white thumb off, primary-foreground thumb on); the whole row toggles it. */
 export function SwitchRow({
   title,
   description,

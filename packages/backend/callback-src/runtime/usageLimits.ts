@@ -1,3 +1,4 @@
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
 import { PROVIDER_ACCOUNT_ID, REPO_ID } from "../config.js";
 import { callConvexWithRetry } from "../http/convexClient.js";
 import type {
@@ -25,10 +26,6 @@ const USAGE_REPORT_REFRESH_MS = 6 * 60 * 60 * 1000;
 
 let pendingClaudeUsageReport: Promise<void> | null = null;
 
-/**
- * Provider whose plan usage is tracked. Mirrors the Convex validator, and stays
- * a named type so a provider with real plan windows slots in here.
- */
 export type UsageLimitProvider = "claude";
 
 const CLAUDE_WINDOW_LABELS: Record<string, string> = {
@@ -88,7 +85,6 @@ function readStatus(
     : undefined;
 }
 
-/** ISO 8601 timestamp to epoch ms, or undefined when unparseable. */
 export function readIsoMs(value: JsonValue | undefined): number | undefined {
   const text = trimmedString(value);
   if (!text) return undefined;
@@ -195,7 +191,6 @@ function pushUsageWindow(
   );
 }
 
-/** Every populated window in a `/usage` response, in display order. */
 export function readClaudeUsageWindows(
   response: ClaudeUsageResponseLike | null | undefined,
 ): UsageLimitWindow[] {
@@ -336,20 +331,9 @@ export async function captureClaudeUsage(
   }
 }
 
-/** Folds provider refusal copy into the plan snapshot shown by the UI. */
 export function captureClaudeUsageLimitError(error: string | undefined): void {
   if (!error) return;
-  const message = error.toLowerCase();
-  if (
-    !message.includes("out of extra usage") &&
-    !message.includes("rate limit") &&
-    !message.includes("usage limit") &&
-    !message.includes("session limit") &&
-    !message.includes("spend limit") &&
-    !message.includes("token limit exceeded")
-  ) {
-    return;
-  }
+  if (!isUsageLimitError(error)) return;
   const snapshot = ensureSnapshot();
   snapshot.status = "rejected";
 }
@@ -365,13 +349,6 @@ function windowToJson(window: UsageLimitWindow): JsonObject {
   };
 }
 
-/**
- * The mutation payload minus `capturedAt`, so it doubles as the dedup key.
- *
- * `providerAccountId` is omitted when empty rather than sent blank: it is part
- * of the row's key, and the shared-team-credential row is the one with no
- * account at all.
- */
 export function buildUsageLimitReportArgs(
   repoId: string,
   provider: UsageLimitProvider,
@@ -435,7 +412,6 @@ async function reportUsageLimits(
   }
 }
 
-/** Captures Claude's authoritative usage view and reports it in that order. */
 export async function captureAndReportClaudeUsage(
   input: ClaudeUsageReportInput,
 ): Promise<void> {
@@ -448,7 +424,6 @@ export async function captureAndReportClaudeUsage(
   await reportUsageLimits("claude", input.force === true);
 }
 
-/** Starts the one-shot report without delaying the user-visible completion. */
 export function startClaudeUsageReport(input: ClaudeUsageReportInput): void {
   const report = captureAndReportClaudeUsage(input);
   pendingClaudeUsageReport = report;
@@ -457,7 +432,6 @@ export function startClaudeUsageReport(input: ClaudeUsageReportInput): void {
   });
 }
 
-/** Gives a one-shot report a bounded chance to land before `process.exit(0)`. */
 export async function waitForPendingClaudeUsageReport(): Promise<void> {
   const pending = pendingClaudeUsageReport;
   if (!pending) return;

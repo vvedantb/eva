@@ -1,7 +1,8 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useRef } from "react";
-import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
+import { taskScheduledAt, type Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
 import {
   Button,
   Tooltip,
@@ -35,8 +36,8 @@ import type { TaskDeploymentStatus } from "./StatusFieldsControls";
 
 
 interface TaskFooterProps {
-  taskId: Id<"agentTasks">;
-  task: Doc<"agentTasks"> | undefined;
+  taskId: Id<"sessions">;
+  task: WorkSession | undefined;
   chatId?: Id<"sessionChats">;
   isAgentActive: boolean;
   status: TaskStatus | undefined;
@@ -91,18 +92,16 @@ function getShowRunButton({
   task,
   status,
   hasRuns,
-  hasActiveRun,
 }: {
-  task: Doc<"agentTasks"> | undefined;
+  task: WorkSession | undefined;
   status: TaskStatus | undefined;
   hasRuns: boolean;
-  hasActiveRun: boolean;
 }): boolean {
   return (
     !task?.projectId &&
-    task?.archivedAt === undefined &&
-    ((status === "todo" && !hasRuns) ||
-      (status === "in_progress" && !hasActiveRun))
+    task?.deletedAt === undefined &&
+    status === "todo" &&
+    !hasRuns
   );
 }
 
@@ -169,7 +168,6 @@ export function TaskFooter({
     task,
     status,
     hasRuns,
-    hasActiveRun,
   });
   const showSandboxToggle = isSandboxActive || canStartSandbox;
   const sleepBlockedMidTurn = isAgentActive;
@@ -180,7 +178,7 @@ export function TaskFooter({
       onCreate: onCreatePr,
     },
     prUrl: latestPrUrl,
-    owner: { kind: "task", taskId },
+    owner: { kind: "session", sessionId: taskId },
     hasDeployment: deploymentStatus !== undefined,
   });
   const moreMenu = getMoreMenuVisibility({
@@ -231,11 +229,11 @@ export function TaskFooter({
           <div className="h-6 w-px bg-muted-foreground/20" />
         )}
         <div className={layout.actions}>
-          {isHeader && task?.archivedAt !== undefined ? (
+          {isHeader && task?.deletedAt !== undefined ? (
             <ArchivedLabel kind="task" />
           ) : null}
           {isHeader ? (
-            <PrMergeConfetti owner={{ kind: "task", taskId }} />
+            <PrMergeConfetti owner={{ kind: "session", sessionId: taskId }} />
           ) : null}
           {isHeader && task ? (
             <TaskHeaderMenu
@@ -306,7 +304,7 @@ function SplitRunButton({
   onStartExecution,
   size,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   scheduledAt: number | undefined;
   isStarting: boolean;
   onStartExecution: () => void;

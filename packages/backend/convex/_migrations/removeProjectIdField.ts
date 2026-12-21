@@ -31,14 +31,6 @@ function stripLegacyProjectIdField(
   return rest;
 }
 
-/**
- * Drops the stray `id` field that `projects.update` used to write into project
- * docs (it was left in the args rest-spread). That extra field breaks
- * projects:list return validation.
- *
- * Run once: `npx convex run migrations:removeProjectIdField`
- * Delete this function after it has run everywhere it was needed.
- */
 export const removeProjectIdField = internalMutation({
   args: {},
   returns: v.object({ projectsPatched: v.number() }),

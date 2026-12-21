@@ -29,7 +29,6 @@ interface SandboxTerminalPanelProps {
   onClose: () => void;
 }
 
-/** Interactive terminal tabs hosted in the workspace-wide bottom panel. */
 export function SandboxTerminalPanel({
   owner,
   sandboxId,

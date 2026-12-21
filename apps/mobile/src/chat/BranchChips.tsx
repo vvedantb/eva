@@ -14,12 +14,6 @@ import { textColor, useScheme } from "@/ui/theme";
 
 type Branch = { name: string; protected: boolean };
 
-/**
- * The new-session base branch, as the web `BranchSelect` under the landing
- * composer: the branch icon, the branch and a chevron. It opens a sheet with
- * the web search ("Search branches...") over the repo's GitHub branches
- * (`github.listBranches`, read when the sheet first opens, as the web).
- */
 export function BaseBranchChip({
   repoId,
   value,
@@ -105,13 +99,6 @@ export function BaseBranchChip({
   );
 }
 
-/**
- * The web `SandboxBranchChip`: read-only, the branch the sandbox worktree is
- * on while it runs. A tap copies it. When the worktree moved off the branch
- * Eva booted on, it is in the warning colour and says so to assistive tech
- * (the web says it in a hover tooltip, which a phone has not). Simple view
- * hides it, as the web: show it only outside Simple view.
- */
 export function SandboxBranchChip({ branch, intendedBranch }: { branch: string; intendedBranch?: string }) {
   const scheme = useScheme();
   const muted = useFooterChipColor();

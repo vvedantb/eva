@@ -30,7 +30,6 @@ type RoutedThread = FunctionReturnType<
   typeof api.routedThreads.listWaitingForMe
 >[number];
 
-/** Where the dock is mounted; the full-screen page has room for a taller one. */
 export type RoutedQuestionDockSize = "popover" | "page";
 
 const BODY_MAX_HEIGHT: Record<RoutedQuestionDockSize, string> = {
@@ -41,18 +40,6 @@ const BODY_MAX_HEIGHT: Record<RoutedQuestionDockSize, string> = {
 const PAGER_BUTTON_CLASS =
   "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
-/**
- * Questions Eva routed to the caller, docked above Manager Ave's composer.
- *
- * Docked rather than posted into Ave's conversation: Ave's thread is the user's
- * own command channel, so a free-text "go with the ghost card" there has no
- * question to attach to, and a group question copied into each person's
- * private thread would hide the other answers. Each card replies to its routed
- * thread directly, without starting an Ave run.
- *
- * Unlike AskUserQuestion's dock it sits above the composer instead of
- * replacing it — the user can still talk to Ave while questions are waiting.
- */
 export function RoutedQuestionDock({
   size = "popover",
 }: {

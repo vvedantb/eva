@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
+import { workSessionPrompt } from "../convex/_sessions/sessionPrompt";
 
 test("sessions no longer enter plan mode or inject plan.md as an approved plan", () => {
   const prompt = buildEditPrompt({
@@ -15,16 +16,28 @@ test("sessions no longer enter plan mode or inject plan.md as an approved plan",
   expect(prompt).not.toContain("Follow this plan when implementing");
 });
 
-test("non-empty planContent is still attached as context for task/project chat", () => {
-  const prompt = buildEditPrompt({
+test("a session turn carries the session brief once", () => {
+  const task = {
+    title: "Fix export",
+    description: "Export the orders table as CSV.",
+    tags: ["backend"],
+    workStatus: "in_progress",
+  };
+  const firstTurn = buildEditPrompt({
     repo: { owner: "vvedantb", name: "eva", baseBranch: "main" },
     branchName: "eva/session-1",
-    planContent: "# Spec\nDo the work",
-    message: "ship it",
+    message: workSessionPrompt(task, `## Description: ${task.description}`).message,
     rootDirectory: "",
     customInstructionsBlock: "",
   });
-  expect(prompt).toContain("Context:");
-  expect(prompt).toContain("# Spec\nDo the work");
-  expect(prompt).not.toContain("Approved plan:");
+  const laterTurn = buildEditPrompt({
+    repo: { owner: "vvedantb", name: "eva", baseBranch: "main" },
+    branchName: "eva/session-1",
+    message: workSessionPrompt(task, "also add a header row").message,
+    rootDirectory: "",
+    customInstructionsBlock: "",
+    followUp: true,
+  });
+  expect(firstTurn.split(task.description)).toHaveLength(2);
+  expect(laterTurn.split(task.description)).toHaveLength(2);
 });

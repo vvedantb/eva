@@ -40,10 +40,10 @@ export const triageFindings = internalAction({
     if (!run) return null;
 
     const openTasks = await ctx.runQuery(
-      internal.agentTasks.listOpenTaskTitles,
+      internal._agentTasks.queries.listOpenTitles,
       { repoId: run.repoId },
     );
-    const candidates: Array<DuplicateCandidate<Id<"agentTasks">>> = openTasks
+    const candidates: Array<DuplicateCandidate<Id<"sessions">>> = openTasks
       .filter((task) => task.numId !== undefined)
       .slice(0, MAX_DUPLICATE_CANDIDATES);
 

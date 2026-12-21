@@ -5,16 +5,15 @@ import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { derivedProjectStage } from "../_projects/taskTable";
-import {
-  archivedProjectIds,
-  filterActiveEntities,
-  filterLiveTasks,
-  isEntityDeleted,
-} from "../numId";
+import { archivedProjectIds, isEntityDeleted } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
-import { findOwnedSession, findWorkSession } from "../_sessions/owner";
-import { takeStandaloneSessions } from "../_sessions/standaloneScan";
-import { isSessionRecord } from "../_sessions/sessionTask";
+import { findCoordinatorSession } from "../_sessions/owner";
+import {
+  isWorkSession,
+  asWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
+import { MCP_ENTITY_KINDS, type McpEntityKind } from "./projectScope";
 import { takeMatching } from "../_shared/takeMatching";
 import {
   pagedReader,
@@ -22,10 +21,7 @@ import {
   READ_PAGE_SIZE,
   SMALL_SET_LIMIT,
 } from "../_shared/readLimits";
-import {
-  liveTaskSandboxStatuses,
-  projectSandboxStatus,
-} from "../_sessions/ownedSession";
+import { projectSandboxStatus } from "../_sessions/ownedSession";
 import { listSelectableAccountsFor } from "../_userProviderAccounts/listing";
 import {
   ALL_TASK_STATUSES,
@@ -40,7 +36,6 @@ import {
   findPullRequestByUrl,
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
 import {
@@ -49,10 +44,8 @@ import {
   openChatEntityIdsForRepo,
   projectIsExecuting,
   sessionIsExecuting,
-  taskIsExecuting,
 } from "../_chat/turnProjection";
 
-/** Checks whether a user has access to a repo (via ownership or team membership). */
 export const checkRepoAccessForUser = internalQuery({
   args: { repoId: v.string(), userId: v.string() },
   returns: v.boolean(),
@@ -63,7 +56,6 @@ export const checkRepoAccessForUser = internalQuery({
   },
 });
 
-/** Get user by Clerk ID. */
 export const getUserByClerkId = internalQuery({
   args: { clerkUserId: v.string() },
   handler: async (ctx, { clerkUserId }) => {
@@ -74,7 +66,6 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
-/** Repos a user can reach (hidden included and flagged), in the shape MCP tools report. */
 export const listUserRepos = internalQuery({
   args: { userId: v.string() },
   returns: v.array(
@@ -102,7 +93,6 @@ export const listUserRepos = internalQuery({
   },
 });
 
-/** Teams a user belongs to. */
 export const listUserTeams = internalQuery({
   args: { userId: v.string() },
   returns: v.array(v.object({ id: v.string(), name: v.string() })),
@@ -124,37 +114,27 @@ export const listUserTeams = internalQuery({
 
 type ChatTargetHit =
   | { kind: "session"; doc: Doc<"sessions"> }
-  | { kind: "task"; doc: Doc<"agentTasks"> }
   | { kind: "project"; doc: Doc<"projects"> };
 
-const chatTargetKindValidator = v.union(
+export const mcpEntityKindValidator = v.union(
   v.literal("session"),
-  v.literal("task"),
   v.literal("project"),
 );
 
-const KIND_SEARCH_ORDER = ["session", "task", "project"] as const;
-
-function kindsToSearch(
-  kind: string | undefined,
-): readonly ("session" | "task" | "project")[] {
-  if (kind === undefined) return KIND_SEARCH_ORDER;
-  return KIND_SEARCH_ORDER.filter((candidate) => candidate === kind);
+function kindsToSearch(kind: McpEntityKind | undefined): readonly McpEntityKind[] {
+  if (kind === undefined) return MCP_ENTITY_KINDS;
+  return MCP_ENTITY_KINDS.filter((candidate) => candidate === kind);
 }
 
 async function findById(
   ctx: QueryCtx,
   id: string,
-  kinds: readonly ("session" | "task" | "project")[],
+  kinds: readonly McpEntityKind[],
 ): Promise<ChatTargetHit | null> {
   for (const kind of kinds) {
     if (kind === "session") {
       const sessionId = ctx.db.normalizeId("sessions", id);
       const doc = sessionId ? await ctx.db.get(sessionId) : null;
-      if (doc) return { kind, doc };
-    } else if (kind === "task") {
-      const taskId = ctx.db.normalizeId("agentTasks", id);
-      const doc = taskId ? await ctx.db.get(taskId) : null;
       if (doc) return { kind, doc };
     } else {
       const projectId = ctx.db.normalizeId("projects", id);
@@ -168,28 +148,27 @@ async function findById(
 async function findByPrUrl(
   ctx: QueryCtx,
   prUrl: string,
-  kinds: readonly ("session" | "task" | "project")[],
+  kinds: readonly McpEntityKind[],
 ): Promise<ChatTargetHit | null> {
   const row = await findPullRequestByUrl(ctx.db, prUrl);
-  if (!row || !kinds.includes(row.owner.kind)) return null;
+  if (!row) return null;
   const owner = row.owner;
-  if (owner.kind === "session") {
+  if (owner.kind === "session" && kinds.includes("session")) {
     const doc = await ctx.db.get(owner.sessionId);
     return doc ? { kind: "session", doc } : null;
   }
-  if (owner.kind === "task") {
-    const doc = await ctx.db.get(owner.taskId);
-    return doc ? { kind: "task", doc } : null;
+  if (owner.kind === "project" && kinds.includes("project")) {
+    const doc = await ctx.db.get(owner.projectId);
+    return doc ? { kind: "project", doc } : null;
   }
-  const doc = await ctx.db.get(owner.projectId);
-  return doc ? { kind: "project", doc } : null;
+  return null;
 }
 
 async function findByNumId(
   ctx: QueryCtx,
   numId: number,
   rawRepoId: string | undefined,
-  kinds: readonly ("session" | "task" | "project")[],
+  kinds: readonly McpEntityKind[],
 ): Promise<ChatTargetHit | null> {
   const repoId = rawRepoId
     ? ctx.db.normalizeId("githubRepos", rawRepoId)
@@ -200,15 +179,6 @@ async function findByNumId(
   if (kind === "session") {
     const doc = await ctx.db
       .query("sessions")
-      .withIndex("by_repo_and_numId", (q) =>
-        q.eq("repoId", repoId).eq("numId", numId),
-      )
-      .first();
-    return doc ? { kind, doc } : null;
-  }
-  if (kind === "task") {
-    const doc = await ctx.db
-      .query("agentTasks")
       .withIndex("by_repo_and_numId", (q) =>
         q.eq("repoId", repoId).eq("numId", numId),
       )
@@ -227,7 +197,7 @@ async function findByNumId(
 async function findChatTargetByRef(
   ctx: QueryCtx,
   ref: {
-    kind?: string;
+    kind?: McpEntityKind;
     id?: string;
     prUrl?: string;
     numId?: number;
@@ -244,111 +214,104 @@ async function findChatTargetByRef(
   return null;
 }
 
-async function targetRepoId(
+async function projectNumIdOf(
   ctx: QueryCtx,
-  hit: ChatTargetHit,
-): Promise<Id<"githubRepos"> | null> {
-  if (hit.kind === "session" || hit.kind === "project") return hit.doc.repoId;
-  if (hit.doc.repoId) return hit.doc.repoId;
-  if (hit.doc.projectId) {
-    const project = await ctx.db.get(hit.doc.projectId);
-    return project?.repoId ?? null;
-  }
-  return null;
+  projectId: Id<"projects"> | undefined,
+): Promise<number | undefined> {
+  if (projectId === undefined) return undefined;
+  return (await ctx.db.get(projectId))?.numId;
 }
 
-/**
- * Resolves a chat the MCP user may act on — a session, a quick task's sandbox
- * chat, or a project's sandbox chat — by Convex id, GitHub PR url, or per-repo
- * numId. Returns null for "no such chat" AND for "exists but this user cannot
- * reach its repo" — the two are deliberately indistinguishable to the caller,
- * so a stranger's id leaks nothing.
- *
- * `prUrl` must already be canonical (see `mcp/sessionRef.ts`); the lookup is an
- * exact index match.
- */
+const chatTargetValidator = v.object({
+  kind: mcpEntityKindValidator,
+  targetId: v.string(),
+  numId: v.optional(v.number()),
+  title: v.string(),
+  status: v.string(),
+  prUrl: v.optional(v.string()),
+  branchName: v.optional(v.string()),
+  repoId: v.id("githubRepos"),
+  repoOwner: v.string(),
+  repoName: v.string(),
+  repoRootDirectory: v.optional(v.string()),
+  sandboxStatus: v.string(),
+  sandboxId: v.optional(v.string()),
+  devPort: v.optional(v.number()),
+  sandboxSessionId: v.optional(v.id("sessions")),
+  projectId: v.optional(v.id("projects")),
+  projectNumId: v.optional(v.number()),
+});
+
 export const resolveChatTargetForUser = internalQuery({
   args: {
     userId: v.string(),
-    kind: v.optional(chatTargetKindValidator),
+    kind: v.optional(mcpEntityKindValidator),
     id: v.optional(v.string()),
     numId: v.optional(v.number()),
     prUrl: v.optional(v.string()),
     repoId: v.optional(v.string()),
+    includeDeleted: v.optional(v.boolean()),
   },
-  returns: v.union(
-    v.null(),
-    v.object({
-      kind: chatTargetKindValidator,
-      targetId: v.string(),
-      numId: v.optional(v.number()),
-      title: v.string(),
-      status: v.string(),
-      prUrl: v.optional(v.string()),
-      branchName: v.optional(v.string()),
-      repoId: v.id("githubRepos"),
-      repoOwner: v.string(),
-      repoName: v.string(),
-      repoRootDirectory: v.optional(v.string()),
-      sandboxStatus: v.string(),
-      sandboxId: v.optional(v.string()),
-      devPort: v.optional(v.number()),
-      sandboxSessionId: v.optional(v.id("sessions")),
-      projectId: v.optional(v.id("projects")),
-    }),
-  ),
-  handler: async (ctx, args) => {
+  returns: v.union(v.null(), chatTargetValidator),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Infer<typeof chatTargetValidator> | null> => {
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) return null;
 
     const hit = await findChatTargetByRef(ctx, args);
-    if (!hit || (hit.kind === "session" && isEntityDeleted(hit.doc))) {
-      return null;
-    }
-
-    const repoId = await targetRepoId(ctx, hit);
-    if (!repoId) return null;
+    if (!hit) return null;
+    const repoId = hit.doc.repoId;
     if (!(await hasRepoAccess(ctx.db, repoId, userId))) return null;
-
     const repo = await ctx.db.get(repoId);
     if (!repo) return null;
-
-    const doc = hit.doc;
-    const ownerSession =
-      hit.kind === "task"
-        ? await findWorkSession(ctx.db, hit.doc)
-        : hit.kind === "project"
-          ? await findOwnedSession(ctx.db, {
-              kind: "project",
-              projectId: hit.doc._id,
-            })
-          : null;
-    const sandboxRow = hit.kind === "session" ? hit.doc : ownerSession;
-    return {
-      kind: hit.kind,
-      targetId: doc._id,
-      numId: doc.numId,
-      title: doc.title,
-      status:
-        hit.kind === "project"
-          ? await derivedProjectStage(ctx.db, hit.doc)
-          : hit.doc.status,
-      prUrl: hit.doc.prUrl,
-      branchName: hit.kind === "task" ? undefined : hit.doc.branchName,
+    const repoColumns = {
       repoId,
       repoOwner: repo.owner,
       repoName: repo.name,
       repoRootDirectory: repo.rootDirectory,
-      sandboxStatus: sandboxRow?.status ?? "closed",
-      sandboxId: sandboxRow?.sandboxId,
-      devPort: sandboxRow?.devPort ?? repo.devPort,
-      sandboxSessionId: ownerSession?._id,
-      projectId:
-        hit.kind === "project"
-          ? hit.doc._id
-          : hit.kind === "task"
-            ? hit.doc.projectId
-            : undefined,
+    };
+
+    if (hit.kind === "project") {
+      const project = hit.doc;
+      const coordinator = await findCoordinatorSession(ctx.db, project._id);
+      return {
+        kind: hit.kind,
+        targetId: project._id,
+        numId: project.numId,
+        title: project.title,
+        status: await derivedProjectStage(ctx.db, project),
+        prUrl: project.prUrl,
+        branchName: project.branchName,
+        ...repoColumns,
+        sandboxStatus: coordinator?.status ?? "closed",
+        sandboxId: coordinator?.sandboxId,
+        devPort: coordinator?.devPort ?? repo.devPort,
+        sandboxSessionId: coordinator?._id,
+        projectId: project._id,
+      };
+    }
+
+    const session = hit.doc;
+    const work = asWorkSession(session);
+    const deleted = (work ?? session).deletedAt !== undefined;
+    if (deleted && args.includeDeleted !== true) return null;
+    const projectId = work?.projectId;
+    return {
+      kind: hit.kind,
+      targetId: session._id,
+      numId: session.numId,
+      title: work?.title ?? session.title,
+      status: work?.workStatus ?? session.status,
+      prUrl: work?.prUrl ?? session.prUrl,
+      branchName: session.branchName,
+      ...repoColumns,
+      sandboxStatus: session.status,
+      sandboxId: session.sandboxId,
+      devPort: session.devPort ?? repo.devPort,
+      projectId,
+      projectNumId: await projectNumIdOf(ctx, projectId),
     };
   },
 });
@@ -358,7 +321,7 @@ const MAX_ENTITY_PAGE = 50;
 const ENTITY_SCAN_BUDGET = 300;
 
 const listedEntityValidator = v.object({
-  kind: chatTargetKindValidator,
+  kind: mcpEntityKindValidator,
   id: v.string(),
   numId: v.optional(v.number()),
   title: v.string(),
@@ -375,6 +338,8 @@ const listedEntityValidator = v.object({
   repoName: v.string(),
   repoRootDirectory: v.optional(v.string()),
   linkedRepoCount: v.optional(v.number()),
+  projectId: v.optional(v.id("projects")),
+  projectNumId: v.optional(v.number()),
 });
 
 type ListedEntity = Infer<typeof listedEntityValidator>;
@@ -385,7 +350,7 @@ function asSessionStatus(
   return SANDBOX_STATUSES.find((candidate) => candidate === status);
 }
 
-function asTaskStatus(
+function asWorkStatus(
   status: string,
 ): (typeof ALL_TASK_STATUSES)[number] | undefined {
   return ALL_TASK_STATUSES.find((candidate) => candidate === status);
@@ -406,16 +371,43 @@ function rowsPerScan(
   return Math.max(1, Math.min(limit, Math.floor(ENTITY_SCAN_BUDGET / scans)));
 }
 
+function liveWorkSessions(
+  rows: readonly Doc<"sessions">[],
+  archivedProjects: ReadonlySet<string>,
+): WorkSession[] {
+  return rows.map(asWorkSession).filter(
+    (row): row is WorkSession =>
+      row !== null &&
+      row.deletedAt === undefined &&
+      (row.projectId === undefined || !archivedProjects.has(row.projectId)),
+  );
+}
+
 async function scanSessions(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
   status: string | undefined,
   take: number,
-): Promise<Doc<"sessions">[]> {
+): Promise<WorkSession[]> {
+  const archivedProjects = await archivedProjectIds(ctx.db, repoId);
+  const workStatus = status === undefined ? undefined : asWorkStatus(status);
+  if (workStatus !== undefined) {
+    const rows = await ctx.db
+      .query("sessions")
+      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+        q
+          .eq("repoId", repoId)
+          .eq("workStatus", workStatus)
+          .eq("deletedAt", undefined),
+      )
+      .order("desc")
+      .take(take);
+    return liveWorkSessions(rows, archivedProjects);
+  }
   if (status !== undefined) {
     const narrowed = asSessionStatus(status);
     if (narrowed === undefined) return [];
-    const rows = await takeStandaloneSessions(
+    const rows = await takeMatching(
       (cursor, numItems) =>
         pagedReader(ctx.db)
           .query("sessions")
@@ -424,61 +416,22 @@ async function scanSessions(
           )
           .order("desc")
           .paginate({ cursor, numItems }),
+      (row) => isWorkSession(row) && !isEntityDeleted(row),
       take,
     );
-    return filterActiveEntities(rows);
-  }
-  return takeStandaloneSessions(
-    (cursor, numItems) =>
-      pagedReader(ctx.db)
-        .query("sessions")
-        .withIndex("by_repo_and_deleted", (q) =>
-          q.eq("repoId", repoId).eq("deletedAt", undefined),
-        )
-        .order("desc")
-        .paginate({ cursor, numItems }),
-    take,
-  );
-}
-
-async function scanTasks(
-  ctx: QueryCtx,
-  repoId: Id<"githubRepos">,
-  status: string | undefined,
-  take: number,
-): Promise<Doc<"agentTasks">[]> {
-  const archivedProjects = await archivedProjectIds(ctx.db, repoId);
-  if (status !== undefined) {
-    const narrowed = asTaskStatus(status);
-    if (narrowed === undefined) return [];
-    const rows = await takeMatching(
-      (cursor, numItems) =>
-        pagedReader(ctx.db)
-          .query("agentTasks")
-          .withIndex("by_repo_status_and_archived", (q) =>
-            q
-              .eq("repoId", repoId)
-              .eq("status", narrowed)
-              .eq("archivedAt", undefined),
-          )
-          .order("desc")
-          .paginate({ cursor, numItems }),
-      (task) => !isSessionRecord(task),
-      take,
-    );
-    return filterLiveTasks(rows, archivedProjects);
+    return liveWorkSessions(rows, archivedProjects);
   }
   const rows = await takeMatching(
     (cursor, numItems) =>
       pagedReader(ctx.db)
-        .query("agentTasks")
+        .query("sessions")
         .withIndex("by_repo_and_updatedAt", (q) => q.eq("repoId", repoId))
         .order("desc")
         .paginate({ cursor, numItems }),
-    (task) => !isSessionRecord(task),
+    (row) => isWorkSession(row) && !isEntityDeleted(row),
     take,
   );
-  return filterLiveTasks(rows, archivedProjects);
+  return liveWorkSessions(rows, archivedProjects);
 }
 
 async function scanProjects(
@@ -527,28 +480,11 @@ function repoColumns(repo: RepoRow) {
   };
 }
 
-/**
- * Lists the sessions, quick tasks and projects a user can reach, newest
- * activity first. Access is re-checked per repo, so passing a repo id the
- * caller cannot reach drops it silently rather than leaking its contents.
- *
- * Two deliberate boundaries, both reported through `truncated` rather than
- * papered over:
- *
- * - The scan is per repo, so a project's child task that carries no `repoId`
- *   of its own is not listed — the same boundary `list_agents` draws. Such a
- *   task stays reachable by id through every other entity tool.
- * - Only quick tasks have a `by_repo_and_updatedAt` index, so the per-repo
- *   take for sessions and projects is newest-created rather than
- *   newest-updated. The merged page is still ordered by last activity; a
- *   long-idle session touched seconds ago can fall outside a repo whose page
- *   is full. `truncated` is set whenever the scan could not cover everything.
- */
 export const listEntitiesForUser = internalQuery({
   args: {
     userId: v.string(),
     repoIds: v.array(v.string()),
-    kind: v.optional(chatTargetKindValidator),
+    kind: v.optional(mcpEntityKindValidator),
     status: v.optional(v.string()),
     limit: v.number(),
   },
@@ -574,10 +510,9 @@ export const listEntitiesForUser = internalQuery({
     await Promise.all(
       repoIds.map(async (repoId) => {
         if (!(await hasRepoAccess(ctx.db, repoId, userId))) return;
-        const [repo, openChatEntityIds, taskSandboxStatus] = await Promise.all([
+        const [repo, openChatEntityIds] = await Promise.all([
           ctx.db.get(repoId),
           openChatEntityIdsForRepo(ctx.db, repoId),
-          liveTaskSandboxStatuses(ctx.db, [repoId]),
         ]);
         if (!repo) return;
         const columns = repoColumns(repo);
@@ -586,13 +521,13 @@ export const listEntitiesForUser = internalQuery({
           kinds.map(async (kind) => {
             if (kind === "session") {
               const docs = await scanSessions(ctx, repoId, args.status, take);
-              for (const doc of docs) {
-                rows.push({
+              const sessionRows = await Promise.all(
+                docs.map(async (doc) => ({
                   kind,
                   id: doc._id,
                   numId: doc.numId,
                   title: doc.title,
-                  status: doc.status,
+                  status: doc.workStatus,
                   sandboxStatus: doc.status,
                   isExecuting: sessionIsExecuting(doc, openChatEntityIds),
                   archived: isSessionArchived(doc),
@@ -600,27 +535,12 @@ export const listEntitiesForUser = internalQuery({
                   branchName: doc.branchName,
                   updatedAt: doc.updatedAt ?? doc._creationTime,
                   linkedRepoCount: doc.linkedRepoCount,
+                  projectId: doc.projectId,
+                  projectNumId: await projectNumIdOf(ctx, doc.projectId),
                   ...columns,
-                });
-              }
-              return;
-            }
-
-            if (kind === "task") {
-              const docs = await scanTasks(ctx, repoId, args.status, take);
-              for (const doc of docs) {
-                rows.push({
-                  kind,
-                  id: doc._id,
-                  numId: doc.numId,
-                  title: doc.title,
-                  status: doc.status,
-                  sandboxStatus: (await taskSandboxStatus(doc)) ?? "closed",
-                  isExecuting: taskIsExecuting(doc, openChatEntityIds),
-                  updatedAt: doc.updatedAt,
-                  ...columns,
-                });
-              }
+                })),
+              );
+              rows.push(...sessionRows);
               return;
             }
 
@@ -659,17 +579,10 @@ export const listEntitiesForUser = internalQuery({
       page.map(async (row) => {
         const owner = chatTargetOwner(ctx, row.kind, row.id);
         if (owner === null) return row;
-        const [prs, withTaskPr] = await Promise.all([
-          listOwnerPullRequests(ctx.db, owner),
-          owner.kind === "task" && row.prUrl === undefined
-            ? taskPrUrlById(ctx, owner.taskId)
-            : row.prUrl,
-        ]);
-        return {
-          ...row,
-          prUrl: withTaskPr,
-          ...(prs.length > 1 ? { prUrls: prs.map((pr) => pr.prUrl) } : {}),
-        };
+        const prs = await listOwnerPullRequests(ctx.db, owner);
+        return prs.length > 1
+          ? { ...row, prUrls: prs.map((pr) => pr.prUrl) }
+          : row;
       }),
     );
 
@@ -677,10 +590,77 @@ export const listEntitiesForUser = internalQuery({
   },
 });
 
-/**
- * A project's stage (`projectStage`), for `get_agent_state`. The
- * caller has already proven access by reading the project as the user.
- */
+const AGENT_SCAN_PER_REPO = 50;
+
+export const listAgentSessions = internalQuery({
+  args: {
+    userId: v.string(),
+    repoIds: v.array(v.string()),
+    includeIdle: v.boolean(),
+  },
+  returns: v.array(
+    v.object({
+      kind: v.literal("session"),
+      id: v.string(),
+      numId: v.optional(v.number()),
+      repoId: v.string(),
+      title: v.string(),
+      status: v.string(),
+      sandboxStatus: v.string(),
+      isExecuting: v.boolean(),
+      updatedAt: v.number(),
+      projectId: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = ctx.db.normalizeId("users", args.userId);
+    if (!userId) return [];
+    const perRepo = await Promise.all(
+      args.repoIds.map(async (rawRepoId) => {
+        const repoId = ctx.db.normalizeId("githubRepos", rawRepoId);
+        if (!repoId || !(await hasRepoAccess(ctx.db, repoId, userId))) {
+          return [];
+        }
+        const [openChatEntityIds, rows, archivedProjects] = await Promise.all([
+          openChatEntityIdsForRepo(ctx.db, repoId),
+          takeMatching(
+            (cursor, numItems) =>
+              pagedReader(ctx.db)
+                .query("sessions")
+                .withIndex("by_repo_and_updatedAt", (q) => q.eq("repoId", repoId))
+                .order("desc")
+                .paginate({ cursor, numItems }),
+            (row) =>
+              isWorkSession(row) &&
+              !isEntityDeleted(row) &&
+              !isSessionArchived(row),
+            AGENT_SCAN_PER_REPO,
+          ),
+          archivedProjectIds(ctx.db, repoId),
+        ]);
+        const live = liveWorkSessions(rows, archivedProjects);
+        return live.map((session) => ({
+          kind: "session" as const,
+          id: String(session._id),
+          numId: session.numId,
+          repoId: String(repoId),
+          title: session.title,
+          status: session.workStatus,
+          sandboxStatus: session.status,
+          isExecuting: sessionIsExecuting(session, openChatEntityIds),
+          updatedAt: session.updatedAt ?? session._creationTime,
+          projectId:
+            session.projectId === undefined ? undefined : String(session.projectId),
+        }));
+      }),
+    );
+    return perRepo
+      .flat()
+      .filter((agent) => args.includeIdle || agent.isExecuting)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+});
+
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
   returns: v.union(
@@ -696,16 +676,8 @@ export const projectStage = internalQuery({
   },
 });
 
-/**
- * Whether one entity has a turn in flight, by the same rule the app's own list
- * uses. `stop_sandbox` reads this before tearing a VM down. For a session the
- * open turn is the only signal, daemon-minted continuations (`/loop`) included.
- *
- * The caller has already proven access to `id` by reading the entity as the
- * user; this only adds the turn lookup that read cannot do.
- */
 export const entityIsExecuting = internalQuery({
-  args: { kind: chatTargetKindValidator, id: v.string() },
+  args: { kind: mcpEntityKindValidator, id: v.string() },
   returns: v.boolean(),
   handler: async (ctx, { kind, id }) => {
     if (kind === "session") {
@@ -719,14 +691,6 @@ export const entityIsExecuting = internalQuery({
         session,
         await openChatEntityIdsFor(ctx.db, sessionId),
       );
-    }
-    if (kind === "task") {
-      const taskId = ctx.db.normalizeId("agentTasks", id);
-      if (!taskId) return false;
-      const task = await ctx.db.get(taskId);
-      return task
-        ? taskIsExecuting(task, await openChatEntityIdsFor(ctx.db, taskId))
-        : false;
     }
     const projectId = ctx.db.normalizeId("projects", id);
     if (!projectId) return false;
@@ -742,14 +706,6 @@ export const entityIsExecuting = internalQuery({
 
 const POSTGRES_REPLICA_ENV_KEY = "POSTGRES_READ_REPLICA_URL";
 
-/**
- * Given a list of repo IDs, returns the subset that have a
- * POSTGRES_READ_REPLICA_URL env var configured at the repo or (inherited) team
- * level. Used by `list_repos` to advertise which repos support `postgres_query`.
- *
- * Checks key presence only — it never reads or decrypts the value, and team
- * lookups are memoised so a shared team is only queried once.
- */
 export const reposWithPostgresReplica = internalQuery({
   args: { repoIds: v.array(v.string()) },
   returns: v.array(v.string()),
@@ -795,30 +751,17 @@ export const reposWithPostgresReplica = internalQuery({
 
 function chatTargetOwner(
   ctx: QueryCtx,
-  kind: "session" | "task" | "project",
+  kind: McpEntityKind,
   id: string,
 ): PrOwnerRef | null {
   if (kind === "session") {
     const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId ? { kind, sessionId } : null;
   }
-  if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    return taskId ? { kind, taskId } : null;
-  }
   const projectId = ctx.db.normalizeId("projects", id);
   return projectId ? { kind, projectId } : null;
 }
 
-async function taskPrUrlById(
-  ctx: QueryCtx,
-  taskId: Id<"agentTasks">,
-): Promise<string | undefined> {
-  const task = await ctx.db.get(taskId);
-  return task ? await loadTaskPrUrl(ctx.db, task) : undefined;
-}
-
-/** One pull request linked to a chat, as reported over MCP. */
 export const mcpPullRequestValidator = v.object({
   url: v.string(),
   number: v.number(),
@@ -829,7 +772,6 @@ export const mcpPullRequestValidator = v.object({
   watched: v.boolean(),
 });
 
-/** Every PR a chat holds, primary first, then newest first. */
 export function toMcpPullRequests(
   rows: readonly Doc<"pullRequests">[],
 ): Infer<typeof mcpPullRequestValidator>[] {
@@ -846,9 +788,8 @@ export function toMcpPullRequests(
     }));
 }
 
-/** `get_agent_state`'s PR list; takes plain strings like the action holds. */
 export const chatPullRequests = internalQuery({
-  args: { kind: chatTargetKindValidator, id: v.string() },
+  args: { kind: mcpEntityKindValidator, id: v.string() },
   returns: v.array(mcpPullRequestValidator),
   handler: async (ctx, { kind, id }) => {
     const owner = chatTargetOwner(ctx, kind, id);
@@ -857,7 +798,6 @@ export const chatPullRequests = internalQuery({
   },
 });
 
-/** One extra repo cloned into a session's sandbox, as reported over MCP. */
 export const mcpLinkedRepoValidator = v.object({
   repo: v.string(),
   path: v.string(),
@@ -868,12 +808,6 @@ export const mcpLinkedRepoValidator = v.object({
 
 export type McpLinkedRepo = Infer<typeof mcpLinkedRepoValidator>;
 
-/**
- * The linked repos cloned into one session's sandbox beside its primary, for
- * `create_session`'s result and `get_agent_state`'s session summary. Takes a
- * plain string so an action holding an untyped id parsed off a JSON response
- * can call it directly.
- */
 export const sessionLinkedRepos = internalQuery({
   args: { sessionId: v.string() },
   returns: v.array(mcpLinkedRepoValidator),
@@ -900,19 +834,6 @@ export const sessionLinkedRepos = internalQuery({
   },
 });
 
-/**
- * Which provider account an MCP send or create runs on, from the caller's
- * `account` pick: an account id, its owner's first name, or "team". The pool
- * is the one the web picker shows — the owner's own accounts plus teammates'
- * shared ones — so MCP can use a shared account just as the composer can.
- *
- * - `chat` scope: an existing chat's turn, billed to the session owner. An
- *   omitted pick keeps the chat's current account, as the composer does.
- * - `creator` scope: a new session, billed to the caller; the model is the
- *   repo default the create mutation will use.
- *
- * `providerAccountId: null` is Team. The send mutations still re-check usability.
- */
 export const resolveMcpProviderAccount = internalQuery({
   args: {
     account: v.optional(v.string()),
@@ -996,10 +917,6 @@ export const resolveMcpProviderAccount = internalQuery({
   },
 });
 
-/**
- * Who an MCP send comes from: Manager Ave, or the calling chat (or session)
- * by its session title. Null when neither is known (a plain MCP client).
- */
 export const mcpCallerSender = internalQuery({
   args: {
     aveThreadId: v.optional(v.string()),

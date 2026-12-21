@@ -22,7 +22,6 @@ interface RepoLabelDialogProps {
   teamId?: Id<"teams">;
 }
 
-/** Dialog to set or clear a repo/app display label. */
 export function RepoLabelDialog({
   open,
   onOpenChange,

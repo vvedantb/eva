@@ -6,7 +6,11 @@ import { formatMessagePreview } from "../_messages/preview";
 import { authorDisplayName, teamMentionRecipients } from "./mentionRecipients";
 import { stripMentionTokens } from "./resolveDocMentions";
 import { stripSkillTokens } from "./skillToken";
-import { sessionOwner } from "../_sessions/owner";
+import {
+  coordinatorProjectId,
+  asWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
 import {
   followingParticipantIds,
@@ -14,11 +18,6 @@ import {
   markThreadRead,
 } from "../_messages/threadParticipants";
 
-/**
- * Which chat a message was posted in. Carries the whole document because the
- * caller has already loaded and authorised it, and every field needed to route
- * the notification (repo, entity id) comes off it.
- */
 export type ChatMentionSurface =
   | {
       kind: "session";
@@ -26,7 +25,7 @@ export type ChatMentionSurface =
       chat?: Doc<"sessionChats">;
     }
   | { kind: "project"; project: Doc<"projects"> }
-  | { kind: "task"; task: Doc<"agentTasks"> };
+  | { kind: "task"; session: WorkSession };
 
 const SURFACE_NAME: Record<ChatMentionSurface["kind"], string> = {
   session: "session",
@@ -38,7 +37,6 @@ function notificationTarget(surface: ChatMentionSurface): {
   repoId?: Id<"githubRepos">;
   sessionId?: Id<"sessions">;
   projectId?: Id<"projects">;
-  taskId?: Id<"agentTasks">;
 } {
   switch (surface.kind) {
     case "session":
@@ -47,9 +45,9 @@ function notificationTarget(surface: ChatMentionSurface): {
       return { repoId: surface.project.repoId, projectId: surface.project._id };
     case "task":
       return {
-        repoId: surface.task.repoId,
-        projectId: surface.task.projectId,
-        taskId: surface.task._id,
+        repoId: surface.session.repoId,
+        projectId: surface.session.projectId,
+        sessionId: surface.session._id,
       };
   }
 }
@@ -61,7 +59,7 @@ function surfaceTitle(surface: ChatMentionSurface): string {
     case "project":
       return surface.project.title;
     case "task":
-      return surface.task.title;
+      return surface.session.title;
   }
 }
 
@@ -70,18 +68,13 @@ async function ownerSurface(
   surface: ChatMentionSurface,
 ): Promise<ChatMentionSurface> {
   if (surface.kind !== "session") return surface;
-  const owner = surface.chat
-    ? sessionOwner(surface.session)
-    : sessionOwner(surface.session);
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    return task ? { kind: "task", task } : surface;
-  }
-  if (owner.kind === "project") {
-    const project = await ctx.db.get(owner.projectId);
+  const projectId = coordinatorProjectId(surface.session);
+  if (projectId !== undefined) {
+    const project = await ctx.db.get(projectId);
     return project ? { kind: "project", project } : surface;
   }
-  return surface;
+  const work = asWorkSession(surface.session);
+  return work?.projectId !== undefined ? { kind: "task", session: work } : surface;
 }
 
 const OWN_MENTIONS_SCAN = 100;
@@ -102,7 +95,7 @@ async function answerOwnChatMentions(
   ).filter(isNeedsYouNotification);
   if (unread.length === 0) return;
   const target = notificationTarget(await ownerSurface(ctx, surface));
-  const chatTarget = target.taskId ?? target.sessionId ?? target.projectId;
+  const chatTarget = target.sessionId ?? target.projectId;
   for (const row of unread) {
     if (row.chatTarget === chatTarget && row.threadRootId === undefined) {
       await ctx.db.patch(row._id, { read: true });
@@ -112,18 +105,6 @@ async function answerOwnChatMentions(
 
 const ROUTING_MESSAGE_LIMIT = 4000;
 
-/**
- * Notifies every teammate `@`-mentioned in a chat message.
- *
- * Called from the three chat `submitTurn` mutations, which sit upstream of both
- * the "runs now" and the "queued behind the current turn" write paths — so a
- * mention notifies at submit time regardless of what the agent is doing.
- *
- * Mentions are only honoured for members of the repo's team. The mention picker
- * only offers teammates, so a non-member id means hand-authored or stale
- * tokenized text, and notifying on it would leak the message body outside the
- * team.
- */
 export async function notifyChatMentions(
   ctx: MutationCtx,
   args: {
@@ -196,12 +177,6 @@ export async function notifyChatMentions(
   return recipients;
 }
 
-/**
- * Tells the people following a reply thread that someone replied: every
- * following participant (`threadParticipants`) but the author. Those
- * @-mentioned in the reply are skipped: `notifyChatMentions` already told
- * them, and a mention reaches them even after they unfollow.
- */
 export async function notifyThreadReply(
   ctx: MutationCtx,
   args: {
@@ -235,11 +210,6 @@ export async function notifyThreadReply(
   }
 }
 
-/**
- * Eva answered in a thread: the person whose @Eva reply woke her hears about
- * it, whether or not they still follow the thread (they asked her). They
- * become a participant if they were not one.
- */
 export async function notifyThreadAnswer(
   ctx: MutationCtx,
   args: {

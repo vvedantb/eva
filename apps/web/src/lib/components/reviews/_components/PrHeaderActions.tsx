@@ -27,16 +27,6 @@ import type { PrOverview } from "./prOverviewMeta";
 import { useClosePullRequest } from "@/lib/components/pr-menu/useClosePullRequest";
 import { useStackNewSession } from "@/lib/components/pr-menu/useStackNewSession";
 
-/**
- * The header's right-hand cluster, in t3code's order: the one filled button that
- * decides the pull request's fate, then a quiet overflow menu for everything
- * else. Commenting and the review verdict are not here — they live in the
- * floating composer, which is on screen from every tab.
- *
- * While a refresh runs, the overflow trigger wears the spinner in place of its
- * dots, so the reader sees the fetch without a control appearing or the row
- * shifting.
- */
 export function PrHeaderActions({
   repoId,
   overview,

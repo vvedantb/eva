@@ -1,28 +1,27 @@
 import type { ReactNode } from "react";
 import { useClerk, useUser } from "@clerk/react";
-import { IconUserCog } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
+import { IconSettings, IconUserCog } from "@tabler/icons-react";
+import { USER_SETTINGS_HREF } from "@/lib/components/sidebar/globalSettingsNav";
 import {
   DropdownMenuItem,
   SidebarAccountMenu,
   nextThemeInCycle,
 } from "@vvedantb/ui";
 
-/**
- * The rail's account button and menu. The package `ClerkSidebarAccountMenu`
- * passes the Clerk profile photo to the avatar; this passes none, so the
- * button shows the initials disc.
- */
 export function RailAccountMenu({
   theme,
   onThemeChange,
   signOutDescription,
   itemIconSize,
+  onNavigate,
   children,
 }: {
   theme: string | undefined;
   onThemeChange: (theme: ReturnType<typeof nextThemeInCycle>) => void;
   signOutDescription: string;
   itemIconSize: number;
+  onNavigate?: () => void;
   children?: ReactNode;
 }) {
   const { user } = useUser();
@@ -47,6 +46,12 @@ export function RailAccountMenu({
       <DropdownMenuItem onSelect={() => void openUserProfile()}>
         <IconUserCog size={itemIconSize} />
         Manage account
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <Link to={USER_SETTINGS_HREF} onClick={onNavigate}>
+          <IconSettings size={itemIconSize} />
+          Settings
+        </Link>
       </DropdownMenuItem>
       {children}
     </SidebarAccountMenu>

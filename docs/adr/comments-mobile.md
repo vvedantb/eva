@@ -81,8 +81,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/mobile/src/chat/GoalBanner.tsx, chained cleanup: the cleanup is chained, not try/finally; reason: React Compiler cannot compile try/finally.
 - apps/mobile/src/chat/ModelChip.tsx, trait option target: each option is padded to a 44 target; reason: the web pointer size of 24 is too small for touch.
 - apps/mobile/src/chat/ModelChip.tsx, trait rows: rows the model lacks are left out of the sheet; reason: a sheet grows from the bottom and would jump if rows were added later.
-- apps/mobile/src/chat/ProposedPlanCard.tsx, cleanup: the cleanup is chained, not try/finally; reason: React Compiler cannot compile try/finally.
-- apps/mobile/src/chat/ProposedPlanCard.tsx, success colour: the success colour is written as a literal class; reason: the phone theme does not carry text-success-foreground.
 - apps/mobile/src/chat/PublishRecoveryBanner.tsx, publish request: the request is marked requested before the mutation settles; reason: the button responds at once, and a failure removes the mark.
 - apps/mobile/src/chat/Quotes.tsx, reply text field: the reply text sits in a non-editable field that can still be highlighted, with no keyboard; reason: Android lets a field's text be selected only while it is editable, and only a field reports its selection.
 - apps/mobile/src/chat/ThreadFindBar.tsx, back handler: the back handler is an effect and closes the find bar first; reason: the hardware back button is a subscription outside React and closes a sheet first on Android.

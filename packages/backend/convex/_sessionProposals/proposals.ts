@@ -1,3 +1,4 @@
+import { sessionProjectRef } from "../_sessions/record";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -9,7 +10,7 @@ import {
   authQuery,
 } from "../functions";
 import { messageFields, sessionProposalFields } from "../validators";
-import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
+import { latestChatMessageId, liveChatParentId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { createSession } from "../_sessions/mutations";
 
@@ -29,16 +30,12 @@ async function isProjectChat(
   entityId: string,
 ): Promise<boolean> {
   if (entityKind === "project") return true;
-  if (entityKind !== "task") return false;
-  const taskId = db.normalizeId("agentTasks", entityId);
-  const task = taskId ? await db.get(taskId) : null;
-  return task?.projectId !== undefined;
+  const sessionId = db.normalizeId("sessions", entityId);
+  const session = sessionId ? await db.get(sessionId) : null;
+  return session !== null && sessionProjectRef(session) !== undefined;
 }
 
-/**
- * Stores a pending proposal. Called by the `propose_session` MCP tool, which
- * has already resolved and access-checked the chat, so this stays internal.
- */
+/** A proposal posted in a chat. */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -68,7 +65,6 @@ export const create = internalMutation({
   },
 });
 
-/** Every proposal in one chat, for the transcript to place under its turn. */
 export const listByParent = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(proposalValidator),
@@ -87,29 +83,15 @@ async function pendingProposal(
   userId: Id<"users">,
 ): Promise<Doc<"sessionProposals">> {
   const proposal = await db.get(proposalId);
-  if (!proposal) throw new Error("This proposal no longer exists.");
-  await assertMessageParentAccess(db, proposal.parentId, userId);
+  const parentId = proposal && liveChatParentId(db, proposal.parentId);
+  if (!proposal || parentId === null) throw new Error("This proposal no longer exists.");
+  await assertMessageParentAccess(db, parentId, userId);
   if (proposal.status !== "pending") {
     throw new Error("This proposal was already answered.");
   }
   return proposal;
 }
 
-async function owningSessionId(
-  db: DatabaseReader,
-  parentId: Doc<"sessionProposals">["parentId"],
-): Promise<Id<"sessions"> | undefined> {
-  const rawId = String(parentId);
-  const chatId = db.normalizeId("sessionChats", rawId);
-  if (chatId) return (await db.get(chatId))?.sessionId;
-  return db.normalizeId("sessions", rawId) ?? undefined;
-}
-
-/**
- * "New session": opens a session in the proposing chat's repo on the repo's
- * defaults and queues the agent's brief as its first message. A session's
- * proposal joins that session's project, or starts one with it.
- */
 export const start = authMutation({
   args: { proposalId: v.id("sessionProposals") },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
@@ -119,12 +101,10 @@ export const start = authMutation({
       args.proposalId,
       ctx.userId,
     );
-    const fromSessionId = await owningSessionId(ctx.db, proposal.parentId);
     const created = await createSession(ctx, {
       repoId: proposal.repoId,
       title: proposal.title,
       message: proposal.brief,
-      ...(fromSessionId ? { fromSessionId } : {}),
     });
     await ctx.db.patch(proposal._id, {
       status: "started",
@@ -136,7 +116,6 @@ export const start = authMutation({
   },
 });
 
-/** "Do it here": returns the message to post to the agent in this chat. */
 export const keepHere = authMutation({
   args: { proposalId: v.id("sessionProposals") },
   returns: v.object({ reply: v.string() }),

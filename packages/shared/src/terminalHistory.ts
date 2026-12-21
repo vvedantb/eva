@@ -1,11 +1,6 @@
 const TERMINAL_HISTORY_TAIL_LINES = 500;
 const TERMINAL_HISTORY_TAIL_MAX_CHARS = 100_000;
 
-/**
- * Last `TERMINAL_HISTORY_TAIL_LINES` newline-delimited lines of `text`, then
- * capped at `TERMINAL_HISTORY_TAIL_MAX_CHARS`. The client trims before it
- * syncs; the server trims again so a buggy client cannot inflate entity docs.
- */
 export function terminalHistoryTail(text: string): string {
   if (text.length === 0) return "";
   let linesFound = 0;

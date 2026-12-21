@@ -31,12 +31,6 @@ interface ConsoleDockProps {
   renderConsole: (visible: boolean) => ReactNode;
 }
 
-/**
- * Stacks the web preview over a collapsible "Console" row. Collapsed by default;
- * when expanded the two rows share the height at `previewPct` with a draggable
- * divider. Both regions stay mounted across toggle/drag (CSS-only hide) so the
- * preview iframe and the console PTY never remount.
- */
 export function ConsoleDock({
   controller,
   preview,

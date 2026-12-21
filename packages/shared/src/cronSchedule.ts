@@ -1,6 +1,5 @@
 import { CronExpressionParser } from "cron-parser";
 
-/** A UTC cron's next run, as the web "next at" ("1 Dec 2026, 06:00"), or null when it does not parse. */
 export function nextCronDate(utcExpression: string): string | null {
   try {
     const next = CronExpressionParser.parse(utcExpression, { tz: "UTC" }).next().toDate();
@@ -10,7 +9,15 @@ export function nextCronDate(utcExpression: string): string | null {
   }
 }
 
-/** The web cron field's format guide: the five fields, top to bottom. */
+export function nextCronRunAt(cron: string, timeZone: string, after: number): number | null {
+  if (cron.trim().split(/\s+/).length !== 5) return null;
+  try {
+    return CronExpressionParser.parse(cron, { tz: timeZone, currentDate: new Date(after) }).next().getTime();
+  } catch {
+    return null;
+  }
+}
+
 export const CRON_GUIDE_FIELDS = [
   "┌─ minute (0-59)",
   "│ ┌─ hour (0-23)",
@@ -20,7 +27,6 @@ export const CRON_GUIDE_FIELDS = [
   "* * * * *",
 ];
 
-/** The web cron field's format guide: each symbol and what it means. */
 export const CRON_GUIDE_SYMBOLS: ReadonlyArray<readonly [string, string]> = [
   ["*", "any value"],
   [",", "list separator"],

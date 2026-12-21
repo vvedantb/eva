@@ -33,7 +33,6 @@ function checkRule(name, rule) {
   if (!ok) throw new Error(`Invalid sandbox env rule for ${name}`);
 }
 
-/** The rules for the Convex app in `appDir`, validated. */
 export function loadSandboxEnv(appDir) {
   const root = findEvaRoot(appDir);
   const file = join(root, ".eva", "sandbox-env.json");
@@ -50,8 +49,7 @@ export function loadSandboxEnv(appDir) {
   return normalized;
 }
 
-/** An ES256 key pair as JWKs, both carrying `kid`. */
-export async function createEs256KeyPair(kid) {
+async function createEs256KeyPair(kid) {
   const { exportJWK, generateKeyPair } = await import("jose");
   const { publicKey, privateKey } = await generateKeyPair("ES256", {
     extractable: true,

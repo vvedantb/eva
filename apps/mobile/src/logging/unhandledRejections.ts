@@ -31,7 +31,6 @@ function logUncaught(kind: "unhandled-rejection" | "uncaught-error", caught: Err
 
 let installed = false;
 
-/** What a fatal error leaves behind for the next launch (`lastCrash.ts`). */
 export type FatalReport = { name: string; message: string; stack: string };
 
 const FATAL_SAVE_MS = 1_000;
@@ -83,7 +82,6 @@ export function installUnhandledRejectionLogging(
   }
 }
 
-/** For tests only. */
 export function resetUnhandledRejectionLoggingForTests() {
   installed = false;
 }

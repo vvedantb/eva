@@ -34,7 +34,6 @@ interface DiffCommentAnnotationGroup {
 
 type DiffCommentLineAnnotation = DiffLineAnnotation<DiffCommentAnnotationGroup>;
 
-/** Full file contents at both ends of the PR, once loaded for a file. */
 export interface FullFileContents {
   readonly oldContents: string;
   readonly newContents: string;

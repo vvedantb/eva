@@ -6,9 +6,10 @@ import {
   CLAUDE_PERSIST_PROJECT_DIR,
   CLAUDE_PERSIST_STATE_FILE,
   CLAUDE_RUNTIME_CONFIG_DIR,
+  SYSTEM_PROMPT,
   WORK_DIR,
 } from "../config.js";
-import { updateThinkingStep } from "../parse/canonical.js";
+import { pushNoticeStep, updateThinkingStep } from "../parse/canonical.js";
 import { callbackState as S } from "../runtime/state.js";
 import type { SessionMode, StartupStep } from "../types.js";
 import {
@@ -22,7 +23,6 @@ import {
   tryParseJsonObject,
 } from "../utils.js";
 
-/** Builds the startup progress step label and detail for the Claude CLI. */
 export function buildClaudeStartupStep(): StartupStep {
   if (S.waitingForFirstAssistantEvent && S.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -56,7 +56,42 @@ export function buildClaudeStartupStep(): StartupStep {
       };
 }
 
-function readClaudeSessionState(): { resumeSessionId: string } | null {
+const CONTEXT_LOST_NOTICE =
+  "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+
+let contextLostReason: string | null = null;
+
+export function markClaudeContextLost(reason: string): void {
+  contextLostReason = reason;
+  log("claude context lost: " + reason);
+}
+
+export function withContextLossNotice(prompt: string): string {
+  if (contextLostReason === null) return prompt;
+  pushNoticeStep("Earlier context lost", contextLostReason);
+  contextLostReason = null;
+  return CONTEXT_LOST_NOTICE + "\n\n" + prompt;
+}
+
+let deliveredSystemPrompt: string | null = SYSTEM_PROMPT;
+
+/**
+ * The current Eva instructions when this chat has not had them yet, once per
+ * change. Claude Code records the system prompt on a chat's first request and
+ * ignores a new one until compaction. Send this through a hook: the model
+ * ranks its system prompt above the same text in a user message.
+ */
+export function takeInstructionUpdate(): string | null {
+  if (!SYSTEM_PROMPT || deliveredSystemPrompt === SYSTEM_PROMPT) return null;
+  deliveredSystemPrompt = SYSTEM_PROMPT;
+  log("claude instructions changed since this chat's last turn: sent again");
+  return `These are the current Eva instructions for this chat. They replace the Eva instructions in the system prompt, which are out of date:\n\n${SYSTEM_PROMPT}`;
+}
+
+function readClaudeSessionState(): {
+  resumeSessionId: string;
+  deliveredSystemPrompt: string | null;
+} | null {
   if (!existsSync(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
   }
@@ -71,7 +106,13 @@ function readClaudeSessionState(): { resumeSessionId: string } | null {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  return { resumeSessionId };
+  return {
+    resumeSessionId,
+    deliveredSystemPrompt:
+      typeof parsed.deliveredSystemPrompt === "string"
+        ? parsed.deliveredSystemPrompt
+        : null,
+  };
 }
 
 function writeClaudeSessionState(): void {
@@ -93,6 +134,7 @@ function writeClaudeSessionState(): void {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
+        deliveredSystemPrompt,
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -203,8 +245,8 @@ function resolveClaudeSessionMode(): SessionMode {
     ) {
       return { mode: "resume", sessionId: persistedState.resumeSessionId };
     }
-    log(
-      "resolveClaudeSessionMode: persisted state without transcript, starting fresh session",
+    markClaudeContextLost(
+      "The saved Claude transcript was missing, so a fresh session started.",
     );
     return { mode: "session", sessionId: configuredSessionId };
   }
@@ -268,6 +310,10 @@ export function prepareClaudeSessionState(): SessionMode {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
+  deliveredSystemPrompt =
+    sessionMode.mode === "resume"
+      ? (readClaudeSessionState()?.deliveredSystemPrompt ?? null)
+      : SYSTEM_PROMPT;
   S.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",

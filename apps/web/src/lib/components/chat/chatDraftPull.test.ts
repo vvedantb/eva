@@ -87,13 +87,13 @@ describe("decideDraftPull applies an external seed", () => {
     expect(decision.displayText).toBe("half typed\n\nPlease review");
   });
 
-  test("with the token maps the editor needs to render chips", () => {
+  test("with the chip map the editor needs to render chips", () => {
     const remote = `${mention("Alice", ALICE_ID)} look\n\nPlease review`;
     const decision = decide(remote, "@Alice look");
     expect(decision.apply).toBe(true);
     if (!decision.apply) return;
     expect(decision.displayText).toBe("@Alice look\n\nPlease review");
-    expect(decision.mentionMap.get("Alice")).toBe(ALICE_ID);
+    expect(decision.tokenMap.get("@Alice")).toBe(ALICE_ID);
   });
 
   test("when only the editor's copy of a mention is untokenized", () => {

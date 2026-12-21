@@ -10,11 +10,6 @@ const PRESET_KEYS: RolePresetKey[] = ["business", "dev", "designer"];
 
 const PRESET_ICONS: Record<RolePresetKey, typeof IconBriefcase> = { business: IconBriefcase, dev: IconCode, designer: IconBrush };
 
-/**
- * The web `RolePresetPicker` as rows: each role preset with its label and
- * description; a tap picks it, another tap clears it (`auth.setRole`). Used by
- * Settings → Personalisation and the welcome setup's "Your role" step.
- */
 export function RolePresetRows({ role }: { role: RolePresetKey | null }) {
   const setRole = useMutation(api.auth.setRole).withOptimisticUpdate((store, args) => {
     const current = store.getQuery(api.auth.getPersonalisation, {});

@@ -59,10 +59,6 @@ function CopyButton({ content }: { content: string }) {
   );
 }
 
-/**
- * Breadcrumb path plus a compact icon toolbar for the file viewer. No
- * hairline underneath: panel headers sit on whitespace (docs/eva-ui.md).
- */
 export function FileViewerHeader({
   segments,
   title,

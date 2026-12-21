@@ -21,7 +21,6 @@ import {
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 
-/** The existing account being edited (values arrive masked; revealed on open). */
 export interface EditingAccount {
   _id: Id<"userProviderAccounts">;
   provider: AIProvider;
@@ -35,10 +34,6 @@ interface AddAccountDialogProps {
   editing: EditingAccount | null;
 }
 
-/**
- * Create or edit a provider account. Label is derived from the user's first
- * name server-side — this dialog only collects provider and secrets.
- */
 export function AddAccountDialog({
   open,
   onOpenChange,

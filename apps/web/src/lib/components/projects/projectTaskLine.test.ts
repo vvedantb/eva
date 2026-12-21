@@ -6,6 +6,7 @@ import {
   projectPullRequestsNewestFirst,
   projectPullRequestTitle,
   projectTaskPromptAction,
+  projectTaskRowLine,
   projectTaskSummaryLine,
   projectTaskView,
   type ProjectTaskView,
@@ -20,6 +21,7 @@ const view = (
   displayStatus,
   needsYou,
   waitingForCoordinator: false,
+  running: false,
 });
 
 const task = (row: SummarizableProjectTaskRow & { locked?: boolean }) => row;
@@ -34,7 +36,7 @@ describe("projectTaskSummaryLine", () => {
   it("says why a Needs you task needs you, with its PR or its question", () => {
     const row = task({
       numId: 905,
-      status: "done",
+      workStatus: "done",
       prUrl: "https://github.com/acme/web/pull/9003",
       prState: "open",
     });
@@ -48,30 +50,56 @@ describe("projectTaskSummaryLine", () => {
       }),
     ).toBe("#905 · Asks: Which DB?");
     expect(
-      projectTaskSummaryLine({ status: "in_progress" }, view("blocked", "failed"), none),
+      projectTaskSummaryLine({ workStatus: "in_progress" }, view("blocked", "failed"), none),
     ).toBe("Failed twice");
+  });
+
+  it("shows the session number", () => {
+    const row = { workStatus: "in_progress" as const, prState: "draft" as const };
+    expect(
+      projectTaskSummaryLine(task({ ...row, numId: 1237 }), view("idle"), none),
+    ).toBe("#1237 · Waiting for a free slot");
+  });
+
+  it("keeps only the number, and a second line only for an action reason", () => {
+    const line = (
+      row: SummarizableProjectTaskRow,
+      rowView: ProjectTaskView,
+      extra: Partial<Parameters<typeof projectTaskRowLine>[2]> = {},
+    ) => {
+      const { number, actionReason } = projectTaskRowLine(row, rowView, { ...none, ...extra });
+      return [number, actionReason];
+    };
+    const draft = { numId: 61, workStatus: "business_review" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
+    expect(line(draft, view("idle"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, workStatus: "todo" }, { ...view("idle"), withCoordinator: true }, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
+    expect(line(draft, view("working"))).toEqual(["#61", undefined]);
+    expect(line({ ...draft, workStatus: "done", prUrl: "https://github.com/acme/web/pull/1788", prState: "open" }, view("blocked", "review"))).toEqual(["#61", "Needs you: review PR #1788"]);
+    expect(line(draft, view("blocked", "failed"))).toEqual(["#61", "Failed twice"]);
+    expect(line(draft, view("working"), { failed: true })).toEqual(["#61", "Run failed, Eva will retry"]);
+    expect(line(draft, view("blocked", "question"), { notes: { ask: "Which DB?", reports: [] } })).toEqual(["#61", "Asks: Which DB?"]);
+    expect(projectTaskRowLine(draft, view("idle"), none).full).toBe("#61 · Waiting for a free slot · Phase 61");
   });
 
   it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {
     const line = (prState: "draft" | "merged" | "open") => {
       const row = {
         _id: "t",
-        taskNumber: 12,
-        numId: 640,
-        status: "business_review" as const,
+        numId: 12,
+        workStatus: "business_review" as const,
         prUrl: "https://github.com/acme/web/pull/1788",
         prState,
       };
       const rowView = projectTaskView(row, false);
       return `${rowView.displayStatus}: ${projectTaskSummaryLine(row, rowView, none)}`;
     };
-    expect(line("draft")).toBe("idle: #12 · #640 · Draft PR");
-    expect(line("merged")).toBe("idle: #12 · #640 · PR merged");
-    expect(line("open")).toBe("blocked: #12 · #640 · Needs you: review PR #1788");
+    expect(line("draft")).toBe("idle: #12 · Draft PR");
+    expect(line("merged")).toBe("idle: #12 · PR merged");
+    expect(line("open")).toBe("blocked: #12 · Needs you: review PR #1788");
   });
 
   it("adds the other repo, the phase and the report count", () => {
-    const row = task({ numId: 7, status: "todo", phaseLabel: "Phase 2" });
+    const row = task({ numId: 7, workStatus: "todo", phaseLabel: "Phase 2" });
     expect(
       projectTaskSummaryLine(row, view("idle"), {
         ...none,
@@ -84,27 +112,27 @@ describe("projectTaskSummaryLine", () => {
   it("says how an Archived task ended", () => {
     expect(
       projectTaskSummaryLine(
-        { status: "done", prUrl: "https://x/pull/1", prState: "merged" },
+        { workStatus: "done", prUrl: "https://x/pull/1", prState: "merged" },
         view("archived"),
         none,
       ),
     ).toBe("Merged");
     expect(
-      projectTaskSummaryLine({ status: "cancelled" }, view("archived"), none),
+      projectTaskSummaryLine({ workStatus: "cancelled" }, view("archived"), none),
     ).toBe("Cancelled");
   });
 
   it("names a task the coordinator holds, and where it went", () => {
     expect(
       projectTaskSummaryLine(
-        task({ numId: 908, status: "todo" }),
+        task({ numId: 908, workStatus: "todo" }),
         { ...view("idle"), withCoordinator: true },
         none,
       ),
     ).toBe("#908 · With Eva");
     expect(
       projectTaskSummaryLine(
-        task({ numId: 908, status: "cancelled", mergedIntoTaskId: "t4" }),
+        task({ numId: 908, workStatus: "cancelled", mergedIntoSessionId: "t4" }),
         view("archived"),
         { ...none, numIdOf: (id) => (id === "t4" ? 904 : undefined) },
       ),
@@ -120,14 +148,14 @@ describe("project task PRs and counts", () => {
       { prUrl: "https://github.com/acme/api/pull/7", state: "draft" as const, title: "API", repoName: "api", taskTitle: "Sync", taskNumId: 4, createdAt: 2 },
     ]);
     expect(prs.map((pr) => projectPullRequestLine(pr))).toEqual([
-      "#1803 · Open · via #18",
-      "#7 · Draft · api · via #4",
-      "#1800 · Merged · via #18",
+      "#1803 · via #18",
+      "#7 · api · via #4",
+      "#1800 · via #18",
     ]);
     expect(prs.map((pr) => projectPullRequestTitle(pr))).toEqual(["Fast CI", "API", "First"]);
     expect(
       projectPullRequestLine({ prUrl: "https://gitlab.com/a/-/merge_requests/12", state: "open", taskTitle: "x", createdAt: 0 }),
-    ).toBe("12 · Open");
+    ).toBe("12");
   });
 
   it("counts the non-empty statuses in list order", () => {
@@ -160,7 +188,7 @@ describe("projectTaskFacts", () => {
     const facts = projectTaskFacts(
       {
         _id: "t1",
-        status: "in_progress",
+        workStatus: "in_progress",
         approvedAt: 1,
         repoId: "r1",
         phaseLabel: "Phase 2",
@@ -176,7 +204,7 @@ describe("projectTaskFacts", () => {
     const facts = projectTaskFacts(
       {
         _id: "t1",
-        status: "code_review",
+        workStatus: "code_review",
         approvedAt: 1,
         repoId: "r1",
         linkedRepoIds: ["r2", "r3"],
@@ -190,11 +218,11 @@ describe("projectTaskFacts", () => {
 
   it("reads To do for a todo task and Deleted once deleted", () => {
     expect(
-      projectTaskFacts({ _id: "t1", status: "todo" }, repos, []).text,
+      projectTaskFacts({ _id: "t1", workStatus: "todo" }, repos, []).text,
     ).toBe("To do");
     expect(
       projectTaskFacts(
-        { _id: "t1", status: "todo", archivedAt: 5 },
+        { _id: "t1", workStatus: "todo", deletedAt: 5 },
         repos,
         [],
       ).text,
@@ -207,19 +235,19 @@ describe("projectTaskPromptAction", () => {
   it("shows With Eva while handed, Start once approved, nothing else", () => {
     expect(
       projectTaskPromptAction(
-        { _id: "t1", status: "todo", approvedAt: 1, handedToCoordinatorAt: 1 },
+        { _id: "t1", workStatus: "todo", approvedAt: 1, handedToCoordinatorAt: 1 },
         open,
       ),
     ).toBe("with_eva");
     expect(
-      projectTaskPromptAction({ _id: "t1", status: "todo", approvedAt: 1 }, open),
+      projectTaskPromptAction({ _id: "t1", workStatus: "todo", approvedAt: 1 }, open),
     ).toBe("start");
     expect(
-      projectTaskPromptAction({ _id: "t1", status: "todo" }, open),
+      projectTaskPromptAction({ _id: "t1", workStatus: "todo" }, open),
     ).toBeUndefined();
     expect(
       projectTaskPromptAction(
-        { _id: "t1", status: "todo", approvedAt: 1 },
+        { _id: "t1", workStatus: "todo", approvedAt: 1 },
         { hasActiveRun: true, readOnly: false },
       ),
     ).toBeUndefined();

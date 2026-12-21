@@ -3,28 +3,13 @@ import { upsertBlockAboveFooter } from "./_github/prBodyBlocks";
 
 type PrSection = { heading: string; content: string };
 
-/** Builds the Task / Change Requests sections used in task PR bodies.
+/** Builds the Task section used in task PR bodies.
  * Shared between the workflow's auto PR step and the manual Create PR action
  * so both produce identical output. */
 export function buildTaskPrSections(
   taskDescription: string | undefined,
-  changeRequests: string[],
 ): PrSection[] {
-  const sections: PrSection[] = [
-    {
-      heading: "Task",
-      content: taskDescription ?? "No description",
-    },
-  ];
-
-  if (changeRequests.length > 0) {
-    sections.push({
-      heading: "Change Requests",
-      content: changeRequests.map((cr, i) => `${i + 1}. ${cr}`).join("\n"),
-    });
-  }
-
-  return sections;
+  return [{ heading: "Task", content: taskDescription ?? "No description" }];
 }
 
 /** Builds the Project / Tasks sections used in project PR bodies. Listed
@@ -59,7 +44,6 @@ export function buildProjectPrSections(
   return sections;
 }
 
-/** Assembles a pull request body from an array of heading/content sections. */
 export function buildPrBody(sections: PrSection[], evaUrl?: string): string {
   const parts: string[] = [];
   for (const section of sections) {
@@ -76,7 +60,6 @@ export function buildPrBody(sections: PrSection[], evaUrl?: string): string {
   return parts.join("\n");
 }
 
-/** One sibling pull request opened by the same multi-repo session or task. */
 export const siblingPrValidator = v.object({
   label: v.string(),
   url: v.string(),
@@ -111,17 +94,6 @@ export function upsertRelatedPrsBlock(
   );
 }
 
-/**
- * Appends a "Related PRs" section listing the other pull requests a multi-repo
- * session has opened, so a reviewer looking at one repo's PR can jump straight
- * to the matching PRs in linked repos. Pure and side-effect free so both the
- * primary session PR and every linked `sessionRepos` PR can call it with
- * whatever sibling PRs are already known at PR-creation time — a sibling
- * opened later is not retrofitted into an earlier PR's body.
- *
- * No-op when there are no siblings, so a single-repo session's PR body is
- * byte-identical to before this existed.
- */
 export function appendRelatedPrsSection(
   body: string,
   siblingPrs: SiblingPr[],

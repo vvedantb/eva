@@ -32,19 +32,11 @@ import { useScheme } from "@/ui/theme";
 
 type OwnerPr = FunctionReturnType<typeof api.pullRequests.listForOwner>[number];
 
-/**
- * Every PR linked to a session, quick task or project
- * (`pullRequests.listForOwner`), for a "…" menu to label its PR row: one PR
- * keeps "Open PR", two or more read "Pull requests (N)" and open
- * `usePullRequestsSheet`. Skipped in simple view, which hides PR plumbing, as
- * the web; and with no owner yet.
- */
 export function useOwnerPullRequests(owner: PrOwnerRef | undefined): OwnerPr[] {
   const hideGitDetails = useSimpleViewPart("gitDetails");
   return useQuery(api.pullRequests.listForOwner, owner && !hideGitDetails ? { owner } : "skip") ?? [];
 }
 
-/** Opens a PR: the phone's PR screen when the URL names a PR in a known repo, else the browser. */
 export function useOpenPr() {
   const router = useRouter();
   return (prUrl: string, repoId: Id<"githubRepos"> | undefined) => {
@@ -57,13 +49,6 @@ export function useOpenPr() {
   };
 }
 
-/**
- * A task's or project's "View PR" sheet row, as the web `usePrLinkMenuItems`:
- * one PR opens it, two or more read "Pull requests (N)" and open the list
- * sheet. `prUrl` is the owner's own field, for a PR that predates the
- * `pullRequests` rows. Hidden in simple view. Render `sheet` once, outside
- * the "…" sheet.
- */
 export function useOwnerPrRow(owner: PrOwnerRef | undefined, prUrl: string | undefined, repoId: Id<"githubRepos"> | undefined) {
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const prs = useOwnerPullRequests(owner);
@@ -93,20 +78,10 @@ export function useOwnerPrRow(owner: PrOwnerRef | undefined, prUrl: string | und
   return { row, sheet: prSheet.sheet };
 }
 
-/** The "…" menu label of a chat's PR row: "Pull requests (N)" for several, else the given one-PR label. */
 export function prRowLabel(prs: readonly OwnerPr[], single: string): string {
   return prs.length > 1 ? pullRequestsMenuLabel(prs.length) : single;
 }
 
-/**
- * The web `PrActionsSubmenus` of a chat's "…" menu as one bottom sheet: the
- * list page has a row per PR (its state icon and colour, title, `#N` and
- * state), open and draft first; a tap opens that PR's page with the web
- * per-PR actions: Open PR (the phone's PR screen), View on GitHub, Copy link,
- * and, while it is open or a draft, Stack a new session and Close without
- * merging (behind the web confirm). `openFor` shows it for one owner; render
- * `sheet` once.
- */
 export function usePullRequestsSheet() {
   const scheme = useScheme();
   const router = useRouter();
@@ -148,7 +123,7 @@ export function usePullRequestsSheet() {
               act(() =>
                 router.push({
                   pathname: "/session/new",
-                  params: { repo: picked.repoId, stackOn: String(picked.prNumber), stackBase: headBranch },
+                  params: { repoId: picked.repoId, stackOn: String(picked.prNumber), stackBase: headBranch },
                 }),
               )
             }

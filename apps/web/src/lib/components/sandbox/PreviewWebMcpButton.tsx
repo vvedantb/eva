@@ -13,10 +13,6 @@ interface PreviewWebMcpOptions {
   seedDiscovery?: WebMcpDiscovery;
 }
 
-/**
- * Lists the preview page's WebMCP tools. Render `dialog` outside any menu
- * that triggers `discover`, so it outlives the menu closing.
- */
 export function usePreviewWebMcp({
   iframeElement,
   seedDiscovery,
@@ -42,7 +38,12 @@ export function usePreviewWebMcp({
     }
 
     setDiscovering(true);
-    void requestWebMcp(target, { type: "list" }, DISCOVER_TIMEOUT_MS).then(
+    void requestWebMcp(
+      target,
+      new URL(frame.src).origin,
+      { type: "list" },
+      DISCOVER_TIMEOUT_MS,
+    ).then(
       (inbound) => {
         setDiscovering(false);
         if (inbound.type === "error") {

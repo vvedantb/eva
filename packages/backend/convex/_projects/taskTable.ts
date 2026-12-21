@@ -14,7 +14,9 @@ import type { DatabaseReader } from "../_generated/server";
 import { taskScheduledAt } from "../_agentTasks/runState";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
-import { findWorkChat } from "../_sessions/ownerState";
+import { findMainChat } from "../_sessionChats/helpers";
+import { findCoordinatorSession } from "../_sessions/owner";
+import type { WorkSession } from "../_sessions/record";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -23,43 +25,47 @@ import {
   listProjectTasks,
   loadProjectFactsContext,
   projectTaskFacts,
+  sessionStageFacts,
+  settledTaskFacts,
   taskLabel,
 } from "./scheduler";
 
-/**
- * Every child task's facts for the project (by task id, in no set order) and
- * whether its coordinator has a turn open. The one loader the list queries share.
- */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
+  listed?: WorkSession[],
+  openIds?: Promise<ReadonlySet<string>>,
 ): Promise<{
   byId: Map<string, ProjectTaskFacts>;
-  coordinatorBusy: boolean;
+  coordinatorTurnOpen: boolean;
 }> {
-  const [tasks, context] = await Promise.all([
-    listProjectTasks(db, project._id),
+  const [sessions, context] = await Promise.all([
+    listed ?? listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
   ]);
   const facts = await Promise.all(
-    tasks.map((task) => projectTaskFacts(db, context, task)),
+    sessions.map(async session => {
+      const stage = projectTaskStage(sessionStageFacts(session));
+      if (openIds && session.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+        return settledTaskFacts(session, (await openIds).has(session._id));
+      }
+      return await projectTaskFacts(db, context, session);
+    }),
   );
   return {
     byId: new Map(facts.map((fact) => [fact.id, fact])),
-    coordinatorBusy: context.coordinatorBusy,
+    coordinatorTurnOpen: context.coordinatorTurnOpen,
   };
 }
 
-/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const tasks = await listProjectTasks(db, project._id);
-  return projectStage(tasks, project.completedAt);
+  const sessions = await listProjectTasks(db, project._id);
+  return projectStage(sessions.map(sessionStageFacts), project.completedAt);
 }
 
-/** At most this many tasks go into the coordinator's prompt table. */
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
 
 const ROW_TEXT_MAX = 300;
@@ -68,7 +74,7 @@ export { projectTaskFactsValidator, projectTaskRowValidator };
 
 export type ProjectTaskRow = Infer<typeof projectTaskRowValidator>;
 
-function clip(text: string): string {
+export function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
@@ -76,14 +82,14 @@ const ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY = 20;
 
 async function latestRealAssistantReply(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<string | undefined> {
-  const work = await findWorkChat(db, { kind: "task", task });
-  if (!work) return undefined;
+  const chat = await findMainChat(db, session._id);
+  if (!chat) return undefined;
   const recent = await db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
-      q.eq("parentId", work.chat._id).eq("role", "assistant"),
+      q.eq("parentId", chat._id).eq("role", "assistant"),
     )
     .order("desc")
     .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
@@ -94,14 +100,14 @@ async function latestRealAssistantReply(
 
 async function taskRow(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
   const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
-    readTaskReportsInState(db, task._id, "open"),
-    task.repoId ? db.get(task.repoId) : null,
+    readTaskReportsInState(db, session._id, "open"),
+    db.get(session.repoId),
   ]);
   const ask = reports.find((row) => row.kind === "ask");
   const newReports = reports
@@ -115,66 +121,49 @@ async function taskRow(
     stage !== "launched" &&
     stage !== "cancelled";
   const latestReply = showLatestReply
-    ? await latestRealAssistantReply(db, task)
+    ? await latestRealAssistantReply(db, session)
     : undefined;
   return {
     locked: false,
-    taskId: task._id,
-    taskNumber: task.taskNumber,
-    title: task.title,
-    status: task.status,
+    sessionId: session._id,
+    numId: session.numId,
+    title: session.title,
+    workStatus: session.workStatus,
     stage,
     withCoordinator: facts.withCoordinator === true,
-    phaseLabel: task.phaseLabel,
-    repoId: task.repoId,
+    phaseLabel: session.phaseLabel,
+    repoId: session.repoId,
     repo: repo ? `${repo.owner}/${repo.name}` : undefined,
-    prState: task.prState,
-    prUrl: task.prUrl,
+    prState: session.prState,
+    prUrl: session.prUrl,
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
-    scheduledAt: taskScheduledAt(task),
+    scheduledAt: taskScheduledAt(session),
     openAsk: ask ? clip(ask.text) : undefined,
     newReports,
     latestReply: latestReply === undefined ? undefined : clip(latestReply),
-    coordinatorRetries: task.coordinatorRetries ?? 0,
+    coordinatorRetries: session.coordinatorRetries ?? 0,
   };
 }
 
-/**
- * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row. With `include`, only the tasks
- * it keeps get a row, so a caller that needs a few rows skips the facts of
- * the rest.
- */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
-  include?: (task: Doc<"agentTasks">) => Promise<boolean>,
 ): Promise<ProjectTaskRow[]> {
-  const [tasks, context, coordinator] = await Promise.all([
-    listProjectTasks(db, project._id).then(async (all) => {
-      if (!include) return all;
-      const kept = await Promise.all(all.map(include));
-      return all.filter((_, index) => kept[index]);
-    }),
+  const [sessions, context, coordinator] = await Promise.all([
+    listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
-    db
-      .query("sessions")
-      .withIndex("by_owner_project", (q) =>
-        q.eq("owner.projectId", project._id),
-      )
-      .unique(),
+    findCoordinatorSession(db, project._id),
   ]);
   const coordinatorLastTurnAt = coordinator?.lastTurnFinishedAt ?? 0;
-  tasks.sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0));
   return await Promise.all(
-    tasks.map(async (task): Promise<ProjectTaskRow> => {
-      if (userId !== undefined && !(await hasTaskAccess(db, task, userId))) {
-        return { locked: true, taskId: task._id };
+    sessions.map(async (session): Promise<ProjectTaskRow> => {
+      if (userId !== undefined && !(await hasTaskAccess(db, session, userId))) {
+        return { locked: true, sessionId: session._id };
       }
-      const facts = await projectTaskFacts(db, context, task);
-      return await taskRow(db, task, facts, coordinatorLastTurnAt);
+      const facts = await projectTaskFacts(db, context, session);
+      return await taskRow(db, session, facts, coordinatorLastTurnAt);
     }),
   );
 }
@@ -189,7 +178,7 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
         : row.needsYou
           ? `${row.stage}, needs a person: ${row.needsYou}`
           : row.withCoordinator
-            ? "todo, handed to you (start_task or merge_task_into)"
+            ? "todo, handed to you (start_session or merge_session_into)"
             : row.stage;
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
@@ -200,35 +189,42 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
     .join(" / ")
     .replaceAll("|", "/")
     .replaceAll("\n", " ");
-  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.taskId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
+  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.sessionId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
 }
 
-/**
- * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state (a scheduled task's start in the person's `timeZone`), and open asks
- * or new reports; an open task with neither shows its latest real assistant
- * reply. At most
- * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
- * the table is cut. Empty when the project has no tasks.
- */
+function isFinished(row: ProjectTaskRow): boolean {
+  return (
+    !row.locked &&
+    (row.stage === "launched" || row.stage === "cancelled") &&
+    row.openAsk === undefined &&
+    row.newReports.length === 0
+  );
+}
+
 export function formatProjectTaskTable(
   rows: readonly ProjectTaskRow[],
   timeZone: string,
 ): string {
   if (rows.length === 0) return "";
-  const open = rows.filter(
-    (row) => row.locked || (row.stage !== "launched" && row.stage !== "cancelled"),
-  );
-  const ended = rows.filter((row) => !open.includes(row));
-  const shown = [...open, ...ended].slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
-  const cut =
-    rows.length > shown.length
-      ? `\n[${rows.length - shown.length} more ended tasks not shown. Call list_agents with scope "project" for all.]`
-      : "";
-  return [
-    `Project tasks (live when this turn started):`,
-    `| Task | State | Phase | Repo | PR | Asks and reports |`,
-    `|---|---|---|---|---|---|`,
-    ...shown.map((row) => formatRow(row, timeZone)),
-  ].join("\n") + cut;
+  const open = rows.filter((row) => !isFinished(row));
+  const shown = open.slice(0, PROJECT_TASK_TABLE_PROMPT_LIMIT);
+  const finished = rows.length - open.length;
+  const notes = [
+    open.length > shown.length
+      ? `[${open.length - shown.length} more open tasks not shown. Call list_agents with scope "project" for all.]`
+      : "",
+    finished > 0
+      ? `[${finished} finished tasks (launched or cancelled, nothing open) not shown. Call list_agents with scope "project" for them.]`
+      : "",
+  ].filter((note) => note !== "");
+  const table =
+    shown.length === 0
+      ? [`Project tasks (live when this turn started): none open.`]
+      : [
+          `Project tasks (live when this turn started):`,
+          `| Task | State | Phase | Repo | PR | Asks and reports |`,
+          `|---|---|---|---|---|---|`,
+          ...shown.map((row) => formatRow(row, timeZone)),
+        ];
+  return [...table, ...notes].join("\n");
 }

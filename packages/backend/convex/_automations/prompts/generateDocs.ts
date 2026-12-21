@@ -1,4 +1,3 @@
-/** Prompt for the `generate-docs` catalog entry. */
 export const GENERATE_DOCS_PROMPT = `## Goal
 
 Keep technical documentation current and useful as the codebase evolves.
@@ -20,11 +19,12 @@ Keep technical documentation current and useful as the codebase evolves.
 
 - Do not fabricate behavior; verify against source code.
 - Prefer updating existing docs over creating redundant pages.
-- Keep documentation-only PRs clean and focused.
+- Keep the change documentation-only.
+- If the docs are already current, make no commit and say so in your summary.
 
 ## Output
 
-If you open a PR, summarize:
+In your summary, cover:
 - Docs added/updated
-- Which codepaths they cover
+- Which parts of the product they cover
 - Key knowledge gaps addressed`;

@@ -7,7 +7,6 @@ import type { LastResults } from "./lastResults";
 
 export { clearLastResults, lastResultStore, type LastResults } from "./lastResults";
 
-/** One column's loaded rows, its load state, and the call that asks for the next page. */
 export type PagedColumn<Row> = {
   rows: Row[];
   status: "loading" | "canLoadMore" | "loadingMore" | "done";
@@ -45,21 +44,6 @@ export function pageArgs<Args extends Record<string, Value>>(args: Args, pageSiz
   return { ...args, paginationOpts };
 }
 
-/**
- * Cursor pagination for several columns of one paged query (a board's status
- * columns), each with its own args; `null` args skip a column. A new page pins
- * the previous one's end (`endCursor`), so pages keep tiling the list while
- * rows move. Args that change start the column over. A column whose loaded
- * rows are fewer than a page (a sparse filter ended its read early) asks for
- * the next page on its own. Pinning gives a loaded page new args, so until
- * the pinned read arrives the page keeps its last result instead of going
- * back to loading (which would blank the board and replay its entry motion).
- * Last results live in the caller's `lastPages` store and outlive the
- * component, so a page revisited after its subscription expired draws its
- * last rows at once and the live read replaces them. A column whose last
- * page is such a stale result does not load more, so a stale cursor never
- * pins live pages.
- */
 export function usePagedColumns<Query extends PaginatedQueryReference, Column extends string>(
   query: Query,
   columns: readonly Column[],

@@ -17,12 +17,6 @@ import { useScheme } from "@/ui/theme";
 const CHART_HEIGHT = 140;
 const BAR_WIDTH = 6;
 
-/**
- * The phone's 30-day progress chart, as the web Project page
- * (`ProjectProgressChart`): shipped and archived tasks as stacked bars per
- * day, the tasks open at day end as a line, one count axis. Tap a day to list
- * its tasks; a task opens its chat. Always shown.
- */
 export function ProjectProgressChart({ projectId }: { projectId: Id<"projects"> }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];

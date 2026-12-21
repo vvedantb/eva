@@ -8,10 +8,6 @@ import {
 } from "@/lib/components/ScheduleDateTimePicker";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "../_utils/optionBadge";
 
-/**
- * The task form's Schedule chip: pick a date and time for the first run. Set,
- * it shows the time and an ✕ to clear it; the form then saves and schedules.
- */
 export function ScheduleChip({
   value,
   onChange,

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
+import { PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY } from "@eva/shared/previewFrameMessages";
 
-/** Section headings on the Shortcuts settings page, in render order. */
 export const SHORTCUT_GROUPS = [
   "Global",
   "Navigation",
@@ -18,21 +18,6 @@ export interface ShortcutDef {
   slots?: number;
 }
 
-/**
- * Every rebindable app-level keyboard shortcut (settings → Shortcuts), and the
- * single place any of them is declared. The id, label, description, grouping,
- * and default combo all live here; the web app adds only the browser-side
- * helpers that need the hotkey library at runtime.
- *
- * Element-scoped editing keys (Enter to submit, Escape to cancel, arrow-key
- * navigation) are deliberately absent — rebinding those breaks form
- * accessibility and IME composition, so they stay fixed.
- *
- * To add a shortcut: add one entry below, then call `useShortcut("yourId", …)`
- * where it fires. To remove one, delete the entry and follow the type error to
- * its call site. Nothing else needs touching — the id type, the id list, the
- * settings sections, and the mutation's write guard all derive from this object.
- */
 export const SHORTCUT_DEFS = {
   openSearch: {
     name: "Open search",
@@ -73,8 +58,8 @@ export const SHORTCUT_DEFS = {
     slots: 9,
   },
   newQuickTask: {
-    name: "New quick task",
-    description: "Open the new quick task dialog.",
+    name: "New",
+    description: "Open the New dialog.",
     group: "Navigation",
     defaultHotkey: "Alt+N",
   },
@@ -99,9 +84,15 @@ export const SHORTCUT_DEFS = {
   },
   submitComposerForm: {
     name: "Submit form",
-    description: "Submit the quick task and new project dialogs.",
+    description: "Run now in the New dialog, or create in the new project dialog.",
     group: "Chat",
     defaultHotkey: "Mod+Enter",
+  },
+  saveNewWorkToBoard: {
+    name: "Save to board",
+    description: "Save the New dialog's work to the board without running it.",
+    group: "Chat",
+    defaultHotkey: "Mod+Shift+Enter",
   },
   toggleBrowserTab: {
     name: "Toggle Browser tab",
@@ -134,6 +125,13 @@ export const SHORTCUT_DEFS = {
     group: "Sandbox",
     defaultHotkey: "Control+Alt+ArrowLeft",
   },
+  previewSelectElement: {
+    name: "Select element in preview",
+    description:
+      "Turn Select element on or off in the preview, to add the next comment.",
+    group: "Sandbox",
+    defaultHotkey: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+  },
   togglePreviewConsole: {
     name: "Toggle terminal panel",
     description: "Open or close the terminal panel beneath the workspace.",
@@ -144,30 +142,17 @@ export const SHORTCUT_DEFS = {
 
 export type ShortcutId = keyof typeof SHORTCUT_DEFS;
 
-/**
- * The write-boundary guard: `setShortcutOverride` takes a plain string so the
- * id vocabulary stays derived from `SHORTCUT_DEFS` rather than repeated as a
- * literal union, and this rejects anything not in it.
- */
 export function isShortcutId(value: string): value is ShortcutId {
   return Object.prototype.hasOwnProperty.call(SHORTCUT_DEFS, value);
 }
 
-/**
- * One shortcut's metadata, widened to the interface. `SHORTCUT_DEFS` is
- * declared `as const` so its defaults keep their literal types, which also
- * means entries without `slots` genuinely lack the property — read a def
- * through here whenever the id is not statically known.
- */
 export function shortcutDef(id: ShortcutId): ShortcutDef {
   return SHORTCUT_DEFS[id];
 }
 
-/** Every shortcut id, in declaration order. */
 export const SHORTCUT_IDS: ReadonlyArray<ShortcutId> =
   Object.keys(SHORTCUT_DEFS).filter(isShortcutId);
 
-/** The settings page's sections: each group that has shortcuts, in order. */
 export const SHORTCUT_SECTIONS: ReadonlyArray<{
   group: ShortcutGroup;
   ids: ReadonlyArray<ShortcutId>;

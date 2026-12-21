@@ -1,4 +1,12 @@
-export type ConnectorProviderId = "linear" | "figma" | "paper";
+export type ConnectorProviderId =
+  | "linear"
+  | "figma"
+  | "paper"
+  | "sentry"
+  | "posthog"
+  | "vercel"
+  | "axiom"
+  | "supabase";
 
 type ConnectorSource = "oauth" | "env" | "none";
 
@@ -7,34 +15,64 @@ export interface ConnectorStatus {
   label: string;
   oauthConfigured: boolean;
   source: ConnectorSource;
-  workspaceName: string | null;
-  accountLabel: string | null;
-  actor: "user" | "app" | null;
-  shared: boolean;
-  envKey: string | null;
-  envTeamName: string | null;
+  needsReconnect: boolean;
 }
 
-/** A connection's line under its name (Settings → Connections, web and phone). */
-export function statusDetail(status: ConnectorStatus): string {
-  if (status.source === "oauth") {
-    const who = status.accountLabel ?? "you";
-    const workspace = status.workspaceName
-      ? ` · ${status.workspaceName}`
-      : "";
-    return `Signed in as ${who}${workspace}`;
-  }
-  if (status.source === "env") {
-    const team = status.envTeamName ?? "team";
-    const key = status.envKey ?? "API key";
-    return `Using ${team} ${key}`;
-  }
-  return "Not connected";
+export function isConnectorUnavailable({
+  source,
+  oauthConfigured,
+}: ConnectorStatus): boolean {
+  return !oauthConfigured && source === "none";
 }
 
-/** A connection's source badge: Connected, Env key or Not connected. */
-export function connectorSourceLabel(source: ConnectorStatus["source"]): string {
-  if (source === "oauth") return "Connected";
-  if (source === "env") return "Env key";
-  return "Not connected";
+export interface ConnectorWritesChoice {
+  provider: ConnectorProviderId;
+  allowWrites: boolean;
+}
+
+type ConnectorGroupId = "planning" | "design" | "monitoring" | "hosting";
+
+const CONNECTOR_GROUP_TITLES: Record<ConnectorGroupId, string> = {
+  planning: "Planning",
+  design: "Design",
+  monitoring: "Monitoring",
+  hosting: "Hosting and data",
+};
+
+const CONNECTOR_GROUP_ORDER: ConnectorGroupId[] = [
+  "planning",
+  "design",
+  "monitoring",
+  "hosting",
+];
+
+const CONNECTOR_GROUP: Record<ConnectorProviderId, ConnectorGroupId> = {
+  linear: "planning",
+  figma: "design",
+  paper: "design",
+  sentry: "monitoring",
+  posthog: "monitoring",
+  axiom: "monitoring",
+  vercel: "hosting",
+  supabase: "hosting",
+};
+
+export interface ConnectorSection {
+  title: string;
+  statuses: ConnectorStatus[];
+}
+
+/** Groups connectors into titled sections, in section order; empty sections are dropped. */
+export function groupConnectors(
+  statuses: ReadonlyArray<ConnectorStatus>,
+): ConnectorSection[] {
+  return CONNECTOR_GROUP_ORDER.map((group) => ({
+    title: CONNECTOR_GROUP_TITLES[group],
+    statuses: statuses.filter((s) => CONNECTOR_GROUP[s.provider] === group),
+  })).filter((section) => section.statuses.length > 0);
+}
+
+/** A connector counts as connected when a sign-in or env credential covers it. */
+export function isConnectorConnected({ source }: ConnectorStatus): boolean {
+  return source !== "none";
 }

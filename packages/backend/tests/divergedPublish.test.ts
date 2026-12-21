@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { isChatSideBranch, isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import {
-  isChatSideBranch,
-  isEvaOwnedBranch,
   parseGitNameOnlyList,
   publishErrorNeedsForcePush,
   rewrittenBranchIsOwnHistory,

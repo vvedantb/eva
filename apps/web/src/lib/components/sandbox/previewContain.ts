@@ -26,7 +26,6 @@ export function previewIframeScale(
   return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
-/** Uniform scale + letterbox offsets so `logical` fits inside `visual`. */
 export function previewContainedLayout(
   visual: PreviewBox,
   logical: PreviewBox,
@@ -39,11 +38,6 @@ export function previewContainedLayout(
   };
 }
 
-/**
- * Mini-player always has a concrete guest viewport so the page is contained
- * instead of reflowing into the chrome. Prefer the pane's device size; fall
- * back to the live fill box; last resort is a 1280×800 desktop frame.
- */
 export function resolveMiniPlayerLogicalSize(
   logical: PreviewBox | null,
   fallback: PreviewBox | null,

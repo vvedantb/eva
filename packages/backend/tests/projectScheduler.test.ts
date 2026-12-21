@@ -12,9 +12,11 @@ import { sessionSandboxProfile } from "../convex/_sessions/owner";
 import { COORDINATOR_VCPUS } from "../convex/_sandbox/provider";
 import { modules } from "./_helpers/convexModules";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
-import { ensureWorkSession } from "../convex/_sessions/ownedSession";
-import { findWorkChat } from "../convex/_sessions/ownerState";
+import { ensureCoordinatorSession } from "../convex/_sessions/ownedSession";
+import { findMainChat } from "../convex/_sessionChats/helpers";
+import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 import { handProjectTriageToEva } from "../convex/_migrations/handTriageToEva";
+import { STALL_ALERT_TEXT } from "../convex/_chat/stallRetry";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|project-scheduler";
@@ -58,19 +60,14 @@ async function fixture(taskCount: number) {
       rawInput: "Project",
       numId: 1,
     });
-    const tasks: Id<"agentTasks">[] = [];
+    const tasks: Id<"sessions">[] = [];
     for (let i = 1; i <= taskCount; i += 1) {
       tasks.push(
-        await ctx.db.insert("agentTasks", {
+        await createProjectSession(ctx, {
           repoId,
           projectId,
           title: `Task ${i}`,
-          taskNumber: i,
-          status: "todo",
           approvedAt: 1,
-          numId: i,
-          createdAt: 0,
-          updatedAt: 0,
           createdBy: userId,
         }),
       );
@@ -87,18 +84,18 @@ const schedule = (f: Fixture) =>
     projectId: f.projectId,
   });
 
-const taskDoc = (f: Fixture, id: Id<"agentTasks">) =>
+const taskDoc = (f: Fixture, id: Id<"sessions">) =>
   f.t.run(async (ctx) => {
-    const task = await ctx.db.get(id);
-    if (!task) throw new Error("task missing");
-    return task;
+    const session = await ctx.db.get(id);
+    if (!session) throw new Error("session missing");
+    return session;
   });
 
-const statuses = (f: Fixture, ids: readonly Id<"agentTasks">[]) =>
-  Promise.all(ids.map(async (id) => (await taskDoc(f, id)).status));
+const statuses = (f: Fixture, ids: readonly Id<"sessions">[]) =>
+  Promise.all(ids.map(async (id) => (await taskDoc(f, id)).workStatus));
 
-const factsOf = async (f: Fixture, taskId: Id<"agentTasks">) => {
-  const rows = await f.asUser.query(api.agentTasks.listByProject, {
+const factsOf = async (f: Fixture, taskId: Id<"sessions">) => {
+  const rows = await f.asUser.query(api.sessions.listByProject, {
     projectId: f.projectId,
   });
   const facts = rows.find((row) => row._id === taskId)?.facts;
@@ -108,16 +105,11 @@ const factsOf = async (f: Fixture, taskId: Id<"agentTasks">) => {
 
 async function endRun(
   f: Fixture,
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   state: "done" | "error",
 ): Promise<Id<"turns">> {
   return f.t.run(async (ctx) => {
-    const task = await ctx.db.get(taskId);
-    if (!task) throw new Error("task missing");
-    const { session, mainChat } = await ensureWorkSession(ctx, {
-      kind: "task",
-      task,
-    });
+    const { session, mainChat } = await sessionAndChat(ctx, taskId);
     for (const row of await ctx.db
       .query("queuedMessages")
       .withIndex("by_parent_and_order", (q) => q.eq("parentId", mainChat._id))
@@ -144,20 +136,20 @@ async function endRun(
   });
 }
 
-async function failLatestRun(f: Fixture, taskId: Id<"agentTasks">) {
+async function failLatestRun(f: Fixture, taskId: Id<"sessions">) {
   const turnId = await endRun(f, taskId, "error");
-  await f.t.run((ctx) => ctx.db.patch(taskId, { status: "todo", run: undefined }));
+  await f.t.run((ctx) => ctx.db.patch(taskId, { workStatus: "todo", run: undefined }));
   return turnId;
 }
 
 async function finishTask(
   f: Fixture,
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   prState: "open" | "merged",
 ) {
   await endRun(f, taskId, "done");
   await f.t.run((ctx) =>
-    ctx.db.patch(taskId, { status: "done", prState, run: undefined }),
+    ctx.db.patch(taskId, { workStatus: "done", prState, run: undefined }),
   );
 }
 
@@ -170,11 +162,9 @@ describe("project scheduler", () => {
       expect(await statuses(f, f.tasks)).toEqual(
         Array.from({ length: 5 }, () => "in_progress"),
       );
-      const owners = await f.t.run(async (ctx) =>
-        (await ctx.db.query("sessions").collect()).map((s) => s.owner),
-      );
-      expect(owners).toHaveLength(5);
-      expect(owners.every((owner) => owner.kind === "task")).toBe(true);
+      const rows = await f.t.run((ctx) => ctx.db.query("sessions").collect());
+      expect(rows).toHaveLength(5);
+      expect(rows.every((row) => row.projectId === f.projectId && row.owner === undefined)).toBe(true);
 
       await schedule(f);
       const again = await f.t.run(async (ctx) =>
@@ -186,10 +176,10 @@ describe("project scheduler", () => {
   );
 
   test(
-    "a task's chat starts on Eva's model and account",
+    "a task's chat starts on Sonnet and the creator's account, not Eva's model",
     async () => {
-      const f = await fixture(1);
-      const accountId = await f.t.run(async (ctx) => {
+      const f = await fixture(0);
+      const { accountId, taskId } = await f.t.run(async (ctx) => {
         const accountId = await ctx.db.insert("userProviderAccounts", {
           userId: f.userId,
           provider: "claude",
@@ -200,20 +190,25 @@ describe("project scheduler", () => {
         });
         const project = await ctx.db.get(f.projectId);
         if (!project) throw new Error("no project");
-        await ensureWorkSession(
-          ctx,
-          { kind: "project", project },
-          { lastModel: "claude:opus", providerAccountId: accountId },
-        );
-        return accountId;
+        const { mainChat } = await ensureCoordinatorSession(ctx, project);
+        await ctx.db.patch(mainChat._id, {
+          lastModel: "claude:opus",
+          providerAccountId: accountId,
+        });
+        const taskId = await createProjectSession(ctx, {
+          repoId: f.repoId,
+          projectId: f.projectId,
+          title: "Task 1",
+          approvedAt: 1,
+          createdBy: f.userId,
+        });
+        return { accountId, taskId };
       });
       await schedule(f);
-      const task = await taskDoc(f, f.tasks[0]);
-      expect(task.status).toBe("in_progress");
-      const chat = await f.t.run(
-        async (ctx) => (await findWorkChat(ctx.db, { kind: "task", task }))?.chat,
-      );
-      expect(chat?.lastModel).toBe("claude:opus");
+      const task = await taskDoc(f, taskId);
+      expect(task.workStatus).toBe("in_progress");
+      const chat = await f.t.run((ctx) => findMainChat(ctx.db, taskId));
+      expect(chat?.lastModel).toBe("claude:sonnet");
       expect(chat?.providerAccountId).toBe(accountId);
     },
     TIMEOUT_MS,
@@ -234,7 +229,7 @@ describe("who starts project tasks", () => {
         },
       );
       const coordinatorTasks = await Promise.all(
-        created.taskIds.map((id) => taskDoc(f, id)),
+        created.sessionIds.map((id) => taskDoc(f, id)),
       );
       expect(coordinatorTasks.every((task) => task.approvedAt !== undefined)).toBe(true);
       const scheduled = await f.t.run((ctx) =>
@@ -244,23 +239,24 @@ describe("who starts project tasks", () => {
         "buildWorkflow:scheduleReadyTasks",
       );
       await schedule(f);
-      expect(await statuses(f, created.taskIds)).toEqual([
+      expect(await statuses(f, created.sessionIds)).toEqual([
         "in_progress",
         "in_progress",
       ]);
 
-      const personTaskId = await f.asUser.mutation(api.agentTasks.createQuickTask, {
+      const { sessionId: personTaskId } = await f.asUser.mutation(api.sessions.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: f.repoId,
         projectId: f.projectId,
-        description: "The button is hard to find",
+        prompt: "The button is hard to find",
       });
       await schedule(f);
-      expect((await taskDoc(f, personTaskId)).status).toBe("todo");
+      expect((await taskDoc(f, personTaskId)).workStatus).toBe("todo");
       await f.t.mutation(internal.buildWorkflow.startTaskAsCoordinator, {
         projectId: f.projectId,
-        taskId: personTaskId,
+        sessionId: personTaskId,
       });
-      expect((await taskDoc(f, personTaskId)).status).toBe("in_progress");
+      expect((await taskDoc(f, personTaskId)).workStatus).toBe("in_progress");
     },
     TIMEOUT_MS,
   );
@@ -285,12 +281,12 @@ describe("who starts project tasks", () => {
           tasks: [{ title: "Now" }, { title: "Later", startAt }],
         },
       );
-      const [nowId, laterId] = created.taskIds;
+      const [nowId, laterId] = created.sessionIds;
       const batches = await f.t.run((ctx) =>
         ctx.db.query("projectTaskBatches").collect(),
       );
-      expect(batches.map((batch) => batch.taskIds)).toHaveLength(2);
-      expect(batches.map((batch) => batch.taskIds)).toEqual(
+      expect(batches.map((batch) => batch.sessionIds)).toHaveLength(2);
+      expect(batches.map((batch) => batch.sessionIds)).toEqual(
         expect.arrayContaining([[nowId], [laterId]]),
       );
       await schedule(f);
@@ -304,10 +300,10 @@ describe("who starts project tasks", () => {
         await ctx.db.patch(laterId, { run: { ...task.run, at: due } });
       });
       await f.t.mutation(internal.taskWorkflow.executeScheduledTask, {
-        taskId: laterId,
+        sessionId: laterId,
         scheduledAt: due,
       });
-      expect((await taskDoc(f, laterId)).status).toBe("in_progress");
+      expect((await taskDoc(f, laterId)).workStatus).toBe("in_progress");
       const wakes = await f.t.run((ctx) =>
         ctx.db.query("projectCoordinatorWakes").collect(),
       );
@@ -322,7 +318,7 @@ describe("who starts project tasks", () => {
     "marking the project Done cancels its scheduled tasks",
     async () => {
       const f = await fixture(0);
-      const { taskIds } = await f.t.mutation(
+      const { sessionIds } = await f.t.mutation(
         internal._projects.batches.createTasksFromCoordinator,
         {
           projectId: f.projectId,
@@ -337,8 +333,8 @@ describe("who starts project tasks", () => {
         id: f.projectId,
         completed: true,
       });
-      const task = await taskDoc(f, taskIds[0]);
-      expect(task.status).toBe("cancelled");
+      const task = await taskDoc(f, sessionIds[0]);
+      expect(task.workStatus).toBe("cancelled");
       expect(task.run).toBeUndefined();
       expect(
         await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
@@ -358,8 +354,8 @@ describe("who starts project tasks", () => {
           tasks: [{ title: "Home" }, { title: "Elsewhere", repoId: f.lockedRepoId }],
         }),
       ).rejects.toThrow("has no access to its repository");
-      const tasks = await f.t.run((ctx) => ctx.db.query("agentTasks").collect());
-      expect(tasks).toEqual([]);
+      const sessions = await f.t.run((ctx) => ctx.db.query("sessions").collect());
+      expect(sessions).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -368,7 +364,7 @@ describe("who starts project tasks", () => {
     "the coordinator may create a task in another repo the user can access",
     async () => {
       const f = await fixture(0);
-      const { taskIds } = await f.t.mutation(
+      const { sessionIds } = await f.t.mutation(
         internal._projects.batches.createTasksFromCoordinator,
         {
           projectId: f.projectId,
@@ -377,7 +373,7 @@ describe("who starts project tasks", () => {
         },
       );
       const repos = await Promise.all(
-        taskIds.map(async (id) => (await taskDoc(f, id)).repoId),
+        sessionIds.map(async (id) => (await taskDoc(f, id)).repoId),
       );
       expect(repos).toEqual([f.repoId, f.outsideRepoId]);
     },
@@ -404,11 +400,11 @@ describe("the coordinator's retry and wake-ups", () => {
 
       await f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
         projectId: f.projectId,
-        taskId,
+        sessionId: taskId,
         note: "Fix the flaky test first.",
       });
       const retried = await taskDoc(f, taskId);
-      expect(retried.status).toBe("in_progress");
+      expect(retried.workStatus).toBe("in_progress");
       expect(retried.coordinatorRetries).toBe(1);
 
       await failLatestRun(f, taskId);
@@ -421,10 +417,70 @@ describe("the coordinator's retry and wake-ups", () => {
       await expect(
         f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
           projectId: f.projectId,
-          taskId,
+          sessionId: taskId,
           note: "Again.",
         }),
       ).rejects.toThrow("already retried");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a coordinator message that stalls is a failed run the coordinator may retry",
+    async () => {
+      const f = await fixture(1);
+      const [taskId] = f.tasks;
+      const chatId = await f.t.run(async (ctx) => {
+        const { mainChat } = await sessionAndChat(ctx, taskId);
+        await ctx.db.patch(taskId, { workStatus: "in_progress" });
+        return mainChat._id;
+      });
+      await f.t.mutation(internal._sessions.execution.sendFromMcp, {
+        clerkUserId: CLERK_ID,
+        chatId,
+        message: "Also drop the muted preview text.",
+        model: "claude:opus",
+        sentViaOrchestrator: true,
+        coordinatorTask: { projectId: f.projectId, sessionId: taskId },
+      });
+      const turnId = await f.t.run(async (ctx) => {
+        const queued = await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .unique();
+        if (!queued) throw new Error("message not queued");
+        await ctx.db.delete(queued._id);
+        const chat = await ctx.db.get(chatId);
+        if (!chat) throw new Error("chat missing");
+        const opened = await openSessionChatTurn(ctx, {
+          chatId,
+          sessionId: chat.sessionId,
+          streamingEntityId: String(chatId),
+          model: "claude:opus",
+          repoId: f.repoId,
+          taskRun: queued.taskRun,
+        });
+        const turn = await ctx.db.get(opened);
+        if (!turn) throw new Error("turn missing");
+        await closeTurn(ctx, turn, "error", { error: STALL_ALERT_TEXT });
+        return opened;
+      });
+      await schedule(f);
+
+      expect((await factsOf(f, taskId)).halted).toBe("failed");
+      const wakes = await f.t.run((ctx) =>
+        ctx.db.query("projectCoordinatorWakes").collect(),
+      );
+      const turnEnd = wakes.find((wake) => wake.key === `turn_end:${turnId}`);
+      expect(turnEnd?.text).toContain(`stalled. Error: ${STALL_ALERT_TEXT}`);
+      expect(turnEnd?.text).not.toContain("Last reply: (none)");
+
+      await f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
+        projectId: f.projectId,
+        sessionId: taskId,
+        note: "Type-check one package at a time.",
+      });
+      expect((await taskDoc(f, taskId)).coordinatorRetries).toBe(1);
     },
     TIMEOUT_MS,
   );
@@ -436,7 +492,7 @@ describe("the coordinator's retry and wake-ups", () => {
       const batchId = await f.t.run((ctx) =>
         ctx.db.insert("projectTaskBatches", {
           projectId: f.projectId,
-          taskIds: f.tasks,
+          sessionIds: f.tasks,
           createdAt: 0,
         }),
       );
@@ -464,26 +520,21 @@ describe("the project's rows across repos", () => {
     async () => {
       const f = await fixture(1);
       const lockedTaskId = await f.t.run((ctx) =>
-        ctx.db.insert("agentTasks", {
+        createProjectSession(ctx, {
           repoId: f.lockedRepoId,
           projectId: f.projectId,
           title: "Secret",
-          taskNumber: 2,
-          status: "todo",
           approvedAt: 1,
-          numId: 1,
-          createdAt: 0,
-          updatedAt: 0,
           createdBy: f.otherUserId,
         }),
       );
-      const rows = await f.t.query(internal.mcp.projectQueries.projectTaskTable, {
+      const rows = await f.t.query(internal.mcp.projectQueries.projectSessionTable, {
         projectId: f.projectId,
         userId: f.userId,
       });
       expect(rows).toEqual([
-        expect.objectContaining({ locked: false, taskId: f.tasks[0], title: "Task 1" }),
-        { locked: true, taskId: lockedTaskId },
+        expect.objectContaining({ locked: false, sessionId: f.tasks[0], title: "Task 1" }),
+        { locked: true, sessionId: lockedTaskId },
       ]);
     },
     TIMEOUT_MS,
@@ -495,23 +546,18 @@ describe("the project's rows across repos", () => {
       const f = await fixture(1);
       const [childId] = f.tasks;
       await f.t.run(async (ctx) => {
-        const lockedTaskId = await ctx.db.insert("agentTasks", {
+        const lockedTaskId = await createProjectSession(ctx, {
           repoId: f.lockedRepoId,
           projectId: f.projectId,
           title: "Secret",
-          taskNumber: 2,
-          status: "todo",
-          numId: 1,
-          createdAt: 0,
-          updatedAt: 0,
           createdBy: f.otherUserId,
         });
         const sources: Array<
-          [string, Pick<Doc<"docs">, "sourceKind" | "sourceProjectId" | "sourceTaskId">]
+          [string, Pick<Doc<"docs">, "sourceKind" | "sourceProjectId" | "sourceSessionId">]
         > = [
           ["project", { sourceKind: "project", sourceProjectId: f.projectId }],
-          ["child", { sourceKind: "task", sourceTaskId: childId }],
-          ["locked", { sourceKind: "task", sourceTaskId: lockedTaskId }],
+          ["child", { sourceKind: "session", sourceSessionId: childId }],
+          ["locked", { sourceKind: "session", sourceSessionId: lockedTaskId }],
         ];
         const teamId = await ctx.db.insert("teams", {
           name: "Team",
@@ -581,17 +627,17 @@ describe("archiving project work", () => {
       const f = await fixture(3);
       const [idle, running, withPr] = f.tasks;
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(idle, { status: "in_progress" });
-        await ctx.db.patch(withPr, { status: "code_review" });
+        await ctx.db.patch(idle, { workStatus: "in_progress" });
+        await ctx.db.patch(withPr, { workStatus: "code_review" });
       });
-      const check = (taskId: Id<"agentTasks">) =>
-        f.t.query(internal.mcp.projectQueries.assertCoordinatorMayArchiveTask, {
+      const check = (sessionId: Id<"sessions">) =>
+        f.t.query(internal.mcp.projectQueries.assertCoordinatorMayDeleteSession, {
           projectId: f.projectId,
-          taskId,
+          sessionId,
         });
       await expect(check(idle)).resolves.toBeNull();
 
-      await f.asUser.mutation(api.agentTasks.startExecution, { id: running });
+      await f.asUser.mutation(api.sessions.startExecution, { id: running });
       await expect(check(running)).rejects.toThrow("is running");
 
       const prId = await f.t.run((ctx) =>
@@ -603,7 +649,7 @@ describe("archiving project work", () => {
           state: "open",
           primary: true,
           origin: "eva",
-          owner: { kind: "task", taskId: withPr },
+          owner: { kind: "session", sessionId: withPr },
           createdAt: 0,
           updatedAt: 0,
         }),
@@ -639,20 +685,14 @@ describe("archiving project work", () => {
       for (const [index, id] of f.tasks.entries()) {
         const task = await taskDoc(f, id);
         expect(task.projectId).toBe(f.projectId);
-        expect(task.taskNumber).toBe(before[index]?.taskNumber);
-        expect(task.archivedAt).toBeUndefined();
+        expect(task.numId).toBe(before[index]?.numId);
+        expect(task.deletedAt).toBeUndefined();
       }
       await f.asUser.mutation(api.projects.unarchive, { id: f.projectId });
       expect((await f.t.run((ctx) => ctx.db.get(f.projectId)))?.archivedAt).toBeUndefined();
       expect(
-        (await f.asUser.query(api.agentTasks.listByProject, { projectId: f.projectId })).map((t) => t._id),
+        (await f.asUser.query(api.sessions.listByProject, { projectId: f.projectId })).map((t) => t._id),
       ).toEqual(f.tasks);
-      const owners = await f.t.run(async (ctx) =>
-        (await ctx.db.query("sessions").collect()).map((s) => s.owner),
-      );
-      expect(owners).toEqual(
-        expect.arrayContaining(f.tasks.map((taskId) => ({ kind: "task", taskId }))),
-      );
     },
     TIMEOUT_MS,
   );
@@ -664,23 +704,33 @@ test(
     const f = await fixture(1);
     expect(
       sessionSandboxProfile({ kind: "project", projectId: f.projectId }),
-    ).toEqual({ vcpus: COORDINATOR_VCPUS, runsServices: false });
+    ).toEqual({
+      vcpus: COORDINATOR_VCPUS,
+      runsServices: false,
+      ports: [8080, 6080],
+      holdsRepo: true,
+    });
     expect(COORDINATOR_VCPUS).toBe(2);
-    expect(sessionSandboxProfile({ kind: "task", taskId: f.tasks[0] })).toEqual({
+    expect(sessionSandboxProfile({ kind: "task" })).toEqual({
       vcpus: undefined,
       runsServices: true,
+      ports: undefined,
+      holdsRepo: true,
     });
   },
   TIMEOUT_MS,
 );
 
 describe("people's tasks go to the coordinator", () => {
-  const personTask = (f: Fixture, title: string) =>
-    f.asUser.mutation(api.agentTasks.createQuickTask, {
-      repoId: f.repoId,
-      projectId: f.projectId,
-      description: title,
-    });
+  const personTask = async (f: Fixture, title: string) =>
+    (
+      await f.asUser.mutation(api.sessions.submitNewWork, {
+        submit: { kind: "save" } as const,
+        repoId: f.repoId,
+        projectId: f.projectId,
+        prompt: title,
+      })
+    ).sessionId;
 
   const wakes = (f: Fixture) =>
     f.t.run((ctx) => ctx.db.query("projectCoordinatorWakes").collect());
@@ -715,14 +765,10 @@ describe("people's tasks go to the coordinator", () => {
       const f = await fixture(0);
       const old = (title: string, projectId: Id<"projects">) =>
         f.t.run((ctx) =>
-          ctx.db.insert("agentTasks", {
+          createProjectSession(ctx, {
             repoId: f.repoId,
             projectId,
             title,
-            status: "todo",
-            numId: 100,
-            createdAt: 0,
-            updatedAt: 0,
             createdBy: f.userId,
           }),
         );
@@ -770,29 +816,29 @@ describe("people's tasks go to the coordinator", () => {
   );
 
   test(
-    "merge_task_into closes the item as added to an open task, and refuses bad targets",
+    "merge_session_into closes the item as added to an open task, and refuses bad targets",
     async () => {
       const f = await fixture(1);
       const open = f.tasks[0];
       if (open === undefined) throw new Error("fixture task missing");
       const item = await personTask(f, "Copy fix");
       const other = await personTask(f, "Another fix");
-      const merge = (taskId: Id<"agentTasks">, intoTaskId: Id<"agentTasks">) =>
+      const merge = (sessionId: Id<"sessions">, intoSessionId: Id<"sessions">) =>
         f.t.mutation(internal.buildWorkflow.mergeTaskIntoAsCoordinator, {
           projectId: f.projectId,
-          taskId,
-          intoTaskId,
+          sessionId,
+          intoSessionId,
         });
 
       await expect(merge(item, item)).rejects.toThrow("into itself");
-      await f.t.run((ctx) => ctx.db.patch(open, { status: "done" }));
+      await f.t.run((ctx) => ctx.db.patch(open, { workStatus: "done" }));
       await expect(merge(item, open)).rejects.toThrow("finished");
-      await f.t.run((ctx) => ctx.db.patch(open, { status: "in_progress" }));
+      await f.t.run((ctx) => ctx.db.patch(open, { workStatus: "in_progress" }));
 
-      expect(await merge(item, open)).toEqual({ intoTaskNumber: 1 });
+      expect(await merge(item, open)).toEqual({ intoNumId: 1 });
       const merged = await taskDoc(f, item);
-      expect(merged.status).toBe("cancelled");
-      expect(merged.mergedIntoTaskId).toBe(open);
+      expect(merged.workStatus).toBe("cancelled");
+      expect(merged.mergedIntoSessionId).toBe(open);
       expect(merged.handedToCoordinatorAt).toBeUndefined();
       await expect(merge(item, open)).rejects.toThrow("not started");
       await expect(merge(other, item)).rejects.toThrow("finished");
@@ -817,10 +863,29 @@ describe("people's tasks go to the coordinator", () => {
       await expect(
         f.t.mutation(internal.buildWorkflow.startTaskAsCoordinator, {
           projectId: otherProject,
-          taskId: item,
+          sessionId: item,
         }),
       ).rejects.toThrow("not part of this project");
     },
     TIMEOUT_MS,
   );
 });
+
+test("large project lists show turns on settled tasks and omit idle sandbox state", async () => {
+  const f = await fixture(55);
+  const active = f.tasks[0];
+  await f.t.run(async ctx => {
+    await Promise.all(f.tasks.map(id => ctx.db.patch(id, { workStatus: "done" })));
+    const { session, mainChat } = await sessionAndChat(ctx, active);
+    await ctx.db.patch(session._id, { status: "active" });
+    await ctx.db.insert("turns", {
+      repoId: f.repoId, sessionId: session._id, entityId: mainChat._id,
+      streamingEntityId: String(mainChat._id), state: "staged", open: true, turnStartedAt: 1,
+      leaseExpiresAt: 100, leaseGeneration: 0, model: "claude:opus",
+    });
+  });
+  const rows = await f.asUser.query(api.sessions.listByProject, { projectId: f.projectId });
+  expect(rows.filter(row => row.facts?.turnOpen).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.isExecuting).map(row => row._id)).toEqual([active]);
+  expect(rows.filter(row => row.sandboxStatus === "active").map(row => row._id)).toEqual([active]);
+}, 30000);

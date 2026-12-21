@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { formatChipToken } from "@eva/shared/mentionText";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -23,15 +24,17 @@ import {
   listRowsForChatSource,
 } from "./_chatSource/helpers";
 import { listProjectTasks } from "./_projects/scheduler";
-import { findWorkSession } from "./_sessions/owner";
+import { coordinatorProjectId } from "./_sessions/record";
 import { findMainChat } from "./_sessionChats/helpers";
+import { isTaskEvent } from "./_messages/taskEvents";
 
-/** Away at least this long before a recap is worth a model call. */
 export const RECAP_AWAY_MS = 30 * 60 * 1000;
-/** Away this long with nothing new, a reopen recaps the whole chat. */
 export const RECAP_REVISIT_MS = 4 * 60 * 60 * 1000;
 
 const MESSAGES_PER_CHAT = 60;
+const TASK_CHATS_MAX = 20;
+const MESSAGES_PER_TASK_CHAT = 10;
+const MESSAGE_START_MARGIN_MS = 60 * 60 * 1000;
 const MESSAGE_CLIP = 1_200;
 const DIGEST_BUDGET = 16_000;
 
@@ -58,11 +61,6 @@ function getRecapRow(
 
 const RECAP_KEEP_ON_REOPEN_MS = 60_000;
 
-/**
- * On an open, drops the user's recap from an earlier visit: it said what
- * happened before that visit, and showing it again on every open (until ×
- * or a sent message) was stale.
- */
 export async function expireRecap(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -190,32 +188,34 @@ interface RecapChat {
 async function recapChats(
   ctx: QueryCtx,
   parentId: ChatParentId,
-): Promise<{ chats: RecapChat[]; taskIds: Id<"agentTasks">[] }> {
+  since: number,
+): Promise<{ chats: RecapChat[]; sessionIds: Id<"sessions">[] }> {
   const chatId = ctx.db.normalizeId("sessionChats", parentId);
   const chat = chatId ? await ctx.db.get(chatId) : null;
   const session = chat ? await ctx.db.get(chat.sessionId) : null;
-  if (!chat || !session || session.owner.kind !== "project") {
-    return { chats: [{ parentId, label: "This chat" }], taskIds: [] };
+  const projectId = session ? coordinatorProjectId(session) : undefined;
+  if (!chat || projectId === undefined) {
+    return { chats: [{ parentId, label: "This chat" }], sessionIds: [] };
   }
   const chats: RecapChat[] = [{ parentId: chat._id, label: "Project chat" }];
-  const taskIds: Id<"agentTasks">[] = [];
-  const childTasks = await listProjectTasks(ctx.db, session.owner.projectId);
+  const sessionIds: Id<"sessions">[] = [];
+  const childSessions = (await listProjectTasks(ctx.db, projectId))
+    .filter((child) => (child.lastTurnFinishedAt ?? 0) > since)
+    .sort((a, b) => (b.lastTurnFinishedAt ?? 0) - (a.lastTurnFinishedAt ?? 0))
+    .slice(0, TASK_CHATS_MAX);
   const childChats = await Promise.all(
-    childTasks.map(async (task) => {
-      const taskSession = await findWorkSession(ctx.db, task);
-      return taskSession ? findMainChat(ctx.db, taskSession._id) : null;
-    }),
+    childSessions.map((child) => findMainChat(ctx.db, child._id)),
   );
-  for (const [index, task] of childTasks.entries()) {
-    const taskChat = childChats[index];
-    if (!taskChat) continue;
-    taskIds.push(task._id);
+  for (const [index, child] of childSessions.entries()) {
+    const childChat = childChats[index];
+    if (!childChat) continue;
+    sessionIds.push(child._id);
     chats.push({
-      parentId: taskChat._id,
-      label: `@[${task.title}](${task._id})`,
+      parentId: childChat._id,
+      label: formatChipToken("hash", child.title, child._id),
     });
   }
-  return { chats, taskIds };
+  return { chats, sessionIds };
 }
 
 function clip(text: string, limit: number): string {
@@ -226,7 +226,7 @@ function clip(text: string, limit: number): string {
 /**
  * Everything the model needs: the transcript since the read time (newest
  * kept when it runs over budget, then oldest first), the chat's Log entries
- * from the same span, and the task ids it may link.
+ * from the same span, and the session ids it may link.
  */
 export const recapContext = internalQuery({
   args: { recapId: v.id("chatRecaps") },
@@ -243,15 +243,22 @@ export const recapContext = internalQuery({
   handler: async (ctx, args) => {
     const recap = await ctx.db.get(args.recapId);
     if (!recap) return null;
-    const { chats, taskIds } = await recapChats(ctx, recap.parentId);
+    const { chats, sessionIds } = await recapChats(
+      ctx,
+      recap.parentId,
+      recap.since,
+    );
     const lines: { at: number; text: string }[] = [];
+    const createdAfter = recap.since - MESSAGE_START_MARGIN_MS;
     const chatRows = await Promise.all(
-      chats.map((chat) =>
+      chats.map((chat, index) =>
         ctx.db
           .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", chat.parentId))
+          .withIndex("by_parent", (q) =>
+            q.eq("parentId", chat.parentId).gt("_creationTime", createdAfter),
+          )
           .order("desc")
-          .take(MESSAGES_PER_CHAT),
+          .take(index === 0 ? MESSAGES_PER_CHAT : MESSAGES_PER_TASK_CHAT),
       ),
     );
     for (const [index, chat] of chats.entries()) {
@@ -259,6 +266,7 @@ export const recapContext = internalQuery({
       for (const row of rows) {
         const at = row.finishedAt ?? row.timestamp;
         if (at <= recap.since || row.isSystemAlert === true) continue;
+        if (isTaskEvent(row)) continue;
         const who = row.role === "user" ? "User" : "Agent";
         const where = chats.length > 1 ? `[${chat.label}] ` : "";
         lines.push({
@@ -280,7 +288,12 @@ export const recapContext = internalQuery({
     const fields = await chatSourceFieldsForEntityId(ctx.db, recap.parentId);
     const source = fields ? chatSourceArgFromFields(fields) : null;
     const logRows = source
-      ? await listRowsForChatSource(ctx, "chatLogEntries", source)
+      ? await listRowsForChatSource(
+          ctx,
+          "chatLogEntries",
+          source,
+          createdAfter,
+        )
       : [];
     const log = logRows
       .filter((row) => row.createdAt > recap.since)
@@ -293,7 +306,7 @@ export const recapContext = internalQuery({
       awayMs: recap.createdAt - recap.since,
       transcript: kept.join("\n\n"),
       log,
-      allowedIds: taskIds.map(String),
+      allowedIds: sessionIds.map(String),
     };
   },
 });

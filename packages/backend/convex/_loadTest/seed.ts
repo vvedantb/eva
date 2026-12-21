@@ -6,11 +6,9 @@ import type { MutationCtx } from "../_generated/server";
 type SeedDb = Pick<MutationCtx["db"], "insert">;
 import type { Id } from "../_generated/dataModel";
 import { DAILY_STANDUP_KEY } from "../_automations/systemAutomations";
-import { insertStandaloneSession } from "../_sessions/sessionTask";
 
 export const FOCAL_CLERK_ID = "loadtest_focal_user";
 
-/** Rows per `N`. The chunk kinds below insert `count` units of each. */
 export const SEED_UNITS = {
   teammates: 5,
   shellRepos: 3,
@@ -20,8 +18,6 @@ export const SEED_UNITS = {
   docs: 10,
   automations: 3,
   focalMessages: 40,
-  focalTaskTimeline: 10,
-  focalDocComments: 10,
   focalSessionPrs: 5,
   focalAutomationRuns: 20,
   routedThreads: 10,
@@ -36,8 +32,6 @@ const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
   docs: 1,
   automations: 2,
   focalMessages: 4,
-  focalTaskTimeline: 2,
-  focalDocComments: 1,
   focalSessionPrs: 1,
   focalAutomationRuns: 1,
   routedThreads: 3,
@@ -45,8 +39,8 @@ const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
 
 const SEED_KINDS: ReadonlyArray<SeedChunkKind> = [
   "teammates", "shellRepos", "sessions", "projects", "quickTasks", "docs",
-  "automations", "focalMessages", "focalTaskTimeline",
-  "focalDocComments", "focalSessionPrs", "focalAutomationRuns", "routedThreads",
+  "automations", "focalMessages",
+  "focalSessionPrs", "focalAutomationRuns", "routedThreads",
 ];
 
 export const seedChunkKindValidator = v.union(
@@ -58,8 +52,6 @@ export const seedChunkKindValidator = v.union(
   v.literal("docs"),
   v.literal("automations"),
   v.literal("focalMessages"),
-  v.literal("focalTaskTimeline"),
-  v.literal("focalDocComments"),
   v.literal("focalSessionPrs"),
   v.literal("focalAutomationRuns"),
   v.literal("routedThreads"),
@@ -75,7 +67,7 @@ export const seedRefsValidator = v.object({
   shellRepoId: v.id("githubRepos"),
   sessionId: v.id("sessions"),
   mainChatId: v.id("sessionChats"),
-  taskId: v.id("agentTasks"),
+  taskSessionId: v.id("sessions"),
   projectId: v.id("projects"),
   docId: v.id("docs"),
   automationId: v.id("automations"),
@@ -192,12 +184,16 @@ export const setup = internalMutation({
       installationId: 1,
       teamId,
     });
-    const sessionId = await insertStandaloneSession(db, {
+    const sessionId = await db.insert("sessions", {
       repoId,
       userId,
+      createdBy: userId,
       title: "Focal session",
       numId: 1,
       status: "active",
+      workStatus: "in_progress",
+      createdAt: now - 3_600_000,
+      updatedAt: now - 3_600_000,
       lastTurnFinishedAt: now - 3_600_000,
     });
     const mainChatId = await db.insert("sessionChats", {
@@ -212,17 +208,19 @@ export const setup = internalMutation({
       rawInput: filler(1, 400),
       lastTurnFinishedAt: now - DAY,
     });
-    const taskId = await db.insert("agentTasks", {
+    const taskSessionId = await db.insert("sessions", {
       title: "Focal task",
       createdAt: now - 10 * DAY,
       updatedAt: now - DAY,
       createdBy: userId,
-      status: "in_progress",
+      userId,
+      status: "closed",
+      workStatus: "in_progress",
       repoId,
       projectId,
     });
     await db.insert("agentTaskRunSummaries", {
-      taskId,
+      sessionId: taskSessionId,
       repoId,
       lastRunStartedAt: now - DAY,
     });
@@ -255,7 +253,7 @@ export const setup = internalMutation({
       shellRepoId,
       sessionId,
       mainChatId,
-      taskId,
+      taskSessionId,
       projectId,
       docId,
       automationId,
@@ -283,7 +281,6 @@ async function insertTeammate(
   return userId;
 }
 
-/** Inserts units [start, start + count) of one kind. */
 export const chunk = internalMutation({
   args: {
     kind: seedChunkKindValidator,
@@ -307,7 +304,6 @@ export const chunk = internalMutation({
   },
 });
 
-/** Chunk plan for the runner: units per N, and units per mutation call. */
 export const plan = internalQuery({
   args: {},
   returns: v.array(
@@ -342,29 +338,30 @@ async function insertTaskWithChildren(
   const { now, repoId, userId } = refs;
   const status = TASK_STATUSES[i % TASK_STATUSES.length] ?? "todo";
   const createdAt = ago(now, i, total);
-  const taskId = await db.insert("agentTasks", {
+  const sessionId = await db.insert("sessions", {
     title: `Task ${i}: ${filler(i, 40)}`,
     description: filler(i + 1, 600),
     createdAt,
     updatedAt: createdAt + DAY,
     createdBy: status === "draft" && i % 3 !== 0 ? teammate(refs, i) : userId,
-    status,
+    userId,
+    status: "closed",
+    workStatus: status,
     repoId,
     projectId,
-    taskNumber: i,
     ...(status === "draft" ? {} : { lastTurnFinishedAt: createdAt + DAY }),
-    ...(i % 10 === 7 ? { archivedAt: createdAt + 2 * DAY } : {}),
+    ...(i % 10 === 7 ? { deletedAt: createdAt + 2 * DAY } : {}),
   });
   await db.insert("agentTaskRunSummaries", {
-    taskId,
+    sessionId,
     repoId,
     lastRunStartedAt: createdAt + DAY,
   });
   if (status !== "draft") {
-    await insertTaskWorkSession(db, refs, taskId, status, createdAt, i);
+    await insertTaskTurns(db, refs, sessionId, status, createdAt, i);
     await db.insert("chatReads", {
       userId,
-      parentId: taskId,
+      parentId: sessionId,
       repoId,
       lastReadAt: createdAt + DAY,
     });
@@ -377,41 +374,22 @@ async function insertTaskWithChildren(
       state: "merged",
       primary: true,
       origin: "eva",
-      owner: { kind: "task", taskId },
+      owner: { kind: "session", sessionId },
       createdAt,
       updatedAt: createdAt + DAY,
     });
   }
-  if (i % 3 === 0) {
-    await db.insert("taskComments", {
-      taskId,
-      content: filler(i, 300),
-      createdAt,
-    });
-    await db.insert("taskActivity", {
-      taskId,
-      field: "status",
-      createdAt,
-    });
-  }
 }
 
-async function insertTaskWorkSession(
+async function insertTaskTurns(
   db: SeedDb,
   refs: SeedRefs,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   status: (typeof TASK_STATUSES)[number],
   createdAt: number,
   i: number,
 ) {
   const { repoId, userId } = refs;
-  const sessionId = await db.insert("sessions", {
-    repoId,
-    userId,
-    title: `Task ${i}`,
-    owner: { kind: "task", taskId },
-    status: "closed",
-  });
   const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
   const turn = (startedAt: number, state: "done" | "error" | "running", taskRun: boolean) =>
     db.insert("turns", {
@@ -456,8 +434,11 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
     const linked = i % 10 === 3;
     const repoId = linked ? refs.shellRepoId : refs.repoId;
     const createdAt = ago(now, i, total);
-    const sessionId = await insertStandaloneSession(db, {
+    const sessionId = await db.insert("sessions", {
       repoId,
+      workStatus: "in_progress",
+      createdAt,
+      updatedAt: createdAt,
       userId: i % 2 === 0 ? userId : teammate(refs, i),
       title: `Session ${i}: ${filler(i, 40)}`,
       status: i % 3 === 0 ? "active" : "closed",
@@ -643,28 +624,6 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
             ),
           }
         : {}),
-    });
-  },
-
-  focalTaskTimeline: async (db, refs, i, total) => {
-    const createdAt = ago(refs.now, i, total);
-    await db.insert("taskComments", {
-      taskId: refs.taskId,
-      content: filler(i, 300),
-      createdAt,
-    });
-    await db.insert("taskActivity", {
-      taskId: refs.taskId,
-      field: "status",
-      createdAt,
-    });
-  },
-
-  focalDocComments: async (db, refs, i, total) => {
-    await db.insert("docComments", {
-      docId: refs.docId,
-      content: filler(i, 300),
-      createdAt: ago(refs.now, i, total),
     });
   },
 

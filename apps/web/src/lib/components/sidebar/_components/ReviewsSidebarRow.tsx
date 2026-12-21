@@ -10,10 +10,16 @@ import {
 } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { IconGitPullRequest, IconPencil } from "@tabler/icons-react";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
+import {
+  SESSIONS_LEADING_SLOT,
+  SESSIONS_TEXT_INDENT,
+} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   useOpenPrOnGithubClick,
   useOpenPrsOnGithub,
@@ -31,6 +37,7 @@ interface ReviewsSidebarRowProps {
     authorLogin: string | null;
     updatedAt: string;
   };
+  app: RepoWithLogo;
   href: string;
   githubUrl: string;
   isActive: boolean;
@@ -41,6 +48,7 @@ interface ReviewsSidebarRowProps {
 
 export function ReviewsSidebarRow({
   pr,
+  app,
   href,
   githubUrl,
   isActive,
@@ -63,11 +71,18 @@ export function ReviewsSidebarRow({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <SharedLayoutNavSurface
-            itemId={String(pr.number)}
+            itemId={`${app._id}-${pr.number}`}
             isActive={isActive}
           >
             <Link
               to={href}
+              search={(prev) => prev}
+              preload="intent"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                cancelIntent();
+                prefetch?.();
+              }}
               onClick={(event) => {
                 openPrOnGithubClick(event, githubUrl);
                 onNavigate?.();
@@ -84,20 +99,32 @@ export function ReviewsSidebarRow({
                 "flex-col items-start gap-0.5 py-2.5",
               )}
             >
-              <span className="flex w-full min-w-0 items-center gap-1.5">
-                <IconGitPullRequest
-                  size={14}
-                  className={cn(
-                    "shrink-0",
-                    pr.draft || pr.state !== "open"
-                      ? "text-muted-foreground"
-                      : "text-emerald-600 dark:text-emerald-400",
-                  )}
-                />
+              <span className="flex w-full min-w-0 items-center gap-2">
+                <span
+                  className={SESSIONS_LEADING_SLOT}
+                  title={repoDisplayLabel(app)}
+                >
+                  <AppLogo repo={app} size={14} />
+                </span>
                 <span className="truncate text-sm font-medium">{pr.title}</span>
               </span>
-              <span className="flex w-full min-w-0 items-center gap-1.5 pl-5 text-2xs text-muted-foreground">
-                <span className="shrink-0">#{pr.number}</span>
+              <span
+                className={cn(
+                  "flex w-full min-w-0 items-center gap-1.5 text-2xs text-muted-foreground",
+                  SESSIONS_TEXT_INDENT,
+                )}
+              >
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <IconGitPullRequest
+                    size={12}
+                    className={
+                      pr.draft || pr.state !== "open"
+                        ? "text-muted-foreground"
+                        : "text-success"
+                    }
+                  />
+                  #{pr.number}
+                </span>
                 {pr.authorLogin ? (
                   <span className="truncate">{pr.authorLogin}</span>
                 ) : null}

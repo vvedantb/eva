@@ -35,7 +35,7 @@ const LOCAL_DEFAULTS: ProjectLocalFilters = {
 
 const STORAGE_KEY = "project-filters-v2";
 
-export type { ProjectView, SortField, ProjectFilters };
+export type { ProjectView,  ProjectFilters };
 
 export function useProjectFilters(): [
   ProjectFilters,

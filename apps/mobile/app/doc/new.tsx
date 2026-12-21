@@ -13,20 +13,12 @@ import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRepoParam } from "@/ui/RepoPicker";
+import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A new document, as the web Documents "New Document" dialog on a phone: a
- * full screen with the title ("e.g., User Authentication PRD") and Create
- * Document, or "Upload PRD instead": pick a .md or .txt file, or paste the PRD
- * and "Upload from paste". Every path calls the web's `docs.create` for the
- * repo (`?repo=`, else the remembered one), then the new document replaces
- * this screen, so Back does not return to the spent form.
- */
 export default function NewDocScreen() {
   const router = useRouter();
-  const { repos, repo } = useRepoParam();
+  const { repos, repo, setRepo } = useRepoParam();
   const leave = () => goBackOrReplace(router, "/projects?section=docs");
   if (repos === undefined) {
     return (
@@ -42,10 +34,10 @@ export default function NewDocScreen() {
       </Screen>
     );
   }
-  return <NewDocForm repoId={repo._id} onLeave={leave} />;
+  return <NewDocForm repoId={repo._id} picker={<RepoPicker repos={repos} value={repo} onChange={setRepo} />} onLeave={leave} />;
 }
 
-function NewDocForm({ repoId, onLeave }: { repoId: Id<"githubRepos">; onLeave: () => void }) {
+function NewDocForm({ repoId, picker, onLeave }: { repoId: Id<"githubRepos">; picker: ReactNode; onLeave: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
@@ -84,6 +76,7 @@ function NewDocForm({ repoId, onLeave }: { repoId: Id<"githubRepos">; onLeave: (
     <Screen onBack={onLeave}>
       <KeyboardAvoidingView style={{ flex: 1 }}>
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingBottom: 16 }}>
+          {picker}
           {mode === "title" ? (
             <>
               <TextInput

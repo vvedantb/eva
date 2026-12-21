@@ -2,22 +2,14 @@ import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 import type { ChatParentId } from "./_validators/tableFields";
-import { sessionOwnerEntityId } from "./_sessions/owner";
+import { coordinatorProjectId } from "./_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { expireRecap, maybeStartRecap } from "./chatRecaps";
 
-type ChatEntityId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"agentTasks">
-  | Id<"projects">;
-type ChatEntity =
-  | Doc<"sessionChats">
-  | Doc<"sessions">
-  | Doc<"agentTasks">
-  | Doc<"projects">;
+type ChatEntityId = Id<"sessionChats"> | Id<"sessions"> | Id<"projects">;
+type ChatEntity = Doc<"sessionChats"> | Doc<"sessions"> | Doc<"projects">;
 
 /** Chats the user "owns": creator, owner or project member. Shared chats they never opened stay quiet. */
 export function isOwnChat(
@@ -123,18 +115,10 @@ export async function unreadLookupForRepo(
   };
 }
 
-/**
- * Up to this many tasks, task enrichment reads each task's run summary and
- * chat read row by point lookup; longer lists read the user's whole repo once
- * (`unreadLookupForRepo`). Both give the same answer. Point reads for every
- * task lost here: 216 ms against 146 ms at 150 tasks, and at 1,500 tasks they
- * hit Convex's 4,096 reads per function (load test, 10 November 2026).
- */
 export const POINT_READ_LIMIT = 50;
 
 const LIST_POINT_READ_LIMIT = 1_000;
 
-/** Unread check for a list of `count` entities in one repo (see `LIST_POINT_READ_LIMIT`). */
 export async function unreadLookupForList(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -168,7 +152,7 @@ export async function hasUnreadByPointRead(
 
 /** Unread state of the open chat, plus the read time the "NEW" divider anchors on. */
 export const isUnread = authQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.object({
     hasUnread: v.boolean(),
     lastReadAt: v.optional(v.number()),
@@ -187,6 +171,15 @@ export const isUnread = authQuery({
 
 const VISIT_WRITE_INTERVAL_MS = 60_000;
 
+export function inboxRank(entity: Parameters<typeof lastChatActivityAt>[0]): number {
+  return -(lastChatActivityAt(entity) ?? 0);
+}
+
+function nestedRead(db: DatabaseReader, entity: ChatEntity): true | undefined {
+  if (db.normalizeId("sessionChats", entity._id)) return true;
+  return "status" in entity && coordinatorProjectId(entity) !== undefined ? true : undefined;
+}
+
 async function upsertReadRow(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -201,6 +194,8 @@ async function upsertReadRow(
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
+      inboxNested: nestedRead(ctx.db, entity),
+      inboxRank: inboxRank(entity),
       repoId: entity.repoId,
       lastReadAt,
       ...(seen && activityAt !== undefined ? { seenNewAt: lastReadAt } : {}),
@@ -224,14 +219,8 @@ async function loadChatChain(
   if (chatId && !chat) return [];
   const sessionId = chat ? chat.sessionId : db.normalizeId("sessions", parentId);
   const session = sessionId ? await db.get(sessionId) : null;
-  const ownerId = session ? sessionOwnerEntityId(session) : undefined;
-  const taskId = ownerId ? db.normalizeId("agentTasks", ownerId) : null;
-  const projectId = ownerId ? db.normalizeId("projects", ownerId) : null;
-  const owner = taskId
-    ? await db.get(taskId)
-    : projectId
-      ? await db.get(projectId)
-      : null;
+  const projectId = session ? coordinatorProjectId(session) : undefined;
+  const owner = projectId ? await db.get(projectId) : null;
   const chain: ChatEntity[] = [];
   for (const entity of [chat, session, owner]) {
     if (entity) chain.push(entity);
@@ -253,10 +242,18 @@ export async function stampChatActivity(
   activity: ChatActivity,
 ): Promise<ChatEntity[]> {
   const chain = await loadChatChain(ctx.db, parentId);
-  await Promise.all(
-    chain.map((entity) => ctx.db.patch(entity._id, activity)),
-  );
-  return chain.map((entity) => ({ ...entity, ...activity }));
+  const updated = chain.map(entity => ({ ...entity, ...activity }));
+  await Promise.all(updated.map(async entity => {
+    await ctx.db.patch(entity._id, activity);
+    if (nestedRead(ctx.db, entity)) return;
+    const rank = inboxRank(entity);
+    const reads = await readAllPages(cursor => pagedReader(ctx.db).query("chatReads")
+      .withIndex("by_parent", q => q.eq("parentId", entity._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }));
+    await Promise.all(reads.filter(row => row.inboxRank !== rank)
+      .map(row => ctx.db.patch(row._id, { inboxRank: rank })));
+  }));
+  return updated;
 }
 
 /**
@@ -292,6 +289,8 @@ export async function recordPersonChatPost(
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
+      inboxNested: nestedRead(ctx.db, entity),
+      inboxRank: inboxRank(entity),
       repoId,
       lastReadAt: now - 1,
       joinedAt: now,
@@ -325,7 +324,7 @@ async function markJoined(
  * not being away from it.
  */
 export const touchVisit = authMutation({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
@@ -340,7 +339,7 @@ export const touchVisit = authMutation({
 
 export const markRead = authMutation({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     opened: v.optional(v.boolean()),
   },
   returns: v.null(),

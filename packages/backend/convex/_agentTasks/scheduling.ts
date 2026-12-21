@@ -4,32 +4,35 @@ import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { fireTaskRunSchedule, taskScheduledAt } from "../_agentTasks/runState";
 import { startScheduledProjectTask } from "../_projects/scheduledTasks";
+import { loadWorkSession } from "../_sessions/record";
 
-/**
- * Runs a task whose schedule came: a task-mode turn in its chat. A project
- * task starts as the project scheduler starts it (`startScheduledProjectTask`).
- */
+/** Fires a work session's scheduled run. */
 export const executeScheduledTask = internalMutation({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     scheduledAt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task) return null;
-    const at = taskScheduledAt(task);
+    const { sessionId } = args;
+    const session = await loadWorkSession(ctx.db, sessionId);
+    if (!session) return null;
+    const at = taskScheduledAt(session);
 
-    const fired = await fireTaskRunSchedule(ctx, args.taskId, args.scheduledAt);
+    const fired = await fireTaskRunSchedule(ctx, sessionId, args.scheduledAt);
     if (!fired.ok || at === undefined) return null;
+    const current = await loadWorkSession(ctx.db, sessionId);
+    if (!current) return null;
 
-    if (task.projectId !== undefined) {
-      await startScheduledProjectTask(ctx, task, task.projectId, at);
+    if (current.projectId !== undefined) {
+      await startScheduledProjectTask(ctx, current, current.projectId, at);
       return null;
     }
-    if (task.status !== "todo" || !task.repoId || !task.createdBy) return null;
-    if (await hasActiveTaskRun(ctx.db, task)) return null;
-    await startTaskRunTurn(ctx, task, { userId: task.createdBy });
+    if (current.workStatus !== "todo") return null;
+    if (await hasActiveTaskRun(ctx.db, current)) return null;
+    await startTaskRunTurn(ctx, current, {
+      userId: current.createdBy ?? current.userId,
+    });
     return null;
   },
 });

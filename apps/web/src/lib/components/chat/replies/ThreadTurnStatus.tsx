@@ -1,13 +1,6 @@
 import { threadTurnStatusText } from "@eva/shared";
 import { TypingDots } from "@/lib/components/chat/TypingIndicator";
 
-/**
- * Above the coordinator chat's composer while Eva's turn answers in a reply
- * thread: the main chat has no bubble for it, so this line says where she
- * is, or that she waits on a question there. The root's first words open that
- * thread. Same muted 12px line and dots as the teammate typing indicator; a
- * question has no dots, as she is waiting, not writing.
- */
 export function ThreadTurnStatus({
   preview,
   hasQuestion,

@@ -5,7 +5,6 @@ import { combineRepoPrStates } from "@eva/shared";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { ensureWorkSession } from "../convex/_sessions/ownedSession";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import { modules } from "./_helpers/convexModules";
 
@@ -63,7 +62,7 @@ async function fixture() {
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 async function multiRepoTask(f: Fixture) {
-  const { taskIds } = await f.t.mutation(
+  const { sessionIds } = await f.t.mutation(
     internal._projects.batches.createTasksFromCoordinator,
     {
       projectId: f.projectId,
@@ -71,21 +70,14 @@ async function multiRepoTask(f: Fixture) {
       tasks: [{ title: "API and client", linkedRepoIds: [f.apiRepoId] }],
     },
   );
-  const taskId = taskIds[0];
-  const sessionId = await f.t.run(async (ctx) => {
-    const task = await ctx.db.get(taskId);
-    if (!task) throw new Error("task missing");
-    const { session } = await ensureWorkSession(ctx, { kind: "task", task });
-    return session._id;
-  });
-  return { taskId, sessionId };
+  return sessionIds[0];
 }
 
-const taskDoc = (f: Fixture, id: Id<"agentTasks">) =>
+const taskDoc = (f: Fixture, id: Id<"sessions">) =>
   f.t.run(async (ctx) => {
-    const task = await ctx.db.get(id);
-    if (!task) throw new Error("task missing");
-    return task;
+    const session = await ctx.db.get(id);
+    if (!session) throw new Error("session missing");
+    return session;
   });
 
 const closePr = (f: Fixture, prUrl: string, merged: boolean) =>
@@ -111,8 +103,7 @@ describe("a project task across several repos", () => {
     "the coordinator's linked repo becomes one sessionRepos row on the task's session",
     async () => {
       const f = await fixture();
-      const { taskId, sessionId } = await multiRepoTask(f);
-      expect((await taskDoc(f, taskId)).linkedRepoIds).toEqual([f.apiRepoId]);
+      const sessionId = await multiRepoTask(f);
       const { rows, session } = await f.t.run(async (ctx) => ({
         rows: await ctx.db
           .query("sessionRepos")
@@ -150,8 +141,8 @@ describe("a project task across several repos", () => {
           tasks: [{ title: "Home twice", linkedRepoIds: [f.repoId] }],
         }),
       ).rejects.toThrow("cannot also be a linked repository");
-      const tasks = await f.t.run((ctx) => ctx.db.query("agentTasks").collect());
-      expect(tasks).toEqual([]);
+      const sessions = await f.t.run((ctx) => ctx.db.query("sessions").collect());
+      expect(sessions).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -160,16 +151,16 @@ describe("a project task across several repos", () => {
     "the task reads open until both PRs merge, then done",
     async () => {
       const f = await fixture();
-      const { taskId, sessionId } = await multiRepoTask(f);
+      const sessionId = await multiRepoTask(f);
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(taskId, { status: "code_review" });
+        await ctx.db.patch(sessionId, { workStatus: "code_review" });
         const linkRow = await ctx.db
           .query("sessionRepos")
           .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
           .unique();
         if (!linkRow) throw new Error("sessionRepos row missing");
         await recordPullRequest(ctx, {
-          owner: { kind: "task", taskId },
+          owner: { kind: "session", sessionId },
           repoId: f.repoId,
           prUrl: HOME_PR,
           state: "open",
@@ -185,21 +176,21 @@ describe("a project task across several repos", () => {
           origin: "eva",
         });
       });
-      let task = await taskDoc(f, taskId);
+      let task = await taskDoc(f, sessionId);
       expect([task.prState, task.prCount]).toEqual(["open", 2]);
 
       const listed = await f.asUser.query(api.pullRequests.listForOwner, {
-        owner: { kind: "task", taskId },
+        owner: { kind: "session", sessionId },
       });
       expect(listed.map((pr) => pr.repoName)).toEqual(["eva", "api"]);
 
       await closePr(f, HOME_PR, true);
-      task = await taskDoc(f, taskId);
-      expect([task.prState, task.status]).toEqual(["open", "code_review"]);
+      task = await taskDoc(f, sessionId);
+      expect([task.prState, task.workStatus]).toEqual(["open", "code_review"]);
 
       await closePr(f, LINKED_PR, true);
-      task = await taskDoc(f, taskId);
-      expect([task.prState, task.status]).toEqual(["merged", "done"]);
+      task = await taskDoc(f, sessionId);
+      expect([task.prState, task.workStatus]).toEqual(["merged", "done"]);
     },
     TIMEOUT_MS,
   );

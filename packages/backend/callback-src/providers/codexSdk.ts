@@ -18,16 +18,6 @@ import { resolvePinnedCliBinary } from "./claudeSdk.js";
 
 const CODEX_CLI_PACKAGE = "@openai/codex";
 
-/**
- * Locates the codex binary the SDK (and the App Server client) should drive.
- *
- * Same shape as `claudeExecutablePath`: launch.ts floats the CLI to the
- * registry's latest and reports what it installed in CODEX_CLI_PINNED_VERSION,
- * so a sandbox whose global `codex` predates that launch must lose to the
- * fallback prefix. This used to test only whether the fallback path existed,
- * which is the same existence-only check that left Claude snapshots driving
- * CLI 2.1.246 against a model it could not run.
- */
 export function codexExecutablePath(): string {
   return resolvePinnedCliBinary({
     packageName: CODEX_CLI_PACKAGE,
@@ -75,7 +65,6 @@ function agentMessageDelta(
     : current;
 }
 
-/** Runs one non-interactive Codex turn through the official TypeScript SDK. */
 export async function runCodexSdkAttempt(
   sessionMode: SessionMode,
 ): Promise<ProviderAttemptResult> {

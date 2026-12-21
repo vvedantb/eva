@@ -13,11 +13,6 @@ function parseOrderByRepoId(
   return out;
 }
 
-/**
- * The user's manual tab order per app, persisted so a reorder survives a
- * reload. Sessions the order does not mention fall back to creation order —
- * see `mergeSessionTabOrder`.
- */
 export function useSessionTabOrder() {
   const [orderByRepoId, setOrderByRepoId] = useLocalStorage<
     Record<string, string[]>

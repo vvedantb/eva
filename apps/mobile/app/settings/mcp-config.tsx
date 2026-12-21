@@ -20,21 +20,17 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { RepoConnectionsSection } from "@/settings/RepoConnectionsSection";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
 type Repo = Doc<"githubRepos">;
 
-/**
- * An app's Settings → MCP Config, as the web page: the root prompt shared
- * into MCP context (Edit opens it in a sheet with Save), and the repo's MCP
- * servers from `.eva/mcp.json`, each with its kind and target.
- */
 export default function McpConfigSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="MCP Config" fallbackHref="/settings" />
+      <RouterStackPageHeader title="MCP Config" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (
@@ -78,6 +74,7 @@ function McpConfig({ repo }: { repo: Repo }) {
           </Text>
         )}
       </SettingsSection>
+      <RepoConnectionsSection repoId={repo._id} />
       <SettingsSection title="Repo MCP servers (.eva/mcp.json)" bodyVariant="list">
         {servers.length > 0 ? (
           servers.map((server) => (

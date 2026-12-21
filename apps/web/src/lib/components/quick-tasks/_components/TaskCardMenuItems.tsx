@@ -33,7 +33,6 @@ import {
   IconGitPullRequest,
   IconLink,
   IconPlayerPlay,
-  IconUserPlus,
 } from "@tabler/icons-react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -50,37 +49,26 @@ import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 export type GroupedCodebase = FunctionReturnType<
   typeof api.githubRepos.listGroupedByCodebase
 >[number];
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 export interface TaskCardMenuItemsProps {
   variant: "context" | "dropdown";
-  id: Id<"agentTasks">;
+  id: Id<"sessions">;
   title: string;
   status: TaskStatus;
   href?: string;
   showOpenInNewTab?: boolean;
   leading?: ReactNode;
   showRunEva?: boolean;
-  assignedTo?: Id<"users">;
   projectId?: Id<"projects">;
   repoId?: Id<"githubRepos">;
   groupedCodebases?: GroupedCodebase[];
-  users?: User[];
-  currentUserId?: Id<"users">;
   projects?: Project[];
   archived?: boolean;
   onArchive: () => void;
   onMove: (targetId: Id<"githubRepos">) => void;
 }
 
-/**
- * Quick task menu body shared by the card's right-click menu, the card's kebab
- * and the task header "…" menu. Groups: Run Eva, triage (Status, Code
- * Reviewer), open and copy, PRs, then Move and Archive. Model and project are
- * set on the task page, not here. An archived task keeps only open, copy, PRs
- * and Unarchive.
- */
 export function TaskCardMenuItems({
   variant,
   id,
@@ -90,46 +78,33 @@ export function TaskCardMenuItems({
   showOpenInNewTab = false,
   leading,
   showRunEva = true,
-  assignedTo,
   projectId,
   repoId,
   groupedCodebases,
-  users,
-  currentUserId,
   projects,
   archived = false,
   onArchive,
   onMove,
 }: TaskCardMenuItemsProps) {
   const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
+    api.sessions.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     patchQuickTask(localStore, args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
     });
   });
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
-    (localStore, args) => {
-      if (args.assignedTo === undefined) return;
-      patchQuickTask(localStore, args.id, {
-        assignedTo: args.assignedTo ?? undefined,
-      });
-    },
-  );
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
 
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: id });
-  const taskPrs = useOwnerPullRequests({ kind: "task", taskId: id });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: id });
+  const taskPrs = useOwnerPullRequests({ kind: "session", sessionId: id });
   const projectPrUrl =
     taskPrs.length === 0
       ? projects?.find((project) => project._id === projectId)?.prUrl
       : undefined;
   const branchName = taskPrs[0]?.headBranch;
 
-  const canRun =
-    (status === "todo" && runFacts?.hasRuns === false) ||
-    status === "in_progress";
+  const canRun = status === "todo" && runFacts?.hasRuns === false;
   const StatusIcon = statusConfig[status].icon;
 
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
@@ -163,7 +138,7 @@ export function TaskCardMenuItems({
         </>
       ) : null}
 
-      {showRunEva && !projectId && !archived && (
+      {showRunEva && status === "todo" && !projectId && !archived && (
         <>
           <Item
             disabled={!canRun}
@@ -208,46 +183,6 @@ export function TaskCardMenuItems({
                     </RadioItem>
                   );
                 })}
-              </RadioGroup>
-            </SubContent>
-          </Sub>
-
-          <Sub>
-            <SubTrigger>
-              <IconUserPlus size={iconSize} />
-              Code Reviewer
-            </SubTrigger>
-            <SubContent>
-              <RadioGroup
-                value={assignedTo ?? "unassigned"}
-                onValueChange={(value) => {
-                  if (value === "unassigned") {
-                    updateTask({ id, assignedTo: null });
-                  } else {
-                    const matchedUser = (users ?? []).find((u) => u._id === value);
-                    const userId =
-                      currentUserId === value ? currentUserId : matchedUser?._id;
-                    if (!userId) return;
-                    updateTask({ id, assignedTo: userId });
-                  }
-                }}
-              >
-                {currentUserId && (
-                  <RadioItem value={currentUserId}>Assign to me</RadioItem>
-                )}
-                <MenuSeparator />
-                <RadioItem value="unassigned">Unassigned</RadioItem>
-                {(users ?? []).flatMap((user) =>
-                  user.role === "dev"
-                    ? [
-                        <RadioItem key={user._id} value={user._id}>
-                          <span data-pii>
-                            {user.fullName ?? user.firstName ?? "Unknown"}
-                          </span>
-                        </RadioItem>,
-                      ]
-                    : [],
-                )}
               </RadioGroup>
             </SubContent>
           </Sub>

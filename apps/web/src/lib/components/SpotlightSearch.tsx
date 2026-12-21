@@ -1,3 +1,6 @@
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
+import { begin } from "@/lib/rum";
+import { useSearchTiming } from "@/lib/hooks/usePerformance";
 import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
 import { useDeferredValue, useState } from "react";
 import {
@@ -9,7 +12,7 @@ import {
   Dialog,
   DialogContent,
 } from "@vvedantb/ui";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useSearch } from "@/lib/contexts/SearchContext";
@@ -43,16 +46,17 @@ export function SpotlightSearch() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const navigate = useNavigate();
+  const newWork = useNewWork();
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
-  const { owner, repo } = useParams({ strict: false });
 
   const results = useQuery(
     api.spotlight.search,
     isOpen ? { query: deferredSearch, limit: 40 } : "skip",
   );
 
+  useSearchTiming(isOpen && search === deferredSearch && results !== undefined, search);
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (!open) setSearch("");
@@ -80,13 +84,10 @@ export function SpotlightSearch() {
   const actions = filterSpotlightActions(
     buildSpotlightActions({
       navigate: (href) => navigate({ to: href }),
+      openNewWork: () => newWork.open(),
       toggleSidebar: () => setCollapsed(!collapsed),
       setTheme,
       openShortcutsCheatsheet,
-      quickTasksHref:
-        owner !== undefined && repo !== undefined
-          ? `/${owner}/${repo}/quick-tasks`
-          : null,
     }),
     search,
   );
@@ -108,7 +109,7 @@ export function SpotlightSearch() {
             autoFocus
             placeholder={SPOTLIGHT_PLACEHOLDER}
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(value) => { begin("search"); setSearch(value); }}
           />
           <CommandList className="min-h-0 flex-1 max-h-none">
             <CommandEmpty className="flex h-full min-h-48 items-center justify-center py-0">

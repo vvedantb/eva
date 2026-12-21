@@ -7,7 +7,6 @@ const PR_STATE_TONE_CLASS: Record<PrStateTone, string> = {
   muted: "text-muted-foreground",
 };
 
-/** Maps a PR state to its icon colour class (via the shared `prStateTone`). */
 export function prStateIconClass(state: PrState | undefined): string {
   return PR_STATE_TONE_CLASS[prStateTone(state)];
 }

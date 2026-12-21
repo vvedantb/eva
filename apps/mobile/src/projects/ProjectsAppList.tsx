@@ -1,12 +1,14 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { api } from "@eva/backend";
-import { projectSandboxDisplayStatus, repoDisplayLabel, showsSandboxStatusDot } from "@eva/shared";
+import { projectSandboxDisplayStatus, repoDisplayLabel, sectionRows, showsSandboxStatusDot } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
+  projectActivityAt,
   projectListLeadingMark,
+  projectListSection,
   projectListStage,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
@@ -28,25 +30,20 @@ import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
+import { RowTime } from "@/ui/RowTime";
+import { SectionLabel } from "@/ui/SectionLabel";
 import { useScheme } from "@/ui/theme";
 
-/** A `projects.list` row. */
 export type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
-/** A `projects.listStatusesForRepo` row. */
 export type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
 type Row = { project: ProjectListRow; repo: App };
 type Section =
   | { key: string; kind: "app"; repo: App; label: string; open: boolean; data: Row[] }
-  | { key: ProjectStage; kind: "stage"; stage: ProjectStage; count: number; open: boolean; data: Row[] };
+  | { key: ProjectStage; kind: "stage"; stage: ProjectStage; count: number; open: boolean; data: Row[] }
+  | { key: string; kind: "status"; label: string | undefined; data: Row[] };
 
 const closedProjectGroups = persistedIdSet("projectGroupsClosed");
 
-/**
- * The web Projects sidebar list at phone width: the projects as folding
- * groups of flat rows, one per app or one per stage (`grouping`). A row starts with its sandbox dot
- * (its app logo when grouped by stage), as a session row does. A tap opens
- * the project; a long press calls `onLongPress`.
- */
 export function ProjectsAppList({
   apps,
   projects,
@@ -76,7 +73,11 @@ export function ProjectsAppList({
   const rows = rowsOf(projects);
 
   const groups: Section[] =
-    grouping === "app"
+    grouping === "status"
+      ? sectionRows(rows, (row) => projectListSection(row.project, statuses.get(row.project._id), row.project.hasUnread), simpleSandboxControls).map(
+          (section): Section => ({ key: section.key, kind: "status", label: section.label, data: section.rows }),
+        )
+    : grouping === "app"
       ? apps.flatMap((repo): Section[] => {
           const data = rows.filter((row) => row.repo._id === repo._id);
           if (data.length === 0) return [];
@@ -137,6 +138,8 @@ function ProjectSectionHeader({
 }) {
   const scheme = useScheme();
   switch (section.kind) {
+    case "status":
+      return section.label === undefined ? null : <SectionLabel label={section.label} />;
     case "app":
       return <AppGroupHeader repo={section.repo} label={section.label} open={section.open} onToggle={onToggle} />;
     case "stage": {
@@ -182,6 +185,7 @@ function ProjectListItem({
         {displayTitle(project.title)}
       </Text>
       {project.hasUnread ? <View className="size-1.5 rounded-full" style={{ backgroundColor: theme.primary }} /> : null}
+      <RowTime at={projectActivityAt(project)} />
     </Pressable>
   );
 }

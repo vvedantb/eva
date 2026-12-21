@@ -15,15 +15,8 @@ import { sleep } from "./daemonProcess.js";
 
 const POLL_INTERVAL_MS = 300;
 
-/**
- * How long a paused turn holds the sandbox for an answer. Past this the turn
- * ends with the question on its message: the card stays up, and the answer
- * arrives later as the user's next message, which resumes the sandbox and
- * the session. Waiting longer only keeps an idle VM alive.
- */
 export const QUESTION_WAIT_MS = 10 * 60 * 1000;
 
-/** Tells the model why the tool was denied and that it must end the turn. */
 export const QUESTION_RELEASED_MESSAGE =
   "The user has not answered yet. Eva keeps this question on screen after your turn and sends their answer as their next message. End your turn now with one short line: do not ask again and do no further work.";
 
@@ -34,7 +27,6 @@ function readClaimedAnswer(result: JsonValue): string | null {
   return typeof answer === "string" ? answer : null;
 }
 
-/** Tells the model its question is pinned and it must end the turn. */
 export const QUESTION_PINNED_MESSAGE =
   "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
 
@@ -91,15 +83,6 @@ function parseAnswers(answerJson: string): Record<string, JsonLike> {
   return {};
 }
 
-/**
- * Builds the SDK `canUseTool` gate used when blocking questions are enabled.
- * Every tool is auto-allowed EXCEPT AskUserQuestion, which posts the question to
- * Convex and blocks up to `QUESTION_WAIT_MS` until the user answers — then
- * returns the answer as the tool's input so the model continues the SAME turn
- * with a real tool_result. Past the wait it denies the tool and the turn ends
- * with the question saved on its message (see `QUESTION_WAIT_MS`). A coordinator
- * chat never waits: the backend pins the question and the tool is denied.
- */
 export function buildCanUseTool(): SdkCanUseTool {
   return async (toolName, input, options) => {
     if (

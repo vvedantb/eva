@@ -6,6 +6,7 @@ description: >-
   video / GIF-style demo of a new feature — "record me using X", "make a video of this feature",
   "screencast the new flow". This is RAW footage of a real flow, no music and no editing. NOT for
   polished multi-scene launch videos with captions and a score — that is eva-launch-video.
+disable-model-invocation: true
 ---
 
 # eva feature screencast
@@ -108,7 +109,7 @@ always returns to the full frame, so nothing is permanently hidden.
    ```bash
    pnpm dev                                          # from repo root → localhost:5173
    agent-browser close
-   agent-browser open "http://localhost:5173/?agent=true"   # ?agent=true — boolean, not /?agent
+   agent-browser open "http://localhost:5173/?agent=true"
    agent-browser set viewport 1280 720
    agent-browser set media dark
    agent-browser open "http://localhost:5173/?agent=true"
@@ -183,7 +184,7 @@ speed, how segments merge — read `references/render-pass.md`, which covers the
 
 ## Gotchas
 
-- **Sign-in URL is `/?agent=true`** — `/?agent` throws a zod `SearchParamError`. If it hangs on
+- **Sign-in URL is `/?agent`** (`/?agent=true` also works). If it hangs on
   "Signing in…" and the console says `You're already signed in`, navigate straight to the target.
 - **Remotion's bundled ffmpeg is built `--disable-filters`.** Most `-vf` filters (including `fps`)
   error with "No option name near…". Extract stills by seeking instead: `-ss <sec> -frames:v 1`.

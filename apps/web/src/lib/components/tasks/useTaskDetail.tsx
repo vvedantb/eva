@@ -2,22 +2,17 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import {
-  FALLBACK_GIT_BASE_BRANCH,
-  taskCanCreatePr,
-  taskPrUrl,
-} from "@eva/shared";
+import { FALLBACK_GIT_BASE_BRANCH, taskCanCreatePr } from "@eva/shared";
 import { canEditTaskText } from "@eva/shared/taskDetail";
 import { useTaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 import {
   type UseTaskDetailRouting,
-  useTaskDetailTab,
   useTaskExecutionControls,
   useTaskSandboxControls,
 } from "./useTaskDetailControls";
 
-type TaskRow = FunctionReturnType<typeof api.agentTasks.get> | undefined;
+type TaskRow = FunctionReturnType<typeof api.sessions.getWork> | undefined;
 type RepoRow = FunctionReturnType<typeof api.githubRepos.get> | undefined;
 
 function deriveTaskRowFields(
@@ -34,14 +29,13 @@ function deriveTaskRowFields(
   };
 }
 
-function useTaskDetailQueries(taskId: Id<"agentTasks">) {
-  const taskResult = useQuery(api.agentTasks.get, { id: taskId });
+function useTaskDetailQueries(taskId: Id<"sessions">) {
+  const taskResult = useQuery(api.sessions.getWork, { id: taskId });
   const task = taskResult === null ? null : (taskResult ?? undefined);
   const taskSession = useTaskSession(taskId, task);
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: taskId });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
   const hasRuns = runFacts?.hasRuns ?? false;
-  const users = useQuery(api.users.listAll);
   const projects = useQuery(
     api.projects.list,
     task?.repoId ? { repoId: task.repoId } : "skip",
@@ -51,10 +45,7 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     task?.projectId ? { id: task.projectId } : "skip",
   );
   const isArchived =
-    task?.archivedAt !== undefined || project?.archivedAt !== undefined;
-  const allComments = useQuery(api.taskComments.listByTask, { taskId });
-  const comments = allComments?.filter((c) => c.authorId);
-  const taskActivity = useQuery(api.taskActivity.listByTask, { taskId });
+    task?.deletedAt !== undefined || project?.archivedAt !== undefined;
   const repoForTask = useQuery(
     api.githubRepos.get,
     task?.repoId ? { id: task.repoId } : "skip",
@@ -68,10 +59,7 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     hasActiveRun,
     hasRuns,
     isArchived,
-    users,
     projects,
-    comments,
-    taskActivity,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),
   };
@@ -85,34 +73,20 @@ function deriveRunSummary({
   hasRuns,
   hasActiveRun,
   isArchived,
-  comments,
-  users,
-  projects,
 }: TaskDetailQueries) {
-  const status = task?.status;
-  const latestPrUrl = task
-    ? taskPrUrl(
-        task,
-        projects?.find((project) => project._id === task.projectId)?.prUrl,
-      )
-    : undefined;
-  const hasTabContent =
-    hasRuns || (comments !== undefined && comments.length > 0);
+  const status = task?.workStatus;
+  const latestPrUrl = task?.prUrl;
   return {
     status,
     canEditTaskText: !isArchived && canEditTaskText(status, hasActiveRun),
     latestPrUrl,
     deploymentStatus: runFacts?.deploymentStatus,
     canCreatePr: taskCanCreatePr({ latestPrUrl, hasRuns, hasActiveRun }),
-    showTabsColumn: status !== "todo" || hasTabContent,
-    creatorUser: task?.createdBy
-      ? users?.find((u) => u._id === task.createdBy)
-      : undefined,
   };
 }
 
 export function useTaskDetail(
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   routing?: UseTaskDetailRouting,
 ) {
   const data = useTaskDetailQueries(taskId);
@@ -124,12 +98,10 @@ export function useTaskDetail(
     hasRuns: data.hasRuns,
     routing,
   });
-  const tab = useTaskDetailTab(routing);
 
   return {
     ...data,
     ...deriveRunSummary(data),
-    ...tab,
     ...execution,
     ...sandbox,
     canStartSandbox: sandbox.canStartSandbox && !data.isArchived,

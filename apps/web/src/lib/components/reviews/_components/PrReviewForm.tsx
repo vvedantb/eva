@@ -17,12 +17,6 @@ import {
 } from "@eva/shared";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 
-/**
- * The composer's Review mode: the line comments drafted on Code plus a summary
- * and a verdict, posted as one GitHub review. eva posts as its GitHub App, and
- * GitHub refuses to let an app approve a pull request it opened — that refusal
- * is shown verbatim rather than guessed at up front.
- */
 export function PrReviewForm({
   repoId,
   prNumber,

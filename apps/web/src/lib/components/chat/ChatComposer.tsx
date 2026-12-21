@@ -1,5 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
+  cn,
   PromptInputProvider,
   toast,
   usePromptInputController,
@@ -60,20 +61,15 @@ import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
-/** localStorage-backed draft seed (no Convex row — new session, Manager Ave). */
 export type LocalChatDraft = {
   initialDisplay: string;
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: Map<string, string>;
   onSave: (tokenized: string) => void;
 };
 
-/**
- * Everything the model picker needs. Absent (Manager Ave runs on a fixed
- * model): the picker is not rendered at all.
- */
 export interface ChatModelPicker {
   model: AIModel;
+  pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
   accounts?: ReadonlyArray<ModelAccount>;
@@ -242,12 +238,17 @@ export function ChatComposer({
           </div>
         ) : null}
         {stashButton}
-        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+        <div className="ml-auto flex min-h-8 min-w-0 items-center gap-0.5">
           {visibleUsageMeter ? (
             <div className="shrink-0">{visibleUsageMeter}</div>
           ) : null}
           {visibleModelPicker ? (
-            <div className="min-w-0 max-sm:shrink sm:shrink-0">
+            <div
+              className={cn(
+                "min-w-0 max-sm:shrink sm:shrink-0",
+                visibleModelPicker.pending && "invisible",
+              )}
+            >
               <ModelSelectWithTraits
                 value={visibleModelPicker.model}
                 options={visibleModelPicker.modelOptions}
@@ -324,8 +325,7 @@ export function ChatComposer({
       onPromptSubmit={handlePromptSubmit}
       onCancel={onCancel}
       sendsInstantly={sendsInstantly}
-      seedMentionMap={seed?.mentionMap}
-      seedSkillMap={seed?.skillMap}
+      seedTokenMap={seed?.tokenMap}
       messageHistory={messageHistory}
       allowEmptySubmit={allowEmptySubmit}
       predictionTarget={predictionTarget}

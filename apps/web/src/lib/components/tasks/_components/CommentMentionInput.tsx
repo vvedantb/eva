@@ -1,87 +1,27 @@
-import { forwardRef } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
-import { cn, fieldFocusClass } from "@vvedantb/ui";
+import { DataMentionHoverCardBody } from "@/lib/components/mentions";
 import {
-  MentionEditor,
-  type MentionEditorHandle,
-  DataMentionHoverCardBody,
-  mergeMentionItems,
-} from "@/lib/components/mentions";
-import type { MentionItem } from "@eva/shared";
+  PeopleMentionInput,
+  type MentionInputProps,
+} from "@/lib/components/mentions/PeopleMentionInput";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
-import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 
-export type CommentMentionInputHandle = MentionEditorHandle;
-
-interface CommentMentionInputProps {
-  value: string;
-  onValueChange: (value: string) => void;
-  placeholder?: string;
-  className?: string;
-  onEnterSubmit?: () => void;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
-  disabled?: boolean;
-  extraPeopleItems?: MentionItem[];
-}
-
-export const CommentMentionInput = forwardRef<
-  CommentMentionInputHandle,
-  CommentMentionInputProps
->(function CommentMentionInput(
-  {
-    value,
-    onValueChange,
-    placeholder,
-    className,
-    onEnterSubmit,
-    initialMentionMap,
-    initialSkillMap,
-    disabled,
-    extraPeopleItems = [],
-  },
-  ref,
-) {
-  const { repo, basePath } = useRepo();
-  const peopleItems = usePeopleMentionItems(repo._id);
-  const dataItems = useDataMentionItems(repo._id);
-  const navigateToData = useDataMentionNavigate(basePath, repo._id);
-  const merged = mergeMentionItems(peopleItems, dataItems);
-  const extraIds = new Set(extraPeopleItems.map((item) => item.id));
-  const items = [...extraPeopleItems, ...merged.items];
-  const peopleIds = new Set([...merged.peopleIds, ...extraIds]);
-
+function CommentMentionInput(props: MentionInputProps) {
+  const dataItems = useDataMentionItems(props.repoId);
+  const navigateToData = useDataMentionNavigate();
   return (
-    <MentionEditor
-      ref={ref}
-      value={value}
-      onValueChange={onValueChange}
-      onEnterSubmit={onEnterSubmit}
-      items={items}
-      mentionPopupTitle="Mentions"
-      onMentionChipClick={(id) => {
-        if (peopleIds.has(id)) return;
-        void navigateToData(id);
+    <PeopleMentionInput
+      {...props}
+      data={{
+        items: dataItems,
+        otherReposFrom: props.repoId,
+        onChipClick: (id) => void navigateToData(id),
+        renderHoverCard: (id) => <DataMentionHoverCardBody entityId={id} />,
       }}
-      renderMentionChipHoverCard={(id) =>
-        extraIds.has(id) ? null : peopleIds.has(id) ? (
-          <UserProfileHoverCardBody userId={id} />
-        ) : (
-          <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
-        )
-      }
-      placeholder={placeholder}
-      ariaLabel={placeholder ?? "Comment input"}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
-      disabled={disabled}
-      className={cn(
-        "min-h-9 max-h-40 overflow-y-auto rounded-field border border-border bg-field-background px-3 py-2 pr-12 transition-[border-color,box-shadow]",
-        fieldFocusClass,
-        className,
-      )}
     />
   );
-});
+}
+
+export function renderCommentMentionInput(props: MentionInputProps) {
+  return <CommentMentionInput {...props} />;
+}

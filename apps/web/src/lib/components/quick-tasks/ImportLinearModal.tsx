@@ -35,7 +35,7 @@ export function ImportLinearModal({ isOpen, onClose }: ImportLinearModalProps) {
 
   const fetchIssues = useAction(api.linearActions.fetchIssues);
   const createQuickTasksBatch = useMutation(
-    api.agentTasks.createQuickTasksBatch,
+    api.sessions.createBatch,
   );
 
   const identifiers = parseLinearIdentifiers(input);

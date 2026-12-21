@@ -12,10 +12,11 @@
     "dev:all": "concurrently -n personal,evalucom -c blue,green \"pnpm dev:personal\" \"pnpm dev:evalucom\"",
     "typecheck": "tsrs --noEmit --fast -p convex/tsconfig.json && tsrs --noEmit --fast -p callback-src/tsconfig.json && tsrs --noEmit --fast -p callback-src/tests/tsconfig.json && tsrs --noEmit --fast -p callback-src/bench/tsconfig.json && tsrs --noEmit --fast -p preview-annotation-src/tsconfig.json",
     "build:callback": "node scripts/build-callback-script.mjs",
+    "build:preview-proxy": "node scripts/build-preview-proxy.mjs",
     "build:annotation": "node scripts/build-annotation-script.mjs",
     "sync:prod-to-dev": "node scripts/sync-prod-to-dev.mjs",
     "sync:prod-to-local": "node scripts/sync-to-local.mjs",
-    "test": "bun test --parallel --timings=test-timings.json",
+    "test": "bun test --parallel=4 --timings=test-timings.json",
     "test:watch": "bun test --watch",
     "predeploy": "pnpm run build:callback && pnpm run build:annotation",
     "deploy": "convex deploy"
@@ -48,10 +49,11 @@
     "@tiptap/pm": "^3.20.1",
     "@tiptap/starter-kit": "^3.20.1",
     "@vercel/sandbox": "^3.8.0",
-    "@vvedantb/server": "0.23.0",
+    "@vvedantb/server": "0.26.1",
     "ai": "^7.0.159",
     "convex": "^1.40.0",
     "convex-helpers": "0.1.114",
+    "cron-parser": "^5.5.0",
     "jose": "^6.0.11",
     "marked": "^18.0.0",
     "octokit": "^5.0.5",
@@ -62,6 +64,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tanstack/hotkeys": "^0.3.3",
     "@types/bun": "^1.4.4",
     "@types/node": "^22.18.5",
     "@types/pg": "^8.20.0",
@@ -71,6 +74,7 @@
     "esbuild": "^0.25.0",
     "fast-check": "^4.11.0",
     "html2canvas": "^1.4.1",
+    "playwright-core": "^1.66.0",
     "typescript": "7.0.1-rc"
   }
 }

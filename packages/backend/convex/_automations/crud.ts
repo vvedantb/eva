@@ -48,7 +48,6 @@ function assertTitleNotReserved(title: string): void {
   }
 }
 
-/** Lists all automations for a given repository. */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(automationDoc),
@@ -60,7 +59,6 @@ export const list = authQuery({
   },
 });
 
-/** Returns a single automation by ID. */
 export const get = authQuery({
   args: { id: v.id("automations") },
   returns: v.union(automationDoc, v.null()),
@@ -74,7 +72,6 @@ export const get = authQuery({
   },
 });
 
-/** Resolves an automation by per-repo numeric id (URL segment). */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -106,7 +103,6 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Creates a new automation for a repository with default disabled state. */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -151,7 +147,6 @@ function assertUserTrigger(trigger: AutomationTrigger): void {
   }
 }
 
-/** Updates automation fields and syncs the cron schedule (re-registers or deletes as needed). */
 export const update = authMutation({
   args: {
     id: v.id("automations"),
@@ -273,7 +268,6 @@ export const update = authMutation({
   },
 });
 
-/** Soft-deletes an automation: stops cron scheduling but keeps the row and runs. */
 export const remove = authMutation({
   args: { id: v.id("automations") },
   returns: v.null(),

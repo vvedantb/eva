@@ -36,8 +36,6 @@ interface TimelineToolbarProps {
   onToday: () => void;
 }
 
-/** Linear-style controls above the roadmap: jump-to-today, axis granularity,
- *  and zoom. State is owned by the parent (persisted in project filters). */
 export function TimelineToolbar({
   range,
   zoom,

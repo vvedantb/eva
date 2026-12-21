@@ -66,11 +66,6 @@ function TrendBadge({
   );
 }
 
-/**
- * A single key-performance-indicator card: label + optional icon in the header,
- * an optional trend chip, then a large value with an optional subtitle.
- * Modelled on the HeroUI KPI component, styled with our design tokens.
- */
 export function Kpi({
   icon: Icon,
   label,
@@ -154,10 +149,6 @@ export function Kpi({
   );
 }
 
-/**
- * Responsive grid wrapper for a row of {@link Kpi} cards. Defaults to 1 column
- * on mobile, 2 on small screens, 4 on large; override with `className`.
- */
 export function KpiGroup({
   children,
   className,

@@ -16,10 +16,6 @@ const TAG_PRIORITY: ReadonlyArray<string> = [
   SANDBOX_TAG.deployment,
 ];
 
-/**
- * Slug from CONVEX_CLOUD_URL (e.g. `elegant-snail-639` from
- * `https://elegant-snail-639.convex.cloud`). Always available in Convex.
- */
 export function resolveConvexDeploymentSlug(): string | null {
   const url = process.env.CONVEX_CLOUD_URL;
   if (!url) return null;
@@ -32,12 +28,6 @@ export function resolveConvexDeploymentSlug(): string | null {
   }
 }
 
-/**
- * The other Convex deployment that owns this sandbox, or null when it is ours
- * or untagged. The prod-to-dev sync copies prod's Vercel credentials and
- * session rows, so dev can reach prod VMs: it must never stop, exec in or
- * delete one.
- */
 export function foreignSandboxDeployment(
   tags: Record<string, string> | undefined,
 ): string | null {
@@ -47,22 +37,12 @@ export function foreignSandboxDeployment(
   return own !== null && owner !== own ? owner : null;
 }
 
-/**
- * General deployment environment (`development` / `production` / …).
- * Set `ENVIRONMENT` per Convex deployment. Undefined when unset.
- */
 export function resolveEnvironment(): string | undefined {
   const value = process.env.ENVIRONMENT?.trim().toLowerCase();
   if (!value) return undefined;
   return value.slice(0, 64);
 }
 
-/**
- * Builds the final label/tag map for sandbox create.
- *
- * When `ENVIRONMENT` is unset: return caller labels only (same as before
- * auto-tagging). When set: stamp Eva defaults and merge caller overrides.
- */
 export function buildSandboxLabels(args: {
   ephemeral?: boolean;
   labels?: Record<string, string>;

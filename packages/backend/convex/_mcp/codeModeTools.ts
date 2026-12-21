@@ -19,10 +19,6 @@ function summarize(description: string): string {
   return (first ?? description).trim();
 }
 
-/**
- * A tool's input as JSON Schema, for `search_tools`. zod's own converter; a
- * type JSON Schema cannot express (a custom check) becomes `{}`, not an error.
- */
 export function toolInputJsonSchema(shape: z.ZodRawShape) {
   return z.toJSONSchema(z.object(shape), { unrepresentable: "any" });
 }
@@ -109,7 +105,6 @@ function executeDescription(tools: readonly EvaTool[]): string {
   ].join("\n");
 }
 
-/** Builds the two code-mode tools over the given catalog. */
 export function codeModeTools(tools: readonly EvaTool[]): EvaTool[] {
   const catalog = [...tools].sort((a, b) => a.name.localeCompare(b.name));
   const searchTool: SandboxTool = {

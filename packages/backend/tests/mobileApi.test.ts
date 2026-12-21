@@ -8,6 +8,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { DEFAULT_AI_MODEL, normalizeAIModel } from "../convex/_validators/aiModels";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import {
+  MENTION_TOKEN_REGEX,
   mentionTokensToChipLinks,
   parseMentionChipHref,
   sessionMenuActions,
@@ -19,13 +20,11 @@ import {
   runAllPlan,
   startAll,
 } from "@eva/shared";
-import { MENTION_TOKEN_REGEX } from "../convex/_mentions/mentionToken";
 import { SKILL_TOKEN_REGEX } from "../convex/_mentions/skillToken";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
-import { ensureWorkSession } from "../convex/_sessions/ownedSession";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|mobile-api";
@@ -49,9 +48,11 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
       repoId,
       userId,
+      createdBy: userId,
+      workStatus: "in_progress",
       title: "Fix the login bug",
       status: "active",
       numId: 42,
@@ -62,9 +63,11 @@ async function fixture() {
       userId,
       lastModel: "codex:gpt-5.6-sol",
     });
-    const closedSessionId = await insertStandaloneSession(ctx.db, {
+    const closedSessionId = await ctx.db.insert("sessions", {
       repoId,
       userId: strangerId,
+      createdBy: strangerId,
+      workStatus: "in_progress",
       title: "Old work",
       status: "closed",
       numId: 43,
@@ -75,17 +78,23 @@ async function fixture() {
       repoId,
       userId: strangerId,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const quickSessionId = await ctx.db.insert("sessions", {
       repoId,
+      userId,
       title: "Bump the deps",
-      status: "code_review",
+      status: "closed",
+      workStatus: "code_review",
       numId: 7,
       createdAt: now,
       updatedAt: now,
       createdBy: userId,
     });
-    const task = await ctx.db.get(taskId);
-    if (task) await ensureWorkSession(ctx, { kind: "task", task }, { lastModel: "claude:opus" });
+    const quickChatId = await ctx.db.insert("sessionChats", {
+      sessionId: quickSessionId,
+      repoId,
+      userId,
+      lastModel: "claude:opus",
+    });
     const projectId = await ctx.db.insert("projects", {
       repoId,
       userId,
@@ -93,15 +102,18 @@ async function fixture() {
       rawInput: "revamp billing",
       numId: 3,
     });
-    const strangerTaskId = await ctx.db.insert("agentTasks", {
+    const strangerSessionId = await ctx.db.insert("sessions", {
       repoId: strangerRepoId,
+      userId: strangerId,
       title: "Not yours",
-      status: "todo",
+      status: "closed",
+      workStatus: "todo",
       createdAt: now,
       updatedAt: now,
       createdBy: strangerId,
     });
-    return { userId, repoId, sessionId, chatId, closedChatId, taskId, projectId, strangerTaskId };
+    await ctx.db.insert("sessionChats", { sessionId: strangerSessionId, repoId: strangerRepoId, userId: strangerId });
+    return { userId, repoId, sessionId, chatId, closedChatId, quickSessionId, quickChatId, projectId, strangerSessionId };
   });
   return { t, ids, asUser: t.withIdentity({ subject: CLERK_ID }) };
 }
@@ -114,7 +126,7 @@ async function ownedChatId(asUser: Fixture["asUser"], owner: FunctionArgs<typeof
   return owned.chatId;
 }
 
-async function sent(t: Fixture["t"], parentId: Id<"sessionChats"> | Id<"agentTasks"> | Id<"projects">) {
+async function sent(t: Fixture["t"], parentId: Id<"sessionChats"> | Id<"projects">) {
   return await t.run(async (ctx) => {
     const queued = await ctx.db
       .query("queuedMessages")
@@ -160,11 +172,11 @@ describe("mobile api", () => {
     async () => {
       const { ids, asUser } = await fixture();
       const session = await asUser.query(api.chats.get, { target: ids.sessionId });
-      const task = await asUser.query(api.chats.get, { target: ids.taskId });
+      const task = await asUser.query(api.chats.get, { target: ids.quickSessionId });
       const project = await asUser.query(api.chats.get, { target: ids.projectId });
       const closed = await asUser.query(api.chats.get, { target: ids.closedChatId });
       expect(session).toMatchObject({ kind: "session", canReply: true, model: "codex:gpt-5.6-sol" });
-      expect(task).toMatchObject({ kind: "task", canReply: true, model: "claude:opus" });
+      expect(task).toMatchObject({ kind: "session", canReply: true, model: "claude:opus", session: { id: ids.quickSessionId } });
       expect(project).toMatchObject({ kind: "project", canReply: true, webPath: "/vvedantb/eva/projects/3" });
       expect(closed).toMatchObject({ canReply: false });
     },
@@ -224,14 +236,12 @@ describe("mobile api", () => {
     async () => {
       const { t, ids, asUser } = await fixture();
       await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: " hi session " });
-      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi task" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.quickSessionId, message: "hi task" });
       await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.projectId, message: "hi project" });
       expect(await sent(t, ids.chatId)).toEqual([
         { content: "hi session", model: "codex:gpt-5.6-sol", userId: ids.userId },
       ]);
-      const taskChatId = await ownedChatId(asUser, { kind: "task", taskId: ids.taskId });
-      expect(await sent(t, ids.taskId)).toEqual([]);
-      expect(await sent(t, taskChatId)).toEqual([
+      expect(await sent(t, ids.quickChatId)).toEqual([
         { content: "hi task", model: "claude:opus", userId: ids.userId },
       ]);
       const projectChatId = await ownedChatId(asUser, { kind: "project", projectId: ids.projectId });
@@ -247,7 +257,7 @@ describe("mobile api", () => {
     "sendMessage queues behind a quick task's running run",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const { sessionId, chatId } = await asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "task", taskId: ids.taskId } });
+      const { quickSessionId: sessionId, quickChatId: chatId } = ids;
       await t.run((ctx) =>
         openSessionChatTurn(ctx, {
           chatId,
@@ -258,7 +268,7 @@ describe("mobile api", () => {
           taskRun: { mode: "implementation" },
         }),
       );
-      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "next" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.quickSessionId, message: "next" });
       const queued = await t.run((ctx) =>
         ctx.db
           .query("queuedMessages")
@@ -278,7 +288,7 @@ describe("mobile api", () => {
         asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.closedChatId, message: "hi" }),
       ).rejects.toThrow("This chat is closed");
       await expect(
-        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.strangerTaskId, message: "hi" }),
+        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.strangerSessionId, message: "hi" }),
       ).rejects.toThrow("Not authorized");
       await expect(asUser.mutation(api.chats.send, { timeZone: "UTC", target: "nope", message: "hi" })).rejects.toThrow(
         "Chat not found",
@@ -301,14 +311,14 @@ describe("mobile api", () => {
       });
       await asUser.mutation(api.chats.stop, { target: ids.sessionId });
       await asUser.mutation(api.chats.stop, { target: ids.projectId });
-      await asUser.mutation(api.chats.stop, { target: ids.taskId });
+      await asUser.mutation(api.chats.stop, { target: ids.quickSessionId });
       const [chat, projectChat] = await t.run(async (ctx) => [
         await ctx.db.get(ids.chatId),
         await ctx.db.get(projectChatId),
       ]);
       expect(chat?.pendingTurn).toBeUndefined();
       expect(projectChat?.pendingTurn).toBeUndefined();
-      await expect(asUser.mutation(api.chats.stop, { target: ids.strangerTaskId })).rejects.toThrow(
+      await expect(asUser.mutation(api.chats.stop, { target: ids.strangerSessionId })).rejects.toThrow(
         "Not authorized",
       );
     },
@@ -391,14 +401,11 @@ describe("mobile api", () => {
     "getChat says whether the sandbox runs, as the web composer reads it",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const owned = await Promise.all([
-        asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "task", taskId: ids.taskId } }),
-        asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "project", projectId: ids.projectId } }),
-      ]);
-      const sessionIds = [ids.sessionId, ...owned.map((row) => row.sessionId)];
+      const owned = await asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "project", projectId: ids.projectId } });
+      const sessionIds = [ids.sessionId, ids.quickSessionId, owned.sessionId];
       const awake = async () =>
         Promise.all(
-          [ids.sessionId, ids.taskId, ids.projectId].map(
+          [ids.sessionId, ids.quickSessionId, ids.projectId].map(
             async (target) => (await asUser.query(api.chats.get, { target }))?.sandboxActive,
           ),
         );
@@ -423,14 +430,14 @@ describe("mobile api", () => {
       expect(await asUser.query(api.chats.get, { target: ids.sessionId })).not.toHaveProperty("prUrl");
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.sessionId, { prUrl });
-        await ctx.db.patch(ids.taskId, { prUrl });
+        await ctx.db.patch(ids.quickSessionId, { prUrl });
         await ctx.db.patch(ids.projectId, { prUrl: projectPr });
       });
       expect(await asUser.query(api.chats.get, { target: ids.sessionId })).toMatchObject({ prUrl });
-      expect(await asUser.query(api.chats.get, { target: ids.taskId })).toMatchObject({ prUrl });
+      expect(await asUser.query(api.chats.get, { target: ids.quickSessionId })).toMatchObject({ prUrl });
       expect(await asUser.query(api.chats.get, { target: ids.projectId })).toMatchObject({ prUrl: projectPr });
-      await t.run((ctx) => ctx.db.patch(ids.taskId, { projectId: ids.projectId }));
-      expect(await asUser.query(api.chats.get, { target: ids.taskId })).toMatchObject({ prUrl });
+      await t.run((ctx) => ctx.db.patch(ids.quickSessionId, { projectId: ids.projectId }));
+      expect(await asUser.query(api.chats.get, { target: ids.quickSessionId })).toMatchObject({ prUrl });
     },
     TIMEOUT_MS,
   );
@@ -456,7 +463,7 @@ describe("mobile api", () => {
         asUser.mutation(api.chats.setModel, { target: ids.closedChatId, model: "claude:opus" }),
       ).rejects.toThrow("This chat is closed");
       await expect(
-        asUser.mutation(api.chats.setModel, { target: ids.strangerTaskId, model: "claude:opus" }),
+        asUser.mutation(api.chats.setModel, { target: ids.strangerSessionId, model: "claude:opus" }),
       ).rejects.toThrow("Not authorized");
     },
     TIMEOUT_MS,
@@ -466,21 +473,20 @@ describe("mobile api", () => {
     "a quick task on its session picks its model and traits on the session chat, and a reply runs on them",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const { chatId } = await asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "task", taskId: ids.taskId } });
-      expect(await asUser.query(api.chats.get, { target: ids.taskId })).toMatchObject({
-        kind: "task",
+      const chatId = ids.quickChatId;
+      expect(await asUser.query(api.chats.get, { target: ids.quickSessionId })).toMatchObject({
+        kind: "session",
         parentId: chatId,
         model: "claude:opus",
-        accountOwnerId: ids.userId,
-        task: { id: ids.taskId, sessionChatId: chatId },
+        session: { id: ids.quickSessionId, chatId },
       });
-      await asUser.mutation(api.chats.setModel, { target: ids.taskId, model: "claude:sonnet", reasoningLevel: "low" });
+      await asUser.mutation(api.chats.setModel, { target: ids.quickSessionId, model: "claude:sonnet", reasoningLevel: "low" });
       expect(await asUser.query(api.chats.get, { target: chatId })).toMatchObject({
-        kind: "task",
+        kind: "session",
         model: "claude:sonnet",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.quickSessionId, message: "hi" });
       expect(await sent(t, chatId)).toEqual([{ content: "hi", model: "claude:sonnet", userId: ids.userId }]);
     },
     TIMEOUT_MS,
@@ -503,9 +509,7 @@ describe("mobile api", () => {
       await asUser.mutation(api.sessionChats.setProviderAccountId, { chatId: ids.chatId, providerAccountId: accountId });
       const chat = await asUser.query(api.chats.get, { target: ids.sessionId });
       expect(chat).toMatchObject({ providerAccountId: accountId, session: { chatId: ids.chatId } });
-      expect(chat).not.toHaveProperty("accountOwnerId");
       expect(await asUser.query(api.chats.get, { target: ids.projectId })).toMatchObject({
-        accountOwnerId: ids.userId,
         project: { id: ids.projectId },
       });
     },
@@ -588,12 +592,70 @@ describe("mobile api", () => {
   );
 
   test(
+    "the New dialog's Run now starts a session that keeps its chips and drops the loaded draft",
+    async () => {
+      const { t, ids, asUser } = await fixture();
+      const draftId = await asUser.mutation(api.sessions.saveDraft, { repoId: ids.repoId, description: "Half an idea" });
+      const ran = await asUser.mutation(api.sessions.submitNewWork, {
+        repoId: ids.repoId,
+        draftId,
+        prompt: "Fix the footer",
+        priority: "high",
+        tags: ["frontend"],
+        submit: { kind: "run" },
+      });
+      const started = ran.session;
+      if (!started) throw new Error("no session");
+      const session = await t.run((ctx) => ctx.db.get(started.id));
+      expect(session?.numId).toBe(started.numId);
+      expect(started.id).toBe(ran.sessionId);
+      expect(session).toMatchObject({ priority: "high", tags: ["frontend"] });
+      expect(await t.run((ctx) => ctx.db.get(draftId))).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a failed schedule rolls back both creation and draft activation before retry",
+    async () => {
+      const { t, ids, asUser } = await fixture();
+      const input = { repoId: ids.repoId, prompt: "Schedule once" };
+      const expired = Date.now() - 100;
+      const scheduledAt = Date.now() + 60_000;
+      const schedule = (at: number) => ({ kind: "schedule", at }) as const;
+      await expect(asUser.mutation(api.sessions.submitNewWork, {
+        ...input, submit: schedule(expired),
+      })).rejects.toThrow("Scheduled time must be in the future");
+      const { sessionId: created } = await asUser.mutation(api.sessions.submitNewWork, {
+        ...input, submit: schedule(scheduledAt),
+      });
+      const rows = await readBoard(asUser, ids.repoId);
+      expect(rows.filter((task) => task.title === input.prompt)).toHaveLength(1);
+      const draft = await asUser.mutation(api.sessions.saveDraft, { repoId: ids.repoId, description: input.prompt });
+      const activation = { ...input, draftId: draft };
+      await expect(asUser.mutation(api.sessions.submitNewWork, {
+        ...activation, submit: schedule(expired),
+      })).rejects.toThrow("Scheduled time must be in the future");
+      expect(await t.run((ctx) => ctx.db.get(draft))).toMatchObject({ workStatus: "draft" });
+      await asUser.mutation(api.sessions.submitNewWork, { ...activation, submit: schedule(scheduledAt) });
+      for (const id of [created, draft]) {
+        expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+          workStatus: "todo",
+          run: { state: "scheduled", at: scheduledAt },
+        });
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the Quick Tasks screen files a task in To Do without a run, lists it first and opens it as a chat",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const taskId = await asUser.mutation(api.agentTasks.createQuickTask, {
+      const { sessionId: taskId } = await asUser.mutation(api.sessions.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: ids.repoId,
-        description: "Fix the footer\nIt overlaps the tab bar",
+        prompt: "Fix the footer\nIt overlaps the tab bar",
         baseBranch: "staging",
         model: "claude:opus",
         reasoningLevel: "low",
@@ -603,7 +665,7 @@ describe("mobile api", () => {
       const task = await t.run((ctx) => ctx.db.get(taskId));
       expect(task).toMatchObject({
         title: "Fix the footer",
-        status: "todo",
+        workStatus: "todo",
         baseBranch: "staging",
         priority: "high",
         tags: ["frontend"],
@@ -613,22 +675,23 @@ describe("mobile api", () => {
         model: "claude:opus",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.agentTasks.createQuickTask, {
+      await asUser.mutation(api.sessions.submitNewWork, {
+        submit: { kind: "save" } as const,
         repoId: ids.repoId,
-        description: "Billing step",
+        prompt: "Billing step",
         projectId: ids.projectId,
       });
-      const listed = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
       expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
-        ["in_progress", ["Fix the login bug", "Old work"]],
+        ["in_progress", ["Fix the login bug"]],
         ["business_review", []],
         ["code_review", ["Bump the deps"]],
         ["done", []],
         ["cancelled", []],
       ]);
-      expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "task", canReply: true });
+      expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "session", canReply: true });
     },
     TIMEOUT_MS,
   );
@@ -637,32 +700,31 @@ describe("mobile api", () => {
     "Run All on the Quick Tasks list starts the user's own To Do tasks with the web startExecution and skips a teammate's",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const mine = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "Fix the footer" });
+      const { sessionId: mine } = await asUser.mutation(api.sessions.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "Fix the footer" });
       const theirs = await t.run(async (ctx) => {
         const teammate = await ctx.db.insert("users", {});
-        return await ctx.db.insert("agentTasks", {
+        return await ctx.db.insert("sessions", {
           repoId: ids.repoId,
+          userId: teammate,
           title: "Not mine",
-          status: "todo",
+          status: "closed",
+          workStatus: "todo",
           createdAt: Date.now(),
           updatedAt: Date.now(),
           createdBy: teammate,
         });
       });
-      const listed = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       const plan = runAllPlan(listed, await asUser.query(api.auth.me, {}));
       expect(plan.owned.map((task) => task._id)).toEqual([mine]);
       expect(plan.skippedCount).toBe(1);
-      const failed = await startAll(plan.owned, (task) => asUser.mutation(api.agentTasks.startExecution, { id: task._id }));
+      const failed = await startAll(plan.owned, (task) => asUser.mutation(api.sessions.startExecution, { id: task._id }));
       expect(failed).toBe(0);
-      const isRunning = (taskId: Id<"agentTasks">) =>
-        t.run(async (ctx) => {
-          const task = await ctx.db.get(taskId);
-          return task !== null && (await hasActiveTaskRun(ctx.db, task));
-        });
+      const isRunning = (sessionId: Id<"sessions">) =>
+        t.run((ctx) => hasActiveTaskRun(ctx.db, { _id: sessionId }));
       expect(await isRunning(mine)).toBe(true);
       expect(await isRunning(theirs)).toBe(false);
-      expect(await startAll(plan.owned, (task) => asUser.mutation(api.agentTasks.startExecution, { id: task._id }))).toBe(1);
+      expect(await startAll(plan.owned, (task) => asUser.mutation(api.sessions.startExecution, { id: task._id }))).toBe(1);
     },
     TIMEOUT_MS,
   );
@@ -671,21 +733,21 @@ describe("mobile api", () => {
     "a quick-task draft saved on the phone is listed on any device and becomes a To Do task on Create",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const draftId = await asUser.mutation(api.agentTasks.saveDraft, {
+      const draftId = await asUser.mutation(api.sessions.saveDraft, {
         repoId: ids.repoId,
         description: "Half an idea\nMore later",
         baseBranch: "staging",
       });
-      await asUser.mutation(api.agentTasks.saveDraft, { id: draftId, repoId: ids.repoId, description: "Half an idea, v2\nMore later" });
-      const drafts = await asUser.query(api.agentTasks.listDrafts, { repoId: ids.repoId });
+      await asUser.mutation(api.sessions.saveDraft, { id: draftId, repoId: ids.repoId, description: "Half an idea, v2\nMore later" });
+      const drafts = await asUser.query(api.sessions.listDrafts, { repoId: ids.repoId });
       expect(drafts.map((draft) => draft.title)).toEqual(["Half an idea, v2"]);
-      const listed = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       expect(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()).map((task) => task.title)).not.toContain(
         "Half an idea, v2",
       );
-      await asUser.mutation(api.agentTasks.activateDraft, { id: draftId, description: "Whole idea", tags: ["ui"] });
-      expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ status: "todo", title: "Whole idea" });
-      expect(await asUser.query(api.agentTasks.listDrafts, { repoId: ids.repoId })).toEqual([]);
+      await asUser.mutation(api.sessions.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, draftId, prompt: "Whole idea", tags: ["ui"] });
+      expect(await t.run((ctx) => ctx.db.get(draftId))).toMatchObject({ workStatus: "todo", title: "Whole idea" });
+      expect(await asUser.query(api.sessions.listDrafts, { repoId: ids.repoId })).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -696,10 +758,13 @@ describe("mobile api", () => {
       const { t, ids, asUser } = await fixture();
       const graceId = "k17grace00000000000000000000000g";
       const skillId = systemSkillTokenId("eva-capture");
-      const message = tokenizeMentionText("ask @Grace Hopper to /eva-capture", {
-        mentionMap: new Map([["Grace Hopper", graceId]]),
-        skillMap: new Map([["eva-capture", skillId]]),
-      });
+      const message = tokenizeMentionText(
+        "ask @Grace Hopper to /eva-capture",
+        new Map([
+          ["@Grace Hopper", graceId],
+          ["/eva-capture", skillId],
+        ]),
+      );
       expect([...message.matchAll(MENTION_TOKEN_REGEX)].map((match) => [match[1], match[2]])).toEqual([
         ["Grace Hopper", graceId],
       ]);
@@ -767,12 +832,13 @@ describe("mobile api", () => {
           .query("githubRepos")
           .filter((q) => q.eq(q.field("owner"), "someone"))
           .unique();
-        if (!strangerRepo) throw new Error("fixture");
-        return await insertStandaloneSession(ctx.db, {
+        if (!strangerRepo?.connectedBy) throw new Error("fixture");
+        return await ctx.db.insert("sessions", {
           repoId: strangerRepo._id,
           userId: strangerRepo.connectedBy,
           title: "Not yours",
           status: "closed",
+          workStatus: "in_progress",
         });
       });
       await expect(asUser.mutation(api.sessions.markDone, { id: strangerSessionId })).rejects.toThrow();
@@ -834,18 +900,18 @@ describe("mobile api", () => {
     "a generated title replaces only the first-line title: a rename made first stays",
     async () => {
       const { t, ids, asUser } = await fixture();
-      const kept = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "fix footer overlap" });
-      const renamed = await asUser.mutation(api.agentTasks.createQuickTask, { repoId: ids.repoId, description: "fix header overlap" });
-      await asUser.mutation(api.agentTasks.update, { id: renamed, title: "Header spacing" });
+      const { sessionId: kept } = await asUser.mutation(api.sessions.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "fix footer overlap" });
+      const { sessionId: renamed } = await asUser.mutation(api.sessions.submitNewWork, { submit: { kind: "save" } as const, repoId: ids.repoId, prompt: "fix header overlap" });
+      await asUser.mutation(api.sessions.updateWork, { id: renamed, title: "Header spacing" });
       const project = await asUser.mutation(api.projects.create, { repoId: ids.repoId, rawInput: "offline drafts" });
       await asUser.mutation(api.projects.update, { id: project, title: "Drafts offline" });
       await t.mutation(internal._shared.ownerTitle.applyGeneratedTitle, {
-        owner: { kind: "task", taskId: kept },
+        owner: { kind: "work", sessionId: kept },
         fallbackTitle: "fix footer overlap",
         title: "Fix footer overlapping tab bar",
       });
       await t.mutation(internal._shared.ownerTitle.applyGeneratedTitle, {
-        owner: { kind: "task", taskId: renamed },
+        owner: { kind: "work", sessionId: renamed },
         fallbackTitle: "fix header overlap",
         title: "Fix header overlap",
       });

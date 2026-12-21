@@ -15,10 +15,6 @@ export function RepoSetupLoading() {
   );
 }
 
-/**
- * A brand-new installation is only verifiable through the user's own GitHub
- * token, so this is the authorize hop rather than a dead end.
- */
 export function RepoSetupNeedsAuth({
   authorizing,
   error,
@@ -75,10 +71,6 @@ export function RepoSetupError({
   );
 }
 
-/**
- * The installation granted access to no repository at all. Nothing on this page
- * can fix that, so the only action points at GitHub.
- */
 export function RepoSetupEmpty() {
   return (
     <Container>

@@ -64,19 +64,6 @@ export function useProjectByNumId(
   return resolveEntity(param, project, legacy);
 }
 
-export function useAgentTaskByNumId(
-  param: string | undefined,
-  repoId: Id<"githubRepos">,
-) {
-  const parsedNumId = param !== undefined ? parseRouteNumId(param) : null;
-  const legacy = useLegacyRedirect(param, repoId, "agentTasks");
-  const task = useQuery(
-    api.agentTasks.getByNumId,
-    parsedNumId !== null ? { repoId, numId: parsedNumId } : "skip",
-  );
-  return resolveEntity(param, task, legacy);
-}
-
 export function useDocByNumId(
   param: string | undefined,
   repoId: Id<"githubRepos">,

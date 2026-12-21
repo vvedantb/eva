@@ -17,7 +17,7 @@ import { collectFeedback } from "../convex/_automationEvents/messages";
 import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
@@ -227,14 +227,15 @@ describe("event dispatch", () => {
       await dispatch(labelled);
       const [run] = await runsOf(toTask);
       await t.run(async (ctx) => {
-        const taskId = await ctx.db.insert("agentTasks", {
+        const sessionId = await ctx.db.insert("sessions", {
+          repoId: ids.rootRepoId,
+          userId: ids.userId,
           title: "Crash on save",
-          status: "todo",
-          createdAt: 0,
-          updatedAt: 0,
+          status: "closed",
+          workStatus: "todo",
           createdBy: ids.userId,
         });
-        await ctx.db.patch(run._id, { createdTaskId: taskId, status: "error" });
+        await ctx.db.patch(run._id, { createdSessionId: sessionId, status: "error" });
       });
 
       await dispatch(labelled);
@@ -656,7 +657,7 @@ describe("pure helpers", () => {
     expect(newestAt).toBe(at("2026-10-02T10:00:08Z"));
   });
 
-  test("with bots, other apps and Eva automation comments count, the agent's own do not", () => {
+  test("with bots, other apps and Eva automation comments count, the agent's own and deploy bots do not", () => {
     const eva = { login: "eva-app[bot]", type: "Bot" };
     const comment = (
       user: { login: string; type: string },
@@ -676,6 +677,7 @@ describe("pure helpers", () => {
         comment(eva, "Pushed a fix.", "agent"),
         comment(eva, `${AUTOMATION_COMMENT_MARKER}\n**Eva: Review**`, "auto"),
         comment({ login: "codex[bot]", type: "Bot" }, "P1: null deref", "codex"),
+        comment({ login: "vercel[bot]", type: "Bot" }, "Preview ready", "vercel"),
       ],
     };
     const after = at("2026-10-02T10:00:00Z");

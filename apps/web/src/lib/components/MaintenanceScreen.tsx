@@ -1,12 +1,6 @@
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 
-/**
- * Replaces the whole signed-in app while the backend is in maintenance mode
- * (`MAINTENANCE` env var, see `convex/maintenance.ts`). Unmounting the app
- * stops every `auth*` query from throwing behind the screen; the status query
- * is live, so the app comes back on its own when maintenance ends.
- */
 export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   const inMaintenance = useQuery(api.maintenance.status);
   return inMaintenance === true ? <MaintenanceScreen /> : children;

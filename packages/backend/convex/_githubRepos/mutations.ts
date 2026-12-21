@@ -21,8 +21,8 @@ import {
   findReposByOwnerAndName,
   isSameTeamSibling,
 } from "./helpers";
+import { scheduleLogoSync } from "./logo";
 
-/** Assigns a repository to a team (team owner only). */
 export const assignToTeam = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -48,7 +48,6 @@ export const assignToTeam = authMutation({
   },
 });
 
-/** Removes a repository from a team (team owner only). */
 export const removeFromTeam = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -168,13 +167,10 @@ async function insertRepo(
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
     repoId,
   });
+  await scheduleLogoSync(ctx, [repoId]);
   return repoId;
 }
 
-/**
- * Adds a repo for `userId`. Internal-only: `github:connectRepo` authorizes the
- * installation first and passes GitHub's canonical repo identity.
- */
 export const createForInstallation = internalMutation({
   args: {
     owner: v.string(),
@@ -194,7 +190,6 @@ export const createForInstallation = internalMutation({
   },
 });
 
-/** Updates repository configuration settings, propagating shared settings to same-team sibling repos. */
 export const updateConfig = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -251,6 +246,7 @@ export const updateConfig = authMutation({
       await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
         repoId: args.repoId,
       });
+      await scheduleLogoSync(ctx, siblingIds);
     }
 
     if (args.sandboxSize !== undefined) {
@@ -287,42 +283,6 @@ export const updateConfig = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a repo logo image (auth-checked). */
-export const generateLogoUploadUrl = authMutation({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.string(),
-  handler: async (ctx, args) => {
-    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    return await ctx.storage.generateUploadUrl();
-  },
-});
-
-/**
- * Sets (or clears with null) a repo's logo. Per-app: patches only this repo,
- * never siblings. Deletes the previously stored image so replacing or removing
- * a logo does not leave orphaned storage objects.
- */
-export const setLogo = authMutation({
-  args: {
-    repoId: v.id("githubRepos"),
-    storageId: v.union(v.id("_storage"), v.null()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const previousId = repo.logoStorageId;
-    if (previousId && previousId !== args.storageId) {
-      await ctx.storage.delete(previousId);
-    }
-
-    await ctx.db.patch(args.repoId, {
-      logoStorageId: args.storageId ?? undefined,
-    });
-    return null;
-  },
-});
-
-/** Toggles the hidden visibility flag on a repository. */
 export const toggleHidden = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -339,7 +299,6 @@ export const toggleHidden = authMutation({
   },
 });
 
-/** Updates the MCP root prompt for a repo and its same-team siblings. */
 export const updateMcpRootPrompt = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -360,7 +319,6 @@ export const updateMcpRootPrompt = authMutation({
 });
 
 
-/** Deletes a GitHub repo entry by ID (internal use only). */
 export const deleteInternal = internalMutation({
   args: { id: v.id("githubRepos") },
   returns: v.null(),

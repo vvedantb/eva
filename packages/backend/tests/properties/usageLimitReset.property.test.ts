@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
-import { isUsageLimitError } from "../../convex/_queues/usageLimitReset";
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
 import { captureClaudeUsageLimitError } from "../../callback-src/runtime/usageLimits";
 import { callbackState } from "../../callback-src/runtime/state";
 
@@ -8,6 +8,8 @@ const CLAUDE_LIMIT_WORDINGS = [
   "You're out of extra usage",
   "You've hit your session limit",
   "You've hit your individual spend limit",
+  "You've hit your 5-hour limit",
+  "You've hit your weekly limit",
   "Rate limit reached",
   "Usage limit reached",
   "Token limit exceeded",
