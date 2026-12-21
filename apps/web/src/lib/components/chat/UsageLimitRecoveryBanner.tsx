@@ -15,13 +15,12 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle, IconClock, IconX } from "@tabler/icons-react";
+import { IconClock, IconX } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {
   findAutoResumeMessage,
   isUsageLimitFailure,
-  resolveCredentialSourceLabel,
   USAGE_LIMIT_CANCEL_RESUME_FAILED,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
@@ -31,7 +30,6 @@ import {
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
   usageLimitHeadroom,
-  usageLimitRecoveryTitle,
   usageLimitRetryCandidates,
 } from "@eva/shared/usageLimitRecovery";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
@@ -88,11 +86,6 @@ export function UsageLimitRecoveryBanner({
       return [{ ...candidate, isTeam: false, accountId }];
     });
 
-    const currentLabel = resolveCredentialSourceLabel(
-      currentAccountId,
-      accounts,
-    );
-    const title = usageLimitRecoveryTitle(currentLabel);
     const hold = findUsageLimitHold(recovery.messages.toReversed(), now);
     const resumeAt =
       hold !== null &&
@@ -148,15 +141,10 @@ export function UsageLimitRecoveryBanner({
         exit={{ opacity: 0, y: 8 }}
         transition={tokenTransition.fast}
       >
-        <div className="flex items-start gap-2.5">
-          <IconAlertTriangle
-            size={18}
-            className="mt-0.5 shrink-0 text-destructive"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{title}</p>
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
-          </div>
+        <div className="flex items-center gap-2 px-1">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {subtitle}
+          </p>
           {resumeAt !== undefined && sendCommand ? (
             <Button
               type="button"
