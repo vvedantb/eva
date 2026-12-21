@@ -19,9 +19,13 @@ export function threadRootPreview(content: string): string {
   return messageTextPreview(content, THREAD_PREVIEW_WORDS);
 }
 
-/** A Replies-list card's root text: a preview comment shows only its feedback. */
+/** A thread root's own words: a preview comment's feedback, without its element context. */
+export function threadRootContent(content: string): string {
+  return parseAnnotationDisplay(content)?.feedback ?? content;
+}
+
 export function threadCardText(content: string): string {
-  return messageTextPreview(parseAnnotationDisplay(content)?.feedback ?? content, THREAD_CARD_WORDS);
+  return messageTextPreview(threadRootContent(content), THREAD_CARD_WORDS);
 }
 
 export function threadTurnStatusText(hasQuestion: boolean): string {

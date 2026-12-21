@@ -16,7 +16,12 @@ import {
 } from "./_messages/media";
 import { trimActivityLogForTranscript } from "./_messages/activityLog";
 import { resolveStorageEntries } from "./_chat/storageUrls";
-import { collectForkPrefix, threadCardText, threadRootPreview } from "@eva/shared";
+import {
+  collectForkPrefix,
+  threadCardText,
+  threadRootContent,
+  threadRootPreview,
+} from "@eva/shared";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import {
@@ -328,6 +333,7 @@ export const listThreadSummaries = authQuery({
     v.object({
       rootId: v.id("messages"),
       preview: v.string(),
+      content: v.string(),
       authorId: v.optional(v.id("users")),
       author: v.string(),
       rootAt: v.number(),
@@ -364,6 +370,7 @@ export const listThreadSummaries = authQuery({
       return {
         rootId: root._id,
         preview: threadCardText(root.content),
+        content: threadRootContent(root.content),
         authorId,
         author:
           root.role === "user"

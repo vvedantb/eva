@@ -1,6 +1,9 @@
 import { IconMessages } from "@tabler/icons-react";
 import { useQueryState } from "nuqs";
-import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import {
+  MESSAGE_LINK_PARAM,
+  REPLY_THREAD_LINK_PARAM,
+} from "@eva/shared/messageLink";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { messageLinkParser, replyThreadParser } from "@/lib/search-params";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
@@ -29,7 +32,10 @@ export function RepliesPane({
   active: boolean;
 }) {
   const { repo, basePath } = useRepo();
-  const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
+  const [threadId, setThreadId] = useQueryState(
+    REPLY_THREAD_LINK_PARAM,
+    replyThreadParser,
+  );
   const [, setLinkedMessage] = useQueryState(
     MESSAGE_LINK_PARAM,
     messageLinkParser,

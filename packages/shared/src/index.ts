@@ -172,6 +172,7 @@ export {
   threadAnswerContent,
   threadPendingQuestion,
   threadCardText,
+  threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
 } from "./replyThreads";
