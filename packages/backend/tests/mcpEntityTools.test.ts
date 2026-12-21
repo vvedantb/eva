@@ -634,4 +634,13 @@ describe("a project chat's preview link", () => {
     });
     expect(target).toEqual({ kind: "projectPreview", projectId: f.projectId });
   });
+
+  test("an old /p/project/ link also wakes the project preview", async () => {
+    const f = await fixture();
+    const target = await f.t.query(internal.sandboxWake.resolveTarget, {
+      kind: "project",
+      id: f.projectId,
+    });
+    expect(target).toEqual({ kind: "projectPreview", projectId: f.projectId });
+  });
 });

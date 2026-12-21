@@ -16,60 +16,37 @@ import type { PreviewWakeKind } from "@eva/shared/previewWake";
 import { previewWakeKindValidator } from "./_validators/enums";
 import { awaitSandboxActive } from "./mcp/orchestratorDelivery";
 import { sleep } from "./_shared/async";
-import {
-  findOwnedSession,
-  findProjectPreviewSession,
-  ownedSessionOwnerValidator,
-  type OwnedSessionOwner,
-} from "./_sessions/owner";
-import { loadOwnerEntityWithAccess } from "./_sessions/queries";
+import { findProjectPreviewSession } from "./_sessions/owner";
 
 const wakeTargetValidator = v.union(
   v.object({ kind: v.literal("session"), id: v.id("sessions") }),
-  v.object({ kind: v.literal("owner"), owner: ownedSessionOwnerValidator }),
   v.object({ kind: v.literal("projectPreview"), projectId: v.id("projects") }),
 );
 
 type WakeTarget = Infer<typeof wakeTargetValidator>;
 
-async function resolveWakeTarget(
+/**
+ * A project link always opens the project preview, never the coordinator's own
+ * sandbox: coordinators do not run the app.
+ */
+function resolveWakeTarget(
   ctx: QueryCtx,
   kind: PreviewWakeKind,
   id: string,
-): Promise<WakeTarget | null> {
-  if (kind === "project-preview") {
+): WakeTarget | null {
+  if (kind === "project" || kind === "project-preview") {
     const projectId = ctx.db.normalizeId("projects", id);
     return projectId ? { kind: "projectPreview", projectId } : null;
   }
-  if (kind === "session") {
-    const normalized = ctx.db.normalizeId("sessions", id);
-    return normalized ? { kind, id: normalized } : null;
-  }
-  if (kind === "task") {
-    const sessionId = ctx.db.normalizeId("sessions", id);
-    return sessionId ? { kind: "session", id: sessionId } : null;
-  }
-  const normalized = ctx.db.normalizeId("projects", id);
-  if (!normalized) return null;
-  return await wakeOwnerTarget(ctx, { kind: "project", projectId: normalized });
+  const sessionId = ctx.db.normalizeId("sessions", id);
+  return sessionId ? { kind: "session", id: sessionId } : null;
 }
 
-async function wakeOwnerTarget(
-  ctx: QueryCtx,
-  owner: OwnedSessionOwner,
-): Promise<WakeTarget> {
-  const session = await findOwnedSession(ctx.db, owner);
-  return session
-    ? { kind: "session", id: session._id }
-    : { kind: "owner", owner };
-}
-
-/** The session or owner a preview wake link names. */
+/** The session or project preview a preview wake link names. */
 export const resolveTarget = internalQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.union(wakeTargetValidator, v.null()),
-  handler: async (ctx, args) =>
-    await resolveWakeTarget(ctx, args.kind, args.id),
+  handler: (ctx, args) => resolveWakeTarget(ctx, args.kind, args.id),
 });
 
 const wakeViewValidator = v.object({
@@ -93,29 +70,19 @@ export const getWakeTarget = authQuery({
   args: { kind: previewWakeKindValidator, id: v.string() },
   returns: v.union(wakeViewValidator, v.null()),
   handler: async (ctx, args): Promise<WakeView | null> => {
-    const target = await resolveWakeTarget(ctx, args.kind, args.id);
+    const target = resolveWakeTarget(ctx, args.kind, args.id);
     if (!target) return null;
     if (target.kind === "session") {
       const session = await ctx.db.get(target.id);
       return session ? await sessionWakeView(ctx, ctx.userId, session) : null;
     }
-    if (target.kind === "projectPreview") {
-      const project = await ctx.db.get(target.projectId);
-      if (!project) return null;
-      const session = await findProjectPreviewSession(ctx.db, project._id);
-      if (session) return await sessionWakeView(ctx, ctx.userId, session);
-      if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-        return null;
-      return { status: "closed", repoId: project.repoId, title: project.title };
-    }
-    const entity = await loadOwnerEntityWithAccess(
-      ctx.db,
-      target.owner,
-      ctx.userId,
-    );
-    if (!entity) return null;
-    const doc = entity.kind === "work" ? entity.session : entity.project;
-    return { status: "closed", repoId: doc.repoId, title: doc.title };
+    const project = await ctx.db.get(target.projectId);
+    if (!project) return null;
+    const session = await findProjectPreviewSession(ctx.db, project._id);
+    if (session) return await sessionWakeView(ctx, ctx.userId, session);
+    if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
+      return null;
+    return { status: "closed", repoId: project.repoId, title: project.title };
   },
 });
 
@@ -161,14 +128,7 @@ async function wakeSession(
     if (!view?.sandbox) throw new Error("You cannot access this preview.");
     return { sessionId: view.sandbox.sessionId, start };
   }
-  const sessionId =
-    target.kind === "session"
-      ? target.id
-      : (
-          await ctx.runMutation(api.sessions.ensureOwned, {
-            owner: target.owner,
-          })
-        ).sessionId;
+  const sessionId = target.id;
   return {
     sessionId,
     start: () => ctx.runMutation(api.sessions.startSandbox, { sessionId }),
