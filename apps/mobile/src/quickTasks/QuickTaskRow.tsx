@@ -30,7 +30,7 @@ const MAX_TAGS = 3;
 
 export const META_TEXT = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
-export const SANDBOX_DOT = {
+const SANDBOX_DOT = {
   active: { color: "#10b981", label: "Awake" },
   starting: { color: "#fbbf24", label: "Waking up" },
   stopping: { color: "#fbbf24", label: "Going to sleep" },

@@ -139,7 +139,7 @@ interface EntityContextUsageProps {
   onCompact?: () => void;
 }
 
-export function EntityContextUsage({
+function EntityContextUsage({
   repoId,
   entityId,
   seedAggregated,
@@ -167,7 +167,7 @@ interface ProjectContextUsageProps {
   projectId: Id<"projects">;
 }
 
-export function ProjectContextUsage({
+function ProjectContextUsage({
   repoId,
   projectId,
 }: ProjectContextUsageProps) {

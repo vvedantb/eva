@@ -60,7 +60,7 @@ const projectsGrouping = persistedStore<ProjectListGrouping>(
 
 const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
 
-export const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
+const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
 
 const projectsSort = persistedStore<ProjectListSettings>(
   "projectsSort",

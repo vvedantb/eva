@@ -6,6 +6,10 @@ export function stripErrorPrefix(content: string): string {
   return prefix === null ? trimmed : trimmed.slice(prefix[0].length);
 }
 
+export function hasInlineRetry(errorType: Doc<"messages">["errorType"]): boolean {
+  return errorType !== undefined && errorType !== "rate_limit";
+}
+
 export function turnErrorTitle({
   errorType,
   turnModel,

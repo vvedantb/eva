@@ -13,7 +13,6 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "@eva/shared";
 
 export {
   TASK_STATUSES,
-  statusWorkflowOrder,
   type DisplayTaskStatus,
   type TaskStatus,
 } from "@eva/shared";

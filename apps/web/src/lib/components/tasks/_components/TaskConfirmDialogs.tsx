@@ -17,27 +17,6 @@ function closeThen(
   };
 }
 
-export function StopConfirmDialog({
-  onOpenChange,
-  onConfirm,
-  isLoading,
-  ...props
-}: TaskConfirmDialogProps) {
-  return (
-    <ConfirmDialog
-      {...props}
-      size="md"
-      pending={isLoading}
-      onOpenChange={onOpenChange}
-      onConfirm={closeThen(onOpenChange, onConfirm)}
-      title="Stop Execution"
-      description="This will stop the agent mid-execution. Any uncommitted progress on this run will be lost."
-      confirmLabel="Stop Execution"
-      variant="destructive"
-    />
-  );
-}
-
 export function ResolveConfirmDialog({
   onOpenChange,
   onConfirm,

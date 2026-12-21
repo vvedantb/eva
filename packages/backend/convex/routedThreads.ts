@@ -34,14 +34,14 @@ import {
 import {
   normalizeAIModel,
   roleUserValidator,
-  routedSourceKindValidator,
+  chatEntityKindValidator,
   routedThreadStatusValidator,
   type RoleUser,
 } from "./validators";
 import type { Infer } from "convex/values";
 import { newestChatRows } from "./_messages/taskEvents";
 
-type SourceKind = Infer<typeof routedSourceKindValidator>;
+type SourceKind = Infer<typeof chatEntityKindValidator>;
 type ThreadStatus = Infer<typeof routedThreadStatusValidator>;
 
 const OPEN_STATUSES: ReadonlySet<ThreadStatus> = new Set([
@@ -63,7 +63,7 @@ const threadSummary = v.object({
   ),
   needsMyReply: v.boolean(),
   sourceOwnerUserId: v.optional(v.id("users")),
-  sourceKind: routedSourceKindValidator,
+  sourceKind: chatEntityKindValidator,
   sourceId: v.string(),
   sourceNumId: v.optional(v.number()),
   sourceTitle: v.string(),
@@ -546,7 +546,7 @@ export const listWaitingForMe = authQuery({
 
 export const listBySource = authQuery({
   args: {
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
   },
   returns: v.array(threadSummary),
@@ -921,7 +921,7 @@ async function askCore(
 
 export const ask = authMutation({
   args: {
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     question: v.string(),
     context: v.string(),
@@ -947,7 +947,7 @@ export const ask = authMutation({
 export const askFromAgent = internalMutation({
   args: {
     userId: v.string(),
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     question: v.string(),
     context: v.string(),
@@ -990,7 +990,7 @@ export const askFromAgent = internalMutation({
 export const candidatesFor = internalQuery({
   args: {
     userId: v.string(),
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     role: v.optional(roleUserValidator),
   },

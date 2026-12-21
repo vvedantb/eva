@@ -3,15 +3,25 @@ import { IconMessages } from "@tabler/icons-react";
 import { Button, ConversationEmptyState } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { compactRelativeTime } from "@eva/shared/dates";
-import { IconEva } from "@vvedantb/ui/brand";
-import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
+import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { messageLinkUrl } from "@/lib/components/chat/messageLink";
+import { replyThreadLinkHref } from "@eva/shared/messageLink";
+import {
+  COMMENT_ORDER_KEYS,
+  inCommentOrder,
+  type CommentOrder,
+} from "@eva/shared/commentOrder";
+import {
+  CommentOrderButton,
+  useCommentOrder,
+} from "@/lib/components/comments/CommentOrderButton";
 
 /**
  * The Replies tab with no thread open: a Replies title over the chat's
- * messages that have replies, latest first. A row opens its thread.
+ * messages that have replies, by latest reply in the chosen order. A row
+ * opens its thread.
  */
 export function ReplyThreadList({
   chatParentId,
@@ -23,22 +33,32 @@ export function ReplyThreadList({
   const threads = useQuery(api.messages.listThreadSummaries, {
     parentId: chatParentId,
   });
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.replies);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 px-3">
         <IconMessages className="size-4 text-muted-foreground" />
         <span className="text-sm font-medium">Replies</span>
+        {threads && threads.length > 1 ? (
+          <div className="ml-auto">
+            <CommentOrderButton order={order} onChange={setOrder} />
+          </div>
+        ) : null}
       </div>
-      {threads ? <ReplyThreadRows threads={threads} onOpen={onOpen} /> : null}
+      {threads ? (
+        <ReplyThreadRows threads={threads} order={order} onOpen={onOpen} />
+      ) : null}
     </div>
   );
 }
 
-export function ReplyThreadRows({
+function ReplyThreadRows({
   threads,
+  order,
   onOpen,
 }: {
   threads: FunctionReturnType<typeof api.messages.listThreadSummaries>;
+  order: CommentOrder;
   onOpen: (rootId: string) => void;
 }) {
   if (threads.length === 0) {
@@ -52,34 +72,42 @@ export function ReplyThreadRows({
   }
   return (
     <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-      {threads.map((thread) => (
-        <li key={thread.rootId} className="rounded-surface bg-surface-secondary p-3 transition-colors hover:bg-accent-soft">
-          <div className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
-            {thread.authorId ? (
-              <UserMessageAvatar userId={thread.authorId} />
-            ) : (
-              <IconEva title="Eva" size={16} />
-            )}
-            {thread.authorId ? null : <span className="font-medium text-foreground">Eva</span>}
-            <span>{compactRelativeTime(thread.rootAt)}</span>
-          </div>
-          <Button
-            variant="ghost"
-            className="h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-normal hover:bg-transparent"
-            onClick={() => onOpen(thread.rootId)}
+      {inCommentOrder(threads, order).map((thread) => (
+        <li key={thread.rootId}>
+          <CommentPost
+            card
+            author={
+              thread.authorId
+                ? { kind: "person", name: thread.author }
+                : { kind: "eva" }
+            }
+            at={thread.rootAt}
+            content={thread.content}
+            menuItems={commentMenuItems({
+              onReply: () => onOpen(thread.rootId),
+              messageHref: messageLinkUrl(thread.rootId),
+              threadHref: replyThreadLinkHref(window.location.href, thread.rootId),
+            })}
           >
-            <span className="line-clamp-2">{thread.preview}</span>
-          </Button>
-          <div className="mt-2">
-            <ThreadSummary
-              rootId={thread.rootId}
-              replyCount={thread.replyCount}
-              replierIds={thread.replierIds}
-              onOpen={() => onOpen(thread.rootId)}
-            />
-          </div>
+            <Button
+              variant="ghost"
+              className="h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-normal text-foreground hover:bg-transparent hover:text-foreground"
+              onClick={() => onOpen(thread.rootId)}
+            >
+              <span className="line-clamp-4 break-words">{thread.preview}</span>
+            </Button>
+            <div className="mt-2">
+              <ThreadSummary
+                rootId={thread.rootId}
+                replyCount={thread.replyCount}
+                replierIds={thread.replierIds}
+                onOpen={() => onOpen(thread.rootId)}
+              />
+            </div>
+          </CommentPost>
         </li>
       ))}
     </ul>
   );
 }
+

@@ -238,7 +238,7 @@ export function selectSnapshotForPrompt(
   };
 }
 
-export function formatSnapshotPrompt(snapshot: PreviewSnapshot): string {
+function formatSnapshotPrompt(snapshot: PreviewSnapshot): string {
   const selected = selectSnapshotForPrompt(snapshot);
   const interactive = selected.interactiveElements.map(
     (element) =>

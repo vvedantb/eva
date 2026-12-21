@@ -11,6 +11,7 @@ import {
   findStreamingTargetMessage,
   forkThreadTitle,
   formatForkPrompt,
+  hasInlineRetry,
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
@@ -43,7 +44,8 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
-import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
@@ -378,7 +380,7 @@ export default function ChatScreen() {
           ? { sentiment: mine.get(message._id)?.sentiment, onRate: (next) => rateReply(message._id, next) }
           : undefined,
       onFork: forkFrom ? () => forkFrom(message._id) : undefined,
-      onRetry: message.errorType !== undefined ? retryFor(message._id) : undefined,
+      onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
         message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
@@ -584,7 +586,7 @@ export default function ChatScreen() {
                 outputs={outputs.byMessageId.get(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
-                onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
+                onRetryTurn={hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
                 onOpenPreviewPage={openPreviewPage}
@@ -1019,7 +1021,7 @@ function ChatMessageRow({
       <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
         <>
-          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
+          <PreviewCommentPage comment={comment} onOpenPage={onOpenPreviewPage} />
           <UserMessageText content={comment.text} />
         </>
       ) : message.content ? (

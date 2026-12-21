@@ -1,5 +1,5 @@
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
-import type { ParsedQuestion } from "@eva/shared/pendingQuestion";
+import type { ParsedQuestion } from "@eva/shared/questionAnswers";
 import { cn } from "@vvedantb/ui";
 
 interface ChatQuestionProps {

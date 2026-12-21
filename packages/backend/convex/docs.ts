@@ -18,7 +18,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { components, internal } from "./_generated/api";
-import { extractPrNumberFromUrl } from "./_github/prUrl";
+import { extractPrNumber } from "./_github/prUrl";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -957,7 +957,7 @@ export const generatePrRecap = authAction({
       throw new Error("Not authorized");
     }
 
-    const prNumber = extractPrNumberFromUrl(args.prUrl);
+    const prNumber = extractPrNumber(args.prUrl);
     if (prNumber === null) {
       throw new Error("Invalid pull request URL");
     }

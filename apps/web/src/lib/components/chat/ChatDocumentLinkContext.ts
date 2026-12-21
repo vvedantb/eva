@@ -1,6 +1,6 @@
 import { createContext, use } from "react";
 
-export interface ChatDocumentLinks {
+interface ChatDocumentLinks {
   openDocument: (docId: string) => void;
 }
 

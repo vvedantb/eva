@@ -35,6 +35,7 @@ export interface EvaComment {
   attachments: EvaAttachment[];
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
+  unread: boolean;
   resolved: { at: number; byName: string } | null;
 }
 
@@ -129,22 +130,28 @@ function parseComment(raw: unknown): EvaComment | null {
     attachments: attachmentsOf(raw),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
+    unread: typeof raw === "object" && raw ? Reflect.get(raw, "unread") === true : false,
     resolved: resolved
       ? { at: num(resolved, "at"), byName: str(resolved, "byName") }
       : null,
   };
 }
 
-export async function listComments(session: EvaSession): Promise<EvaComment[]> {
+export interface EvaCommentList {
+  comments: EvaComment[];
+  selectShortcut: string;
+}
+
+export async function listComments(session: EvaSession): Promise<EvaCommentList> {
   const data = await callPreviewCommentsApi(session, "list", {});
   const raw = typeof data === "object" && data ? Reflect.get(data, "comments") : null;
-  if (!Array.isArray(raw)) return [];
-  const out: EvaComment[] = [];
-  for (const item of raw) {
-    const comment = parseComment(item);
-    if (comment) out.push(comment);
-  }
-  return out;
+  const comments = Array.isArray(raw)
+    ? raw.flatMap((item: unknown) => {
+        const comment = parseComment(item);
+        return comment ? [comment] : [];
+      })
+    : [];
+  return { comments, selectShortcut: str(data, "selectShortcut") };
 }
 
 export async function sendComment(

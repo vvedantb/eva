@@ -51,11 +51,11 @@ export const handle = internalAction({
     const { userId, chatId } = claims;
     try {
       if (args.op === "list") {
-        const comments: unknown = await ctx.runQuery(
-          internal.previewComments.listForUser,
-          { userId, chatId },
-        );
-        return { status: 200, json: JSON.stringify({ comments }) };
+        const [comments, selectShortcut] = await Promise.all([
+          ctx.runQuery(internal.previewComments.listForUser, { userId, chatId }),
+          ctx.runQuery(internal.previewComments.selectShortcutForUser, { userId }),
+        ]);
+        return { status: 200, json: JSON.stringify({ comments, selectShortcut }) };
       }
       await ctx.runQuery(internal.previewComments.requireAccessForUser, {
         userId,

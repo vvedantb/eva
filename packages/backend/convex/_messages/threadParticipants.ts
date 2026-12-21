@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
@@ -101,6 +102,30 @@ export async function countUnreadReplies(
   );
 }
 
+export const threadReadStateValidator = v.union(
+  v.null(),
+  v.object({
+    following: v.boolean(),
+    lastReadAt: v.optional(v.number()),
+    unread: v.number(),
+  }),
+);
+
+/** The caller's read state in a thread; null when they are not in it. */
+export async function threadReadState(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  rootId: Id<"messages">,
+) {
+  const row = await findThreadParticipant(db, userId, rootId);
+  if (!row) return null;
+  return {
+    following: row.following,
+    lastReadAt: row.lastReadAt,
+    unread: row.following ? await countUnreadReplies(db, row) : 0,
+  };
+}
+
 export async function newestReplyAt(
   db: DatabaseReader,
   rootId: Id<"messages">,
@@ -113,15 +138,20 @@ export async function newestReplyAt(
   return newest?._creationTime;
 }
 
+/**
+ * Read up to now: thread replies and Eva's answers posted in the main chat
+ * (a preview comment's) both count. The root's author joins on first read,
+ * so their own comment tracks what Eva said since.
+ */
 export async function markThreadRead(
   ctx: MutationCtx,
   userId: Id<"users">,
   root: Doc<"messages">,
   answered: boolean,
 ): Promise<void> {
-  const [row, readAt, unread] = await Promise.all([
+  const readAt = Date.now();
+  const [row, unread] = await Promise.all([
     findThreadParticipant(ctx.db, userId, root._id),
-    newestReplyAt(ctx.db, root._id),
     ctx.db
       .query("notifications")
       .withIndex("by_user_and_thread_root_and_read", (q) =>
@@ -129,8 +159,12 @@ export async function markThreadRead(
       )
       .take(MAX_THREAD_PARTICIPANTS),
   ]);
-  if (row && readAt !== undefined && (row.lastReadAt ?? 0) < readAt) {
-    await ctx.db.patch(row._id, { lastReadAt: readAt });
+  if (row) {
+    if ((row.lastReadAt ?? 0) < readAt) {
+      await ctx.db.patch(row._id, { lastReadAt: readAt });
+    }
+  } else if (root.role === "user" && root.userId === userId) {
+    await joinThread(ctx, root._id, userId, readAt);
   }
   await Promise.all(
     unread

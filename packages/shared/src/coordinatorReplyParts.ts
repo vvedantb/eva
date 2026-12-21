@@ -49,9 +49,14 @@ export function parseReplyParts(content: string): ReplyBubble[] {
   return parts;
 }
 
+/**
+ * One bubble per quoted message. A reply that quotes only one message posts
+ * one bubble with no quote, unless `quoteSinglePart` keeps that quote.
+ */
 export function splitCoordinatorReply(
   content: string,
   canQuote: (messageId: string) => boolean,
+  options: { quoteSinglePart: boolean } = { quoteSinglePart: false },
 ): ReplyBubble[] {
   if (!hasReplyParts(content)) return [{ text: content }];
   const bubbles: ReplyBubble[] = [];
@@ -68,7 +73,7 @@ export function splitCoordinatorReply(
     }
   }
   const quoted = new Set(bubbles.map((bubble) => bubble.quotedMessageId).filter((id) => id !== undefined));
-  if (quoted.size < 2) {
+  if (quoted.size === 0 || (quoted.size === 1 && !options.quoteSinglePart)) {
     return [{ text: bubbles.map((bubble) => bubble.text).join("\n\n") }];
   }
   return bubbles;

@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { isSystemSentMessage, type ChatUserAttribution } from "./teammateMessages";
+import type { ParsedQuestion } from "./questionAnswers";
 
-const questionSchema = z.object({
+const questionSchema: z.ZodType<ParsedQuestion> = z.object({
   question: z.string(),
   header: z.string(),
   multiSelect: z.boolean(),
   options: z.array(z.object({ label: z.string(), description: z.string() })),
 });
-
-export type ParsedQuestion = z.infer<typeof questionSchema>;
 
 const pendingQuestionSchema = z.object({
   questions: z.array(questionSchema.nullable().catch(null)),
@@ -40,29 +39,6 @@ export function findQuestionAnchorId<
     break;
   }
   return before.at(-1)?._id;
-}
-
-export function buildStructuredAnswer(
-  questions: ReadonlyArray<ParsedQuestion>,
-  answerFor: (question: ParsedQuestion, index: number) => readonly string[],
-): Record<string, string> {
-  const result: Record<string, string> = {};
-  questions.forEach((question, index) => {
-    const selected = answerFor(question, index);
-    result[question.question] = question.multiSelect
-      ? selected.join(", ")
-      : (selected[0] ?? "");
-  });
-  return result;
-}
-
-export function formatQuestionAnswers(
-  questions: ReadonlyArray<ParsedQuestion>,
-  answers: Readonly<Record<string, string>>,
-): string {
-  return questions
-    .map((question) => `Q: ${question.question}\nA: ${answers[question.question] ?? ""}`)
-    .join("\n\n");
 }
 
 export function isOpenQuestionStep(step: { answers?: Readonly<Record<string, string>> | undefined }): boolean {

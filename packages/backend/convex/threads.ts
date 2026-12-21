@@ -3,10 +3,11 @@ import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
 import {
-  countUnreadReplies,
   findThreadParticipant,
   markThreadRead,
   newestReplyAt,
+  threadReadState,
+  threadReadStateValidator,
 } from "./_messages/threadParticipants";
 
 async function readableRoot(
@@ -23,24 +24,10 @@ async function readableRoot(
 
 export const readState = authQuery({
   args: { rootId: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      following: v.boolean(),
-      lastReadAt: v.optional(v.number()),
-      unread: v.number(),
-    }),
-  ),
+  returns: threadReadStateValidator,
   handler: async (ctx, args) => {
     const root = await readableRoot(ctx.db, args.rootId, ctx.userId);
-    if (!root) return null;
-    const row = await findThreadParticipant(ctx.db, ctx.userId, root._id);
-    if (!row) return null;
-    return {
-      following: row.following,
-      lastReadAt: row.lastReadAt,
-      unread: row.following ? await countUnreadReplies(ctx.db, row) : 0,
-    };
+    return root ? await threadReadState(ctx.db, ctx.userId, root._id) : null;
   },
 });
 

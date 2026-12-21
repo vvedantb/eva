@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { domAnimation, LazyMotion } from "motion/react";
 import { ConvexProvider } from "convex/react";
 import { ConvexQueryCacheProvider } from "convex-helpers/react/cache/provider";
+import { validateHotkey, type Hotkey } from "@tanstack/react-hotkeys";
 import { SonnerToaster, TooltipProvider } from "@vvedantb/ui";
 import {
   clampPreviewCommentsDrawerWidth,
@@ -17,6 +18,8 @@ import {
   type PreviewCommentsUiModule,
 } from "@eva/shared/previewCommentsUi";
 import { PortalTargetProvider } from "@/lib/portalTarget";
+import { ReplyMentionInputProvider } from "@/lib/components/chat/replies/ReplyComposer";
+import { renderEmbedMentionInput } from "./EmbedMentionInput";
 import { setEmbedPortalTarget } from "./radixPortal";
 import { createEmbedStore } from "./embedStore";
 import { EmbedRoot } from "./EmbedRoot";
@@ -42,11 +45,26 @@ function EmbedToaster() {
   return <SonnerToaster position="bottom-right" theme={dark ? "dark" : "light"} />;
 }
 
+function isHotkey(value: string): value is Hotkey {
+  return validateHotkey(value).valid;
+}
+
 const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   const element = document.createElement("div");
   element.setAttribute("data-eva-annotate-overlay", "1");
   element.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;z-index:${PREVIEW_OVERLAY_Z.drawer};`;
   const shadow = element.attachShadow({ mode: "open" });
+  for (const type of ["keydown", "keypress", "keyup"]) {
+    element.addEventListener(type, (event) => {
+      const origin = event.composedPath()[0];
+      if (
+        origin instanceof HTMLElement &&
+        (origin.isContentEditable || origin.matches("input, textarea, select"))
+      ) {
+        event.stopPropagation();
+      }
+    });
+  }
   const style = document.createElement("style");
   style.textContent = css;
   const root = document.createElement("div");
@@ -82,7 +100,9 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
         <PortalTargetProvider target={root}>
           <LazyMotion features={domAnimation}>
             <TooltipProvider>
-              <EmbedRoot store={store} host={host} hasSession={live !== null} />
+              <ReplyMentionInputProvider input={renderEmbedMentionInput}>
+                <EmbedRoot store={store} host={host} hasSession={live !== null} />
+              </ReplyMentionInputProvider>
               <EmbedToaster />
             </TooltipProvider>
           </LazyMotion>
@@ -126,6 +146,9 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
     },
     setDetached(ids) {
       store.set({ detached: new Set(ids) });
+    },
+    setSelectShortcut(binding) {
+      if (isHotkey(binding)) store.set({ selectShortcut: binding });
     },
   };
 };

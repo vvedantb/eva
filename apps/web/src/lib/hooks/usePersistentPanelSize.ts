@@ -77,7 +77,7 @@ export function isCollapsedPanelSize(
   return minSizePx > collapsedSizePx && size.inPixels < minSizePx;
 }
 
-export function usableStoredSize(size: string, defaultSize: string): string {
+function usableStoredSize(size: string, defaultSize: string): string {
   return Number.isFinite(parseFloat(size)) ? size : defaultSize;
 }
 

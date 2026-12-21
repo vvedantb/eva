@@ -121,6 +121,7 @@ export {
 } from "./sandboxOwnerKeys";
 export {
   PREVIEW_WAKE_KINDS,
+  chatPreviewWakeKind,
   previewWakePath,
   previewWakeUrl,
   previewWakeSearchSchema,
@@ -171,6 +172,8 @@ export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
   threadPendingQuestion,
+  threadCardText,
+  threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
 } from "./replyThreads";
@@ -557,7 +560,7 @@ export {
   type SandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-export { stripErrorPrefix, turnErrorTitle } from "./turnError";
+export { hasInlineRetry, stripErrorPrefix, turnErrorTitle } from "./turnError";
 export {
   PREVIEW_SANDBOX_ALLOWED_STATUSES,
   sandboxAutoWakeEligible,

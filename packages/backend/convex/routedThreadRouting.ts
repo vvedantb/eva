@@ -14,7 +14,7 @@ import {
   selectByProbability,
   type CandidateProfile,
 } from "./_routedThreads/participantPicking";
-import { roleUserValidator, routedSourceKindValidator } from "./validators";
+import { roleUserValidator, chatEntityKindValidator } from "./validators";
 
 const PICKING_TAG = "eva-routed-participants";
 
@@ -47,7 +47,7 @@ type AskRoutedResult = Infer<typeof askRoutedResult>;
 export const askRouted = internalAction({
   args: {
     userId: v.string(),
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     question: v.string(),
     context: v.string(),

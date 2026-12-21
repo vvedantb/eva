@@ -53,7 +53,7 @@ export function ComposerSuggestions({
   );
 }
 
-export function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
+function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
   return (
     <Suggestion suggestion={`Finish with "${completion.trim()}"`} onPress={() => onUse(completion)} testID="completion-chip">
       {`…${clipChip(completion)}`}

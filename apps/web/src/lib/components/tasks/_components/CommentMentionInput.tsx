@@ -6,7 +6,7 @@ import {
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 
-export function CommentMentionInput(props: MentionInputProps) {
+function CommentMentionInput(props: MentionInputProps) {
   const dataItems = useDataMentionItems(props.repoId);
   const navigateToData = useDataMentionNavigate();
   return (

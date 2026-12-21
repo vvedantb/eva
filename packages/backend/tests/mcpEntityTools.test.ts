@@ -11,6 +11,7 @@ import type { Doc, Id } from "../convex/_generated/dataModel";
 import type { MutationCtx } from "../convex/_generated/server";
 import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
 import { withSelfDefault } from "../convex/mcp/entityRef";
+import { chatPreviewWakeKind } from "@eva/shared";
 import {
   coordinatorPreviewRefusal,
   projectCallerOf,
@@ -621,5 +622,16 @@ describe("applyProjectPreviewSandbox", () => {
     const out = applyProjectPreviewSandbox(base, null);
     expect(out.sandboxId).toBeUndefined();
     expect(out.sandboxStatus).toBe("closed");
+  });
+});
+
+describe("a project chat's preview link", () => {
+  test("wakes the project preview, not the coordinator's sandbox", async () => {
+    const f = await fixture();
+    const target = await f.t.query(internal.sandboxWake.resolveTarget, {
+      kind: chatPreviewWakeKind("project"),
+      id: f.projectId,
+    });
+    expect(target).toEqual({ kind: "projectPreview", projectId: f.projectId });
   });
 });

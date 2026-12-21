@@ -41,11 +41,7 @@ export function UsageLimitAccountOption({
             </span>
           ) : null}
         </span>
-        {utilization === undefined ? (
-          <span className="text-xs text-muted-foreground">
-            {usedLabel}
-          </span>
-        ) : (
+        {utilization === undefined ? null : (
           <span className="flex items-center gap-1.5">
             <UsageBar
               utilization={utilization}
@@ -71,10 +67,7 @@ export function UsageLimitAccountOption({
           Switching…
         </span>
       ) : (
-        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-          Retry here
-          <IconArrowRight size={14} />
-        </span>
+        <IconArrowRight size={16} className="shrink-0 text-muted-foreground" />
       )}
     </button>
   );

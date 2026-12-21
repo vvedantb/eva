@@ -29,7 +29,7 @@ const dataMentionKindValidator = v.union(
   v.literal("quickTask"),
 );
 
-const dataMentionItemValidator = v.object({
+export const dataMentionItemValidator = v.object({
   kind: dataMentionKindValidator,
   id: v.string(),
   label: v.string(),
@@ -44,7 +44,7 @@ const dataMentionItemValidator = v.object({
   repoLabel: v.optional(v.string()),
 });
 
-const entityValidator = v.object({
+export const entityValidator = v.object({
   ...dataMentionItemValidator.fields,
   repoId: v.id("githubRepos"),
   repoPath: v.string(),
@@ -268,10 +268,18 @@ export const listData = authQuery({
   returns: v.array(dataMentionItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const items = await repoMentionItems(ctx.db, args.repoId, HOME_REPO_CAP);
-    return items.sort((a, b) => a.label.localeCompare(b.label));
+    return await homeRepoMentionItems(ctx.db, args.repoId);
   },
 });
+
+/** A repo's `#` candidates by label; the caller checks repo access. */
+export async function homeRepoMentionItems(
+  db: QueryCtx["db"],
+  repoId: Id<"githubRepos">,
+): Promise<DataMentionItem[]> {
+  const items = await repoMentionItems(db, repoId, HOME_REPO_CAP);
+  return items.sort((a, b) => a.label.localeCompare(b.label));
+}
 
 /**
  * `#` candidates from every repo the caller can reach except `repoId`, for a
@@ -314,15 +322,23 @@ export const searchOtherRepos = authQuery({
 export const getEntity = authQuery({
   args: { id: v.string() },
   returns: v.union(entityValidator, v.null()),
-  handler: async (ctx, args): Promise<EntityResult | null> => {
-    const entity = await findReadableMention(ctx.db, args.id, ctx.userId);
-    if (!entity) return null;
-    const repo = await ctx.db.get(entity.repoId);
-    if (!repo) return null;
-    const item = await entityCardItem(ctx.db, entity);
-    return { ...item, repoId: repo._id, repoPath: repoBasePath(repo) };
-  },
+  handler: (ctx, args) => readableEntity(ctx.db, args.id, ctx.userId),
 });
+
+/** `getEntity` for `userId`; `inRepo` limits it to one repo's entities. */
+export async function readableEntity(
+  db: QueryCtx["db"],
+  id: string,
+  userId: Id<"users">,
+  inRepo?: Id<"githubRepos">,
+): Promise<EntityResult | null> {
+  const entity = await findReadableMention(db, id, userId);
+  if (!entity || (inRepo !== undefined && entity.repoId !== inRepo)) return null;
+  const repo = await db.get(entity.repoId);
+  if (!repo) return null;
+  const item = await entityCardItem(db, entity);
+  return { ...item, repoId: repo._id, repoPath: repoBasePath(repo) };
+}
 
 async function entityCardItem(
   db: QueryCtx["db"],

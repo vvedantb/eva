@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 import type { ChatParentId } from "./_validators/tableFields";
 import { coordinatorProjectId } from "./_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
@@ -152,7 +152,7 @@ export async function hasUnreadByPointRead(
 
 /** Unread state of the open chat, plus the read time the "NEW" divider anchors on. */
 export const isUnread = authQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.object({
     hasUnread: v.boolean(),
     lastReadAt: v.optional(v.number()),
@@ -324,7 +324,7 @@ async function markJoined(
  * not being away from it.
  */
 export const touchVisit = authMutation({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
@@ -339,7 +339,7 @@ export const touchVisit = authMutation({
 
 export const markRead = authMutation({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     opened: v.optional(v.boolean()),
   },
   returns: v.null(),

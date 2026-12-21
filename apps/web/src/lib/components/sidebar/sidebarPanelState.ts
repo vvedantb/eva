@@ -1,5 +1,3 @@
-import type { api } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
 import type { RailViewSection } from "@eva/shared/railView";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
@@ -42,10 +40,6 @@ export interface SidebarRepoRoute {
   appName: string | undefined;
   isRepoRoute: boolean;
 }
-
-export type RepoDoc = FunctionReturnType<
-  typeof api.githubRepos.getByOwnerAndName
->;
 
 const NON_REPO_ROUTE: SidebarRepoRoute = {
   repoBasePath: null,
@@ -107,7 +101,7 @@ interface SidebarPanelInput {
   useChromeSessionTabs: boolean;
 }
 
-export type SettingsPanelKind = "app" | "user";
+type SettingsPanelKind = "app" | "user";
 
 export interface SidebarPanelFlags {
   railSection: RailSection | null;

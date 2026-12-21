@@ -65,6 +65,7 @@ export interface PreviewCommentsUi {
   isDrawerOpen: () => boolean;
   openPopover: (id: string, pin: PreviewPinRect) => void;
   setDetached: (ids: string[]) => void;
+  setSelectShortcut: (binding: string) => void;
 }
 
 export interface PreviewCommentsUiModule {

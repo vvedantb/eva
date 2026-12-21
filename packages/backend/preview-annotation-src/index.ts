@@ -1,3 +1,4 @@
+import { formatForDisplay, parseHotkey } from "@tanstack/hotkeys";
 import type { installPreviewHooks } from "./early";
 import {
   PREVIEW_OVERLAY_Z,
@@ -96,6 +97,7 @@ interface EvaWebMcpDiscovery {
   tools: EvaWebMcpTool[];
 }
 
+/** Imported by name in `scripts/build-annotation-script.mjs`. @public */
 export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPreviewHooks>): void {
   const ATTR = "data-eva-annotate";
   const STYLE_DEFAULTS = [
@@ -177,6 +179,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       },
     }).then((ui) => {
       ui.setDetached(detachedIds);
+      ui.setSelectShortcut(selectBinding);
       return ui;
     });
     commentsUi.catch(() => {
@@ -1505,6 +1508,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         at: typeof at === "number" ? at : Date.now(),
         canResolve: Reflect.get(value, "canResolve") === true,
         working: Reflect.get(value, "working") === true,
+        unread: Reflect.get(value, "unread") === true,
       },
     ];
   }
@@ -1553,6 +1557,17 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   let selectMode: PreviewSelectMode = "off";
 
+  let selectBinding: string = PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY;
+
+  function applySelectBinding(binding: string): void {
+    if (embedded || binding === "" || binding === selectBinding) return;
+    selectBinding = binding;
+    const { key, ctrl, shift, alt, meta } = parseHotkey(binding);
+    selectShortcut = { key, ctrl, shift, alt, meta };
+    toolbar?.update({ selectShortcutLabel: formatForDisplay(binding) });
+    void commentsUi?.then((ui) => ui.setSelectShortcut(binding));
+  }
+
   let showLocalToast: ReturnType<typeof mountToast> | null = null;
 
   function notify(message: string, tone: PreviewToastTone): void {
@@ -1573,7 +1588,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     setMode(selectMode !== "off");
     if (event === "shortcut") {
       notify(
-        previewCommentModeNotice(selectMode, PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY),
+        previewCommentModeNotice(selectMode, formatForDisplay(selectBinding)),
         "success",
       );
     }
@@ -1876,6 +1891,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 at: comment.timestamp,
                 canResolve: comment.kind === "message",
                 working: comment.reply?.status === "working",
+                unread: comment.unread,
               },
             ]
           : [],
@@ -1891,7 +1907,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   function pollComments(session: EvaSession): void {
     if (document.hidden) return;
     listComments(session).then(
-      (comments) => {
+      ({ comments, selectShortcut: binding }) => {
+        applySelectBinding(binding);
         showComments(comments);
         toolbar?.update({
           commentCount: comments.filter((c) => c.resolved === null).length,

@@ -6,7 +6,7 @@ export interface SketchPoint {
 
 export type SketchStroke = SketchPoint[];
 
-export const SKETCH_INK = "#ef4444";
+const SKETCH_INK = "#ef4444";
 const MAX_WIDTH = 4;
 const MIN_WIDTH = 1.75;
 const SPEED_THINNING = 0.12;

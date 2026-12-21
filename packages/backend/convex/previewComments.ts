@@ -4,6 +4,7 @@ import {
   parseAnnotationDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
+import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { previewCommentsTokenCaller } from "./_auth/previewCommentsToken";
 import {
@@ -33,12 +34,25 @@ import {
   previewPagePointValidator,
 } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
+import { SHORTCUT_DEFS } from "./_validators/shortcuts";
 import { taskHref } from "./_agentTasks/taskHref";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
   addThreadReply,
   stickyTurnSettings,
 } from "./_sessions/execution";
+import {
+  findThreadParticipant,
+  markThreadRead,
+  threadReadState,
+  threadReadStateValidator,
+} from "./_messages/threadParticipants";
+import {
+  dataMentionItemValidator,
+  entityValidator,
+  homeRepoMentionItems,
+  readableEntity,
+} from "./_mentions/listData";
 
 const MAX_COMMENTS = 200;
 const EXCERPT_LENGTH = 280;
@@ -76,6 +90,7 @@ const previewCommentValidator = v.union(
     id: v.id("messages"),
     ...commentFields,
     reply: v.optional(replyValidator),
+    unread: v.boolean(),
     resolved: v.optional(v.object({ at: v.number(), byName: v.string() })),
     replies: v.number(),
     replierIds: v.array(v.id("users")),
@@ -110,13 +125,57 @@ function replyOf(row: Doc<"messages">) {
   return { status: "done" as const, excerpt: plainExcerpt(row.content) };
 }
 
-async function findReplyRow(ctx: QueryCtx, comment: Doc<"messages">) {
-  return comment.answerId === undefined ? null : await ctx.db.get(comment.answerId);
+const MAX_EVA_POSTS = 50;
+
+async function evaPostsOf(
+  ctx: QueryCtx,
+  comment: Doc<"messages">,
+): Promise<Doc<"messages">[]> {
+  const [answer, quoting] = await Promise.all([
+    comment.answerId === undefined ? null : ctx.db.get(comment.answerId),
+    ctx.db
+      .query("messages")
+      .withIndex("by_reply_quote", (q) => q.eq("replyQuote.messageId", comment._id))
+      .take(MAX_EVA_POSTS),
+  ]);
+  const ownAnswer =
+    answer &&
+    (answer.replyQuote === undefined || answer.replyQuote.messageId === comment._id)
+      ? [answer]
+      : [];
+  const byId = new Map(
+    [...ownAnswer, ...quoting]
+      .filter((row) => row.role === "assistant" && row.parentId === comment.parentId)
+      .map((row) => [row._id, row]),
+  );
+  return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
-  const row = await findReplyRow(ctx, comment);
-  return row ? replyOf(row) : undefined;
+/**
+ * Eva's latest post on the comment, and whether the caller has not read it
+ * yet. Only for threads the caller is in: their own comment, or one they
+ * replied to or were mentioned in.
+ */
+async function evaReplyOf(
+  ctx: QueryCtx,
+  comment: Doc<"messages">,
+  userId: Id<"users">,
+) {
+  const latest = (await evaPostsOf(ctx, comment)).at(-1);
+  if (!latest) return { reply: undefined, unread: false };
+  const reply = replyOf(latest);
+  if (latest.finishedAt === undefined) return { reply, unread: false };
+  const own = comment.userId === userId;
+  const row = await findThreadParticipant(ctx.db, userId, comment._id);
+  return {
+    reply,
+    unread: (own || row !== null) && latest.finishedAt > (row?.lastReadAt ?? 0),
+  };
+}
+
+function withAbsoluteEvaLinks(markdown: string): string {
+  const base = tryGetEvaBaseUrl();
+  return base ? markdown.replace(/\]\(\/(?!\/)/g, `](${base}/`) : markdown;
 }
 
 async function namesOf(
@@ -226,8 +285,8 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const [reply, pin] = await Promise.all([
-          findReply(ctx, row),
+        const [{ reply, unread }, pin] = await Promise.all([
+          evaReplyOf(ctx, row, userId),
           pinOf(ctx, annotation, row.attachmentStorageIds),
         ]);
         const { resolvedAt, resolvedBy } = annotation;
@@ -244,6 +303,7 @@ async function listComments(
             ? { lastReplyAt: row.lastReplyAt }
             : {}),
           ...(reply ? { reply } : {}),
+          unread,
           ...(resolvedAt !== undefined
             ? {
                 resolved: {
@@ -401,6 +461,19 @@ export const listForUser = internalQuery({
     ),
 });
 
+/** The user's Select element shortcut, so a direct link matches the Preview tab. */
+export const selectShortcutForUser = internalQuery({
+  args: { userId: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(normalizeIdOrThrow(ctx.db, "users", args.userId, "User"));
+    return (
+      user?.shortcutOverrides?.previewSelectElement ??
+      SHORTCUT_DEFS.previewSelectElement.defaultHotkey
+    );
+  },
+});
+
 /** Throws unless the token's user may still open the token's chat. */
 export const requireAccessForUser = internalQuery({
   args: { userId: v.string(), chatId: v.string() },
@@ -494,23 +567,17 @@ async function threadOf(
   userId: Id<"users">,
   inChat?: Id<"sessionChats">,
 ) {
-  const root = await ctx.db.get(rootId);
-  const chatId = root ? ctx.db.normalizeId("sessionChats", root.parentId) : null;
-  if (!root || !chatId || (inChat !== undefined && inChat !== chatId)) {
-    throw new Error("Comment not found");
-  }
-  await getSessionChatWithAccess(ctx.db, chatId, userId);
+  const { root } = await commentChat(ctx, rootId, userId, inChat);
   const rows = await ctx.db
     .query("messages")
     .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
     .take(MAX_COMMENTS);
-  const answer = await findReplyRow(ctx, root);
-  const answered =
-    answer && answer.stopped !== true && answer.errorDetail === undefined && answer.errorType === undefined
-      ? [answer]
-      : [];
+  const evaPosts = (await evaPostsOf(ctx, root)).filter(
+    (row) =>
+      row.stopped !== true && row.errorDetail === undefined && row.errorType === undefined,
+  );
   const posts = [
-    ...answered,
+    ...evaPosts,
     ...rows.filter((row) => row.isSystemAlert !== true && !isTaskEvent(row)),
   ].sort((a, b) => a.timestamp - b.timestamp);
   const names = await namesOf(
@@ -524,7 +591,9 @@ async function threadOf(
         id: row._id,
         author: eva ? "Eva" : nameOf(names, row.userId),
         eva,
-        text: tokenizedToDisplayText(row.content),
+        text: eva
+          ? withAbsoluteEvaLinks(tokenizedToDisplayText(row.content))
+          : tokenizedToDisplayText(row.content),
         attachments: await attachmentsOf(ctx, row.attachmentStorageIds),
         timestamp: row.timestamp,
         working: eva && row.finishedAt === undefined,
@@ -532,6 +601,92 @@ async function threadOf(
     }),
   );
 }
+
+const threadQuestionValidator = v.union(
+  v.object({
+    askedAt: v.number(),
+    questions: v.array(
+      v.object({
+        question: v.string(),
+        header: v.string(),
+        multiSelect: v.boolean(),
+        options: v.array(v.object({ label: v.string(), description: v.string() })),
+      }),
+    ),
+  }),
+  v.null(),
+);
+
+async function commentChat(
+  ctx: QueryCtx,
+  rootId: Id<"messages">,
+  userId: Id<"users">,
+  inChat?: Id<"sessionChats">,
+) {
+  const root = await ctx.db.get(rootId);
+  const chatId = root ? ctx.db.normalizeId("sessionChats", root.parentId) : null;
+  if (!root || !chatId || (inChat !== undefined && inChat !== chatId)) {
+    throw new Error("Comment not found");
+  }
+  const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+  return { root, chat };
+}
+
+async function questionOf(
+  ctx: QueryCtx,
+  rootId: Id<"messages">,
+  userId: Id<"users">,
+  inChat?: Id<"sessionChats">,
+) {
+  const { root, chat } = await commentChat(ctx, rootId, userId, inChat);
+  const pin = chat.pinnedQuestion;
+  if (pin?.messageId === undefined) return null;
+  const [asker, posts] = await Promise.all([
+    ctx.db.get(pin.messageId),
+    evaPostsOf(ctx, root),
+  ]);
+  const asked =
+    asker !== null &&
+    posts.some((post) => post._id === asker._id || post.timestamp === asker.timestamp);
+  const questions = asked ? parsePendingQuestion(pin.payload) : null;
+  return questions ? { askedAt: pin.askedAt, questions } : null;
+}
+
+async function answerQuestionIn(
+  ctx: MutationCtx,
+  params: {
+    userId: Id<"users">;
+    id: Id<"messages">;
+    askedAt: number;
+    answer: string;
+    inChat?: Id<"sessionChats">;
+  },
+): Promise<null> {
+  const { chat } = await commentChat(ctx, params.id, params.userId, params.inChat);
+  if (chat.pinnedQuestion?.askedAt !== params.askedAt) {
+    throw new Error("This question was already answered");
+  }
+  await sendChatMessage(
+    { ...ctx, userId: params.userId },
+    { target: chat._id, message: params.answer, timeZone: undefined },
+  );
+  await ctx.db.patch(chat._id, { pinnedQuestion: undefined });
+  return null;
+}
+
+/** The chat's pinned question, when Eva asked it about this comment. */
+export const question = authQuery({
+  args: { id: v.id("messages") },
+  returns: threadQuestionValidator,
+  handler: (ctx, args) => questionOf(ctx, args.id, ctx.userId),
+});
+
+export const answerQuestion = authMutation({
+  args: { id: v.id("messages"), askedAt: v.number(), answer: v.string() },
+  returns: v.null(),
+  handler: (ctx, args) =>
+    answerQuestionIn(ctx, { userId: ctx.userId, ...args }),
+});
 
 /** A preview comment's thread replies, oldest first, for the comments drawer. */
 export const thread = authQuery({
@@ -648,6 +803,40 @@ export const threadByToken = query({
   },
 });
 
+/** `previewComments.question` for a direct link, limited to the token's chat. */
+export const questionByToken = query({
+  args: { token: v.string(), id: v.id("messages") },
+  returns: threadQuestionValidator,
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await questionOf(ctx, args.id, caller.userId, caller.chatId);
+  },
+});
+
+/** `previewComments.answerQuestion` for a direct link, limited to the token's chat. */
+export const answerQuestionByToken = mutation({
+  args: {
+    token: v.string(),
+    id: v.id("messages"),
+    askedAt: v.number(),
+    answer: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.id);
+    return await answerQuestionIn(ctx, {
+      userId: caller.userId,
+      id: args.id,
+      askedAt: args.askedAt,
+      answer: args.answer,
+      inChat: caller.chatId,
+    });
+  },
+});
+
 /**
  * `teamMembers.listForRepo` for a direct link: the teammates on the token
  * chat's repo, by name only. The previewed page's own scripts can read the
@@ -695,6 +884,58 @@ export const replyByToken = mutation({
       attachmentStorageIds: args.attachments ?? [],
       inChat: caller.chatId,
     });
+  },
+});
+
+/** `threads.readState` for a direct link, limited to the token chat's comments. */
+export const threadReadStateByToken = query({
+  args: { token: v.string(), rootId: v.id("messages") },
+  returns: threadReadStateValidator,
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.rootId);
+    return await threadReadState(ctx.db, caller.userId, args.rootId);
+  },
+});
+
+/** `threads.markRead` for a direct link, limited to the token chat's comments. */
+export const markThreadReadByToken = mutation({
+  args: { token: v.string(), rootId: v.id("messages") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    await requireCommentInChat(ctx, caller.chatId, args.rootId);
+    const root = await ctx.db.get(args.rootId);
+    if (root) await markThreadRead(ctx, caller.userId, root, false);
+    return null;
+  },
+});
+
+/**
+ * `mentions.listData` for a direct link: the `#` candidates of the token
+ * chat's repo. Other repos stay out, since the previewed page can read the token.
+ */
+export const mentionDataByToken = query({
+  args: { token: v.string() },
+  returns: v.array(dataMentionItemValidator),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return [];
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await homeRepoMentionItems(ctx.db, session.repoId);
+  },
+});
+
+/** `mentions.getEntity` for a direct link, limited to the token chat's repo. */
+export const mentionEntityByToken = query({
+  args: { token: v.string(), id: v.string() },
+  returns: v.union(entityValidator, v.null()),
+  handler: async (ctx, args) => {
+    const caller = await previewCommentsTokenCaller(ctx.db, args.token);
+    if (!caller) return null;
+    const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
+    return await readableEntity(ctx.db, args.id, caller.userId, session.repoId);
   },
 });
 

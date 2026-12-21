@@ -29,7 +29,6 @@ import {
   roleUserValidator,
   roleValidator,
   routedAuthorKindValidator,
-  routedSourceKindValidator,
   routedThreadStatusValidator,
   runModeValidator,
   runStatusValidator,
@@ -283,8 +282,6 @@ export const chatParentIdValidator = v.union(
 
 export type ChatParentId = Infer<typeof chatParentIdValidator>;
 
-export const chatTurnEntityIdValidator = chatParentIdValidator;
-
 export const chatReadParentIdValidator = v.union(
   v.id("sessionChats"),
   v.id("sessions"),
@@ -492,6 +489,7 @@ const prSummaryFields = {
 export const pinnedQuestionValidator = v.object({
   payload: v.string(),
   askedAt: v.number(),
+  messageId: v.optional(v.id("messages")),
 });
 
 export const sessionChatFields = {
@@ -866,7 +864,6 @@ export const automationTriggerValidator = v.union(
     label: v.optional(v.string()),
   }),
 );
-
 
 export const automationFields = {
   ...entityNumIdFields,
@@ -1657,7 +1654,7 @@ export const workProfileFields = {
 export const routedThreadFields = {
   teamId: v.id("teams"),
   repoId: v.id("githubRepos"),
-  sourceKind: routedSourceKindValidator,
+  sourceKind: chatEntityKindValidator,
   sourceId: v.string(),
   sourceNumId: v.optional(v.number()),
   sourceTitle: v.string(),

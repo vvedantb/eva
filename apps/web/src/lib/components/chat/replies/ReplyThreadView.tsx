@@ -20,10 +20,8 @@ import {
   threadAnswerContent,
   threadPendingQuestion,
 } from "@eva/shared";
-import {
-  parsePendingQuestion,
-  type ParsedQuestion,
-} from "@eva/shared/pendingQuestion";
+import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import type { ParsedQuestion } from "@eva/shared/questionAnswers";
 import {
   findNewMessageIds,
   useThreadReadState,

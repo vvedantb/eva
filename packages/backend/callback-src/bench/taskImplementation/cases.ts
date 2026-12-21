@@ -7,7 +7,7 @@ export const REPO_ROOT = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../../../..",
 );
-export const CASES_FILE = join(
+const CASES_FILE = join(
   REPO_ROOT,
   "benchmarks/task-implementation/cases.json",
 );

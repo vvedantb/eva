@@ -30,9 +30,12 @@ function isQuotablePersonMessage(
  * Splits a finished coordinator reply by topic (`splitCoordinatorReply`):
  * the turn's bubble keeps the first part, and each next part becomes its own
  * assistant row, each with a quote of the person's message it answers. A
- * thread turn, an automatic wake turn or a failed turn posts
- * one bubble with no quote; only the `<reply>` tags come out. Runs in the
- * same mutation that writes the reply, so no client sees the tags.
+ * thread turn or a failed turn posts one bubble with no quote; only the
+ * `<reply>` tags come out. Runs in the
+ * same mutation that writes the reply, so no client sees the tags. On an
+ * automatic wake turn only preview comments are quoted, even a single one:
+ * the reply lands far from the comment, and the comments drawer shows every
+ * reply that quotes its comment.
  */
 export async function splitCoordinatorTurnReply(
   ctx: MutationCtx,
@@ -50,10 +53,8 @@ export async function splitCoordinatorTurnReply(
     return;
   }
 
-  const quotable =
-    turn.replyTo === undefined &&
-    !isCoordinatorWakePrompt(turn.prompt) &&
-    reply.errorType === undefined;
+  const wake = isCoordinatorWakePrompt(turn.prompt);
+  const quotable = turn.replyTo === undefined && reply.errorType === undefined;
   const quotedIds = quotable
     ? new Set(
         parseReplyParts(reply.content).flatMap((part) =>
@@ -66,10 +67,17 @@ export async function splitCoordinatorTurnReply(
     [...quotedIds].map(async (quotedId) => {
       const id = ctx.db.normalizeId("messages", quotedId);
       const row = id ? await ctx.db.get(id) : null;
-      if (isQuotablePersonMessage(row, chatId)) rows.set(quotedId, row);
+      if (
+        isQuotablePersonMessage(row, chatId) &&
+        (!wake || row.annotation !== undefined)
+      ) {
+        rows.set(quotedId, row);
+      }
     }),
   );
-  const parts = splitCoordinatorReply(reply.content, (id) => rows.has(id));
+  const parts = splitCoordinatorReply(reply.content, (id) => rows.has(id), {
+    quoteSinglePart: wake,
+  });
   const quoteOf = (messageId: string | undefined) => {
     const row = messageId === undefined ? undefined : rows.get(messageId);
     return row ? { messageId: row._id, text: replyQuoteText(row.content) } : undefined;

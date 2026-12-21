@@ -91,8 +91,7 @@ export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: bo
   );
 }
 
-/** An icon and a sender name above a bubble, then " · " and the time when `at` is set, as the web `SenderRow`. */
-export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
+function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
   const textStyle = { fontSize: 11, lineHeight: 16, color: theme.mutedForeground };
   return (
@@ -106,7 +105,7 @@ export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; a
   );
 }
 
-export function EvaSenderRow({ at }: { at?: number }) {
+function EvaSenderRow({ at }: { at?: number }) {
   return <SenderRow icon={<IconEva title="Eva" size={16} />} name={BUBBLE_CHAT_NAME.coordinator} at={at} />;
 }
 

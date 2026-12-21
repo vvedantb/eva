@@ -7,6 +7,7 @@ export function setEmbedPortalTarget(element: HTMLElement): void {
 /**
  * The build patches `@radix-ui/react-portal` to call this for its default
  * container, since the kit offers no portal container setting.
+ * @public
  */
 export function embedPortalTarget(): HTMLElement {
   return target ?? document.body;

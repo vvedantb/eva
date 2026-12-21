@@ -14,6 +14,7 @@ import {
 } from "../_shared/readLimits";
 import { coordinatorWakeMessage, wakeMessageLines } from "@eva/shared";
 import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
+import { commentHintLines } from "./commentTasks";
 
 type WakeRow = Pick<
   Doc<"projectCoordinatorWakes">,
@@ -152,13 +153,18 @@ export async function deliverPendingCoordinatorWakes(
   const pending = all.filter((row) => !covered.has(row._id));
   const context = await ensureOwnerChat(ctx, { kind: "project", project });
   const repo = await ctx.db.get(context.session.repoId);
-  const carried = await takeQueuedWakeLines(ctx, context.chat._id);
+  const [carried, hints] = await Promise.all([
+    takeQueuedWakeLines(ctx, context.chat._id),
+    commentHintLines(
+      ctx.db,
+      pending.flatMap((row) => (row.sessionId === undefined ? [] : [row.sessionId])),
+    ),
+  ]);
   await queueSystemChatMessage(ctx, {
     context,
     userId: project.userId,
     content: coordinatorWakeMessage([
-      ...carried,
-      ...pending.map((row) => `- ${row.text}`),
+      ...new Set([...carried, ...pending.map((row) => `- ${row.text}`), ...hints]),
     ]),
     systemSender: { kind: "projectUpdate" },
     settings: {

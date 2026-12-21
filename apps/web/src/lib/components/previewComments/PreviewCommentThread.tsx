@@ -1,22 +1,16 @@
-import type { ReactNode } from "react";
+import { useTransition } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { compactRelativeTime } from "@eva/shared/dates";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
-import { InitialsAvatar } from "@eva/shared/user-initials";
-import {
-  PREVIEW_COMMENTS_COPY,
-  previewAuthorInitials,
-} from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import {
   Button,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
 } from "@vvedantb/ui";
-import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconArrowLeft,
   IconChevronDown,
@@ -28,11 +22,11 @@ import {
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
-import {
-  ChatMessageContextMenu,
-  ChatMessageMenuButton,
-} from "@/lib/components/chat/ChatMessageContextMenu";
+import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
 import { previewCommentLinkHref } from "@eva/shared/messageLink";
+import { ChatInlineQuestion } from "@/lib/components/chat/ChatQuestionDock";
+import { catchMutationError } from "@/lib/utils/mutationToast";
+import { PreviewPostMarkdown } from "./PreviewPostMarkdown";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { copyLink } from "@/lib/utils/copyLink";
 import {
@@ -42,8 +36,7 @@ import {
   ResolveButton,
   ResolvedNote,
   ViewButton,
-  messageLinkItems,
-  threadLinkItems,
+  previewCommentHrefs,
   type PreviewComment,
   type PreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -77,7 +70,7 @@ export function PreviewCommentThread({
 }) {
   const replies = useQuery(api.previewComments.thread, { id: comment.id });
   const reply = useMutation(api.previewComments.reply);
-  useThreadReadState({ rootId: comment.id, active: true });
+  useThreadReadState({ rootId: comment.id, active: true, evaUnread: comment.unread });
   return (
     <>
       <div
@@ -144,77 +137,60 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <ChatMessageContextMenu
-          menuButton="inChild"
+        <CommentPost
+          author={{ kind: "person", name: comment.author }}
+          at={comment.timestamp}
           content={comment.feedback}
-          extraItems={[
-            ...messageLinkItems(links, comment.id),
-            ...threadLinkItems(links, comment.id),
-          ]}
+          menuItems={commentMenuItems(previewCommentHrefs(links, comment.id))}
         >
-          <div>
-            <PostHeader
-              avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
-              name={comment.author}
-              at={comment.timestamp}
-            />
-            <MentionText
-              text={withEvaMentionToken(comment.feedback)}
-              className="mt-1.5 whitespace-pre-wrap break-words text-sm"
-            />
-            <CommentImages comment={comment} />
-            <DetachedNote detached={detached} />
-            <PageCard
-              comment={comment}
-              onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
-            />
-            <ResolvedNote comment={comment} />
-            {onView ? (
-              <div className="mt-1.5 flex">
-                <ViewButton comment={comment} onView={onView} />
-              </div>
-            ) : null}
-          </div>
-        </ChatMessageContextMenu>
+          <MentionText
+            text={withEvaMentionToken(comment.feedback)}
+            className="whitespace-pre-wrap break-words text-sm"
+          />
+          <CommentImages comment={comment} />
+          <DetachedNote detached={detached} />
+          <PageCard
+            comment={comment}
+            onOpen={onOpenPage ? () => onOpenPage(comment) : undefined}
+          />
+          <ResolvedNote comment={comment} />
+          {onView ? (
+            <div className="mt-1.5 flex">
+              <ViewButton comment={comment} onView={onView} />
+            </div>
+          ) : null}
+        </CommentPost>
         {replies?.map((post) => (
-          <ChatMessageContextMenu
+          <CommentPost
             key={post.id}
-            menuButton="inChild"
+            author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
+            at={post.timestamp}
             content={post.working ? "" : post.text}
-            extraItems={threadLinkItems(links, comment.id)}
+            menuItems={commentMenuItems({
+              threadHref: previewCommentHrefs(links, comment.id).threadHref,
+            })}
           >
-            <div>
-              <PostHeader
-                avatar={
-                  post.eva ? (
-                    <IconEva title="Eva" size={20} />
-                  ) : (
-                    <InitialsAvatar initials={previewAuthorInitials(post.author)} />
-                  )
-                }
-                name={post.author}
-                at={post.timestamp}
-              />
-              {post.working ? (
-                <WorkingBubble
-                  label={PREVIEW_COMMENTS_COPY.working}
-                  className="mt-1 ml-7"
-                />
-              ) : (
-                <>
+            {post.working ? (
+              <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} className="ml-7" />
+            ) : (
+              <>
+                {post.eva ? (
+                  <PreviewPostMarkdown text={post.text} className="pl-7 text-sm" />
+                ) : (
                   <MentionText
                     text={post.text}
-                    className="mt-1 whitespace-pre-wrap break-words pl-7 text-sm"
+                    className="whitespace-pre-wrap break-words pl-7 text-sm"
                   />
-                  <CommentAttachments
-                    attachments={post.attachments}
-                    className="mt-2 mb-0 pl-7"
-                  />
-                </>
-              )}
-            </div>
-          </ChatMessageContextMenu>
+                )}
+                <CommentAttachments
+                  attachments={post.attachments}
+                  className="mt-2 mb-0 pl-7"
+                />
+              </>
+            )}
+          </CommentPost>
         ))}
+        <ThreadQuestion commentId={comment.id} />
         </ConversationContent>
         <ConversationScrollButton resetKey={comment.id} />
       </Conversation>
@@ -232,23 +208,28 @@ export function PreviewCommentThread({
   );
 }
 
-function PostHeader({
-  avatar,
-  name,
-  at,
-}: {
-  avatar: ReactNode;
-  name: string;
-  at: number;
-}) {
+function ThreadQuestion({ commentId }: { commentId: MessageComment["id"] }) {
+  const pinned = useQuery(api.previewComments.question, { id: commentId });
+  const answerQuestion = useMutation(api.previewComments.answerQuestion);
+  const [answering, startAnswer] = useTransition();
+  if (!pinned) return null;
+  const onAnswer = async (answer: string) => {
+    startAnswer(async () => {
+      await catchMutationError(
+        answerQuestion({ id: commentId, askedAt: pinned.askedAt, answer }),
+        PREVIEW_COMMENTS_COPY.answerFailed,
+        "preview-comment-answer",
+      ).catch(() => {});
+    });
+  };
   return (
-    <div className="flex min-w-0 items-center gap-2 text-2xs text-muted-foreground">
-      {avatar}
-      <span className="min-w-0 truncate text-xs font-medium text-foreground">
-        {name}
-      </span>
-      <span className="shrink-0 tabular-nums">{compactRelativeTime(at)}</span>
-      <ChatMessageMenuButton className="-my-1 ml-auto size-5" />
+    <div className="pl-7">
+      <ChatInlineQuestion
+        key={pinned.askedAt}
+        questions={pinned.questions}
+        onAnswer={onAnswer}
+        isLoading={answering}
+      />
     </div>
   );
 }

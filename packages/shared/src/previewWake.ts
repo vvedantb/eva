@@ -22,6 +22,13 @@ export const previewWakeSearchSchema = z.object({
   path: z.string().optional(),
 });
 
+/** A chat's preview link. A project chat shows the project preview, never the coordinator's own sandbox. */
+export function chatPreviewWakeKind(
+  kind: "session" | "project",
+): PreviewWakeKind {
+  return kind === "project" ? "project-preview" : kind;
+}
+
 export function previewWakePath(params: PreviewWakeParams): string {
   const search = new URLSearchParams();
   if (params.port !== undefined) search.set("port", String(params.port));

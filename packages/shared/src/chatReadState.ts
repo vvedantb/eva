@@ -51,12 +51,15 @@ export function useChatReadState({
 
 export type ThreadReadState = FunctionReturnType<typeof api.threads.readState>;
 
+/** `evaUnread`: an Eva answer outside the thread's replies (a preview comment's) is unread, so mark it read too. */
 export function useThreadReadState({
   rootId,
   active,
+  evaUnread = false,
 }: {
   rootId: string;
   active: boolean;
+  evaUnread?: boolean;
 }): { state: ThreadReadState | undefined; newSinceAt: number | undefined } {
   const state = useQuery(api.threads.readState, { rootId });
   const markRead = useMutation(api.threads.markRead);
@@ -68,7 +71,7 @@ export function useThreadReadState({
     setCaptured({ rootId, anchor: state !== null && state.unread > 0 ? (state.lastReadAt ?? 0) : undefined });
   }
 
-  const hasUnread = (state?.unread ?? 0) > 0;
+  const hasUnread = (state?.unread ?? 0) > 0 || evaUnread;
   const loaded = state !== undefined;
   /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {

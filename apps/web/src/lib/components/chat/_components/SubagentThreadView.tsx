@@ -27,7 +27,7 @@ export interface SubagentSource {
 
 const PARENT_TITLE_MAX = 32;
 
-export function shortThreadParentTitle(title: string): string {
+function shortThreadParentTitle(title: string): string {
   return title.length > PARENT_TITLE_MAX
     ? `${title.slice(0, PARENT_TITLE_MAX - 1).trimEnd()}…`
     : title;

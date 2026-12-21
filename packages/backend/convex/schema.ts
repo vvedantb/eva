@@ -192,6 +192,7 @@ const schema = defineSchema({
     .index("by_parent_reply_event", ["parentId", "replyTo", "taskEvent.field"])
     .index("by_reply_to", ["replyTo"])
     .index("by_answer", ["answerId"])
+    .index("by_reply_quote", ["replyQuote.messageId"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
     .index("by_coordinator_session", ["coordinatorLink.sessionId", "timestamp"])
@@ -313,6 +314,11 @@ const schema = defineSchema({
   backgroundProcesses: defineTable(backgroundProcessFields)
     .index("by_session_and_status", ["sessionId", "status"])
     .index("by_session_and_key", ["sessionId", "key"]),
+  previewCommentTasks: defineTable({
+    commentId: v.id("messages"),
+    sessionId: v.id("sessions"),
+    linkedAt: v.number(),
+  }).index("by_session_and_comment", ["sessionId", "commentId"]),
   previewOrigins: defineTable({
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),

@@ -12,7 +12,8 @@ import {
   type ResolvedMediaEntry,
   threadPendingQuestion,
 } from "@eva/shared";
-import { formatQuestionAnswers, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { formatQuestionAnswers } from "@eva/shared/questionAnswers";
 import { findNewMessageIds, useThreadReadState } from "@eva/shared/chatReadState";
 import { ChoiceQuestion, MessageContent, PromptInput } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
@@ -175,7 +176,7 @@ export default function ReplyThreadScreen() {
     const text = (
       <>
         <UserAttachments attachments={comment ? previewCommentAttachments(message) : messageAttachments(message)} />
-        {comment ? <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} /> : null}
+        {comment ? <PreviewCommentPage comment={comment} onOpenPage={openPreviewPage} /> : null}
         <UserMessageText content={comment?.text ?? message.content} />
       </>
     );
