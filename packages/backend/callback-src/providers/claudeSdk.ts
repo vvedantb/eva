@@ -305,7 +305,6 @@ const UNSUPPORTED_TOOLS = [
   "ListAgents",
 ];
 
-/** `allowedTools` only pre-approves; a tool missing from it must be denied here. */
 function deniedTools(): string[] {
   const allowed = new Set(ALLOWED_TOOLS.split(","));
   return [

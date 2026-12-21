@@ -631,8 +631,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     }),
   );
 
-  // Only a one-shot job's token names an entity without a kind: a chat has
-  // both, and a client outside Eva has neither.
   const isUnattendedRun =
     !isAve && entityId !== undefined && entityKind === undefined;
   if (isUnattendedRun && scopedRepoId !== undefined) {

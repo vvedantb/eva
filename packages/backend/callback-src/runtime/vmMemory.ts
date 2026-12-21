@@ -185,7 +185,6 @@ function readOomCandidates(): OomCandidate[] {
   });
 }
 
-/** Returns the name of the killed process, or null when nothing was killed. */
 function killWorstProcess(sample: VmMemory): string | null {
   const victims = rankOomVictims(
     readOomCandidates(),

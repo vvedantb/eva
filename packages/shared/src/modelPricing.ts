@@ -46,7 +46,6 @@ export const CLAUDE_PRICING_PER_MILLION: Record<string, ModelPricing> = {
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
-  // Rate for prompts up to 100K tokens; longer prompts cost 5x.
   "claude-haiku-5-5": anthropicRow(0.1, 0.01, 0.125, 0.5),
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5),
 };

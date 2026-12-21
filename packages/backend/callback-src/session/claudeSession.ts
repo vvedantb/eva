@@ -80,12 +80,6 @@ const LAUNCH_SYSTEM_TEXT = SYSTEM_PROMPT
   ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
   : EVA_SDK_SYSTEM_APPEND;
 
-/**
- * `used` is the system text the conversation started with. It must not change
- * on resume: the API ties the saved thinking blocks to it and can answer 400.
- * `latest` is the newest text the model has been given, in the system prompt
- * or in a later turn.
- */
 type HeldSystemPrompt = { used: string; latest: string };
 
 const launchSystemPrompt = (): HeldSystemPrompt => ({
