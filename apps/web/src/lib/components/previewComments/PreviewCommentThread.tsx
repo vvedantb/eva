@@ -168,7 +168,7 @@ export function PreviewCommentThread({
             at={post.timestamp}
             content={post.working ? "" : post.text}
             commentId={post.id}
-            className={post.id === linkedReplyId ? "rounded-md t-anchor-flash" : undefined}
+            className={post.id === linkedReplyId ? "rounded-control t-anchor-flash" : undefined}
             menuItems={commentMenuItems({
               linkHref: previewCommentHref(links, comment.id, post.id),
             })}
