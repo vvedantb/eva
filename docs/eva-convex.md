@@ -11,7 +11,7 @@ Read this when touching `packages/backend` / Convex schema, queries, mutations, 
 ## Types
 
 - Never manually define interfaces for Convex documents.
-- Always import: `Doc<"tableName">`, `Id<"fieldName">`, `FunctionReturnType<typeof api.functionName>`
+- Always import: `Doc<"tableName">`, `Id<"tableName">`, `FunctionReturnType<typeof api.functionName>`
 - Convex types are the single source of truth. Never duplicate schema types manually.
 - If the schema changes, all consumers must update automatically.
 

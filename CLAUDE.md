@@ -14,6 +14,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Implementing from an agreed plan: just implement.
 - Simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
 - Plans cover every step and unresolved question, in few words; use `grill-me` / AskUserQuestion to interview until shared understanding.
+- In a long task, post a one-line update in chat after each finished step; keep the full report for the end.
 - Explain changes when done. Check web/docs when needed.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
@@ -27,7 +28,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Do not run dev / lint / build unless the user asks.
 - After medium+ changes: `tsc` where relevant; `/changelog` (one file in `internal/changelog/<YYYY-MM-DD>/`).
 - Tests: default is no new test; a test must call real code and fail when behaviour breaks.
-- Before a PR that touches async code, run `/parallel-awaits` with `--diff origin/main`.
+- Before you push a change to async code, run `/parallel-awaits` with `--diff origin/main`.
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam; it has a measured GPU cost.
