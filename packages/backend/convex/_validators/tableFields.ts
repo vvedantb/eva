@@ -377,6 +377,7 @@ export const coordinatorContextValidator = v.object({
   briefHash: v.optional(v.string()),
   repoPromptHash: v.optional(v.string()),
   instructionsHash: v.optional(v.string()),
+  platformHash: v.optional(v.string()),
   taskBriefHash: v.optional(v.string()),
 });
 

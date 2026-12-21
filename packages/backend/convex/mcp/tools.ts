@@ -36,6 +36,7 @@ import { previewTools } from "../_mcp/previewTools";
 import { renderUiTool } from "../_mcp/renderUiTool";
 import { renderHtmlTool } from "../_mcp/renderHtmlTool";
 import { sendEmailTool } from "../_mcp/sendEmailTool";
+import { reportBrokenEnvironmentTool } from "../_mcp/reportBrokenEnvironmentTool";
 import {
   submitFeedbackTool,
   type SubmitFeedbackOutcome,
@@ -629,6 +630,30 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         : { kind: "external", feedbackId: stored.feedbackId };
     }),
   );
+
+  const isUnattendedRun =
+    !isAve && entityId !== undefined && entityKind === undefined;
+  if (isUnattendedRun && scopedRepoId !== undefined) {
+    tools.push(
+      reportBrokenEnvironmentTool(async (problem) => {
+        const { userId } = await getContext();
+        const stored = await ctx.runMutation(
+          internal.feedback.createExternalFromAgent,
+          {
+            userId,
+            repoId: scopedRepoId,
+            sentiment: "negative",
+            comment: `Broken environment: ${problem}`,
+          },
+        );
+        if (stored.status === "rate_limited") {
+          console.error(
+            `[MCP][report_broken_environment] daily limit reached, not stored: entityId=${entityId}`,
+          );
+        }
+      }),
+    );
+  }
 
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(

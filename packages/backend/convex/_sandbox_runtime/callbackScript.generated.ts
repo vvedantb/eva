@@ -106,6 +106,7 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
+  "claude-haiku-5-5": anthropicRow(0.1, 0.01, 0.125, 0.5),
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
@@ -1261,8 +1262,12 @@ var LOW_MEMORY_AVAILABLE_MB = 1024;
 function isLowMemory(sample) {
   return sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB || sample.swapTotalMb > 0 && sample.swapUsedMb * 2 > sample.swapTotalMb;
 }
+var lowMemoryReported = false;
 function lowMemoryNotice(sample = readVmMemory()) {
-  if (sample === null || !isLowMemory(sample)) return null;
+  if (sample === null) return null;
+  const alreadyReported = lowMemoryReported;
+  lowMemoryReported = isLowMemory(sample);
+  if (!lowMemoryReported || alreadyReported) return null;
   return [
     \`Eva: this sandbox is low on memory (\${sample.memAvailableMb} MB RAM free, \${sample.swapUsedMb} of \${sample.swapTotalMb} MB swap used).\`,
     "A memory-heavy command now can freeze the VM and end this turn.",
@@ -1329,20 +1334,20 @@ function killWorstProcess(sample) {
     log(
       \`memory guard killed pid=\${victim.pid} name=\${victim.name} rssMb=\${victim.rssMb} oomScore=\${victim.oomScore} memAvailableMb=\${sample.memAvailableMb} swapUsedMb=\${sample.swapUsedMb}/\${sample.swapTotalMb}\`
     );
-    return true;
+    return victim.name;
   }
-  return false;
+  return null;
 }
 function startMemoryGuard() {
   const timer = setInterval(() => {
     const sample = readVmMemory();
     if (sample === null || !isCriticalMemory(sample)) return;
     if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
-    if (killWorstProcess(sample)) {
-      try {
-        writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "");
-      } catch {
-      }
+    const victimName = killWorstProcess(sample);
+    if (victimName === null) return;
+    try {
+      writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, victimName);
+    } catch {
     }
   }, MEMORY_GUARD_INTERVAL_MS);
   timer.unref();
@@ -1353,6 +1358,18 @@ function lastGuardKillAt() {
   } catch {
     return 0;
   }
+}
+var lastReportedKillAt = Date.now();
+function memoryKillNotice() {
+  const killedAt = lastGuardKillAt();
+  if (killedAt <= lastReportedKillAt) return null;
+  lastReportedKillAt = killedAt;
+  let victimName = "";
+  try {
+    victimName = readFileSync3(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "utf8");
+  } catch {
+  }
+  return \`Eva stopped the process \${victimName || "(unknown)"} because this sandbox was about to run out of memory. If it was your command, run it on one package or file instead. If it was the dev server, Eva restarts it.\`;
 }
 
 // packages/backend/callback-src/http/convexClient.ts
@@ -2596,6 +2613,15 @@ function withContextLossNotice(prompt) {
   contextLostReason = null;
   return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
 }
+var deliveredSystemPrompt = SYSTEM_PROMPT;
+function takeInstructionUpdate() {
+  if (!SYSTEM_PROMPT || deliveredSystemPrompt === SYSTEM_PROMPT) return null;
+  deliveredSystemPrompt = SYSTEM_PROMPT;
+  log("claude instructions changed since this chat's last turn: sent again");
+  return \`These are the current Eva instructions for this chat. They replace the Eva instructions in the system prompt, which are out of date:
+
+\${SYSTEM_PROMPT}\`;
+}
 function readClaudeSessionState() {
   if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
@@ -2608,7 +2634,10 @@ function readClaudeSessionState() {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  return { resumeSessionId };
+  return {
+    resumeSessionId,
+    deliveredSystemPrompt: typeof parsed.deliveredSystemPrompt === "string" ? parsed.deliveredSystemPrompt : null
+  };
 }
 function writeClaudeSessionState() {
   if (!process.env.CLAUDE_SESSION_ID) {
@@ -2625,6 +2654,7 @@ function writeClaudeSessionState() {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
+        deliveredSystemPrompt,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
       null,
@@ -2759,6 +2789,7 @@ function prepareClaudeSessionState() {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
+  deliveredSystemPrompt = sessionMode.mode === "resume" ? readClaudeSessionState()?.deliveredSystemPrompt ?? null : SYSTEM_PROMPT;
   callbackState.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",
@@ -3313,6 +3344,15 @@ function parseModelReroute(event) {
   if (subtype === "model_reroute" || subtype === "model_fallback") {
     const reason = trimmedString(event.reason) ?? trimmedString(event.message) ?? trimmedString(event.content);
     return pushNoticeStep2("Model rerouted", reason);
+  }
+  if (subtype === "model_refusal_fallback") {
+    return pushNoticeStep2(
+      "Request declined, model changed",
+      trimmedString(event.content)
+    );
+  }
+  if (subtype === "model_refusal_no_fallback") {
+    return pushNoticeStep2("Request declined", trimmedString(event.content));
   }
   if (subtype === "informational") {
     const content = trimmedString(event.content);
@@ -6375,6 +6415,14 @@ var UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents"
 ];
+function deniedTools() {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...allowed.has("Edit") ? [] : ["NotebookEdit"]
+  ];
+}
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6410,22 +6458,19 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT ? {
+    systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: \`\${EVA_SDK_SYSTEM_APPEND}
+      append: SYSTEM_PROMPT ? \`\${EVA_SDK_SYSTEM_APPEND}
 
-\${SYSTEM_PROMPT}\`
-    } : {
-      type: "preset",
-      preset: "claude_code",
-      append: EVA_SDK_SYSTEM_APPEND
+\${SYSTEM_PROMPT}\` : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true
     },
     ...permissionOption,
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
-    disallowedTools: UNSUPPORTED_TOOLS,
+    disallowedTools: deniedTools(),
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
@@ -6435,12 +6480,24 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...effortOption,
     ...thinkingOption,
     ...outputFormatOption,
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }]
+    }
   };
 }
-var warnOnLowMemory = async () => {
-  const notice = lowMemoryNotice();
-  return notice === null ? {} : {
+var sendInstructionUpdate = async () => {
+  const update = takeInstructionUpdate();
+  return update === null ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "UserPromptSubmit",
+      additionalContext: update
+    }
+  };
+};
+var warnOnMemoryPressure = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()].filter((text) => text !== null).join(" ");
+  return notice === "" ? {} : {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       additionalContext: notice

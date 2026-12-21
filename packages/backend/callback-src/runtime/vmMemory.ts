@@ -87,10 +87,16 @@ function isLowMemory(sample: VmMemory): boolean {
   );
 }
 
+let lowMemoryReported = false;
+
+/** The notice, once each time memory goes from normal to low. */
 export function lowMemoryNotice(
   sample: VmMemory | null = readVmMemory(),
 ): string | null {
-  if (sample === null || !isLowMemory(sample)) return null;
+  if (sample === null) return null;
+  const alreadyReported = lowMemoryReported;
+  lowMemoryReported = isLowMemory(sample);
+  if (!lowMemoryReported || alreadyReported) return null;
   return [
     `Eva: this sandbox is low on memory (${sample.memAvailableMb} MB RAM free, ${sample.swapUsedMb} of ${sample.swapTotalMb} MB swap used).`,
     "A memory-heavy command now can freeze the VM and end this turn.",
@@ -179,7 +185,7 @@ function readOomCandidates(): OomCandidate[] {
   });
 }
 
-function killWorstProcess(sample: VmMemory): boolean {
+function killWorstProcess(sample: VmMemory): string | null {
   const victims = rankOomVictims(
     readOomCandidates(),
     new Set([1, process.pid]),
@@ -195,9 +201,9 @@ function killWorstProcess(sample: VmMemory): boolean {
     log(
       `memory guard killed pid=${victim.pid} name=${victim.name} rssMb=${victim.rssMb} oomScore=${victim.oomScore} memAvailableMb=${sample.memAvailableMb} swapUsedMb=${sample.swapUsedMb}/${sample.swapTotalMb}`,
     );
-    return true;
+    return victim.name;
   }
-  return false;
+  return null;
 }
 
 /**
@@ -212,11 +218,11 @@ export function startMemoryGuard(): void {
     const sample = readVmMemory();
     if (sample === null || !isCriticalMemory(sample)) return;
     if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
-    if (killWorstProcess(sample)) {
-      try {
-        writeFileSync(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "");
-      } catch {
-      }
+    const victimName = killWorstProcess(sample);
+    if (victimName === null) return;
+    try {
+      writeFileSync(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, victimName);
+    } catch {
     }
   }, MEMORY_GUARD_INTERVAL_MS);
   timer.unref();
@@ -228,4 +234,23 @@ function lastGuardKillAt(): number {
   } catch {
     return 0;
   }
+}
+
+let lastReportedKillAt = Date.now();
+
+/**
+ * Tells the agent about a guard kill since its last command, by any chat in
+ * the sandbox: a killed command looks like a plain failure, so the agent runs
+ * the same heavy command again.
+ */
+export function memoryKillNotice(): string | null {
+  const killedAt = lastGuardKillAt();
+  if (killedAt <= lastReportedKillAt) return null;
+  lastReportedKillAt = killedAt;
+  let victimName = "";
+  try {
+    victimName = readFileSync(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "utf8");
+  } catch {
+  }
+  return `Eva stopped the process ${victimName || "(unknown)"} because this sandbox was about to run out of memory. If it was your command, run it on one package or file instead. If it was the dev server, Eva restarts it.`;
 }

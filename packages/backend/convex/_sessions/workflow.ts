@@ -63,9 +63,12 @@ import {
   clearStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
-import { backgroundAgentEntryValidator } from "../_validators/tableFields";
+import {
+  backgroundAgentEntryValidator,
+  coordinatorContextValidator,
+} from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
-import { claimedHeldContext } from "./coordinatorContext";
+import { deliveredContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { isStreamingActivityStale } from "../_chat/turnLease";
@@ -424,6 +427,11 @@ export const sessionExecuteWorkflow = workflow.define({
         await settleOwnerTask();
         return;
       }
+      await step.runMutation(internal.sessionWorkflow.recordDeliveredContext, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        coordinatorContext: data.coordinatorContext,
+      });
     }
 
     const result = await step.awaitEvent(sessionCompleteEvent);
@@ -727,6 +735,7 @@ export const getSessionData = internalQuery({
     repoName: v.string(),
     repoId: v.id("githubRepos"),
     prompt: v.string(),
+    coordinatorContext: v.optional(coordinatorContextValidator),
     branchName: v.optional(v.string()),
     primaryPrUrl: v.optional(v.string()),
     baseBranch: v.string(),
@@ -755,7 +764,7 @@ export const getSessionData = internalQuery({
     ]);
     if (!repo) throw new Error("Repository not found");
 
-    const { prompt, branchName } = await buildSessionPrompt(ctx, {
+    const { prompt, branchName, coordinatorContext } = await buildSessionPrompt(ctx, {
       session,
       chat,
       repo,
@@ -773,6 +782,7 @@ export const getSessionData = internalQuery({
       repoName: repo.name,
       repoId: session.repoId,
       prompt,
+      coordinatorContext,
       branchName,
       primaryPrUrl: primaryPr?.prUrl,
       baseBranch: resolveSessionBaseBranch(session, repo),
@@ -785,6 +795,23 @@ export const getSessionData = internalQuery({
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
+  },
+});
+
+/** A daemon turn records this when it is claimed; a one-shot turn has no claim. */
+export const recordDeliveredContext = internalMutation({
+  args: {
+    chatId: v.id("sessionChats"),
+    turnId: v.id("turns"),
+    coordinatorContext: v.optional(coordinatorContextValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.db.patch(
+      args.chatId,
+      await deliveredContext(ctx, args.coordinatorContext, args.turnId),
+    );
+    return null;
   },
 });
 
@@ -1096,7 +1123,11 @@ export const claimPendingTurn = authMutation({
       pendingTurn: undefined,
       ...(chat.coordinatorContext !== undefined ||
       chat.pendingTurn.coordinatorContext !== undefined
-        ? await claimedHeldContext(ctx, chat, pendingTurnId)
+        ? await deliveredContext(
+            ctx,
+            chat.pendingTurn.coordinatorContext,
+            pendingTurnId,
+          )
         : {}),
     });
     console.log(
