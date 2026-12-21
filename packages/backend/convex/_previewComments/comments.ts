@@ -121,9 +121,10 @@ export async function evaPostsOf(
 async function evaReplyOf(
   ctx: QueryCtx,
   comment: Doc<"messages">,
+  evaPosts: readonly Doc<"messages">[],
   userId: Id<"users">,
 ) {
-  const latest = (await evaPostsOf(ctx, comment)).at(-1);
+  const latest = evaPosts.at(-1);
   if (!latest) return { reply: undefined, unread: false };
   const reply = replyOf(latest);
   if (latest.finishedAt === undefined) return { reply, unread: false };
@@ -231,7 +232,8 @@ export async function usageLimitWait(
 
 /**
  * Each preview comment root as the caller sees it: pin, snapshot, Eva's
- * latest reply, resolved state and reply counts. Rows that are not comment
+ * latest reply, resolved state and reply counts. `replies` adds Eva's answers,
+ * which are chat messages that `replyCount` misses. Rows that are not comment
  * roots are skipped. The drawer and the Replies list both read this.
  */
 export async function postedComments(
@@ -251,10 +253,12 @@ export async function postedComments(
     roots.map(async (row) => {
       const annotation = row.annotation;
       if (!annotation) return null;
-      const [{ reply, unread }, pin] = await Promise.all([
-        evaReplyOf(ctx, row, userId),
+      const [evaPosts, pin] = await Promise.all([
+        evaPostsOf(ctx, row),
         pinOf(ctx, annotation, row.attachmentStorageIds),
       ]);
+      const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
+      const evaAnswers = evaPosts.filter((post) => post.replyTo !== row._id).length;
       const { resolvedAt, resolvedBy } = annotation;
       return {
         kind: "message" as const,
@@ -266,7 +270,7 @@ export async function postedComments(
           ? { heldUntil: wait.resumeAt }
           : {}),
         timestamp: row.timestamp,
-        replies: row.replyCount ?? 0,
+        replies: (row.replyCount ?? 0) + evaAnswers,
         replierIds: row.replierIds ?? [],
         ...(row.lastReplyAt !== undefined
           ? { lastReplyAt: row.lastReplyAt }
