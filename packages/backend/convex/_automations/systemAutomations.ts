@@ -55,6 +55,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: FIND_CRITICAL_BUGS_PROMPT,
     defaultCronSchedule: "0 3 * * *",
     readOnly: false,
+    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",

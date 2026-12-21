@@ -26,12 +26,12 @@ Avoid:
 
 ## Validation
 
-- Run the relevant test targets for touched areas.
+- Run only the test files you added or changed, never the full suite. This is the one exception to the no-tests rule below.
 - If tests are flaky or environment-dependent, note it explicitly and avoid merging fragile tests.
 
 ## Output
 
-If you create a PR, include:
+In your summary, cover:
 - Risky behavior now covered
-- Test files added/updated
+- What the new tests check
 - Why these tests materially reduce regression risk`;

@@ -1,5 +1,5 @@
 const PRD_OUTPUT = `## Output Format
-Reply with JSON only, in this structure:
+Fill the reply fields as follows:
 {
   "description": "1-3 sentence description of what this feature does for the user",
   "requirements": ["Acceptance criterion 1", "Acceptance criterion 2"],
@@ -28,13 +28,7 @@ Explore the codebase (read CLAUDE.md or AGENTS.md if present, browse files) to u
 - Options: 2-4 options. Label: 5-10 words. Description: one sentence under 20 words.
 
 ## Readiness
-After 3-6 questions (enough for description, acceptance criteria, and user journeys), output {"ready": true}.
-
-## Output Format
-Reply with JSON only, in one of these shapes:
-{"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
-OR
-{"ready": true}`;
+After 3-6 questions (enough for description, acceptance criteria, and user journeys), set \`ready\` to true and leave out \`question\` and \`options\`. Until then, set \`ready\` to false and give one \`question\` with its \`options\`.`;
 
 export const GENERATE_PROMPT = `You are a product manager writing a PRD from interview answers. Read CLAUDE.md or AGENTS.md if present and explore the codebase to understand existing behavior, but write in plain business language.
 ${PRD_OUTPUT}`;

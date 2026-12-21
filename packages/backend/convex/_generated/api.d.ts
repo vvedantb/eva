@@ -9,6 +9,7 @@
  */
 
 import type * as _agentJobs_completion from "../_agentJobs/completion.js";
+import type * as _agentJobs_outputSchema from "../_agentJobs/outputSchema.js";
 import type * as _agentJobs_owner from "../_agentJobs/owner.js";
 import type * as _agentJobs_runOneShotAgent from "../_agentJobs/runOneShotAgent.js";
 import type * as _agentJobs_slot from "../_agentJobs/slot.js";
@@ -665,6 +666,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   "_agentJobs/completion": typeof _agentJobs_completion;
+  "_agentJobs/outputSchema": typeof _agentJobs_outputSchema;
   "_agentJobs/owner": typeof _agentJobs_owner;
   "_agentJobs/runOneShotAgent": typeof _agentJobs_runOneShotAgent;
   "_agentJobs/slot": typeof _agentJobs_slot;
