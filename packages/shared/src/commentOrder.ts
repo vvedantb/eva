@@ -1,8 +1,10 @@
-import { z } from "zod";
-
 export const COMMENT_ORDERS = ["newest", "oldest"] as const;
 export type CommentOrder = (typeof COMMENT_ORDERS)[number];
-export const commentOrderSchema = z.enum(COMMENT_ORDERS);
+
+/** A saved order, or newest first when it is missing or unknown. No zod: the preview comments bundle keeps it out. */
+export function parseCommentOrder(saved: string | null): CommentOrder {
+  return COMMENT_ORDERS.find((order) => order === saved) ?? "newest";
+}
 
 /** Each comment list's persisted order, under its own storage name. */
 export const COMMENT_ORDER_KEYS = {

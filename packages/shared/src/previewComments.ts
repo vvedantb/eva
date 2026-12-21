@@ -155,6 +155,7 @@ export function resolvePreviewAnchor(anchor: PreviewCommentAnchor, root: Documen
 
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
+  sendsTo: "Sends to",
   notePlaceholder: "Comment, or @Eva to make the change",
   submit: "Comment",
   copyPlaceholder: "What should Eva change?",

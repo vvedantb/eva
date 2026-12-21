@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconClick, IconX } from "@tabler/icons-react";
+import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
@@ -409,6 +409,18 @@ export function PreviewCommentsDrawer({
             </Button>
           </div>
         </div>
+        {links ? (
+          <a
+            href={links.chatUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-w-0 items-center gap-1.5 px-3 pb-1.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <IconMessage className="size-3.5 shrink-0" aria-hidden />
+            <span className="shrink-0">{PREVIEW_COMMENTS_COPY.sendsTo}</span>
+            <span className="truncate text-foreground">{links.chatTitle}</span>
+          </a>
+        ) : null}
         <div className="flex flex-col items-start gap-1.5 px-3 pb-1.5">
           <Tabs
             value={scope}

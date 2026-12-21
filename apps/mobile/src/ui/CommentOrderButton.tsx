@@ -1,6 +1,7 @@
+import { z } from "zod";
 import {
   COMMENT_ORDER_COPY,
-  commentOrderSchema,
+  COMMENT_ORDERS,
   toggledCommentOrder,
   type CommentOrder,
   type CommentOrderKey,
@@ -11,7 +12,7 @@ import { Button } from "@vvedantb/native-ui/primitives";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { useScheme } from "@/ui/theme";
 
-const orders = persistedStore<CommentOrder>("commentOrder", "newest", jsonParser(commentOrderSchema));
+const orders = persistedStore<CommentOrder>("commentOrder", "newest", jsonParser(z.enum(COMMENT_ORDERS)));
 
 /** A comment list's order, saved per list on this device. */
 export function useCommentOrder(key: CommentOrderKey): [CommentOrder, (order: CommentOrder) => void] {
