@@ -121,6 +121,7 @@ export {
 } from "./sandboxOwnerKeys";
 export {
   PREVIEW_WAKE_KINDS,
+  chatPreviewWakeKind,
   previewWakePath,
   previewWakeUrl,
   previewWakeSearchSchema,

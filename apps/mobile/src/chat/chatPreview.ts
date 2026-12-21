@@ -1,4 +1,4 @@
-import { previewWakeUrl, type PreviewWakeParams } from "@eva/shared";
+import { chatPreviewWakeKind, previewWakeUrl, type PreviewWakeParams } from "@eva/shared";
 import * as WebBrowser from "expo-web-browser";
 import { WEB_URL } from "@/config";
 
@@ -13,7 +13,7 @@ export function chatPreviewOpener(chat: {
   const owner: Pick<PreviewWakeParams, "kind" | "id"> | null = chat.session
     ? { kind: "session", id: chat.session.id }
     : chat.project
-      ? { kind: "project", id: chat.project.id }
+      ? { kind: chatPreviewWakeKind("project"), id: chat.project.id }
       : null;
   if (!owner) return undefined;
   return (path) => void WebBrowser.openBrowserAsync(previewWakeLink({ ...owner, path }));
