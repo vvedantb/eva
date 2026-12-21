@@ -137,7 +137,6 @@ function parseComment(raw: unknown): EvaComment | null {
 
 export interface EvaCommentList {
   comments: EvaComment[];
-  /** The user's Select element shortcut, in TanStack Hotkeys form ("Mod+Shift+C"). */
   selectShortcut: string;
 }
 

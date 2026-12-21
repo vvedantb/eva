@@ -10,11 +10,6 @@ import { dataMentionPath } from "@/lib/dataMentionPath";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { TOKEN_CHAT_ID } from "./tokenConvexClient";
 
-/**
- * The Preview tab's thread reply input on a direct link: people, @Eva and the
- * token chat's repo `#` items. A chip opens its Eva page in a new tab, since
- * the previewed app has no Eva router.
- */
 function EmbedMentionInput(props: MentionInputProps) {
   const dataItems = useDataMentionItems(props.repoId);
   const links = usePreviewCommentLinks(TOKEN_CHAT_ID);

@@ -73,7 +73,7 @@ export function ReplyThreadRows({
           </div>
           <Button
             variant="ghost"
-            className="h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-normal hover:bg-transparent"
+            className="h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-normal text-foreground hover:bg-transparent hover:text-foreground"
             onClick={() => onOpen(thread.rootId)}
           >
             <span className="line-clamp-4 break-words">{thread.preview}</span>

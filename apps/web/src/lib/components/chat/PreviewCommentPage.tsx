@@ -19,7 +19,7 @@ export function PreviewCommentPage({
       onClick={() => openPreviewPage?.({ messageId, pagePath })}
       title={openPreviewPage ? "Open in preview" : undefined}
       className={cn(
-        "group mb-1.5 flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-foreground/6 py-1 pr-2 pl-1.5 text-left text-xs text-foreground",
+        "group mb-1.5 flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-control bg-foreground/6 py-1 pr-2 pl-1.5 text-left text-xs text-foreground",
         openPreviewPage && "transition-colors hover:bg-foreground/11",
       )}
     >

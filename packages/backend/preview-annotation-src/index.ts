@@ -1699,7 +1699,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   let selectMode: PreviewSelectMode = "off";
 
-  /** A direct link's Select element shortcut: the user's own, once the comment list says it. */
   let selectBinding: string = PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY;
 
   function applySelectBinding(binding: string): void {
