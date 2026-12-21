@@ -52,11 +52,9 @@ mock.module("../config.js", () => {
 const { callbackState: S, resetStateForTests } =
   await import("../runtime/state.js");
 const {
-  claudeSystemPrompt,
-  instructionUpdateAfterCompaction,
   prepareClaudeSessionState,
   syncClaudeStateToPersist,
-  withInstructionUpdate,
+  takeInstructionUpdate,
 } = await import("../session/claudeSession.js");
 const { prepareCodexSessionState, syncCodexStateToPersist } =
   await import("../session/codexSession.js");
@@ -133,53 +131,45 @@ describe.each(providers)("$name session across a sandbox restart", (p) => {
   });
 });
 
-describe("Claude instructions that change while a chat is saved", () => {
+describe("a saved Claude chat gets the current Eva instructions", () => {
   const sessionId = "11111111-1111-4111-8111-111111111111";
   const claudeDir = sandbox.root + "/persist/claude";
 
-  beforeEach(() => {
-    process.env.CLAUDE_SESSION_ID = sessionId;
+  function saveChat(state: { deliveredSystemPrompt?: string }): void {
     mkdirSync(claudeDir + "/projects", { recursive: true });
     writeFileSync(claudeDir + "/projects/" + sessionId + ".jsonl", "{}\n");
     writeFileSync(
       claudeDir + "/session-state.json",
-      JSON.stringify({
-        resumeSessionId: sessionId,
-        systemPrompt: "old instructions",
-        latestSystemPrompt: "old instructions",
-      }),
+      JSON.stringify({ resumeSessionId: sessionId, ...state }),
     );
+  }
+
+  beforeEach(() => {
+    process.env.CLAUDE_SESSION_ID = sessionId;
   });
 
   afterEach(() => {
     delete process.env.CLAUDE_SESSION_ID;
   });
 
-  test("keeps the original system prompt and sends the change once", () => {
-    const { mode } = prepareClaudeSessionState();
-    expect(mode).toBe("resume");
-    expect(claudeSystemPrompt(mode)).toBe("old instructions");
+  test.each([
+    ["changed since its last turn", { deliveredSystemPrompt: "old" }],
+    ["were never recorded for it", {}],
+  ])("once, when they %s", (_, state) => {
+    saveChat(state);
+    expect(prepareClaudeSessionState().mode).toBe("resume");
 
-    const firstTurn = withInstructionUpdate("fix the bug");
-    expect(firstTurn).toContain("current instructions");
-    expect(firstTurn.endsWith("fix the bug")).toBe(true);
-    expect(withInstructionUpdate("next")).toBe("next");
+    expect(takeInstructionUpdate()).toContain("current instructions");
+    expect(takeInstructionUpdate()).toBeNull();
 
     syncClaudeStateToPersist("test");
     restartSandbox();
-    expect(claudeSystemPrompt(prepareClaudeSessionState().mode)).toBe(
-      "old instructions",
-    );
-    expect(withInstructionUpdate("next")).toBe("next");
-    expect(instructionUpdateAfterCompaction()).toContain(
-      "current instructions",
-    );
+    expect(prepareClaudeSessionState().mode).toBe("resume");
+    expect(takeInstructionUpdate()).toBeNull();
   });
 
-  test("a fresh session starts on the current instructions", () => {
-    prepareClaudeSessionState();
-    expect(claudeSystemPrompt("session")).toContain("current instructions");
-    expect(withInstructionUpdate("hello")).toBe("hello");
-    expect(instructionUpdateAfterCompaction()).toBeNull();
+  test("a fresh chat has them in its system prompt already", () => {
+    expect(prepareClaudeSessionState().mode).toBe("session");
+    expect(takeInstructionUpdate()).toBeNull();
   });
 });

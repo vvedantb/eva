@@ -1,6 +1,6 @@
 # Agent harness audit fixes
 
-- A resumed Claude chat keeps the system prompt it started with (`claudeSystemPrompt`, saved in `session-state.json`). Changed instructions arrive once in the next turn, and again after compaction. Before, a deploy that changed the prompt could make the API refuse the resumed chat.
+- Saved Claude chats get Eva's current instructions. Claude Code keeps a chat's first system prompt until compaction, so a `UserPromptSubmit` hook (`takeInstructionUpdate`) sends changed instructions once, with the next turn. Chats from before this change get them once too.
 - Read-only runs are really read-only for file tools: `deniedTools` blocks Bash, Write, Edit and NotebookEdit when `allowedTools` leaves them out.
 - The transcript shows "Request declined" or "Request declined, model changed" when the model refuses.
 - The memory guard tells the agent which process it killed. The low-memory warning comes once each time memory goes low, not before every command.

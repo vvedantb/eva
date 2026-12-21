@@ -2607,33 +2607,14 @@ function withContextLossNotice(prompt) {
   contextLostReason = null;
   return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
 }
-var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
-var LAUNCH_SYSTEM_TEXT = SYSTEM_PROMPT ? \`\${EVA_SDK_SYSTEM_APPEND}
+var deliveredSystemPrompt = SYSTEM_PROMPT;
+function takeInstructionUpdate() {
+  if (!SYSTEM_PROMPT || deliveredSystemPrompt === SYSTEM_PROMPT) return null;
+  deliveredSystemPrompt = SYSTEM_PROMPT;
+  log("claude instructions changed since this chat's last turn: sent again");
+  return \`These are the current Eva instructions for this chat. They replace the Eva instructions in the system prompt, which are out of date:
 
-\${SYSTEM_PROMPT}\` : EVA_SDK_SYSTEM_APPEND;
-var launchSystemPrompt = () => ({
-  used: LAUNCH_SYSTEM_TEXT,
-  latest: LAUNCH_SYSTEM_TEXT
-});
-var heldSystemPrompt = launchSystemPrompt();
-function claudeSystemPrompt(mode) {
-  if (mode !== "resume") heldSystemPrompt = launchSystemPrompt();
-  return heldSystemPrompt.used;
-}
-function instructionUpdate() {
-  return \`Note from Eva: the instructions for this chat changed. These replace the earlier Eva instructions:
-
-\${LAUNCH_SYSTEM_TEXT}\`;
-}
-function withInstructionUpdate(prompt) {
-  if (heldSystemPrompt.latest === LAUNCH_SYSTEM_TEXT) return prompt;
-  heldSystemPrompt = { ...heldSystemPrompt, latest: LAUNCH_SYSTEM_TEXT };
-  return \`\${instructionUpdate()}
-
-\${prompt}\`;
-}
-function instructionUpdateAfterCompaction() {
-  return heldSystemPrompt.used === LAUNCH_SYSTEM_TEXT ? null : instructionUpdate();
+\${SYSTEM_PROMPT}\`;
 }
 function readClaudeSessionState() {
   if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
@@ -2647,10 +2628,9 @@ function readClaudeSessionState() {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  const { systemPrompt: used, latestSystemPrompt: latest } = parsed;
   return {
     resumeSessionId,
-    systemPrompt: typeof used === "string" && typeof latest === "string" ? { used, latest } : null
+    deliveredSystemPrompt: typeof parsed.deliveredSystemPrompt === "string" ? parsed.deliveredSystemPrompt : null
   };
 }
 function writeClaudeSessionState() {
@@ -2668,8 +2648,7 @@ function writeClaudeSessionState() {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
-        systemPrompt: heldSystemPrompt.used,
-        latestSystemPrompt: heldSystemPrompt.latest,
+        deliveredSystemPrompt,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
       null,
@@ -2804,7 +2783,7 @@ function prepareClaudeSessionState() {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
-  heldSystemPrompt = (sessionMode.mode === "resume" ? readClaudeSessionState()?.systemPrompt : null) ?? launchSystemPrompt();
+  deliveredSystemPrompt = sessionMode.mode === "resume" ? readClaudeSessionState()?.deliveredSystemPrompt ?? null : SYSTEM_PROMPT;
   callbackState.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",
@@ -6420,6 +6399,7 @@ function buildSdkOptions(sessionMode) {
   const extraArgs = { settings: settingsJson };
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
+var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 var UNSUPPORTED_TOOLS = [
   "EnterPlanMode",
   "ExitPlanMode",
@@ -6473,7 +6453,10 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: claudeSystemPrompt(sessionMode.mode)
+      append: SYSTEM_PROMPT ? \`\${EVA_SDK_SYSTEM_APPEND}
+
+\${SYSTEM_PROMPT}\` : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true
     },
     ...permissionOption,
     includePartialMessages: true,
@@ -6491,15 +6474,15 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...outputFormatOption,
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
-      SessionStart: [{ matcher: "compact", hooks: [repeatInstructionUpdate] }]
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }]
     }
   };
 }
-var repeatInstructionUpdate = async () => {
-  const update = instructionUpdateAfterCompaction();
+var sendInstructionUpdate = async () => {
+  const update = takeInstructionUpdate();
   return update === null ? {} : {
     hookSpecificOutput: {
-      hookEventName: "SessionStart",
+      hookEventName: "UserPromptSubmit",
       additionalContext: update
     }
   };
@@ -6526,8 +6509,7 @@ async function runClaudeSdkAttempt(sessionMode) {
   let sawZeroWorkTaskNotification = false;
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
-  const userPrompt = withContextLossNotice(readTurnPrompt());
-  const turnPrompt = withInstructionUpdate(userPrompt);
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
     prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode)
@@ -6607,7 +6589,7 @@ async function runClaudeSdkAttempt(sessionMode) {
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: withContextLossNotice(userPrompt),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -7640,7 +7622,7 @@ async function startRealAgentTurn(turn, agentRunner) {
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(withInstructionUpdate(withContextLossNotice(turn.prompt)));
+  agentRunner.push(withContextLossNotice(turn.prompt));
   callbackState.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");

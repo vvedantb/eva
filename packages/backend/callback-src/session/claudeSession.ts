@@ -73,49 +73,24 @@ export function withContextLossNotice(prompt: string): string {
   return CONTEXT_LOST_NOTICE + "\n\n" + prompt;
 }
 
-const EVA_SDK_SYSTEM_APPEND =
-  "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+let deliveredSystemPrompt: string | null = SYSTEM_PROMPT;
 
-const LAUNCH_SYSTEM_TEXT = SYSTEM_PROMPT
-  ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
-  : EVA_SDK_SYSTEM_APPEND;
-
-type HeldSystemPrompt = { used: string; latest: string };
-
-const launchSystemPrompt = (): HeldSystemPrompt => ({
-  used: LAUNCH_SYSTEM_TEXT,
-  latest: LAUNCH_SYSTEM_TEXT,
-});
-
-let heldSystemPrompt = launchSystemPrompt();
-
-/** The system text for a query: a resumed chat keeps the one it started with. */
-export function claudeSystemPrompt(mode: SessionMode["mode"]): string {
-  if (mode !== "resume") heldSystemPrompt = launchSystemPrompt();
-  return heldSystemPrompt.used;
-}
-
-function instructionUpdate(): string {
-  return `Note from Eva: the instructions for this chat changed. These replace the earlier Eva instructions:\n\n${LAUNCH_SYSTEM_TEXT}`;
-}
-
-/** Puts changed instructions in front of the next turn, once per change. */
-export function withInstructionUpdate(prompt: string): string {
-  if (heldSystemPrompt.latest === LAUNCH_SYSTEM_TEXT) return prompt;
-  heldSystemPrompt = { ...heldSystemPrompt, latest: LAUNCH_SYSTEM_TEXT };
-  return `${instructionUpdate()}\n\n${prompt}`;
-}
-
-/** Compaction can drop an update sent in an earlier turn, so it is sent again. */
-export function instructionUpdateAfterCompaction(): string | null {
-  return heldSystemPrompt.used === LAUNCH_SYSTEM_TEXT
-    ? null
-    : instructionUpdate();
+/**
+ * The current Eva instructions when this chat has not had them yet, once per
+ * change. Claude Code records the system prompt on a chat's first request and
+ * ignores a new one until compaction. Send this through a hook: the model
+ * ranks its system prompt above the same text in a user message.
+ */
+export function takeInstructionUpdate(): string | null {
+  if (!SYSTEM_PROMPT || deliveredSystemPrompt === SYSTEM_PROMPT) return null;
+  deliveredSystemPrompt = SYSTEM_PROMPT;
+  log("claude instructions changed since this chat's last turn: sent again");
+  return `These are the current Eva instructions for this chat. They replace the Eva instructions in the system prompt, which are out of date:\n\n${SYSTEM_PROMPT}`;
 }
 
 function readClaudeSessionState(): {
   resumeSessionId: string;
-  systemPrompt: HeldSystemPrompt | null;
+  deliveredSystemPrompt: string | null;
 } | null {
   if (!existsSync(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
@@ -131,12 +106,11 @@ function readClaudeSessionState(): {
   if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  const { systemPrompt: used, latestSystemPrompt: latest } = parsed;
   return {
     resumeSessionId,
-    systemPrompt:
-      typeof used === "string" && typeof latest === "string"
-        ? { used, latest }
+    deliveredSystemPrompt:
+      typeof parsed.deliveredSystemPrompt === "string"
+        ? parsed.deliveredSystemPrompt
         : null,
   };
 }
@@ -160,8 +134,7 @@ function writeClaudeSessionState(): void {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
-        systemPrompt: heldSystemPrompt.used,
-        latestSystemPrompt: heldSystemPrompt.latest,
+        deliveredSystemPrompt,
         updatedAt: new Date().toISOString(),
       },
       null,
@@ -337,10 +310,10 @@ export function prepareClaudeSessionState(): SessionMode {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
-  heldSystemPrompt =
-    (sessionMode.mode === "resume"
-      ? readClaudeSessionState()?.systemPrompt
-      : null) ?? launchSystemPrompt();
+  deliveredSystemPrompt =
+    sessionMode.mode === "resume"
+      ? (readClaudeSessionState()?.deliveredSystemPrompt ?? null)
+      : SYSTEM_PROMPT;
   S.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",

@@ -18,6 +18,7 @@ import {
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
   OUTPUT_SCHEMA_JSON,
+  SYSTEM_PROMPT,
   WORK_DIR,
   WORKSPACE_ROOT,
   claudeEffort,
@@ -29,11 +30,9 @@ import {
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
 import {
   buildClaudeStartupStep,
-  claudeSystemPrompt,
-  instructionUpdateAfterCompaction,
   markClaudeContextLost,
+  takeInstructionUpdate,
   withContextLossNotice,
-  withInstructionUpdate,
 } from "../session/claudeSession.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import {
@@ -297,6 +296,9 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 
+const EVA_SDK_SYSTEM_APPEND =
+  "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+
 const UNSUPPORTED_TOOLS = [
   "EnterPlanMode",
   "ExitPlanMode",
@@ -384,7 +386,10 @@ function buildSdkOptionsFromParts(
     systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: claudeSystemPrompt(sessionMode.mode),
+      append: SYSTEM_PROMPT
+        ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
+        : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true,
     },
     ...permissionOption,
     includePartialMessages: true,
@@ -408,18 +413,18 @@ function buildSdkOptionsFromParts(
     ...outputFormatOption,
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
-      SessionStart: [{ matcher: "compact", hooks: [repeatInstructionUpdate] }],
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }],
     },
   };
 }
 
-const repeatInstructionUpdate: HookCallback = async () => {
-  const update = instructionUpdateAfterCompaction();
+const sendInstructionUpdate: HookCallback = async () => {
+  const update = takeInstructionUpdate();
   return update === null
     ? {}
     : {
         hookSpecificOutput: {
-          hookEventName: "SessionStart",
+          hookEventName: "UserPromptSubmit",
           additionalContext: update,
         },
       };
@@ -456,8 +461,7 @@ export async function runClaudeSdkAttempt(
 
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
-  const userPrompt = withContextLossNotice(readTurnPrompt());
-  const turnPrompt = withInstructionUpdate(userPrompt);
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
     prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode),
@@ -548,7 +552,7 @@ export async function runClaudeSdkAttempt(
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: withContextLossNotice(userPrompt),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();
