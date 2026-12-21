@@ -94,7 +94,6 @@ export function visibleChatMessages<
   return withQuestionAnswers(orderChatRows(messages.some(hidden) ? messages.filter((message) => !hidden(message)) : messages));
 }
 
-/** PR-watch updates whose turn ended in a silent reply: the next reply after each, in creation order. */
 function silencedPrWatchUpdates<M extends { isSystemAlert?: boolean; content: string } & Pick<ChatUserAttribution, "role" | "systemSender">>(
   messages: readonly M[],
 ): Set<M> {

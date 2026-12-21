@@ -179,10 +179,6 @@ function toMergeability(value: string): Mergeability {
 const WAKE_THRESHOLD = 0.3;
 const MAX_JUDGED_BODY_CHARS = 4_000;
 
-/**
- * The remarks worth a turn. Jev judges each bot remark; a person's remark
- * always wakes, and so does every remark when Jev cannot answer.
- */
 async function remarksForAgent(
   remarks: ReadonlyArray<FeedbackItem>,
 ): Promise<FeedbackItem[]> {
