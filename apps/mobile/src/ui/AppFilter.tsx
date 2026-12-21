@@ -110,16 +110,14 @@ export function AppChoices({
 
 export function AppSection({
   icon,
-  placeholder,
   children,
 }: {
   icon: ComponentType<IconProps>;
-  placeholder: ReactNode;
   children: (filter: ReturnType<typeof useAppFilter> & { apps: App[] }) => ReactNode;
 }) {
   const filter = useAppFilter();
   const { repos, apps } = filter;
-  if (repos === undefined || apps === undefined) return placeholder;
+  if (repos === undefined || apps === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={icon} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }

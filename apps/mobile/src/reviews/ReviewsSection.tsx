@@ -3,7 +3,7 @@ import { githubRepoPrimaryApp, groupByGithubRepo, PR_LIST_STATES, type PullReque
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconGitPullRequest } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { Button, EmptyState, ListDivider, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useAction, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -64,7 +64,7 @@ export function ReviewsSection() {
     "Couldn't load pull requests",
   );
 
-  if (repos === undefined) return <PullRequestPlaceholders />;
+  if (repos === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={IconGitPullRequest} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -78,9 +78,7 @@ export function ReviewsSection() {
           onChange={setListState}
         />
       </View>
-      {state.status === "loading" ? (
-        <PullRequestPlaceholders />
-      ) : state.status === "error" ? (
+      {state.status === "loading" ? null : state.status === "error" ? (
         <EmptyState
           icon={IconGitPullRequest}
           title={state.message}
@@ -125,15 +123,6 @@ function PartialFailure({ message, onRetry }: { message: string; onRetry: () => 
         Retry
       </Button>
     </View>
-  );
-}
-
-function PullRequestPlaceholders() {
-  return (
-    <SkeletonList
-      label="Loading pull requests"
-      renderRow={(row) => <SkeletonRow index={row} leading={14} lines={2} minHeight={64} />}
-    />
   );
 }
 

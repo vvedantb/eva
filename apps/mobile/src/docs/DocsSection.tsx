@@ -11,7 +11,7 @@ import {
   type IconProps,
 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { ConfirmDialog, EmptyState, ListDivider, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
+import { ConfirmDialog, EmptyState, ListDivider, SheetRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { usePerAppRows } from "@eva/shared/appFilter";
@@ -71,7 +71,7 @@ export function DocsSection() {
   const actions = useDocActions();
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (repos === undefined || docs === undefined) return <DocPlaceholders />;
+  if (repos === undefined || docs === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={IconFile} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -237,8 +237,4 @@ export function useDocActions() {
   );
 
   return { openSheet: (doc: DocMenuTarget) => setTarget(doc), dialogs };
-}
-
-function DocPlaceholders() {
-  return <SkeletonList label="Loading documents" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }

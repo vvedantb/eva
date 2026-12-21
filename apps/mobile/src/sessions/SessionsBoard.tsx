@@ -25,7 +25,7 @@ import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
-import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, ConfirmDialog, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
@@ -96,9 +96,7 @@ export function SessionsBoard({
         </>,
       )}
       {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
-      {repos === undefined || apps === undefined ? (
-        <BoardPlaceholders />
-      ) : repos.length === 0 ? (
+      {repos === undefined || apps === undefined ? null : repos.length === 0 ? (
         <EmptyState icon={IconChecklist} title="No repos" description="Connect a repo on the web. It shows up here." />
       ) : (
         <View key={appFilter.value} className="flex-1">
@@ -242,9 +240,7 @@ function BoardColumns({
         label="Search tasks"
       />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
-      {tasks === undefined ? (
-        <BoardPlaceholders />
-      ) : shown.length === 0 && shownDrafts.length === 0 ? (
+      {tasks === undefined ? null : shown.length === 0 && shownDrafts.length === 0 ? (
         <EmptyState
           icon={IconChecklist}
           title="No matching sessions"
@@ -368,22 +364,6 @@ function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {
     >
       Load more
     </Button>
-  );
-}
-
-function BoardPlaceholders() {
-  const card = EVA_THEME[useScheme()].card;
-  return (
-    <SkeletonList
-      label="Loading sessions"
-      divided={false}
-      className="px-3"
-      renderRow={(row) => (
-        <View className="mb-2 rounded-lg" style={{ backgroundColor: card }}>
-          <SkeletonRow index={row} lines={2} trailing={false} minHeight={72} className="px-3" />
-        </View>
-      )}
-    />
   );
 }
 

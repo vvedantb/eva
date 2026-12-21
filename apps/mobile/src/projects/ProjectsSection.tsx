@@ -32,7 +32,7 @@ import {
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconUser, IconX } from "@tabler/icons-react-native";
-import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -91,7 +91,7 @@ export function ProjectsSection({
   onSearchingChange: (searching: boolean) => void;
 }) {
   const { repos } = useAppFilter();
-  if (repos === undefined) return <ProjectPlaceholders />;
+  if (repos === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -133,7 +133,7 @@ function ProjectsList({
   const view = projectsView.useValue("projects");
   const actions = useProjectActions({ repos: apps, users });
 
-  if (projects === undefined) return <ProjectPlaceholders />;
+  if (projects === undefined) return null;
   const shown = sortProjectsForList(
     searchProjects(
       projects.filter((project) => !filters.hiddenPhases.includes(projectListStage(project, statuses.get(project._id)))),
@@ -208,10 +208,6 @@ function ProjectsList({
       {actions.dialogs}
     </View>
   );
-}
-
-function ProjectPlaceholders() {
-  return <SkeletonList label="Loading projects" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }
 
 type Page = "root" | "view" | "apps" | "projects" | "group" | "phases";
