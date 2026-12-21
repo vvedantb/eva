@@ -29,12 +29,16 @@ const QUERIES: Record<string, FunctionReference<"query">> = {
   "previewComments:thread": api.previewComments.threadByToken,
   "previewComments:links": api.previewComments.linksByToken,
   "teamMembers:listForRepo": api.previewComments.peopleByToken,
+  "threads:readState": api.previewComments.threadReadStateByToken,
+  "mentions:listData": api.previewComments.mentionDataByToken,
+  "mentions:getEntity": api.previewComments.mentionEntityByToken,
 };
 
 const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
   "previewComments:setResolved": api.previewComments.setResolvedByToken,
   "previewComments:reply": api.previewComments.replyByToken,
   "messages:generateUploadUrl": api.previewComments.generateUploadUrlByToken,
+  "threads:markRead": api.previewComments.markThreadReadByToken,
 };
 
 const STAND_IN_ARGS = new Set(["chatId", "repoId"]);
