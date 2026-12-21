@@ -34,12 +34,6 @@ const standupProseClass =
   "[&_h1]:mb-1.5 [&_h2]:mb-1.5 [&_h3]:mb-1.5 [&_h4]:mb-1.5 " +
   "[&_ul]:my-0 [&_li]:my-0.5 [&_p]:my-1.5";
 
-/**
- * Every published "Daily standup" run as a changelog-style timeline, for one
- * app or all of them (newest first, each post tagged with its app), paged on
- * the server (`today.listStandupPage`) with "Load older". Opening
- * the page marks the shown apps' standups read.
- */
 export function TodayClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);

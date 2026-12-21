@@ -3,12 +3,6 @@ import { IconCheck } from "@tabler/icons-react-native";
 import { PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { FOOTER_CHIP, useFooterChipColor } from "@/chat/ComposerFooter";
 
-/**
- * The web `SettledPrChip` on the composer's bar once a live session's PRs are
- * all merged or closed: "Mark as Done" (no confirm; the toast offers Undo).
- * The PR state ("PR merged" or "PR closed") is its accessibility label, as
- * the web tooltip.
- */
 export function SettledPrChip({
   archived,
   prState,

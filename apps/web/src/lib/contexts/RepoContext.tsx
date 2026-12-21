@@ -63,9 +63,7 @@ export function RepoProvider({
     appName,
   });
 
-  /* eslint-disable no-effect/no-event-handler --
-     Canonicalises the URL the user landed on (bookmark, shared link, back
-     button) once the repo row arrives from Convex — no click involved. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (passive) return;
     if (!repo?.rootDirectory || appName) return;
@@ -119,11 +117,6 @@ export function RepoProvider({
   );
 }
 
-/**
- * Scopes the repo-loading placeholder to routed content, then provides
- * RepoContext to `children`. Chrome mounted above RepoProvider (sidebar, etc.)
- * is unaffected.
- */
 export function RepoGate({ children }: { children: React.ReactNode }) {
   const loadState = useContext(RepoLoadStateContext);
 
@@ -144,12 +137,6 @@ export function RepoGate({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * One app's RepoContext for a subtree on a cross-app page (a dialog, a card),
- * without touching the URL. The page already holds the app row
- * (`githubRepos.list`), so the context is ready on the first render: cards
- * never wait on a per-app lookup.
- */
 export function AppRepoScope({
   app,
   children,

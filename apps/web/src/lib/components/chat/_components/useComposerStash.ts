@@ -55,10 +55,6 @@ async function fileFromStashAttachment(
   }
 }
 
-/**
- * Live prompt-stash queue for one repo + helpers to stash / restore / remove.
- * Bind list query directly — never mirror into React state.
- */
 export function useComposerStash({
   repoId,
   mentionRef,
@@ -168,10 +164,8 @@ export function useComposerStash({
       return false;
     }
 
-    const { displayText, mentionMap, skillMap } = tokenizedToEditable(
-      entry.content,
-    );
-    mentionRef.current?.addTokenMaps(mentionMap, skillMap);
+    const { displayText, tokenMap } = tokenizedToEditable(entry.content);
+    mentionRef.current?.addTokenMap(tokenMap);
 
     const current = textInput.value;
     const next =

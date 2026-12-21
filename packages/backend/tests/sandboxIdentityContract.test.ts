@@ -71,7 +71,7 @@ describe("token minting", () => {
 
     const mcp = decodeJwt(await signSandboxUserJwt("user_1", "mcp"));
     expect(mcp[EVA_MCP_CLAIM]).toBe(true);
-    expect((mcp.exp ?? 0) - (mcp.iat ?? 0)).toBe(60 * 60);
+    expect((mcp.exp ?? 0) - (mcp.iat ?? 0)).toBe(15 * 60);
 
     const vm = decodeJwt(await signSandboxUserJwt("user_1", "vm"));
     expect(vm[EVA_MCP_CLAIM]).toBeUndefined();

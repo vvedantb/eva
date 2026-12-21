@@ -12,7 +12,6 @@ import {
   VIEWER_ICON_BUTTON_CLASS,
 } from "./FileViewerToolbarButton";
 
-/** What the viewer's edit control is, and what it can do right now. */
 export type FileViewerEditState =
   | { kind: "unavailable"; reason: string }
   | { kind: "idle"; onEdit: () => void }
@@ -27,10 +26,6 @@ export type FileViewerEditState =
 
 const SAVE_SHORTCUT = formatForDisplay("Mod+S");
 
-/**
- * The right-hand end of the viewer header: Edit, or the Done / Discard + Save
- * pair once a session is open.
- */
 export function FileViewerEditControls({
   edit,
 }: {

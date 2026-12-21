@@ -22,7 +22,6 @@ import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 type Team = FunctionReturnType<typeof api.teams.list>[number];
 
-/** Team list card with logo display and a right-click menu for logo and delete. */
 export function TeamCard({
   team,
   onDelete,

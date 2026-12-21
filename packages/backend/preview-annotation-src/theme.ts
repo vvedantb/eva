@@ -1,4 +1,5 @@
 import type { PreviewToolbarTheme } from "@eva/shared/previewFrameMessages";
+import { ensurePreviewFontFace, withPreviewFont } from "@eva/shared/previewOverlay";
 import { DARK_THEME, LIGHT_THEME } from "./themeFallback.generated";
 
 export type ToolbarTheme = PreviewToolbarTheme;
@@ -13,14 +14,23 @@ export function getTheme(): ToolbarTheme {
     : LIGHT_THEME;
 }
 
-export function setTheme(theme: ToolbarTheme): void {
-  current = theme;
+const listeners = new Set<() => void>();
+
+/** Runs `listener` whenever Eva sends a new theme, so open surfaces repaint. */
+export function onThemeChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-/** Writes the theme onto `host` as the CSS variables both stylesheets read. */
+export function setTheme(theme: ToolbarTheme): void {
+  current = theme;
+  for (const listener of listeners) listener();
+}
+
 export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
+  ensurePreviewFontFace();
   const vars: Record<string, string> = {
-    "--font": theme.fontFamily,
+    "--font": withPreviewFont(theme.fontFamily),
     "--surface": theme.surface,
     "--surface-text": theme.surfaceText,
     "--bar-shadow": theme.barShadow,
@@ -33,22 +43,14 @@ export function applyTheme(host: HTMLElement, theme: ToolbarTheme): void {
     "--active-text": theme.activeText,
     "--badge-bg": theme.badgeBg,
     "--badge-text": theme.badgeText,
-    "--disc": theme.disc,
     "--destructive": theme.destructive,
-    "--border": theme.border,
     "--primary": theme.primary,
-    "--primary-text": theme.primaryText,
-    "--field": theme.field,
     "--popover": theme.popover,
-    "--muted": theme.muted,
-    "--warning": theme.warning,
-    "--input-border": theme.inputBorder,
-    "--focus-border": theme.focusBorder,
-    "--secondary-text": theme.secondaryText,
-    "--tab-track": theme.tabTrack,
-    "--tab-pill": theme.tabPill,
+    "--avatar-bg": theme.avatarBg,
+    "--avatar-text": theme.avatarText,
   };
   for (const [name, value] of Object.entries(vars)) {
     host.style.setProperty(name, value);
   }
+  host.style.colorScheme = theme.colorScheme;
 }

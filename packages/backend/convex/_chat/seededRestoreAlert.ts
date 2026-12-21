@@ -2,12 +2,6 @@ import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { ensureMainChat } from "../_sessionChats/helpers";
 
-/**
- * Chat alert for a failed seeded Supabase restore. The restore is non-fatal
- * (see `restoreSeededRuntimeState`) so the dev server still launches; this is
- * the only place the user learns the local database did not come up. Posted
- * in the session's Main chat.
- */
 export const insert = internalMutation({
   args: {
     parentId: v.id("sessions"),

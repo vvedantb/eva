@@ -2,7 +2,6 @@ import type { MouseEvent } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 
-/** Convex opt-in for opening PR links on GitHub (false while flags are loading). */
 export function useOpenPrsOnGithub(): boolean {
   const flags = useQuery(api.auth.getExperimentalFlags);
   return flags?.openPrsOnGithub === true;
@@ -24,12 +23,6 @@ function isPlainLeftClick(event: {
   );
 }
 
-/**
- * Click handler for every link that opens Eva's in-app PR view. With the
- * flag on, a plain click opens `githubUrl` in a new tab instead. Modifier
- * clicks keep the link's own behaviour (for example, the in-app view in a new
- * tab).
- */
 export function useOpenPrOnGithubClick(): (
   event: MouseEvent<HTMLAnchorElement>,
   githubUrl: string,

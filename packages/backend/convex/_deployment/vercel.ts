@@ -11,12 +11,6 @@ const vercelDeploymentResponseSchema = z.object({
   alias: z.array(z.string()).optional(),
 });
 
-/**
- * Fetches the stable `-git-` branch alias for a Vercel deployment, identified
- * by its per-commit hostname. Returns null on any failure (missing token, HTTP
- * error, malformed payload, or no branch alias attached yet) so callers can
- * fall back to the per-commit URL without special-casing errors.
- */
 export async function fetchStableBranchAlias(args: {
   perCommitHostname: string;
   token: string;

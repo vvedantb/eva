@@ -11,6 +11,7 @@ const factory = new Function(
 const GRANT_PARAM = "__eva_grant";
 const SESSION_COOKIE = "__eva_preview_session";
 const SESSION_TTL_SECONDS = 60;
+const AUTH_PORT = 3000;
 const SANDBOX_ID = "sb";
 const STATIC_ASSET_RE = /\\.js$/;
 function isLoopbackRequest() { return false; }
@@ -63,6 +64,12 @@ function run(opts: {
 }
 
 describe("previewProxy authorize strips the grant from the browser URL", () => {
+  test("app scripts require a preview session", () => {
+    const { allowed, res } = run({ url: "/assets/app.js" });
+    expect(allowed).toBe(false);
+    expect(res.status).toBe(200);
+  });
+
   test("valid session + grant on GET redirects to the clean URL without re-minting", () => {
     const { allowed, res } = run({
       url: "/slides/a?slide=5&__eva_grant=xyz",

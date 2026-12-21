@@ -16,7 +16,6 @@ import {
 
 type ClaimedInteractionMode = "default" | "plan";
 
-/** A claimed prompt and the durable lease that fences every write of its turn. */
 export type ClaimedTurn = {
   prompt: string;
   attachmentUrls: string[];
@@ -24,10 +23,6 @@ export type ClaimedTurn = {
   turnLease: TurnLeaseIdentity;
 };
 
-/**
- * Parses the one shared claim contract used by every persistent provider.
- * Every chat turn is durable, so a prompt without a lease is no claim.
- */
 export function readClaimedTurn(result: JsonValue): ClaimedTurn | null {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload || typeof payload.prompt !== "string") return null;
@@ -46,10 +41,6 @@ export function readClaimedTurn(result: JsonValue): ClaimedTurn | null {
   return { prompt: payload.prompt, attachmentUrls, interactionMode, turnLease };
 }
 
-/**
- * Installs ownership before provider execution or heartbeat emission begins.
- * Ownership is one shared fact (see `TurnOwnership`).
- */
 export function startClaimedTurn(turn: ClaimedTurn): void {
   if (claimedTurnLifecycleStatus() === "active") {
     throw new Error(
@@ -60,7 +51,6 @@ export function startClaimedTurn(turn: ClaimedTurn): void {
   beginTurnCheckpoint();
 }
 
-/** Fences every real-turn completion through the ownership installed at start. */
 export function appendClaimedTurnCompletion(args: JsonObject): void {
   const ownership = getTurnOwnership();
   if (ownership.status !== "owned" || ownership.owner !== "claim") {
@@ -70,13 +60,11 @@ export function appendClaimedTurnCompletion(args: JsonObject): void {
   args.leaseGeneration = ownership.turnLease.leaseGeneration;
 }
 
-/** Clears ownership between turns in a warm provider process. */
 export function finishClaimedTurn(): void {
   endTurnOwnership();
   resetTurnCheckpoint();
 }
 
-/** Whether a claim (not a synthetic or boot turn) holds the ownership slot. */
 export function claimedTurnLifecycleStatus(): "idle" | "active" {
   const ownership = getTurnOwnership();
   return ownership.status === "owned" && ownership.owner === "claim"
@@ -97,14 +85,6 @@ function shouldParkClaimedTurn(input: {
   );
 }
 
-/**
- * Routes a just-claimed turn for every persistent daemon. claimPendingTurn
- * already cleared the staged prompt server-side, so any branch that neither
- * parks nor starts the claim loses that prompt. A cancel response can carry
- * the next queued prompt, and a follow-up send is a different turn: both park.
- * Only a same-turn restage of the prompt already running is discarded, because
- * parking it replays the same prompt twice once the turn ends.
- */
 export function routeClaimedTurn(input: {
   turn: ClaimedTurn;
   hasActiveRealTurn: boolean;

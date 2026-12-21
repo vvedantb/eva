@@ -16,10 +16,6 @@ export interface RemoveMemberTarget {
   teamName: string;
 }
 
-/**
- * Removing a member is instant and silent on their side, so it is the one
- * member action that asks first. Alt-click skips this (see `requestConfirm`).
- */
 export function RemoveMemberDialog({
   target,
   onClose,

@@ -13,10 +13,6 @@ type LinkedRepoStepArgs = {
   repoId: Id<"githubRepos">;
 };
 
-/**
- * Clones (or catches up) every linked repo, one action each. A repo that
- * fails posts an alert and the rest go on.
- */
 export async function prepareLinkedRepoSteps(
   step: WorkflowCtx,
   args: LinkedRepoStepArgs,
@@ -43,10 +39,6 @@ export async function prepareLinkedRepoSteps(
   }
 }
 
-/**
- * Pushes every linked repo with new commits and opens its draft PR
- * (idempotent). One repo failing never stops its siblings.
- */
 export async function publishLinkedRepoSteps(
   step: WorkflowCtx,
   args: LinkedRepoStepArgs & { alert: AlertTarget },

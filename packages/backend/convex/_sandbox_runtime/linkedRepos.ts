@@ -45,13 +45,6 @@ async function setLinkedRepoProgress(
   });
 }
 
-/**
- * Clones (fresh sandbox) or catches up (resumed sandbox) one linked repo,
- * installs its dependencies on first clone, and writes its own `.env.eva`.
- * Errors propagate — the caller (`sessionSandboxStartupWorkflow`) still
- * clears the session's setup-pending gate and posts a system alert naming
- * this repo, so one broken linked repo never wedges the whole session.
- */
 export const prepareLinkedRepo = internalAction({
   args: {
     sessionId: v.id("sessions"),

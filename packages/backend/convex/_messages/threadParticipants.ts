@@ -1,3 +1,4 @@
+import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
@@ -5,7 +6,6 @@ import { waitsForReply } from "@eva/shared/notificationRouting";
 
 const MAX_THREAD_PARTICIPANTS = 200;
 
-/** Most new replies counted for the "N new" pill. */
 export const MAX_UNREAD_REPLIES = 99;
 
 export function findThreadParticipant(
@@ -21,10 +21,6 @@ export function findThreadParticipant(
     .unique();
 }
 
-/**
- * Adds a person to a thread, following it. An existing row keeps its follow
- * choice. `readAt`: they just posted there, so the thread is read up to now.
- */
 export async function joinThread(
   ctx: MutationCtx,
   rootId: Id<"messages">,
@@ -46,11 +42,6 @@ export async function joinThread(
   }
 }
 
-/**
- * Everyone a person's reply makes a participant: the replier (read up to
- * the reply), the root's author when a person wrote it, and the people the root
- * and the reply mention.
- */
 export async function joinThreadOnReply(
   ctx: MutationCtx,
   params: {
@@ -80,7 +71,6 @@ export async function joinThreadOnReply(
   );
 }
 
-/** The people a reply in this thread notifies, before the author and mentions are taken out. */
 export async function followingParticipantIds(
   db: DatabaseReader,
   rootId: Id<"messages">,
@@ -92,10 +82,6 @@ export async function followingParticipantIds(
   return rows.filter((row) => row.following).map((row) => row.userId);
 }
 
-/**
- * Replies the participant has not seen: rows after their last read that are
- * not their own (Eva's answers count). Capped at `MAX_UNREAD_REPLIES`.
- */
 export async function countUnreadReplies(
   db: DatabaseReader,
   row: Doc<"threadParticipants">,
@@ -116,10 +102,30 @@ export async function countUnreadReplies(
   );
 }
 
-/**
- * When the thread's newest reply was created: the clock unread counts with,
- * so "read up to here" never misses a reply written in the same millisecond.
- */
+export const threadReadStateValidator = v.union(
+  v.null(),
+  v.object({
+    following: v.boolean(),
+    lastReadAt: v.optional(v.number()),
+    unread: v.number(),
+  }),
+);
+
+/** The caller's read state in a thread; null when they are not in it. */
+export async function threadReadState(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  rootId: Id<"messages">,
+) {
+  const row = await findThreadParticipant(db, userId, rootId);
+  if (!row) return null;
+  return {
+    following: row.following,
+    lastReadAt: row.lastReadAt,
+    unread: row.following ? await countUnreadReplies(db, row) : 0,
+  };
+}
+
 export async function newestReplyAt(
   db: DatabaseReader,
   rootId: Id<"messages">,
@@ -133,12 +139,10 @@ export async function newestReplyAt(
 }
 
 /**
- * Opening a thread, or posting in it: the participant has read it up to its
- * newest reply, and the person's unread notifications about this thread
- * (replies, Eva's answers) are read. A mention is read only when the person
- * `answered` (posted in the thread): opening it leaves it waiting
- * (`waitsForReply`). Notifications about the main chat or other threads stay.
- * Writes only what changed.
+ * Read up to now, or to the newest reply when its creation time is a fraction
+ * of a millisecond later: thread replies and Eva's answers posted in the main chat
+ * (a preview comment's) both count. The root's author joins on first read,
+ * so their own comment tracks what Eva said since.
  */
 export async function markThreadRead(
   ctx: MutationCtx,
@@ -146,7 +150,7 @@ export async function markThreadRead(
   root: Doc<"messages">,
   answered: boolean,
 ): Promise<void> {
-  const [row, readAt, unread] = await Promise.all([
+  const [row, newestReply, unread] = await Promise.all([
     findThreadParticipant(ctx.db, userId, root._id),
     newestReplyAt(ctx.db, root._id),
     ctx.db
@@ -156,8 +160,13 @@ export async function markThreadRead(
       )
       .take(MAX_THREAD_PARTICIPANTS),
   ]);
-  if (row && readAt !== undefined && (row.lastReadAt ?? 0) < readAt) {
-    await ctx.db.patch(row._id, { lastReadAt: readAt });
+  const readAt = Math.max(Date.now(), newestReply ?? 0);
+  if (row) {
+    if ((row.lastReadAt ?? 0) < readAt) {
+      await ctx.db.patch(row._id, { lastReadAt: readAt });
+    }
+  } else if (root.role === "user" && root.userId === userId) {
+    await joinThread(ctx, root._id, userId, readAt);
   }
   await Promise.all(
     unread

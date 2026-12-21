@@ -97,7 +97,6 @@ function convexCli(args: Array<string>, adminKey: string, projectDir = BACKEND_R
   }
 }
 
-/** Pushes `projectDir/convex` (default: this checkout) to the load-test backend. */
 export async function pushFunctions(adminKey: string, projectDir = BACKEND_ROOT) {
   const { publicKey } = await generateKeyPair("ES256", { extractable: true });
   const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: "loadtest", alg: "ES256", use: "sig" }] });
@@ -109,7 +108,7 @@ export async function pushFunctions(adminKey: string, projectDir = BACKEND_ROOT)
 
 const planSchema = z.array(
   z.object({
-    kind: z.enum(["teammates", "shellRepos", "sessions", "projects", "quickTasks", "docs", "automations", "focalMessages", "focalTaskTimeline", "focalDocComments", "focalSessionPrs", "focalAutomationRuns", "routedThreads"]),
+    kind: z.enum(["teammates", "shellRepos", "sessions", "projects", "quickTasks", "docs", "automations", "focalMessages", "focalSessionPrs", "focalAutomationRuns", "routedThreads"]),
     unitsPerScale: z.number(),
     unitsPerChunk: z.number(),
   }),

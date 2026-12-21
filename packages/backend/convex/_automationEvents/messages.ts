@@ -1,11 +1,9 @@
 import { describeAlert, TRUSTED_ASSOCIATIONS, type RepoEvent } from "./events";
 import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
+import { isDeployPreviewBot } from "@eva/shared/deployBots";
 
-/** Lines kept from the end of each failed job's log. */
 export const LOG_TAIL_LINES = 150;
-/** Hard cap on one message, so a runaway log never floods a chat. */
 export const MAX_MESSAGE_CHARS = 30_000;
-/** CI auto-fix attempts per PR before Eva stops and hands back to a human. */
 export const MAX_CI_FIX_ATTEMPTS = 3;
 
 export interface FailedCheck {
@@ -29,7 +27,6 @@ interface GitHubAuthor {
   type: string;
 }
 
-/** The fields Eva reads from GitHub's review, inline and issue comments. */
 export interface RawFeedback {
   reviews: ReadonlyArray<{
     user: GitHubAuthor | null;
@@ -57,25 +54,10 @@ export interface RawFeedback {
   }>;
 }
 
-/**
- * Which bot remarks count; without it, bots never do. `selfLogin` is Eva's own
- * GitHub App login (`<slug>[bot]`), which the agent posts as too.
- */
 export interface BotFeedback {
   selfLogin: string;
 }
 
-/**
- * Trusted human feedback newer than `after` (GitHub time), oldest first, and
- * the time of the newest item, which becomes the next run's `after`. Using
- * GitHub's own timestamps rather than Eva's clock means a comment that lands
- * while a batch is being sent is simply picked up by the next one.
- *
- * With `bots`, remarks from GitHub Apps (Codex, CodeRabbit and the like) count
- * too. A bot can only comment where a repo admin installed it, so no
- * association check applies. Eva's own app counts only for automation run
- * comments, so the agent never wakes itself.
- */
 export function collectFeedback(
   raw: RawFeedback,
   after: number,
@@ -91,7 +73,7 @@ export function collectFeedback(
     if (user === null) return;
     const bot = user.type === "Bot";
     if (bot) {
-      if (bots === undefined) return;
+      if (bots === undefined || isDeployPreviewBot(user.login)) return;
       const self =
         user.login.toLowerCase() === bots.selfLogin.toLowerCase();
       if (self && !item.body.includes(AUTOMATION_COMMENT_MARKER)) return;
@@ -141,7 +123,6 @@ const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z /;
 // eslint-disable-next-line no-control-regex
 const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
 
-/** Last `maxLines` lines of a job log, without timestamps or colour codes. */
 export function tailLog(log: string, maxLines = LOG_TAIL_LINES): string {
   const lines = log
     .replace(ANSI_ESCAPE, "")
@@ -205,7 +186,6 @@ export function buildReviewFeedbackMessage(params: {
   );
 }
 
-/** Each comment as its author, place and link, then the text as a quote. */
 export function quoteFeedback(items: ReadonlyArray<FeedbackItem>): string {
   return items
     .map((item) => {
@@ -239,7 +219,6 @@ export function buildIssueTaskDescription(params: {
   );
 }
 
-/** The quick task an alert opens: the alert as data, then the preset's steps. */
 export function buildAlertTaskDescription(params: {
   event: Extract<RepoEvent, { kind: "production_alert" }>;
   instructions: string;

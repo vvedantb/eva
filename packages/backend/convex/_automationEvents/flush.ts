@@ -4,9 +4,8 @@ import { v } from "convex/values";
 import type { Octokit } from "octokit";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { getInstallationOctokit } from "../githubAuth";
-import { buildEvaTaskUrl } from "../_env/webAppUrl";
+import { buildEvaSessionUrl } from "../_env/webAppUrl";
 import {
   ciPassedValidator,
   repoEventValidator,
@@ -68,10 +67,6 @@ async function fetchFailedChecks(
   );
 }
 
-/**
- * Review feedback on a PR newer than `after`. Every page, so a long-running PR
- * past 100 reviews or comments still has its newest ones seen.
- */
 export async function fetchFeedback(
   { octokit, owner, repo }: RepoRef,
   prNumber: number,
@@ -104,10 +99,62 @@ export async function fetchFeedback(
   return collectFeedback({ reviews, inline, comments }, after, bots);
 }
 
-/**
- * Runs one queued event run once its debounce has passed: starts an agent
- * run, posts into the PR's own chat, or creates a task for the issue.
- */
+type Mention = Extract<RepoEvent, { kind: "mentioned" }>;
+
+async function octokitOrNull(installationId: number): Promise<Octokit | null> {
+  try {
+    return await getInstallationOctokit(installationId);
+  } catch (error) {
+    console.error("[automations] no GitHub token for a mention", error);
+    return null;
+  }
+}
+
+async function acknowledgeMention(
+  event: Mention,
+  installationId: number,
+): Promise<Mention> {
+  const octokit = await octokitOrNull(installationId);
+  if (octokit === null) return event;
+  const repo = { owner: event.owner, repo: event.name };
+  try {
+    await (event.inReviewThread
+      ? octokit.rest.reactions.createForPullRequestReviewComment({
+          ...repo,
+          comment_id: event.commentId,
+          content: "eyes",
+        })
+      : octokit.rest.reactions.createForIssueComment({
+          ...repo,
+          comment_id: event.commentId,
+          content: "eyes",
+        }));
+  } catch (error) {
+    console.error(`[automations] could not react to ${event.commentUrl}`, error);
+  }
+  if (!event.isPullRequest || event.headSha !== undefined) return event;
+  try {
+    const { data: pr } = await octokit.rest.pulls.get({
+      ...repo,
+      pull_number: event.number,
+    });
+    const sameRepo =
+      pr.head.repo?.full_name.toLowerCase() ===
+      `${event.owner}/${event.name}`.toLowerCase();
+    return {
+      ...event,
+      headSha: pr.head.sha,
+      headBranch: sameRepo && pr.state === "open" ? pr.head.ref : undefined,
+    };
+  } catch (error) {
+    console.error(
+      `[automations] could not read the PR head for ${event.commentUrl}`,
+      error,
+    );
+    return event;
+  }
+}
+
 export const flush = internalAction({
   args: { runId: v.id("automationRuns"), event: repoEventValidator },
   returns: v.null(),
@@ -121,7 +168,10 @@ export const flush = internalAction({
     if (context.action === "run") {
       await ctx.runMutation(internal.automations.startEventRun, {
         runId,
-        event,
+        event:
+          event.kind === "mentioned"
+            ? await acknowledgeMention(event, context.installationId)
+            : event,
       });
       return null;
     }
@@ -179,7 +229,7 @@ export const flush = internalAction({
           await settle("cancelled", "A task already exists for this alert");
           return null;
         }
-        await settle("success", `Created quick task #${created.numId}`);
+        await settle("success", `Created session #${created.numId}`);
         return null;
       }
 
@@ -206,10 +256,10 @@ export const flush = internalAction({
           return null;
         }
         try {
-          await commentOnIssue(ref, event, created.taskId, context);
+          await commentOnIssue(ref, event, created.numId, context);
         } catch {
         }
-        await settle("success", `Created quick task #${created.numId}`);
+        await settle("success", `Created session #${created.numId}`);
         return null;
       }
 
@@ -249,10 +299,6 @@ export const flush = internalAction({
   },
 });
 
-/**
- * A commit is green once every check run on it has completed and none
- * failed. Only then do past CI fix attempts stop counting toward the cap.
- */
 export const confirmCiGreen = internalAction({
   args: {
     passed: ciPassedValidator,
@@ -361,20 +407,19 @@ async function buildRoutedMessage(
 async function commentOnIssue(
   { octokit, owner, repo }: RepoRef,
   event: Extract<RepoEvent, { kind: "issue_labeled" }>,
-  taskId: Id<"agentTasks">,
+  sessionNumId: number,
   context: { repoOwner: string; repoName: string; rootDirectory: string },
 ): Promise<void> {
-  const url = buildEvaTaskUrl(
+  const url = buildEvaSessionUrl(
     context.repoOwner,
     context.repoName,
-    taskId,
-    undefined,
+    String(sessionNumId),
     context.rootDirectory || undefined,
   );
   await octokit.rest.issues.createComment({
     owner,
     repo,
     issue_number: event.issueNumber,
-    body: `Eva is working on this: [view the task](${url}). A pull request will link back here when it is ready.`,
+    body: `Eva is working on this: [view the session](${url}). A pull request will link back here when it is ready.`,
   });
 }

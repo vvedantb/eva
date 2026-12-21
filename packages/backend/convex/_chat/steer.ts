@@ -8,26 +8,8 @@ import { cancelChatExecution } from "../_sessions/execution";
 import type { ChatEntityId } from "./surfaceAdapters";
 import { openTurnWorkflowId } from "./turnProjection";
 
-/**
- * Steering: the user presses Steer on a queued message to send it now and
- * redirect the running agent (the queue never steers on its own).
- *
- * - `native`: the warm Claude/Codex daemon injects the message into its live
- *   turn. The row waits as `steer: "requested"` and the entity carries
- *   `steerRequestedAt`; the daemon's next claim takes it ("delivering") and
- *   acks it on the claim after (`./steerClaim.ts`). A delivered row is
- *   deleted. A rejected row, or one the turn ended before, stays at the
- *   front and runs as the next queued turn.
- * - `interrupt`: every other provider (Cursor, OpenCode), a model switch or
- *   an attachment. The row moves to the front and the turn is cancelled; the
- *   cancel drains the queue, so the steer starts the next turn.
- * - `send`: nothing runs, so the row moves to the front and sends now.
- *
- * A coordinator chat requests `native` steers by itself (`./instantSend.ts`).
- */
 export type SteerDelivery = "native" | "interrupt" | "send";
 
-/** Pure routing for one steer. Exported for tests. */
 export function decideSteerDelivery(params: {
   hasActiveTurn: boolean;
   isBusy: boolean;
@@ -89,7 +71,6 @@ async function moveToFront(
   await ctx.db.patch(message._id, { order: (first.order ?? 0) - 1 });
 }
 
-/** Sends one queued message now and redirects the running agent with it. */
 export async function steerQueuedMessage(
   ctx: MutationCtx,
   message: Doc<"queuedMessages">,

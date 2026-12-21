@@ -8,12 +8,6 @@ const VARIATION_STRATEGIES = [
   "e — Accessible/minimal: maximum legibility, highest contrast, simplified interactions",
 ];
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-design`. Replaces the old
- * design-mode turn prompt. The final-message JSON is a machine contract: Eva
- * parses the first JSON value in the reply to populate the session's Designs
- * tab, so the shape below must not drift.
- */
 export function buildEvaDesignContent(
   hydration: SystemSkillHydration,
 ): string {
@@ -108,5 +102,6 @@ One entry per variation you wrote, in label order. \`label\` and \`filePath\` ar
 ## Rules
 - Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.
 - Do not delete or rewrite unrelated app files to make room for the harness.
+- Delete \`app/design-preview/\` before the work ships, unless the user wants to keep it.
 `;
 }

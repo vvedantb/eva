@@ -13,21 +13,11 @@ import { useSessionTurnPorts } from "@/routes/_repo/$owner/$repo/sessions/_compo
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import type { SandboxChatBinding } from "./sandboxChatBinding";
 
-/** The owner-specific parts of an owned session's chat binding. */
 export type OwnedChatBindingCommon = Pick<
   SandboxChatBinding,
   "accounts" | "resolveAccountId"
 >;
 
-/**
- * The sandbox chat of a task or project on its owned session
- * (`useOwnedSession`): the session chat's own sticky model, traits and
- * account drive the composer, and sends go through the session chat ports.
- * Before the chat exists there is no chat to read (`entity` is undefined)
- * and the backend's `chatSeed` (what `ensureOwned` gives the chat) shows in
- * the picker. Stop is `chats.stop` on the chat (which also stops a
- * task run streaming into it), or on `stopTarget` before the chat exists.
- */
 export function useOwnedChatBinding({
   ownedSession,
   ownerLabel,
@@ -41,7 +31,7 @@ export function useOwnedChatBinding({
   prOwner: SandboxChatBinding["prOwner"];
   title: string | undefined;
   common: OwnedChatBindingCommon;
-  stopTarget?: { taskId: Id<"agentTasks"> };
+  stopTarget?: { sessionId: Id<"sessions"> };
 }): SandboxChatBinding {
   const { repo } = useRepo();
   const { owned, session, chatSource, chatSeed } = ownedSession;
@@ -68,6 +58,7 @@ export function useOwnedChatBinding({
       owned?.chatId !== undefined
         ? { kind: "session", sessionId: owned.sessionId, chatId: owned.chatId }
         : undefined,
+    chatPending: owned === undefined,
     ownerLabel,
     prOwner,
     active: true,
@@ -82,6 +73,7 @@ export function useOwnedChatBinding({
         },
     intendedBranch: session?.branchName,
     model,
+    modelPending: owned === undefined || chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),
@@ -95,7 +87,7 @@ export function useOwnedChatBinding({
       owned?.chatId !== undefined
         ? stopChat({ target: owned.chatId })
         : stopTarget !== undefined
-          ? stopChat({ target: stopTarget.taskId })
+          ? stopChat({ target: stopTarget.sessionId })
           : Promise.resolve(null),
   };
 }

@@ -7,7 +7,6 @@ import { ListEnter, EmptyState } from "@vvedantb/ui";
 
 type ArtifactRow = FunctionReturnType<typeof api.artifacts.listAll>[number];
 
-/** Responsive grid of artifact tiles, or an empty state. */
 export function ArtifactList({
   artifacts,
   emptyDescription,

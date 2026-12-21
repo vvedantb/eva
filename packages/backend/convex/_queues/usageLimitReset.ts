@@ -1,28 +1,5 @@
 import { getAIModelProvider, normalizeAIModel } from "../_validators/aiModels";
 
-/**
- * Checks whether an error message indicates a Claude API usage limit.
- * Covers the wordings Claude ships today: "You're out of extra usage",
- * "You've hit your session limit", "You've hit your individual spend limit",
- * plus generic rate-limit, usage-limit and token-limit copy.
- */
-export function isUsageLimitError(errorMsg: string): boolean {
-  const message = errorMsg.toLowerCase();
-  return (
-    message.includes("out of extra usage") ||
-    message.includes("rate limit") ||
-    message.includes("usage limit") ||
-    message.includes("session limit") ||
-    message.includes("spend limit") ||
-    message.includes("token limit exceeded")
-  );
-}
-
-/**
- * Parses a usage-limit error message for the reset time.
- * Handles messages like "You're out of extra usage · resets 4pm (UTC)"
- * Returns the reset timestamp (ms since epoch) or null if unparseable.
- */
 export function parseUsageLimitResetTime(errorMsg: string): number | null {
   const resetMatch = errorMsg.match(
     /resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\(?\s*UTC\s*\)?/i,
@@ -59,35 +36,37 @@ export function parseUsageLimitResetTime(errorMsg: string): number | null {
     ),
   );
 
-  if (resetDate.getTime() <= now.getTime()) {
+  const passedMs = now.getTime() - resetDate.getTime();
+  if (passedMs >= JUST_PASSED_RESET_MS) {
     resetDate.setUTCDate(resetDate.getUTCDate() + 1);
+  } else if (passedMs >= 0) {
+    return now.getTime() + RESET_MARGIN_MS;
   }
 
-  return resetDate.getTime() + 2 * 60 * 1000;
+  return resetDate.getTime() + RESET_MARGIN_MS;
 }
 
-/**
- * Extra wait on top of `parseUsageLimitResetTime`'s 2-minute margin before a
- * held chat queue sends: ~10 minutes after the provider's stated reset, so a
- * window that clears a little late does not fail the queued turn too.
- */
-export const USAGE_LIMIT_QUEUE_RESUME_DELAY_MS = 8 * 60 * 1000;
+const RESET_MARGIN_MS = 2 * 60 * 1000;
+const JUST_PASSED_RESET_MS = 60 * 60 * 1000;
+
+const USAGE_LIMIT_FALLBACK_RESET_MS = 60 * 60 * 1000;
+
+export function usageLimitResetAt(errorMsg: string, now: number): number {
+  return (
+    parseUsageLimitResetTime(errorMsg) ?? now + USAGE_LIMIT_FALLBACK_RESET_MS
+  );
+}
+
+export const USAGE_LIMIT_QUEUE_RESUME_DELAY_MS = 60 * 1000;
 
 const TEAM_CREDENTIAL_LABEL = "Team";
 
-/** A chat queue waiting out a usage limit. */
 export interface UsageLimitHold {
   resumeAt: number;
   model: string | undefined;
   accountId: string | null | undefined;
 }
 
-/**
- * Whether a chat's queue is waiting out a usage limit: the newest real turn
- * failed on one and its reset (plus the resume delay) is still ahead. Returns
- * the failed turn's model and account so callers only hold messages on that
- * credential — see `isHeldByUsageLimit`.
- */
 export function findUsageLimitHold(
   messagesNewestFirst: ReadonlyArray<{
     role: string;
@@ -104,6 +83,8 @@ export function findUsageLimitHold(
   for (const message of messagesNewestFirst) {
     if (message.isSystemAlert === true) continue;
     if (resumeAt === undefined) {
+      const waitsBehindFailure = message.role === "user";
+      if (waitsBehindFailure) continue;
       if (
         message.role !== "assistant" ||
         message.errorType !== "rate_limit" ||
@@ -133,12 +114,6 @@ export function findUsageLimitHold(
     : { resumeAt, model: undefined, accountId: undefined };
 }
 
-/**
- * Whether `hold` blocks a turn on `model` and `accountId` (null = Team). Only
- * the credential that ran out waits: another provider, or another account on
- * the same provider, sends now. An unstamped field on the failed turn matches
- * everything, so a legacy turn keeps holding the way it always did.
- */
 export function isHeldByUsageLimit(
   hold: UsageLimitHold | null,
   model: string,

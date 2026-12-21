@@ -14,7 +14,6 @@ import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { automationRunStreamingEntityId } from "./_chat/agentStreamIds";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 
-/** Runs an automation: prepares sandbox, executes the prompt, optionally creates a PR, and cleans up. */
 export const automationExecutionWorkflow = workflow.define({
   args: {
     runId: v.id("automationRuns"),
@@ -103,7 +102,7 @@ export const automationExecutionWorkflow = workflow.define({
             ? "Read,Bash,Glob,Grep"
             : "Read,Write,Edit,Bash,Glob,Grep",
           runId: String(args.runId),
-          requireTaskCommit: !isReadOnly,
+          requireTaskCommit: !isReadOnly && !data.commitOptional,
           providerAccountId: args.providerAccountId,
           reasoningLevel: args.reasoningLevel,
           thinkingEnabled: args.thinkingEnabled,

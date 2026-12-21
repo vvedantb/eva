@@ -1,4 +1,3 @@
-/** Eva's four places to work, as the web home and welcome setup describe them; each app adds its own icon by `key`. */
 export const PLATFORM_SECTIONS = [
   {
     key: "projects",

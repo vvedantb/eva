@@ -31,13 +31,8 @@ import {
   type SiblingPr,
 } from "./prBody";
 import { buildEvaTaskUrl, buildEvaProjectUrl } from "./_env/webAppUrl";
-import {
-  MAX_POLL_ATTEMPTS,
-  POLL_INTERVAL_MS,
-  isTerminalDeploymentStatus,
-  resolveStableDeploymentUrl,
-  type DeploymentStatus,
-} from "./_deployment/deploymentHelpers";
+import { resolveStableDeploymentUrl } from "./_deployment/deploymentHelpers";
+import { deploymentAttempt, type pollObservation } from "./_deployment/poll";
 import { fetchGitHubDeploymentSnapshot } from "./_github/deploymentSnapshot";
 import { errorMessage } from "@vvedantb/server";
 
@@ -46,21 +41,17 @@ export { buildEvaTaskUrl, buildEvaSessionUrl } from "./_env/webAppUrl";
 function buildTaskPullRequestBody(params: {
   repoOwner: string;
   repoName: string;
-  taskId: Id<"agentTasks">;
+  sessionId: Id<"sessions">;
   projectId: Id<"projects"> | undefined;
   taskDescription: string | undefined;
   rootDirectory: string;
-  changeRequests: string[];
   relatedPrs: readonly SiblingPr[];
 }): string {
-  const sections = buildTaskPrSections(
-    params.taskDescription,
-    params.changeRequests,
-  );
+  const sections = buildTaskPrSections(params.taskDescription);
   const evaUrl = buildEvaTaskUrl(
     params.repoOwner,
     params.repoName,
-    params.taskId,
+    params.sessionId,
     params.projectId,
     params.rootDirectory || undefined,
   );
@@ -87,10 +78,10 @@ async function withVisiblePrFailure<T>(
  * PR step failed. Idempotent: returns the existing PR URL if one is already
  * live on the task branch. The body matches the format the workflow would produce. */
 export const createTaskPr = action({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.object({ url: v.string() }),
   handler: async (ctx, args): Promise<{ url: string }> =>
-    withVisiblePrFailure(`createTaskPr task=${args.taskId}`, async () => {
+    withVisiblePrFailure(`createTaskPr session=${args.sessionId}`, async () => {
       const identity = await ctx.auth.getUserIdentity();
       if (!identity) {
         throw new Error("Not authenticated");
@@ -98,11 +89,11 @@ export const createTaskPr = action({
 
       const data = await ctx.runQuery(
         internal.taskWorkflow.getTaskPrCreationData,
-        { taskId: args.taskId },
+        { sessionId: args.sessionId },
       );
       await getActionRepoWithAccess(ctx, data.repoId);
       return {
-        url: await openTaskPr(ctx, args.taskId, data, data.isQuickTask),
+        url: await openTaskPr(ctx, args.sessionId, data, data.isQuickTask),
       };
     }),
 });
@@ -113,13 +104,11 @@ type TaskPrCreationData = FunctionReturnType<
 
 async function openTaskPr(
   ctx: GenericActionCtx<DataModel>,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   data: TaskPrCreationData,
   draft: boolean,
 ): Promise<string> {
   if (data.existingPrUrl) return data.existingPrUrl;
-  // The agent may open and merge the PR itself in the same turn; a reopened
-  // task works on a fresh branch, so a merged PR here means the work landed.
   const mergedPrUrl = await findMergedPullRequestUrlForBranch(data);
   if (mergedPrUrl) return mergedPrUrl;
 
@@ -133,11 +122,10 @@ async function openTaskPr(
     body: buildTaskPullRequestBody({
       repoOwner: data.repoOwner,
       repoName: data.repoName,
-      taskId,
+      sessionId,
       projectId: data.projectId,
       taskDescription: data.taskDescription,
       rootDirectory: data.rootDirectory,
-      changeRequests: data.changeRequests,
       relatedPrs: data.relatedPrs,
     }),
     labels: taskPullRequestLabels({
@@ -148,36 +136,27 @@ async function openTaskPr(
   });
 
   await ctx.runMutation(internal.taskWorkflow.recordManualTaskPr, {
-    taskId,
+    sessionId,
     prUrl,
     draft,
   });
   return prUrl;
 }
 
-/**
- * Opens a task's PR (a quick task's or a project child task's) after its
- * sandbox chat pushed commits to the task branch. Without it, a task worked on only through chat never got a PR: only
- * a task run opened one. Skips a cancelled task (its PRs stay closed), a
- * branch that already has a live PR, and a branch whose PR merged: a push
- * after the merge (the turn that merged it) would reopen the same work as a
- * second PR (`openTaskPr` also asks GitHub, as the merge may not be recorded yet). New work moves to a new branch first (`reopenTaskOnTurnStart`). The PR is ready in code_review and draft
- * otherwise, the same mapping the status-change sync applies.
- */
 export const ensureTaskChatPr = internalAction({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const data = await ctx.runQuery(
       internal.taskWorkflow.getTaskPrCreationData,
-      { taskId: args.taskId },
+      { sessionId: args.sessionId },
     );
     if (data.taskStatus === "cancelled") return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(
         ctx,
-        args.taskId,
+        args.sessionId,
         data,
         data.taskStatus !== "code_review",
       );
@@ -266,7 +245,6 @@ export const createProjectPr = action({
     ),
 });
 
-/** Creates a GitHub pull request via the installation Octokit and optionally adds labels. */
 export const createPullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -285,10 +263,6 @@ export const createPullRequest = internalAction({
   },
 });
 
-/**
- * Updates a linked GitHub PR title to `Eva: <title>` after a rename in Eva.
- * Skips merged PRs. Best-effort — failures are logged and never thrown.
- */
 export const updatePrTitle = internalAction({
   args: {
     installationId: v.number(),
@@ -320,8 +294,6 @@ export const updatePrTitle = internalAction({
   },
 });
 
-/** Converts an open PR back to draft. Uses GraphQL because GitHub's REST
- * pulls.update endpoint does not support flipping draft state. */
 export const convertPrToDraft = internalAction({
   args: {
     installationId: v.number(),
@@ -353,8 +325,6 @@ export const convertPrToDraft = internalAction({
   },
 });
 
-/** Reopens a closed PR and syncs its draft state. `asReady` true → ready for
- * review, false → draft. No-op if the PR is already merged (can't reopen). */
 export const reopenPullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -398,8 +368,6 @@ export const reopenPullRequest = internalAction({
   },
 });
 
-/** Closes an open PR on GitHub without merging. No-op if the PR is already
- * closed or merged. */
 export const closePullRequest = internalAction({
   args: {
     installationId: v.number(),
@@ -432,8 +400,6 @@ export const closePullRequest = internalAction({
   },
 });
 
-/** Marks a draft PR as ready for review. Uses GraphQL because GitHub's REST
- * pulls.update endpoint silently ignores the draft field. */
 export const markPrReadyForReview = internalAction({
   args: {
     installationId: v.number(),
@@ -467,7 +433,6 @@ export const markPrReadyForReview = internalAction({
   },
 });
 
-/** Updates an existing PR body. */
 export const refreshPullRequestBody = internalAction({
   args: {
     installationId: v.number(),
@@ -482,131 +447,45 @@ export const refreshPullRequestBody = internalAction({
   },
 });
 
-type DeploymentPollArgs = {
-  installationId: number;
-  repoOwner: string;
-  repoName: string;
-  repoId: Id<"githubRepos">;
-  branchName: string;
-  deploymentProjectName?: string;
-  attempt: number;
-};
-
-async function runDeploymentPollAttempt(
-  ctx: GenericActionCtx<DataModel>,
-  args: DeploymentPollArgs,
-  opts: {
-    logPrefix: string;
-    persistQueued: () => Promise<void>;
-    persistStatus: (
-      status: DeploymentStatus,
-      deploymentUrl: string | undefined,
-    ) => Promise<void>;
-    reschedule: () => Promise<void>;
-  },
-): Promise<void> {
-  const maybeReschedule = async (): Promise<void> => {
-    if (args.attempt < MAX_POLL_ATTEMPTS) await opts.reschedule();
-  };
-
-  try {
-    const octokit = await getInstallationOctokit(args.installationId);
-    const snapshot = await fetchGitHubDeploymentSnapshot({
-      repos: octokit.rest.repos,
-      owner: args.repoOwner,
-      repo: args.repoName,
-      branch: args.branchName,
-      deploymentProjectName: args.deploymentProjectName,
-    });
-
-    if (snapshot.kind === "missing_branch") {
-      console.log(
-        `${opts.logPrefix} Branch not found for ${args.repoOwner}/${args.repoName} branch=${args.branchName} attempt=${args.attempt} — not yet published or already deleted`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_deployments") {
-      console.log(
-        `${opts.logPrefix} No deployment found for ${args.repoOwner}/${args.repoName} branch=${args.branchName} sha=${snapshot.commitSha} attempt=${args.attempt} project=${args.deploymentProjectName ?? "none"}`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_project_match") {
-      console.log(
-        `${opts.logPrefix} ${snapshot.environments.length} deployment(s) found but none match project=${args.deploymentProjectName}, envs=[${snapshot.environments.join(", ")}], attempt=${args.attempt}`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_status") {
-      console.log(
-        `${opts.logPrefix} Deployment ${snapshot.deploymentId} found but no statuses yet, attempt=${args.attempt} project=${args.deploymentProjectName ?? "none"}`,
-      );
-      await opts.persistQueued();
-      await maybeReschedule();
-      return;
-    }
-
-    const { url: deploymentUrl, shouldKeepPolling } =
-      await resolveStableDeploymentUrl(
-        ctx,
-        args.repoId,
-        snapshot.perCommitUrl,
-        args.attempt,
-      );
-    console.log(
-      `${opts.logPrefix} ${args.repoOwner}/${args.repoName} branch=${args.branchName}: deployment=${snapshot.deploymentId} env=${snapshot.environment} state=${snapshot.githubState} mapped=${snapshot.mappedStatus} url=${deploymentUrl ?? "none"} project=${args.deploymentProjectName ?? "none"} keepPolling=${shouldKeepPolling}`,
-    );
-    await opts.persistStatus(snapshot.mappedStatus, deploymentUrl);
-    const shouldReschedule =
-      !isTerminalDeploymentStatus(snapshot.mappedStatus) || shouldKeepPolling;
-    if (shouldReschedule) await maybeReschedule();
-  } catch (error) {
-    console.error(
-      `${opts.logPrefix} Error for ${args.repoOwner}/${args.repoName} branch=${args.branchName} attempt=${args.attempt}: ${errorMessage(error)}`,
-    );
-    await maybeReschedule();
-  }
-}
-
-/** Polls GitHub deployment status for a session branch, scheduling retries until terminal or max attempts. */
 export const pollSessionDeploymentStatus = internalAction({
-  args: {
-    sessionId: v.id("sessions"),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    repoId: v.id("githubRepos"),
-    branchName: v.string(),
-    deploymentProjectName: v.optional(v.string()),
-    attempt: v.number(),
-  },
+  args: deploymentAttempt,
   returns: v.null(),
   handler: async (ctx, args) => {
-    await runDeploymentPollAttempt(ctx, args, {
-      logPrefix: "[session-deployment-poll]",
-      persistQueued: async () => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
-          sessionId: args.sessionId,
-          deploymentStatus: "queued",
-        });
-      },
-      persistStatus: async (deploymentStatus, deploymentUrl) => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
-          sessionId: args.sessionId,
-          deploymentStatus,
-          deploymentUrl,
-        });
-      },
-      reschedule: async () => {
-        await ctx.scheduler.runAfter(
-          POLL_INTERVAL_MS,
-          internal.taskWorkflowActions.pollSessionDeploymentStatus,
-          { ...args, attempt: args.attempt + 1 },
+    let observation: typeof pollObservation.type = { kind: "waiting" };
+    try {
+      const octokit = await getInstallationOctokit(args.installationId);
+      const snapshot = await fetchGitHubDeploymentSnapshot({
+        repos: octokit.rest.repos,
+        owner: args.repoOwner,
+        repo: args.repoName,
+        branch: args.branchName,
+        deploymentProjectName: args.deploymentProjectName,
+      });
+      if (snapshot.kind === "status") {
+        const { url, shouldKeepPolling } = await resolveStableDeploymentUrl(
+          ctx,
+          args.repoId,
+          snapshot.perCommitUrl,
+          args.attempt,
         );
-      },
+        observation = {
+          kind: "status",
+          status: snapshot.mappedStatus,
+          url,
+          awaitingAlias: shouldKeepPolling,
+        };
+      }
+      console.log(
+        `[session-deployment-poll] session=${args.sessionId} branch=${args.branchName} attempt=${args.attempt} result=${snapshot.kind === "status" ? snapshot.mappedStatus : snapshot.kind}`,
+      );
+    } catch (error) {
+      console.error(
+        `[session-deployment-poll] session=${args.sessionId} attempt=${args.attempt}: ${errorMessage(error)}`,
+      );
+    }
+    await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
+      ...args,
+      observation,
     });
     return null;
   },

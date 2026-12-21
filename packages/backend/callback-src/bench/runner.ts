@@ -87,6 +87,7 @@ function wrapInstruction(instruction: string, model: string): string {
     staticInSystemPrompt: chatSystemPrompt(model) !== undefined,
     runtime: {
       ownerKey: BENCH_FACTS.ownerKey,
+      runsServices: true,
       askTeammatesEnabled: resolveExperimentalFlags(null).askTeammates,
     },
   });

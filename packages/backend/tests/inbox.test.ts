@@ -69,10 +69,12 @@ describe("inbox.list", () => {
           numId: 1,
           lastTurnFinishedAt: 50,
         });
-        const taskId = await ctx.db.insert("agentTasks", {
+        const sessionId = await ctx.db.insert("sessions", {
           repoId,
+          userId,
           title: "Fix login test",
-          status: "todo",
+          status: "closed",
+          workStatus: "todo",
           numId: 2,
           createdBy: userId,
           createdAt: 0,
@@ -81,8 +83,8 @@ describe("inbox.list", () => {
         });
         const read = { userId, repoId, lastReadAt: 10 };
         await ctx.db.insert("chatReads", { ...read, parentId: projectId });
-        await ctx.db.insert("chatReads", { ...read, parentId: taskId });
-        return { userId, taskId, projectId };
+        await ctx.db.insert("chatReads", { ...read, parentId: sessionId });
+        return { userId, sessionId, projectId };
       });
       const asUser = t.withIdentity({ subject: CLERK_ID });
       const listed = async () =>
@@ -105,14 +107,14 @@ describe("inbox.list", () => {
       ]);
 
       const { previousDoneAt } = await asUser.mutation(api.inbox.markDone, {
-        chatId: ids.taskId,
+        chatId: ids.sessionId,
       });
       expect((await listed()).map(([title]) => title)).toEqual(["Checkout"]);
-      await asUser.mutation(api.inbox.undoDone, { chatId: ids.taskId, previousDoneAt });
+      await asUser.mutation(api.inbox.undoDone, { chatId: ids.sessionId, previousDoneAt });
       expect((await listed()).map(([title]) => title)).toContain("Fix login test");
-      await asUser.mutation(api.inbox.markDone, { chatId: ids.taskId });
+      await asUser.mutation(api.inbox.markDone, { chatId: ids.sessionId });
       await t.run((ctx) =>
-        ctx.db.patch(ids.taskId, { lastTurnFinishedAt: Date.now() + 1_000 }),
+        ctx.db.patch(ids.sessionId, { lastTurnFinishedAt: Date.now() + 1_000 }),
       );
       expect((await listed()).map(([title]) => title)).toContain("Fix login test");
 
@@ -123,16 +125,16 @@ describe("inbox.list", () => {
           title: "Quick task completed: Fix login test",
           read: false,
           createdAt: Date.now(),
-          chatTarget: String(ids.taskId),
+          chatTarget: String(ids.sessionId),
         }),
       );
       const isRead = () => t.run(async (ctx) => (await ctx.db.get(notificationId))?.read);
       const undo = await asUser.mutation(api.inbox.markDone, {
-        chatId: ids.taskId,
+        chatId: ids.sessionId,
         notificationId,
       });
       expect(await isRead()).toBe(true);
-      await asUser.mutation(api.inbox.undoDone, { chatId: ids.taskId, ...undo });
+      await asUser.mutation(api.inbox.undoDone, { chatId: ids.sessionId, ...undo });
       expect(await isRead()).toBe(false);
     },
     TIMEOUT_MS,

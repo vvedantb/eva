@@ -35,14 +35,6 @@ const ROW_ICON_BUTTON_CLASS = cn(
   "shrink-0 rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-foreground",
 );
 
-/**
- * The Pull requests tab: every PR the session, quick task or project holds —
- * the one Eva opened, each linked repo's, and any the agent opened on a side
- * branch. Rows name their repo once the list spans several. Picking one points Summary, Timeline and Code at it. Rows reuse the
- * sidebar Reviews row's layout (state-coloured icon, title, then number and
- * age) so a PR reads the same in both places. Dragging a row into the
- * composer attaches the PR as context for the next prompt.
- */
 export function PullRequestsTab({
   items,
   selectedId,

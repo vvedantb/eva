@@ -7,12 +7,6 @@ import { Pressable, Text, View } from "react-native";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `ChatRecapCard`: the user's recap of this chat (`useChatRecap`),
- * under the newest message: "Since you've been gone" after an absence,
- * "Recap" from Recap chat. Only this user sees it. The goal banner's surface: `bg-muted`,
- * radius 16. The × has a 44 point target.
- */
 export function RecapCard({
   kind,
   since,

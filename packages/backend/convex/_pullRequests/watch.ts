@@ -22,7 +22,7 @@ import {
 import { resolveChatParent } from "../_chat/chatParent";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
-import { chatEntityKindValidator } from "../_validators/enums";
+import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
 async function scheduleWatchCheck(
   ctx: MutationCtx,
@@ -42,7 +42,6 @@ async function scheduleWatchCheck(
   );
 }
 
-/** A webhook (completed check suite, trusted review or comment) touched these PRs. */
 export const noteActivity = internalMutation({
   args: { prUrls: v.array(v.string()) },
   returns: v.null(),
@@ -124,16 +123,12 @@ export const noteBasePush = internalMutation({
 
 function ownerFor(
   ctx: MutationCtx,
-  kind: Doc<"pullRequests">["owner"]["kind"],
+  kind: ChatEntityKind,
   id: string,
 ): PrOwnerRef | null {
   if (kind === "session") {
     const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId === null ? null : { kind, sessionId };
-  }
-  if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    return taskId === null ? null : { kind, taskId };
   }
   const projectId = ctx.db.normalizeId("projects", id);
   return projectId === null ? null : { kind, projectId };
@@ -152,12 +147,6 @@ const watchReplyValidator = v.union(
   v.object({ ok: v.literal(false), error: v.string() }),
 );
 
-/**
- * Starts (or re-aims) the watch on one of the chat's own PRs: the named one,
- * else its primary live PR, else its newest live one. Only a PR linked to the
- * chat can be watched, since the watch lives on that link. Watching a PR that
- * is already watched keeps what was reported and moves wakes to this chat.
- */
 export const startWatch = internalMutation({
   args: {
     kind: chatEntityKindValidator,
@@ -203,7 +192,6 @@ export const startWatch = internalMutation({
   },
 });
 
-/** Ends the chat's watch on one PR, or on all of them when none is named. */
 export const stopWatchForChat = internalMutation({
   args: {
     kind: chatEntityKindValidator,
@@ -245,10 +233,6 @@ async function postWatchEndedAlert(
   });
 }
 
-/**
- * Takes the scheduled check, if it is still the current one, and returns what
- * the check action needs. Ends the watch when the PR or chat is gone.
- */
 export const claimCheck = internalMutation({
   args: { pullRequestId: v.id("pullRequests"), checkAt: v.number() },
   returns: v.union(
@@ -262,7 +246,7 @@ export const claimCheck = internalMutation({
       name: v.string(),
       installationId: v.number(),
       target: v.object({
-        kind: chatEntityKindValidator,
+        kind: v.union(v.literal("session"), v.literal("project")),
         id: v.string(),
         clerkUserId: v.string(),
       }),
@@ -303,12 +287,6 @@ export const claimCheck = internalMutation({
   },
 });
 
-/**
- * Stores what a check found. Null ends the watch; with `ended`, the chat gets
- * a system alert saying why, so the user knows to turn it back on. Ignored
- * when the watch was stopped or restarted while the check ran. `retryInMs`
- * schedules another check after a failed read.
- */
 export const recordCheck = internalMutation({
   args: {
     pullRequestId: v.id("pullRequests"),

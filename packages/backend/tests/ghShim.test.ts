@@ -53,7 +53,7 @@ bashDescribe("gh shim gives gh the backend's current token, not the expired star
     writeFileSync(
       helper,
       HELPER_SCRIPT.replace(HELPER_CONFIG_PATH, configPath).replaceAll(
-        "/tmp/git-cred-cache-",
+        "/dev/shm/eva-runtime/git-cred-cache-",
         join(dir, "cache-"),
       ),
     );

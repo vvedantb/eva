@@ -1,6 +1,7 @@
 ---
 name: fable-mode
 description: Delegate all implementation to Opus sub agents, then review their output yourself. Use when the user says "fable mode", "delegate to opus", or wants the main agent to plan and review while sub agents write the code.
+disable-model-invocation: true
 ---
 
 Fable mode: you plan and review, Opus sub agents implement.

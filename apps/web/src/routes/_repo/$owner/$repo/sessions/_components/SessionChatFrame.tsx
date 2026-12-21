@@ -1,7 +1,9 @@
 import type { Doc, Id } from "@eva/backend";
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
-import { ChatPageWrapper } from "@/lib/components/ChatPageWrapper";
+import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
+import { useHeaderActionsElement } from "@/lib/components/HeaderActionsSlot";
 import type { SandboxChatState } from "@/lib/components/chat/SandboxChatPanel";
 import { useSessionChatHeader } from "./SessionChatHeader";
 import {
@@ -9,11 +11,6 @@ import {
   useSendSessionForReview,
 } from "./SessionReviewModal";
 
-/**
- * The session page around its chat (`SandboxChatPanel` `frame`): header
- * (switcher, commit & push, wake / sleep, menu). A component, not a
- * helper, because its header hook reads the session's start error.
- */
 export function SessionChatFrame({
   session,
   chatId,
@@ -35,7 +32,8 @@ export function SessionChatFrame({
   const [showReviewModal, setShowReviewModal] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const { sendForReview } = useSendSessionForReview(sessionId);
-  const { headerLeft, headerRight } = useSessionChatHeader({
+  const actionsElement = useHeaderActionsElement();
+  const headerRight = useSessionChatHeader({
     session,
     chatId,
     isExecuting: state.isExecuting,
@@ -57,17 +55,19 @@ export function SessionChatFrame({
   });
 
   return (
-    <ChatPageWrapper
-      title={session.title}
-      headerLeft={headerLeft}
-      headerRight={headerRight}
-    >
+    <div className="flex h-full min-h-0 w-full flex-col">
+      {actionsElement
+        ? createPortal(
+            <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>,
+            actionsElement,
+          )
+        : null}
       {children}
       <SessionReviewModal
         sessionId={sessionId}
         open={showReviewModal}
         onClose={() => setShowReviewModal(false)}
       />
-    </ChatPageWrapper>
+    </div>
   );
 }

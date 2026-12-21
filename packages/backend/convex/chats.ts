@@ -4,7 +4,7 @@ import {
   authQuery,
   hasRepoAccess,
 } from "./functions";
-import { stopChat, stopTask } from "./_sessions/stop";
+import { stopChat } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
 import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
 import {
@@ -88,6 +88,9 @@ async function rememberProjectTimeZone(
  * The whole decision of `send` for one caller. The web and phone mutation and
  * the preview-link HTTP route (`previewComments.sendForUser`) both run it, so
  * a message from a direct sandbox link takes the same path as one from the app.
+ * A message that `@`-mentions only teammates stays quiet, except as the first
+ * message of a project's chat, which creates the chat and runs.
+ * A preview comment's screenshot rides along as an attachment, so Eva sees it.
  */
 export async function sendChatMessage(
   ctx: AuthMutationCtx,
@@ -105,8 +108,11 @@ export async function sendChatMessage(
   const context =
     entity.kind === "session"
       ? entity.context
-      : await ensureOwnerChat(ctx, entity);
-  const { attachmentStorageIds } = args;
+      : await ensureOwnerChat(ctx, { kind: "project", project: entity.project });
+  const snapshot = args.annotation?.snapshot;
+  const attachmentStorageIds = snapshot
+    ? [...(args.attachmentStorageIds ?? []), snapshot]
+    : args.attachmentStorageIds;
   await sendSessionChatMessage(ctx, {
     context,
     userId: ctx.userId,
@@ -120,6 +126,7 @@ export async function sendChatMessage(
           normalizeAIModel(context.chat.lastModel ?? chat.model),
           attachmentStorageIds,
         ),
+    personTyped: chat.parentId !== undefined,
   });
   return null;
 }
@@ -141,8 +148,8 @@ export const send = authMutation({
 /**
  * The composer model picker on the web and the phone: sets a chat's sticky
  * model and traits, which `send` then uses. A model pick reconciles the
- * sticky account to the model's provider (`setSessionChatModel`). A task's or
- * project's pick lands on its session chat, created on first need.
+ * sticky account to the model's provider (`setSessionChatModel`). A
+ * project's pick lands on its coordinator chat, created on first need.
  */
 export const setModel = authMutation({
   args: {
@@ -161,9 +168,8 @@ export const setModel = authMutation({
           await setSessionChatModel(ctx, entity.context, model);
         await setSessionChatTraits(ctx, entity.context.chat._id, traits);
         return null;
-      case "task":
       case "project": {
-        const context = await ensureOwnerChat(ctx, entity);
+        const context = await ensureOwnerChat(ctx, { kind: "project", project: entity.project });
         if (model !== undefined) await setSessionChatModel(ctx, context, model);
         await setSessionChatTraits(ctx, context.chat._id, traits);
         return null;
@@ -174,9 +180,8 @@ export const setModel = authMutation({
 
 /**
  * The chat Stop button, on the web, the phone and MCP: stops the exact chat
- * the target names (its open turn) and the task run shown in it (a quick or
- * project task's). What was queued before it waits for Steer. Name the task
- * when its chat may not exist yet (a quick task's first run).
+ * the target names (its open turn) and the work session's run shown in it.
+ * What was queued before it waits for Steer.
  */
 export const stop = authMutation({
   args: { target: v.string() },
@@ -186,9 +191,6 @@ export const stop = authMutation({
     switch (entity.kind) {
       case "session":
         await stopChat(ctx, entity.context);
-        return null;
-      case "task":
-        await stopTask(ctx, entity.task);
         return null;
       case "project":
         return null;
@@ -200,7 +202,7 @@ export const stop = authMutation({
  * Starts a session with `prompt` as its first message: the sessions landing
  * composer on the web and the phone, and every "start a session for this"
  * button. The composer footer's model, traits, account and base branch are
- * optional; each absent one is the default. MCP `create_session` starts its
+ * optional; each absent one is the default. MCP `launch_session` starts its
  * sessions here too. Open the returned `sessionId` (or `numId`) as the chat.
  */
 export const start = authMutation({

@@ -55,13 +55,6 @@ async function loadOpencodeSdk(): Promise<OpencodeSdkModule> {
   return mod;
 }
 
-/**
- * Eva's opencode slugs are `<providerID>/<modelID>` (openai/gpt-5.3-codex) —
- * the shape the CLI took after `--model`. The HTTP API wants the halves apart.
- * An unsplittable value yields an empty providerID and the caller omits `model`
- * from the request, letting the server fall back to its configured default
- * rather than failing the turn outright on a malformed id.
- */
 export function splitOpencodeModel(raw: string): {
   providerID: string;
   modelID: string;
@@ -76,10 +69,6 @@ export function splitOpencodeModel(raw: string): {
   };
 }
 
-/**
- * Per-turn bookkeeping for turning cumulative SSE parts into the incremental
- * JSONL the CLI used to print.
- */
 export type PartEmitState = {
   emittedTextLength: Map<string, number>;
   emittedToolStatus: Map<string, string>;
@@ -89,19 +78,6 @@ export function createPartEmitState(): PartEmitState {
   return { emittedTextLength: new Map(), emittedToolStatus: new Map() };
 }
 
-/**
- * Translates one opencode SSE part into the CLI's `--format json` line shape.
- *
- * Rather than teach `opencodeParseLine`, `opencodeToolToStep` and
- * `probeOpencodeStateResult` a second wire format, the runner reshapes SSE
- * parts into the `{type, part, sessionID}` lines they already understand — so
- * the parser and its fixtures survive the migration untouched. The shapes line
- * up because both transports serialize the same server types: a tool part's
- * `state.{status,input,output,metadata,time}` is identical on each.
- *
- * Returns null when a part yields no line: an unhandled kind, a repeated tool
- * status, or a text update carrying no new characters.
- */
 export function opencodePartToCliLine(
   part: OpencodePart,
   state: PartEmitState,
@@ -136,7 +112,6 @@ export function opencodePartToCliLine(
   return null;
 }
 
-/** Session id an event belongs to, across the event union's differing shapes. */
 export function opencodeEventSessionId(event: OpencodeEvent): string {
   const properties = event.properties;
   if (!properties) return "";
@@ -148,7 +123,6 @@ export function opencodeEventSessionId(event: OpencodeEvent): string {
   );
 }
 
-/** Human-readable message for a terminal opencode error. */
 export function opencodeErrorMessage(
   error: OpencodeNamedError | undefined,
 ): string {
@@ -174,11 +148,6 @@ const ZERO_USAGE: TurnUsage = {
   model: "",
 };
 
-/**
- * Final usage for the turn, straight off the assistant message the server
- * settled on. Reasoning folds into output tokens, matching how the CLI path
- * reported them (and how Eva prices a turn).
- */
 export function readTurnUsage(info: OpencodeAssistantMessage): TurnUsage {
   return {
     costUsd: info.cost,

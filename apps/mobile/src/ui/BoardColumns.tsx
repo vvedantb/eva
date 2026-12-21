@@ -11,11 +11,6 @@ function useColumnWidth(): number {
   return Math.round(useWindowDimensions().width * 0.82);
 }
 
-/**
- * A phone kanban (project Tasks, the Sessions Board): columns side by side
- * in a horizontal scroller that snaps one column at a time, each column 82%
- * of the screen wide so the next one peeks in.
- */
 export function BoardScroller({ children }: { children: ReactNode }) {
   const columnWidth = useColumnWidth();
   return (
@@ -32,13 +27,6 @@ export function BoardScroller({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * One `BoardScroller` column: a muted rounded panel with a header over
- * `children`, a vertical list that scrolls on its own (`nestedScrollEnabled`).
- * The header is the web `KanbanColumn` badge: an outlined pill in the
- * status `appearance` (icon, text colour, fill) with the label and count,
- * and an optional `trailing` action at the far end.
- */
 export function BoardColumn({
   label,
   count,

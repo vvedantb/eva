@@ -9,6 +9,7 @@ import {
 } from "@eva/shared/typingPresence";
 import { userInitials } from "@eva/shared";
 import { InitialsAvatar } from "@eva/shared/user-initials";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 
 function typingLabel(users: TypingUser[]): ReactNode {
@@ -23,7 +24,6 @@ function typingLabel(users: TypingUser[]): ReactNode {
   );
 }
 
-/** Three bouncing dots: someone (a teammate, or Eva in a thread) is writing. */
 export function TypingDots() {
   return (
     <span className="inline-flex items-center gap-0.5" aria-hidden>
@@ -38,31 +38,57 @@ export function TypingDots() {
   );
 }
 
+/** Eva's three-dot bubble in a preview comment thread or card; screen readers hear `label`. */
+export function WorkingBubble({
+  label,
+  className,
+}: {
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span
+      role="status"
+      className={cn(
+        "flex w-fit items-center gap-1 rounded-full bg-surface-secondary px-3 py-2.5",
+        className,
+      )}
+    >
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="size-1.5 animate-pulse rounded-full bg-muted-foreground motion-reduce:animate-none"
+          style={{ animationDelay: `${i * 200}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+const TYPING_AVATAR_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
+
 function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   return typer.userId === BOT_TYPER_ID ? (
     <span
       title={typer.firstName}
-      className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-surface-secondary"
+      style={TYPING_AVATAR_STYLE}
+      className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background"
     >
-      <IconEva title="Eva" size={12} />
+      <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} />
     </span>
   ) : (
     <span title={typer.firstName} className="flex">
       <InitialsAvatar
         initials={userInitials({ fullName: typer.firstName })}
-        size="md"
-        className="border-2 border-background"
+        size="chat"
+        className="ring-2 ring-background"
       />
     </span>
   );
 }
 
-/**
- * The typing bubble at the bottom of a chat, as iMessage: a grey bubble with
- * three dots that fade in turn and a two-dot tail, with the typers' avatars
- * beside it when a teammate types (`typingBubbleAvatars`). Screen readers
- * hear "Ada and Eva are typing". Renders nothing when nobody types.
- */
 export function TypingBubble({
   typers,
   className,
@@ -90,7 +116,10 @@ export function TypingBubble({
                 <TypingBubbleAvatar key={typer.userId} typer={typer} />
               ))}
               {more > 0 ? (
-                <span className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-surface-secondary text-[9px] font-medium text-muted-foreground tabular-nums">
+                <span
+                  style={TYPING_AVATAR_STYLE}
+                  className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background text-[9px] font-medium text-muted-foreground tabular-nums"
+                >
                   +{more}
                 </span>
               ) : null}

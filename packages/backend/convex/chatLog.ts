@@ -34,7 +34,6 @@ const LIMITS: Record<
   agent: { title: CHAT_LOG_AGENT_TITLE_MAX, body: CHAT_LOG_AGENT_BODY_MAX },
   system: { title: CHAT_LOG_AGENT_TITLE_MAX, body: 4_000 },
 };
-/** Cap on the catch-up block a fresh agent session gets. */
 export const CHAT_LOG_DIGEST_BUDGET = 8_000;
 
 const chatLogRowValidator = v.object({
@@ -114,7 +113,6 @@ function sameChat(
   return (
     row.sourceKind === source.sourceKind &&
     row.sourceSessionId === source.sourceSessionId &&
-    row.sourceTaskId === source.sourceTaskId &&
     row.sourceProjectId === source.sourceProjectId
   );
 }
@@ -122,9 +120,6 @@ function sameChat(
 function storedFields(source: ChatSourceArg): ChatSourceStoredFields {
   if (source.kind === "session") {
     return { sourceKind: "session", sourceSessionId: source.sessionId };
-  }
-  if (source.kind === "task") {
-    return { sourceKind: "task", sourceTaskId: source.taskId };
   }
   return { sourceKind: "project", sourceProjectId: source.projectId };
 }
@@ -166,7 +161,7 @@ export const listForRepo = authQuery({
     const chats = new Map<string, Doc<"chatLogEntries">[]>();
     for (const row of recent) {
       const key = String(
-        row.sourceSessionId ?? row.sourceTaskId ?? row.sourceProjectId,
+        row.sourceSessionId ?? row.sourceProjectId,
       );
       const group = chats.get(key);
       if (group) group.push(row);
@@ -198,7 +193,7 @@ export const listForRepo = authQuery({
 
 /**
  * Every entry for one chat, oldest first. A project's Log rolls up its child
- * tasks' entries (`listRowsForChatRollUp`); `sourceTaskId` names the task.
+ * sessions' entries (`listRowsForChatRollUp`); `sourceSessionId` names the session.
  */
 export const listForSource = authQuery({
   args: { source: chatSourceArgValidator },
@@ -304,6 +299,16 @@ export const markdownForSource = authQuery({
   },
 });
 
+/** The chat's Log as budgeted markdown, or "" when it has no entries. */
+export async function chatLogDigestMarkdown(
+  ctx: QueryCtx,
+  source: ChatSourceArg,
+): Promise<string> {
+  const rows = await loadRows(ctx, source);
+  if (rows.length === 0) return "";
+  return renderChatLogMarkdown(rows, { budget: CHAT_LOG_DIGEST_BUDGET });
+}
+
 /**
  * Catch-up block for an agent whose own session has not seen this chat (a
  * provider handoff). Empty when the chat has no Log yet.
@@ -312,11 +317,11 @@ export async function chatLogDigestBlock(
   ctx: QueryCtx,
   source: ChatSourceArg,
 ): Promise<string> {
-  const rows = await loadRows(ctx, source);
-  if (rows.length === 0) return "";
-  const markdown = renderChatLogMarkdown(rows, {
-    budget: CHAT_LOG_DIGEST_BUDGET,
-  }).replaceAll("<", "\\u003c");
+  const markdown = (await chatLogDigestMarkdown(ctx, source)).replaceAll(
+    "<",
+    "\\u003c",
+  );
+  if (markdown.length === 0) return "";
   return `<chat_log>\nThis chat's Log (Documents tab): what was decided, changed and found so far. Current decisions still apply unless the user changes them. Call read_chat_log for the full Log.\n${markdown}\n</chat_log>`;
 }
 

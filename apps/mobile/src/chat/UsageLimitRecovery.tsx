@@ -1,11 +1,10 @@
 import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend";
 import type { PickerAccount } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {
   findAutoResumeMessage,
-  resolveCredentialSourceLabel,
   USAGE_LIMIT_CANCEL_RESUME_FAILED,
-  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
@@ -14,12 +13,11 @@ import {
   usageLimitHeadroom,
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
-  usageLimitRecoveryTitle,
   usageLimitRetryCandidates,
   type UsageLimitRetryCandidate,
 } from "@eva/shared/usageLimitRecovery";
 import type { UsageAccountEntry } from "@eva/shared/usageLimits";
-import { IconAlertTriangle, IconArrowRight, IconClock, IconUsers, IconX } from "@tabler/icons-react-native";
+import { IconArrowRight, IconClock, IconUsers, IconX } from "@tabler/icons-react-native";
 import { providerLabel } from "@vvedantb/native-ui/brand";
 import { Button, Spinner } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -34,17 +32,6 @@ import { useScheme } from "@/ui/theme";
 
 type AccountId = Id<"userProviderAccounts">;
 
-/**
- * The web `UsageLimitRecoveryBanner` above the composer: the newest reply
- * failed on the provider's usage limit, so each other account of that
- * provider is a row with its headroom, and a tap switches the chat to it and
- * retries the failed turn there (`sessionWorkflow.retryLastTurnWithAccount`).
- * The screen mounts it only while that failed reply is the newest message, so
- * the retry's new reply removes it. It shows only to whoever may change the
- * chat's account (the model chip's account rows), as the web.
- * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` while the server holds
- * the queue for the reset (`resumeAt`); removing that queued message cancels.
- */
 export function UsageLimitRecoveryCard({
   chat,
   failure,
@@ -75,7 +62,7 @@ export function UsageLimitRecoveryCard({
   const label = providerLabel(provider);
   const currentAccountId = chat.providerAccountId ?? null;
   const candidates = usageLimitRetryCandidates({ accounts, provider, currentAccountId });
-  const chatId = chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId;
+  const chatId = chat.session?.chatId ?? chat.project?.sessionChatId;
 
   const retry = (candidate: UsageLimitRetryCandidate<AccountId>) => {
     if (!chatId) return;
@@ -99,24 +86,16 @@ export function UsageLimitRecoveryCard({
 
   return (
     <View className="mx-3 mb-2 gap-3 rounded-2xl p-3" style={{ backgroundColor: theme.muted }}>
-      <View className="flex-row items-start gap-2.5">
-        <View className="mt-0.5">
-          <IconAlertTriangle size={18} color={theme.destructive} />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-            {usageLimitRecoveryTitle(resolveCredentialSourceLabel(currentAccountId, accounts), label)}
-          </Text>
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            {resumeAt !== undefined && autoResume !== undefined
-              ? usageLimitAutoResumeSubtitle(resumeAt, now)
-              : usageLimitRecoverySubtitle(failure, now)}
-          </Text>
-        </View>
+      <View className="flex-row items-center gap-2">
+        <Text className="font-instrument-sans min-w-0 flex-1 text-xs" style={{ color: theme.mutedForeground }}>
+          {resumeAt !== undefined && autoResume !== undefined
+            ? usageLimitAutoResumeSubtitle(resumeAt)
+            : usageLimitRecoverySubtitle(failure, now)}
+        </Text>
         {resumeAt === undefined ? null : (
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             fullWidth={false}
             loading={togglingResume}
             disabled={togglingResume}
@@ -213,11 +192,7 @@ function AccountRow({
             </Text>
           ) : null}
         </Text>
-        {utilization === undefined ? (
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            {usedLabel}
-          </Text>
-        ) : (
+        {utilization === undefined ? null : (
           <View className="flex-row items-center gap-1.5">
             <View className="w-16">
               <UsageBar ratio={utilization / 100} color={colors.fill} />
@@ -241,12 +216,7 @@ function AccountRow({
           </Text>
         </View>
       ) : (
-        <View className="flex-row items-center gap-1">
-          <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.primary, fontWeight: "500" }}>
-            Retry here
-          </Text>
-          <IconArrowRight size={14} color={theme.primary} />
-        </View>
+        <IconArrowRight size={16} color={theme.mutedForeground} />
       )}
     </Pressable>
   );

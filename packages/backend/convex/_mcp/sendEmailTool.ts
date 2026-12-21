@@ -5,7 +5,6 @@ import { defineTool, type EvaTool } from "../mcp/registry";
 export const MAX_SUBJECT_CHARS = 200;
 export const MAX_BODY_CHARS = 50_000;
 
-/** Raw shape for `defineTool`; there is no recipient field by design. */
 export const sendEmailInputShape = {
   subject: z
     .string()
@@ -28,12 +27,10 @@ export type SendEmailErrorCode =
   | "invalid_request"
   | "provider_error";
 
-/** The node action's return, mirrored by its Convex `returns` validator. */
 export type SendEmailOutcome =
   | { ok: true; to: string }
   | { ok: false; errorCode: SendEmailErrorCode; error: string };
 
-/** Agent-facing message for a failed outcome; never echoes the body. */
 export function sendEmailErrorMessage(
   outcome: Extract<SendEmailOutcome, { ok: false }>,
 ): string {
@@ -49,10 +46,6 @@ export function sendEmailErrorMessage(
 
 export const SEND_EMAIL_DESCRIPTION = `Email the user who owns this MCP connection. The recipient is always the account the token belongs to — there is no recipient argument and it cannot email anyone else. Use it to hand over a finished result, a summary, or something the user asked to receive by mail. Takes a subject and a markdown body; the body is rendered to HTML in Eva's email template. Sent from Eva's SendGrid sender. Outside production the mail is redirected to Eva's test inbox. Do not include secrets in the body.`;
 
-/**
- * Builds the tool over an injected send. `tools.ts` passes the Convex action
- * (which resolves the recipient from the caller's identity); tests pass a fake.
- */
 export function sendEmailTool(
   run: (input: { subject: string; body: string }) => Promise<SendEmailOutcome>,
 ): EvaTool {

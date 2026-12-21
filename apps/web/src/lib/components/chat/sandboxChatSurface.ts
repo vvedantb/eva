@@ -7,10 +7,6 @@ import type {
 import type { ModelAccount } from "@vvedantb/ui";
 import type { ChatBodyMessage, ChatBodyQueuedMessage } from "./chatBodyUtils";
 
-/**
- * Which chat a sandbox surface belongs to: one chat of a session. A quick
- * task's or project's chat is a chat of its owned session.
- */
 export type ChatEntityRef = {
   kind: "session";
   sessionId: Id<"sessions">;
@@ -29,11 +25,6 @@ interface UsageLimitRecoveryInputs {
   isSandboxActive: boolean;
 }
 
-/**
- * What a sandbox chat surface has to tell the shared pre-input stack
- * (`SandboxChatPreInput`). Deliberately the minimum that stack reads — extend
- * it when a shared piece actually needs more, not before.
- */
 export interface SandboxChatSurface {
   entity: ChatEntityRef | undefined;
   repoId: Id<"githubRepos">;
@@ -46,19 +37,12 @@ export interface SandboxChatSurface {
   sendCommand: ((command: string) => Promise<void>) | undefined;
 }
 
-/** The chat owner's doc fields a sandbox chat surface reads. */
 export interface SandboxChatOwnerDoc {
   backgroundAgents?: BackgroundAgentEntry[];
   providerAccountId?: Id<"userProviderAccounts">;
   goal?: AgentGoal;
 }
 
-/**
- * The surface for a session, task or project sandbox chat. `doc` is the chat
- * owner's live record (undefined while it loads). `accounts` is the viewer's
- * own list, not a display list with a synthetic owner row: that row exists
- * only for non-owners, who never see the recovery card.
- */
 export function buildSandboxChatSurface({
   entity,
   repoId,
@@ -114,7 +98,6 @@ export function buildSandboxChatSurface({
   };
 }
 
-/** The empty-state "Start sandbox" action, only while it can act. */
 export function startSandboxHandler(
   isSandboxActive: boolean,
   isSandboxToggling: boolean,

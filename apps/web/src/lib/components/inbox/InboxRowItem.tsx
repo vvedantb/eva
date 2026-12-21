@@ -10,13 +10,6 @@ import {
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 
-/**
- * One Inbox row, flat as the old notification feed: an unread dot, the repo
- * logo, the title over one muted line (where it is from, then the latest
- * message), and the time and a type icon on the right. The list draws the
- * dividers; a selected row is a muted background. A click selects it, which
- * shows it in the pane.
- */
 export function InboxRowItem({
   row,
   repo,
@@ -29,7 +22,7 @@ export function InboxRowItem({
   onSelect: () => void;
 }) {
   const rowRef = useRef<HTMLButtonElement>(null);
-  /* eslint-disable no-effect/no-event-handler -- scrolls the DOM row into view */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);

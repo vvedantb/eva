@@ -4,7 +4,7 @@ import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;
@@ -22,7 +22,7 @@ type OwnerState = {
 
 const RECOVERABLE: OwnerState = {
   status: "active",
-  devPort: EXPECTED_PORT,
+  devPort: 3000,
   devCommand: DEV_COMMAND,
 };
 

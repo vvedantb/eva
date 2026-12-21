@@ -13,12 +13,6 @@ const VERBS = {
   project: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
 } as const satisfies Record<ArchivableKind, Record<string, string>>;
 
-/**
- * Menu, confirm, toast and page-state copy for archiving `count` tasks or
- * projects. For both, archive is delete: it hides them, and Undo brings them
- * back. A session's archive means finished; its words live with the session
- * actions.
- */
 export function archiveCopy(kind: ArchivableKind, count = 1) {
   const plural = count === 1 ? kind : `${kind}s`;
   const verb = VERBS[kind];

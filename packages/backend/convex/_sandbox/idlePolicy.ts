@@ -1,10 +1,5 @@
 export type SandboxIdlePauseMode = "off" | "on";
 
-/**
- * Defaults when nothing is saved. `on` at 60 minutes matches the idle-stop
- * sweep that shipped on 2026-10-05 (absent = on, 60 min), which this sweep
- * replaces — a deploy must not silently switch idle stopping off.
- */
 export const IDLE_PAUSE_DEFAULTS = {
   mode: "on",
   afterAgentMinutes: 5,
@@ -15,10 +10,8 @@ export const IDLE_PAUSE_DEFAULTS = {
   afterInteractionMinutes: number;
 };
 
-/** Minimum gap between two activity writes for one entity (OCC + write volume). */
 export const ACTIVITY_TOUCH_MIN_INTERVAL_MS = 60_000;
 
-/** True when `existing` is unset or older than the touch interval. */
 export function shouldTouchActivity(
   existing: number | undefined,
   now: number,
@@ -28,10 +21,8 @@ export function shouldTouchActivity(
   );
 }
 
-/** A streaming row older than this is a leftover, not a live turn. */
 export const STREAMING_BUSY_WINDOW_MS = 15 * 60_000;
 
-/** True when a streamingActivity row is recent enough to mean "agent is working now". */
 export function isStreamingRowFresh(
   row: { lastUpdatedAt?: number; _creationTime: number },
   now: number,
@@ -48,7 +39,6 @@ export interface IdleThresholds {
   afterInteractionMs: number;
 }
 
-/** Shape of the optional idle fields on the `appSettings` row. */
 export interface IdleSettingsSource {
   sandboxIdlePauseMode?: SandboxIdlePauseMode;
   sandboxIdleAfterAgentMinutes?: number;
@@ -62,7 +52,6 @@ function clampMinutes(value: number | undefined, fallback: number): number {
   return Math.max(1, Math.floor(value));
 }
 
-/** Resolves the sweep thresholds from the settings row, defaulting when unset. */
 export function resolveIdleThresholds(
   doc: IdleSettingsSource | null | undefined,
 ): IdleThresholds {
@@ -81,10 +70,6 @@ export function resolveIdleThresholds(
   };
 }
 
-/**
- * Last-activity fallback for entities created before `sandboxActivity` rows
- * existed: the first defined candidate (e.g. `updatedAt`), else creation time.
- */
 export function fallbackLastActivity(
   candidates: Array<number | undefined>,
   creationTime: number,
@@ -117,7 +102,6 @@ export interface IdlePauseInput {
   thresholds: Pick<IdleThresholds, "afterAgentMs" | "afterInteractionMs">;
 }
 
-/** Decides whether one active sandbox should pause now. */
 export function decideIdlePause(input: IdlePauseInput): IdlePauseDecision {
   if (input.mode === "off") return { action: "skip", reason: "off" };
   if (input.status !== "active") {

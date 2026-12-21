@@ -21,16 +21,6 @@ function readOnline(): boolean {
   return navigator.onLine;
 }
 
-/**
- * Tells the user when the app has stopped talking to the server.
- *
- * Without it a dropped WebSocket is indistinguishable from a hung agent: the
- * transcript simply stops, queries never resolve, and the obvious move is to
- * refresh and re-send — which is exactly what the sync layer is about to make
- * unnecessary. `navigator.onLine` only separates "your wifi is gone" from "we
- * cannot reach Eva"; the Convex socket is the signal that matters, because it
- * can be down while the network is fine.
- */
 export function ConnectionStatusToast() {
   const { isWebSocketConnected } = useConvexConnectionState();
   const isOnline = useSyncExternalStore(

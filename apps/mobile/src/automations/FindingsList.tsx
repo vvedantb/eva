@@ -29,13 +29,6 @@ const SEVERITY_TONES: Record<FindingSeverity, string> = {
   low: "#3b82f6",
 };
 
-/**
- * The web run's findings (`FindingsList`, shown when the automation's Actions
- * are on): worst first, the severe ones ticked unless already a task or a
- * likely duplicate (`@eva/shared/automationFindings`), Select all, each finding
- * opening to its description, files and suggested fix, and Create Tasks or
- * Create & Run for the ticked ones (`automations.createTasksFromFindings`).
- */
 export function FindingsList({ run }: { run: Doc<"automationRuns"> }) {
   const theme = EVA_THEME[useScheme()];
   const findings = run.findings ?? [];
@@ -44,7 +37,7 @@ export function FindingsList({ run }: { run: Doc<"automationRuns"> }) {
   const createTasks = useMutation(api.automations.createTasksFromFindings);
   const defaults = defaultSelectedIds(findings);
   const sorted = sortFindings(findings);
-  const selectableIds = sorted.filter((finding) => !finding.taskId).map((finding) => finding.id);
+  const selectableIds = sorted.filter((finding) => !finding.sessionId).map((finding) => finding.id);
   const selectedIds = selectableIds.filter((id) => isSelected(id, defaults, overrides));
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length;
 
@@ -109,7 +102,7 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
   const [open, setOpen] = useState(false);
   const severity = effectiveSeverity(finding);
   const tone = SEVERITY_TONES[severity];
-  const taskId = finding.taskId;
+  const sessionId = finding.sessionId;
   const duplicateOf = isLikelyDuplicate(finding) ? finding.triage : undefined;
   const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
@@ -117,8 +110,8 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
       <View className="min-h-12 flex-row items-center gap-2 px-2">
         <View className="size-11 items-center justify-center">
           <Checkbox
-            checked={taskId !== undefined || selected}
-            disabled={taskId !== undefined}
+            checked={sessionId !== undefined || selected}
+            disabled={sessionId !== undefined}
             onCheckedChange={onToggle}
             accessibilityLabel={`Select finding: ${finding.title}`}
           />
@@ -139,10 +132,10 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
             {finding.title}
           </Text>
         </Pressable>
-        {taskId !== undefined ? (
+        {sessionId !== undefined ? (
           <Pressable
             accessibilityRole="link"
-            onPress={() => router.push({ pathname: "/quick-task/[taskId]", params: { taskId } })}
+            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: sessionId } })}
             hitSlop={8}
             className="flex-row items-center gap-1 pr-1 active:opacity-70"
           >
@@ -153,12 +146,12 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
           </Pressable>
         ) : null}
       </View>
-      {duplicateOf?.duplicateOfTaskId !== undefined && duplicateOf.duplicateOfNumId !== undefined ? (
+      {duplicateOf?.duplicateOfSessionId !== undefined && duplicateOf.duplicateOfNumId !== undefined ? (
         <Text
           accessibilityRole="link"
           onPress={() => {
-            const duplicateId = duplicateOf.duplicateOfTaskId;
-            if (duplicateId) router.push({ pathname: "/quick-task/[taskId]", params: { taskId: duplicateId } });
+            const duplicateId = duplicateOf.duplicateOfSessionId;
+            if (duplicateId) router.push({ pathname: "/chat/[target]", params: { target: duplicateId } });
           }}
           className="font-instrument-sans pb-2 pl-14 pr-3 text-xs"
           style={{ color: theme.mutedForeground }}

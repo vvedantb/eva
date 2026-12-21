@@ -18,20 +18,12 @@ import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
+import { useStreamingActivity } from "@/chat/useStreamingActivity";
 import { useScheme } from "@/ui/theme";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 type InterviewMessage = NonNullable<Doc["interviewHistory"]>[number];
 
-/**
- * A document's interview, as the web `DocInterviewDialog` on a phone screen
- * (`/doc/interview?docId=…&repo=…`, `&history=1` for Interview History, read
- * only). Opening an empty interview asks the first question; each answer
- * (an option, or "Other..." in your own words) is saved and the next question
- * asked; when Eva has enough it writes the description, requirements and user
- * flows (`docInterviewWorkflow.startGenerate`) and the screen closes. The
- * footer counts the questions and clears the interview behind the web confirm.
- */
 export default function DocInterviewScreen() {
   const params = useLocalSearchParams<{ docId: string; repo?: string; history?: string }>();
   const readOnly = params.history === "1";
@@ -74,7 +66,7 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
   const clearInterview = useMutation(api.docs.clearInterview);
   const startInterview = useMutation(api.docInterviewWorkflow.startInterview);
   const startGenerate = useMutation(api.docInterviewWorkflow.startGenerate);
-  const streaming = useQuery(api.streaming.get, readOnly ? "skip" : { entityId: doc._id });
+  const streaming = useStreamingActivity(readOnly ? undefined : doc._id);
   const [asking, setAsking] = useState(false);
   const [generateRequestedFor, setGenerateRequestedFor] = useState<number | null>(null);
   const [kickedOff, setKickedOff] = useState(false);
@@ -97,7 +89,7 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
     if (messages.length === 0) ask([]);
   };
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-derived-state -- the interview workflow appends rows on the server (a live query): "generated" closes the screen and "ready" chains generation, and no local handler sees either (as the web `DocInterviewDialog`). */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-derived-state */
   useEffect(() => {
     if (readOnly || !lastReply) return;
     if (lastReply.kind === "generated") {

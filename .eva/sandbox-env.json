@@ -30,7 +30,6 @@
       "why": "A fresh key leaves the source's encrypted credentials unreadable."
     },
     "EVA_DEPLOY_KEY": { "generate": "secret" },
-    "EXTENSION_ADMIN_KEY": { "generate": "secret" },
     "MCP_INTERNAL_SECRET": { "generate": "secret" },
     "MCP_JWT_SECRET": { "generate": "secret" },
     "PREVIEW_GRANT_PRIVATE_KEY": {

@@ -134,7 +134,7 @@ export function QuickTasksDemo({ onEnd }: LandingDemoProps) {
       cursor={{ wide: { x: 560, y: 150 }, compact: { x: 300, y: 150 } }}
     >
       {(s) => (
-        <Window title="Quick tasks" lights="grey" className="qt-win">
+        <Window title="Sessions board" lights="grey" className="qt-win">
           <div className="qt-body">
             <Field
               className="qt-composer"

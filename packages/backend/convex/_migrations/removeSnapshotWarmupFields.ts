@@ -101,13 +101,6 @@ function replaceSnapshotBuild(
   };
 }
 
-/**
- * Strips removed warmup / snapshot-class fields from prod data so snapshot build
- * queries validate against the current seededAppResultValidator.
- *
- * Paginates one build at a time — build logs can be large enough to exceed the
- * per-function read limit when collected in bulk.
- */
 export const removeSnapshotWarmupFields = internalMutation({
   args: {
     cursor: v.optional(v.string()),

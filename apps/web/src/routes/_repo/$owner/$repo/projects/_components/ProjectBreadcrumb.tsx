@@ -13,7 +13,6 @@ interface ProjectBreadcrumbProps {
   title: string;
 }
 
-/** `Projects > <name>`, where the leaf switches between the repo's projects. */
 export function ProjectBreadcrumb({
   projectId,
   title,

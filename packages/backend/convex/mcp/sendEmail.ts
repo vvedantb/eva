@@ -22,13 +22,6 @@ function describeIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-/**
- * Sends one email to the calling MCP user. The recipient comes from the user
- * id on the token, never from the arguments, so an agent cannot mail anyone
- * else. The tool layer has already parsed the input; this re-parses so a direct
- * action call is held to the same caps. Errors come back as data, like
- * `runEvaluate`.
- */
 export const runSendEmail = internalAction({
   args: { userId: v.string(), subject: v.string(), body: v.string() },
   returns: v.union(

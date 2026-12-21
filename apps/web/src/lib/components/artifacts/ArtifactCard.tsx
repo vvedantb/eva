@@ -22,6 +22,7 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { IconDots, IconLayoutDashboard } from "@tabler/icons-react";
+import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { SessionSourceRow } from "@/lib/components/sandbox/SessionSourcePane";
 import { relativeTime } from "./_format";
@@ -37,10 +38,6 @@ import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 type ArtifactRow = FunctionReturnType<typeof api.artifacts.listAll>[number];
 
-/**
- * A single artifact tile: left-click opens the viewer (or `onOpen`, which the
- * sandbox pane uses to show it inline); right-click for actions.
- */
 export function ArtifactCard({
   artifact,
   showSource = true,
@@ -57,10 +54,11 @@ export function ArtifactCard({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const source =
-    showSource === true ||
-    (showSource === "task" && artifact.source?.kind === "task")
+    showSource === true
       ? artifact.source
-      : null;
+      : showSource === "task"
+        ? asProjectTaskSource(artifact.source)
+        : null;
   const sourceRoute = source ? chatSourceRoute(source, "artifacts") : null;
 
   const openInNewTab = () => openArtifactInNewTab(artifact._id);

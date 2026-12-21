@@ -1,12 +1,3 @@
-/**
- * Published list prices per million tokens, used to estimate what prompt
- * caching saved on a completion. Provider result events already carry the
- * billed cost; this table only feeds the "cache savings" figure and the
- * "unpriced" flag on the Usage page.
- *
- * Every row cites where and when the rate was read. Models without a
- * published rate are deliberately absent — never guess a price.
- */
 export interface ModelPricing {
   inputPerMillion: number;
   cacheReadPerMillion: number;
@@ -18,7 +9,7 @@ export interface ModelPricing {
 
 const ANTHROPIC_PRICING_URL =
   "https://platform.claude.com/docs/en/about-claude/pricing";
-const ANTHROPIC_PRICING_AS_OF = "2026-11-09";
+const ANTHROPIC_PRICING_AS_OF = "2026-12-21";
 
 function anthropicRow(
   inputPerMillion: number,
@@ -36,13 +27,6 @@ function anthropicRow(
   };
 }
 
-/**
- * Anthropic first-party API list prices (USD per MTok) from the "Model
- * pricing" table at ANTHROPIC_PRICING_URL, read on ANTHROPIC_PRICING_AS_OF.
- * Columns: base input, cache hit, 5m cache write, output. Keys are the
- * undated model ids; dated snapshots resolve by prefix (see
- * `resolveModelPricing`). Retired models are omitted.
- */
 export const CLAUDE_PRICING_PER_MILLION: Record<string, ModelPricing> = {
   "claude-fable-5-2": anthropicRow(8, 0.2, 10, 40),
   "claude-mythos-5-2": anthropicRow(8, 0.2, 10, 40),
@@ -50,27 +34,22 @@ export const CLAUDE_PRICING_PER_MILLION: Record<string, ModelPricing> = {
   "claude-mythos-5-1": anthropicRow(10, 0.25, 12.5, 50),
   "claude-fable-5": anthropicRow(10, 1, 12.5, 50),
   "claude-mythos-5": anthropicRow(10, 1, 12.5, 50),
+  "claude-opus-5-6": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5-5": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-8": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-7": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-6": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-5": anthropicRow(5, 0.5, 6.25, 25),
-  "claude-sonnet-5-5": anthropicRow(2, 0.2, 2.5, 10),
+  "claude-sonnet-5-6": anthropicRow(2, 0.1, 2.5, 10),
+  "claude-sonnet-5-5": anthropicRow(2, 0.1, 2.5, 10),
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
+  "claude-haiku-5-5": anthropicRow(0.1, 0.01, 0.125, 0.5),
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5),
 };
 
-/**
- * Moved verbatim from callback-src/config.ts; consumed by
- * `computeCodexCostUsd` in the sandbox callback bundle. The original comment
- * cited "OpenAI API list prices" without a URL or date, so these rows are
- * not wired into `resolveModelPricing` — Codex completions report as
- * unpriced for cache savings until the rates are re-verified against
- * https://developers.openai.com/api/docs/pricing.
- */
 export const CODEX_PRICING_PER_MILLION: Record<
   string,
   { input: number; cached: number; output: number }
@@ -90,17 +69,8 @@ export const CODEX_PRICING_PER_MILLION: Record<
   "gpt-5-codex": { input: 1.25, cached: 0.125, output: 10.0 },
 };
 
-const CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
-  (a, b) => b.length - a.length,
-);
-
 const PROVIDER_PREFIXES = ["claude:", "anthropic/", "anthropic."];
 
-/**
- * Canonical id for lookup: provider prefixes and the Claude Code `[1m]`
- * context suffix are dropped, case is normalised. Exported for tests and for
- * grouping display rows by the same key the pricing lookup uses.
- */
 export function normaliseModelId(model: string): string {
   let id = model.trim().toLowerCase();
   for (const prefix of PROVIDER_PREFIXES) {
@@ -112,28 +82,11 @@ export function normaliseModelId(model: string): string {
   return id.replace(/\[1m\]$/, "");
 }
 
-/**
- * Published pricing for a model id as it appears in a result event, or null
- * when no rate is on file. Dated ids (`claude-opus-4-5-20251101`) resolve to
- * their undated row by longest-prefix match; a prefix only counts when it is
- * followed by a `-` or the end of the id, so `claude-opus-4-5` never matches
- * `claude-opus-4-50`.
- */
 export function resolveModelPricing(model: string): ModelPricing | null {
-  const id = normaliseModelId(model);
-  for (const key of CLAUDE_KEYS_BY_LENGTH) {
-    if (id === key || id.startsWith(`${key}-`)) {
-      return CLAUDE_PRICING_PER_MILLION[key] ?? null;
-    }
-  }
-  return null;
+  const undatedId = normaliseModelId(model).replace(/-\d{8}$/, "");
+  return CLAUDE_PRICING_PER_MILLION[undatedId] ?? null;
 }
 
-/**
- * USD saved by serving `cacheReadTokens` from cache instead of as fresh
- * input: tokens × (input rate − cache read rate) / 1e6. Null when the model
- * is unpriced so callers can count it rather than silently add zero.
- */
 export function computeCacheSavingsUsd(
   model: string,
   cacheReadTokens: number,

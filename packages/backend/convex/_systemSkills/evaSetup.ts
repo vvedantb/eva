@@ -1,10 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-setup`: write the repo's
- * `.eva/` folder so Eva can run it. The draft is today's Convex commands, so a
- * migrating repo keeps exactly what it runs now.
- */
 export function buildEvaSetupContent({
   owner,
   name,
@@ -27,7 +22,7 @@ This draft is built from the commands Eva has stored for this repo. Keep every c
 
 **The draft can contain inline secrets** (deploy keys, service-role keys, passwords, tokens, database URLs with credentials). Never commit one. Replace each with a shell variable (\`$NAME\`), and make sure \`NAME\` exists as a repo env var (step 5). Commands run with the repo's env vars set.
 
-A secret that only the snapshot seed needs (for example a staging deploy key used to copy data) should be a **seed-only** env var: Eva gives it to snapshot seed runs and never to session sandboxes. After you request it, tell the user to mark it seed-only on the Env Variables page (the lock button cycles: in sandbox → seed only → excluded).
+A secret that only the snapshot seed needs (for example a staging deploy key used to copy data) should be a **seed-only** env var: Eva gives it to snapshot seed runs and never to session sandboxes. After you request it, tell the user to mark it seed-only on the Secrets page (the lock button cycles: in sandbox → seed only → excluded).
 
 \`\`\`json
 ${draft.trimEnd()}
@@ -53,6 +48,7 @@ ${draft.trimEnd()}
       "path": "apps/web",            // the app folder; "" for a single-app repo
       "dev": { "command": "pnpm dev", "port": 3000 },
       "startup": [],                  // run on boot, from the repo root, after background services start
+      "sync": [],                     // project preview: run after each pull that moves the commit (migrations, upsert seeds)
       "background": [],               // long-running services (e.g. "npx convex dev"), relaunched on every boot
       "stop": [],                     // clean shutdown before a snapshot; non-empty enables a seeded snapshot
       "snapshot": { "build": [], "seed": [] }  // optional: this app's own snapshot commands, replacing the top-level block
@@ -64,7 +60,8 @@ ${draft.trimEnd()}
 Rules:
 
 - Every command runs from the repo root. \`cd\` into the app folder inside the command when needed.
-- Commands must be idempotent: Eva reruns startup commands when they change.
+- Commands must be idempotent: Eva reruns startup commands when they change (except in a project preview, which runs them once).
+- Fill in \`sync\` with the app's update commands: apply pending migrations, then upsert seed rows (for example \`python manage.py migrate --noinput\`, \`pnpm prisma migrate deploy\`). Eva runs them, after background services relaunch, each time a project preview pulls a new commit, so new schema and seed data appear without a restart. They must be safe to run again and must never drop, truncate or reset data: no \`migrate reset\`, no \`db reset\`, no SQL dump restore. Leave \`sync\` empty when the app has no such command. A command that needs a service must wait for it, as startup commands do.
 - Do not add wait loops for \`convex dev\`. Eva already waits for Convex to be ready.
 - One entry per app. The \`path\` must match the app folder Eva shows for the repo.
 
@@ -82,8 +79,8 @@ Call \`list_env_vars\` on the \`eva\` MCP server. For each variable the commands
 
 ## 6. Prove it works
 
-1. Run the background commands, then the startup commands, in this sandbox.
-2. Check the dev server port answers (\`curl -sf http://localhost:<port>\`). If Eva's Preview already runs a dev server, use it; never start a second one on the same port. Otherwise start the dev command once in the background.
+1. Do not re-run commands Eva already runs (\`get_chat_context\` lists them). Run only new or changed background and startup commands, once.
+2. Call eva MCP \`start_dev_server\`, then check the port answers (\`curl -sf http://localhost:<port>\`). If it still serves nothing after about 2 minutes, read \`get_dev_server_logs\` and report it. Never start a dev server yourself.
 3. Fix the file until both work. Report any command you could not make work.
 
 ## 7. Commit

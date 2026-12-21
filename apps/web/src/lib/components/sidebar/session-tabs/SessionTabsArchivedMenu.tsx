@@ -42,10 +42,6 @@ interface SessionTabsArchivedMenuProps {
   pathname: string;
 }
 
-/**
- * Done button: sessions marked done plus PR merged/closed fold-ins. Reopen
- * only applies to sessions marked done.
- */
 export function SessionTabsArchivedMenu({
   groups,
   pathname,

@@ -14,19 +14,6 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { PrRemedy } from "@eva/shared";
 import { TONE_TEXT_CLASS, type StatusTone } from "./prOverviewMeta";
 
-/**
- * Turns a merge blocker into work. Conflicts and a stale branch are both ordinary
- * agent tasks, and eva already knows how to run one on a branch — so rather than
- * reporting GitHub's verdict and stopping, the header offers a session started on
- * the head branch with the fix already asked for.
- *
- * A link rather than a button, and in the blocker's own colour: it belongs to the
- * verdict beside it, and a filled control here would be the loudest thing on a
- * header whose job is to stay quiet until something is wrong.
- *
- * The session opens on `headRef`, not the base: the work has to land on the branch
- * the pull request is built from.
- */
 export function PrRemedyButton({
   remedy,
   headRef,

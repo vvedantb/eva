@@ -32,6 +32,97 @@ permissions:
   contents: read
 
 jobs:
+  # One runner per suite, so a pull request waits for the slowest suite and not
+  # for their sum. Suites never share a runner: a second load skews the timings.
+  benchmarks:
+    name: Benchmarks (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [startup, interactions, backend]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+      # The store that the check job saves on main. setup-node's own pnpm cache
+      # kept a second copy and uploaded it again after every lockfile change.
+      - name: Find the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Restore base benchmark
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/previous
+          key: eva-bench-${{ matrix.suite }}-${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Compare with the base when it has a result
+        run: |
+          args="--output $RUNNER_TEMP/result.json"
+          previous="$RUNNER_TEMP/previous/result.json"
+          if [ -s "$previous" ]; then args="$args --baseline $previous"; fi
+          echo "BENCH_ARGS=$args" >> "$GITHUB_ENV"
+      - name: Build web assets for size budgets
+        if: matrix.suite == 'startup'
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
+          VITE_CONVEX_URL: https://sample.convex.cloud
+        run: pnpm --filter @eva/web build
+      - name: Measure app start, previews and sandbox tools
+        if: matrix.suite == 'startup'
+        env:
+          EVA_BUNDLE_DIR: apps/web/dist
+        run: pnpm bench:startup --suite startup $BENCH_ARGS
+      - name: Measure interactions, memory and streaming
+        if: matrix.suite == 'interactions'
+        run: pnpm bench:startup --suite interactions $BENCH_ARGS
+      - name: Test Android release budgets
+        if: matrix.suite == 'backend'
+        run: python3 scripts/test-apk-budgets.py
+      - name: Test the benchmark report
+        if: matrix.suite == 'backend'
+        run: node --test packages/backend/scripts/startup/report.test.mjs
+      - name: Exercise 10k tasks and 100k messages
+        if: matrix.suite == 'backend'
+        run: pnpm bench:scale
+      - name: Replay concurrent agent streams
+        if: matrix.suite == 'backend'
+        run: pnpm bench:agents
+      - name: Measure Reviews, MCP requests and backend builds
+        if: ${{ !cancelled() && matrix.suite == 'backend' }}
+        run: pnpm bench:backend $BENCH_ARGS
+      - name: Check live sandbox budgets
+        if: matrix.suite == 'backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
+        env:
+          VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
+        run: pnpm bench:remote
+      - name: Stage benchmark results
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          cp "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/previous/"
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/previous
+          key: eva-bench-${{ matrix.suite }}-${{ github.sha }}
+
   check:
     uses: ./.github/workflows/ci-app.yml
     with:
@@ -69,6 +160,11 @@ jobs:
         # so the convex project resolves without it.
         pnpm typecheck
         pnpm lint
+        # Fails when a vvedantb/no-comments exemption lists a missing file or a
+        # file that no longer has a banned comment, so the allowlist cannot rot.
+        node scripts/check-no-comments-exemptions.mjs
+        node --test scripts/check-no-comments-exemptions.test.mjs
+        pnpm deadcode
         # Each package's arguments are the paths its tests reach but Bun's
         # --changed cannot see: workspace packages, and for the backend the
         # convex/ functions that convex-test loads through a runtime file scan.
@@ -77,7 +173,9 @@ jobs:
         # sourceEncoding scans every git-tracked text file for control bytes. It
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
-        cd packages/backend && bun test tests/sourceEncoding.test.ts
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sourceEncoding.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts; fi
         # The schema-gate node test is not bun test and reads the schema from
         # disk, so --changed cannot select it. On a PR it and the check below
         # skip when no schema, migration or schema-gate script file changed.
@@ -89,6 +187,9 @@ jobs:
         node scripts/compiler-check.mjs
         # Fails on new Tailwind/JSX design-system drift that is not in the baseline.
         node scripts/design-check.mjs
+        # Fails when a CSS rule sets a 0s animation on every element without
+        # exempting scroll fades, which pins them on at scroll 0.
+        node scripts/check-scroll-fade-motion.mjs
         # Blocks a Convex schema field/table/union member being removed while
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs
@@ -105,27 +206,61 @@ jobs:
     timeout-minutes: 10
     env:
       HUSKY: "0"
-      BASE_REF: origin/${{ github.base_ref || 'main' }}
+      BASE_REF: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
     steps:
+      - name: "Linux CI: sysctl"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          sudo sysctl -w \
+            vm.dirty_background_ratio=50 \
+            vm.dirty_ratio=80 \
+            vm.dirty_expire_centisecs=60000 \
+            vm.dirty_writeback_centisecs=60000
+      - name: "Linux CI: nodiscard"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo mount -o remount,nodiscard / || true
+      - name: "Linux CI: parallel git checkout"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo git config --system checkout.workers 0
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      # Same paths as scripts/check-apk-compat.sh. When the backend is
+      # unchanged, skip the toolchain and the store restore (10 to 16 s).
+      - name: Detect a backend change
+        id: backend
+        run: |
+          if git diff --quiet "$BASE_REF"...HEAD -- packages/backend/convex packages/backend/index.ts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@v6
+        if: steps.backend.outputs.changed == 'true'
       - uses: actions/setup-node@v6
+        if: steps.backend.outputs.changed == 'true'
         with:
           node-version: "24"
       - id: pnpm-store
+        if: steps.backend.outputs.changed == 'true'
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       # Restore only, on the key ci-app.yml saves, so the two jobs never race to
       # save the same store.
       - uses: actions/cache/restore@v4
+        if: steps.backend.outputs.changed == 'true'
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
+            pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
             pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - name: APK compatibility
+        if: steps.backend.outputs.changed == 'true'
         run: ./scripts/check-apk-compat.sh
+      - name: Skip APK compatibility
+        if: steps.backend.outputs.changed != 'true'
+        run: |
+          echo "check-apk-compat: no backend change against $BASE_REF; skipped."
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the
@@ -163,6 +298,7 @@ jobs:
       # no per-app part, so any dependency bump in the repo would ship an APK. A real
       # mobile dependency change edits apps/mobile/package.json.
       pathspecs: |
+        :(glob)scripts/mobile-icons.cjs
         :(glob)apps/mobile/**
         :(exclude,glob)apps/mobile/**/*.md
         :(exclude,glob)apps/mobile/.env.example
@@ -174,6 +310,7 @@ jobs:
         :(exclude,glob)packages/backend/convex/**/*.test.ts
         :(glob)pnpm-workspace.yaml
         :(glob)patches/**
+        :(glob)scripts/android-release.config.json
         :(glob)scripts/build-android-release.sh
         :(glob)scripts/check-clerk-native-api.sh
       # A boat.dev runner. It has no Android SDK: release-android-apk.yml installs

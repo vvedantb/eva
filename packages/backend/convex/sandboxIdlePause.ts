@@ -1,3 +1,4 @@
+import { asWorkSession } from "./_sessions/record";
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import {
@@ -14,7 +15,12 @@ import {
 } from "./_githubRepos/helpers";
 import { filterActiveEntities } from "./numId";
 import { resolveUserDisplayFirstName } from "./_userProviderAccounts/defaults";
-import { entityHref, sandboxPresenceRoomId } from "@eva/shared";
+import {
+  entityHref,
+  projectTaskPath,
+  repoBasePath,
+  sandboxPresenceRoomId,
+} from "@eva/shared";
 import { firstPresentUserInRoom } from "./presence";
 import {
   openChatEntityIdsFor,
@@ -39,7 +45,6 @@ import {
   resolveIdleThresholds,
   type IdleThresholds,
 } from "./_sandbox/idlePolicy";
-import { chatEntityKindValidator } from "./_validators/enums";
 import {
   sandboxActivitySourceValidator,
   sandboxIdlePauseModeValidator,
@@ -64,7 +69,6 @@ export const getSandboxIdlePauseSettings = authQuery({
   },
 });
 
-/** Settings-page write. Upserts the single `appSettings` row. App admins only. */
 export const setSandboxIdlePauseSettings = authMutation({
   args: settingsShape,
   returns: v.null(),
@@ -120,7 +124,7 @@ export const switchOffInternal = internalMutation({
 const AWAKE_PER_REPO_LIMIT = 64;
 
 const awakeSandboxValidator = v.object({
-  kind: chatEntityKindValidator,
+  kind: v.union(v.literal("session"), v.literal("task"), v.literal("project")),
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
@@ -158,17 +162,14 @@ export const listAwakeSandboxes = authQuery({
           entities.map(async (entity) => {
             const candidate = await inspectEntity(ctx, entity);
             if (!candidate) return null;
-            const shown = await shownSandboxOwner(ctx, entity.doc);
+            const shown = await shownSandboxOwner(ctx, entity.doc, repo);
             return {
               kind: shown.kind,
               entityId: String(entity.doc._id),
               title: shown.title,
               repoLabel: repoDisplayLabel(repo),
               repoId: repo._id,
-              href:
-                shown.numId === undefined
-                  ? undefined
-                  : entityHref(shown.kind, repo, shown.numId),
+              href: shown.href,
               busy: candidate.busy,
               viewerName: await displayName(ctx, candidate.presentUserId),
               lastUserActivityAt: candidate.lastUserActivityAt,
@@ -217,21 +218,34 @@ async function awakeEntitiesInRepo(
 async function shownSandboxOwner(
   ctx: QueryCtx,
   session: Doc<"sessions">,
+  repo: Doc<"githubRepos">,
 ): Promise<{
   kind: "session" | "task" | "project";
   title: string;
-  numId: number | undefined;
+  href: string | undefined;
 }> {
   const owner = sessionOwner(session);
-  const doc =
-    owner.kind === "task"
-      ? await ctx.db.get(owner.taskId)
-      : owner.kind === "project"
-        ? await ctx.db.get(owner.projectId)
-        : null;
-  return doc && owner.kind !== "standalone"
-    ? { kind: owner.kind, title: doc.title, numId: doc.numId }
-    : { kind: "session", title: session.title, numId: session.numId };
+  if (owner.kind === "task") {
+    const work = asWorkSession(session);
+    if (work) {
+      const project = work.projectId ? await ctx.db.get(work.projectId) : null;
+      const href =
+        project?.numId !== undefined && work.numId !== undefined
+          ? projectTaskPath(repoBasePath(repo), project.numId, work.numId)
+          : undefined;
+      return { kind: "task", title: work.title, href };
+    }
+  } else if (owner.kind === "project" || owner.kind === "projectPreview") {
+    const project = await ctx.db.get(owner.projectId);
+    if (project) {
+      const href =
+        project.numId === undefined ? undefined : entityHref("project", repo, project.numId);
+      return { kind: "project", title: project.title, href };
+    }
+  }
+  const href =
+    session.numId === undefined ? undefined : entityHref("session", repo, session.numId);
+  return { kind: "session", title: session.title, href };
 }
 
 async function inspectEntity(
@@ -248,7 +262,6 @@ async function displayName(
   return userId ? await resolveUserDisplayFirstName(ctx.db, userId) : undefined;
 }
 
-/** Internal: thresholds in milliseconds for the sweep. */
 export const getSettingsInternal = internalQuery({
   args: {},
   returns: v.object({
@@ -363,7 +376,6 @@ async function finishCandidate(
   };
 }
 
-/** Internal: everything the policy needs for one entity, or null if it is gone. */
 export const inspectCandidate = internalQuery({
   args: sandboxActivityRefArgs,
   returns: v.union(candidateValidator, v.null()),
@@ -450,7 +462,6 @@ async function oneShotWantsSandbox(
   return turn.open || (turn.finishedAt ?? 0) + afterAgentMs > Date.now();
 }
 
-/** Internal: owner state for one sandbox. Background jobs check it before exec. */
 export const getSandboxOwnerState = internalQuery({
   args: { sandboxId: v.string() },
   returns: sandboxOwnerStateValidator,
@@ -458,7 +469,6 @@ export const getSandboxOwnerState = internalQuery({
     (await resolveSandboxOwnerState(ctx, args.sandboxId)).state,
 });
 
-/** Internal: the subset of `sandboxIds` that are leaks (owner state `closed`). */
 export const listLeakedSandboxes = internalQuery({
   args: { sandboxIds: v.array(v.string()) },
   returns: v.array(

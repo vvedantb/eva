@@ -64,16 +64,18 @@ async function fixture() {
       connectedBy: authorId,
       teamId,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const sessionId = await ctx.db.insert("sessions", {
       repoId,
+      userId: authorId,
       title: "Fix login",
-      status: "todo",
+      status: "closed",
+      workStatus: "todo",
       numId: 7,
       createdBy: authorId,
       createdAt: now,
       updatedAt: now,
     });
-    return { authorId, adaId, alanId, repoId, taskId };
+    return { authorId, adaId, alanId, repoId, sessionId };
   });
   return { t, ids, asAuthor: t.withIdentity({ subject: AUTHOR_CLERK }) };
 }
@@ -106,32 +108,6 @@ afterEach(() => {
 });
 
 describe("notification delivery", () => {
-  test(
-    "a task comment mention toasts and schedules its instant email",
-    async () => {
-      const { t, ids, asAuthor } = await fixture();
-      await asAuthor.mutation(api.taskComments.create, {
-        taskId: ids.taskId,
-        content: `Can you look, ${mentionToken("Ada Lovelace", ids.adaId)}?`,
-      });
-
-      const [mention] = (await notificationsFor(t, ids.adaId)).filter(
-        (row) => row.type === "mention",
-      );
-      expect(mention?.urgency).toBe("normal");
-      expect(mention !== undefined && notificationToasts(mention)).toBe(true);
-      expect(await scheduledEmails(t)).toContainEqual({ userId: ids.adaId });
-      const email = await t.query(
-        internal.notifications.getUnreadEmailableForUser,
-        { userId: ids.adaId },
-      );
-      expect(email?.notifications.map((n) => n.id)).toEqual(
-        mention ? [mention._id] : [],
-      );
-    },
-    TIMEOUT_MS,
-  );
-
   test(
     "a chat mention routing could not judge falls back to high: toasts and emails at once",
     async () => {
@@ -207,8 +183,8 @@ describe("notification delivery", () => {
       await t.run((ctx) =>
         ctx.db.insert("notifications", {
           userId: ids.adaId,
-          type: "comment_added",
-          title: 'New comment on "Fix login"',
+          type: "status_changed",
+          title: '"Fix login" moved to Done',
           read: false,
           createdAt: saturday,
         }),
@@ -218,7 +194,7 @@ describe("notification delivery", () => {
         { since: digestWindowStart(monday) },
       );
       expect(recipients.flatMap((r) => r.notifications.map((n) => n.title))).toEqual(
-        ['New comment on "Fix login"'],
+        ['"Fix login" moved to Done'],
       );
     },
     TIMEOUT_MS,
@@ -236,7 +212,7 @@ describe("notification delivery", () => {
           read: false,
           createdAt: Date.now(),
           repoId: ids.repoId,
-          chatTarget: ids.taskId,
+          chatTarget: ids.sessionId,
         }),
       );
       const asAuthor = t.withIdentity({ subject: AUTHOR_CLERK });
@@ -245,8 +221,8 @@ describe("notification delivery", () => {
         expect.objectContaining({
           key: `notification:${notificationId}`,
           group: "question",
-          source: "quick_task",
-          chatTarget: ids.taskId,
+          source: "session",
+          chatTarget: ids.sessionId,
         }),
       );
 
@@ -258,33 +234,6 @@ describe("notification delivery", () => {
           (row) => row.key === `notification:${notificationId}`,
         ),
       ).toBe(false);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "editing a comment to add a mention notifies only the new person",
-    async () => {
-      const { t, ids, asAuthor } = await fixture();
-      const ada = mentionToken("Ada Lovelace", ids.adaId);
-      const commentId = await asAuthor.mutation(api.taskComments.create, {
-        taskId: ids.taskId,
-        content: `Thoughts, ${ada}?`,
-      });
-      await asAuthor.mutation(api.taskComments.update, {
-        id: commentId,
-        content: `Thoughts, ${ada} and ${mentionToken("Alan Turing", ids.alanId)}?`,
-      });
-
-      const mentions = async (userId: Id<"users">) =>
-        (await notificationsFor(t, userId)).filter(
-          (row) => row.type === "mention",
-        );
-      expect(await mentions(ids.adaId)).toHaveLength(1);
-      expect(await mentions(ids.alanId)).toEqual([
-        expect.objectContaining({ commentId, urgency: "normal" }),
-      ]);
-      expect(await mentions(ids.authorId)).toEqual([]);
     },
     TIMEOUT_MS,
   );

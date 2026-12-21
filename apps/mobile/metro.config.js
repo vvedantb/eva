@@ -13,7 +13,17 @@ const SINGLETONS = [
   "react-native-keyboard-controller",
 ];
 
-module.exports = defineExpoMetroConfig({
+const WEB_ONLY_MODULES = new Set(["react-dom", "react-dom/client"]);
+const ZOD_LOCALE_BARREL = /[\\/]zod[\\/]v4[\\/](classic|core)[\\/]/;
+
+function isUnusedOnNative(originModulePath, moduleName) {
+  return (
+    WEB_ONLY_MODULES.has(moduleName) ||
+    (moduleName.endsWith("/locales/index.js") && ZOD_LOCALE_BARREL.test(originModulePath))
+  );
+}
+
+const config = defineExpoMetroConfig({
   projectRoot,
   getDefaultConfig,
   withNativeWind,
@@ -22,3 +32,16 @@ module.exports = defineExpoMetroConfig({
   inlineRem: 16,
   singletons: SINGLETONS,
 });
+
+const { resolveRequest } = config.resolver;
+
+module.exports = {
+  ...config,
+  resolver: {
+    ...config.resolver,
+    resolveRequest: (context, moduleName, platform) =>
+      platform !== "web" && isUnusedOnNative(context.originModulePath, moduleName)
+        ? { type: "empty" }
+        : (resolveRequest ?? context.resolveRequest)(context, moduleName, platform),
+  },
+};

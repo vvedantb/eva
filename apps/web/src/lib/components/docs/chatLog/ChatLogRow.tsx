@@ -11,7 +11,6 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** Pinned first row of the Documents tab; opens the chat Log. */
 export function ChatLogRow({
   entries,
   onOpen,

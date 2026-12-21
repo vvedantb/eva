@@ -32,7 +32,6 @@ export async function convertPullRequestToDraft(
   await octokit.graphql(CONVERT_TO_DRAFT_MUTATION, { id: nodeId });
 }
 
-/** Marks a draft PR ready for review via GraphQL. */
 export async function markPullRequestReadyForReview(
   octokit: InstallationOctokit,
   nodeId: string,
@@ -40,10 +39,6 @@ export async function markPullRequestReadyForReview(
   await octokit.graphql(MARK_READY_MUTATION, { id: nodeId });
 }
 
-/**
- * Removes the legacy `draft` label from a ready PR, if it has one.
- * Best-effort: a failure is logged and never thrown.
- */
 export async function removeLegacyDraftLabel(
   octokit: InstallationOctokit,
   target: PullRequestTarget,

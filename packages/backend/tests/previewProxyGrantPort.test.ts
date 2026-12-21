@@ -30,6 +30,7 @@ const EXPECTED_ISS = ${JSON.stringify(PREVIEW_GRANT_ISSUER)};
 const EXPECTED_AUD = ${JSON.stringify(PREVIEW_GRANT_AUDIENCE)};
 const SANDBOX_ID = "sb";
 const AUTH_PORT = 3000;
+const redeemedGrants = new Map();
 ${b64urlToBufSource}
 ${verifyGrantSource}
 return verifyGrant;`,
@@ -46,6 +47,9 @@ describe("previewProxy verifyGrant checks the port claim", () => {
     const verifyGrant = await setup();
     const grant = await signPreviewGrant({ sandboxId: "sb", port: 3000, sub: "u" });
     expect(verifyGrant(grant)?.sub).toBe("u");
+    expect(verifyGrant(grant)).toBeNull();
+    const next = await signPreviewGrant({ sandboxId: "sb", port: 3000, sub: "u" });
+    expect(verifyGrant(next)?.sub).toBe("u");
   });
 
   test("rejects a grant for another port", async () => {

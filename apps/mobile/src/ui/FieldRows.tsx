@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** The web `FieldsSection`: a 14 medium muted title over its rows. */
 export function FieldGroup({ title, children }: { title: string; children: ReactNode }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return (
@@ -16,7 +15,6 @@ export function FieldGroup({ title, children }: { title: string; children: React
   );
 }
 
-/** One field: its 16 icon and 14 value, 48 high. With `onPress` it is a button that opens the field's sheet. */
 export function FieldRow({
   label,
   icon,

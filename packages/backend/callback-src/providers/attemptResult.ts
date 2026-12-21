@@ -3,10 +3,6 @@ import { callbackState as S, resetAttemptState } from "../runtime/state.js";
 import type { ProviderAttemptResult, SessionMode } from "../types.js";
 import { log } from "../utils.js";
 
-/**
- * Shared start of a one-shot SDK attempt. `startupStep` is a thunk because
- * some startup copy reads attempt state that resetAttemptState() clears.
- */
 export function beginSdkAttempt(
   name: string,
   sessionMode: SessionMode,
@@ -26,10 +22,6 @@ export function beginSdkAttempt(
   );
 }
 
-/**
- * Shared end of a one-shot SDK attempt: exit code 0 only for a clean result
- * with no timeout, one summary log line, and the standard result shape.
- */
 export function finishSdkAttempt(p: {
   name: string;
   sawResult: boolean;

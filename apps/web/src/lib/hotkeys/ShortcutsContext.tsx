@@ -6,13 +6,6 @@ import {
   ShortcutsStateContext,
 } from "@/lib/hotkeys/useShortcut";
 
-/**
- * Serves each user's rebound shortcuts to `useShortcut` and the `Kbd` hints.
- *
- * While the query is in flight the map is empty, so every shortcut resolves to
- * its default and keeps working during first paint; custom bindings swap in
- * once the data arrives.
- */
 export function ShortcutsProvider({ children }: { children: ReactNode }) {
   const overrides = useQuery(api.auth.getShortcutOverrides);
 

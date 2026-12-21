@@ -6,17 +6,11 @@ import { isSessionArchived } from "./archive";
 import { listOwnerPullRequests, type PrState } from "../_pullRequests/store";
 import { isStandaloneSession } from "./owner";
 
-/**
- * Every PR a session holds is settled (merged or closed): the primary's, each
- * linked repo's, and any the agent opened on a side branch. A session with no
- * PR is never settled by this rule.
- */
 export function allSessionPrsSettled(states: readonly PrState[]): boolean {
   if (states.length === 0) return false;
   return states.every((state) => state === "merged" || state === "closed");
 }
 
-/** One pull request that took part in settling a session. */
 export type SettledSessionPr = {
   url: string;
   prNumber?: number;
@@ -25,10 +19,6 @@ export type SettledSessionPr = {
 
 const MARK_DONE_HINT = "Mark the session done when you have finished with it.";
 
-/**
- * Inbox copy for a session whose PRs are now all merged or closed. The
- * session stays live until someone marks it done.
- */
 export function sessionPrSettledNotificationCopy(args: {
   sessionTitle: string;
   prs: SettledSessionPr[];
@@ -58,12 +48,6 @@ export function sessionPrSettledNotificationCopy(args: {
   };
 }
 
-/**
- * Tells a live standalone session's owner once its last live PR settles.
- * `previousState` is the changed row's state before this event: only a live
- * to settled move notifies, so a duplicate webhook or a close then merge
- * sends one item. The session stays live until someone marks it done.
- */
 export async function notifyIfSessionPrsSettled(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,

@@ -27,12 +27,6 @@ const TONE_CLASS: Record<ScopeCheckTone, string> = {
   flagged: "bg-destructive-bg text-destructive-strong",
 };
 
-/**
- * Jev's scope verdict for one assistant turn. Always visible rather than
- * hover-revealed: the motivating case was an unrequested icon swap inside a
- * file the turn was meant to touch, which a reviewer only catches if the chip
- * is on screen without going looking for it.
- */
 export function ScopeCheckChip({
   check,
   onViewDiff,

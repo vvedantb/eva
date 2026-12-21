@@ -19,11 +19,6 @@ function patchQueue(
   }
 }
 
-/**
- * Edit, delete, reorder and steer a chat's queued messages. Each change shows
- * at once and rolls back if the server refuses it. `parentId` is the queue's
- * chat; undefined before a task's or project's chat exists.
- */
 export function useQueuedMessageMutations(parentId: QueueParentId | undefined) {
   const updateQueuedMessage = useMutation(api.queuedMessages.update).withOptimisticUpdate((store, args) =>
     patchQueue(store, parentId, (current) =>

@@ -9,18 +9,8 @@ import {
 } from "@eva/shared/backgroundAgents";
 import type { ChatEntityRef } from "./sandboxChatSurface";
 
-/** Asks to stop one background agent; the confirm dialog does the rest. */
 export type RequestAgentStop = (toolUseId: string, title?: string) => void;
 
-/**
- * Stop for one background agent of the chat, behind a confirm: a stop cannot
- * be undone, and the Stop buttons sit next to View. A chat with no session
- * yet has no agents.
- *
- * `requestStop` only opens the dialog. Render `stopDialog` at the caller's
- * root, outside any popover: a popover closes when the modal takes focus, and
- * a dialog inside it would unmount with it.
- */
 export function useStopBackgroundAgent(entity: ChatEntityRef | undefined): {
   requestStop: RequestAgentStop;
   stopDialog: ReactNode;

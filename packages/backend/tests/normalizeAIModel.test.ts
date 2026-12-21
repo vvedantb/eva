@@ -3,6 +3,7 @@ import {
   AI_MODEL_ALIASES,
   AI_MODEL_OPTIONS,
   buildTraitsExecutionPayload,
+  findAIModel,
   getAIModelProvider,
   getModelTraits,
   modelHasTraits,
@@ -131,7 +132,9 @@ test("the picker leads with Fable 5.2 and GPT-6 Astra", () => {
   const first = (provider: string) =>
     AI_MODEL_OPTIONS.find((option) => option.provider === provider)?.id;
   expect(first("claude")).toBe("claude:claude-fable-5-2");
-  expect(first("codex")).toBe("codex:gpt-6-astra");
+  expect(first("codex")).toBe("codex:gpt-6.3-astra");
+  expect(normalizeAIModel("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+  expect(normalizeAIModel("codex:gpt-6-astra")).toBe("codex:gpt-6-astra");
   expect(first("opencode")).toBe("opencode:openai/gpt-6-astra");
 });
 
@@ -192,4 +195,12 @@ test("every model alias is listed once", () => {
   const aliases = AI_MODEL_ALIASES.flatMap(([, list]) => list);
   const repeated = aliases.filter((alias, i) => aliases.indexOf(alias) !== i);
   expect(repeated).toEqual([]);
+});
+
+test("every catalog model is found by its own id, and unknown strings are not", () => {
+  for (const option of AI_MODEL_OPTIONS) {
+    expect(findAIModel(option.id)).toBe(option.id);
+  }
+  expect(findAIModel("sonnet")).toBe("claude:sonnet");
+  expect(findAIModel("grok")).toBeUndefined();
 });

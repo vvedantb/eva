@@ -1,7 +1,6 @@
 import { Spinner } from "@vvedantb/ui";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 
-/** A spinner under a paged column while its next page loads. */
 export function ColumnLoadingMore({
   status,
 }: {

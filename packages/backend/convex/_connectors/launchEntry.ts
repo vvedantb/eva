@@ -1,15 +1,35 @@
 import type { Infer } from "convex/values";
-import type { repoConnectorSettingValidator } from "../_validators/tableFields";
+import type {
+  appConnectorSettingValidator,
+  repoConnectorSettingValidator,
+  teamConnectorSettingValidator,
+} from "../_validators/tableFields";
 import type { PickedConnectorToken } from "./pick";
 import {
+  CONNECTOR_PROVIDERS,
   CONNECTORS,
   connectorMcpUrl,
   type ConnectorProvider,
 } from "./providers";
 
-export type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
+export type AppConnectorSetting = Infer<typeof appConnectorSettingValidator>;
+type TeamConnectorSetting = Infer<typeof teamConnectorSettingValidator>;
+type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
 
-/** Sandbox env var holding the connector MCP list (read by `callback-src/evaMcp.ts`). */
+export function appConnectorSettings(
+  team: readonly TeamConnectorSetting[],
+  repo: readonly RepoConnectorSetting[],
+): AppConnectorSetting[] {
+  return CONNECTOR_PROVIDERS.map((provider) => {
+    return {
+      provider,
+      allowWrites: team.find((setting) => setting.provider === provider)
+        ?.allowWrites,
+      scope: repo.find((setting) => setting.provider === provider)?.scope,
+    };
+  });
+}
+
 export const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
 export interface ConnectorMcpEntry {
@@ -17,31 +37,24 @@ export interface ConnectorMcpEntry {
   label: string;
   url: string;
   auth: string;
-  readOnlyProxy: boolean;
-  readTools: readonly string[];
+}
+
+export interface ConnectorUpstream {
+  url: string;
+  auth: string;
+  readTools: string[] | null;
 }
 
 function settingFor(
   provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
-): RepoConnectorSetting | undefined {
+  settings: readonly AppConnectorSetting[],
+): AppConnectorSetting | undefined {
   return settings.find((setting) => setting.provider === provider);
 }
 
-export function isConnectorEnabled(
-  provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
-): boolean {
-  return (
-    settingFor(provider, settings)?.enabled ??
-    CONNECTORS[provider].defaultEnabled
-  );
-}
-
-/** Writes stay blocked unless the connector allows them or the repo opted in. */
 export function isConnectorReadOnly(
   provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
+  settings: readonly AppConnectorSetting[],
 ): boolean {
   const writes = CONNECTORS[provider].writes.kind;
   if (writes === "allowed") return false;
@@ -49,32 +62,44 @@ export function isConnectorReadOnly(
   return settingFor(provider, settings)?.allowWrites !== true;
 }
 
-/** The sandbox's MCP entry for one connector, or null when it is not injected. */
-export function connectorMcpEntry(
+export const CONNECTOR_GATEWAY_PATH_PREFIX = "/api/connector-mcp/";
+
+export function connectorUpstream(
   provider: ConnectorProvider,
   token: PickedConnectorToken,
-  settings: readonly RepoConnectorSetting[],
-): ConnectorMcpEntry | null {
+  settings: readonly AppConnectorSetting[],
+): ConnectorUpstream | null {
   const spec = CONNECTORS[provider];
-  if (!isConnectorEnabled(provider, settings)) return null;
   if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
   const readOnly = isConnectorReadOnly(provider, settings);
-  const proxy =
+  const gate =
     readOnly &&
     spec.writes.kind === "optIn" &&
     spec.writes.readOnlyVia.kind === "proxy"
       ? spec.writes.readOnlyVia
       : null;
   return {
-    name: provider,
-    label: spec.label,
     url: connectorMcpUrl(
       provider,
       settingFor(provider, settings)?.scope ?? null,
       readOnly,
     ),
     auth: token.token,
-    readOnlyProxy: proxy !== null,
-    readTools: proxy?.readTools ?? [],
+    readTools: gate ? [...gate.readTools] : null,
+  };
+}
+
+export function connectorMcpEntry(
+  provider: ConnectorProvider,
+  token: PickedConnectorToken,
+  settings: readonly AppConnectorSetting[],
+  gateway: { baseUrl: string; auth: string },
+): ConnectorMcpEntry | null {
+  if (!connectorUpstream(provider, token, settings)) return null;
+  return {
+    name: provider,
+    label: CONNECTORS[provider].label,
+    url: `${gateway.baseUrl}${CONNECTOR_GATEWAY_PATH_PREFIX}${provider}`,
+    auth: gateway.auth,
   };
 }

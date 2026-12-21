@@ -1,7 +1,7 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { findPullRequestByUrl } from "../_pullRequests/store";
-import { EVA_BRANCH_PREFIX } from "../_git/branchNames";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 
 const EVA_BRANCH_PREFIXES = [
   "task-",
@@ -10,10 +10,6 @@ const EVA_BRANCH_PREFIXES = [
   "automation-",
 ].map((kind) => `${EVA_BRANCH_PREFIX}${kind}`);
 
-/**
- * True when this PR belongs to Eva-managed work (session / project / quick task
- * run). Those recaps live on the sandbox Review tab, not the docs Reviews list.
- */
 export async function isEvaOwnedPullRequest(
   ctx: MutationCtx | QueryCtx,
   prUrl: string,
@@ -37,17 +33,10 @@ interface PrChatOwner {
   repoId?: Id<"githubRepos">;
 }
 
-/** The Eva chat that opened a PR, the user it runs as, and its app row. */
 export type PrChat =
   | ({ kind: "session"; id: Id<"sessions"> } & PrChatOwner)
-  | ({ kind: "task"; id: Id<"agentTasks"> } & PrChatOwner)
   | ({ kind: "project"; id: Id<"projects"> } & PrChatOwner);
 
-/**
- * Finds the session, quick task or project whose PR this is, through its
- * `pullRequests` row. A linked repo's PR belongs to the session, but its code
- * to the linked repo, so `repoId` is the row's own repo.
- */
 export async function findChatForPrUrl(
   ctx: MutationCtx | QueryCtx,
   prUrl: string,
@@ -80,13 +69,5 @@ export async function findChatForPrUrl(
     };
   }
 
-  const task = await ctx.db.get(owner.taskId);
-  if (!task) return null;
-  return {
-    kind: "task",
-    id: task._id,
-    numId: task.numId,
-    userId: task.createdBy,
-    repoId: row.repoId,
-  };
+  return null;
 }

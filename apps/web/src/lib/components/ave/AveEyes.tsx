@@ -8,25 +8,12 @@ const FULL_TRAVEL_DISTANCE_PX = 160;
 const MAX_SKEW_DEG = 14;
 const EYE_SPRING = { stiffness: 320, damping: 16, mass: 0.6 };
 
-const EYE_CLASS = "h-[10px] w-[6px] rounded-full bg-foreground";
+const EYE_CLASS = "h-[10px] w-[6px] rounded-full bg-(--ave-eye)";
 
 function randomBlinkPeriod() {
   return `${7 + Math.random() * 2}s`;
 }
 
-/**
- * Two eyes over Ave's star that follow the cursor anywhere on the page.
- * Absolutely positioned over whichever disc hosts it.
- *
- * The pointer listener writes motion values, never React state, so tracking
- * costs no renders. It lives in a ref callback because the window listener
- * has to follow this node's lifetime; the rect is read per move because the
- * launcher can be dragged.
- *
- * Only idle follows the cursor. Every other state recentres the spring and
- * lets its own pose (`.ave-look` / `.ave-open` in globals.css) move the eyes,
- * so the two motions never stack.
- */
 export function AveEyes({ state }: { state: AveLogoState }) {
   const x = useSpring(0, EYE_SPRING);
   const y = useSpring(0, EYE_SPRING);

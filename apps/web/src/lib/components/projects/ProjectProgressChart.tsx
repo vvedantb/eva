@@ -1,6 +1,5 @@
 import { Suspense, use, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import dayjs from "@eva/shared/dates";
 import {
@@ -9,7 +8,6 @@ import {
   progressDayDetail,
   type ProgressTaskName,
 } from "@eva/shared/projectProgress";
-import { hrefToNavigateOptions, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useChartAnimation } from "@/lib/components/analytics/chartMotion";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 
@@ -137,22 +135,13 @@ function ProgressCanvas({
   );
 }
 
-/**
- * The Project page's 30-day progress chart (`projects.progressChart`), like
- * Amp Spaces: per day, tasks shipped (PR merged or Done) and archived
- * without shipping as stacked bars, and the tasks open at the day's end as a
- * line, on one count axis. Hover shows a day's numbers; click picks it and
- * lists its tasks below, each opening its chat tab. Always shown, also with
- * no work yet (an empty chart says so).
- */
 export function ProjectProgressChart({
   projectId,
-  projectHref,
+  onOpenTask,
 }: {
   projectId: Id<"projects">;
-  projectHref: string | undefined;
+  onOpenTask: (numId: number) => void;
 }) {
-  const navigate = useNavigate();
   const [tzOffsetMinutes] = useState(() => new Date().getTimezoneOffset());
   const nowMs = useQuantizedNow(PROJECT_PROGRESS_CLOCK_MS);
   const chart = useQuery(api.projects.progressChart, {
@@ -164,13 +153,8 @@ export function ProjectProgressChart({
   if (!chart) return null;
   const day = selected === null ? undefined : chart.days[selected];
   const detail = day ? progressDayDetail(day, chart.tasks) : undefined;
-  const openTask = (task: ProgressTaskName<Id<"agentTasks">>) => {
-    if (!projectHref || task.numId === undefined) return;
-    navigate(
-      hrefToNavigateOptions(
-        toInternalRepoHref(`${projectHref}?tasks=${task.numId}&task=${task.numId}`),
-      ),
-    );
+  const openTask = (task: ProgressTaskName<Id<"sessions">>) => {
+    if (task.numId !== undefined) onOpenTask(task.numId);
   };
   const empty =
     chart.totals.shipped === 0 && chart.totals.archived === 0 && chart.totals.open === 0;

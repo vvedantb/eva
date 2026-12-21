@@ -46,6 +46,7 @@ import {
   log,
   withSystemPrompt,
 } from "../utils.js";
+import { openClaimGate } from "../runtime/claimGate.js";
 import {
   DAEMON_CLAIM_POLL_TIMING,
   bootWarmDaemon,
@@ -53,7 +54,6 @@ import {
   cleanOwnedMarkers,
   entityMutationArgs,
   selectClaimPollIntervalMs,
-  sleep,
 } from "../runtime/daemonProcess.js";
 import { readCancelRequested } from "./claimPendingTurnParse.js";
 import {
@@ -324,6 +324,7 @@ export async function runCodexAppServerDaemon(): Promise<void> {
   startStreamingLoops();
 
   const client = new CodexAppServerClient();
+  const claimGate = openClaimGate();
   try {
     const sessionMode = prepareCodexSessionState();
     client.start();
@@ -351,19 +352,23 @@ export async function runCodexAppServerDaemon(): Promise<void> {
       }
 
       const claimNow = Date.now();
+      const steerArgs = steerClaimArgs(liveProviderTurnId() !== "");
       if (
         claimNow - lastClaimAt >=
         selectClaimPollIntervalMs({
           busy: supervisor.hasWork,
           lastIdleActivityAtMs: lastIdleActivityAt,
           now: claimNow,
+        }) &&
+        claimGate.takeClaimSlot({
+          busy: supervisor.hasWork,
+          hasSteerAcks: steerArgs.steerAcks !== undefined,
+          now: claimNow,
         })
       ) {
         lastClaimAt = claimNow;
         const acceptTurn =
           supervisor.phase === "idle" && supervisor.pendingClaim === null;
-        const steerArgs = steerClaimArgs(liveProviderTurnId() !== "");
-
         const claimed = await callConvexWithRetry(
           "mutation",
           CLAIM_MUTATION,
@@ -439,7 +444,7 @@ export async function runCodexAppServerDaemon(): Promise<void> {
       ) {
         break;
       }
-      await sleep(POLL_INTERVAL_MS);
+      await claimGate.sleep(POLL_INTERVAL_MS);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

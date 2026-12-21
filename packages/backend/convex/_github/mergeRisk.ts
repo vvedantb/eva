@@ -211,7 +211,6 @@ export function formatMergeRisk(risk: MergeRisk): string {
   return [heading, ...lines].join("\n");
 }
 
-/** Inserts or replaces the merge-risk block, above the Eva footer. */
 export function insertMergeRisk(body: string, risk: MergeRisk): string {
   return upsertBlockAboveFooter(
     body,
@@ -221,7 +220,6 @@ export function insertMergeRisk(body: string, risk: MergeRisk): string {
   );
 }
 
-/** The body without the risk block, for handing back to a model as intent. */
 export function stripMergeRisk(body: string): string {
   return stripBlock(body, MERGE_RISK_START, MERGE_RISK_END);
 }

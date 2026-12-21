@@ -17,20 +17,6 @@ import {
 import { useProviderAccountHandoff } from "@/lib/hooks/useProviderAccountHandoff";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 
-/**
- * Chat composer prefs backed by Convex (`sessionChats.lastModel` / trait
- * fields / `providerAccountId`) as the source of truth. Read straight off the
- * live `sessionChats.get` query — no mirrored `useState` — so picks stay
- * sticky across reloads, tabs, and devices. Each chat tab of a session keeps
- * its own picks, which is what lets two chats run on different providers.
- *
- * Changes go through sticky setters with optimistic patches. While the chat
- * query is still loading (or the chat does not exist yet: a quick task's
- * session before its first need) the picker shows `defaultModel`,
- * model-default traits, and Team account. Cached-hidden shells pass
- * `active: false` so this does not keep a second `sessionChats.get` live
- * after SessionDetailClient skips it.
- */
 export function useChatModel(
   chatSource: SessionChatSource,
   defaultModel: AIModel,
@@ -46,6 +32,7 @@ export function useChatModel(
     providerAccountId: Id<"userProviderAccounts"> | null,
   ) => Promise<void>;
   isSwitchingAccount: boolean;
+  isLoading: boolean;
 } {
   const chat = useHeldQuery(
     api.sessionChats.get,
@@ -126,5 +113,7 @@ export function useChatModel(
       chat === undefined ? undefined : (chat?.providerAccountId ?? null),
     setProviderAccountId: switchProviderAccount,
     isSwitchingAccount,
+    isLoading:
+      active && typeof chatSource === "string" && chat === undefined,
   };
 }

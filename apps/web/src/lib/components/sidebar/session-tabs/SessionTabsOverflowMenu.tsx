@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import {
   cn,
   DropdownMenu,
@@ -15,7 +15,6 @@ import { useClosedSessionTabs } from "@/lib/components/sidebar/session-tabs/useC
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
-  repoSessionsIndexPath,
   sessionHrefForRow,
   sessionRowMatchesPath,
   type RepoPathParts,
@@ -42,18 +41,12 @@ interface SessionTabsOverflowMenuProps {
   pathname: string;
 }
 
-/**
- * Full active-session list by app (Chrome-style overflow) + new-session links.
- *
- * This is also how a closed tab comes back: every active session is listed here
- * whether or not its tab is in the strip, and opening one from here reopens it.
- */
 export function SessionTabsOverflowMenu({
   groups,
   allRepos,
   pathname,
 }: SessionTabsOverflowMenuProps) {
-  const navigate = useNavigate();
+  const newWork = useNewWork();
   const { isClosed, reopen } = useClosedSessionTabs();
   const sessionsByRepoId = new Map(
     groups.map((group) => [group.repo._id, group.sessions]),
@@ -142,12 +135,10 @@ export function SessionTabsOverflowMenu({
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onSelect={() => {
-                      navigate({ to: repoSessionsIndexPath(repo) });
-                    }}
+                    onSelect={() => newWork.open({ repoId: repo._id })}
                   >
                     <IconPlus size={14} />
-                    New session
+                    New
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>

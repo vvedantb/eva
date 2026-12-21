@@ -1,10 +1,12 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { projectEvaPath } from "@eva/shared";
 import { useState, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
 import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
 import { useMutation } from "convex/react";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { resolveProjectTaskRoute } from "@eva/shared/workRoute";
 import { api } from "@eva/backend";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -19,12 +21,13 @@ import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxL
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
-import type { EntityResolveStatus } from "@/lib/numId";
-import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
+import type {
+  ProjectSandboxTab,
+  ProjectView,
+} from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectTaskTabRows,
   useProjectTaskTabs,
-  type ProjectView,
 } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import {
@@ -38,16 +41,14 @@ export function ProjectDetailClient({
   projectId,
   projectNumId,
   sandboxTab,
-  selectedTaskId,
-  selectedTaskStatus,
+  selectedTaskNumId,
   view,
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
   sandboxTab: ProjectSandboxTab;
   view: ProjectView;
-  selectedTaskId?: Id<"agentTasks">;
-  selectedTaskStatus?: EntityResolveStatus;
+  selectedTaskNumId: number | null;
 }) {
   const navigate = useNavigate();
   const { basePath, repo } = useRepo();
@@ -76,41 +77,22 @@ export function ProjectDetailClient({
   }, [chatId, isSandboxActive, projectSandboxId, prewarmSessionChatDaemon]);
 
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
+  const evaHref = (segment: string, panel: string) =>
+    toInternalRepoHref(projectEvaPath(basePath, segment, panel));
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  const openThread = (messageId: string) => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
-      ),
-      search: (prev) => ({ ...prev, thread: messageId }),
-    });
-    setExpandRightSignal((n) => n + 1);
-  };
-
-  const closeThread = () => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
-      ),
-      search: (prev) => ({ ...prev, thread: undefined }),
-      replace: true,
-    });
-  };
-
   const taskTabs = useProjectTaskTabs({
+    projectId,
     basePath,
     projectPathSegment,
+    selected: selectedTaskNumId,
     sandboxTab,
     view,
     onShowPanel: () => setExpandRightSignal((n) => n + 1),
   });
   const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
-  const onCoordinatorChat =
-    view === "coordinator" && sandbox.sandbox.owner !== undefined;
-  const shownChat: ProjectShownChat = !onCoordinatorChat
+  const shownChat: ProjectShownChat =
+    view !== "coordinator"
     ? { kind: "eva" }
     : taskTabRows.selectedRow
       ? { kind: "task", taskId: taskTabRows.selectedRow._id }
@@ -122,9 +104,7 @@ export function ProjectDetailClient({
     if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/files`,
-      ),
+      to: evaHref(projectPathSegment, "files"),
       search: (prev) => ({ ...prev, file: path }),
     });
   };
@@ -133,9 +113,7 @@ export function ProjectDetailClient({
     if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-      ),
+      to: evaHref(projectPathSegment, "review/diffs/unified"),
       search: (prev) => ({
         ...prev,
         ...(repoRelativePath ? { diffFile: repoRelativePath } : {}),
@@ -145,11 +123,9 @@ export function ProjectDetailClient({
   };
 
   useAgentBrowsingAutoSwitch(sandbox.sandbox.agentBrowsingAt, () => {
-    if (!projectPathSegment) return;
+    if (!projectPathSegment || taskTabs.selected !== null) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/browser`,
-      ),
+      to: evaHref(projectPathSegment, "browser"),
       search: true,
     });
     setExpandRightSignal((n) => n + 1);
@@ -158,37 +134,17 @@ export function ProjectDetailClient({
   const openDocument = (docId: string) => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/documents`,
-      ),
+      to: evaHref(projectPathSegment, "documents"),
       search: (prev) => ({ ...prev, panelItem: docId }),
     });
     setExpandRightSignal((n) => n + 1);
   };
 
-  const openAgentsTab = () => {
-    if (!projectPathSegment) return;
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/agents`,
-      ),
-      search: true,
-    });
-    setExpandRightSignal((n) => n + 1);
-  };
-
-  const { selectedRow, selectedLoading } = taskTabRows;
   const chatTabs = (
     <ProjectChatTabs
       rows={taskTabRows.rows}
       selected={
-        view === "overview"
-          ? "overview"
-          : view === "task"
-            ? null
-            : selectedRow === undefined && !selectedLoading
-              ? "eva"
-              : taskTabs.selected
+        view === "coordinator" ? (taskTabs.selected ?? "eva") : view
       }
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
@@ -200,7 +156,27 @@ export function ProjectDetailClient({
     />
   );
 
-  if (project === undefined) {
+  const taskRoute =
+    selectedTaskNumId === null || projectNumId === undefined
+      ? null
+      : resolveProjectTaskRoute({
+          basePath,
+          projectNumId,
+          numId: selectedTaskNumId,
+          inProject: taskTabRows.selectedInProject,
+          legacy: taskTabRows.selectedLegacy,
+        });
+  if (taskRoute?.kind === "redirect") {
+    return (
+      <Navigate to={toInternalRepoHref(taskRoute.href)} search={true} replace />
+    );
+  }
+
+  if (
+    project === undefined ||
+    sandbox.sandbox.sessionPending ||
+    (sandbox.projectSession.owned && sandbox.projectSession.session === undefined)
+  ) {
     return <CenteredSpinner label="Loading project" />;
   }
 
@@ -247,21 +223,17 @@ export function ProjectDetailClient({
             chatTurnOpen={chatTurnOpen}
             sandboxRailWidthPx={sandboxRailWidthPx}
             expandRightSignal={expandRightSignal}
-            onThreadOpen={openThread}
-            onCloseThread={closeThread}
             taskTabs={taskTabs}
             taskTabRows={taskTabRows}
             header={header}
             chatTabs={chatTabs}
             openFile={openFile}
             openDiffs={openDiffs}
-            openAgentsTab={openAgentsTab}
             openDocument={openDocument}
           />
         }
         basePath={basePath}
-        selectedTaskId={selectedTaskId}
-        selectedTaskStatus={selectedTaskStatus}
+        onOpenTask={taskTabs.open}
       />
     </div>
   );

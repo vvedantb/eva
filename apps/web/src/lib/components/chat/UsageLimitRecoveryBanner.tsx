@@ -15,14 +15,13 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle, IconClock, IconX } from "@tabler/icons-react";
+import { IconClock, IconX } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {
   findAutoResumeMessage,
   isUsageLimitFailure,
-  resolveCredentialSourceLabel,
   USAGE_LIMIT_CANCEL_RESUME_FAILED,
-  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
@@ -31,7 +30,6 @@ import {
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
   usageLimitHeadroom,
-  usageLimitRecoveryTitle,
   usageLimitRetryCandidates,
 } from "@eva/shared/usageLimitRecovery";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
@@ -47,20 +45,6 @@ interface ResolvedCandidate {
   accountId: Id<"userProviderAccounts"> | null;
 }
 
-/**
- * One-click recovery for a turn that failed on the provider's usage limit, in
- * any sandbox chat. Shown only while that failed reply is the newest message:
- * the retry stages a fresh assistant placeholder, which becomes the newest
- * message and dismisses the card without any extra state.
- *
- * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` on the same credential.
- * The server holds it until just after the reset, then sends it — the t3code
- * auto-resume. The queued message is the only state: removing it cancels.
- *
- * Each account is a row with its own headroom, because the choice between them
- * is exactly the number the rows carry — switching to an account that is also
- * out costs another failed turn.
- */
 export function UsageLimitRecoveryBanner({
   surface,
 }: {
@@ -102,11 +86,6 @@ export function UsageLimitRecoveryBanner({
       return [{ ...candidate, isTeam: false, accountId }];
     });
 
-    const currentLabel = resolveCredentialSourceLabel(
-      currentAccountId,
-      accounts,
-    );
-    const title = usageLimitRecoveryTitle(currentLabel, providerLabel);
     const hold = findUsageLimitHold(recovery.messages.toReversed(), now);
     const resumeAt =
       hold !== null &&
@@ -117,7 +96,7 @@ export function UsageLimitRecoveryBanner({
     const sendCommand = surface.sendCommand;
     const subtitle =
       resumeAt !== undefined && autoResume !== undefined
-        ? usageLimitAutoResumeSubtitle(resumeAt, now)
+        ? usageLimitAutoResumeSubtitle(resumeAt)
         : usageLimitRecoverySubtitle(newest.content, now);
 
     const handleToggleResume = (send: (command: string) => Promise<void>) => {
@@ -162,26 +141,14 @@ export function UsageLimitRecoveryBanner({
         exit={{ opacity: 0, y: 8 }}
         transition={tokenTransition.fast}
       >
-        <div className="flex items-start gap-2.5">
-          <IconAlertTriangle
-            size={18}
-            className="mt-0.5 shrink-0 text-destructive"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">
-              {title}
-            </p>
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
-          </div>
-          {candidates.length > 0 ? (
-            <span className="hidden max-w-56 shrink-0 text-right text-xs text-muted-foreground sm:block">
-              {USAGE_LIMIT_RETRY_HINT}
-            </span>
-          ) : null}
+        <div className="flex items-center gap-2 px-1">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {subtitle}
+          </p>
           {resumeAt !== undefined && sendCommand ? (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               className="shrink-0"
               disabled={isTogglingResume}
@@ -204,6 +171,9 @@ export function UsageLimitRecoveryBanner({
           </p>
         ) : (
           <div className="flex flex-col gap-1">
+            <p className="px-1 text-xs text-muted-foreground">
+              {USAGE_LIMIT_RETRY_HINT}
+            </p>
             {candidates.map((candidate) => (
               <UsageLimitAccountOption
                 key={candidate.key}

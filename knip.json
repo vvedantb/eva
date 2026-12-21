@@ -6,6 +6,8 @@
       "project": ["scripts/*.{ts,mjs}"]
     },
     "apps/web": {
+      "entry": ["src/previewAuth/main.tsx", "src/previewCommentsEmbed/main.tsx"],
+      "ignoreDependencies": ["react-day-picker"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/lib/stageshow/**"]
     },
@@ -14,6 +16,7 @@
       "project": ["app/**/*.tsx", "src/**/*.{ts,tsx}", "app.config.ts"],
       "ignoreDependencies": [
         "@babel/core",
+        "@babel/plugin-transform-react-jsx",
         "@expo/metro-runtime",
         "@expo/vector-icons",
         "@rn-primitives/select",
@@ -41,18 +44,20 @@
         "tailwindcss"
       ]
     },
-    "apps/chrome-extension": {
-      "entry": ["src/background/index.ts", "src/content/index.ts"],
-      "project": ["src/**/*.{ts,tsx}"]
-    },
     "packages/backend": {
       "entry": [
         "convex/**/*.ts",
         "callback-src/**/*.ts",
         "scripts/**/*.{ts,mjs}",
-        "tests/**/*.ts"
+        "tests/**/*.ts",
+        "preview-annotation-src/index.ts"
       ],
-      "project": ["convex/**/*.ts", "callback-src/**/*.ts", "tests/**/*.ts"],
+      "project": [
+        "convex/**/*.ts",
+        "callback-src/**/*.ts",
+        "tests/**/*.ts",
+        "preview-annotation-src/**/*.ts"
+      ],
       "ignore": ["scripts/vercel-sandbox-spike/**"],
       "includeEntryExports": true
     },
@@ -64,7 +69,7 @@
     }
   },
   "ignoreDependencies": ["@tiptap/pm", "lint-staged", "shadow-plugin"],
-  "ignoreBinaries": ["setsid"],
+  "ignoreBinaries": ["unshare", "setsid", "fmt", "printf", "agent-browser", "maestro"],
   "ignoreIssues": {
     ".husky/**": ["binaries"],
     "packages/backend/convex/prosemirrorSync.ts": ["exports"],

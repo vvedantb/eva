@@ -3,11 +3,6 @@ import { cn, useDisablePageMotion } from "@vvedantb/ui";
 
 const SEGMENTS = 32;
 
-/**
- * Segmented tick-meter. Empty ticks stay mounted; a clipped fill row sweeps
- * left-to-right on `--motion-base`. `clip-path` (not `width`) keeps the tick
- * geometry unscaled — the same compositor rule as `UsageBar`'s `scaleX`.
- */
 export function ScoreBar({
   value,
   max,

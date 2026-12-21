@@ -1,3 +1,4 @@
+import { inboxHooks } from "@eva/shared/inboxHooks";
 import { useEffect, useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
@@ -27,13 +28,6 @@ import {
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-/**
- * The Inbox: one list grouped by how urgent it is (`inbox.list`), one row for
- * each chat, and the selected row's chat beside it (an embedded, chat-only
- * page) with a bar to act on it. Keys: ↑ ↓ move, Enter opens the full page,
- * R replies, Q answers the open question, E is Done, Escape clears the
- * selection. A repo's inbox (`repoId`) lists that repo only.
- */
 export function InboxClient({
   repoId,
 }: {
@@ -43,7 +37,7 @@ export function InboxClient({
   usePageTitleSync("Inbox");
   const listArgs = repoId === undefined ? {} : { repoId };
   const [history, setHistory] = useQueryState("history", inboxHistoryParser);
-  const inboxRows = useQuery(api.inbox.list, history ? "skip" : listArgs);
+  const inboxRows = useInboxRows(history ? "skip" : listArgs);
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
   const rows: InboxRow[] | undefined = history
     ? feed
@@ -95,9 +89,6 @@ export function InboxClient({
     }
   };
 
-  /* eslint-disable no-effect/no-event-handler --
-     Page-wide keys: the list, the pane and the bar all answer to them, and
-     no single element holds focus while the user moves through the rows. */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const command = inboxKeyCommand(e);
@@ -108,7 +99,6 @@ export function InboxClient({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-  /* eslint-enable no-effect/no-event-handler */
 
   return (
     <div className="flex-1 h-full min-h-0 overflow-hidden animate-in fade-in duration-300">
@@ -216,3 +206,5 @@ function inboxKeyCommand(e: KeyboardEvent): InboxKeyCommand | undefined {
   }
   return INBOX_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
+
+const useInboxRows = inboxHooks(useQuery);

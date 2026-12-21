@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useLocalStorage } from "usehooks-ts";
 import {
   Button,
   Collapsible,
@@ -7,7 +6,12 @@ import {
   CollapsibleTrigger,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconArrowsSort, IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@tabler/icons-react";
+import { COMMENT_ORDER_KEYS } from "@eva/shared/commentOrder";
+import {
+  CommentOrderButton,
+  useCommentOrder,
+} from "@/lib/components/comments/CommentOrderButton";
 import { PrCommentCard } from "./PrCommentCard";
 import { NOTICE_CLASS, type PrOverview } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";
@@ -20,16 +24,8 @@ import { SummarySection } from "./SummarySection";
 
 const COMMENT_PAGE = 10;
 
-/**
- * Summary's Comments section: people first, newest first by default, ten at a
- * time; bots folded into one group beneath them. A pull request with two hundred
- * remarks is two hundred markdown documents, and review bots write most of them.
- */
 export function SummaryComments({ overview }: { overview: PrOverview }) {
-  const [order, setOrder] = useLocalStorage<"newest" | "oldest">(
-    "eva:pr-summary-comment-order",
-    "newest",
-  );
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.prSummary);
   const [shown, setShown] = useState(COMMENT_PAGE);
   const all = buildSummaryComments(overview);
   const { people, bots } = splitSummaryComments(all, order);
@@ -39,22 +35,7 @@ export function SummaryComments({ overview }: { overview: PrOverview }) {
   return (
     <SummarySection
       title={`Comments (${all.length}${overview.commentsTruncated ? "+" : ""})`}
-      actions={
-        <Button
-          size="xs"
-          variant="ghost"
-          className="shrink-0"
-          onClick={() => setOrder(order === "newest" ? "oldest" : "newest")}
-          aria-label={
-            order === "newest"
-              ? "Show oldest comments first"
-              : "Show newest comments first"
-          }
-        >
-          <IconArrowsSort aria-hidden />
-          {order === "newest" ? "Newest first" : "Oldest first"}
-        </Button>
-      }
+      actions={<CommentOrderButton order={order} onChange={setOrder} />}
     >
       {overview.commentsTruncated ? (
         <p className={`${NOTICE_CLASS} mb-2`}>

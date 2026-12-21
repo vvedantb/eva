@@ -1,13 +1,3 @@
-/**
- * Applies a saved manual tab order to the sessions currently in a group.
- *
- * Ids the user has dragged keep the position they were dropped in; everything
- * else follows in the order the caller passed (creation order, so a finishing
- * agent cannot move a tab out from under the pointer). Saved ids that no longer
- * exist are ignored rather than leaving a hole, and a session that is missing
- * from the saved order is appended rather than dropped — which is what makes a
- * stale order safe to keep in localStorage indefinitely.
- */
 export function mergeSessionTabOrder<T extends { _id: string }>(
   sessions: T[],
   order: readonly string[],

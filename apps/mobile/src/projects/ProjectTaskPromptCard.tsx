@@ -10,17 +10,10 @@ import type { FunctionArgs } from "convex/server";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";
-import { useTaskReactions } from "@/quickTasks/TaskActivity";
 import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import type { ProjectTaskRow } from "./ProjectTaskFacts";
 
-/**
- * The web `ProjectTaskPromptCard`: a project task's chat before its first run
- * (`showsProjectTaskPrompt`) shows its title, prompt and attachments, which
- * edit in place while the web allows it (`canEditTaskText`), then Start, or a
- * quiet "With Eva" while the coordinator places it (`projectTaskPromptAction`).
- */
 export function ProjectTaskPromptCard({
   task,
   repoId,
@@ -31,19 +24,16 @@ export function ProjectTaskPromptCard({
   readOnly: boolean;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const users = useQuery(api.users.listAll, {});
-  const currentUserId = useQuery(api.auth.me, {});
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: task._id });
-  const attachments = useQuery(api.agentTasks.listAttachments, { taskId: task._id });
-  const reactionsFor = useTaskReactions(task._id, users, currentUserId);
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
+  const attachments = useQuery(api.sessions.listAttachments, { sessionId: task._id });
   const taskModel = useTaskChatModel(task._id);
-  const updateTask = useMutation(api.agentTasks.update);
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const updateTask = useMutation(api.sessions.updateWork);
+  const startExecution = useMutation(api.sessions.startExecution);
   const [busy, setBusy] = useState(false);
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
-  const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.status, hasActiveRun);
+  const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.workStatus, hasActiveRun);
   const action = runFacts === undefined ? undefined : projectTaskPromptAction(task, { hasActiveRun, readOnly });
-  const update = (fields: Omit<FunctionArgs<typeof api.agentTasks.update>, "id">, failure: string) => {
+  const update = (fields: Omit<FunctionArgs<typeof api.sessions.updateWork>, "id">, failure: string) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
   };
   const act = <Result,>(write: Promise<Result>, failure: string) => {
@@ -63,7 +53,6 @@ export function ProjectTaskPromptCard({
         repoId={repoId}
         model={taskModel}
         editable={editable}
-        reactions={reactionsFor("description", task._id)}
         onSave={(description) => update({ description }, "Couldn't save the description")}
       />
       {attachments && attachments.length > 0 ? (

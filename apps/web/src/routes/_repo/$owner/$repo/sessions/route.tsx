@@ -28,12 +28,6 @@ function entryFromParams(params: {
   return { key: `${owner}/${repo}/${numId}`, owner, repoParam: repo, numId };
 }
 
-/**
- * Sessions section layout. Keeps the last few opened session shells in a
- * hidden `<Activity>` so switching sessions — including across apps — does not
- * remount Preview iframes. `/sessions` (no `$numId`) still renders the new-session
- * composer via Outlet.
- */
 export const Route = createFileRoute("/_repo/$owner/$repo/sessions")({
   staticData: { title: "Sessions" },
   component: SessionsLayout,

@@ -4,10 +4,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { parseStorageId } from "@/lib/components/artifacts/_meta";
 
-/**
- * Team sidebar-background upload/remove. Same Convex storage flow as
- * useTeamLogoUpload, scoped to backgroundStorageId.
- */
 export function useTeamBackgroundUpload() {
   const generateUploadUrl = useMutation(api.teams.generateBackgroundUploadUrl);
   const setBackground = useMutation(api.teams.setBackground);

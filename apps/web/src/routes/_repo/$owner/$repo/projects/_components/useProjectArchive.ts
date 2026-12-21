@@ -24,12 +24,6 @@ export interface ProjectArchiveController {
   confirm: () => Promise<void>;
 }
 
-/**
- * Archiving projects from the board — one card or a whole selection. Each
- * project archives with its tasks. Both paths confirm first (Alt skips it),
- * then the toast offers Undo. It refuses while a project task runs: the toast
- * shows its reason and the dialog stays.
- */
 export function useProjectArchive(
   repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
   onArchived: () => void,

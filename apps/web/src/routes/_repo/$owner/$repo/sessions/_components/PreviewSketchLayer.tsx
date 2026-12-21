@@ -27,13 +27,8 @@ import {
   nextSketchPoint,
   type SketchStroke,
 } from "../_utils/previewSketch";
-import { useIframeBox } from "./useIframeBox";
+import { useIframeBox } from "@/lib/components/previewComments/useIframeBox";
 
-/**
- * A pen surface over the preview. "Attach" lays the ink over a screenshot of
- * the page and adds the image to the composer, so pointing at a problem is
- * one circle instead of a paragraph.
- */
 export function PreviewSketchLayer({
   iframeElement,
   onClose,

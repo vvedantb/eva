@@ -60,7 +60,7 @@ describe("duplicateFromChoice", () => {
     expect(
       duplicateFromChoice("task-34", { "task-34": 0.82, none: 0.18 }, tasks),
     ).toEqual({
-      duplicateOfTaskId: "task_b",
+      duplicateOfSessionId: "task_b",
       duplicateOfNumId: 34,
       duplicateProbability: 0.82,
     });
@@ -68,7 +68,7 @@ describe("duplicateFromChoice", () => {
 
   it("defaults the probability to 0 when Jev reported none", () => {
     expect(duplicateFromChoice("task-12", {}, tasks)).toEqual({
-      duplicateOfTaskId: "task_a",
+      duplicateOfSessionId: "task_a",
       duplicateOfNumId: 12,
       duplicateProbability: 0,
     });

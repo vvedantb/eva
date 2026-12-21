@@ -1,13 +1,11 @@
 import { publishErrorNeedsForcePush, type Id } from "@eva/backend";
 import { repoDisplayLabel } from "./repoTile";
 
-/** Which checkout a confirmed force-push rewrites. */
 export interface ForcePushTarget {
   sessionRepoId?: Id<"sessionRepos">;
   label?: string;
 }
 
-/** True while the newest message is the rewritten-branch publish refusal. */
 export function needsPublishRecovery(
   newest:
     | { readonly isSystemAlert?: boolean; readonly errorDetail?: string }
@@ -21,10 +19,6 @@ export function needsPublishRecovery(
   );
 }
 
-/**
- * Identity of one force-push offer. Scoped to the refusal message so a new
- * refusal re-offers every repo instead of showing a stale "requested" state.
- */
 export function forcePushOfferKey(
   messageId: string,
   target: ForcePushTarget,
@@ -32,11 +26,6 @@ export function forcePushOfferKey(
   return `${messageId}:${target.sessionRepoId ?? "primary"}`;
 }
 
-/**
- * A multi-repo session's linked clones that were published: each has its own
- * branch on GitHub to recover. Divergence is only detected for the session
- * branch as a whole, so they are offered on the same refusal.
- */
 export function linkedForcePushTargets(
   repos:
     | readonly {
@@ -73,7 +62,6 @@ export const PUBLISH_RECOVERY_COPY = {
     "This replaces the branch on GitHub (and the PR's commits) with the sandbox's local history. Commits that exist only on GitHub for this branch will be discarded. If the branch was rebased onto a different base, retarget the PR afterwards.",
 };
 
-/** The banner's line under the badge. */
 export function publishRecoveryMessage(
   requested: boolean,
   isSandboxActive: boolean,
@@ -90,7 +78,6 @@ export function forcePushConfirmTitle(label: string | undefined): string {
     : "Force-push branch to GitHub?";
 }
 
-/** A linked repo's row text. */
 export function linkedRepoRecoveryText(
   label: string,
   requested: boolean,

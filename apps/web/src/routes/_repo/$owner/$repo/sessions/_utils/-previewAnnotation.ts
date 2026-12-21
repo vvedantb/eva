@@ -9,9 +9,8 @@ export {
   annotationRef,
   buildAnnotationDisplay,
   buildAnnotationPrompt,
-  elementChip,
-  type PreviewAnnotationContext,
-} from "@eva/shared/previewAnnotationContext";
+} from "@eva/shared/previewAnnotationPrompt";
+export type { PreviewAnnotationContext };
 
 export type PreviewAnnotationInbound =
   | { type: "ready" }
@@ -26,10 +25,6 @@ export type PreviewAnnotationInbound =
     }
   | { type: "dismissed" };
 
-/**
- * Narrows iframe postMessage payloads for the annotation bridge.
- * Follows PreviewNavBar's field-by-field structural checks.
- */
 export function parseAnnotationInbound(
   data: object | null,
 ): PreviewAnnotationInbound | null {

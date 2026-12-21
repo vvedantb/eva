@@ -5,7 +5,7 @@ import { useStandupStatuses, useStandupTimeline } from "@eva/shared/standupTimel
 import { IconBrandGithub, IconPlus, IconSunrise } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { Button, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useMutation } from "convex/react";
@@ -23,15 +23,6 @@ const RAIL_INSET = 24;
 const DOT = 8;
 const RING = 4;
 
-/**
- * Opening the Today section reads every standup so far, as opening the web
- * Today page, so the web sidebar dot clears and the composer card turns to
- * "View Today". An effect, as the section also opens from `?section=` or the
- * last-used pill, not only a tap, and a standup that lands while Today is open is read on arrival.
- * The pager keeps every section mounted, so it waits for `active`. It reads
- * the shown apps (`useAppFilter`), as the web page, and only writes for the
- * ones with something unread.
- */
 export function useMarkStandupsRead(active: boolean) {
   const { repos, apps } = useAppFilter();
   const repoIds = active && apps ? appIds(apps) : [];
@@ -44,21 +35,9 @@ export function useMarkStandupsRead(active: boolean) {
   }, [unreadKey, repos, markRead]);
 }
 
-/**
- * The web Today page (`TodayClient`) for one app or all (the app filter, as
- * the web; on "All apps" each card names its app): every published Daily
- * standup as a timeline, a rail down the left with a dot per entry (the
- * newest in the primary colour), each a card with its day and publish time
- * over the summary, its headings as quiet labels (`headings="label"`), paged on the server with
- * "Load older" (`useStandupTimeline`, as the web).
- * With no standups yet: "No standups yet" while the automation is on, else
- * the web's "Daily standup is off" with "Turn on Daily standup"
- * (`automations.installSystemAutomation`) once one app is picked, else "Pick
- * an app above to turn on its Daily standup.", as the web.
- */
 export function TodaySection() {
   return (
-    <AppSection icon={IconSunrise} placeholder={<StandupPlaceholders />}>
+    <AppSection icon={IconSunrise}>
       {(filter) => (
         <StandupList repoIds={appIds(filter.apps)} selected={filter.selected} appOf={filter.showApp ? filter.appOf : undefined} />
       )}
@@ -84,7 +63,7 @@ function StandupList({
   const theme = EVA_THEME[useScheme()];
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (entries === undefined || !statusLoaded) return <StandupPlaceholders />;
+  if (entries === undefined || !statusLoaded) return null;
   if (entries.length === 0 && anyEnabled) {
     return (
       <EmptyState
@@ -203,22 +182,5 @@ function StandupApp({ app }: { app: App | undefined }) {
         ·
       </Text>
     </>
-  );
-}
-
-function StandupPlaceholders() {
-  const card = EVA_THEME[useScheme()].card;
-  return (
-    <SkeletonList
-      label="Loading standups"
-      count={3}
-      divided={false}
-      className="pl-11 pr-4"
-      renderRow={(row) => (
-        <View className="mb-4 rounded-lg" style={{ backgroundColor: card }}>
-          <SkeletonRow index={row} lines={2} trailing={false} minHeight={160} className="px-4" />
-        </View>
-      )}
-    />
   );
 }

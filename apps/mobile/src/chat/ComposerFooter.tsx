@@ -30,60 +30,47 @@ function mutedFooterFill(theme: { muted: string; background: string }): string {
   return `#${mix(1)}${mix(3)}${mix(5)}`;
 }
 
-/**
- * The composer's `header`: the quotes (a chat only), the pending review
- * comments (`reviewChips`, null when there are none), the attachments and the
- * `@` / `/` picks as chips (`ComposerMentionChips`), or `undefined` when there
- * is nothing. `PromptInput` pads a header row for any header it gets, so an
- * empty one must not be passed at all.
- */
 export function composerHeader(
-  attachments: ComposerAttachments,
   composer: Composer,
   quotes?: Pick<Quotes, "items" | "remove">,
   reviewChips: ReactNode = null,
 ): ReactNode {
-  if (reviewChips === null && attachments.items.length === 0 && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
+  if (reviewChips === null && composer.picks.length === 0 && (quotes?.items.length ?? 0) === 0) return undefined;
   return (
     <>
       {quotes ? <QuoteChips quotes={quotes} /> : null}
       {reviewChips}
-      {attachments.items.length > 0 ? (
-        <Attachments>
-          {attachments.items.map((item) => (
-            <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
-          ))}
-        </Attachments>
-      ) : null}
       <ComposerMentionChips picks={composer.picks} onRemove={composer.removePick} />
     </>
   );
 }
 
-/**
- * Every footer chip's shape: the web `text-xs font-normal`, as Eva overrides
- * the `ModelPicker` trigger, at the kit's phone size (36 high in a 44 bar, so
- * a tap lands on the chip, not the field above) in place of the web 28.
- */
+export function AttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <Attachments>
+      {attachments.items.map((item) => (
+        <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
+      ))}
+    </Attachments>
+  );
+}
+
+export function FloatingAttachmentChips({ attachments }: { attachments: Pick<ComposerAttachments, "items" | "remove"> }) {
+  if (attachments.items.length === 0) return null;
+  return (
+    <View className="px-3 pb-2">
+      <AttachmentChips attachments={attachments} />
+    </View>
+  );
+}
+
 export const FOOTER_CHIP = { size: "touch", weight: "normal" } as const;
 
-/** The web footer chips' `text-muted-foreground`. */
 export function useFooterChipColor() {
   return EVA_THEME[useScheme()].mutedForeground;
 }
 
-/**
- * Eva's web under-composer bar (`ChatComposer` `mutedBar`): flush under the
- * field, 12 in from each side (`w-[calc(100%-1.5rem)]`), `bg-muted/70`, the
- * bottom corners at `rounded-b-surface` (16), `px-2 py-0.5 gap-0.5`. It holds
- * `leading` (a branch chip), the stash chip while anything is stashed (or,
- * on the phone, while the draft could be stashed), and `model` at the end.
- * Nothing to hold: no bar, as the web.
- *
- * Each chip opens a bottom sheet in place of the web popover. The chips are
- * 36 high (`FOOTER_CHIP`) and the bar 44 (`py-1`), so each chip's 44 target
- * stays inside the bar; the web 28 chips in a 32 bar are a mouse's density.
- */
 export function ComposerFooter({
   leading,
   status,
@@ -129,12 +116,6 @@ export function ComposerFooter({
 const LEADING_MIN_WIDTH =
   2 * PROMPT_INPUT_CHIP.paddingX + PROMPT_INPUT_CHIP.iconSize + 2 * PROMPT_INPUT_CHIP.gap + PROMPT_INPUT_CHIP.chevronSize;
 
-/**
- * A footer chip's bottom sheet: the title, then `children` in a scroll view
- * (`SheetBody`) capped at 60% of the screen, so a long list keeps the sheet
- * in one hand's reach and scrolls; with the keyboard up it scrolls in what is
- * left. `header` sits above the scroll (search, traits).
- */
 export function FooterSheet({
   open,
   onOpenChange,

@@ -4,6 +4,7 @@ import {
 } from "../_agentTasks/taskRunStatus";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
+import { isSilentReply } from "@eva/shared";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -55,13 +56,10 @@ export type CompletionTurnResolution =
   | { status: "legacy" }
   | { status: "stale" };
 
-/** Every durable turn owner. The id's table picks the surface. */
 export type TurnEntityId = Doc<"turns">["entityId"];
 
-/** Chat entities that own durable turns. */
 export type ChatTurnEntityId = Id<"sessionChats"> | Id<"sessions">;
 
-/** The entity's open turn. */
 export async function findOpenTurn(
   ctx: QueryCtx,
   entityId: TurnEntityId,
@@ -74,10 +72,6 @@ export async function findOpenTurn(
     .first();
 }
 
-/**
- * The entity's latest turn: the open one, else the last closed one.
- * Follow-up rows (alerts, retries, continuations) read it to find their thread.
- */
 export async function findLatestTurn(
   ctx: QueryCtx,
   entityId: TurnEntityId,
@@ -114,7 +108,6 @@ type OpenTurnFields = {
   repoId: Id<"githubRepos">;
 };
 
-/** Opens a durable turn and supersedes any turn the entity still has open. */
 export async function openTurn(
   ctx: MutationCtx,
   params: OpenTurnFields & {
@@ -154,11 +147,6 @@ export async function openTurn(
   });
 }
 
-/**
- * Opens a session chat's turn. Chats are born durable, so there is no
- * lifecycle marker to set; the session id rides along for the per-session
- * cap and the sidebar projection.
- */
 export async function openSessionChatTurn(
   ctx: MutationCtx,
   params: OpenTurnFields & {
@@ -173,10 +161,6 @@ export async function openSessionChatTurn(
   return turnId;
 }
 
-/**
- * Leases a just-opened daemon-minted (synthetic) turn: the daemon that asked
- * for it is already running, so it owns the lease from the first heartbeat.
- */
 export async function leaseSyntheticTurn(
   ctx: MutationCtx,
   turnId: Id<"turns">,
@@ -188,11 +172,6 @@ export async function leaseSyntheticTurn(
   return lease;
 }
 
-/**
- * The durable side of a daemon claim for a staged turn. `drop`: the turn is
- * closed or another daemon already runs it, so the caller clears the stale
- * `pendingTurn`. `busy`: the turn cannot take a lease now; leave it staged.
- */
 export async function claimStagedTurn(
   ctx: MutationCtx,
   turnId: Id<"turns">,
@@ -332,13 +311,6 @@ export async function renewTurnLease(
   return { status: "renewed", leaseExpiresAt, durationMs };
 }
 
-/**
- * Extends an expired lease for a turn whose sandbox process the watchdog can
- * still see running. Stamps `silentSince` on the first grace cycle so the
- * reconciler can bound how long it keeps waiting; later cycles keep the
- * original stamp. The absolute `TURN_BACKSTOP_MS` limit is enforced exactly as
- * `renewTurnLease` does.
- */
 export async function graceExpiredTurnLease(
   ctx: MutationCtx,
   turn: Doc<"turns">,
@@ -392,14 +364,6 @@ export async function resolveCompletionTurn(
   return { status: "current", turn };
 }
 
-/**
- * True when a chat result arrives for a turn that was already closed (cancel,
- * lease sweep) while a newer workflow holds the chat's slot. Saving it would
- * write into the newer turn's reply and clear its slot, so the queue starts a
- * third turn on top of the live one. Every chat surface binds the turn's
- * workflow id before it fills the slot, so a mismatch means "not mine".
- * Session chats pass their open turn's workflow (`openTurnWorkflowId`).
- */
 export function isSupersededChatResult(
   turn: Doc<"turns"> | null,
   activeWorkflowId: string | undefined,
@@ -421,23 +385,29 @@ export async function closeTurn(
   const current = await ctx.db.get(turn._id);
   if (!current?.open || !canTransitionTurn(current.state, state)) return;
   const finishedAt = Date.now();
-  await ctx.db.patch(turn._id, {
+  const closed = {
     state,
     open: false,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
-  });
-  if (current.taskRun !== undefined) {
-    await onTaskRunTurnClosed(ctx, current, state, finishedAt);
+  };
+  await ctx.db.patch(turn._id, closed);
+  const ended = { ...current, ...closed };
+  if (ended.taskRun !== undefined) {
+    await onTaskRunTurnClosed(ctx, ended, state, finishedAt);
   }
-  if (current.sessionId !== undefined) {
-    await settleTaskOnTurnClose(ctx, current.sessionId);
-    await releaseFinishedTaskSession(ctx, current.sessionId);
-    await requestTurnEndWake(ctx, current, state);
+  if (ended.sessionId !== undefined) {
+    await settleTaskOnTurnClose(ctx, ended.sessionId);
+    await releaseFinishedTaskSession(ctx, ended.sessionId);
+    await requestTurnEndWake(ctx, ended, state);
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);
-  if (chatParentId) {
+  const reply =
+    turn.placeholderMessageId === undefined
+      ? null
+      : await ctx.db.get(turn.placeholderMessageId);
+  if (chatParentId && !(reply !== null && isSilentReply(reply))) {
     await stampChatActivity(ctx, chatParentId, {
       lastTurnFinishedAt: finishedAt,
     });
@@ -471,13 +441,6 @@ export async function closeTurnForWorkflow(
   await closeTurn(ctx, turn, state, patch);
 }
 
-/**
- * The fence check every one-shot agent completion runs first. Null: the
- * completion holds no current lease, so the caller drops it. A turn: the
- * caller handles it; the turn is closed here, since the agent's work is over
- * once it reports (the workflow's own steps after that are covered by the
- * `TURN_BACKSTOP_MS` backstop).
- */
 export async function settleAgentTurnCompletion(
   ctx: MutationCtx,
   params: {

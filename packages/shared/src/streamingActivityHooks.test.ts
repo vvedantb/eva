@@ -1,0 +1,34 @@
+import { describe, expect, test } from "bun:test";
+import { assembleActivity } from "./streamingActivityHooks";
+
+const live = {
+  tail: '[{"n":3}]',
+  currentContent: "Answer so far",
+  pendingQuestion: undefined,
+  chunkIds: ["a", "b"],
+};
+
+describe("assembleActivity", () => {
+  test("joins the loaded chunks and the tail in order", () => {
+    const results = { b: '[{"n":2}]', a: '[{"n":1}]' };
+    expect(assembleActivity(live, results)).toEqual({
+      currentActivity: '[{"n":1},{"n":2},{"n":3}]',
+      currentContent: "Answer so far",
+      pendingQuestion: undefined,
+    });
+  });
+
+  test("is undefined until every chunk is in, so no step goes missing", () => {
+    expect(assembleActivity(live, { a: '[{"n":1}]' })).toBeUndefined();
+    expect(assembleActivity(undefined, {})).toBeUndefined();
+  });
+
+  test("is null once the turn has ended", () => {
+    expect(assembleActivity(null, {})).toBeNull();
+  });
+
+  test("throws a chunk's error, as useQuery does", () => {
+    const failed = { a: new Error("no access"), b: "[]" };
+    expect(() => assembleActivity(live, failed)).toThrow("no access");
+  });
+});

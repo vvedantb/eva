@@ -16,7 +16,7 @@ import {
   type FindingSeverity,
 } from "./findingsTriage";
 
-const taskId = z.custom<Id<"agentTasks">>();
+const taskId = z.custom<Id<"sessions">>();
 
 function finding(
   id: string,
@@ -40,7 +40,7 @@ function triaged(
 ): Finding {
   const duplicate =
     duplicateProbability > 0
-      ? { duplicateOfTaskId: taskId.parse(`task_${id}`), duplicateOfNumId: 7 }
+      ? { duplicateOfSessionId: taskId.parse(`task_${id}`), duplicateOfNumId: 7 }
       : {};
   return finding(id, agentSeverity, {
     triage: {
@@ -140,7 +140,7 @@ describe("defaultSelectedIds", () => {
 
   it("skips findings already converted to a task", () => {
     const linked = finding("linked", "critical", {
-      taskId: taskId.parse("task_linked"),
+      sessionId: taskId.parse("task_linked"),
     });
     expect(defaultSelectedIds([linked]).size).toBe(0);
   });

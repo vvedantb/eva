@@ -29,7 +29,6 @@ import {
 
 type UsageWindow = NonNullable<Doc<"agentUsageLimits">["windows"]>[number];
 
-/** The stored discriminant. Derived from the row so the two cannot drift. */
 export type UsageLimitCompleteness = NonNullable<
   Doc<"agentUsageLimits">["completeness"]
 >;

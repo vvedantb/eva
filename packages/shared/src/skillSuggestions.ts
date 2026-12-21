@@ -1,12 +1,10 @@
 import type { MentionItem } from "./mentionComposer";
+import { endsInChipTrigger } from "./mentionText";
 
-/** How long the draft must sit still before Eva asks Jev about it. */
 export const SUGGEST_IDLE_MS = 700;
 const SUGGEST_MIN_CHARS = 16;
-/** Jev spreads probability across every option; a long list dilutes each one. */
 export const SUGGEST_MIN_PROBABILITY = 0.15;
 export const SUGGEST_MIN_NEEDS_SKILL = 0.5;
-/** Chips are a hint above the composer, not a second picker. */
 export const SUGGEST_MAX_CHIPS = 3;
 
 export interface SkillSuggestionResponse {
@@ -14,22 +12,12 @@ export interface SkillSuggestionResponse {
   suggestions: { id: string; probability: number }[];
 }
 
-/**
- * Whether this draft is worth an evaluation. A half-typed `/` or `@` means the
- * picker is already open, so the chips would be arguing with it.
- */
 export function shouldSuggestFor(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length < SUGGEST_MIN_CHARS) return false;
-  const words = trimmed.split(/\s+/);
-  const lastWord = words[words.length - 1] ?? "";
-  return !lastWord.startsWith("/") && !lastWord.startsWith("@");
+  return !endsInChipTrigger(trimmed);
 }
 
-/**
- * The chips to show for one evaluation: the confident suggestions the user has
- * neither added nor dismissed, in Jev's order.
- */
 export function pickSkillSuggestions(
   response: SkillSuggestionResponse | null,
   ctx: {

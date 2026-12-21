@@ -20,7 +20,7 @@ import {
   buildStructuredAnswer,
   formatQuestionAnswers,
   type ParsedQuestion,
-} from "@eva/shared/pendingQuestion";
+} from "@eva/shared/questionAnswers";
 
 const OPTION_OVERLAY_CLASS =
   "absolute inset-0 z-1 cursor-pointer rounded-surface focus-visible:outline-hidden";

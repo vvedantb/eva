@@ -1,10 +1,5 @@
 import { DEFAULT_ACCENT_COLOR, type Doc } from "@eva/backend";
 
-/**
- * Tailwind chromatic accents, the Tailwind grey ramps, and four muted hues of
- * our own (taupe/mauve/mist/olive). `zinc` is the monochrome default — it is
- * the only entry that reads as pure black/white rather than a mid tone.
- */
 export type CustomTheme = NonNullable<Doc<"users">["customTheme"]>;
 export type AccentColor = NonNullable<CustomTheme["accentColor"]>;
 export type RadiusSize = NonNullable<CustomTheme["radius"]>;
@@ -110,14 +105,6 @@ export const FONT_FAMILIES: Record<
   },
 };
 
-/**
- * Accent tokens from the Tailwind default palette (600 light / 400 dark).
- * Light/dark appearance swaps these automatically via `:root` / `.dark`.
- * `zinc` is the exception: it uses the ends of the ramp (950 light / 50 dark)
- * for a monochrome look, and its values are the ones baked into globals.css.
- * taupe/mauve/mist/olive are ours — muted hues Tailwind has no ramp for.
- * @see https://tailwindcss.com/docs/colors
- */
 export const ACCENT_COLORS: Record<
   AccentColor,
   {
@@ -579,40 +566,6 @@ export const LETTER_SPACING_VALUES: Record<
   wider: { label: "Wider", value: "0.03em" },
 };
 
-/**
- * Accent tokens for a stored accent name, or `undefined` when this build does
- * not define that accent.
- *
- * `ACCENT_COLORS` is keyed by a closed union, so a direct index read is typed
- * as always-present. That is a lie for any name that came out of the database
- * rather than out of this build, and reading `.light` off the miss throws
- * during render. Going through a `Partial` view is what makes the gap visible
- * to the compiler — no cast, no non-null assertion.
- *
- * ══════════ CLEAN UP ONCE `staging` IS MERGED INTO `main` ══════════
- *
- * Why it exists: `main` defines 11 accents, `staging` defines 26. Someone who
- * picks a staging-only accent (`olive`, say) and then loads a `main` deploy
- * hits the miss, and the whole app drops to the error boundary over a colour.
- * Both branches are live at once while the landing page ships ahead of the rest
- * of staging, so the two sets can and do disagree today.
- *
- * When to remove: as soon as both branches ship the same accents. Check by
- * diffing the `AccentColor` union across the branches; once they match, a miss
- * is unreachable and this is dead weight.
- *
- * What to remove, exactly — and nothing else:
- *   1. This function, along with this comment.
- *   2. In `applyCustomThemeVars`: delete the `if (colors === undefined)` branch
- *      and change `const colors = lookupAccent(accentColor)` back to
- *      `const colors = ACCENT_COLORS[accentColor]`.
- *   3. In `theme/_components/ThemePreview.tsx`: delete the `accent` local and
- *      its `??` fallbacks, restoring `ACCENT_COLORS[accentColor].preview` and
- *      `ACCENT_COLORS[accentColor].label`, then drop the `lookupAccent` import.
- *
- * Leave `clearAccentOverride` in place — the default-accent early return in
- * `applyCustomThemeVars` calls it too.
- */
 export function lookupAccent(accentColor: AccentColor) {
   const table: Partial<typeof ACCENT_COLORS> = ACCENT_COLORS;
   return table[accentColor];
@@ -622,5 +575,4 @@ function isAccentColor(value: string): value is AccentColor {
   return value in ACCENT_COLORS;
 }
 
-/** Every accent, in the web picker's order. */
 export const ACCENT_COLOR_KEYS: AccentColor[] = Object.keys(ACCENT_COLORS).filter(isAccentColor);

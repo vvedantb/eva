@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** Legacy review tab, folded into Timeline when the tabs became three. */
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/sessions/$numId/review/commits",
 )({

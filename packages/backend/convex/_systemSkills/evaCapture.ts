@@ -1,15 +1,9 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-capture`. The single
- * source of Eva's shared-browser and capture rules: the session prompt only
- * points agents here, so these files land where the runtime looks for them.
- */
 export function buildEvaCaptureContent(
   hydration: SystemSkillHydration,
 ): string {
   const devPort = hydration.devPort ?? 3000;
-  const devCommand = hydration.devCommand?.trim() || "pnpm run dev";
   const appUrl = `http://localhost:${devPort}`;
   const rootDirectoryLine = hydration.rootDirectory
     ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\` — run app commands there, but always write captures to the repo-root folders below.`
@@ -25,19 +19,18 @@ Capture visual proof of what changed and leave the files on disk. Eva uploads wh
 
 ## This repo
 - Repo: ${hydration.owner}/${hydration.name}
-- App URL: ${appUrl}
-- Dev command (only if nothing is listening): \`${devCommand}\`${rootDirectoryLine}${startupLine}
+- App URL: ${appUrl}${rootDirectoryLine}${startupLine}
 
 ## Step 1 — Decide what to capture
-1. \`cd /tmp/repo && git log --oneline -5\`
-2. \`git show --stat HEAD\`, then \`git show HEAD\` for the hunks.
+1. \`cd /tmp/repo && git status --short && git diff HEAD\` for this turn's uncommitted work.
+2. \`git log --oneline -5\`, then \`git show HEAD\` for work committed in earlier turns.
 3. Write a short plan before capturing: which files changed, which user-visible UI each one affects, which route(s) on ${appUrl} to open, and what must be in frame for a reviewer to confirm the change.
 4. Do not capture a random page. The capture must match the diff or the user's explicit request.
 
 ## Step 2 — Get the app up
-Eva does not start the dev server with the sandbox. Call eva MCP \`start_dev_server\` first (it does nothing if the server on port ${devPort} already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for up to about two minutes before concluding it is down. NEVER start a second dev server — duplicates have caused out-of-memory crashes on this VM. Only if the port serves nothing after two minutes and the eva MCP is not available, start \`${devCommand}\` in the background and wait for ready.
+Call eva MCP \`start_dev_server\` (it does nothing if the server on port ${devPort} already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for about 2 minutes. If the port still serves nothing, read \`get_dev_server_logs\` and report it. Never start a dev server yourself: duplicates have caused out-of-memory crashes on this VM.
 
-Check the page for backend errors before capturing. If you see Convex errors ("Could not find public function", "Server Error", missing query or mutation, connection refused), check \`/tmp/bg-*.log\` and \`pgrep -af convex\`, restart the repo background command, wait for the deploy, then reload.
+Check the page for backend errors before capturing. If you see Convex errors ("Could not find public function", "Server Error", missing query or mutation, connection refused), check \`/tmp/bg-*.log\`, call eva MCP \`restart_background_commands\`, wait for the deploy, then reload.
 
 ## Step 3 — Use the shared browser
 So the user can watch live:

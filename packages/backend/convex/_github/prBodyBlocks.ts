@@ -1,17 +1,11 @@
 const FOOTER_SEPARATOR = "\n---\n";
 
-/**
- * Index of the `---` line that opens the Eva footer, or -1. The rule is the
- * last line that is exactly `---`, which may be the very first line when the
- * body has no static sections.
- */
 export function findFooterStart(body: string): number {
   const at = body.lastIndexOf(FOOTER_SEPARATOR);
   if (at !== -1) return at + 1;
   return body.startsWith(FOOTER_SEPARATOR.slice(1)) ? 0 : -1;
 }
 
-/** Removes a marker block, leaving the rest of the body joined cleanly. */
 export function stripBlock(body: string, start: string, end: string): string {
   const from = body.indexOf(start);
   const to = body.indexOf(end);
@@ -21,12 +15,6 @@ export function stripBlock(body: string, start: string, end: string): string {
   return after.length > 0 ? `${before}\n\n${after}` : before;
 }
 
-/**
- * Inserts or replaces a marker block. An existing block is rewritten in place;
- * otherwise the block goes just above the Eva footer, so the static sections
- * stay on top and the footer stays last. Empty content removes the block —
- * a section with nothing to say should leave no trace.
- */
 export function upsertBlockAboveFooter(
   body: string,
   start: string,

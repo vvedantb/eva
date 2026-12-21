@@ -45,7 +45,6 @@ async function findInstall(
   );
 }
 
-/** Lists the hardcoded system automations with this repo's install state. */
 export const listSystemAutomations = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(systemAutomationEntry),
@@ -97,11 +96,6 @@ async function authorizeInstall(
   return entry;
 }
 
-/**
- * Installs a system automation into a repo: creates the install row (or revives
- * a previously uninstalled one, keeping its run history and its schedule),
- * switches it on and registers its cron like any other automation.
- */
 export const installSystemAutomation = authMutation({
   args: { repoId: v.id("githubRepos"), key: v.string() },
   returns: v.null(),
@@ -149,11 +143,6 @@ export const installSystemAutomation = authMutation({
   },
 });
 
-/**
- * Uninstalls a system automation from a repo: unregisters its cron and
- * soft-deletes the install row, so it drops out of the sidebar. Reinstalling
- * later brings the same row back — runs, schedule and all.
- */
 export const uninstallSystemAutomation = authMutation({
   args: { repoId: v.id("githubRepos"), key: v.string() },
   returns: v.null(),

@@ -1,7 +1,7 @@
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import type { PullRequestListState } from "@/lib/search-params";
 
-export const PR_LIST_STATES = ["open", "closed", "all"] as const;
+const PR_LIST_STATES = ["open", "closed", "all"] as const;
 
 function isPullRequestListState(value: string): value is PullRequestListState {
   for (const state of PR_LIST_STATES) {
@@ -15,7 +15,6 @@ interface ReviewsListStateTabsProps {
   onChange: (state: PullRequestListState) => void;
 }
 
-/** Segmented Open / Closed / All switch for the Reviews sidebar. */
 export function ReviewsListStateTabs({
   state,
   onChange,

@@ -3,7 +3,6 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { sandboxOwnerValidator, type SandboxOwner } from "../_sandbox/owner";
 
-/** A PTY belongs to a session's sandbox. */
 export const ownerArg = sandboxOwnerValidator;
 
 export interface ResolvedOwner {

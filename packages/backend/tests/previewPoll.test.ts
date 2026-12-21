@@ -37,7 +37,11 @@ function spyIo(
   };
 }
 
-const APP_POLL = { sandboxRunning: true, customTabPort: undefined, port: APP_PORT };
+const APP_POLL = {
+  sandboxRunning: true,
+  customTabPort: undefined,
+  port: APP_PORT,
+};
 
 describe("the poll never touches a sandbox that is not running", () => {
   test("a stopped sandbox is reported not-ready with no calls at all", async () => {
@@ -95,7 +99,12 @@ describe("a dead dev server recovers through the Console launcher", () => {
       kind: "probed",
       ready: false,
     });
-    expect(io.calls).toEqual(["claimHeal", "heal", "probe", "scheduleRecovery"]);
+    expect(io.calls).toEqual([
+      "claimHeal",
+      "heal",
+      "probe",
+      "scheduleRecovery",
+    ]);
   });
 
   test("a passing probe never schedules recovery", async () => {
@@ -115,10 +124,35 @@ describe("a dead dev server recovers through the Console launcher", () => {
   test.each([
     { surface: "desktop", port: 6080 },
     { surface: "editor", port: 8080 },
-  ])("$surface has its own lifecycle and is never recovered", async ({ port }) => {
-    const io = spyIo({ healClaimed: true, ready: false });
-    await pollPreviewReadiness({ ...APP_POLL, port }, io);
+  ])(
+    "$surface has its own lifecycle and is never recovered",
+    async ({ port }) => {
+      const io = spyIo({ healClaimed: true, ready: false });
+      await pollPreviewReadiness({ ...APP_POLL, port }, io);
 
-    expect(io.calls).not.toContain("scheduleRecovery");
-  });
+      expect(io.calls).not.toContain("scheduleRecovery");
+    },
+  );
+});
+
+test("live embedded previews do not wait for background commands", async () => {
+  const io = spyIo({ ready: true });
+  const result = await pollPreviewReadiness(
+    { ...APP_POLL, deferHealIfReady: true },
+    io,
+  );
+  expect(result).toEqual({ kind: "probed", ready: true });
+  expect(io.calls).toEqual(["probe"]);
+});
+
+test("a missing app still gets a heal and recovery after the initial probe", async () => {
+  const io = spyIo({ ready: false, healClaimed: true });
+  await pollPreviewReadiness({ ...APP_POLL, deferHealIfReady: true }, io);
+  expect(io.calls).toEqual([
+    "probe",
+    "claimHeal",
+    "heal",
+    "probe",
+    "scheduleRecovery",
+  ]);
 });

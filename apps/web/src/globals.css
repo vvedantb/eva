@@ -716,8 +716,11 @@
    * running — spinners (`.animate-spin`, the BorderBeam `.beam::before`),
    * pulses (`.animate-pulse` / `-ping` / `-bounce`, `.landing-pulse-dot`,
    * `.landing-preview-pulse`, `.animate-indeterminate`) and shimmers
-   * (`.shimmer-*`) — so a load never looks frozen. LoadingState's pixel grid
-   * runs on WAAPI, so this rule never reaches it. Motion (JS) is made
+   * (`.shimmer-*`) — so a load never looks frozen. Scroll fades
+   * (`[class*="scroll-fade"]`) are skipped too: they are driven by scroll
+   * position, and a 0s duration pins them at full fade
+   * (`scripts/check-scroll-fade-motion.mjs` enforces this). LoadingState's
+   * pixel grid runs on WAAPI, so this rule never reaches it. Motion (JS) is made
    * instant in `PageMotionProvider.tsx`.
    */
   html[data-page-motion="off"]
@@ -732,7 +735,8 @@
       .shimmer-text,
       .shimmer-overlay,
       .shimmer-band,
-      .shimmer-copy
+      .shimmer-copy,
+      [class*="scroll-fade"]
     ),
   html[data-page-motion="off"] *:not(.beam)::before,
   html[data-page-motion="off"] *::after {
@@ -1123,7 +1127,7 @@ html[data-page-hidden] .question-nudge,
   }
 }
 .logo-draw-poly {
-  stroke-width: 10;
+  stroke-width: 12;
   stroke-linejoin: round;
   stroke-linecap: round;
   stroke-dasharray: 1;
@@ -1140,6 +1144,15 @@ html[data-page-hidden] .question-nudge,
  * approved preview's 512-unit poses at the 48px disc (1px = 10.67 units);
  * SVG parts (star, shimmer, sweep) keep their 512 units.
  * ─────────────────────────────────────────────────────────────────── */
+/* The star fills with --foreground: white in dark mode, near-black in light.
+ * Eyes take the opposite pole so they read on it: black on the white star,
+ * white on the black one. */
+.ave-face {
+  --ave-eye: #fff;
+}
+.dark .ave-face {
+  --ave-eye: #000;
+}
 .ave-star {
   transform-box: view-box;
   transform-origin: 256px 256px;
@@ -1220,7 +1233,7 @@ html[data-page-hidden] .question-nudge,
   animation: ave-squint 1.6s ease-in-out both;
 }
 .ave-happy {
-  stroke: var(--foreground);
+  stroke: var(--ave-eye);
   opacity: 0;
   animation: ave-happy 1.6s ease-in-out both;
 }

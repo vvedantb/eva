@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildReadableReposBlock } from "../convex/prompts";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
-import { buildImplementationPrompt } from "../convex/_agentTasks/prompts";
 
 const HEADING = "## Other repositories you may use";
 
@@ -50,38 +49,4 @@ test("buildEditPrompt appends the block after the system prompt", () => {
 
 test("buildEditPrompt omits the block when nothing is readable", () => {
   expect(sessionPrompt([])).not.toContain(HEADING);
-});
-
-test("buildImplementationPrompt appends the block after the system prompt", () => {
-  const prompt = buildImplementationPrompt(
-    { title: "Add dark mode", taskNumber: 12 },
-    "eva/task-12",
-    false,
-    "apps/web",
-    "vvedantb",
-    "eva",
-    undefined,
-    undefined,
-    "Repo system prompt text",
-    undefined,
-    TWO_REPOS,
-  );
-
-  const systemPromptIndex = prompt.indexOf("Repo system prompt text");
-  const headingIndex = prompt.indexOf(HEADING);
-  expect(systemPromptIndex).toBeGreaterThan(-1);
-  expect(headingIndex).toBeGreaterThan(systemPromptIndex);
-});
-
-test("buildImplementationPrompt omits the block when nothing is readable", () => {
-  const prompt = buildImplementationPrompt(
-    { title: "Add dark mode", taskNumber: 12 },
-    "eva/task-12",
-    false,
-    "apps/web",
-    "vvedantb",
-    "eva",
-  );
-
-  expect(prompt).not.toContain(HEADING);
 });

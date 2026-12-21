@@ -83,13 +83,6 @@ function clampFrame(
   };
 }
 
-/**
- * The offsets a frame change applies to the window's painted box, published so
- * the hosted iframe overlay moves with it in the same commit. The frame is
- * anchored to the bottom-right corner while the overlay paints from the
- * top-left: the box's left is `viewport.width - right - width`, so a shrinking
- * `right` and a growing `width` both push the top-left the same way.
- */
 export function previewGestureOffsets(
   origin: PreviewMiniPlayerFrame,
   next: PreviewMiniPlayerFrame,
@@ -130,20 +123,6 @@ export interface PreviewMiniPlayerFrameApi {
   gesture: Gesture | null;
 }
 
-/**
- * Where the mini-player sits and how big it is, persisted per browser.
- *
- * Pointer capture rather than window listeners — the pressed element keeps
- * receiving move/up once captured, so nothing is subscribed or leaked. While a
- * gesture runs the hosted iframes go pointer-inert (they would otherwise eat
- * the events the moment the pointer crosses one) and the hosted overlay for
- * this window follows the same offsets, since it sits outside this tree and
- * cannot see the box move.
- *
- * The CSS `clamp()`s mean no resize listener: a frame saved on a wide monitor
- * is pulled back on screen by CSS on a narrow one, and grows back out when the
- * window does, with no effect and no re-render.
- */
 export function usePreviewMiniPlayerFrame(
   entryKey: string,
 ): PreviewMiniPlayerFrameApi {

@@ -3,11 +3,6 @@ import { useMutation } from "convex/react";
 import type { ChatReadParentId } from "@eva/shared/chatReadState";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-/**
- * "Recap chat" in a chat's menu (session, quick task, project): asks for a
- * recap of the whole chat. It lands as the "Recap" card under the newest
- * message, like the away recap. Undefined until the chat exists.
- */
 export function useRecapChat(
   parentId: ChatReadParentId | undefined,
 ): (() => void) | undefined {

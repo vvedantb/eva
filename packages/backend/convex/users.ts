@@ -14,7 +14,6 @@ import {
   READ_PAGE_SIZE,
 } from "./_shared/readLimits";
 
-/** Returns the Clerk ID for a user (internal use only). */
 export const getInternal = internalQuery({
   args: { userId: v.id("users") },
   returns: v.union(v.object({ clerkId: v.string() }), v.null()),
@@ -25,7 +24,6 @@ export const getInternal = internalQuery({
   },
 });
 
-/** First/full name for derived personal-account labels (node actions). */
 export const getDisplayNameInternal = internalQuery({
   args: { userId: v.id("users") },
   returns: v.union(

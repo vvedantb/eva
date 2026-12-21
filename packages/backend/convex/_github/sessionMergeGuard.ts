@@ -6,29 +6,6 @@ import { internal } from "../_generated/api";
 import { getInstallationOctokit } from "../githubAuth";
 import { errorMessage } from "@vvedantb/server";
 
-/**
- * Guards against a "tip-copy" false-positive merge of one of a session's PRs.
- *
- * GitHub marks a PR "merged" whenever its exact commit SHAs land on the base
- * branch, regardless of which PR actually merged them. Eva's "duplicate PR"
- * flow (see `buildEditPrompt`) intentionally squashes a session branch onto a
- * fresh branch so the resulting PR has NEW commit SHAs and cannot trigger
- * this — but if the agent (or a user) instead pushes the session branch's own
- * commits to another ref and merges that, GitHub will auto-mark the session's
- * PR merged too, even though it was never actually merged through GitHub's UI.
- *
- * The webhook handler (`handlePullRequestEvent`) already reacted synchronously
- * (patched the row + stopped the sandbox if it was the last live PR). This
- * action runs a few seconds later, once GitHub's commit->PR association index
- * has settled, and checks the SPECIFIC thing that distinguishes a real merge
- * from a tip-copy: whether the merge commit is actually associated with this
- * PR number. This is structural (GitHub's own association data), not a guess
- * based on commit messages or timing.
- *
- * If the merge commit is associated with a different PR only, the session's
- * merge was foreign — detach that PR row so the session becomes writable again
- * (a future push opens a fresh PR when it was the primary) and alert the user.
- */
 export const verifySessionPrMerged = internalAction({
   args: {
     prUrl: v.string(),

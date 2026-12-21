@@ -31,21 +31,13 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "builds", label: "Builds" },
 ];
 
-/**
- * An app's Settings → Snapshots, as the web page: Configuration (the cron
- * schedule, manual allowed; the branch and its scheduled-rebuilds switch; the
- * commands; Delete Config), Status (schedule, branch, last build, Rebuild Now
- * and Cancel Build, the base Image and the optional seeded snapshot) and
- * Builds (each build's date, duration, trigger, type, status and seeded
- * count; a tap shows its error, seeded apps and logs).
- */
 export default function SnapshotsSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   const [tab, setTab] = useState<Tab>("configuration");
   const app = useQuery(api.githubRepos.get, repo ? { id: repo._id } : "skip");
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Snapshots" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Snapshots" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

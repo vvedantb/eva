@@ -37,9 +37,9 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
+import { useStreamingActivity } from "@/chat/useStreamingActivity";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DocCommentsButton } from "@/docs/DocCommentsButton";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { copyText } from "@/ui/copyText";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -48,17 +48,6 @@ import { useScheme, XS_TRACKING } from "@/ui/theme";
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 type DocTab = "content" | "html";
 
-/**
- * One document, as the web doc page (`DocPrdViewer`) on a phone: the
- * "Documents" header (back, Comments, and the web "Options" menu as a sheet:
- * Copy PRD, Edit, Interview Me, Generate Tests or View Tests PR, Interview
- * History), the title and its age, the web "Processing PRD..." /
- * "Generating tests..." strip with Stop while Eva works on it, then the web
- * tabs Markdown and HTML. Edit opens the title and Markdown in a sheet and
- * saves with `docs.update`. A PR recap opens in Reviews, as the web
- * redirects it. Not here from the web: the Suggesting mode, version history
- * and presence; a new comment thread starts from a text selection on the web.
- */
 export default function DocScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ docId: string; repo?: string }>();
@@ -96,7 +85,7 @@ function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">;
   const [confirmTests, setConfirmTests] = useState(false);
   const [startingTests, setStartingTests] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const streaming = useQuery(api.streaming.get, { entityId: doc._id });
+  const streaming = useStreamingActivity(doc._id);
   const startTestGen = useMutation(api.testGenWorkflow.startTestGen);
   const cancelTestGen = useMutation(api.testGenWorkflow.cancelTestGen);
   const generatingTests = doc.testGenStatus === "running" || startingTests;
@@ -123,17 +112,14 @@ function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">;
     <Screen
       onBack={onBack}
       headerRight={
-        <View className="flex-row items-center">
-          <DocCommentsButton docId={doc._id} repoId={repoId} />
-          <DocOptions
-            doc={doc}
-            generatingTests={generatingTests}
-            onEdit={() => setEditing(true)}
-            onInterview={() => openInterview(false)}
-            onInterviewHistory={() => openInterview(true)}
-            onGenerateTests={() => setConfirmTests(true)}
-          />
-        </View>
+        <DocOptions
+          doc={doc}
+          generatingTests={generatingTests}
+          onEdit={() => setEditing(true)}
+          onInterview={() => openInterview(false)}
+          onInterviewHistory={() => openInterview(true)}
+          onGenerateTests={() => setConfirmTests(true)}
+        />
       }
     >
       <View className="gap-3 px-4 pb-2 pt-2">

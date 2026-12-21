@@ -25,10 +25,6 @@ export interface SandboxFileContentsApi {
 
 const fileCache = new Map<string, LoadedPayload>();
 
-/**
- * Reads one file out of a live sandbox. A one-shot action rather than a
- * reactive query, so the result is held here and re-fetched on demand.
- */
 export function useSandboxFileContents({
   sandboxId,
   repoId,

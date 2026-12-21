@@ -1,5 +1,5 @@
 import { type Id } from "@eva/backend";
-import { usePromptInputAttachments, toast } from "@vvedantb/ui";
+import { cn, usePromptInputAttachments, toast } from "@vvedantb/ui";
 import type { PromptInputMessage } from "@vvedantb/ui";
 import { IconX } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
@@ -22,19 +22,11 @@ export {
 
 export { UserMessageAttachments };
 
-/** What came back from an upload attempt: the ids that stuck, and what did not. */
 export interface ChatAttachmentUploads {
   ids: Id<"_storage">[];
   failed: Array<{ name: string }>;
 }
 
-/**
- * Uploads composer attachments to Convex storage.
- *
- * Failures are reported rather than dropped: sending anyway produced a turn
- * where the user had attached a screenshot, Eva never received it, and only a
- * toast that had already faded said so.
- */
 export function useUploadChatAttachments() {
   const uploadBlobs = useUploadBlobs();
   return async (
@@ -63,7 +55,6 @@ export function useUploadChatAttachments() {
   };
 }
 
-/** Failed attachments as one line of toast copy: up to three names, then a count. */
 export function describeFailedAttachments(
   failed: ReadonlyArray<{ name: string }>,
 ): string {
@@ -88,12 +79,11 @@ type OpenTextAttachment = {
   mediaType: string;
 };
 
-/**
- * Composer attachment strip: image thumbnails + file chips. Must be inside
- * <PromptInput>. Clicking a text chip opens an editable text modal; Save
- * replaces the attachment in place. Other files have no viewer.
- */
-export function ChatAttachmentPreview() {
+export function ChatAttachmentPreview({
+  className = "border-b border-border p-3",
+}: {
+  className?: string;
+}) {
   const attachments = usePromptInputAttachments();
   const [open, setOpen] = useState<OpenTextAttachment | null>(null);
 
@@ -102,7 +92,7 @@ export function ChatAttachmentPreview() {
   return (
     <>
       {attachments.files.length > 0 ? (
-        <div className="flex flex-wrap gap-2 border-b border-border p-3">
+        <div className={cn("flex flex-wrap gap-2", className)}>
           <AnimatePresence initial={false}>
             {attachments.files.map((file) => {
               const isImage = file.mediaType?.startsWith("image/");

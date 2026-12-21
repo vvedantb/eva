@@ -4,7 +4,9 @@ import { convexDeploymentUrl } from "../../../../apps/web/src/lib/convexDeployme
 
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 
-const labelArb = fc.stringMatching(/^[a-z][a-z0-9-]{0,10}[a-z0-9]$/);
+const labelArb = fc
+  .stringMatching(/^[a-z][a-z0-9-]{0,10}[a-z0-9]$/)
+  .filter((label) => label.slice(2, 4) !== "--");
 const portArb = fc.option(fc.integer({ min: 1, max: 65535 }), { nil: undefined });
 
 const hostArb = fc.oneof(

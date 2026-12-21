@@ -13,7 +13,6 @@ import {
   ensureVercelSharedTerminal,
 } from "./_pty/vercel";
 
-/** Connects to or creates a PTY for a session or task, returning the WebSocket URL. */
 export const connectPty = action({
   args: {
     owner: ownerArg,
@@ -80,11 +79,6 @@ export const connectPty = action({
   },
 });
 
-/**
- * Resizes an existing PTY session to the given column and row dimensions.
- * Vercel interactive PTY is controller-hosted — resize is handled client-side,
- * so this is a no-op kept for API compatibility with existing callers.
- */
 export const resizePty = action({
   args: {
     owner: ownerArg,
@@ -103,11 +97,6 @@ export const resizePty = action({
   },
 });
 
-/**
- * Kills the PTY session for a sandbox.
- * Vercel interactive PTY ends when the WebSocket closes — nothing to kill,
- * so this is a no-op kept for API compatibility with existing callers.
- */
 export const disconnectPty = action({
   args: {
     owner: ownerArg,

@@ -95,7 +95,6 @@ function deriveSelectedRelPath(
   return relative === file ? null : relative;
 }
 
-/** Full-repo tree and editable viewer driven by the shared sandbox file list. */
 export function FilesPanel({
   sandboxId,
   repoId,

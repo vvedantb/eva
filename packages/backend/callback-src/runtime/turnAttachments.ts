@@ -7,14 +7,6 @@ import {
 import { fetchWithTimeout } from "../http/convexClient.js";
 import { log } from "../utils.js";
 
-/**
- * Downloads a claimed turn's input attachments into the sandbox filesystem and
- * appends a note pointing the agent at them, so the prompt references files
- * that already exist on disk (no race — the daemon owns ordering). Uses the
- * shared `@eva/shared/attachmentLabels` path scheme and note, like the CLI
- * launch path (convex/_sandbox_runtime/attachments.ts). Failed downloads are
- * skipped rather than failing the turn. Shared by every provider daemon.
- */
 export async function materializeTurnAttachments(turn: {
   prompt: string;
   attachmentUrls: string[];

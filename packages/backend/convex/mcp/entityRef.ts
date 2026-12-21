@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { entityHref } from "@eva/shared";
+import { entityHref, projectTaskHref } from "@eva/shared";
 import { canonicalPrUrl } from "./sessionRef";
 import {
   APP_PARAM_DESCRIPTION,
@@ -12,24 +12,23 @@ import {
   mcpListUserRepos,
   type McpCredentials,
 } from "./toolShared";
-import { CHAT_ENTITY_KINDS } from "../_validators/enums";
-import { projectCallerOf, projectTargetRefusal } from "./projectScope";
+import {
+  MCP_ENTITY_KINDS,
+  projectCallerOf,
+  projectTargetRefusal,
+  type McpEntityKind,
+  type TargetIntent,
+} from "./projectScope";
 
-/** The three chat surfaces an MCP caller can name. */
-export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
-export type EntityKind = (typeof ENTITY_KINDS)[number];
+export const ENTITY_KINDS = MCP_ENTITY_KINDS;
+export type EntityKind = McpEntityKind;
 
-/**
- * Repo selector shared by the repo-scoped tools. `repoId` is the normal path;
- * `repoName` exists so a caller can name any connected repo without a
- * list_repos round trip first.
- */
 export const repoRefArgs = {
   repoId: z
     .string()
     .optional()
     .describe(
-      "Repo ID from list_repos, specifying which repo's database to query. Provide this or repoName.",
+      "Repo id from list_repos. Or pass repoName.",
     ),
   repoName: z
     .string()
@@ -43,31 +42,30 @@ export const repoRefArgs = {
     .describe(APP_PARAM_DESCRIPTION),
 };
 
-/** Naming one existing chat: Convex id, PR link, or numId plus kind and repo. */
 export const entityRefArgs = {
   id: z
     .string()
     .optional()
     .describe(
-      "The Convex id of the session, quick task or project, if you already have it.",
+      "The Convex id of the session or project, if you already have it.",
     ),
   prUrl: z
     .string()
     .optional()
     .describe(
-      'The pull request the session, task or project opened, e.g. "https://github.com/vvedantb/eva/pull/664".',
+      'The pull request the session or project opened, e.g. "https://github.com/vvedantb/eva/pull/664".',
     ),
   numId: z
     .number()
     .optional()
     .describe(
-      'The number in the Eva url (42 in ".../sessions/42"). Needs "kind" and repoName or repoId as well.',
+      'The number in the Eva url (42 in ".../sessions/42" or ".../projects/3/42"). Needs "kind" and repoName or repoId as well.',
     ),
   kind: z
     .enum(ENTITY_KINDS)
     .optional()
     .describe(
-      'Which surface: "session", "task" (a quick task\'s sandbox chat) or "project" (a project\'s sandbox chat). Required with numId, since each numbers its own rows; otherwise it just narrows the search.',
+      'Which surface: "session" (any session, in a project or not) or "project" (a project\'s coordinator chat). Required with numId, since each numbers its own rows; otherwise it just narrows the search.',
     ),
   ...repoRefArgs,
 };
@@ -85,7 +83,6 @@ export interface EntityRef extends RepoRef {
   kind?: EntityKind;
 }
 
-/** One resolved chat the caller may act on, with its repo already checked. */
 export interface EntityTarget {
   kind: EntityKind;
   targetId: string;
@@ -103,46 +100,38 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
+  projectNumId?: number;
 }
 
-/** Everything needed to name one entity's place in Eva's url structure. */
 export interface EntityLocation {
   kind: EntityKind;
   numId?: number;
+  projectNumId?: number;
   repoOwner: string;
   repoName: string;
   repoRootDirectory?: string;
 }
 
-/** The `owner/name/sessions/42` path a caller can open in Eva, when numbered. */
 export function entityPath(location: EntityLocation): string | undefined {
   if (location.numId === undefined) return undefined;
-  return entityHref(
-    location.kind,
-    {
-      owner: location.repoOwner,
-      name: location.repoName,
-      rootDirectory: location.repoRootDirectory,
-    },
-    location.numId,
-  );
+  const repo = {
+    owner: location.repoOwner,
+    name: location.repoName,
+    rootDirectory: location.repoRootDirectory,
+  };
+  return location.kind === "session" && location.projectNumId !== undefined
+    ? projectTaskHref(repo, location.projectNumId, location.numId)
+    : entityHref(location.kind, repo, location.numId);
 }
 
-/**
- * The Preview tab under that path. A session puts its sandbox tabs directly on
- * the chat route; a quick task and a project nest theirs under `/sandbox`.
- */
 export function entityPreviewPath(
   location: EntityLocation,
 ): string | undefined {
   const base = entityPath(location);
   if (base === undefined) return undefined;
-  return location.kind === "session"
-    ? `${base}/preview`
-    : `${base}/sandbox/preview`;
+  return location.kind === "session" ? `${base}/preview` : `${base}/eva/preview`;
 }
 
-/** The identity every entity tool echoes back, so replies are comparable. */
 export interface EntitySummary {
   kind: EntityKind;
   id: string;
@@ -152,6 +141,7 @@ export interface EntitySummary {
   path?: string;
   prUrl?: string;
   branch?: string;
+  projectId?: string;
 }
 
 export function entitySummary(target: EntityTarget): EntitySummary {
@@ -164,20 +154,12 @@ export function entitySummary(target: EntityTarget): EntitySummary {
     path: entityPath(target),
     prUrl: target.prUrl,
     branch: target.branchName,
+    ...(target.kind === "session" && target.projectId !== undefined
+      ? { projectId: target.projectId }
+      : {}),
   };
 }
 
-/**
- * An agent asked "what is my preview link?" has no id for itself, and used to
- * answer that no link existed. Naming no chat therefore means "the one I am
- * running in", which the sandbox token already states. Shared by every tool
- * whose natural target is the caller's own chat.
- *
- * A task's or project's chat runs in that owner's hidden session, so its token
- * names the session; "the one I am running in" is then the owner
- * (`credentials.owner`): a coordinator means its project, a child task its
- * task.
- */
 export function withSelfDefault<Ref extends EntityRef>(
   ref: Ref,
   credentials: McpCredentials,
@@ -189,26 +171,13 @@ export function withSelfDefault<Ref extends EntityRef>(
   if (owner !== undefined) {
     return owner.kind === "project"
       ? { ...ref, id: owner.projectId, kind: "project" }
-      : { ...ref, id: owner.taskId, kind: "task" };
+      : { ...ref, id: owner.sessionId, kind: "session" };
   }
   const { entityId, entityKind } = credentials;
   if (entityId === undefined || entityKind === undefined) return ref;
   return { ...ref, id: entityId, kind: entityKind };
 }
 
-/**
- * Repo and entity resolution bound to one MCP caller's credentials.
- *
- * Two access levels, on purpose:
- * - Chats (sessions, quick tasks, projects) are reachable across every repo
- *   the user can reach in Eva — a sandbox token acts as its user, the same way
- *   `create_and_run_task` already lets one repo's sandbox open work in another.
- *   A session on eva can therefore continue the carepulse PR it diagnosed
- *   instead of having to open a second task.
- * - Repo credentials (Convex deploy keys, Postgres, system skills) keep the
- *   sandbox token's single-repo pin: code running in one repo's sandbox must
- *   not be able to pull another repo's production database out of Eva.
- */
 export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   const { scopedRepoId } = credentials;
 
@@ -256,7 +225,8 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   async function resolveEntityTarget(
     ref: EntityRef,
     userId: string,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
+    includeDeleted = false,
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -266,7 +236,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     }
     if (id === undefined && prUrl === undefined && kind === undefined) {
       return toolErrorResult(
-        'A numId needs "kind" too ("session", "task" or "project"): each numbers its own rows, so 42 alone is ambiguous.',
+        'A numId needs "kind" too ("session" or "project"): each numbers its own rows, so 42 alone is ambiguous.',
       );
     }
 
@@ -290,11 +260,19 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
     const target = await ctx.runQuery(
       internal.mcp.queries.resolveChatTargetForUser,
-      { userId, kind, id, numId, prUrl: canonicalPr, repoId: scopeRepoId },
+      {
+        userId,
+        kind,
+        id,
+        numId,
+        prUrl: canonicalPr,
+        repoId: scopeRepoId,
+        includeDeleted,
+      },
     );
     if (!target) {
       return toolErrorResult(
-        "Nothing matched that reference, or you do not have access to it. A PR opened by a quick task resolves to that task, not a session.",
+        "Nothing matched that reference, or you do not have access to it.",
       );
     }
 
@@ -312,7 +290,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
   async function resolveChat(
     ref: EntityRef,
-    intent: "read" | "write" = "write",
+    intent: TargetIntent = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
     return resolveEntityTarget(

@@ -1,8 +1,8 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 
-/** Proves that a sandbox is attached to an entity in the supplied repository. */
 export const isBoundToRepo = internalQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.boolean(),
@@ -32,7 +32,10 @@ const STAMP_GC_BATCH = 5;
  * same sandbox) race-free — exactly one wins per interval.
  */
 export const claim = internalMutation({
-  args: { sandboxId: v.string() },
+  args: {
+    sandboxId: v.string(),
+    scheduleForRepo: v.optional(v.id("githubRepos")),
+  },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -47,6 +50,11 @@ export const claim = internalMutation({
       .query("sessions")
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
+    if (
+      args.scheduleForRepo &&
+      (session?.repoId !== args.scheduleForRepo || session.status !== "active")
+    )
+      return false;
     if (session?.sandboxServicesPending === true) {
       console.log(
         `[sandbox] preview heal skipped: session services still starting sandbox=${args.sandboxId}`,
@@ -69,6 +77,13 @@ export const claim = internalMutation({
       .take(STAMP_GC_BATCH);
     for (const row of dead) {
       await ctx.db.delete(row._id);
+    }
+    if (args.scheduleForRepo) {
+      await ctx.scheduler.runAfter(0, internal.sandbox.runBackgroundCommands, {
+        sandboxId: args.sandboxId,
+        repoId: args.scheduleForRepo,
+        onlyRestartDead: true,
+      });
     }
     return true;
   },

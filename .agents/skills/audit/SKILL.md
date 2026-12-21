@@ -1,6 +1,7 @@
 ---
 name: audit
 description: "Run a read-only code audit against a path, a PR, a diff or the whole repo, then (on request) fix the findings in small split PRs. Modes: single source of truth (duplicated facts and state with two owners), implicit state machines (lifecycles spread across flags, unguarded status writes, stale async writes), domain model (edge cases a better data shape would remove), architecture (shallow modules). Use when the user asks for an audit, a 'single source of truth audit', to 'find implicit state machines', check the domain model, hunt drift, duplication, race conditions or stuck states, or to audit a PR or diff for these."
+disable-model-invocation: true
 ---
 
 # Audit

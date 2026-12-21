@@ -1,7 +1,7 @@
-import { api } from "@eva/backend";
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
   IconAlertTriangle,
@@ -57,9 +57,9 @@ import {
   Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useQuery } from "convex/react";
 import type { ResolvedMediaEntry } from "@eva/shared";
 import { useDeferredValue, useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -69,6 +69,7 @@ import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
 import { TypingBubble } from "./TypingIndicator";
+import { useStreamingActivity } from "./useStreamingActivity";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -340,26 +341,17 @@ function LiveStatus({ steps }: { steps: ActivityLogStep[] }) {
   );
 }
 
-/** The live status line on its own, for a stream that is not a reply (the session summary while it writes). */
 export function LiveActivityStatus({ activityLog }: { activityLog: string | undefined }) {
   return <LiveStatus steps={parseActivityLog(activityLog)} />;
 }
 
-/**
- * An agent reply: its trace as the web's folded `ActivityTasks` (reasoning as
- * prose, each run of tool steps behind a summary line, to-dos and notices on
- * their own lines), all behind "Worked for …" once the turn finished (none
- * with `hideTrace`), then the reply as markdown (native-ui `/markdown`, the
- * web `markdown.css` scale), then the screenshots and recordings the agent posted
- * (the web `AgentMedia`). With `tabPanels` (the turn's agent-composed cards)
- * the reply is behind a "Text" tab and the cards in front ("UI"), as the web.
- */
 export function AssistantMessage({
   messageId,
   content,
   activityLog,
   duration,
   hideTrace = false,
+  hideOpenQuestion = false,
   media,
   tabPanels,
   live = false,
@@ -371,13 +363,14 @@ export function AssistantMessage({
   activityLog?: string;
   duration?: string;
   hideTrace?: boolean;
+  hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
   tabPanels?: ReactNode;
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
 }) {
-  const steps = parseActivityLog(activityLog);
+  const steps = parseActivityLog(activityLog).filter((step) => !(hideOpenQuestion && step.type === "question" && isOpenQuestionStep(step)));
   const segments = foldedActivitySegments(steps);
   const [foldOpen, setFoldOpen] = useState(false);
   const chunks = splitStepsAtQuestions(steps);
@@ -401,7 +394,7 @@ export function AssistantMessage({
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText}>
+    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
       {content}
     </Markdown>
   );
@@ -450,16 +443,8 @@ function StoppedLine() {
   );
 }
 
-/**
- * The reply of the turn that is running, drawn from the chat's streaming row
- * (`api.streaming.get`) as the web `ChatBody` streaming bubble: the live
- * timeline, then the streamed text. Only this row reads the stream, so a token
- * re-renders it and not the transcript. The activity is deferred, as the web:
- * the text the user reads commits first, and the timeline (a large JSON
- * payload) re-renders at transition priority.
- */
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
-  const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
+  const streaming = useStreamingActivity(streamingEntityId);
   const activity = useDeferredValue(streaming?.currentActivity);
   if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
     return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;

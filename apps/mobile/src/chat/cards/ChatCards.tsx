@@ -14,7 +14,6 @@ import { EnvVarRequestCard, SessionProposalCard } from "./AgentRequestCards";
 import { ChatHtmlFrame } from "./ChatHtmlFrame";
 import { AgentFeedbackCard, ChatArtifactCard, ChatDocCard, type ChatDocCardDoc } from "./TurnOutputs";
 
-/** One agent-posted card in the transcript, placed by `placeChatUiPanels`, as the web `ChatBody`. */
 export type InlineCard = {
   _id: string;
   messageId?: string;
@@ -26,7 +25,6 @@ export type InlineCard = {
     | { kind: "sessionProposal"; proposal: Doc<"sessionProposals"> };
 };
 
-/** An artifact or agent report, placed by the same rule but kept with the turn's output. */
 export type TurnOutput = {
   _id: string;
   messageId?: string;
@@ -37,21 +35,11 @@ export type TurnOutput = {
     | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined; projectId: Id<"projects"> | undefined };
 };
 
-/**
- * The chat's agent-posted cards (`render_ui` panels, `render_html` pages, a
- * secret the agent asked for, a session it proposes) and
- * turn outputs (`create_artifact` artifacts, `create_eva_doc` docs, `submit_feedback` reports), each
- * placed under its turn, else under the newest row before it, else after the
- * last message, as the web `ChatBody`. One query each per chat. The
- * transcript loads in pages: while `hasOlderHistory`, a card whose turn is
- * above the loaded rows waits for that page, as the web, instead of falling
- * to the end of the chat.
- */
 export function useChatCards(
   parentId: Doc<"messages">["parentId"] | undefined,
   rows: readonly PlacementMessage[],
   agentReports: readonly ChatFeedbackRow[],
-  hasOlderHistory: boolean,
+  hasOlderHistory: boolean | undefined,
   repoId?: Id<"githubRepos">,
   projectId?: Id<"projects">,
 ) {
@@ -121,10 +109,12 @@ export function useChatCards(
     rows,
     hasOlderHistory,
   );
-  return { cards, outputs };
+  const loading =
+    parentId !== undefined &&
+    [panels, htmlRenders, envVarRequests, sessionProposals, artifacts, docs].includes(undefined);
+  return { cards, outputs, loading };
 }
 
-/** A turn's cards, `gap-2` apart, as the web's `belowContent`. */
 export function InlineCards({
   cards,
   rowKey,
@@ -163,7 +153,6 @@ export function InlineCards({
   );
 }
 
-/** A turn's artifacts, docs and reports, `mt-1 gap-2`, as the web's `artifacts`. */
 export function TurnOutputs({ outputs }: { outputs: readonly TurnOutput[] }) {
   return (
     <View className="mt-1 gap-2">

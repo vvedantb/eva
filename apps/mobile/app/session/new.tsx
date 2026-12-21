@@ -1,263 +1,378 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   api,
   getAIModelProvider,
   normalizeAIModel,
-  resolveTraitsForDisplay,
   storedTraitsFromRepoDefaults,
   type AIModel,
   type Id,
   type StoredModelTraits,
 } from "@eva/backend";
-import { carriedAccountForProvider, defaultAccountForProvider, toPickerAccounts } from "@eva/shared";
+import { draftPrompt, TASK_TAGS, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconCalendarClock, IconDots, IconStack2 } from "@tabler/icons-react-native";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
-import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
-import { useUser } from "@clerk/expo";
-import { IconBrandGithub, IconChevronDown, IconStack2 } from "@tabler/icons-react-native";
-import { PromptInput } from "@vvedantb/native-ui/ai";
-import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/native-ui/primitives";
-import { withAlpha } from "@vvedantb/native-ui/theme";
+import { Attachment, Attachments } from "@vvedantb/native-ui/ai";
+import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
+import { StackPageHeader } from "@vvedantb/native-ui/layout";
+import { Button, CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { z } from "zod";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { ScrollView, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { FunctionReturnType } from "convex/server";
 import { AttachButton } from "@/chat/AttachButton";
 import { BaseBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
-import { MentionMenu } from "@/chat/MentionMenu";
-import { ModelChip } from "@/chat/ModelChip";
-import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
-import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
 import { useAttachments } from "@/chat/useAttachments";
-import { useMentionComposer } from "@/chat/useMentionComposer";
-import { jsonParser, persistedStore } from "@/storage/persistedStore";
-import { RepoLogo } from "@/ui/RepoLogo";
-import { rememberRepo, repoName, useLastRepoId } from "@/ui/RepoPicker";
+import { ModelChip } from "@/chat/ModelChip";
+import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
+import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
+import { ScheduleSheet } from "@/ui/ScheduleSheet";
+import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
+import dayjs from "@eva/shared/dates";
+import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
+import { rememberRepo, RepoPickerTrigger, useLastRepoId } from "@/ui/RepoPicker";
 import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/CodebasesSheet";
 import { useScheme } from "@/ui/theme";
 import { EvaAurora } from "@/ui/EvaAurora";
-import { useChatCompletionHint } from "@/chat/useCompletionHint";
+import { MentionMenu } from "@/chat/MentionMenu";
+import { useMentionComposer } from "@/chat/useMentionComposer";
+import { FieldCompletion } from "@/chat/ComposerSuggestions";
+import { useCompletionHint } from "@/chat/useCompletionHint";
+import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
-const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
+type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
-/**
- * A new session, as the web sessions landing (`NewSessionComposer`): "Sam,
- * what are we building for <repo ⌄>?" over the composer, and under it the
- * web footer: base branch, stash and model (with its account), and the web `@` / `/` picker. Sends with those picks
- * (`mobile.startSession`), then opens the chat in place of this screen, so
- * Back from the chat does not return to a sent form. `?repo=<id>` (a Sessions
- * group "+", as the web group "+" opens that repo's composer) picks the repo
- * first; without it, or for a repo not in the list, the first repo. The repo
- * picker is the bottom sheet the other repo pickers use, in place of the web
- * dropdown. `?stackOn=<n>&stackBase=<branch>` (a pull request's "Stack a new
- * session") starts from that branch, and while it stays picked the session's
- * pull request joins that one's stack ("Stacks on #n"), as the web composer.
- */
-export default function NewSessionScreen() {
+export default function NewWorkScreen() {
   const router = useRouter();
-  const { repo: repoParam, stackOn, stackBase } = useLocalSearchParams<{ repo?: string; stackOn?: string; stackBase?: string }>();
-  const scheme = useScheme();
-  const { user } = useUser();
+  const params = useLocalSearchParams<{ repoId?: string; draftId?: string; stackOn?: string; stackBase?: string }>();
+  const leave = () => goBackOrReplace(router, "/sessions");
   const repos = useQuery(api.githubRepos.list, {});
-  const startSession = useMutation(api.chats.start);
-  const attachments = useAttachments();
-  const [picked, setPicked] = useState<Id<"githubRepos"> | null>(null);
+  const lastRepoId = useLastRepoId();
+  const first =
+    repos?.find((candidate) => candidate._id === params.repoId) ?? repos?.find((candidate) => candidate._id === lastRepoId) ?? repos?.[0];
+  const linkedDrafts = useQuery(api.sessions.listDrafts, params.draftId && first ? { repoId: first._id } : "skip");
+  const initialDraft = linkedDrafts?.find((draft) => draft._id === params.draftId);
+  const stackOn = Number(params.stackOn);
+  const stack =
+    first !== undefined && first._id === params.repoId && params.stackBase !== undefined && Number.isInteger(stackOn) && stackOn > 0
+      ? { prNumber: stackOn, headRef: params.stackBase }
+      : null;
+  if (repos === undefined || (params.draftId && first && linkedDrafts === undefined)) {
+    return <Screen onBack={leave}><CenteredSpinner label="Loading repos" /></Screen>;
+  }
+  if (!first) {
+    return (
+      <Screen onBack={leave}>
+        <EmptyState title="No repos" description="Connect a repo on the web. It shows up here." />
+      </Screen>
+    );
+  }
+  return <NewWorkForm repos={repos} initialRepo={first} initialDraft={initialDraft} stack={stack} onLeave={leave} />;
+}
+
+function NewWorkForm({
+  repos,
+  initialRepo,
+  initialDraft,
+  stack,
+  onLeave: leave,
+}: {
+  repos: Repo[];
+  initialRepo: Repo;
+  initialDraft: QuickTaskDraft | undefined;
+  stack: { prNumber: number; headRef: string } | null;
+  onLeave: () => void;
+}) {
+  const router = useRouter();
+  const scheme = useScheme();
+  const theme = EVA_THEME[scheme];
+  const insets = useSafeAreaInsets();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
+  const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
+  const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
+  const repoArgs = { repoId: repo._id };
+  const repoTags = useQuery(api.sessions.listTags, repoArgs);
+  const projects = useQuery(api.projects.list, repoArgs);
+  const submitNewWork = useMutation(api.sessions.submitNewWork);
+  const saveDraft = useMutation(api.sessions.saveDraft);
+  const codebases = useCodebases(repos);
   const [pickingRepo, setPickingRepo] = useState(false);
-  const [sending, setSending] = useState(false);
+  const drafts = useQuery(api.sessions.listDrafts, repoArgs);
+  const navigation = useNavigation();
+
+  const [priority, setPriority] = useState<Priority | undefined>(initialDraft?.priority);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
+  const attachments = useAttachments();
+  const [projectId, setProjectId] = useState<Id<"projects"> | undefined>(initialDraft?.projectId);
   const [pickedModel, setPickedModel] = useState<AIModel | null>(null);
   const [pickedTraits, setPickedTraits] = useState<StoredModelTraits>({});
-  const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(null);
-  const [pickedAccount, setPickedAccount] = useState<Id<"userProviderAccounts"> | null | undefined>(undefined);
-  const accounts = toPickerAccounts(useQuery(api.userProviderAccounts.listSelectable, {}) ?? []);
-  const lastRepoId = useLastRepoId();
-  const repo = repos?.find((candidate) => candidate._id === (picked ?? repoParam ?? lastRepoId)) ?? repos?.[0];
-  const codebases = useCodebases(repos);
-  const firstName = user?.firstName?.trim();
-  const foreground = EVA_THEME[scheme].foreground;
-  const muted = EVA_THEME[scheme].mutedForeground;
+  const seededBranch = initialDraft?.baseBranch ?? stack?.headRef;
+  const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(
+    seededBranch ? { repoId: initialRepo._id, branch: seededBranch } : null,
+  );
+  const [saving, setSaving] = useState<NewWorkSubmit["kind"] | null>(null);
+  const [activeDraftId, setActiveDraftId] = useState<Id<"sessions"> | null>(initialDraft?._id ?? null);
 
-  const model = pickedModel ?? normalizeAIModel(repo?.defaultModel);
-  const traits: StoredModelTraits = { ...(repo ? storedTraitsFromRepoDefaults(repo) : {}), ...pickedTraits };
-  const stack =
-    repo !== undefined && repo._id === repoParam && stackBase !== undefined && Number.isInteger(Number(stackOn))
-      ? { prNumber: Number(stackOn), base: stackBase }
-      : null;
-  const baseBranch =
-    repo && pickedBranch?.repoId === repo._id
-      ? pickedBranch.branch
-      : (stack?.base ?? repo?.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH);
-  const stackOnPrNumber = stack !== null && baseBranch === stack.base ? stack.prNumber : undefined;
-  const savedDraft = newSessionDrafts.useValue(repo?._id ?? "");
-  const composer = useMentionComposer(repo?._id, getAIModelProvider(model), (tokenized) => {
-    if (repo) newSessionDrafts.set(repo._id, tokenized);
+  const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
+  const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
+  const account = useNewWorkAccount(model);
+  const composer = useMentionComposer(repo._id, getAIModelProvider(model), undefined, [], initialDraft ? draftPrompt(initialDraft) : "");
+  const prompt = composer.text;
+  const completion = useInlineSuggestion(composer.text, useCompletionHint(taskCompletionContext(repo)));
+  const description = composer.tokenize(prompt).trim();
+  const traits: StoredModelTraits = { ...storedTraitsFromRepoDefaults(repo), ...pickedTraits };
+  const repoBranch = repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
+  const baseBranch = pickedBranch?.repoId === repo._id ? pickedBranch.branch : repoBranch;
+  const branchLocked = projectId !== undefined;
+  const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
+  const stackOnPrNumber = stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
+  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null });
+  const [moreExpanded, setMoreExpanded] = useState(false);
+  const moreChips = newWorkMoreChips({
+    expanded: moreExpanded,
+    set: {
+      priority: priority !== undefined,
+      tags: tags.length > 0,
+      project: projectId !== undefined,
+      schedule: scheduledAt !== null,
+    },
   });
-  const completion = useInlineSuggestion(composer.text, useChatCompletionHint(repo?._id));
-  const suggestions = useSkillSuggestions(composer.skills, composer.text);
-  const [shownDraft, setShownDraft] = useState<{ repoId: string; loaded: boolean } | null>(null);
-  if (repo && (shownDraft?.repoId !== repo._id || (!shownDraft.loaded && savedDraft !== null && composer.text === ""))) {
-    setShownDraft({ repoId: repo._id, loaded: savedDraft !== null });
-    composer.load(savedDraft ?? "");
-  }
-  const providerAccountId = pickedAccount === undefined ? defaultAccountForProvider(accounts, getAIModelProvider(model)) : pickedAccount;
 
-  const handleSend = async (prompt: string) => {
-    if (!repo || sending) return;
+  const draftToSave =
+    saving === null && prompt.trim()
+      ? {
+          id: activeDraftId ?? undefined,
+          repoId: repo._id,
+          description,
+          baseBranch: branchLocked ? undefined : baseBranch,
+          projectId,
+        }
+      : null;
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("removed", () => {
+      if (draftToSave) saveDraft(draftToSave).catch(() => toast.error("Couldn't save draft"));
+    });
+    return () => queueMicrotask(unsubscribe);
+  }, [navigation, draftToSave, saveDraft]);
+
+  const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
+  const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
+
+  const changeRepo = (repoId: Id<"githubRepos">) => {
+    setPicked(repoId);
+    rememberRepo(repoId);
+    setProjectId(undefined);
+    setActiveDraftId(null);
+    codebases.clear();
+  };
+
+  const loadDraft = (draft: QuickTaskDraft) => {
+    composer.load(draftPrompt(draft));
+    setPickedBranch(draft.baseBranch ? { repoId: repo._id, branch: draft.baseBranch } : null);
+    setActiveDraftId(draft._id);
+    setProjectId(draft.projectId);
+    setTags(draft.tags ?? []);
+    setPriority(draft.priority);
+  };
+  const resetForm = () => {
+    composer.load("");
+    setPriority(undefined);
+    setTags([]);
+    setProjectId(undefined);
+    setPickedModel(null);
+    setPickedTraits({});
+    account.reset();
+    setPickedBranch(null);
+    setActiveDraftId(null);
+    setScheduledAt(null);
+    setMoreExpanded(false);
+    attachments.clear();
+  };
+
+  const submit = async (choice: NewWorkSubmit) => {
+    if (!canSubmit) return;
     if (attachments.uploading) {
       toast.error("Wait for the attachments to upload");
       return;
     }
-    setSending(true);
+    setSaving(choice.kind);
     try {
-      const display = resolveTraitsForDisplay(model, traits);
-      const { sessionId } = await startSession({
+      const { session } = await submitNewWork({
         repoId: repo._id,
-        prompt: composer.tokenize(prompt),
-        attachmentStorageIds: attachments.storageIds,
+        draftId: activeDraftId ?? undefined,
+        prompt: description,
+        baseBranch: branchLocked ? undefined : baseBranch,
         model,
-        baseBranch,
-        stackOnPrNumber,
-        reasoningLevel: display.effortLevel,
-        thinkingEnabled: display.thinkingEnabled,
-        use1mContext: display.use1mContext,
-        fastMode: display.fastMode,
-        providerAccountId,
+        providerAccountId: account.account.value,
+        reasoningLevel: traits.effortLevel,
+        thinkingEnabled: traits.thinkingEnabled,
+        use1mContext: traits.use1mContext,
+        fastMode: traits.fastMode,
+        projectId,
+        priority,
+        tags: tags.length > 0 ? tags : undefined,
+        attachmentStorageIds: attachments.storageIds.length > 0 ? attachments.storageIds : undefined,
         ...codebases.startArgs(),
+        ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+        submit: choice,
       });
-      router.replace({ pathname: "/chat/[target]", params: { target: sessionId } });
+      if (session) router.replace({ pathname: "/chat/[target]", params: { target: session.id } });
+      else leave();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't create session");
-      setSending(false);
+      toast.error(error instanceof Error ? error.message : choice.kind === "run" ? "Couldn't start" : "Couldn't create task");
+      setSaving(null);
     }
   };
 
   return (
+    <Screen onBack={leave}>
+      <KeyboardAvoidingView style={{ flex: 1 }}>
+        <ScrollView className="flex-1" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4, paddingHorizontal: 16, paddingBottom: 16 }}>
+          <RepoPickerTrigger repo={repo} expanded={pickingRepo} onPress={() => setPickingRepo(true)} />
+          <CodebasesSheet
+            open={pickingRepo}
+            onOpenChange={setPickingRepo}
+            repos={repos}
+            primary={repo}
+            codebases={codebases}
+            onPickPrimary={changeRepo}
+          />
+          <LinkedCodebaseChips codebases={codebases} />
+          {composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
+          <TextInput
+            value={prompt}
+            onChangeText={composer.setText}
+            placeholder="Describe the work…"
+            placeholderTextColor={theme.mutedForeground}
+            accessibilityLabel="Describe the work"
+            autoFocus
+            multiline
+            textAlignVertical="top"
+            className="font-instrument-sans min-h-24 py-2 text-base"
+            style={{ color: theme.foreground }}
+          />
+          <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
+          {attachments.items.length > 0 ? (
+            <Attachments>
+              {attachments.items.map((item) => (
+                <Attachment key={item.id} data={item} onRemove={() => attachments.remove(item.id)} />
+              ))}
+            </Attachments>
+          ) : null}
+          <View className="flex-row flex-wrap items-center gap-1.5 pt-2">
+            <AttachButton attachments={attachments} />
+            {simpleModelPicker ? null : (
+              <OptionPillFrame>
+                <ModelChip
+                  repoId={repo._id}
+                  model={model}
+                  traits={traits}
+                  onModelChange={(next) => {
+                    setPickedModel(next);
+                    account.onModelChange(next);
+                  }}
+                  account={account.account}
+                  onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
+                />
+              </OptionPillFrame>
+            )}
+            <OptionPillFrame>
+              <BaseBranchChip
+                repoId={repo._id}
+                value={displayBranch}
+                onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
+                disabled={branchLocked}
+              />
+            </OptionPillFrame>
+            {moreChips.shown.priority ? <PriorityChip value={priority} onChange={setPriority} /> : null}
+            {moreChips.shown.tags ? <TagsChip allTags={allTags} value={tags} onChange={setTags} /> : null}
+            {moreChips.shown.project ? <ProjectChip projects={projects} value={projectId} onChange={setProjectId} /> : null}
+            {moreChips.shown.schedule ? (
+              <OptionPill
+                icon={<IconCalendarClock size={14} color={scheduledAt === null ? theme.mutedForeground : theme.foreground} />}
+                label={scheduledAt === null ? "Schedule" : dayjs(scheduledAt).format("MMM D, h:mm A")}
+                set={scheduledAt !== null}
+                accessibilityLabel={scheduledAt === null ? "Schedule the run" : "Change the scheduled run"}
+                onPress={() => setScheduleOpen(true)}
+              />
+            ) : null}
+            {moreChips.showMore ? (
+              <OptionPill
+                icon={<IconDots size={14} color={theme.mutedForeground} />}
+                label="More"
+                set={false}
+                accessibilityLabel="More options: priority, tags, project, schedule"
+                onPress={() => setMoreExpanded(true)}
+              />
+            ) : null}
+            {stackOnPrNumber === null ? null : (
+              <OptionPill
+                icon={<IconStack2 size={14} color={theme.foreground} />}
+                label={`Stacks on #${stackOnPrNumber}`}
+                set
+                accessibilityLabel={`Stacks on pull request ${stackOnPrNumber}`}
+                disabled
+                onPress={() => {}}
+              />
+            )}
+          </View>
+          <ScheduleSheet
+            open={scheduleOpen}
+            onOpenChange={setScheduleOpen}
+            title="Schedule the run"
+            scheduledAt={scheduledAt ?? undefined}
+            onSchedule={setScheduledAt}
+            onRemove={scheduledAt === null ? undefined : () => setScheduledAt(null)}
+          />
+        </ScrollView>
+        <View className="flex-row items-center gap-2 px-4 pt-2" style={{ paddingBottom: insets.bottom + 12 }}>
+          <DraftsMenu
+            drafts={drafts}
+            onLoad={loadDraft}
+            onDeleted={(draftId) => {
+              if (draftId === activeDraftId) resetForm();
+            }}
+          />
+          {buttons.save === null ? null : (
+            <View className="min-w-0 flex-1">
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  if (buttons.save) void submit(buttons.save.submit);
+                }}
+                disabled={!canSubmit}
+                loading={saving === "save"}
+              >
+                {buttons.save.label}
+              </Button>
+            </View>
+          )}
+          <View className="min-w-0 flex-1">
+            <Button
+              onPress={() => void submit(buttons.primary.submit)}
+              disabled={!canSubmit}
+              loading={saving === buttons.primary.submit.kind}
+            >
+              {buttons.primary.label}
+            </Button>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}
+
+function Screen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  return (
     <View className="flex-1">
       <EvaAurora />
-      <RouterStackPageHeader title="New session" fallbackHref="/sessions" />
-      {repos === undefined ? (
-        <CenteredSpinner label="Loading repos" />
-      ) : repos.length === 0 ? (
-        <EmptyState icon={IconBrandGithub} title="No repos" description="Connect a repo on the web. It shows up here." />
-      ) : (
-        <KeyboardAvoidingView style={{ flex: 1 }}>
-        <View className="flex-1 justify-center gap-3 pl-4 pr-[26px]">
-          <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
-            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
-              {firstName ? `${firstName}, what are we building for` : "What are we building for"}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Repo: ${repo ? repoName(repo) : "none"}`}
-              accessibilityState={{ expanded: pickingRepo }}
-              onPress={() => setPickingRepo(true)}
-              hitSlop={{ top: 8, bottom: 8 }}
-              className="max-w-full flex-row items-center gap-1.5 active:opacity-70"
-            >
-              <RepoLogo logoUrl={repo?.logoUrl} size={28} fallback={<IconBrandGithub size={28} color={muted} />} />
-              <Text
-                numberOfLines={1}
-                className="font-instrument-sans-medium min-w-0 shrink text-xl"
-                style={{
-                  color: foreground,
-                  fontWeight: "500",
-                 
-                  textDecorationLine: "underline",
-                  textDecorationColor: withAlpha(foreground, 0.3),
-                }}
-              >
-                {repo ? repoName(repo) : "a repo"}
-              </Text>
-              <IconChevronDown size={16} color={foreground} />
-            </Pressable>
-            <CodebasesSheet
-              open={pickingRepo}
-              onOpenChange={setPickingRepo}
-              repos={repos}
-              primary={repo}
-              codebases={codebases}
-              onPickPrimary={(repoId) => {
-                setPicked(repoId);
-                rememberRepo(repoId);
-              }}
-            />
-            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
-              ?
-            </Text>
-          </View>
-          <LinkedCodebaseChips codebases={codebases} />
-          <ComposerSuggestions
-            onPaste={() => void attachments.paste()}
-            skills={suggestions.chips}
-            onPickSkill={(item) => {
-              composer.insertSkill(item);
-              suggestions.dismiss(item.id);
-            }}
-            completion={completion.suggestion}
-            onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
-          />
-          <PromptInput
-            layout="inline"
-            shape="pill"
-            disabled={!repo || sending}
-            status={sending ? "submitted" : "ready"}
-            value={composer.text}
-            onChangeText={(next) => {
-              composer.setText(next);
-              suggestions.noteDraft(next);
-            }}
-            menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
-            onSubmit={(prompt) => void handleSend(prompt)}
-            placeholder="Ask Eva anything..."
-            onPasteImages={attachments.pasteFiles}
-            leading={
-              <AttachButton attachments={attachments} />
-            }
-            header={composerHeader(attachments, composer)}
-            footer={
-              repo ? (
-                <ComposerFooter
-                  repoId={repo._id}
-                  composer={composer}
-                attachments={attachments}
-                  leading={
-                    <>
-                      <BaseBranchChip
-                        repoId={repo._id}
-                        value={baseBranch}
-                        onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
-                        disabled={sending}
-                      />
-                      {stackOnPrNumber === undefined ? null : (
-                        <View className="flex-row items-center gap-1 pr-1">
-                          <IconStack2 size={13} color={muted} />
-                          <Text className="font-instrument-sans text-xs" style={{ color: muted }}>{`Stacks on #${stackOnPrNumber}`}</Text>
-                        </View>
-                      )}
-                    </>
-                  }
-                  model={
-                    <ModelChip
-                      repoId={repo._id}
-                      model={model}
-                      traits={traits}
-                      onModelChange={(next) => {
-                        setPickedModel(next);
-                        if (pickedAccount !== undefined) setPickedAccount(carriedAccountForProvider(accounts, pickedAccount, getAIModelProvider(next)));
-                      }}
-                      account={{ accounts, value: providerAccountId, onChange: setPickedAccount }}
-                      onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
-                    />
-                  }
-                />
-              ) : null
-            }
-          />
-        </View>
-        </KeyboardAvoidingView>
-      )}
+      <StackPageHeader title="New" onBack={onBack} />
+      {children}
     </View>
   );
 }

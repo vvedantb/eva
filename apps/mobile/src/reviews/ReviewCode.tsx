@@ -1,6 +1,6 @@
 import type { DiffFileEntry, DiffFileStatus } from "@eva/shared";
 import { DiffStat } from "@vvedantb/native-ui/ai";
-import { Badge, Checkbox, ListDivider, SkeletonList, SkeletonRow, Text } from "@vvedantb/native-ui/primitives";
+import { Badge, Checkbox, ListDivider, Text } from "@vvedantb/native-ui/primitives";
 import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PendingCommentCount, PrDiffGate, TruncatedNote } from "@/diff/PrFileDiff";
@@ -14,26 +14,10 @@ const STATUS_CHIP: Record<DiffFileStatus, { label: string; variant: "success" | 
   modified: null,
 };
 
-/**
- * The review Code tab at phone width: the web file tree as one list, a row per
- * changed file (its name over its folder, the status chip, pending comments,
- * +/- counts and the Viewed tick). A tap opens the file's diff on its own
- * screen, so Back returns here. The diff options sit in the tab row, as the
- * web puts Code's controls there.
- */
 export function ReviewCode({ pr, state, onOpenFile }: { pr: DiffRef; state: PrDiffState; onOpenFile: (path: string) => void }) {
   const insets = useSafeAreaInsets();
   return (
-    <PrDiffGate
-      state={state}
-      loading={
-        <SkeletonList
-          label="Loading pull request diff"
-          count={8}
-          renderRow={(row) => <SkeletonRow index={row} lines={2} minHeight={64} />}
-        />
-      }
-    >
+    <PrDiffGate state={state}>
       {(diff) => (
         <FlatList
           data={diff.entries}

@@ -47,13 +47,6 @@ const snapshotLookupRowValidator = v.object({
 
 type SnapshotLookupRow = Infer<typeof snapshotLookupRowValidator>;
 
-/**
- * Diagnostic: dump sandbox retention policy + raw Snapshot.list metas for a
- * few live candidates. Use to interpret bulkUpdateSnapshotRetention counters.
- *
- *   npx convex run sandbox:inspectSnapshotRetention '{"limit":3}'
- *   npx convex run sandbox:inspectSnapshotRetention '{"limit":3,"applyUpdate":true}'
- */
 export const inspectSnapshotRetention = internalAction({
   args: {
     limit: v.optional(v.number()),
@@ -299,19 +292,6 @@ type CandidateResult =
   | { outcome: "stillExpiring"; cycled: boolean }
   | { outcome: "skipped" };
 
-/**
- * One-off pass: PATCH live sandboxes to never-expire retention, then read
- * snapshot `expiresAt` back to learn whether the update is retroactive.
- *
- * First run with defaults (cycleIfNeeded false). If logs show still-expiring,
- * re-run with `{ cycleIfNeeded: true }` to mint a fresh snap under the new policy.
- *
- * Candidates in each page are processed in parallel. Cycle path skips Docker
- * bootstrap — start+stop is enough to mint a keep-last-1 snapshot.
- *
- *   npx convex run sandbox:bulkUpdateSnapshotRetention
- *   npx convex run sandbox:bulkUpdateSnapshotRetention '{"cycleIfNeeded":true}'
- */
 export const bulkUpdateSnapshotRetention = internalAction({
   args: {
     cursor: v.optional(v.string()),
@@ -461,14 +441,6 @@ export const bulkUpdateSnapshotRetention = internalAction({
   },
 });
 
-/**
- * Hard-delete Snapshot.list tombstones (`status: "deleted"`). keep-last with
- * deleteEvicted marks them deleted but they still show an expiresAt clock in
- * the dashboard until hard-purged. Never touches `status: "created"`.
- *
- *   npx convex run sandbox:purgeDeletedSnapshotTombstones --prod
- *   npx convex run sandbox:purgeDeletedSnapshotTombstones --prod '{"repoId":"..."}'
- */
 export const purgeDeletedSnapshotTombstones = internalAction({
   args: {
     repoId: v.optional(v.id("githubRepos")),
@@ -586,12 +558,6 @@ export const purgeDeletedSnapshotTombstones = internalAction({
   },
 });
 
-/**
- * Look up specific snap_* ids across Vercel projects (and optionally delete
- * if status is still `created` and not a live sandbox's currentSnapshotId).
- *
- *   npx convex run sandbox:inspectSnapshotsByIds --prod '{"snapshotIds":["snap_…"],"tryDelete":true}'
- */
 export const inspectSnapshotsByIds = internalAction({
   args: {
     snapshotIds: v.array(v.string()),

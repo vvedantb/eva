@@ -1,18 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { NewSessionComposer } from "./_components/NewSessionComposer";
+import { SelectCodebase } from "@/lib/components/new-work/SelectCodebase";
+import { EvaSetupCard } from "./_components/EvaSetupCard";
+import { ComposerActionCards } from "./_components/ComposerActionCards";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/sessions/")({
   component: SessionsPage,
-  validateSearch: (search: Record<string, string>) => {
-    const stackOn = Number(search.stackOn);
-    return {
-      stackOn: Number.isInteger(stackOn) && stackOn > 0 ? stackOn : undefined,
-      stackBase:
-        typeof search.stackBase === "string" ? search.stackBase : undefined,
-    };
-  },
 });
 
 function SessionsPage() {
-  return <NewSessionComposer />;
+  return (
+    <SelectCodebase>
+      <div className="flex w-full flex-col gap-3">
+        <EvaSetupCard />
+        <ComposerActionCards />
+      </div>
+    </SelectCodebase>
+  );
 }

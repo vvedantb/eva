@@ -15,13 +15,6 @@ import { useChatModel } from "@/lib/hooks/useChatModel";
 import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBinding";
 import { useSessionTurnPorts } from "./useSessionTurnPorts";
 
-/**
- * One chat tab of a session on the shared sandbox chat panel. The model,
- * traits and account are the chat's own (`useChatModel`), and the picker
- * lists the session owner's accounts, not the viewer's: the turn always runs
- * on the owner's credentials. `isRouteActive` false (a hidden cached shell)
- * skips the live reads.
- */
 export function useSessionChatBinding({
   session,
   chat,
@@ -47,6 +40,7 @@ export function useSessionChatBinding({
 
   return {
     entity: { kind: "session", sessionId, chatId },
+    chatPending: false,
     ownerLabel: "session",
     prOwner: { kind: "session", sessionId },
     active: isRouteActive,
@@ -59,6 +53,7 @@ export function useSessionChatBinding({
     },
     intendedBranch: session.branchName,
     model,
+    modelPending: chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

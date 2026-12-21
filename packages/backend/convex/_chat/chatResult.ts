@@ -2,12 +2,12 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
+  type StreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
-import {
-  isUsageLimitError,
-  parseUsageLimitResetTime,
-} from "../_queues/usageLimitReset";
+import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
+import { usageLimitResetAt } from "../_queues/usageLimitReset";
 import {
   assistantReplyContent,
   delayedPublishFailureError,
@@ -18,16 +18,12 @@ import { normalizeAIModel } from "../_validators/aiModels";
 import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import { recordTurnChange } from "../chatLog";
 import { insertTurnFollowUp } from "../_messages/replies";
+import { newestChatRows } from "../_messages/taskEvents";
 
 export type ChatResultParentId = Id<"sessionChats"> | Id<"sessions">;
 
 export type ChatTurnResultOutcome = "publish-failure" | "written" | "no-target";
 
-/**
- * Inserts the standalone publish-failure alert and touches `updatedAt`.
- * Returns true when the caller must stop — do not clear streaming, rewrite
- * the reply, or drain the queue.
- */
 export async function recordDelayedPublishFailure(
   ctx: MutationCtx,
   args: {
@@ -51,21 +47,14 @@ export async function recordDelayedPublishFailure(
   return true;
 }
 
-/**
- * Keep the last durable streaming snapshot when the supervisor reports a
- * null/empty activity log (a worker can die too hard to serialize steps),
- * then drop the live row so the next turn starts clean.
- */
 export async function salvageAndClearStreamingActivity(
   ctx: MutationCtx,
   streamingEntityId: string,
   reportedActivityLog: string | null,
 ): Promise<string | undefined> {
-  const streaming = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-    .first();
-  const activityLog = reportedActivityLog || streaming?.currentActivity;
+  const activityLog =
+    reportedActivityLog ||
+    (await readStreamingActivity(ctx, streamingEntityId))?.currentActivity;
   await clearStreamingActivity(ctx, streamingEntityId);
   return activityLog || undefined;
 }
@@ -95,10 +84,6 @@ type TurnCheckpointFields = Pick<
   "beforeSha" | "afterSha" | "beforeShas" | "afterShas"
 >;
 
-/**
- * Turn checkpoint fields, keeping only complete before/after pairs. A lone
- * `afterSha` would make the turn look like it changed code from nothing.
- */
 export function turnCheckpointPatch(
   args: TurnCheckpointFields,
 ): TurnCheckpointFields {
@@ -112,10 +97,6 @@ export function turnCheckpointPatch(
   };
 }
 
-/**
- * Completion patch for a daemon-driven synthetic (`/loop`) turn. A failed
- * turn drops the open-time model stamp so it never becomes a checkpoint.
- */
 export function syntheticTurnCompletionPatch(
   args: {
     success: boolean;
@@ -139,22 +120,12 @@ export function syntheticTurnCompletionPatch(
   };
 }
 
-/**
- * Writes the turn result onto the targeted assistant bubble and deletes
- * leftover empty placeholders. Returns null when every candidate is
- * disqualified — the caller decides whether that aborts the rest of
- * finalisation (sessions) or still clears the workflow slot (task/project).
- */
 export async function writeAssistantTurnResult(
   ctx: MutationCtx,
   parentId: ChatResultParentId,
   fields: AssistantTurnResultPatch,
 ): Promise<Doc<"messages"> | null> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, parentId, 20);
   const last = resultTargetMessage(recent);
   if (!last) return null;
   await ctx.db.patch(last._id, {
@@ -172,11 +143,6 @@ export async function writeAssistantTurnResult(
   return last;
 }
 
-/**
- * Shared `saveResult` write path: isolate a delayed publish failure, salvage
- * the stream, write the reply. Entity workflow-slot / queue policy stays
- * with the caller.
- */
 export async function applyChatTurnResult(
   ctx: MutationCtx,
   args: {
@@ -220,12 +186,14 @@ export async function applyChatTurnResult(
       }),
     ...args.extraPatch,
   };
-  const isUsageLimit =
-    !args.success && args.error !== null && isUsageLimitError(args.error);
-  patch.errorType = isUsageLimit ? "rate_limit" : undefined;
+  const usageLimitError =
+    !args.success && args.error !== null && isUsageLimitError(args.error)
+      ? args.error
+      : null;
+  patch.errorType = usageLimitError !== null ? "rate_limit" : undefined;
   patch.limitResetAt =
-    isUsageLimit && args.error !== null
-      ? (parseUsageLimitResetTime(args.error) ?? undefined)
+    usageLimitError !== null
+      ? usageLimitResetAt(usageLimitError, Date.now())
       : undefined;
   if (activityLog) patch.activityLog = activityLog;
   if (args.pendingQuestion) patch.pendingQuestion = args.pendingQuestion;
@@ -245,11 +213,6 @@ export async function applyChatTurnResult(
   return "written";
 }
 
-/**
- * Idempotent empty assistant bubble used as the streaming target. Session
- * skips system alerts sitting on top of an already-staged placeholder;
- * task/project chat look at the newest row only.
- */
 export async function insertAssistantPlaceholderIfNeeded(
   ctx: MutationCtx,
   args: {
@@ -258,11 +221,7 @@ export async function insertAssistantPlaceholderIfNeeded(
     skipSystemAlerts: boolean;
   },
 ): Promise<"existing" | "inserted"> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-    .order("desc")
-    .take(args.recentLimit);
+  const recent = await newestChatRows(ctx.db, args.parentId, args.recentLimit);
   const turnRows = recent.filter(
     (message) => !(message.role === "user" && message.replyTo !== undefined),
   );
@@ -289,11 +248,10 @@ export async function insertAssistantPlaceholderIfNeeded(
   return "inserted";
 }
 
-/** Close an unfinished `/loop` continuation bubble when the user hits stop. */
 export async function finalizeOpenSyntheticTurnOnCancel(
   ctx: MutationCtx,
   syntheticTurnMessageId: Id<"messages"> | undefined,
-  streaming: Doc<"streamingActivity"> | null,
+  streaming: StreamingActivity | null,
 ): Promise<void> {
   if (syntheticTurnMessageId === undefined) return;
   const syntheticMessage = await ctx.db.get(syntheticTurnMessageId);

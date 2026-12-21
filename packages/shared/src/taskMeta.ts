@@ -1,12 +1,10 @@
-import type { Doc } from "@eva/backend";
+import type { api, Doc } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 
-/** An agent task's lifecycle (the backend `taskStatusValidator`). */
-export type TaskStatus = Doc<"agentTasks">["status"];
+export type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
-/** Statuses a task list shows; drafts live in the new-task drafts menu. */
 export type DisplayTaskStatus = Exclude<TaskStatus, "draft">;
 
-/** Workflow order: the kanban columns and the list sections, left to right and top to bottom. */
 export const TASK_STATUSES: DisplayTaskStatus[] = [
   "todo",
   "in_progress",
@@ -16,7 +14,6 @@ export const TASK_STATUSES: DisplayTaskStatus[] = [
   "cancelled",
 ];
 
-/** Each status's name in badges, columns and section headers. */
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   draft: "Draft",
   todo: "To Do",
@@ -27,30 +24,20 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: "Cancelled",
 };
 
-/**
- * Position of a status in the workflow, for sorting a mixed list into pipeline
- * order (todo → … → done) instead of alphabetically. Statuses outside
- * TASK_STATUSES — only "draft" today — sort after every known one.
- */
 export function statusWorkflowOrder(status: TaskStatus): number {
   const index = TASK_STATUSES.findIndex((s) => s === status);
   return index === -1 ? TASK_STATUSES.length : index;
 }
 
-/**
- * One section per status in TASK_STATUSES order, empty ones included, each
- * keeping the input order of its tasks. Drafts are left out.
- */
-export function groupByTaskStatus<T extends { status: TaskStatus }>(
+export function groupByTaskStatus<T extends { workStatus: TaskStatus }>(
   tasks: readonly T[],
 ): Array<{ status: DisplayTaskStatus; tasks: T[] }> {
   return TASK_STATUSES.map((status) => ({
     status,
-    tasks: tasks.filter((task) => task.status === status),
+    tasks: tasks.filter((task) => task.workStatus === status),
   }));
 }
 
-/** "#12", or "#3/12" inside project 3; null without a number. */
 export function formatEntityNumLabel(options: {
   numId?: number;
   projectNumId?: number;
@@ -60,10 +47,8 @@ export function formatEntityNumLabel(options: {
   return projectNumId !== undefined ? `#${projectNumId}/${numId}` : `#${numId}`;
 }
 
-/** A task's priority (the backend `priorityValidator`). */
-export type Priority = NonNullable<Doc<"agentTasks">["priority"]>;
+export type Priority = NonNullable<Doc<"sessions">["priority"]>;
 
-/** Most urgent first: the priority picker's order. */
 export const PRIORITY_ORDER: Priority[] = ["urgent", "high", "medium", "low"];
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
@@ -80,7 +65,6 @@ const PRIORITY_RANK: Record<Priority, number> = {
   low: 1,
 };
 
-/** Ascending: no priority, then low up to urgent. */
 export function priorityCompare(
   a: Priority | undefined,
   b: Priority | undefined,
@@ -89,3 +73,6 @@ export function priorityCompare(
   const rb = b === undefined ? 0 : PRIORITY_RANK[b];
   return ra - rb;
 }
+
+/** A piece of work as `sessions.getWork` returns it: a session row with its work record. */
+export type WorkSession = NonNullable<FunctionReturnType<typeof api.sessions.getWork>>;

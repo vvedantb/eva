@@ -4,17 +4,37 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import { canonicalPrUrl } from "../convex/mcp/sessionRef";
-import { MCP_CLAUDE_MODELS } from "../convex/mcp/toolShared";
+import { mcpModelArg } from "../convex/mcp/toolShared";
 import { resolveAgentModel } from "../convex/mcp/orchestratorDelivery";
 import { normalizeAIModel } from "../convex/_validators/aiModels";
-import { z } from "zod";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import type { Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
 const TASK_PR_URL = "https://github.com/vvedantb/eva/pull/665";
 const PROJECT_PR_URL = "https://github.com/vvedantb/eva/pull/666";
+
+function insertSession(
+  ctx: MutationCtx,
+  row: {
+    repoId: Id<"githubRepos">;
+    userId: Id<"users">;
+    title: string;
+    numId: number;
+    workStatus: "todo" | "in_progress" | "code_review";
+    projectId?: Id<"projects">;
+    branchName?: string;
+  },
+) {
+  return ctx.db.insert("sessions", {
+    ...row,
+    createdBy: row.userId,
+    status: "active",
+    updatedAt: Date.now(),
+  });
+}
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -34,37 +54,20 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerUserId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await insertSession(ctx, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
-      status: "active",
+      workStatus: "in_progress",
       numId: 42,
       branchName: "eva/session-login",
     });
-    const strangerSessionId = await insertStandaloneSession(ctx.db, {
+    const strangerSessionId = await insertSession(ctx, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",
-      status: "active",
+      workStatus: "in_progress",
       numId: 7,
-    });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Bump the deps",
-      status: "code_review",
-      numId: 42,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: ownerUserId,
-    });
-    await recordPullRequest(ctx, {
-      owner: { kind: "task", taskId },
-      repoId,
-      prUrl: TASK_PR_URL,
-      state: "open",
-      primary: true,
-      origin: "eva",
     });
     const projectId = await ctx.db.insert("projects", {
       repoId,
@@ -73,6 +76,23 @@ async function fixture() {
       rawInput: "revamp billing",
       numId: 42,
       branchName: "eva/project-billing",
+      updatedAt: now,
+    });
+    const projectSessionId = await insertSession(ctx, {
+      repoId,
+      userId: ownerUserId,
+      title: "Bump the deps",
+      workStatus: "code_review",
+      numId: 43,
+      projectId,
+    });
+    await recordPullRequest(ctx, {
+      owner: { kind: "session", sessionId: projectSessionId },
+      repoId,
+      prUrl: TASK_PR_URL,
+      state: "open",
+      primary: true,
+      origin: "eva",
     });
     await recordPullRequest(ctx, {
       owner: { kind: "session", sessionId },
@@ -97,7 +117,7 @@ async function fixture() {
       otherRepoId,
       sessionId,
       strangerSessionId,
-      taskId,
+      projectSessionId,
       projectId,
     };
   });
@@ -146,21 +166,24 @@ describe("resolving the chat an MCP caller named", () => {
     }
   });
 
-  test("a quick task's chat is reachable by id, its run's PR url, and numId", async () => {
+  test("a project session is reachable by id, its PR url, and its session number", async () => {
     const f = await fixture();
 
     for (const ref of [
-      { id: f.taskId },
+      { id: f.projectSessionId },
       { prUrl: TASK_PR_URL },
-      { numId: 42, kind: "task" as const, repoId: f.repoId },
+      { numId: 43, kind: "session" as const, repoId: f.repoId },
     ]) {
       const resolved = await f.t.query(
         internal.mcp.queries.resolveChatTargetForUser,
         { userId: f.ownerUserId, ...ref },
       );
-      expect(resolved?.kind).toBe("task");
-      expect(resolved?.targetId).toBe(f.taskId);
+      expect(resolved?.kind).toBe("session");
+      expect(resolved?.targetId).toBe(f.projectSessionId);
       expect(resolved?.title).toBe("Bump the deps");
+      expect(resolved?.status).toBe("code_review");
+      expect(resolved?.projectId).toBe(f.projectId);
+      expect(resolved?.projectNumId).toBe(42);
     }
   });
 
@@ -178,14 +201,14 @@ describe("resolving the chat an MCP caller named", () => {
       );
       expect(resolved?.kind).toBe("project");
       expect(resolved?.targetId).toBe(f.projectId);
-      expect(resolved?.status).toBe("todo");
+      expect(resolved?.status).toBe("in_progress");
     }
   });
 
-  test("kind picks between the three rows that all number themselves 42", async () => {
+  test("kind picks between the rows that both number themselves 42", async () => {
     const f = await fixture();
     const byKind = await Promise.all(
-      (["session", "task", "project"] as const).map((kind) =>
+      (["session", "project"] as const).map((kind) =>
         f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
           userId: f.ownerUserId,
           numId: 42,
@@ -196,7 +219,6 @@ describe("resolving the chat an MCP caller named", () => {
     );
     expect(byKind.map((hit) => hit?.targetId)).toEqual([
       f.sessionId,
-      f.taskId,
       f.projectId,
     ]);
   });
@@ -206,33 +228,10 @@ describe("resolving the chat an MCP caller named", () => {
     expect(
       await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
         userId: f.ownerUserId,
-        id: f.taskId,
+        id: f.projectId,
         kind: "session",
       }),
     ).toBeNull();
-  });
-
-  test("a task with no repo of its own inherits its project's access", async () => {
-    const f = await fixture();
-    const projectTaskId = await f.t.run(async (ctx) => {
-      const now = Date.now();
-      return await ctx.db.insert("agentTasks", {
-        projectId: f.projectId,
-        title: "Project child task",
-        status: "todo",
-        numId: 43,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: f.ownerUserId,
-      });
-    });
-
-    const resolved = await f.t.query(
-      internal.mcp.queries.resolveChatTargetForUser,
-      { userId: f.ownerUserId, id: projectTaskId },
-    );
-    expect(resolved?.targetId).toBe(projectTaskId);
-    expect(resolved?.repoId).toBe(f.repoId);
   });
 
   test("a chat in a repo the caller cannot reach resolves to nothing", async () => {
@@ -270,7 +269,7 @@ describe("resolving the chat an MCP caller named", () => {
     ).toBeNull();
   });
 
-  test("an unknown reference and a soft-deleted chat both resolve to nothing", async () => {
+  test("an unknown reference and a deleted session both resolve to nothing, unless asked to restore", async () => {
     const f = await fixture();
     expect(
       await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
@@ -288,23 +287,32 @@ describe("resolving the chat an MCP caller named", () => {
     await f.t.run(async (ctx) => {
       const at = Date.now();
       await ctx.db.patch(f.sessionId, { deletedAt: at });
-      await ctx.db.patch(f.taskId, { archivedAt: at });
+      await ctx.db.patch(f.projectSessionId, { deletedAt: at });
       await ctx.db.patch(f.projectId, { archivedAt: at });
     });
-    expect(
-      await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
-        userId: f.ownerUserId,
-        id: f.sessionId,
-      }),
-    ).toBeNull();
-    for (const id of [f.taskId, f.projectId]) {
+    for (const id of [f.sessionId, f.projectSessionId]) {
       expect(
         await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
           userId: f.ownerUserId,
           id,
         }),
-      ).not.toBeNull();
+      ).toBeNull();
+      expect(
+        (
+          await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
+            userId: f.ownerUserId,
+            id,
+            includeDeleted: true,
+          })
+        )?.targetId,
+      ).toBe(id);
     }
+    expect(
+      await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
+        userId: f.ownerUserId,
+        id: f.projectId,
+      }),
+    ).not.toBeNull();
   });
 
   test("a teammate on the repo's team reaches the chat too", async () => {
@@ -370,7 +378,6 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
     const threadId = await f.t.run(async (ctx) =>
       ctx.db.insert("aveThreads", {
         userId: f.ownerUserId,
-        status: "idle",
         updatedAt: 1,
       }),
     );
@@ -391,7 +398,6 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
     await f.t.run(async (ctx) => {
       await ctx.db.insert("aveThreads", {
         userId: f.ownerUserId,
-        status: "idle",
         archivedAt: 1,
         updatedAt: 1,
       });
@@ -413,20 +419,26 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
   });
 });
 
-describe("user MCP accepts fable on per-turn sends and runs it as Eva's Fable model", () => {
-  const schema = z.enum(MCP_CLAUDE_MODELS);
+describe("MCP model picks accept the whole model catalog", () => {
+  const modelArg = mcpModelArg("Test.");
 
-  test("the shared MCP model enum accepts fable and rejects grok", () => {
-    expect([...MCP_CLAUDE_MODELS]).toEqual([
-      "opus",
-      "sonnet",
-      "haiku",
-      "fable",
-    ]);
-    expect(schema.parse("fable")).toBe("fable");
-    expect(schema.safeParse("grok").success).toBe(false);
-    expect(schema.safeParse("cursor:grok-4.6").success).toBe(false);
-    expect(schema.safeParse("claude:claude-fable-5").success).toBe(false);
+  test("short Claude names, canonical ids and legacy aliases parse to the canonical model", () => {
+    expect(modelArg.parse("fable")).toBe("claude:claude-fable-5-2");
+    expect(modelArg.parse("sonnet")).toBe("claude:sonnet");
+    expect(modelArg.parse("cursor:grok-4.5")).toBe("cursor:grok-4.5");
+    expect(modelArg.parse("cursor:grok-4.6-high")).toBe("cursor:grok-4.6");
+    expect(modelArg.parse("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
+    expect(modelArg.parse("opencode:openai/gpt-6-astra")).toBe(
+      "opencode:openai/gpt-6-astra",
+    );
+    expect(modelArg.parse(undefined)).toBeUndefined();
+  });
+
+  test("an unknown model fails with the list instead of running on the default", () => {
+    const result = modelArg.safeParse("grok");
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain("cursor:grok-4.5");
+    expect(modelArg.safeParse("claude:claude-opus-9").success).toBe(false);
   });
 
   test("send_chat_message canonicalizes fable", () => {

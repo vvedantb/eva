@@ -12,8 +12,13 @@ import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
-import { QuickTaskSessionView } from "./QuickTaskSessionView";
+import { SessionTaskPage } from "./SessionTaskPage";
 import { workspaceRootPath } from "@eva/shared";
+import {
+  SESSION_TASK_SEGMENT,
+  isStandaloneWorkSession,
+} from "@eva/shared/quickTaskSessionPage";
+import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
@@ -26,14 +31,6 @@ interface CachedSessionShellProps {
   isActiveRoute: boolean;
 }
 
-/**
- * One kept-alive session detail tree. While `isActiveRoute` is false the shell
- * keeps its DOM and state (parent uses a hidden `<Activity>`, so its effects
- * are torn down) and freezes its sandbox tab and chat
- * tab so the active session's URL does not rewrite sibling caches. Each shell
- * carries its own passive RepoProvider so shells from other apps stay
- * resolvable.
- */
 export function CachedSessionShell({
   numId,
   owner,
@@ -70,9 +67,7 @@ function CachedSessionShellInner({
   const isTreeActive = isActiveRoute || deferredActive;
   const [sandboxTab, setSandboxTab] = useState(urlSandboxTab);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     Cached shells stay mounted while hidden: only the one on the live route may
-     follow the URL, so this cannot just mirror the prop during render. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isActiveRoute) return;
     setSandboxTab(urlSandboxTab);
@@ -111,6 +106,25 @@ function CachedSessionShellInner({
     });
   };
 
+  const openThread = (rootId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "replies" },
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+  };
+
+  const onSurfaceChange = (surface: SandboxSurface) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: {
+        ...sessionParams,
+        sandboxTab: surface === "main" ? SESSION_TASK_SEGMENT : "preview",
+      },
+      search: true,
+    });
+  };
+
   const onSandboxTabChange = (next: string) => {
     if (next === "review") {
       void navigate({
@@ -129,7 +143,9 @@ function CachedSessionShellInner({
 
   return (
     <>
-      {isActiveRoute ? (
+      {isActiveRoute &&
+      sandboxTab !== undefined &&
+      sandboxTab !== SESSION_TASK_SEGMENT ? (
         <HiddenSandboxTabRedirect
           activeTab={sandboxTab}
           to="/$owner/$repo/sessions/$numId/$sandboxTab"
@@ -148,43 +164,35 @@ function CachedSessionShellInner({
               active={isActiveRoute}
             />
           );
-          if (sessionDoc.owner.kind === "standalone") {
-            return (
-              <SessionDetailClient
-                sessionId={sessionDoc._id}
-                activeSandboxTab={sandboxTab}
-                onSandboxTabChange={onSandboxTabChange}
-                onOpenFile={openFile}
-                onOpenDocument={openDocument}
-                onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
-                isRouteActive={isTreeActive}
-              />
-            );
-          }
-          if (
-            sessionDoc.owner.kind === "task" &&
-            sessionDoc.numId !== undefined
-          ) {
-            return (
-              <QuickTaskSessionView
-                taskId={sessionDoc.owner.taskId}
-                sessionNumId={sessionDoc.numId}
-                sandboxTab={sandboxTab}
-                projectFallback={redirect}
-              />
-            );
-          }
-          return redirect;
+          if (!isStandaloneWorkSession(sessionDoc)) return redirect;
+          return (
+            <SessionTaskPage
+              session={sessionDoc}
+              params={sessionParams}
+              routeTab={sandboxTab}
+              isActiveRoute={isActiveRoute}
+              onSurfaceChange={onSurfaceChange}
+              sandbox={(header) => (
+                <SessionDetailClient
+                  header={header}
+                  sessionId={sessionDoc._id}
+                  activeSandboxTab={sandboxTab ?? "preview"}
+                  onSandboxTabChange={onSandboxTabChange}
+                  onOpenFile={openFile}
+                  onOpenDocument={openDocument}
+                  onOpenThread={openThread}
+                  onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
+                  isRouteActive={isTreeActive}
+                />
+              )}
+            />
+          );
         }}
       </EntityNumIdGate>
     </>
   );
 }
 
-/**
- * A session that belongs to a project (a project task's or the coordinator's)
- * opens where its work lives now.
- */
 function OwnedSessionRedirect({
   sessionId,
   active,
@@ -193,7 +201,6 @@ function OwnedSessionRedirect({
   active: boolean;
 }) {
   const href = useQuery(api.sessions.ownerPageHref, { sessionId });
-  // A hidden cached shell must not navigate: only the live route may.
   if (!active) return null;
   if (href === undefined) {
     return (

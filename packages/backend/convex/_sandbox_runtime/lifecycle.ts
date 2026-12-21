@@ -26,20 +26,6 @@ const SWAP_RELEASE_BUDGET_MS = 150_000;
 const AGENT_PROCESS_LIVENESS_COMMAND =
   "pgrep -f '[c]laude-code|[c]ursor-agent|[c]odex run|[o]pencode run|/[.]claude/|[r]un-design[.]mjs' >/dev/null 2>&1";
 
-/**
- * Verifies whether a sandbox and its callback runner are alive.
- *
- * Used as a pre-kill liveness gate by the watchdog. When the streaming heartbeat
- * has gone stale but the sandbox + callback PID are still demonstrably alive,
- * the caller can grant a single grace cycle instead of killing immediately. This
- * protects against transient heartbeat transport failures (Convex auth flaps,
- * brief network issues) where the run itself is still healthy.
- *
- * Conservative failure handling: if we cannot reach the sandbox to determine state,
- * we report `alive: true` with reason `probe_unreachable` so the watchdog does
- * NOT kill on our inability to verify. The hard `TURN_BACKSTOP_MS` timeout (`handleStaleRun`)
- * remains a backstop.
- */
 export const verifySandboxLiveness = internalAction({
   args: {
     sandboxId: v.string(),
@@ -145,7 +131,6 @@ async function probeSandbox(
   }
 }
 
-/** Kills running CLI processes (claude-code, codex, run-design) inside a sandbox. */
 export const killSandboxProcess = internalAction({
   args: {
     sandboxId: v.string(),
@@ -166,11 +151,11 @@ export const killSandboxProcess = internalAction({
   },
 });
 
-/** Stops a sandbox (preserves state, fast resume). */
 export const stopSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const issuedBefore = Date.now();
     try {
       await withTimeout(
         (async () => {
@@ -214,6 +199,9 @@ export const stopSandbox = internalAction({
         STOP_SANDBOX_BUDGET_MS,
         `stop ${args.sandboxId}`,
       );
+      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+        sandboxId: args.sandboxId, issuedBefore,
+      });
       console.log(`[sandbox] stopSandbox ok sandboxId=${args.sandboxId}`);
     } catch (error) {
       const message = errorMessage(error);
@@ -224,6 +212,9 @@ export const stopSandbox = internalAction({
         ) &&
           !/did not reach a terminal stopped state/i.test(message));
       if (benign) {
+        await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+          sandboxId: args.sandboxId, issuedBefore,
+        });
         console.log(
           `[sandbox] stopSandbox ignored benign error for ${args.sandboxId}: ${message}`,
         );
@@ -266,13 +257,6 @@ async function readKillDiagnostics(
   return redactSecrets(diagnostics.trim()).slice(0, 4000);
 }
 
-/**
- * Read-only post-mortem for a session turn whose lease expired on a sandbox
- * that is still running. The sandbox is left running — this only reads
- * evidence (OOM lines, memory/swap, load, top processes, callback log) so the
- * stall can be root-caused without manual sandbox access. Never throws: a
- * failed capture must not block finalising the turn.
- */
 export const captureStalledTurnDiagnostics = internalAction({
   args: {
     sandboxId: v.string(),
@@ -288,7 +272,6 @@ export const captureStalledTurnDiagnostics = internalAction({
   },
 });
 
-/** Deletes a sandbox, silently ignoring already-deleted sandboxes. */
 export const deleteSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
@@ -305,7 +288,6 @@ export const deleteSandbox = internalAction({
   },
 });
 
-/** Archives a sandbox (stops first if running, then moves to cold storage). */
 export const archiveSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
@@ -314,6 +296,7 @@ export const archiveSandbox = internalAction({
       const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
       await sandbox.refresh();
       const state = sandbox.state;
+      const issuedBefore = Date.now();
       console.log(
         `[sandbox] Archiving sandbox ${args.sandboxId}, current state: ${state}`,
       );
@@ -330,6 +313,9 @@ export const archiveSandbox = internalAction({
       }
 
       await sandbox.archive();
+      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+        sandboxId: args.sandboxId, issuedBefore,
+      });
       console.log(`[sandbox] Archived sandbox ${args.sandboxId}`);
     } catch (error) {
       console.warn(

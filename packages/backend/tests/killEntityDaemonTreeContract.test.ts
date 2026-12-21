@@ -8,6 +8,7 @@ import {
   buildKillEntityDaemonCmd,
   entityDaemonPaths,
 } from "../convex/_sandbox_runtime/daemonPaths";
+import { killTree } from "./_helpers/killTree";
 
 describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
   const cmd = buildKillEntityDaemonCmd("chatId", "chat123");
@@ -132,14 +133,8 @@ bashDescribe("the generated command kills a real process tree", () => {
         "the daemon's child outlived it and would keep the inherited flock fd held",
       ).toBe(true);
     } finally {
-      for (const pid of [childPid, parentPid]) {
-        if (pid > 0) {
-          try {
-            process.kill(pid, "SIGKILL");
-          } catch {
-          }
-        }
-      }
+      killTree(parentPid);
+      killTree(childPid);
       rmSync(dir, { recursive: true, force: true });
       rmSync(paths.pid, { force: true });
     }
@@ -175,12 +170,7 @@ bashDescribe("the generated command kills a real process tree", () => {
         "reap signalled a process that is not a callback runner",
       ).toBe(true);
     } finally {
-      if (bystanderPid > 0) {
-        try {
-          process.kill(bystanderPid, "SIGKILL");
-        } catch {
-        }
-      }
+      killTree(bystanderPid);
       rmSync(dir, { recursive: true, force: true });
       rmSync(paths.pid, { force: true });
     }

@@ -10,12 +10,6 @@ type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 
 const TEXT_2XS = { fontSize: 11, lineHeight: 16 };
 
-/**
- * One app group's header in a cross-app list (Sessions, Projects), at phone
- * width: a button that folds the group (logo or initial, name, live count,
- * chevron), then the web "+" on an app when `onNew` is set: the web
- * `RepoSectionGroup` header.
- */
 export function AppGroupHeader({
   repo,
   label,

@@ -1,6 +1,10 @@
 import type { Id } from "@eva/backend";
+import { projectTaskPath, workUpdatedAt } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
-import type { ProjectTaskView } from "@eva/shared/projectView";
+import type {
+  ProjectTaskRowLine,
+  ProjectTaskView,
+} from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react";
 import {
   cn,
@@ -13,48 +17,52 @@ import type { ReactNode } from "react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
 import { useTaskMenu } from "@/lib/components/quick-tasks/_components/useTaskMenu";
-import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ProjectTaskListRow } from "../useProjectStatus";
 import { projectTaskDisplayStatusConfig } from "../ProjectPhaseBadge";
 
-/** A flat row: no fill at rest, the list row hover tint, no stripe. */
 export const FLAT_ROW_CLASS = "bg-transparent";
 export const FLAT_ROW_CONTENT_CLASS = "px-2 py-1.5";
 
-/**
- * The project task list's flat row body: a status icon, the title on one
- * line, one muted sentence under it, and `trailing` (the age) at the end.
- */
-export function ProjectFlatRowBody({
+export function ProjectInlineRowBody({
   icon,
   title,
-  line,
+  meta,
+  detail,
   trailing,
 }: {
   icon: ReactNode;
   title: string;
-  line: string;
+  meta?: string;
+  detail?: string;
   trailing?: ReactNode;
 }) {
   return (
     <div className="flex items-start gap-2.5">
       <span className="flex h-5 shrink-0 items-center">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-2sm font-medium leading-5 text-foreground">
-          {title}
-        </p>
-        <p className="truncate text-xs leading-4 text-muted-foreground">
-          {line}
-        </p>
+        <div className="flex items-center gap-2.5">
+          <span className="min-w-0 truncate text-2sm font-medium leading-5 text-foreground">
+            {title}
+          </span>
+          {meta ? (
+            <span className="shrink-0 whitespace-nowrap text-xs leading-5 text-muted-foreground">
+              {meta}
+            </span>
+          ) : null}
+        </div>
+        {detail ? (
+          <p className="truncate text-xs leading-4 text-muted-foreground">
+            {detail}
+          </p>
+        ) : null}
       </div>
       {trailing}
     </div>
   );
 }
 
-/** The muted age at a row's end. */
-export function RowAge({
+function RowAge({
   at,
   className,
 }: {
@@ -73,14 +81,6 @@ export function RowAge({
   );
 }
 
-/**
- * One flat row of a project's task list: the display status icon, the
- * title, and `line` (`projectTaskSummaryLine`). Right-click opens the task menu
- * (Unarchive on a task archived on its own). A read-only (archived) project's
- * row has neither. A task in a repo the reader cannot open is a locked row
- * with no link. A task open as a chat tab is marked: a tint and
- * an accent stripe.
- */
 export function ProjectTaskRow({
   task,
   view,
@@ -88,33 +88,34 @@ export function ProjectTaskRow({
   line,
   onSelectTask,
   basePath,
+  projectNumId,
   readOnly,
 }: {
   task: ProjectTaskListRow;
   view: ProjectTaskView;
   open?: boolean;
-  line: string;
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  line: ProjectTaskRowLine;
+  onSelectTask: (id: Id<"sessions">) => void;
   basePath: string;
+  projectNumId: number | undefined;
   readOnly: boolean;
 }) {
   const config = projectTaskDisplayStatusConfig[view.displayStatus];
   const StatusIcon = config.icon;
   const icon = <StatusIcon size={14} className={config.text} aria-hidden />;
-  const segment = entityPathSegment(task);
-  const href = segment
-    ? `${basePath}/quick-tasks/${segment}`
-    : `${basePath}/quick-tasks`;
+  const href =
+    projectNumId !== undefined && task.numId !== undefined
+      ? projectTaskPath(basePath, projectNumId, task.numId)
+      : `${basePath}/projects`;
   const { menuProps, dialogs, hasDialogOpen } = useTaskMenu({
     id: task._id,
     title: task.title,
-    status: task.status,
+    status: task.workStatus,
     href,
     showOpenInNewTab: true,
-    assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
-    archived: task.archivedAt !== undefined,
+    archived: task.deletedAt !== undefined,
   });
   if (task.locked === true) {
     return (
@@ -123,10 +124,11 @@ export function ProjectTaskRow({
         className={FLAT_ROW_CLASS}
         contentClassName={FLAT_ROW_CONTENT_CLASS}
       >
-        <ProjectFlatRowBody
+        <ProjectInlineRowBody
           icon={icon}
           title="Locked task"
-          line={line}
+          meta={line.number}
+          detail={line.actionReason}
           trailing={
             <IconLock
               size={14}
@@ -145,16 +147,17 @@ export function ProjectTaskRow({
         event.preventDefault();
         if (!hasDialogOpen) onSelectTask(task._id);
       }}
-      aria-label={task.title}
+      aria-label={`${task.title}, ${line.full}`}
       aria-current={open ? "true" : undefined}
       className={open ? "bg-surface-secondary hover:bg-surface-secondary" : FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
-      <ProjectFlatRowBody
+      <ProjectInlineRowBody
         icon={icon}
         title={task.title}
-        line={line}
-        trailing={<RowAge at={task.updatedAt} />}
+        meta={line.number}
+        detail={line.actionReason}
+        trailing={<RowAge at={workUpdatedAt(task)} />}
       />
     </ListRow>
   );

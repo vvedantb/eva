@@ -5,7 +5,7 @@ import schema from "../convex/schema";
 import * as StallWatchdog from "../convex/_chat/stallWatchdog";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;

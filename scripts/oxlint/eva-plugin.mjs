@@ -1,52 +1,117 @@
-const MANUAL_MEMO_HOOKS = new Set(["useMemo", "useCallback"]);
+const loaderMessage =
+  "Do not use `async` or `await` in a route `loader` or `beforeLoad`. A hover preload runs every loader and waits for it, so an awaited read freezes the page. Keep the function synchronous: throw `redirect({ to })` or return plain values, and read data in components with Convex hooks.";
 
-const noManualMemo = {
-  meta: {
-    type: "problem",
-    messages: {
-      banned:
-        'React Compiler memoises for you, so remove {{name}}. Only a file that opts out with "use no memo" may memoise by hand.',
-    },
-  },
-  create(context) {
-    const found = [];
-    let optedOut = false;
-    return {
-      ExpressionStatement(node) {
-        if (node.directive === "use no memo") optedOut = true;
-      },
-      ImportDeclaration(node) {
-        if (node.source.value !== "react") return;
-        for (const specifier of node.specifiers) {
-          if (
-            specifier.type === "ImportSpecifier" &&
-            MANUAL_MEMO_HOOKS.has(specifier.imported.name)
-          ) {
-            found.push({ node: specifier, name: specifier.imported.name });
-          }
-        }
-      },
-      MemberExpression(node) {
-        if (
-          node.object.type === "Identifier" &&
-          node.object.name === "React" &&
-          node.property.type === "Identifier" &&
-          MANUAL_MEMO_HOOKS.has(node.property.name)
-        ) {
-          found.push({ node, name: node.property.name });
-        }
-      },
-      "Program:exit"() {
-        if (optedOut) return;
-        for (const { node, name } of found) {
-          context.report({ node, messageId: "banned", data: { name } });
-        }
-      },
-    };
-  },
-};
+const LOADER_KEYS = new Set(["loader", "beforeLoad"]);
+
+function isFunction(node) {
+  return (
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
+  );
+}
+
+function isRouteLoaderFunction(node) {
+  const property = node.parent;
+  if (property?.type !== "Property" || property.value !== node) return false;
+  if (property.computed) return false;
+  const key = property.key;
+  const name = key.type === "Identifier" ? key.name : String(key.value);
+  return LOADER_KEYS.has(name);
+}
+
+function enclosingFunction(node) {
+  let current = node.parent;
+  while (current && !isFunction(current)) current = current.parent;
+  return current;
+}
+
+const viewInTextMessage =
+  "Do not put a native view (View, Pressable, Image, Svg, an icon) inside <Text>. When that <Text> is nested in another <Text> (a markdown paragraph), Android Fabric has no native parent for the view and crashes with `Unable to find parentView for tag` when it unmounts. Render the view beside the <Text>, or use text only.";
+
+const TEXT_SOURCES = new Set(["react-native", "@vvedantb/native-ui/primitives"]);
+const VIEW_SOURCES = new Set(["react-native-svg", "@tabler/icons-react-native", "lucide-react-native", "expo-image"]);
+const ANIMATED_SOURCES = new Set(["react-native", "react-native-reanimated"]);
+
+function jsxName(name) {
+  if (name.type === "JSXIdentifier") return { object: null, property: name.name };
+  if (name.type === "JSXMemberExpression" && name.object.type === "JSXIdentifier") {
+    return { object: name.object.name, property: name.property.name };
+  }
+  return null;
+}
+
+function isChildBoundary(node) {
+  return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
+}
 
 export default {
   meta: { name: "eva" },
-  rules: { "no-manual-memo": noManualMemo },
+  rules: {
+    "no-view-in-text": {
+      meta: { type: "problem", docs: { description: viewInTextMessage } },
+      create(context) {
+        const textNames = new Set();
+        const viewNames = new Set();
+        const animatedNames = new Set();
+        const kindOf = (name) => {
+          const parts = jsxName(name);
+          if (parts === null) return null;
+          if (parts.object === null) {
+            if (textNames.has(parts.property)) return "text";
+            return viewNames.has(parts.property) ? "view" : null;
+          }
+          if (!animatedNames.has(parts.object)) return null;
+          return parts.property === "Text" ? "text" : "view";
+        };
+        return {
+          ImportDeclaration(node) {
+            const source = node.source.value;
+            for (const specifier of node.specifiers) {
+              const local = specifier.local.name;
+              if (specifier.type === "ImportDefaultSpecifier" || specifier.type === "ImportNamespaceSpecifier") {
+                if (ANIMATED_SOURCES.has(source) && local === "Animated") animatedNames.add(local);
+                if (VIEW_SOURCES.has(source) && specifier.type === "ImportDefaultSpecifier") viewNames.add(local);
+                continue;
+              }
+              const imported = specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value;
+              if (imported === "Text" && TEXT_SOURCES.has(source)) textNames.add(local);
+              else if (imported === "Animated" && ANIMATED_SOURCES.has(source)) animatedNames.add(local);
+              else if (VIEW_SOURCES.has(source)) viewNames.add(local);
+              else if (source === "react-native" && /^[A-Z]/.test(imported)) viewNames.add(local);
+            }
+          },
+          JSXElement(node) {
+            if (kindOf(node.openingElement.name) !== "view") return;
+            for (let current = node.parent; current && !isChildBoundary(current); current = current.parent) {
+              if (current.type === "JSXElement" && kindOf(current.openingElement.name) === "text") {
+                context.report({ node: node.openingElement, message: viewInTextMessage });
+                return;
+              }
+            }
+          },
+        };
+      },
+    },
+    "no-async-route-loader": {
+      meta: { type: "problem", docs: { description: loaderMessage } },
+      create(context) {
+        const check = (node) => {
+          if (node.async && isRouteLoaderFunction(node)) {
+            context.report({ node, message: loaderMessage });
+          }
+        };
+        return {
+          ArrowFunctionExpression: check,
+          FunctionExpression: check,
+          AwaitExpression(node) {
+            const fn = enclosingFunction(node);
+            if (fn && isRouteLoaderFunction(fn)) {
+              context.report({ node, message: loaderMessage });
+            }
+          },
+        };
+      },
+    },
+  },
 };

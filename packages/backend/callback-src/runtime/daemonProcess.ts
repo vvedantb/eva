@@ -13,7 +13,6 @@ import { runPreflightHeartbeat } from "./heartbeats.js";
 
 const CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
 
-/** Shared warm-daemon poll knobs. Callers still decide what "busy" means. */
 export const DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1000,
   fencePollIntervalMs: 5000,
@@ -21,9 +20,10 @@ export const DAEMON_CLAIM_POLL_TIMING = {
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1000,
   fastPollWindowMs: 30_000,
+  quietBusyClaimMs: 5000,
+  quietIdleClaimMs: 15_000,
 } as const;
 
-/** Busy cadence mid-turn, fast just after a turn, idle backoff otherwise. */
 export function selectClaimPollIntervalMs(params: {
   busy: boolean;
   lastIdleActivityAtMs: number;
@@ -39,14 +39,12 @@ export function selectClaimPollIntervalMs(params: {
     : DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
 }
 
-/** Resolves after `ms`. Shared by daemon poll loops and question waits. */
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 }
 
-/** True when `pid` refers to a live process this user can signal. */
 export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -77,10 +75,6 @@ export function isCallbackRunnerPid(pid: number): boolean {
   }
 }
 
-/**
- * Best-effort `/proc/.../oom_score_adj` write. Callers choose the score;
- * missing procfs or privilege just no-ops.
- */
 export function writeOomScoreAdj(target: "self" | number, score: string): void {
   if (target !== "self" && !target) return;
   const path =
@@ -93,10 +87,6 @@ export function writeOomScoreAdj(target: "self" | number, score: string): void {
   }
 }
 
-/**
- * True when a newer callback bundle was uploaded while this daemon is running.
- * The daemon then stops claiming so the next prewarm can spawn with fresh code.
- */
 export function callbackBundleWentStale(expectedFingerprint: string): boolean {
   if (!expectedFingerprint) return false;
   try {
@@ -109,12 +99,10 @@ export function callbackBundleWentStale(expectedFingerprint: string): boolean {
   }
 }
 
-/** {@link callbackBundleWentStale} for this daemon's own bundle fingerprint. */
 export function callbackScriptWentStale(): boolean {
   return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
 }
 
-/** Reads a pidfile; NaN when missing or unreadable. */
 export function readPidFromFile(pidPath: string): number {
   try {
     return Number(readFileSync(pidPath, "utf8").trim());
@@ -123,7 +111,6 @@ export function readPidFromFile(pidPath: string): number {
   }
 }
 
-/** Prefixes Convex mutation args with the entity this daemon owns. */
 export function buildEntityMutationArgs(
   entityIdField: string | undefined,
   entityId: string | undefined,
@@ -135,7 +122,6 @@ export function buildEntityMutationArgs(
   };
 }
 
-/** {@link buildEntityMutationArgs} for the entity this daemon process owns. */
 export function entityMutationArgs(
   fields: Record<string, JsonValue>,
 ): Record<string, JsonValue> {
@@ -146,14 +132,6 @@ export type DaemonPidfileClaim =
   | { status: "claimed" }
   | { status: "rival_alive"; rivalPid: number };
 
-/**
- * First-writer-wins pidfile claim. A dead pid is overwritten; a live rival
- * is left untouched. Callers decide whether to exit on `rival_alive`.
- *
- * "Live rival" means a live callback runner ({@link isCallbackRunnerPid}), not
- * any live pid — a pidfile that survived a stop/resume names a pid the reboot
- * gave to something else.
- */
 export function claimDaemonPidfileBoot(params: {
   paths: DaemonPaths;
   entityId: string;
@@ -175,10 +153,6 @@ export function claimDaemonPidfileBoot(params: {
   return { status: "claimed" };
 }
 
-/**
- * Removes marker files only while this process still owns the pidfile.
- * A deposed daemon must never unlink a rival's claim.
- */
 export function cleanOwnedDaemonMarkers(params: {
   paths: DaemonPaths;
   currentPid?: number;
@@ -194,12 +168,10 @@ export function cleanOwnedDaemonMarkers(params: {
   }
 }
 
-/** {@link cleanOwnedDaemonMarkers} for this daemon. */
 export function cleanOwnedMarkers(paths: DaemonPaths): void {
   cleanOwnedDaemonMarkers({ paths });
 }
 
-/** Periodic pidfile fence. Callers own the idle-exit action (process.exit vs stop). */
 export function startDaemonDepositionFence(params: {
   readOwnerPid: () => number;
   hasActiveWork: () => boolean;
@@ -238,23 +210,6 @@ export function startDaemonDepositionFence(params: {
   };
 }
 
-/**
- * Shared warm-daemon boot: pidfile claim, deposition fence, then the lease
- * preflight alongside a GitHub installation-token refresh (sessions may push).
- *
- * Fence part 1 (boot claim): if a live rival already owns the pidfile, exit
- * without touching its marker files. First writer wins. A dead pid in the file
- * (e.g. after KILL_PRIOR_AGENT_PROCESSES_CMD) is overwritten.
- *
- * Fence part 2 (deposition): concurrent launches race the multi-second gap
- * between the launcher's alive-check and the pidfile write, so several daemons
- * can boot for one entity (observed in prod: 5 daemons flip-flopping one
- * streaming row). A launch racing past the boot claim (or an opts-mismatch
- * respawn) overwrites the pidfile; the deposed daemon must exit or it lives
- * forever, double-claiming turns. Deferred while `hasActiveWork` so work is
- * never killed mid-flight. A missing pidfile also means deposed (a
- * kill+respawn removed it; the successor will claim it).
- */
 export async function bootWarmDaemon(params: {
   paths: DaemonPaths;
   logPrefix: string;

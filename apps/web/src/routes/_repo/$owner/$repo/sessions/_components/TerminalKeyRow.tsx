@@ -26,12 +26,6 @@ const TERMINAL_KEYS: ReadonlyArray<{
   },
 ];
 
-/**
- * Gated on pointer type rather than width: what decides whether the row is
- * needed is a soft keyboard, not a narrow viewport. A coarse pointer means no
- * physical keyboard to send these from, and a tablet needs the row at any width;
- * a mouse-and-keyboard desktop never sees it, so it never eats terminal rows.
- */
 export function TerminalKeyRow({ onKey }: { onKey: (data: string) => void }) {
   return (
     <div

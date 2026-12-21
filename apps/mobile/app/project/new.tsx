@@ -20,24 +20,10 @@ import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
+import { EvaAurora } from "@/ui/EvaAurora";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
-/**
- * A new project, as the web `NewProjectModal` on a phone: a full screen in
- * place of the dialog. The repo (the web takes it from the page), one prompt
- * ("Describe the project…"; the server titles the project from it), then the
- * web option chips, each opening a bottom sheet: base branch and priority. A
- * project has no interview or plan step: its coordinator chat plans it.
- * "Save" and "Save and Run" sit at the bottom in thumb reach; they are off
- * until there is a prompt, and say why to a screen reader
- * (`newProjectSubmitBlocker`, the web tooltip). Both call the web's
- * `projects.create`; "Save and Run" (`run`) also sends the prompt as the
- * coordinator chat's first message. Then the project's coordinator chat
- * replaces this screen, so back does not return to the spent form. Not here
- * from the web: @ mentions and / skills, and the keyboard shortcut (Return is
- * a newline, as the phone's session composer).
- */
 export default function NewProjectScreen() {
   const router = useRouter();
   const { repoId: repoParam } = useLocalSearchParams<{ repoId?: string }>();
@@ -159,6 +145,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
 function Screen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   return (
     <View className="flex-1">
+      <EvaAurora />
       <StackPageHeader title="New Project" onBack={onBack} />
       {children}
     </View>

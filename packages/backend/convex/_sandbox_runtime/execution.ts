@@ -1,16 +1,20 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
-import { DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
+import { DEFAULT_PREVIEW_PORT, DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { SandboxProviderError, type SandboxHandle } from "../_sandbox/provider";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { action, internalAction } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
+import { previewWakeKindValidator } from "../_validators/enums";
 import {
   getAIModelProvider,
+  launchReasoningLevel,
   normalizeAIModel,
   reasoningLevelValidator,
   turnEntityIdValidator,
@@ -27,6 +31,7 @@ import {
   signAndLaunchScript,
   KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
+  backgroundLaunchLine,
   sessionClaudeUuid,
   restartUnresponsiveSandbox,
 } from "./helpers";
@@ -49,6 +54,7 @@ import {
 import { uploadCallbackScriptBundle } from "./launch";
 import { materializeAttachmentsToSandbox } from "./attachments";
 import { buildAttachmentPromptNote } from "@eva/shared/attachmentLabels";
+import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,
@@ -77,17 +83,17 @@ async function probePreviewReady(
   port: number,
 ): Promise<boolean> {
   try {
-    const listening = (
-      await execHandle(handle, buildPortListenProbeCommand(port), 5)
-    ).trim();
-    if (listening === "yes") return true;
-
-    const result = await execHandle(
+    const output = await execHandle(
       handle,
-      `curl -s -o /dev/null -w "%{http_code}" --max-time 2 http://127.0.0.1:${port}`,
+      [
+        `listening=$(\n${buildPortListenProbeCommand(port)}\n)`,
+        'if [ "$listening" = yes ]; then echo yes; exit 0; fi',
+        `curl -s -o /dev/null -w "%{http_code}" --max-time 2 http://127.0.0.1:${port}`,
+      ].join("\n"),
       5,
     );
-    const code = parseInt(result.trim() || "0", 10);
+    if (output.trim() === "yes") return true;
+    const code = Number(output.trim());
     return code >= 200 && code < 500;
   } catch {
     return false;
@@ -102,31 +108,34 @@ import {
   isTransientTransportError,
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
-  writeAutoPublishPolicy,
+  commitWorkingTree,
+  writeBranchPublishPolicy,
+  type BranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
+  restoreRuntimeCredentials,
 } from "./git";
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {
   ensurePreviewNavigationProxy,
+  verifyWarmPreview,
   PREVIEW_TAB_PREFIX,
   VERCEL_PREVIEW_PROXY_PORT,
   VERCEL_DESKTOP_INTERNAL_PORT,
   VERCEL_EDITOR_INTERNAL_PORT,
 } from "./previewProxy";
 import { vercelAppListenPort } from "./vercelAppPorts";
-import {
-  getPreviewGrantPublicJwk,
-  previewSessionSecret,
-  signPreviewGrant,
-} from "../previewGrant";
+import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
+import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
-import { chatSystemPrompt } from "../_sessions/prompts";
+import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
+import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
+import { PREVIEW_COMMENTS_UI_ROUTE } from "@eva/shared/previewCommentsUi";
 import { sleep } from "../_shared/async";
 
 function previewActivityParams(sandboxId: string): {
@@ -144,17 +153,16 @@ function previewActivityParams(sandboxId: string): {
   };
 }
 
-const sessionPersistenceIdValidator = v.union(
-  v.id("sessionChats"),
-  v.id("sessions"),
-  v.id("projects"),
-  v.id("agentTasks"),
-);
+function previewCommentsUiUrl(): string | undefined {
+  const siteUrl = resolvePublicConvexSiteUrl(process.env);
+  return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
+}
+
+const sessionPersistenceIdValidator = v.string();
 
 const PREWARM_LAUNCH_LEASE_WAIT_MS = 90_000;
 const PREWARM_LAUNCH_LEASE_POLL_MS = 500;
 
-/** Checks whether a sandbox is healthy, starting it if stopped. */
 export const validateSandbox = internalAction({
   args: {
     sandboxId: v.string(),
@@ -166,7 +174,9 @@ export const validateSandbox = internalAction({
     let sandbox: SandboxHandle | undefined;
     try {
       sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+      const handle = sandbox;
       await ensureSandboxRunning(sandbox, {
+        onStarted: () => restoreRuntimeCredentials(ctx, handle, args.repoId),
         timeoutSeconds: ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
         skipDocker: args.skipDocker,
       });
@@ -178,6 +188,7 @@ export const validateSandbox = internalAction({
         );
         try {
           await restartUnresponsiveSandbox(sandbox);
+          await restoreRuntimeCredentials(ctx, sandbox, args.repoId);
           return { healthy: true };
         } catch (restartError) {
           console.warn(
@@ -205,11 +216,6 @@ async function resolveStartupCommands(
   return branch?.startup ?? cached.startupCommands;
 }
 
-/**
- * Returns whether this sandbox already ran its current startup commands: the
- * marker exists and carries their fingerprint (a seeded snapshot built from
- * other commands, or a branch that edited them, does not count).
- */
 export const startupCommandsMarkerExists = internalAction({
   args: {
     sandboxId: v.string(),
@@ -226,7 +232,6 @@ export const startupCommandsMarkerExists = internalAction({
   },
 });
 
-/** Restores service state exported into a seeded snapshot before services boot. */
 export const restoreSeededRuntimeState = internalAction({
   args: {
     sandboxId: v.string(),
@@ -241,6 +246,14 @@ export const restoreSeededRuntimeState = internalAction({
 });
 
 /**
+ * When startup commands run again on a sandbox that already ran them:
+ * `always`, `whenChanged` (the marker holds other commands), or `never` (a
+ * project preview: startup commands may reset its database, e.g. a SQL seed;
+ * its `sync` commands keep it current instead).
+ */
+export type StartupRerun = "always" | "whenChanged" | "never";
+
+/**
  * Runs startup commands on a sandbox if configured. Exported for DIRECT calls
  * from sibling "use node" actions (sessions/tasks/projects startup): nesting it
  * via ctx.runAction dies after ~300s in Convex's runAction syscall bridge with
@@ -249,7 +262,7 @@ export const restoreSeededRuntimeState = internalAction({
  */
 export async function runStartupCommandsDirect(
   ctx: ActionCtx,
-  args: { sandboxId: string; repoId: Id<"githubRepos">; force?: boolean },
+  args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> {
   const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
   const commands = await resolveStartupCommands(ctx, sandbox, args.repoId);
@@ -259,17 +272,21 @@ export async function runStartupCommandsDirect(
   }
 
   const fingerprint = computeStartupFingerprint(commands);
-  if (!args.force) {
-    if (startupMarkerMatches(await readStartupMarker(sandbox), fingerprint)) {
+  const rerun = args.rerun ?? "whenChanged";
+  if (rerun !== "always") {
+    const marker = await readStartupMarker(sandbox);
+    const done =
+      rerun === "never" ? marker !== null : startupMarkerMatches(marker, fingerprint);
+    if (done) {
       console.log(
-        `[sandbox] runStartupCommands: marker matches, skipping ${commands.length} commands`,
+        `[sandbox] runStartupCommands: already ran (rerun=${rerun}), skipping ${commands.length} commands`,
       );
       return { ran: false, commandCount: 0, errors: [] };
     }
   }
 
   console.log(
-    `[sandbox] runStartupCommands: executing ${commands.length} startup command(s)${args.force ? " (forced)" : ""}`,
+    `[sandbox] runStartupCommands: executing ${commands.length} startup command(s)${rerun === "always" ? " (forced)" : ""}`,
   );
 
   const errors: string[] = [];
@@ -303,11 +320,6 @@ export async function runStartupCommandsDirect(
   return { ran: true, commandCount: commands.length, errors };
 }
 
-/**
- * Action wrapper for {@link runStartupCommandsDirect} — for workflow steps and
- * scheduler calls only. Do NOT ctx.runAction this from another action (see
- * the ~300s nested-runAction ceiling note above); call the helper directly.
- */
 export const runStartupCommands = internalAction({
   args: {
     sandboxId: v.string(),
@@ -319,7 +331,12 @@ export const runStartupCommands = internalAction({
     commandCount: v.number(),
     errors: v.array(v.string()),
   }),
-  handler: (ctx, args) => runStartupCommandsDirect(ctx, args),
+  handler: (ctx, args) =>
+    runStartupCommandsDirect(ctx, {
+      sandboxId: args.sandboxId,
+      repoId: args.repoId,
+      rerun: args.force ? "always" : "whenChanged",
+    }),
 });
 
 async function classifyBackgroundLaunchFailure(
@@ -351,15 +368,6 @@ const ownedBgPidLines = (i: number): string[] => [
   `if [ -n "$pid" ] && ! tr '\\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -qF "/tmp/bg-cmd-${i}.sh"; then pid=; fi`,
 ];
 
-/**
- * Launches background commands (long-running daemons like `npx convex dev`) on
- * a sandbox. Each command is detached via `nohup ... > /tmp/bg-<idx>.log 2>&1 &`
- * so the shell forks immediately without waiting for the daemon to exit.
- *
- * Unlike `runStartupCommands`, there is **no marker file** — daemons die when
- * the sandbox stops, so we always re-run on resume to respawn them. Mirrors
- * the dev-server launch idiom used elsewhere in this file.
- */
 export const runBackgroundCommands = internalAction({
   args: {
     sandboxId: v.string(),
@@ -434,9 +442,10 @@ export const runBackgroundCommands = internalAction({
         ];
         if (isConvexCommand) {
           cleanup.push(
-            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null || true`,
-            `pkill -TERM -f '[c]onvex dev' 2>/dev/null || true`,
-            `sleep 1`,
+            `stopping=0`,
+            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
+            `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
+            `if [ "$stopping" = 1 ]; then sleep 1; fi`,
             `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
             `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
           );
@@ -454,8 +463,7 @@ export const runBackgroundCommands = internalAction({
         await writeSandboxFile(sandbox, scriptPath, scriptBody, {
           executable: true,
         });
-        const launchCmd = `(setsid nohup bash -l ${scriptPath} </dev/null > ${logPath} 2>&1 & echo $! > /tmp/bg-${i}.pid) && echo LAUNCHED`;
-        await execHandle(sandbox, launchCmd, 10);
+        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
         launched += 1;
         if (isConvexCommand) launchedConvex = true;
       } catch (e) {
@@ -471,6 +479,7 @@ export const runBackgroundCommands = internalAction({
           );
           try {
             await restartUnresponsiveSandbox(sandbox);
+            await restoreRuntimeCredentials(ctx, sandbox, args.repoId);
             errors.length = 0;
             launched = 0;
             launchedConvex = false;
@@ -556,12 +565,6 @@ export async function sandboxStillWanted(
   );
 }
 
-/**
- * Fire-and-forget watcher for Convex background daemons. Polls each Convex
- * `/tmp/bg-<i>.log` for the CLI's ready line with short execs (each its own
- * HTTP call, so no per-exec ceiling applies), then either logs success or
- * surfaces a non-fatal session warning with the daemon log tail.
- */
 export const watchConvexReadiness = internalAction({
   args: {
     sandboxId: v.string(),
@@ -703,6 +706,8 @@ async function buildPreviewUrl(
   ctx: ActionCtx,
   args: PreviewUrlRequest,
   subject: string,
+  waitAfterWake = false,
+  warm?: { origin?: string; warmOnly?: boolean; embedded?: boolean; onHit: () => void },
 ): Promise<{ url: string; port: number; ready: boolean }> {
   const customTabPort = args.customTabPort;
   if (customTabPort !== undefined) {
@@ -723,8 +728,6 @@ async function buildPreviewUrl(
   }
   const responsePort = customTabPort ?? args.port;
 
-  const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-
   const upstreamPort =
     args.port === DESKTOP_PORT
       ? VERCEL_DESKTOP_INTERNAL_PORT
@@ -732,11 +735,50 @@ async function buildPreviewUrl(
         ? VERCEL_EDITOR_INTERNAL_PORT
         : vercelAppListenPort(args.port);
 
+  const fixedVercelProxyPort = previewProxyPort(args.port);
+  const sign = () => signUserPreviewGrant(ctx, {
+    sandboxId: args.sandboxId,
+    port: fixedVercelProxyPort,
+    sub: subject,
+    repoId: args.repoId,
+  });
+  const appLink = warm && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const cached = appLink && warm.origin;
+  let earlyGrant: string | undefined;
+  if (cached) {
+    const [live, grant] = await Promise.all([
+      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, fixedVercelProxyPort)),
+      sign(),
+    ]);
+    if (live) {
+      const url = new URL(cached);
+      url.searchParams.set(PREVIEW_GRANT_PARAM, grant);
+      warm.onHit();
+      return { url: url.toString(), port: responsePort, ready: true };
+    }
+    earlyGrant = grant;
+  }
+  if (warm?.warmOnly) return { ready: false, url: "", port: args.port };
+  const servesApp = args.port !== DESKTOP_PORT && args.port !== EDITOR_PORT;
+  const [handle, freshGrant, session] = await Promise.all([
+    getSandboxHandle(ctx, args.repoId, args.sandboxId),
+    warm && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
+    servesApp
+      ? ctx.runQuery(internal.sessions.getBySandboxInternal, { sandboxId: args.sandboxId })
+      : null,
+  ]);
+  if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
+    throw new Error(
+      "A project coordinator's sandbox never runs the app. Open the project preview instead.",
+    );
+  }
+
   let ready = true;
   if (args.checkReady) {
     const poll = await pollPreviewReadiness(
       {
         sandboxRunning: handle.state === "running",
+        deferHealIfReady: warm?.embedded,
         customTabPort,
         port: args.port,
       },
@@ -775,34 +817,25 @@ async function buildPreviewUrl(
       return { url: "", port: responsePort, ready: false };
     }
     ready = poll.ready;
-  } else if (customTabPort === undefined && handle.state === "running") {
-    await ctx.scheduler.runAfter(
-      0,
-      internal.sandbox.ensureSessionPreviewServices,
-      {
-        sandboxId: args.sandboxId,
-        repoId: args.repoId,
-        expectedPort: upstreamPort,
-      },
-    );
   }
 
   const previewPublicJwk = getPreviewGrantPublicJwk();
-  const fixedVercelProxyPort = previewProxyPort(args.port);
-  let previewPort = fixedVercelProxyPort;
+  const webAppUrl = tryGetEvaBaseUrl();
+  if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
   const proxyTargetPort = upstreamPort;
   const proxyUsable =
     customTabPort === undefined ? ready : handle.state === "running";
-  if (proxyUsable) {
+  const ensureProxy = async () => {
+    if (!proxyUsable) return;
     try {
-      previewPort = await ensurePreviewNavigationProxy(
+      await ensurePreviewNavigationProxy(
         handle,
         proxyTargetPort,
         {
           publicKeyJwk: previewPublicJwk,
           sandboxId: args.sandboxId,
           repoId: args.repoId,
-          webAppUrl: tryGetEvaBaseUrl() ?? "",
+          webAppUrl,
           inject: args.navigationSync === true,
           authPort: fixedVercelProxyPort,
           sessionSecret: previewSessionSecret(
@@ -810,8 +843,10 @@ async function buildPreviewUrl(
             fixedVercelProxyPort,
           ),
           ...previewActivityParams(args.sandboxId),
+          commentsUiUrl: previewCommentsUiUrl(),
         },
         fixedVercelProxyPort,
+        waitAfterWake,
       );
     } catch (e) {
       const proxyErrorMessage = errorMessage(e, "proxy startup failed");
@@ -824,20 +859,33 @@ async function buildPreviewUrl(
         );
       }
     }
-  }
+  };
 
-  const signedPreview = await handle.previewUrl(previewPort, 86400);
+  const signedPreview = await handle.previewUrl(fixedVercelProxyPort, 86400);
+  const [grant] = await Promise.all([
+    previewPublicJwk && proxyUsable ? freshGrant ?? sign() : null,
+    appLink && proxyUsable
+      ? ctx.runMutation(internal.sandboxWake.rememberOrigin, {
+          sandboxId: args.sandboxId,
+          repoId: args.repoId,
+          origin: new URL(signedPreview.url).origin,
+        }).catch(() => console.warn("[preview-link] origin cache write failed"))
+      : null,
+    ensureProxy(),
+    !args.checkReady && customTabPort === undefined && handle.state === "running"
+      ? ctx.scheduler.runAfter(0, internal.sandbox.ensureSessionPreviewServices, {
+          sandboxId: args.sandboxId,
+          repoId: args.repoId,
+          expectedPort: upstreamPort,
+        })
+      : null,
+  ]);
   const parsedUrl = new URL(signedPreview.url);
   parsedUrl.protocol = "https:";
-
-  if (previewPublicJwk && proxyUsable) {
-    const grant = await signPreviewGrant({
-      sandboxId: args.sandboxId,
-      port: fixedVercelProxyPort,
-      sub: subject,
-    });
-    parsedUrl.searchParams.set(PREVIEW_GRANT_PARAM, grant);
+  if (waitAfterWake && !(await probePreviewReady(handle, upstreamPort))) {
+    return { url: parsedUrl.origin, port: responsePort, ready: false };
   }
+  if (grant) parsedUrl.searchParams.set(PREVIEW_GRANT_PARAM, grant);
 
   if (customTabPort !== undefined) {
     parsedUrl.pathname = `${PREVIEW_TAB_PREFIX}/${customTabPort}/`;
@@ -847,26 +895,118 @@ async function buildPreviewUrl(
   return { url, port: responsePort, ready };
 }
 
-/** Preview URL for the signed-in web app (Preview pane, open-in-new-tab). */
-export const getPreviewUrl = action({
-  args: previewUrlArgs,
+type PreviewEntry =
+  | { mode: "iframe"; healDue: boolean; warmOnly?: boolean }
+  | { mode: "active" | "wake" | "poll"; warmOnly?: boolean };
+
+async function loadAppPreview(
+  ctx: ActionCtx,
+  args: Pick<PreviewUrlRequest, "sandboxId" | "repoId" | "port">,
+  subject: string,
+  entry: PreviewEntry,
+  origin: string | undefined,
+  started: number,
+  resolved: number,
+) {
+  const { mode } = entry;
+  const authorized = Date.now();
+  let cacheHit = false;
+  const result = await buildPreviewUrl(ctx, {
+    ...args,
+    checkReady: mode === "iframe" || mode === "poll",
+    navigationSync: args.port !== DESKTOP_PORT && args.port !== EDITOR_PORT,
+  }, subject, mode === "wake", {
+    origin: mode === "active" || mode === "iframe" ? origin : undefined,
+    embedded: mode === "iframe",
+    warmOnly: entry.warmOnly,
+    onHit: () => { cacheHit = true; },
+  }).catch((error: Error) => {
+    if (mode !== "active") throw error;
+    console.warn("[preview-link] active handoff failed, rechecking session");
+    return { ready: false, url: "", port: args.port };
+  });
+  if (entry.mode === "iframe" && result.ready && entry.healDue) {
+    await ctx.runMutation(internal.sandboxHeal.claim, {
+      sandboxId: args.sandboxId, scheduleForRepo: args.repoId,
+    });
+  }
+  console.log(mode === "iframe" ? "[preview-iframe]" : "[preview-link]", {
+    mode, cacheHit, ready: result.ready,
+    resolveMs: resolved - started,
+    wakeAndAccessMs: authorized - resolved,
+    previewMs: Date.now() - authorized,
+    totalMs: Date.now() - started,
+  });
+  return result;
+}
+
+export const openPreviewLink = action({
+  args: {
+    kind: previewWakeKindValidator,
+    id: v.string(),
+    port: v.optional(v.number()),
+    poll: v.optional(v.boolean()),
+    warmOnly: v.optional(v.boolean()),
+  },
   returns: previewUrlResult,
-  handler: async (ctx, args) => {
+  handler: async (ctx, { kind, id, port, poll, warmOnly }): Promise<Infer<typeof previewUrlResult>> => {
+    const started = Date.now();
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const readTarget = () => ctx.runQuery(api.sandboxWake.getWakeTarget, { kind, id });
+    const initial = await readTarget();
+    if (!initial) throw new Error("You cannot access this preview.");
+    const resolved = Date.now();
+
+    const prepare = async (target: NonNullable<typeof initial>, mode: "active" | "wake" | "poll") => {
+      const { repoId, sandboxId } = target;
+      if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
+      return loadAppPreview(ctx, {
+        sandboxId, repoId, port: port ?? target.devPort ?? DEFAULT_PREVIEW_PORT,
+      }, identity.subject, { mode, warmOnly }, target.previewOrigin, started, resolved);
+    };
+
+    if (warmOnly) {
+      if (initial.status === "active" && initial.sandboxId && initial.previewOrigin)
+        return prepare(initial, "active");
+      return { ready: false, url: "", port: port ?? initial.devPort ?? DEFAULT_PREVIEW_PORT };
+    }
+    if (poll) return prepare(initial, "poll");
+    if (initial.status === "active" && initial.sandboxId) {
+      const preview = await prepare(initial, "active");
+      if (preview.ready && preview.url) return preview;
+    }
+    await ctx.runAction(api.sandboxWake.ensureEntitySandboxActive, { kind, id });
+    const current = await readTarget();
+    if (!current) throw new Error("You cannot access this preview.");
+    return prepare(current, "wake");
+  },
+});
+
+export const getPreviewUrl = action({
+  args: { ...previewUrlArgs, warmOnly: v.optional(v.boolean()) },
+  returns: previewUrlResult,
+  handler: async (ctx, args): Promise<Infer<typeof previewUrlResult>> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) {
       throw new Error("Not authenticated");
     }
+    if (args.navigationSync && args.checkReady && args.customTabPort === undefined &&
+        previewProxyPort(args.port) === VERCEL_PREVIEW_PROXY_PORT) {
+      const started = Date.now();
+      const access = await ctx.runQuery(api.sandboxWake.iframeAccess, {
+        repoId: args.repoId, sandboxId: args.sandboxId,
+      });
+      return loadAppPreview(ctx, args, identity.subject, {
+        mode: "iframe", healDue: access.healDue && !args.warmOnly, warmOnly: args.warmOnly,
+      }, access.origin, started, Date.now());
+    }
+    if (args.warmOnly) return { ready: false, url: "", port: args.port };
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);
   },
 });
 
-/**
- * Preview URL for a caller whose access has already been established — the MCP
- * `get_preview_url` tool, which resolves the chat as its user and so reads the
- * sandbox id off a document that user can see. There is no identity on an
- * internal action, so the caller must not reach this with an unchecked id.
- */
 export const previewUrlForAuthorizedSandbox = internalAction({
   args: { ...previewUrlArgs, clerkUserId: v.string() },
   returns: previewUrlResult,
@@ -884,7 +1024,6 @@ function isSandboxSetupRetryable(message: string): boolean {
   );
 }
 
-/** Creates or resumes a sandbox without performing repo sync. */
 export const createOrResumeSandbox = internalAction({
   args: {
     existingSandboxId: v.optional(v.string()),
@@ -1023,7 +1162,6 @@ export const createOrResumeSandbox = internalAction({
   },
 });
 
-/** Fetches a base branch from the remote origin into the sandbox. */
 export const fetchBaseBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1056,7 +1194,6 @@ export const fetchBaseBranch = internalAction({
   },
 });
 
-/** Checks out a previously fetched base branch in the sandbox. */
 export const checkoutBaseBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1071,7 +1208,6 @@ export const checkoutBaseBranch = internalAction({
   },
 });
 
-/** Configures the GitHub origin and sets up a working branch in the sandbox. */
 export const setupSandboxBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1087,7 +1223,6 @@ export const setupSandboxBranch = internalAction({
   },
 });
 
-/** Publishes the sandbox's current local branch using a fresh GitHub App token. */
 export const pushSandboxBranch = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1120,7 +1255,6 @@ export const pushSandboxBranch = internalAction({
   },
 });
 
-/** The sandbox's checked-out commit, e.g. the tip a push just published. */
 export const readSandboxHead = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.string(),
@@ -1130,34 +1264,22 @@ export const readSandboxHead = internalAction({
   },
 });
 
-/**
- * Per-turn auto-publish policy, written before the agent runs. With the
- * sender's `manualSideBranchPublish` flag on, only `branchName` (the chat
- * branch) is auto-committed and auto-pushed at turn end; side branches the
- * agent creates are left for it, or the user's "Commit & push", to publish.
- * Best-effort: a failed write keeps the previous turn's policy, never fails
- * the turn.
- */
 export const applyBranchPublishPolicy = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     userId: v.id("users"),
     branchName: v.string(),
+    readOnly: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
-      const [flags, sandbox] = await Promise.all([
-        ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
-          userId: args.userId,
-        }),
+      const [policy, sandbox] = await Promise.all([
+        readBranchPublishPolicy(ctx, args),
         getSandboxHandle(ctx, args.repoId, args.sandboxId),
       ]);
-      await writeAutoPublishPolicy(
-        sandbox,
-        flags.manualSideBranchPublish ? args.branchName : null,
-      );
+      await writeBranchPublishPolicy(sandbox, policy);
     } catch (error) {
       console.error(
         `[sandbox][execution] applyBranchPublishPolicy failed sandbox=${args.sandboxId} branch=${args.branchName}: ${errorMessage(error, "unknown error")}`,
@@ -1167,10 +1289,21 @@ export const applyBranchPublishPolicy = internalAction({
   },
 });
 
-/**
- * The branch chip's "Commit & push": commits the sandbox's uncommitted work on
- * the checked-out branch and pushes it, side branches included.
- */
+async function readBranchPublishPolicy(
+  ctx: ActionCtx,
+  args: { userId: Id<"users">; branchName: string; readOnly: boolean },
+): Promise<BranchPublishPolicy> {
+  if (args.readOnly) return { mode: "readOnly", chatBranch: args.branchName };
+  const flags = await ctx.runQuery(internal.auth.getExperimentalFlagsInternal, {
+    userId: args.userId,
+  });
+  return {
+    mode: "publish",
+    chatBranch: args.branchName,
+    pinned: flags.manualSideBranchPublish === true,
+  };
+}
+
 export const commitAndPushSandbox = action({
   args: { target: sandboxGitTargetValidator },
   returns: v.null(),
@@ -1207,14 +1340,6 @@ const pushLinkedRepoBranchResultValidator = v.object({
   published: v.boolean(),
 });
 
-/**
- * Publishes every linked repo's branch that has commits origin lacks — the
- * multi-repo counterpart of `pushSandboxBranch`, one push per `sessionRepos`
- * row cloned into the same sandbox. Each row is independent: a missing clone
- * directory or a network failure on one repo is logged and reported as
- * `{ pushed: false, published: false }` rather than aborting the loop, so one
- * bad linked repo never strands a good push on its siblings.
- */
 export const pushLinkedRepoBranches = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -1272,6 +1397,16 @@ export const pushLinkedRepoBranches = internalAction({
           `cd ${quotedPath} && git config --unset-all http.https://github.com/.extraheader 2>/dev/null; git remote set-url origin ${quote([`https://github.com/${row.owner}/${row.name}.git`])} && GIT_TERMINAL_PROMPT=0 git fetch --no-tags origin ${quote([row.baseBranch])}`,
           120,
         );
+        const checkedOut = (
+          await execHandle(sandbox, `cd ${quotedPath} && git branch --show-current`, 10)
+        ).trim();
+        if (checkedOut === row.branchName) {
+          await commitWorkingTree(
+            sandbox,
+            quotedPath,
+            "task: checkpoint uncommitted work at turn end",
+          );
+        }
         const rangeSpec = `origin/${row.baseBranch}..${row.branchName}`;
         const unpublishedCount = (
           await execHandle(
@@ -1319,7 +1454,7 @@ export const pushLinkedRepoBranches = internalAction({
 });
 
 type TraitEnvInput = {
-  reasoningLevel?: string;
+  reasoningLevel?: Infer<typeof reasoningLevelValidator>;
   thinkingEnabled?: boolean;
   use1mContext?: boolean;
   fastMode?: boolean;
@@ -1329,7 +1464,7 @@ function buildDaemonOptsSig(
   normalizedModel: string,
   allowedTools: string | undefined,
   providerAccountId: string | undefined,
-  providerAccountCredentialRevision: number | undefined,
+  providerAccountCredentialRevision: number | string | undefined,
   streamingEntityId: string,
   traits: TraitEnvInput,
   systemPrompt: string | undefined,
@@ -1339,13 +1474,24 @@ function buildDaemonOptsSig(
   const systemPromptSig = systemPrompt
     ? createHash("sha256").update(systemPrompt).digest("hex").slice(0, 12)
     : "";
-  return `${normalizedModel}|${allowedTools ?? ""}|${traits.reasoningLevel ?? ""}|${traits.thinkingEnabled === false ? "0" : ""}|${traits.use1mContext === true ? "1" : ""}|${fastMode}|${providerAccountId ?? ""}|${providerAccountCredentialRevision ?? ""}|${streamingEntityId}|${systemPromptSig}`;
+  const reasoningLevel = launchReasoningLevel(
+    normalizedModel,
+    traits.reasoningLevel,
+  );
+  return `${normalizedModel}|${allowedTools ?? ""}|${reasoningLevel ?? ""}|${traits.thinkingEnabled === false ? "0" : ""}|${traits.use1mContext === true ? "1" : ""}|${fastMode}|${providerAccountId ?? ""}|${providerAccountCredentialRevision ?? ""}|${streamingEntityId}|${systemPromptSig}`;
 }
 
-function buildTraitEnvVars(traits: TraitEnvInput): Record<string, string> {
+function buildTraitEnvVars(
+  normalizedModel: string,
+  traits: TraitEnvInput,
+): Record<string, string> {
   const env: Record<string, string> = {};
-  if (traits.reasoningLevel) {
-    env.AI_REASONING_EFFORT = traits.reasoningLevel;
+  const reasoningLevel = launchReasoningLevel(
+    normalizedModel,
+    traits.reasoningLevel,
+  );
+  if (reasoningLevel) {
+    env.AI_REASONING_EFFORT = reasoningLevel;
   }
   if (traits.thinkingEnabled === false) {
     env.AI_THINKING_ENABLED = "0";
@@ -1382,6 +1528,7 @@ type PrewarmEntityDaemonBaseParams = {
   sessionPersistenceId?: Infer<typeof sessionPersistenceIdValidator>;
   streamingEntityId?: string;
   skipPrewarm?: boolean;
+  ownerKind: SessionOwner["kind"];
 };
 
 type PrewarmEntityDaemonParams = PrewarmEntityDaemonBaseParams & {
@@ -1425,7 +1572,14 @@ async function runPrewarmEntityDaemon(
       );
       return { prewarmed: false };
     }
-    const systemPrompt = chatSystemPrompt(normalizedModel);
+    const systemPrompt = sessionSystemPrompt(normalizedModel, args.ownerKind);
+    const codexEnv = getAIModelProvider(normalizedModel) === "codex"
+      ? await codexLaunchEnv(ctx, {
+          repoId: args.repoId,
+          ownerUserId: args.credentialOwnerUserId ?? args.userId,
+          accountId: args.providerAccountId,
+        })
+      : undefined;
     const providerAccountCredentialRevision = args.providerAccountId
       ? await resolveProviderAccountCredentialRevision(
           ctx,
@@ -1438,7 +1592,9 @@ async function runPrewarmEntityDaemon(
       normalizedModel,
       args.allowedTools,
       args.providerAccountId,
-      providerAccountCredentialRevision,
+      codexEnv
+        ? createHash("sha256").update(codexEnv.CODEX_AUTH_JSON ?? "").digest("hex")
+        : providerAccountCredentialRevision,
       streamingEntityId,
       {
         reasoningLevel: args.reasoningLevel,
@@ -1604,6 +1760,7 @@ async function runPrewarmEntityDaemon(
 
       if (await skipIfStopped()) return { prewarmed: false };
       await ensureSandboxRunning(sandbox, {
+        onStarted: () => restoreRuntimeCredentials(ctx, sandbox, args.repoId),
         timeoutSeconds: ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
         skipDocker: true,
       });
@@ -1635,7 +1792,7 @@ async function runPrewarmEntityDaemon(
           extraEnvVars: {
             EVA_DAEMON_OPTS: optsSig,
             STREAMING_ENTITY_ID: streamingEntityId,
-            ...buildTraitEnvVars({
+            ...buildTraitEnvVars(normalizedModel, {
               reasoningLevel: args.reasoningLevel,
               thinkingEnabled: args.thinkingEnabled,
               use1mContext: args.use1mContext,
@@ -1760,7 +1917,6 @@ export const reconcileStaleActiveSandboxes = internalAction({
   },
 });
 
-/** Kills only the entity-scoped warm daemon (not the whole sandbox runner). */
 export const killEntityDaemon = internalAction({
   args: {
     sandboxId: v.string(),
@@ -1788,10 +1944,6 @@ export const killEntityDaemon = internalAction({
   },
 });
 
-/**
- * Warms the daemon of one session chat. Chats of a session share the sandbox
- * but each runs its own agent process, keyed by the chat id.
- */
 export const prewarmSessionDaemon = internalAction({
   args: chatDaemonPrewarmArgsFields,
   returns: v.object({ prewarmed: v.boolean() }),
@@ -1803,7 +1955,6 @@ export const prewarmSessionDaemon = internalAction({
   },
 });
 
-/** Boots a session chat's daemon; run in-process by the resume action, or scheduled. */
 export async function prewarmSessionChatDaemon(
   ctx: ActionCtx,
   args: ObjectType<typeof chatDaemonPrewarmArgsFields>,
@@ -1831,6 +1982,8 @@ export async function prewarmSessionChatDaemon(
     credentialOwnerUserId: args.credentialOwnerUserId,
     sessionPersistenceId: args.sessionPersistenceId,
     skipPrewarm,
+    ownerKind:
+      context === null ? "standalone" : sessionOwner(context.session).kind,
     entityTable: "sessionChats",
   });
 }
@@ -1849,6 +2002,7 @@ const launchArgs = {
   fastMode: v.optional(v.boolean()),
   allowedTools: v.optional(v.string()),
   systemPrompt: v.optional(v.string()),
+  outputSchema: v.optional(v.string()),
   repoId: v.id("githubRepos"),
   streamingEntityId: v.optional(v.string()),
   runId: v.optional(v.string()),
@@ -1906,21 +2060,23 @@ async function launchAgentOnSandbox(
   if (args.requireTaskCommit === true) {
     extraEnvVars.REQUIRE_TASK_COMMIT = "true";
   }
+  if (args.outputSchema) {
+    extraEnvVars.AI_OUTPUT_SCHEMA = args.outputSchema;
+  }
   if (args.turnId !== undefined && args.turnLeaseGeneration !== undefined) {
     extraEnvVars.TURN_ID = String(args.turnId);
     extraEnvVars.TURN_LEASE_GENERATION = String(args.turnLeaseGeneration);
   }
+  const normalizedModel = normalizeAIModel(args.model);
   Object.assign(
     extraEnvVars,
-    buildTraitEnvVars({
+    buildTraitEnvVars(normalizedModel, {
       reasoningLevel: args.reasoningLevel,
       thinkingEnabled: args.thinkingEnabled,
       use1mContext: args.use1mContext,
       fastMode: args.fastMode,
     }),
   );
-
-  const normalizedModel = normalizeAIModel(args.model);
   const claudeSessionId =
     getAIModelProvider(normalizedModel) === "claude" &&
     args.sessionPersistenceId
@@ -1948,12 +2104,12 @@ async function launchAgentOnSandbox(
       enableMcp: true,
     },
   );
+  await measureServer(ctx, "agentLaunch", launchStartedAt);
   console.log(
     `[sandbox][execution] launchOnExistingSandbox finished in ${Date.now() - launchStartedAt}ms entityId=${args.entityId} sandboxId=${args.sandboxId}`,
   );
 }
 
-/** Launches an AI agent script on an existing sandbox with streaming and token setup. */
 export const launchOnExistingSandbox = internalAction({
   args: launchArgsValidator.fields,
   returns: v.null(),
@@ -1963,13 +2119,6 @@ export const launchOnExistingSandbox = internalAction({
   },
 });
 
-/**
- * Launches a one-shot agent (automation, PR recap, doc interview, evaluation,
- * test generation) under its own durable turn: opens
- * the turn already leased, then launches with the lease so the callback
- * heartbeats and completes fenced. A launch that throws closes the turn, so
- * the reconciler never tears down a workflow that handled the failure itself.
- */
 export const launchAgentTurn = internalAction({
   args: {
     ...launchArgs,

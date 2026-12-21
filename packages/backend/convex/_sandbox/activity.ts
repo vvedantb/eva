@@ -9,7 +9,6 @@ import {
 import { shouldTouchActivity } from "./idlePolicy";
 import { findSandboxOwnerBySandboxId, type ResolvedSandboxOwner } from "./owner";
 
-/** Identifies the entity a sandbox belongs to, independent of its sandbox id. */
 export interface SandboxActivityRef {
   kind: Doc<"sandboxActivity">["kind"];
   entityId: string;
@@ -26,11 +25,6 @@ export function activityRefForOwner(
   return { kind: owner.kind, entityId: String(owner.doc._id) };
 }
 
-/**
- * Builds the ref from a bare session id. Uses `normalizeId` only, so it costs
- * no reads; null for ids from other tables. Session chats share their
- * session's sandbox; callers that hold a chat pass the session id.
- */
 export function activityRefForParentId(
   db: GenericDatabaseReader<DataModel>,
   parentId: string,
@@ -52,18 +46,11 @@ export async function getSandboxActivity(
     .first();
 }
 
-/** How a human interaction reached the sandbox, and who made it when known. */
 export interface UserActivityAttribution {
   source: SandboxActivitySource;
   userId?: Id<"users">;
 }
 
-/**
- * Upserts the last-interaction stamp and its attribution. Skips the write while
- * the stamp is younger than `ACTIVITY_TOUCH_MIN_INTERVAL_MS` AND the source and
- * user are unchanged, so a 3 s preview poll costs one write per minute at most,
- * yet a chat message right after preview traffic still records "chat".
- */
 export async function touchUserActivity(
   ctx: MutationCtx,
   ref: SandboxActivityRef,
@@ -89,7 +76,6 @@ export async function touchUserActivity(
   await ctx.db.patch(row._id, patch);
 }
 
-/** Records that an agent turn or run finished for the entity. */
 export async function touchAgentFinished(
   ctx: MutationCtx,
   ref: SandboxActivityRef,
@@ -104,7 +90,6 @@ export async function touchAgentFinished(
   await ctx.db.patch(row._id, { lastAgentFinishedAt: now });
 }
 
-/** `touchUserActivity` for callers that only know the sandbox id. No-op when unowned. */
 export async function touchUserActivityBySandboxId(
   ctx: MutationCtx,
   sandboxId: string,
@@ -116,11 +101,6 @@ export async function touchUserActivityBySandboxId(
   await touchUserActivity(ctx, activityRefForOwner(owner), attribution, now);
 }
 
-/**
- * Internal entry for actions and HTTP routes that hold a sandbox id. Actions
- * pass the caller's Clerk subject (`identity.subject`); it resolves to a user
- * row here because actions cannot read the database.
- */
 export const touchBySandbox = internalMutation({
   args: {
     sandboxId: v.string(),
@@ -144,7 +124,6 @@ export const touchBySandbox = internalMutation({
   },
 });
 
-/** Internal entry for actions that hold the entity ref (e.g. the idle sweep). */
 export const touchUser = internalMutation({
   args: {
     ...sandboxActivityRefArgs,

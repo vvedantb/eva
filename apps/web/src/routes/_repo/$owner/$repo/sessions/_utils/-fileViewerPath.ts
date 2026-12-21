@@ -14,12 +14,6 @@ function normalizeRoot(root: string | null): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-/**
- * The path as it should be shown and handed to the highlighter: relative to the
- * sandbox repo root when the file sits under it, otherwise the absolute path.
- * A file outside the root (say `/tmp/out.log`) keeps its full path — shortening
- * it would claim it lives in the repo.
- */
 export function repoRelativeName(absPath: string, root: string | null): string {
   const path = normalizeSlashes(absPath);
   const base = normalizeRoot(root);
@@ -30,10 +24,6 @@ export function repoRelativeName(absPath: string, root: string | null): string {
   return relative === "" ? path : relative;
 }
 
-/**
- * Directory segments followed by the file name, for the header breadcrumb.
- * Empty for an empty path so the header can render nothing rather than a dot.
- */
 export function fileBreadcrumbSegments(
   absPath: string,
   root: string | null,

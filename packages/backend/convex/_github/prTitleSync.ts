@@ -2,10 +2,6 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-/**
- * Best-effort: when a session/project/task is renamed, push `Eva: <title>` to
- * the linked GitHub PR. No-ops on empty titles or missing repos.
- */
 export async function schedulePrTitleSync(
   ctx: MutationCtx,
   args: {

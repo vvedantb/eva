@@ -15,6 +15,7 @@ import {
   IconClock,
   IconEye,
   IconFileText,
+  IconAt,
   IconMessageCircle,
   IconMoon,
   IconRadioactive,
@@ -38,6 +39,7 @@ const ENTRY_ICONS: Record<string, Icon> = {
   "thermo-nuclear-code-review": IconRadioactive,
   "ci-autofix": IconTool,
   "review-responder": IconMessageCircle,
+  "mention-responder": IconAt,
   "issue-to-task": IconTicket,
   "memory-dreaming": IconMoon,
 };
@@ -56,11 +58,6 @@ interface SystemAutomationCardProps {
   onUninstall: () => void;
 }
 
-/**
- * One entry in the Automations Hub: an eva-managed automation the user installs
- * into this app. Installing adds it to the app's automations (where it can be
- * enabled, disabled and run); uninstalling takes it back out.
- */
 export function SystemAutomationCard({
   entryKey,
   title,

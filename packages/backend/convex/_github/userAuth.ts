@@ -78,12 +78,6 @@ async function storeToken(
   });
 }
 
-/**
- * Trades an authorization code for a user token and stores it.
- *
- * Called from the OAuth callback, where the caller's identity comes from the
- * redeemed state nonce rather than from Convex auth.
- */
 export async function exchangeCodeForUserToken(
   ctx: ActionCtx,
   userId: Id<"users">,
@@ -93,12 +87,6 @@ export async function exchangeCodeForUserToken(
   await storeToken(ctx, userId, toResolvedToken(authentication));
 }
 
-/**
- * Node-side half of the OAuth callback, which runs in the isolate.
- *
- * Internal-only, and it trusts `userId`: the http action establishes it by
- * redeeming the single-use state nonce, and nothing else may call this.
- */
 export const completeUserAuthorization = internalAction({
   args: { userId: v.id("users"), code: v.string() },
   returns: v.null(),
@@ -147,16 +135,6 @@ export interface InstallationRepo {
   url: string;
 }
 
-/**
- * The repositories the *caller* can see inside an installation, proving they
- * belong to it.
- *
- * This is the check a client-supplied `installationId` cannot substitute for:
- * GitHub resolves the installation against the user's own token, so an id the
- * caller has no claim to comes back as 403/404 rather than as somebody else's
- * repository list. Never swap this for an installation token — that
- * authenticates as the App, which can read every installation it is part of.
- */
 export async function listInstallationReposForUser(
   ctx: ActionCtx,
   userId: Id<"users">,
@@ -192,13 +170,6 @@ export async function listInstallationReposForUser(
   }));
 }
 
-/**
- * Throws unless the caller can see `owner/name` inside `installationId`.
- *
- * Guards the write path: binding an Eva repo row to an installation grants the
- * ability to mint installation tokens for it, so the caller has to prove
- * GitHub-side access to that specific repository first.
- */
 export async function assertUserCanUseRepo(
   ctx: ActionCtx,
   userId: Id<"users">,

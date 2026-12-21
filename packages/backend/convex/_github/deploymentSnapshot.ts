@@ -17,7 +17,6 @@ export type DeploymentStatusItem = {
   created_at?: string;
 };
 
-/** Narrow Octokit `rest.repos` surface used by deployment polling. */
 export type GitHubReposDeploymentApi = {
   getBranch: (args: {
     owner: string;
@@ -38,7 +37,6 @@ export type GitHubReposDeploymentApi = {
   }) => Promise<{ data: DeploymentStatusItem[] }>;
 };
 
-/** Latest status row for one deployment, or null when GitHub has none yet. */
 export async function fetchLatestDeploymentStatus(params: {
   repos: Pick<GitHubReposDeploymentApi, "listDeploymentStatuses">;
   owner: string;
@@ -74,19 +72,10 @@ export type GitHubDeploymentSnapshot =
       perCommitUrl: string | undefined;
     };
 
-/**
- * Prod (2026-09-11): `pollSessionDeploymentStatus` logged ERROR for GitHub
- * `Branch not found` while retrying session branches that were not pushed yet
- * or had already been deleted. That is an expected poll miss.
- */
 export function isMissingGithubBranchError(error: Error): boolean {
   return error.message.toLowerCase().includes("branch not found");
 }
 
-/**
- * One GitHub read for a branch's latest deployment. Callers own persist,
- * URL alias resolution, and retry scheduling.
- */
 export async function fetchGitHubDeploymentSnapshot(params: {
   repos: GitHubReposDeploymentApi;
   owner: string;

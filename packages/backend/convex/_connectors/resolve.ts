@@ -10,17 +10,24 @@ import { connectorProviderValidator } from "../validators";
 import { pickConnectorToken, type PickedConnectorToken } from "./pick";
 import {
   CONNECTOR_PROVIDERS,
-  CONNECTORS,
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
-import { resolveUserAccessToken } from "./oauth";
+import { resolveAccessToken } from "./oauth";
 import {
   connectorMcpEntry,
+  connectorUpstream,
   EVA_CONNECTOR_MCP_ENV,
-  isConnectorEnabled,
-  type ConnectorMcpEntry,
+  type ConnectorUpstream,
+  type AppConnectorSetting,
 } from "./launchEntry";
+
+interface GatewayCaller {
+  userId: Id<"users">;
+  repoId: Id<"githubRepos">;
+  teamId: Id<"teams"> | null;
+  settings: AppConnectorSetting[];
+}
 
 async function repoEnvVars(
   ctx: ActionCtx,
@@ -31,107 +38,116 @@ async function repoEnvVars(
 
 async function accessTokenOrNull(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  teamId: Id<"teams">,
   provider: ConnectorProvider,
+  rejected: string | null,
 ): Promise<string | null> {
-  return await resolveUserAccessToken(ctx, userId, provider).catch(
-    (): string | null => null,
+  return await resolveAccessToken(ctx, teamId, provider, rejected).catch(
+    (error: Error): string | null => {
+      console.warn(
+        `[connectors] ${provider} token refresh failed teamId=${teamId}: ${error.message}`,
+      );
+      return null;
+    },
   );
 }
 
 async function pickToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  teamId: Id<"teams"> | null,
   provider: ConnectorProvider,
   envVars: Promise<Record<string, string>>,
+  rejected: string | null = null,
 ): Promise<PickedConnectorToken | null> {
-  const [ownToken, vars] = await Promise.all([
-    accessTokenOrNull(ctx, userId, provider),
+  const [teamToken, vars] = await Promise.all([
+    teamId ? accessTokenOrNull(ctx, teamId, provider, rejected) : null,
     envVars,
   ]);
-  const envToken = pickEnvToken(vars, provider);
-  if (ownToken) return pickConnectorToken(ownToken, envToken);
-  const sharedOwnerId = await ctx.runQuery(
-    internal._connectors.tokens.getSharedConnectionOwner,
-    { userId, provider },
-  );
-  const sharedToken = sharedOwnerId
-    ? await accessTokenOrNull(ctx, sharedOwnerId, provider)
-    : null;
-  return pickConnectorToken(sharedToken, envToken);
+  return pickConnectorToken(teamToken, pickEnvToken(vars, provider));
 }
 
-/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
   provider: ConnectorProvider,
   repoId: Id<"githubRepos"> | null,
 ): Promise<PickedConnectorToken | null> {
-  return await pickToken(ctx, userId, provider, repoEnvVars(ctx, repoId));
+  const teamId = repoId
+    ? (
+        await ctx.runQuery(
+          internal._connectors.repoSettings.getRepoConnectorSettings,
+          { repoId },
+        )
+      ).teamId
+    : null;
+  return await pickToken(ctx, teamId, provider, repoEnvVars(ctx, repoId));
 }
 
-export const resolveAccessToken = internalAction({
+export const resolveGatewayTarget = internalAction({
   args: {
-    userId: v.id("users"),
+    clerkUserId: v.string(),
+    repoId: v.string(),
     provider: connectorProviderValidator,
-    repoId: v.union(v.id("githubRepos"), v.null()),
+    rejected: v.union(v.string(), v.null()),
   },
   returns: v.union(
     v.object({
-      token: v.string(),
-      source: v.union(v.literal("oauth"), v.literal("env")),
+      url: v.string(),
+      auth: v.string(),
+      readTools: v.union(v.array(v.string()), v.null()),
     }),
     v.null(),
   ),
-  handler: async (ctx, args) =>
-    await resolveConnectorToken(ctx, args.userId, args.provider, args.repoId),
+  handler: async (ctx, args): Promise<ConnectorUpstream | null> => {
+    const caller: GatewayCaller | null = await ctx.runQuery(
+      internal._connectors.repoSettings.getGatewayCaller,
+      { clerkUserId: args.clerkUserId, repoId: args.repoId },
+    );
+    if (!caller) return null;
+    const token = await pickToken(
+      ctx,
+      caller.teamId,
+      args.provider,
+      repoEnvVars(ctx, caller.repoId),
+      args.rejected,
+    );
+    return token
+      ? connectorUpstream(args.provider, token, caller.settings)
+      : null;
+  },
 });
 
-/**
- * Env injected at sandbox launch: the repo's enabled connectors as one
- * `EVA_CONNECTOR_MCP` list, plus the raw OAuth token for CLI use where the
- * connector has one (`LINEAR_API_KEY`, `FIGMA_API_KEY`).
- */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
-  userId: Id<"users">,
   repoId: Id<"githubRepos">,
+  gateway: { baseUrl: string; auth: string },
 ): Promise<Record<string, string>> {
   const envVars = repoEnvVars(ctx, repoId);
   envVars.catch(() => undefined);
-  const settings = await ctx.runQuery(
+  const { settings, teamId } = await ctx.runQuery(
     internal._connectors.repoSettings.getRepoConnectorSettings,
     { repoId },
   );
-  const enabled = CONNECTOR_PROVIDERS.filter((provider) =>
-    isConnectorEnabled(provider, settings),
-  );
   const picked = await Promise.all(
-    enabled.map(async (provider) => ({
+    CONNECTOR_PROVIDERS.map(async (provider) => ({
       provider,
-      token: await pickToken(ctx, userId, provider, envVars),
+      token: await pickToken(ctx, teamId, provider, envVars),
     })),
   );
-  const env: Record<string, string> = {};
-  const entries: ConnectorMcpEntry[] = [];
-  for (const { provider, token } of picked) {
-    if (!token) continue;
-    const apiKeyEnv = CONNECTORS[provider].apiKeyEnv;
-    if (token.source === "oauth" && apiKeyEnv) env[apiKeyEnv] = token.token;
-    const entry = connectorMcpEntry(provider, token, settings);
-    if (entry) entries.push(entry);
-  }
-  if (entries.length > 0) env[EVA_CONNECTOR_MCP_ENV] = JSON.stringify(entries);
-  return env;
+  const entries = picked.flatMap(({ provider, token }) => {
+    const entry = token && connectorMcpEntry(provider, token, settings, gateway);
+    return entry ? [entry] : [];
+  });
+  return entries.length > 0
+    ? { [EVA_CONNECTOR_MCP_ENV]: JSON.stringify(entries) }
+    : {};
 }
 
 export const resolveLaunchEnv = internalAction({
   args: {
-    userId: v.id("users"),
     repoId: v.id("githubRepos"),
+    gateway: v.object({ baseUrl: v.string(), auth: v.string() }),
   },
   returns: v.record(v.string(), v.string()),
   handler: async (ctx, args) =>
-    await resolveConnectorLaunchEnv(ctx, args.userId, args.repoId),
+    await resolveConnectorLaunchEnv(ctx, args.repoId, args.gateway),
 });

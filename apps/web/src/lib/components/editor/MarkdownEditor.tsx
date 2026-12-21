@@ -41,9 +41,7 @@ export function MarkdownEditor({
     },
   });
 
-  /* eslint-disable no-effect/no-pass-data-to-parent --
-     Hands the parent a getter, not data: the TipTap instance is created here
-     and only exists after mount, so the parent cannot own it. */
+  /* eslint-disable no-effect/no-pass-data-to-parent */
   useEffect(() => {
     onEditorReady(() => {
       if (!editor) return null;

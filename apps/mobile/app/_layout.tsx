@@ -4,11 +4,9 @@ import { loadLastCrash, saveLastCrash } from "@/logging/lastCrash";
 
 import { useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import {
-  InstrumentSans_400Regular,
-  InstrumentSans_500Medium,
-  InstrumentSans_600SemiBold,
-} from "@expo-google-fonts/instrument-sans";
+import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
+import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
+import { InstrumentSans_600SemiBold } from "@expo-google-fonts/instrument-sans/600SemiBold";
 import { AuthProviders } from "@vvedantb/native-ui/auth";
 import { GestureHandlerProvider } from "@vvedantb/native-ui/gesture-handler";
 import { KeyboardControllerProvider } from "@vvedantb/native-ui/keyboard-controller";
@@ -63,7 +61,6 @@ function useTimedOut(ms: number): boolean {
   return timedOut;
 }
 
-/** Render errors in any screen land here (expo-router picks up this export). */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <NativeUiProvider>

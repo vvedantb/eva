@@ -12,10 +12,6 @@ const toneClass: Record<StatusTone, string> = {
   neutral: "bg-surface-secondary text-muted-foreground",
 };
 
-/**
- * Soft pastel status pill (the "Top" / "Check" / "Positive" chips from the
- * reference). Background + saturated text from the shared semantic tokens.
- */
 export function StatusChip({
   tone,
   icon: Icon,

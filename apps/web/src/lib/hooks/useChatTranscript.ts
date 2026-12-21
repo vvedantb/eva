@@ -15,29 +15,10 @@ export type TranscriptParentId = FunctionArgs<
   typeof api.messages.listByParent
 >["parentId"];
 
-/** One row of a chat transcript (session chat tab, quick task or project). */
 export type TranscriptMessage = FunctionReturnType<
   typeof api.messages.listByParent
 >[number];
 
-/**
- * The newest part of a chat's transcript, kept live.
- *
- * The chat paints from the tail: a small, constant-size result. It then
- * follows `since` the tail's oldest row, which grows as messages arrive but
- * never slides, so rows never drop off its top and older history
- * (`useOlderTranscript`) joins it without a gap. Row ids are the same in
- * both, so the swap moves nothing on screen.
- *
- * The live query subscribes only after the tail resolved: its args come from
- * the tail, and two queries sent together would answer together. Once live
- * rows land the tail unsubscribes: both cover the newest rows, and each
- * message write re-ran both.
- *
- * `"skip"` (hidden session shells) holds only the tail, like `useHeldQuery`:
- * holding every hidden shell's longer rows kept them all in memory. On
- * return the tail paints at once and the live rows swap in by row id.
- */
 export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const skipped = parentId === "skip";
   const [liveArgs, setLiveArgs] = useState<
@@ -46,20 +27,16 @@ export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const ownArgs =
     !skipped && liveArgs?.parentId === parentId ? liveArgs : undefined;
   const live = useQuery(api.messages.listByParent, ownArgs ?? "skip");
-  const tail = useHeldQuery(
+  const tail = useQuery(
     api.messages.listByParent,
-    skipped || live !== undefined ? "skip" : transcriptTailArgs(parentId),
+    skipped || ownArgs !== undefined ? "skip" : transcriptTailArgs(parentId),
   );
   if (!skipped && tail !== undefined && ownArgs === undefined) {
     setLiveArgs(transcriptLiveArgs(parentId, tail));
   }
-  return live ?? tail;
+  return useHeldResult(live ?? tail, skipped ? null : parentId);
 }
 
-/**
- * What a chat needs loaded: one row (a rail tick, a link), or the oldest
- * older row matching a find query (`searchOlderByParent`).
- */
 export type TranscriptReach = { messageId: string } | { search: string };
 
 interface OlderState {
@@ -68,21 +45,6 @@ interface OlderState {
   reach: TranscriptReach | undefined;
 }
 
-/**
- * History above a chat's live rows, loaded only when the reader goes there:
- * scrolling up (`loadOlder`), a jump-rail tick or a find query (`reach`), or a
- * shared message link (`?message=`, read here so the open chat loads down to
- * it).
- *
- * One query, `before` the oldest live row, whose size doubles per step. Its
- * args are fixed per step, so it caches and holds like any other query, and a
- * new step keeps the previous rows painted until it lands.
- *
- * `hasOlder` is false until the server says there is history above.
- * `isReaching` is true until a `reach` target is loaded or out of range.
- * `loadOlder` and `reach` only set state, so they keep their identity across
- * renders: ChatBody hands them to memoised rows.
- */
 export function useOlderTranscript({
   parentId,
   live,
@@ -122,7 +84,14 @@ export function useOlderTranscript({
   const requested =
     args === "skip" ? 0 : (args.tail ?? Number.POSITIVE_INFINITY);
   const exhausted = loaded !== undefined && loaded.length < requested;
-  const hasOlder = own.steps === 0 ? probe === true : !exhausted;
+  const hasOlder =
+    live === undefined
+      ? undefined
+      : before === undefined
+        ? false
+        : own.steps === 0
+          ? probe
+          : !exhausted;
   const isLoading =
     (args !== "skip" && loaded === undefined) ||
     (probeArgs !== "skip" && probe === undefined);

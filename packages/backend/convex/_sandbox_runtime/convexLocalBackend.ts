@@ -1,51 +1,42 @@
 /**
  * Pin local Convex backend binaries for Vercel sandboxes.
  *
- * Vercel Sandbox is Amazon Linux 2023 (glibc 2.34). Convex linux-gnu
- * precompiles from `precompiled-2026-07-15-*` onward require GLIBC_2.35
- * (`libm.so.6`), so `npx convex dev` dies before writing `CONVEX_DEPLOYMENT`.
- * Pin binary must be ≤ 2026-07-14 (ELF VERNEED max GLIBC_2.34).
+ * Convex linux-gnu precompiles from `precompiled-2026-07-15-*` onward need
+ * glibc 2.35. Ubuntu sandboxes have it and run the pinned build. Sandboxes
+ * restored from an Amazon Linux 2023 snapshot (glibc 2.34) get the legacy
+ * build, the last one that starts there. On the same database the legacy build
+ * idles at about 6.4 GB and the pinned build at about 0.3 GB.
  *
  * CarePulse uses anonymous mode, which rejects `--local-backend-version`. We
  * download a known-good binary and plant it into the CLI cache directory named
  * after "latest" so the cache hit serves our binary. The sandbox often gets
  * 403 from version.convex.dev (urllib), while the Convex CLI still resolves
- * latest successfully — so we always also plant under
- * EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION.
+ * latest successfully, so we always also plant under the pinned version.
  */
 export const PINNED_CONVEX_LOCAL_BACKEND_VERSION =
-  "precompiled-2026-07-14-7b3d1a5";
+  "precompiled-2026-12-21-26984c6";
 
-/** Cache label the CLI currently treats as latest (from version.convex.dev). */
-export const EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION =
-  "precompiled-2026-07-21-82d5e9f";
+export const LEGACY_GLIBC_CONVEX_LOCAL_BACKEND_VERSION =
+  "precompiled-2026-07-14-7b3d1a5";
 
 const LINUX_X64_ARTIFACT = "convex-local-backend-x86_64-unknown-linux-gnu.zip";
 
-/** True when the command likely starts or talks to a local Convex backend. */
 export function isConvexBackendCommand(command: string): boolean {
   return /\bconvex\b/i.test(command);
 }
 
-/** Local backend health endpoint (anonymous mode serves the cloud API here). */
 export const CONVEX_LOCAL_BACKEND_HEALTH_URL = "http://127.0.0.1:3210/version";
 
-/**
- * Log line `convex dev` prints once functions are deployed and serving — the
- * readiness signal eva's native watcher greps for in `/tmp/bg-<i>.log`, so
- * repos no longer need hand-rolled grep loops in their startupCommands.
- */
 export const CONVEX_FUNCTIONS_READY_LOG_LINE = "Convex functions ready";
 
-/**
- * 5s polls the seed run spends waiting for that line before importing data.
- *
- * Bounded because the wait is non-fatal: a repo whose first push cannot
- * succeed until the seeds run never prints it, and pays the whole cap once
- * per build. 300s is well clear of an observed cold push (8s on cost-model-ts,
- * ~60s on CarePulse) while staying cheaper than the failed build it prevents.
- */
 export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
+
+/**
+ * An empty backend fails its first push with this line when `auth.config.ts`
+ * reads an env var. The seed commands set the var, so waiting cannot help.
+ */
+export const CONVEX_AUTH_ENV_MISSING_LOG_LINE =
+  "is used in auth config file but its value was not set";
 
 function findLocalDeploymentConfig(repoDir: string): string {
   return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
@@ -103,26 +94,6 @@ const CONVEX_DATA_BEFORE_SCHEMA_FLAG = "/tmp/eva-convex-data-before-schema";
 
 const CONVEX_BACKEND_WATCHDOG_MISSES = 6;
 
-/**
- * Shell lines that start a watchdog on the local backend for the rest of the
- * seed run, once the readiness gate has seen it healthy.
- *
- * The supervisor only restarts a backend that never came up. One that dies
- * later — mid-import on CarePulse eprocurement, every build since 2026-10-28 —
- * leaves `convex dev` retrying forever and the seed command blocked on it, so
- * the build only ends at the workflow timeout as "state: running", with the
- * cause scrolled out of the log tail. The watchdog writes the failure marker
- * (the poll step reads it at once), records memory and OOM evidence at the
- * moment of death, and kills the seed script. `$$` is the script's own PID.
- *
- * While healthy and until a schema is active, it also asks the backend whether
- * it holds documents with no schema. Then the first push must validate every
- * document and backfill every index at once — on eprocurement (1.1M documents)
- * that passed 14 GB of 16 and the kernel OOM-killed the backend. So an OOM kill
- * gets its cause in the marker:
- * - `convex-oom-before-schema`: data was loaded before the functions were pushed.
- * - `convex-backend-oom`: the schema was in place; the data needs more memory.
- */
 export function buildConvexBackendWatchdogLines(repoDir: string): string[] {
   const query = (path: string) =>
     `curl -sf -m 10 -X POST "http://127.0.0.1:$eva_port/api/query" -H 'Content-Type: application/json' -H "Authorization: Convex $eva_key" -d '{"path":"${path}","args":[{}],"format":"json"}' 2>/dev/null`;
@@ -170,7 +141,6 @@ export function buildConvexBackendWatchdogLines(repoDir: string): string[] {
   ];
 }
 
-/** Stops the watchdog before stop commands shut the backend down on purpose. */
 export const STOP_CONVEX_BACKEND_WATCHDOG_LINE =
   'kill "$eva_convex_watchdog" 2>/dev/null || true';
 
@@ -197,7 +167,7 @@ function buildConvexSupervisorLines(command: string): string[] {
     '  if [ "$eva_verdict" = healthy ]; then',
     '    echo "[eva-supervisor] local backend healthy after ${eva_waited}s"',
     '    wait "$eva_child" 2>/dev/null',
-    "    exit 0",
+    "    exit $?",
     "  fi",
     '  if [ "$eva_verdict" = exited ]; then',
     "    if [ $eva_attempt -ge 3 ]; then",
@@ -211,12 +181,12 @@ function buildConvexSupervisorLines(command: string): string[] {
     "  fi",
     `  if ! grep -q "${CONVEX_LOCAL_BACKEND_WEDGE_LOG_LINE}" "$eva_bg_log" 2>/dev/null; then`,
     '    wait "$eva_child" 2>/dev/null',
-    "    exit 0",
+    "    exit $?",
     "  fi",
     "  if [ $eva_attempt -ge 3 ]; then",
     '    echo "[eva-supervisor] local backend still down after 3 attempts; leaving convex dev running"',
     '    wait "$eva_child" 2>/dev/null',
-    "    exit 0",
+    "    exit $?",
     "  fi",
     '  echo "[eva-supervisor] local backend not healthy after ${eva_waited}s — restarting convex dev (attempt $eva_attempt/3)"',
     '  kill -TERM -- "-$eva_child" 2>/dev/null || true',
@@ -229,18 +199,10 @@ function buildConvexSupervisorLines(command: string): string[] {
   ];
 }
 
-/**
- * Shell script body for launching a Convex-related background command.
- *
- * Unsets CONVEX_AGENT_MODE, plants a glibc-compatible backend binary under the
- * CLI's "latest" cache label(s), aligns .convex config.json so non-TTY convex
- * dev skips auto-upgrade, then runs the original command under the self-heal
- * supervisor (see buildConvexSupervisorLines).
- */
 export function buildConvexBackgroundScriptBody(command: string): string {
   const pinLiteral = JSON.stringify(PINNED_CONVEX_LOCAL_BACKEND_VERSION);
-  const expectedLatestLiteral = JSON.stringify(
-    EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION,
+  const legacyLiteral = JSON.stringify(
+    LEGACY_GLIBC_CONVEX_LOCAL_BACKEND_VERSION,
   );
   const artifactLiteral = JSON.stringify(LINUX_X64_ARTIFACT);
   return [
@@ -248,8 +210,11 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "find /tmp -maxdepth 1 -type d -name '.tmp*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true",
     "python3 - <<'PY'",
     "import glob, json, os, pathlib, shutil, subprocess, tempfile, urllib.request, zipfile",
-    `PIN = ${pinLiteral}`,
-    `EXPECTED_LATEST = ${expectedLatestLiteral}`,
+    `PINNED = ${pinLiteral}`,
+    `LEGACY = ${legacyLiteral}`,
+    "glibc = tuple(int(n) for n in os.confstr('CS_GNU_LIBC_VERSION').split()[1].split('.')[:2])",
+    "legacy_glibc = glibc < (2, 35)",
+    "PIN = LEGACY if legacy_glibc else PINNED",
     `ARTIFACT = ${artifactLiteral}`,
     "CURL = ['curl', '-fSL', '--http1.1', '--retry', '5', '--retry-delay', '5', '--retry-all-errors']",
     "def download_release_asset(repo, tag, asset, output):",
@@ -293,9 +258,9 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "    print(f'urllib version api failed ({e})')",
     "  return None",
     "fetched = fetch_latest()",
-    "latest = fetched or EXPECTED_LATEST",
-    "print(f'convex local backend: fetched={fetched} plant_as={latest} pin_binary={PIN}')",
-    "labels = {PIN, EXPECTED_LATEST, latest}",
+    "latest = fetched or PINNED",
+    "print(f'convex local backend: glibc={glibc} fetched={fetched} plant_as={latest} pin_binary={PIN}')",
+    "labels = {PINNED, latest}",
     "cache_roots = []",
     "for root in (",
     "  os.path.expanduser('~/.cache/convex/binaries'),",
@@ -316,6 +281,8 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "    try:",
     "      os.makedirs(dest_dir, exist_ok=True)",
     "      exec_path = exec_path_of(dest_dir)",
+    "      # Snapshot pruning hard-links equal binaries; replace the link, not the shared file.",
+    "      if os.path.lexists(exec_path): os.unlink(exec_path)",
     "      shutil.copy2(src, exec_path)",
     "      os.chmod(exec_path, 0o755)",
     "      open(os.path.join(dest_dir, '.eva-glibc-pin'), 'w').write(PIN + '\\n')",
@@ -335,13 +302,19 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "  with tempfile.TemporaryDirectory() as td:",
     "    zpath = os.path.join(td, ARTIFACT)",
     "    print(f'downloading {url}')",
-    "    download_release_asset('get-convex/convex-backend', PIN, ARTIFACT, zpath)",
-    "    with zipfile.ZipFile(zpath) as zf:",
-    "      zf.extractall(td)",
-    "    matches = list(pathlib.Path(td).rglob('convex-local-backend'))",
-    "    if not matches:",
-    "      raise SystemExit(f'pin zip missing convex-local-backend: {os.listdir(td)}')",
-    "    plant_all(str(matches[0]), needed)",
+    "    try:",
+    "      download_release_asset('get-convex/convex-backend', PIN, ARTIFACT, zpath)",
+    "    except Exception as e:",
+    "      # Any build runs on this glibc, so a cached one beats no backend at all.",
+    "      if legacy_glibc: raise",
+    "      print(f'pin download failed ({e}); using the cached or CLI-fetched build')",
+    "    else:",
+    "      with zipfile.ZipFile(zpath) as zf:",
+    "        zf.extractall(td)",
+    "      matches = list(pathlib.Path(td).rglob('convex-local-backend'))",
+    "      if not matches:",
+    "        raise SystemExit(f'pin zip missing convex-local-backend: {os.listdir(td)}')",
+    "      plant_all(str(matches[0]), needed)",
     "for p in glob.glob('/tmp/repo/**/.convex/**/config.json', recursive=True):",
     "  try:",
     "    with open(p) as f: cfg=json.load(f)",

@@ -8,7 +8,6 @@ import { finalizeStaleChatTurn } from "./_chat/stallWatchdog";
 
 export { trackSessionChatWorkflow };
 
-/** Cancels a stale session chat workflow and starts the next queued message. */
 export const handleStaleSessionChat = internalMutation({
   args: {
     chatId: v.id("sessionChats"),

@@ -7,7 +7,7 @@ import { runModeValidator } from "../validators";
 import {
   assertTaskNotArchived,
   authMutation,
-  hasTaskAccess,
+  getTaskWithAccess,
 } from "../functions";
 import {
   cancelTaskRunSchedule,
@@ -15,106 +15,103 @@ import {
   taskScheduledAt,
 } from "./runState";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
-/**
- * Starts a task now. The one start for `startExecution` and "Save and Run" on
- * a new task (`createQuickTask`, `activateDraft`): a task-mode turn in the
- * task's chat (`taskRunTurn.ts`).
- */
+/** Loads a work session for an edit by the user: access, then not deleted. */
+export async function editableWork(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  sessionId: Id<"sessions">,
+): Promise<WorkSession> {
+  await getTaskWithAccess(ctx.db, sessionId, ctx.userId);
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session) throw new Error("Session not found");
+  await assertTaskNotArchived(ctx.db, session);
+  return session;
+}
+
+/** Runs a work session: cancels its schedule and starts a run in its main chat. */
 export async function startTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
-  taskId: Id<"agentTasks">,
-  options: {
-    mode?: Infer<typeof runModeValidator>;
-    triggeringCommentId?: Id<"taskComments">;
-  } = {},
+  sessionId: Id<"sessions">,
+  options: { mode?: Infer<typeof runModeValidator> } = {},
 ) {
-  const task = await ctx.db.get(taskId);
-  if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-    throw new Error("Task not found");
-  await assertTaskNotArchived(ctx.db, task);
-  if (task.status === "draft") {
+  const session = await editableWork(ctx, sessionId);
+  if (session.workStatus === "draft") {
     throw new Error("Cannot execute a draft task");
   }
-  if (!task.repoId) {
-    throw new Error("Task has no associated repository");
-  }
-  const repo = await ctx.db.get(task.repoId);
-  if (!repo) {
-    throw new Error("Repository not found");
-  }
-  await cancelTaskRunSchedule(ctx, taskId);
-  await startTaskRunTurn(ctx, task, {
+  await cancelTaskRunSchedule(ctx, sessionId);
+  await startTaskRunTurn(ctx, session, {
     mode: options.mode,
     userId: ctx.userId,
-    commentId: options.triggeringCommentId,
   });
 }
 
-/** Runs a task now (Run, Retry, Resolve Conflicts). */
 export const startExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     mode: v.optional(runModeValidator),
-    triggeringCommentId: v.optional(v.id("taskComments")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await startTaskExecution(ctx, args.id, {
-      mode: args.mode,
-      triggeringCommentId: args.triggeringCommentId,
-    });
+    await startTaskExecution(ctx, args.id, { mode: args.mode });
     return null;
   },
 });
 
-/** Schedules a task for future execution at a specified time. */
+/**
+ * What a new task's form asks for: file it ("Save to board"), start it now,
+ * or schedule its first run.
+ */
+export const taskSubmissionValidator = v.union(
+  v.object({ kind: v.literal("save") }),
+  v.object({ kind: v.literal("run") }),
+  v.object({ kind: v.literal("schedule"), at: v.number() }),
+);
+
+export type TaskSubmission = Infer<typeof taskSubmissionValidator>;
+
+export async function scheduleTaskExecution(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  sessionId: Id<"sessions">,
+  scheduledAt: number,
+) {
+  const session = await editableWork(ctx, sessionId);
+  if (session.workStatus !== "todo") {
+    throw new Error("Only todo tasks can be scheduled");
+  }
+  if (await hasActiveTaskRun(ctx.db, session)) {
+    throw new Error("Task already has an active execution");
+  }
+  if (scheduledAt <= Date.now()) {
+    throw new Error("Scheduled time must be in the future");
+  }
+
+  const result = await scheduleTaskRun(ctx, sessionId, "schedule", scheduledAt);
+  if (!result.ok) throw new Error(result.reason);
+}
+
 export const scheduleExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     scheduledAt: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    if (task.status !== "todo") {
-      throw new Error("Only todo tasks can be scheduled");
-    }
-    if (await hasActiveTaskRun(ctx.db, task)) {
-      throw new Error("Task already has an active execution");
-    }
-    if (args.scheduledAt <= Date.now()) {
-      throw new Error("Scheduled time must be in the future");
-    }
-
-    const result = await scheduleTaskRun(
-      ctx,
-      args.id,
-      "schedule",
-      args.scheduledAt,
-    );
-    if (!result.ok) throw new Error(result.reason);
+    await scheduleTaskExecution(ctx, args.id, args.scheduledAt);
     return null;
   },
 });
 
-/**
- * Cancels a previously scheduled task execution. A project task is cancelled
- * with it (`cancelScheduledProjectTask`).
- */
 export const cancelScheduledExecution = authMutation({
-  args: { id: v.id("agentTasks") },
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
+    await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    const session = await loadWorkSession(ctx.db, args.id);
+    if (!session) throw new Error("Session not found");
     const result =
-      task.projectId !== undefined
-        ? await cancelScheduledProjectTask(ctx, task)
+      session.projectId !== undefined
+        ? await cancelScheduledProjectTask(ctx, session)
         : await cancelTaskRunSchedule(ctx, args.id);
     if (!result.ok) throw new Error(result.reason);
     await ctx.db.patch(args.id, { updatedAt: Date.now() });
@@ -123,21 +120,18 @@ export const cancelScheduledExecution = authMutation({
 });
 
 /**
- * Reschedules a task execution to a new time. A project task must already be
- * scheduled: its schedule sits in a batch of its own (`createCoordinatorTasks`).
+ * Reschedules a session's run to a new time. A project session must already
+ * be scheduled: its schedule sits in a batch of its own (`createCoordinatorTasks`).
  */
 export const updateScheduledExecution = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     scheduledAt: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    if (task.projectId !== undefined && taskScheduledAt(task) === undefined) {
+    const session = await editableWork(ctx, args.id);
+    if (session.projectId !== undefined && taskScheduledAt(session) === undefined) {
       throw new Error(
         "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",
       );
@@ -146,12 +140,7 @@ export const updateScheduledExecution = authMutation({
       throw new Error("Scheduled time must be in the future");
     }
 
-    const result = await scheduleTaskRun(
-      ctx,
-      args.id,
-      "schedule",
-      args.scheduledAt,
-    );
+    const result = await scheduleTaskRun(ctx, args.id, "schedule", args.scheduledAt);
     if (!result.ok) throw new Error(result.reason);
     return null;
   },

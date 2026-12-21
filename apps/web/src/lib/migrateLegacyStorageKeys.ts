@@ -44,7 +44,6 @@ function migrateSidebarWidth(store: Storage): void {
   );
 }
 
-/** Migrates the legacy keys in localStorage and sessionStorage. Never throws. */
 export function migrateLegacyStorageKeys(): void {
   try {
     migrateStore(window.localStorage);

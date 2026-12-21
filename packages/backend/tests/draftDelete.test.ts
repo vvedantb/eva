@@ -20,11 +20,11 @@ async function fixture() {
     });
   });
   const asUser = t.withIdentity({ subject: CLERK_ID });
-  const keptId = await asUser.mutation(api.agentTasks.saveDraft, {
+  const keptId = await asUser.mutation(api.sessions.saveDraft, {
     repoId,
     description: "Kept draft",
   });
-  const removedId = await asUser.mutation(api.agentTasks.saveDraft, {
+  const removedId = await asUser.mutation(api.sessions.saveDraft, {
     repoId,
     description: "Removed draft",
   });
@@ -36,19 +36,19 @@ describe("deleting a quick-task draft", () => {
     "drops it from the modal list and the badge count",
     async () => {
       const f = await fixture();
-      const before = await f.asUser.query(api.agentTasks.countDrafts, {
+      const before = await f.asUser.query(api.sessions.countDrafts, {
         repoId: f.repoId,
       });
       expect(before).toBe(2);
 
-      await f.asUser.mutation(api.agentTasks.deleteDraft, { id: f.removedId });
+      await f.asUser.mutation(api.sessions.deleteDraft, { id: f.removedId });
 
-      const drafts = await f.asUser.query(api.agentTasks.listDrafts, {
+      const drafts = await f.asUser.query(api.sessions.listDrafts, {
         repoId: f.repoId,
       });
       expect(drafts.map((draft) => draft._id)).toEqual([f.keptId]);
       expect(
-        await f.asUser.query(api.agentTasks.countDrafts, {
+        await f.asUser.query(api.sessions.countDrafts, {
           repoId: f.repoId,
         }),
       ).toBe(1);
@@ -61,9 +61,9 @@ describe("deleting a quick-task draft", () => {
     async () => {
       const f = await fixture();
       await expect(
-        f.asUser.mutation(api.agentTasks.archive, { id: f.removedId }),
+        f.asUser.mutation(api.sessions.deleteWork, { id: f.removedId }),
       ).rejects.toThrow("Delete the draft instead");
-      await f.asUser.mutation(api.agentTasks.deleteDraft, { id: f.removedId });
+      await f.asUser.mutation(api.sessions.deleteDraft, { id: f.removedId });
 
       expect(await f.t.run((ctx) => ctx.db.get(f.removedId))).toBeNull();
     },

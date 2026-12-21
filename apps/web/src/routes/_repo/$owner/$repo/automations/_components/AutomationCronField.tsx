@@ -1,12 +1,6 @@
 import { useState } from "react";
 import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
 
-/**
- * Cron field for a saved automation. The server value is the owner; `draft`
- * exists only while the user types (the field converts local↔UTC with a live
- * preview, so it saves on blur, not per keystroke). Blur without typing saves
- * nothing, so a remote schedule change is never overwritten by a stale copy.
- */
 export function AutomationCronField({
   cronSchedule,
   onSave,

@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
 import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconClock, IconFileText, IconPencil, IconTag, type IconProps } from "@tabler/icons-react-native";
+import { IconClock, IconFileText, IconTag, type IconProps } from "@tabler/icons-react-native";
 import { Checkbox, SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
@@ -19,30 +19,24 @@ import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { AppTag, type App } from "@/ui/AppFilter";
 
-type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
   QuickTask,
-  "_id" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"
+  "_id" | "_creationTime" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"
 > & { sandboxStatus?: QuickTask["sandboxStatus"] };
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 const MAX_TAGS = 3;
 
-/** The card's secondary text (number, tags, creator, age): the Inbox `text-xs` (12 / 16), not the web 10 and 11. */
 export const META_TEXT = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
-/** The web sandbox dot: Awake emerald, waking or going to sleep amber, asleep muted. */
-export const SANDBOX_DOT = {
+const SANDBOX_DOT = {
   active: { color: "#10b981", label: "Awake" },
   starting: { color: "#fbbf24", label: "Waking up" },
   stopping: { color: "#fbbf24", label: "Going to sleep" },
   closed: { color: undefined, label: "Asleep" },
 };
 
-/**
- * A card's meta badge: the web `Badge variant="secondary"` with a 12 icon
- * (planning mode, Draft, Finalised).
- */
 export function MetaPill({ icon: Icon, label }: { icon?: ComponentType<IconProps>; label: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -62,11 +56,6 @@ export function MetaPill({ icon: Icon, label }: { icon?: ComponentType<IconProps
   );
 }
 
-/**
- * One of the user's quick-task drafts, at the top of To Do in the task
- * card's shell: the To Do stripe, the title, then the "Draft" badge and the
- * age. A tap opens the new-task screen with the draft loaded. No menu, no select mode and no Run All: a draft is not a task yet.
- */
 export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?: App }) {
   const router = useRouter();
   const scheme = useScheme();
@@ -88,29 +77,18 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
       <View className="mt-0.5 flex-row items-center justify-between gap-2 pt-0.5">
       <MetaPill icon={IconFileText} label="Draft" />
       <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-        {timeAgo(draft.updatedAt)}
+        {timeAgo(draft.updatedAt ?? draft._creationTime)}
       </Text>
     </View>
     </SurfaceRow>
   );
 }
 
-/**
- * One quick task, as the web `QuickTaskCard` at phone width: a card with the
- * status stripe (red with a tinted border when the latest run failed), then
- * the number and title with the priority, live mark, unread dot and schedule
- * clock; the tags; and the creator and age. Sized for a thumb, not the web
- * board: a 14 title, 12 secondary text, `py-3`, at least 72 high and 8 apart
- * (`QuickTasksSection`). A tap opens the task overview; a
- * long press opens the row menu (`onLongPress`), as the web kebab and
- * right-click. The web hover tooltips are spoken in the row's hint instead.
- */
 export function QuickTaskRow({
   task,
   status,
   hasError,
   creator,
-  hasDraftComment,
   app,
   onLongPress,
   selection,
@@ -119,7 +97,6 @@ export function QuickTaskRow({
   status: DisplayTaskStatus;
   hasError: boolean;
   creator: User | undefined;
-  hasDraftComment: boolean;
   app?: App;
   onLongPress?: () => void;
   selection?: { checked: boolean; onToggle: () => void };
@@ -146,7 +123,6 @@ export function QuickTaskRow({
     showError ? "Latest run failed" : undefined,
     task.isAwaitingAnswer ? "Eva asked you a question" : showWorking ? "Eva is replying" : showSandbox ? sandbox.label : undefined,
     showUnread ? "Unread" : undefined,
-    hasDraftComment ? "Draft comment" : undefined,
     scheduled,
   ]
     .filter(Boolean)
@@ -154,7 +130,7 @@ export function QuickTaskRow({
   const muted = theme.mutedForeground;
   const age = (
     <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-      {timeAgo(task.createdAt)}
+      {timeAgo(task.createdAt ?? task._creationTime)}
     </Text>
   );
 
@@ -169,7 +145,7 @@ export function QuickTaskRow({
       onPress={
         selection
           ? selection.onToggle
-          : () => router.push({ pathname: "/quick-task/[taskId]", params: { taskId: task._id, repo: task.repoId } })
+          : () => router.push({ pathname: "/chat/[target]", params: { target: task._id } })
       }
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"
@@ -208,7 +184,7 @@ export function QuickTaskRow({
         </View>
       </View>
 
-      {(task.tags && task.tags.length > 0) || hasDraftComment ? (
+      {task.tags && task.tags.length > 0 ? (
         <View className="flex-row flex-wrap items-center gap-1">
           {(task.tags ?? []).slice(0, MAX_TAGS).map((tag) => (
             <View
@@ -233,7 +209,6 @@ export function QuickTaskRow({
               {`+${task.tags.length - MAX_TAGS}`}
             </Text>
           ) : null}
-          {hasDraftComment ? <MetaPill icon={IconPencil} label="Draft comment" /> : null}
         </View>
       ) : null}
 

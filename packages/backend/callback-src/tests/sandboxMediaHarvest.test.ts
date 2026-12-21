@@ -92,3 +92,17 @@ test("posts plain captures once and never follows a link", async () => {
     expect(existsSync(join(shots, ".posted", file))).toBe(false);
   }
 });
+
+test("reports an empty harvest so the turn-end wake stops waiting", async () => {
+  await uploadAndAttachSandboxMedia({ turnId: "turn-2" });
+
+  expect(network.mutations.at(-1)).toEqual({
+    path: "screenshots:attachMedia",
+    args: {
+      parentId: "s1",
+      mediaStorageIds: [],
+      mediaNames: {},
+      turnId: "turn-2",
+    },
+  });
+});

@@ -6,17 +6,6 @@ export interface MobilePaneLabels {
   right: string;
 }
 
-/**
- * Below `md` a two-pane layout shows one pane at a time (a 50/50 vertical split
- * gives two ~350px scroll areas on a phone, which is unusable), so it needs a
- * visible way to reach the pane that is currently hidden.
- *
- * Its own module rather than living inside either layout: both
- * `ResizablePanelLayout` and `ResizableSidebar` collapse to the same single-pane
- * model below `md`, and neither should have to import a UI control out of the
- * other. Buttons are 40px tall to clear the tap floor without `hit-target`,
- * whose 8px bleed would overlap the adjacent button.
- */
 export function MobilePaneSwitcher({
   labels,
   showingRight,

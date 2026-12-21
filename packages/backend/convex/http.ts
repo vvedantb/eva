@@ -17,7 +17,13 @@ import {
   CONNECTOR_CLIENT_METADATA_PATH,
   connectorRedirectUri,
   metadataClientId,
+  safeConnectorReturnPath,
 } from "./_connectors/providers";
+import { CONNECTOR_GATEWAY_PATH_PREFIX } from "./_connectors/launchEntry";
+import {
+  connectorGateway,
+  connectorGatewayGet,
+} from "./_connectors/gateway";
 import { parseHarnessCatalogReport } from "./_harnessSkills/report";
 import {
   previewActivityHmacMessage,
@@ -33,6 +39,7 @@ import { parseAxiomAlert } from "./_automationEvents/axiomAlert";
 import { AXIOM_ALERT_PATH_PREFIX } from "./_automations/alertWebhook";
 import { prWatchUrls } from "./_pullRequests/watchEvaluate";
 import { hmacSha256Hex } from "./_shared/hmac";
+import { isLogoSourcePath } from "./_githubRepos/logo";
 import {
   CHANGELOG_EMAIL_RATINGS,
   CHANGELOG_ITEM_VOTES,
@@ -114,7 +121,7 @@ http.route({
     const memAvailableMb = params.get("memAvailableMb");
     if (memAvailableMb !== null) {
       console.log(
-        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"}`,
+        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"} memGuardKills=${params.get("memGuardKills") ?? "0"} memGuardVictim=${params.get("memGuardVictim") ?? "none"}`,
       );
     }
     const lease = await ctx.runMutation(internal.turns.heartbeat, {
@@ -126,6 +133,12 @@ http.route({
       currentContent: params.get("currentContent") ?? "",
       pendingQuestion: params.get("pendingQuestion") ?? undefined,
     });
+    const name = params.get("timing");
+    const value = Number(params.get("elapsed") ?? NaN);
+    if (lease.status === "renewed" && (name === "agentFirstDelta" || name === "agentFirstBlock" || name === "agentDeltaGap" || name === "toolDuration")
+        && Number.isSafeInteger(value) && value >= 0 && value <= 86_400_000) {
+      await ctx.runMutation(internal.performanceMetrics.backend, { name, value }).catch(() => null);
+    }
     return Response.json({ ok: true, lease });
   }),
 });
@@ -309,7 +322,7 @@ http.route({
 
     const credential = await ctx.runAction(
       internal.githubAuth.mintInstallationToken,
-      { installationId: resolved.installationId },
+      { installationId: resolved.installationId, name: resolved.name },
     );
     return Response.json({ username: "x-access-token", ...credential });
   }),
@@ -350,71 +363,6 @@ http.route({
         "Cache-Control": "public, max-age=3600",
       },
     });
-  }),
-});
-
-const EXTENSION_ID = process.env.EXTENSION_ID ?? "eva-extension";
-
-http.route({
-  path: "/api/updates/extension/updates.xml",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release) {
-      const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck status='noupdate' />
-  </app>
-</gupdate>`;
-      return new Response(xml, {
-        headers: {
-          "Content-Type": "application/xml",
-          "Cache-Control": "no-cache",
-        },
-      });
-    }
-
-    const siteUrl = process.env.CONVEX_SITE_URL ?? "";
-    const crxUrl = release.crxUrl ?? `${siteUrl}/api/updates/extension/eva.crx`;
-
-    const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck codebase='${crxUrl}' version='${release.version}' />
-  </app>
-</gupdate>`;
-
-    return new Response(xml, {
-      headers: {
-        "Content-Type": "application/xml",
-        "Cache-Control": "no-cache",
-      },
-    });
-  }),
-});
-
-http.route({
-  path: "/api/updates/extension/eva.crx",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release?.crxUrl) {
-      return Response.json(
-        { error: "No extension release found. Run ext:release first." },
-        { status: 404 },
-      );
-    }
-
-    return Response.redirect(release.crxUrl, 302);
   }),
 });
 
@@ -459,6 +407,8 @@ const pushCommitPathsSchema = z.object({
 
 const pushWebhookSchema = z.object({
   ref: z.string(),
+  after: z.string().optional(),
+  deleted: z.boolean().optional(),
   repository: z.object({
     name: z.string(),
     owner: z.object({ login: z.string() }),
@@ -469,33 +419,19 @@ const pushWebhookSchema = z.object({
 const SKILLS_ROOT_PREFIXES = [".agents/skills", ".claude/skills"];
 const EVA_CONFIG_ROOT_PREFIXES = [".eva"];
 
-function pushTouchesRoots(
-  commits: Array<{
-    added: string[];
-    modified: string[];
-    removed: string[];
-  }>,
-  prefixes: ReadonlyArray<string>,
+type PushCommit = { added: string[]; modified: string[]; removed: string[] };
+
+function pushMayTouch(
+  commits: ReadonlyArray<PushCommit>,
+  matches: (path: string) => boolean,
 ): boolean {
-  if (commits.length === 0) return true;
-  let sawAnyPath = false;
-  for (const commit of commits) {
-    for (const path of [
-      ...commit.added,
-      ...commit.modified,
-      ...commit.removed,
-    ]) {
-      sawAnyPath = true;
-      if (
-        prefixes.some(
-          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-        )
-      ) {
-        return true;
-      }
-    }
-  }
-  return !sawAnyPath;
+  const paths = commits.flatMap((c) => [...c.added, ...c.modified, ...c.removed]);
+  return paths.length === 0 || paths.some(matches);
+}
+
+function underRoots(prefixes: ReadonlyArray<string>) {
+  return (path: string) =>
+    prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 const MAX_ALERT_BODY_BYTES = 256 * 1024;
@@ -557,7 +493,11 @@ http.route({
       return new Response("Invalid signature", { status: 401 });
     }
 
-    const repoEvents = parseRepoEvents(event ?? "", body);
+    const repoEvents = parseRepoEvents(
+      event ?? "",
+      body,
+      process.env.GITHUB_APP_SLUG,
+    );
     const ciPassed = parseCiPassed(event ?? "", body);
     for (const repoEvent of repoEvents) {
       await ctx.scheduler.runAfter(
@@ -687,16 +627,31 @@ http.route({
             owner: parsed.data.repository.owner.login,
             name: parsed.data.repository.name,
             branch,
-            touchedSkillsPath: pushTouchesRoots(
+            touchedSkillsPath: pushMayTouch(
               parsed.data.commits,
-              SKILLS_ROOT_PREFIXES,
+              underRoots(SKILLS_ROOT_PREFIXES),
             ),
-            touchedEvaConfig: pushTouchesRoots(
+            touchedEvaConfig: pushMayTouch(
               parsed.data.commits,
-              EVA_CONFIG_ROOT_PREFIXES,
+              underRoots(EVA_CONFIG_ROOT_PREFIXES),
             ),
+            touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
           },
         );
+        if (parsed.data.deleted !== true) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.githubWebhook.handlePushToProjectBranch,
+            {
+              owner: parsed.data.repository.owner.login,
+              name: parsed.data.repository.name,
+              branch,
+              ...(parsed.data.after !== undefined
+                ? { commit: parsed.data.after }
+                : {}),
+            },
+          );
+        }
       }
     }
 
@@ -770,13 +725,7 @@ http.route({
 
 function connectorAuthReturnUrl(returnPath: string | null): string {
   const webAppUrl = tryGetEvaBaseUrl() ?? "";
-  const path =
-    returnPath &&
-    returnPath.startsWith("/settings") &&
-    !returnPath.includes("//")
-      ? returnPath
-      : "/settings/connections";
-  return `${webAppUrl}${path}`;
+  return `${webAppUrl}${safeConnectorReturnPath(returnPath)}`;
 }
 
 http.route({
@@ -829,6 +778,7 @@ http.route({
     try {
       await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
         userId: claim.userId,
+        teamId: claim.teamId,
         provider: claim.provider,
         actor: claim.actor,
         code,
@@ -841,6 +791,19 @@ http.route({
 
     return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
   }),
+});
+
+for (const method of ["POST", "DELETE"] as const) {
+  http.route({
+    pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+    method,
+    handler: connectorGateway,
+  });
+}
+http.route({
+  pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+  method: "GET",
+  handler: connectorGatewayGet,
 });
 
 registerMcpRoutes(http, {

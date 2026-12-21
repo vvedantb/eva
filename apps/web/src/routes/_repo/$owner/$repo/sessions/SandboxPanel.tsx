@@ -32,6 +32,10 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
+import {
+  REPLIES_TAB,
+  RepliesPane,
+} from "@/lib/components/chat/replies/RepliesPane";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -116,7 +120,6 @@ export function SandboxPanel({
   const artifactSource = { kind: "session" as const, sessionId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
-  const { agents, hasAgents, hasRunningAgents } = rail.roster;
   const [filesRoot, setFilesRoot] = useQueryState("filesRoot", filesRootParser);
   const sessionRepos = useHeldQuery(api.sessions.listRepos, { sessionId });
   const fileList = useSandboxFileList({
@@ -149,6 +152,7 @@ export function SandboxPanel({
       collapsed={collapsed}
       tabBar={
         <SandboxTabBar
+          previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
           className="px-2 py-2 sm:px-3 sm:py-3"
           activeTab={activeTab}
           onTabChange={onTabChange}
@@ -167,9 +171,8 @@ export function SandboxPanel({
           artifactCount={artifactCount}
           documentCount={documentCount}
           showFilesTab
-          showAgentsTab={hasAgents}
-          hasRunningAgents={hasRunningAgents}
           customTabs={simpleSandboxTabs ? undefined : customTabs}
+          trailingTabs={[REPLIES_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -179,6 +182,7 @@ export function SandboxPanel({
       }
     >
       <div className="h-full overflow-hidden">
+        <RepliesPane binding={binding} active={activeTab === "replies"} />
         <KeepAlivePane
           active={activeTab === "prd"}
           className="flex h-full min-h-0 flex-col overflow-hidden"
@@ -242,11 +246,6 @@ export function SandboxPanel({
               onRootChange={setFilesRoot}
             />
           }
-          agents={{
-            entity: binding.entity,
-            list: agents,
-            isReadOnly: false,
-          }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>
           <SandboxPaneSlots

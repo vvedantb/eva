@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { GenericDatabaseReader, StorageReader } from "convex/server";
 import { internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { resolveLogoUrl } from "./_githubRepos/logo";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import {
   authMutation,
@@ -82,7 +83,6 @@ function toMember(repo: Doc<"githubRepos">): RepoGroupMember {
   return { id: String(repo._id), owner: repo.owner, name: repo.name };
 }
 
-/** Validates a primary + linked selection, throwing the rule that failed. */
 export function assertValidRepoGroupMembers(
   primary: Doc<"githubRepos">,
   linked: Array<Doc<"githubRepos">>,
@@ -101,9 +101,7 @@ async function toRepoSummary(storage: StorageReader, repo: Doc<"githubRepos">) {
     name: repo.name,
     rootDirectory: repo.rootDirectory,
     label: repo.label,
-    logoUrl: repo.logoStorageId
-      ? await storage.getUrl(repo.logoStorageId)
-      : undefined,
+    logoUrl: await resolveLogoUrl(storage, repo),
   };
 }
 
@@ -117,7 +115,6 @@ function sameMembership(
   return left.every((id, index) => id === right[index]);
 }
 
-/** Creates a codebase group from a primary repo and its linked repos. */
 export const create = authMutation({
   args: {
     name: v.string(),
@@ -161,7 +158,6 @@ export const create = authMutation({
   },
 });
 
-/** Renames a group, replaces its linked repos, or changes its install flag. */
 export const update = authMutation({
   args: {
     id: v.id("repoGroups"),
@@ -248,7 +244,6 @@ export const remove = authMutation({
   },
 });
 
-/** Rebuilds a group's seeded snapshot on demand (e.g. after a manual retry). */
 export const rebuildSnapshot = authMutation({
   args: { id: v.id("repoGroups") },
   returns: v.null(),
@@ -333,10 +328,6 @@ export const listForUserInternal = internalQuery({
   },
 });
 
-/**
- * Loads a group for `chats.start`, throwing unless the caller may use it
- * with this primary repo. Kept here so the access rule has one home.
- */
 export async function getRepoGroupForSession(
   db: GenericDatabaseReader<DataModel>,
   id: Id<"repoGroups">,

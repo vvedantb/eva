@@ -13,8 +13,6 @@ interface ProjectsSelectButtonProps {
   onClick: () => void;
 }
 
-/** The projects board's entry point into selection mode — the same affordance
- *  the quick-tasks toolbar uses, so the two surfaces stay learnable together. */
 export function ProjectsSelectButton({
   visible,
   onClick,

@@ -15,21 +15,6 @@ type OlderState = { parentId: TranscriptParentId | undefined; steps: number };
 
 type Reach = { parentId: TranscriptParentId; search: string } | { parentId: TranscriptParentId; messageId: string };
 
-/**
- * A chat's transcript as the web loads it (`useChatTranscript` and
- * `useOlderTranscript` in apps/web, plan in `@eva/shared`): the newest 30
- * messages first, then live `since` the oldest of them, and older history in
- * pages that double (50, 100, 200, 400, then the rest) when the reader
- * scrolls up (`loadOlder`). Before, the phone read the whole chat at once
- * (about 3.2 MB for 400 messages).
- *
- * `hasOlder` is false until the server says there is history above the
- * loaded rows. A new page keeps the previous older rows painted until it
- * lands, so nothing above the view jumps. `reachSearch` is the web find
- * query's reach: the oldest older message that matches
- * (`messages.searchOlderByParent`) and every page down to it load, so Find in
- * chat counts the whole chat; an empty query stops it.
- */
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
     undefined,
@@ -62,7 +47,7 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   );
   const requested = olderArgs === "skip" ? 0 : (olderArgs.tail ?? Number.POSITIVE_INFINITY);
   const exhausted = loaded !== undefined && loaded.length < requested;
-  const hasOlder = steps === 0 ? probe === true : !exhausted;
+  const hasOlder = rows === undefined ? undefined : before === undefined ? false : steps === 0 ? probe : !exhausted;
   const isLoadingOlder = olderArgs !== "skip" && loaded === undefined;
 
   const olderRows =

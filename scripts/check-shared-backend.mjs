@@ -27,8 +27,9 @@ function referencedFunctions(dirs) {
   return found;
 }
 
-const phone = referencedFunctions(["apps/mobile/app", "apps/mobile/src"]);
-const web = referencedFunctions(["apps/web/src"]);
+const shared = "packages/shared/src";
+const phone = referencedFunctions(["apps/mobile/app", "apps/mobile/src", shared]);
+const web = referencedFunctions(["apps/web/src", shared]);
 const phoneOnly = [...phone].filter((fn) => !web.has(fn)).sort();
 const unexplained = phoneOnly.filter((fn) => !(fn in ALLOWED));
 const stale = Object.keys(ALLOWED).filter((fn) => !phoneOnly.includes(fn));

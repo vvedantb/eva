@@ -18,9 +18,10 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { buildVisibleTools } from "./tools";
+import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
+  SUPABASE_PREFIX,
   supabaseProjects,
   supabaseTools,
   type SupabaseProject,
@@ -32,17 +33,19 @@ import {
   awaitSandboxActive,
   resolveAgentModel,
   SANDBOX_STOP_SETTLE_TIMEOUT_MS,
-  TASK_PREVIEW_SANDBOX_READY_POLL_MS,
-  type ChatTargetKind,
+  SANDBOX_READY_POLL_MS,
 } from "./orchestratorDelivery";
 import {
-  chatEntityKindValidator,
   coordinatorTaskArgValidator,
   systemSenderValidator,
   prStateValidator,
-  type ChatEntityKind,
 } from "../validators";
-import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
+import {
+  mcpEntityKindValidator,
+  mcpPullRequestValidator,
+  type McpLinkedRepo,
+} from "./queries";
+import type { McpEntityKind } from "./projectScope";
 import { chatSourceArg, type McpCredentials } from "./toolShared";
 import {
   customerConvexOrigin,
@@ -57,6 +60,7 @@ const internalTokenClaims = z.object({
   sub: z.string(),
   iss: z.literal("eva"),
   aud: z.literal("mcp-internal"),
+  session: z.object({ sandboxId: z.string(), attempt: z.number() }).optional(),
   repoId: z.string(),
   entityId: z.string().optional(),
   entityKind: z.literal("session").optional(),
@@ -77,6 +81,7 @@ async function verifyInternalToken(token: string) {
     return {
       clerkUserId: claims.data.sub,
       scopedRepoId: claims.data.repoId,
+      session: claims.data.session,
       ...(claims.data.entityId !== undefined
         ? { entityId: claims.data.entityId }
         : {}),
@@ -104,9 +109,22 @@ export const verifyAccessToken = internalAction({
     }),
     v.null(),
   ),
-  handler: async (_ctx, { token }) => {
+  handler: async (ctx, { token }) => {
     const sandbox = await verifyInternalToken(token);
-    if (sandbox) return sandbox;
+    if (sandbox) {
+      const { session, ...identity } = sandbox;
+      if (session) {
+        if (!identity.entityId || identity.entityKind !== "session") return null;
+        const allowed = await ctx.runQuery(internal.sandboxGitCredentials.activeSessionAccess, {
+          ...session,
+          sessionId: identity.entityId,
+          repoId: identity.scopedRepoId,
+          clerkId: identity.clerkUserId,
+        });
+        if (!allowed) return null;
+      }
+      return identity;
+    }
 
     const verified = await verifyClerkAccessToken(
       () => getClerkClient(createClerkClient),
@@ -205,7 +223,7 @@ async function signUserJwt(clerkUserId: string): Promise<string> {
 
   userJwtCache.set(clerkUserId, {
     jwt,
-    expiresAt: Date.now() + 55 * 60 * 1000,
+    expiresAt: Date.now() + 13 * 60 * 1000,
   });
 
   return jwt;
@@ -242,12 +260,6 @@ async function runAsUser(
   return result.value;
 }
 
-/**
- * Runs one public Eva function as the MCP caller, so the tool inherits the
- * exact access checks (authQuery/authMutation, hasRepoAccess) the web UI hits.
- * The one generic bridge MCP tools use to reach UI-backed functions; `path` is
- * the Convex function path, e.g. "automations:runNow".
- */
 export const callAsUser = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -488,7 +500,7 @@ export const createArtifact = internalAction({
     description: v.optional(v.string()),
     boundTeamId: v.string(),
     declaredTools: v.array(v.string()),
-    sourceKind: v.optional(chatEntityKindValidator),
+    sourceKind: v.optional(mcpEntityKindValidator),
     sourceId: v.optional(v.string()),
   },
   returns: v.object({ artifactId: v.string(), viewUrl: v.string() }),
@@ -596,67 +608,10 @@ export const listArtifacts = internalAction({
   },
 });
 
-const CHAT_DOC_QUERY: Record<ChatTargetKind, string> = {
+const CHAT_DOC_QUERY: Record<McpEntityKind, string> = {
   session: "_sessions/queries:get",
-  task: "_agentTasks/queries:get",
   project: "_projects/queries:get",
 };
-
-const orchestratorAgentValidator = v.object({
-  kind: chatEntityKindValidator,
-  id: v.string(),
-  numId: v.optional(v.number()),
-  repo: v.string(),
-  title: v.string(),
-  status: v.string(),
-  isExecuting: v.boolean(),
-  model: v.optional(v.string()),
-  updatedAt: v.number(),
-});
-
-interface OrchestratorAgent {
-  kind: ChatEntityKind;
-  id: string;
-  numId?: number;
-  repo: string;
-  title: string;
-  status: string;
-  isExecuting: boolean;
-  model?: string;
-  updatedAt: number;
-}
-
-const sessionListItemSchema = z.object({
-  _id: z.string(),
-  _creationTime: z.number(),
-  numId: z.number().optional(),
-  repoId: z.string(),
-  title: z.string(),
-  status: z.string(),
-  updatedAt: z.number().optional(),
-  isExecuting: z.boolean(),
-});
-
-const agentTaskSchema = z.object({
-  _id: z.string(),
-  _creationTime: z.number(),
-  numId: z.number().optional(),
-  repoId: z.string().optional(),
-  title: z.string(),
-  status: z.string(),
-  updatedAt: z.number(),
-  projectId: z.string().optional(),
-});
-
-const agentTaskListItemSchema = z.object({
-  _id: z.string(),
-  numId: z.number().optional(),
-  repoId: z.string().optional(),
-  title: z.string(),
-  status: z.string(),
-  updatedAt: z.number(),
-  isExecuting: z.boolean(),
-});
 
 const projectDocSchema = z.object({
   _id: z.string(),
@@ -690,6 +645,8 @@ const sessionDocSchema = z.object({
   repoId: z.string(),
   title: z.string(),
   status: z.string(),
+  workStatus: z.string().optional(),
+  projectId: z.string().optional(),
   updatedAt: z.number().optional(),
   deploymentUrl: z.string().optional(),
   deploymentStatus: z.string().optional(),
@@ -721,7 +678,7 @@ const TRANSCRIPT_CHAR_LIMIT = 2000;
 
 async function setWatchedByAve(
   clerkUserId: string,
-  kind: ChatEntityKind,
+  kind: McpEntityKind,
   id: string,
   aveThreadId: string | undefined,
 ): Promise<void> {
@@ -731,15 +688,14 @@ async function setWatchedByAve(
   await runAsUser("mutation", clerkUserId, fn, args);
 }
 
-const WATCH_MUTATION: Record<ChatEntityKind, { fn: string; idArg: string }> = {
+const WATCH_MUTATION: Record<McpEntityKind, { fn: string; idArg: string }> = {
   session: { fn: "orchestratorWatch:setSessionWatchedBy", idArg: "sessionId" },
-  task: { fn: "orchestratorWatch:setTaskWatchedBy", idArg: "taskId" },
   project: { fn: "orchestratorWatch:setProjectWatchedBy", idArg: "projectId" },
 };
 
 async function registerWatchIfAve(
   clerkUserId: string,
-  kind: ChatEntityKind,
+  kind: McpEntityKind,
   id: string,
   aveThreadId: string | undefined,
 ): Promise<void> {
@@ -747,76 +703,8 @@ async function registerWatchIfAve(
   await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
 }
 
-export const orchestratorListAgents = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    repos: v.array(v.object({ id: v.string(), fullName: v.string() })),
-    includeIdle: v.boolean(),
-    excludeEntityId: v.optional(v.string()),
-  },
-  returns: v.array(orchestratorAgentValidator),
-  handler: async (
-    _ctx,
-    { clerkUserId, repos, includeIdle, excludeEntityId },
-  ): Promise<OrchestratorAgent[]> => {
-    const repoNameById = new Map(repos.map((r) => [r.id, r.fullName]));
-
-    const [sessionLists, rawTasks] = await Promise.all([
-      Promise.all(
-        repos.map((repo) =>
-          runAsUser("query", clerkUserId, "_sessions/queries:list", {
-            repoId: repo.id,
-          }),
-        ),
-      ),
-      runAsUser(
-        "query",
-        clerkUserId,
-        "_agentTasks/queries:getActiveTasksSlim",
-        {},
-      ),
-    ]);
-
-    const agents: OrchestratorAgent[] = [];
-    for (const list of sessionLists) {
-      for (const item of z.array(sessionListItemSchema).parse(list)) {
-        agents.push({
-          kind: "session",
-          id: item._id,
-          numId: item.numId,
-          repo: repoNameById.get(item.repoId) ?? item.repoId,
-          title: item.title,
-          status: item.status,
-          isExecuting: item.isExecuting,
-          updatedAt: item.updatedAt ?? item._creationTime,
-        });
-      }
-    }
-    for (const task of z.array(agentTaskListItemSchema).parse(rawTasks)) {
-      if (task.repoId === undefined) continue;
-      const repoName = repoNameById.get(task.repoId);
-      if (repoName === undefined) continue;
-      agents.push({
-        kind: "task",
-        id: task._id,
-        numId: task.numId,
-        repo: repoName,
-        title: task.title,
-        status: task.status,
-        isExecuting: task.isExecuting,
-        updatedAt: task.updatedAt,
-      });
-    }
-
-    return agents
-      .filter((agent) => agent.id !== excludeEntityId)
-      .filter((agent) => includeIdle || agent.isExecuting)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-  },
-});
-
 const orchestratorAgentStateValidator = v.object({
-  kind: chatEntityKindValidator,
+  kind: mcpEntityKindValidator,
   id: v.string(),
   numId: v.optional(v.number()),
   title: v.string(),
@@ -824,6 +712,8 @@ const orchestratorAgentStateValidator = v.object({
   isExecuting: v.boolean(),
   model: v.optional(v.string()),
   updatedAt: v.number(),
+  sandboxStatus: v.optional(v.string()),
+  projectId: v.optional(v.string()),
   deploymentUrl: v.optional(v.string()),
   deploymentStatus: v.optional(v.string()),
   currentActivity: v.optional(v.string()),
@@ -855,7 +745,7 @@ const orchestratorAgentStateValidator = v.object({
 export const orchestratorGetAgentState = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
     transcriptTail: v.number(),
   },
@@ -867,7 +757,7 @@ export const orchestratorGetAgentState = internalAction({
     const rawDoc = await readChatDocAsUser(clerkUserId, kind, id);
 
     const ownedRead =
-      kind === "session" ? null : await readOwnedChatAsUser(clerkUserId, kind, id);
+      kind === "session" ? null : await readOwnedChatAsUser(clerkUserId, id);
     const owned = ownedRead?.session;
     const [ownChat, isExecuting, pullRequests] = await Promise.all([
       kind === "session"
@@ -928,7 +818,9 @@ export const orchestratorGetAgentState = internalAction({
         ...common,
         numId: session.numId,
         title: session.title,
-        status: session.status,
+        status: session.workStatus ?? session.status,
+        sandboxStatus: session.status,
+        projectId: session.projectId,
         model: ownChat?.lastModel,
         updatedAt: session.updatedAt ?? session._creationTime,
         deploymentUrl: session.deploymentUrl,
@@ -937,31 +829,17 @@ export const orchestratorGetAgentState = internalAction({
       };
     }
 
-    if (kind === "project") {
-      const project = projectDocSchema.parse(rawDoc);
-      const stage = await ctx.runQuery(internal.mcp.queries.projectStage, {
-        projectId: id,
-      });
-      return {
-        ...common,
-        numId: project.numId,
-        title: project.title,
-        status: stage ?? "todo",
-        model: ownChat?.lastModel ?? ownedRead?.chatSeed.model,
-        updatedAt: project.updatedAt ?? project._creationTime,
-        deploymentUrl: undefined,
-        deploymentStatus: undefined,
-      };
-    }
-
-    const task = agentTaskSchema.parse(rawDoc);
+    const project = projectDocSchema.parse(rawDoc);
+    const stage = await ctx.runQuery(internal.mcp.queries.projectStage, {
+      projectId: id,
+    });
     return {
       ...common,
-      numId: task.numId,
-      title: task.title,
-      status: task.status,
+      numId: project.numId,
+      title: project.title,
+      status: stage ?? "todo",
       model: ownChat?.lastModel ?? ownedRead?.chatSeed.model,
-      updatedAt: task.updatedAt,
+      updatedAt: project.updatedAt ?? project._creationTime,
       deploymentUrl: undefined,
       deploymentStatus: undefined,
     };
@@ -970,7 +848,7 @@ export const orchestratorGetAgentState = internalAction({
 
 async function readChatDocAsUser(
   clerkUserId: string,
-  kind: ChatTargetKind,
+  kind: McpEntityKind,
   id: string,
 ): Promise<JsonValue> {
   const raw = await runAsUser("query", clerkUserId, CHAT_DOC_QUERY[kind], {
@@ -1018,52 +896,41 @@ const ownedSessionReadSchema = z.object({
   chatSeed: z.object({ model: z.string() }),
 });
 
-function ownerArg(
-  kind: "task" | "project",
-  id: string,
-): Record<string, string> {
-  return kind === "task"
-    ? { kind: "task", taskId: id }
-    : { kind: "project", projectId: id };
-}
-
-async function ensureOwnedChatAsUser(
+async function ensureCoordinatorChatAsUser(
   clerkUserId: string,
-  kind: "task" | "project",
-  id: string,
+  projectId: string,
 ): Promise<z.infer<typeof ownedSessionRefSchema>> {
   return ownedSessionRefSchema.parse(
     await runAsUser("mutation", clerkUserId, "sessions:ensureOwned", {
-      owner: ownerArg(kind, id),
+      owner: { kind: "project", projectId },
     }),
   );
 }
 
 async function readOwnedChatAsUser(
   clerkUserId: string,
-  kind: "task" | "project",
-  id: string,
+  projectId: string,
 ): Promise<z.infer<typeof ownedSessionReadSchema> | null> {
   return ownedSessionReadSchema.nullable().parse(
     await runAsUser("query", clerkUserId, "sessions:getOwnedWithSeed", {
-      owner: ownerArg(kind, id),
+      owner: { kind: "project", projectId },
     }),
   );
 }
 
 async function resolveSessionTarget(
   clerkUserId: string,
-  kind: ChatTargetKind,
+  kind: McpEntityKind,
   id: string,
 ): Promise<{ sessionId: string; chatId?: string }> {
   if (kind === "session") return { sessionId: id };
-  return await ensureOwnedChatAsUser(clerkUserId, kind, id);
+  return await ensureCoordinatorChatAsUser(clerkUserId, id);
 }
 
 export const orchestratorSendMessage = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
     message: v.string(),
     model: v.optional(v.string()),
@@ -1073,6 +940,7 @@ export const orchestratorSendMessage = internalAction({
     systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
     account: v.optional(v.string()),
+    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
   returns: v.object({
     delivered: v.union(
@@ -1096,6 +964,7 @@ export const orchestratorSendMessage = internalAction({
       systemSender,
       coordinatorTask,
       account,
+      attachmentStorageIds,
     },
   ): Promise<{
     delivered: "started" | "queued" | "posted";
@@ -1139,6 +1008,7 @@ export const orchestratorSendMessage = internalAction({
         sentViaOrchestrator,
         systemSender,
         coordinatorTask,
+        attachmentStorageIds,
       },
     );
 
@@ -1150,7 +1020,7 @@ export const orchestratorSendMessage = internalAction({
 export const orchestratorStopAgent = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
   },
   returns: v.null(),
@@ -1172,7 +1042,7 @@ export const orchestratorStopAgent = internalAction({
 export const mcpStartEntitySandbox = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
   },
   returns: v.object({
@@ -1192,7 +1062,7 @@ export const mcpStartEntitySandbox = internalAction({
 export const mcpStopEntitySandbox = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
   },
   returns: v.object({
@@ -1203,8 +1073,7 @@ export const mcpStopEntitySandbox = internalAction({
     let id = entityId;
     if (kind !== "session") {
       await readChatDocAsUser(clerkUserId, kind, entityId);
-      const owned = (await readOwnedChatAsUser(clerkUserId, kind, entityId))
-        ?.session;
+      const owned = (await readOwnedChatAsUser(clerkUserId, entityId))?.session;
       if (!owned) return { sandboxStatus: "closed", stopRequested: false };
       id = owned.sessionId;
     }
@@ -1219,7 +1088,7 @@ export const mcpStopEntitySandbox = internalAction({
     const deadline = Date.now() + SANDBOX_STOP_SETTLE_TIMEOUT_MS;
     let settled = "stopping";
     while (Date.now() < deadline) {
-      await sleep(TASK_PREVIEW_SANDBOX_READY_POLL_MS);
+      await sleep(SANDBOX_READY_POLL_MS);
       settled = await readSessionSandboxStatus(clerkUserId, id);
       if (settled !== "stopping") break;
     }
@@ -1371,7 +1240,7 @@ export const orchestratorCreateSession = internalAction({
 export const orchestratorSetWatch = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatEntityKindValidator,
+    kind: mcpEntityKindValidator,
     id: v.string(),
     aveThreadId: v.optional(v.string()),
   },
@@ -1387,12 +1256,6 @@ const supabaseCredentialsCache = new Map<
   { token: string; projects: SupabaseProject[]; expiresAt: number }
 >();
 
-/**
- * The repo's own Supabase access token and allowed projects. A Supabase token
- * reaches every project in its account, so tools only run against the
- * projects the repo names, never a token borrowed from another of the user's
- * repos.
- */
 export const resolveSupabaseCredentials = internalAction({
   args: { repoId: v.string() },
   returns: v.union(
@@ -1432,6 +1295,11 @@ export const resolveSupabaseCredentials = internalAction({
   },
 });
 
+const rpcMethod = z.object({
+  method: z.string(),
+  params: z.object({ name: z.string().optional() }).optional(),
+});
+
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1439,6 +1307,7 @@ export const handleMcpRequest = internalAction({
     entityId: v.optional(v.string()),
     entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
+    client: v.optional(v.string()),
     body: v.string(),
   },
   returns: v.object({
@@ -1447,42 +1316,50 @@ export const handleMcpRequest = internalAction({
   }),
   handler: async (
     ctx,
-    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, body },
+    { clerkUserId, scopedRepoId, entityId, entityKind, chatId, client, body },
   ) => {
     return runSdkMcpRequest({
       body,
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
-        const owner =
-          entityId !== undefined || chatId !== undefined
-            ? await ctx.runQuery(
-                internal.mcp.projectQueries.resolveCallerOwner,
-                { entityId, chatId },
-              )
-            : null;
+        const request = rpcMethod.safeParse(JSON.parse(body)).data;
+        const method = request?.method;
+        const handshake =
+          method === "initialize" ||
+          method === "notifications/initialized" ||
+          method === "ping";
+        const name = method === "tools/call" ? request?.params?.name : undefined;
+        const catalog =
+          !handshake && (name === undefined || name === "execute" || name === "search_tools");
+        const discover = catalog || method === "initialize" || name?.startsWith(SUPABASE_PREFIX);
+        const [owner, user] = await Promise.all([
+          !handshake && (entityId !== undefined || chatId !== undefined)
+            ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
+            : null,
+          catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
+            ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
+            : null,
+        ]);
+        const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
           clerkUserId,
-          scopedRepoId,
+          scopedRepoId: aveThreadId === undefined ? scopedRepoId : undefined,
           entityId,
           entityKind,
           chatId,
-          ...(owner !== null ? { owner } : {}),
+          ...(client !== undefined ? { client } : {}),
+          ...(aveThreadId !== undefined ? { aveThreadId } : {}),
+          ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
         };
-        const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
-          clerkId: clerkUserId,
-        });
-        const flags = resolveExperimentalFlags(user);
-        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
-          supabase = await supabaseTools(credentials, ctx);
+          if (discover && aveThreadId === undefined) supabase = await supabaseTools(credentials, ctx);
         } catch (err) {
           console.error(
             "[MCP][handleMcpRequest] supabase tools registration failed (continuing):",
             err instanceof Error ? err.message : err,
           );
         }
-        const allTools = [...tools, ...supabase];
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
@@ -1491,7 +1368,18 @@ export const handleMcpRequest = internalAction({
             }),
           },
         );
-        mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        if (handshake) {
+          server.server.registerCapabilities({ tools: { listChanged: true } });
+          return server;
+        }
+        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const allTools = [...tools, ...supabase];
+        if (catalog) {
+          mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
+        } else {
+          const selected = allTools.find((tool) => tool.name === name);
+          mountFlat(server, selected ? [selected] : allTools);
+        }
         return server;
       },
     });

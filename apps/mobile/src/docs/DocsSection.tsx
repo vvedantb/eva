@@ -11,9 +11,10 @@ import {
   type IconProps,
 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { ConfirmDialog, EmptyState, ListDivider, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
+import { ConfirmDialog, EmptyState, ListDivider, SheetRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
@@ -22,9 +23,12 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { displayTitle, timeAgo } from "@/ui/format";
-import { RepoSection } from "@/ui/RepoPicker";
+import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
+import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { z } from "zod";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 
@@ -34,41 +38,68 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   project: IconLayoutKanban,
 };
 
-/**
- * The web Documents list (`DocsSidebar`, the drawer's Documents panel) for
- * one repo: the repo's docs, PR recaps left out as the web (they live in
- * Reviews), newest first. A row is the web drawer row at a thumb's size:
- * 56 high, the 14 title, the source chat badge under it, the age at the
- * end. A tap opens the doc (`/doc/<id>`); a long press opens the web row
- * menu as a sheet (`useDocActions`). New document and Upload PRD are the
- * tab header's "+" (`/doc/new`). Not here from the web: the hover preview.
- */
-export function DocsSection() {
+const showChatDocsStore = persistedStore<boolean>("docs-show-chat-docs", true, jsonParser(z.boolean()));
+
+export function DocsOptionsButton() {
+  const showChatDocs = showChatDocsStore.useValue("docs");
+  const [open, setOpen] = useState(false);
   return (
-    <RepoSection icon={IconFile} placeholder={<DocPlaceholders />}>
-      {(repo) => <DocList repoId={repo._id} />}
-    </RepoSection>
+    <>
+      <SessionsOptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
+      <MenuSheet open={open} onOpenChange={setOpen} title="Options">
+        <SheetRow
+          icon={IconMessage}
+          title="Show chat documents"
+          multiple
+          active={showChatDocs}
+          onPress={() => showChatDocsStore.set("docs", !showChatDocs)}
+        />
+      </MenuSheet>
+    </>
   );
 }
 
-function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
-  const docs = useQuery(api.docs.list, { repoId, excludeEvaRecaps: true });
+/**
+ * Every app's documents in one list, most recently updated first, each row
+ * led by its app's logo, as the web's Documents rail. PR recaps stay hidden;
+ * chat documents show while "Show chat documents" is on.
+ */
+export function DocsSection() {
+  const repos = useQuery(api.githubRepos.list, {});
+  const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
+  const showChatDocs = showChatDocsStore.useValue("docs");
   const actions = useDocActions();
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (docs === undefined) return <DocPlaceholders />;
-  const shown = docs.filter((doc) => doc.kind !== "pr-recap");
-  if (shown.length === 0) {
+  if (repos === undefined || docs === undefined) return null;
+  if (repos.length === 0) {
+    return <EmptyState icon={IconFile} title="No repos" description="Connect a repo on the web. It shows up here." />;
+  }
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
+  const seen = new Set<string>();
+  const rows = docs
+    .filter((doc) => doc.kind !== "pr-recap")
+    .filter((doc) => showChatDocs || !doc.source)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .flatMap((doc) => {
+      const app = repoById.get(doc.repoId);
+      if (!app || seen.has(doc._id)) return [];
+      seen.add(doc._id);
+      return [{ doc, app }];
+    });
+  if (rows.length === 0) {
     return <EmptyState icon={IconFile} title="No documents yet" />;
   }
   return (
     <>
       <FlatList
         {...LIST_WINDOW}
-        data={shown}
-        keyExtractor={(doc) => doc._id}
+        data={rows}
+        keyExtractor={({ doc }) => doc._id}
         ItemSeparatorComponent={ListDivider}
-        renderItem={({ item: doc }) => <DocListRow doc={doc} repoId={repoId} onLongPress={() => actions.openSheet(doc)} />}
+        renderItem={({ item: { doc, app } }) => (
+          <DocListRow doc={doc} repoId={app._id} app={app} onLongPress={() => actions.openSheet(doc)} />
+        )}
         contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
       />
       {actions.dialogs}
@@ -76,19 +107,16 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
   );
 }
 
-/**
- * One document row. `source` is the badge under the title: the doc's own
- * source by default, null for none (a project's list names only the task
- * that made a doc).
- */
 export function DocListRow({
   doc,
   repoId,
+  app,
   onLongPress,
   source = doc.source,
 }: {
   doc: DocRow;
   repoId: Id<"githubRepos">;
+  app?: App;
   onLongPress: () => void;
   source?: ChatSourceLabelFields | null;
 }) {
@@ -105,6 +133,7 @@ export function DocListRow({
       onAccessibilityAction={onLongPress}
       className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
     >
+      {app ? <AppMark app={app} size={14} /> : null}
       <View className="min-w-0 flex-1 gap-1">
         <Text numberOfLines={1} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
           {title}
@@ -121,7 +150,6 @@ export function DocListRow({
   );
 }
 
-/** The web `ChatSourceBadge`: the chat a doc was made in ("Session #12") on a muted pill, radius 6. */
 export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
   const theme = EVA_THEME[useScheme()];
   const Icon = SOURCE_ICONS[source.kind];
@@ -141,12 +169,6 @@ export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
 
 type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source">;
 
-/**
- * The web Documents row menu as a bottom sheet (`openSheet`): "Open
- * session" (or task, or project: the phone chat of the doc's source) and
- * Delete, behind the web "Delete Document" confirm, then `docs.remove`
- * with the web toasts. Render `dialogs` once.
- */
 export function useDocActions() {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];
@@ -215,8 +237,4 @@ export function useDocActions() {
   );
 
   return { openSheet: (doc: DocMenuTarget) => setTarget(doc), dialogs };
-}
-
-function DocPlaceholders() {
-  return <SkeletonList label="Loading documents" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }

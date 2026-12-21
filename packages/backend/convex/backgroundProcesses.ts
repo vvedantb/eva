@@ -24,7 +24,6 @@ const backgroundProcessDocValidator = v.object({
   ...backgroundProcessFields,
 });
 
-/** Marks every running background process for a session as exited. */
 export async function markAllRunningExited(
   db: GenericDatabaseWriter<DataModel>,
   sessionId: Id<"sessions">,
@@ -121,7 +120,6 @@ export const register = authMutation({
   },
 });
 
-/** Agent KillShell'd its own shell — mark the matching running row exited. */
 export const markExitedByShellId = authMutation({
   args: {
     sessionId: v.union(v.id("sessions"), v.id("sessionChats")),
@@ -221,7 +219,6 @@ export const markOutcome = internalMutation({
   },
 });
 
-/** Running rows for a session (internal; used by node reconcile/kill). */
 export const listRunningInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(backgroundProcessDocValidator),

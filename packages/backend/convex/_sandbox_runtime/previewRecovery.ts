@@ -1,5 +1,7 @@
 "use node";
 
+import { measureServer } from "../_measure";
+
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
@@ -7,7 +9,9 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { getSandboxHandle } from "./helpers";
 import { launchPreviewDevServer } from "./sessions";
+import { vercelAppListenPort } from "./vercelAppPorts";
 import { sandboxOwnerKey } from "@eva/shared";
+import { sessionOwner, sessionSandboxProfile } from "../_sessions/owner";
 
 async function recoverSessionPreview(
   ctx: ActionCtx,
@@ -17,10 +21,11 @@ async function recoverSessionPreview(
   const status = session.status;
   if (status === "closed" || status === "stopping" || status === "starting")
     return null;
+  if (!sessionSandboxProfile(sessionOwner(session)).runsServices) return null;
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;
-  if (devPort !== args.expectedPort) return null;
+  if (vercelAppListenPort(devPort) !== args.expectedPort) return null;
 
   const [handle, repo] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
@@ -31,6 +36,7 @@ async function recoverSessionPreview(
   console.log(
     `[sandbox] preview recovery: relaunching dev server sandbox=${args.sandboxId} port=${devPort}`,
   );
+  const started = Date.now();
   await launchPreviewDevServer(
     handle,
     sandboxOwnerKey({ kind: "session", sessionId: session._id }),
@@ -38,28 +44,10 @@ async function recoverSessionPreview(
     devPort,
     repo?.rootDirectory ?? "",
   );
+  await measureServer(ctx, "devLaunch", started);
   return null;
 }
 
-/**
- * Relaunches the managed dev server when the preview readiness poll finds the
- * sandbox running but nothing serving the app port.
- *
- * Nothing watches the dev server after launch: an OOM kill, or a lazily
- * resumed VM (any exec on a stopped Vercel sandbox restores the filesystem but
- * none of the services), leaves the app port dead while the owner stays
- * active — the preview shows not-ready forever, Console shows no dev server,
- * and the navigation proxy is never ensured because that only happens on a
- * passing probe. This action closes the loop through the single Console
- * launcher (`launchPreviewDevServer` → tmux), so the relaunched server is
- * visible in Console and the proxy self-heals on the next ready poll.
- *
- * Idempotence lives in the launcher: it skips when something already listens
- * on the port, so races with a slow-compiling but live server are harmless.
- *
- * The readiness poll that schedules this action only knows sandboxId/port, so
- * the owning session is resolved here by sandbox id.
- */
 export const ensureSessionPreviewServices = internalAction({
   args: {
     sandboxId: v.string(),

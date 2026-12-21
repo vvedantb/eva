@@ -6,21 +6,18 @@ import { projectTaskFacts } from "@eva/shared/projectView";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import type { ProjectTaskListRow } from "./useProjectStatus";
 
-/**
- * A project task's status and PR line under its title in a task header:
- * "In review · Phase 1", the repos of a multi-repo task, then a link per PR
- * (`projectTaskFacts`). One line; what does not fit is cut. The row is the
- * project's task list row (it carries the server's status facts). Simple
- * view hides the PRs, as it does everywhere.
- */
 export function ProjectTaskFacts({ task }: { task: ProjectTaskListRow }) {
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const repos = useQuery(api.githubRepos.list, {});
   const prs = useQuery(
     api.pullRequests.listForOwner,
-    hideGitDetails ? "skip" : { owner: { kind: "task", taskId: task._id } },
+    hideGitDetails ? "skip" : { owner: { kind: "session", sessionId: task._id } },
   );
-  const facts = projectTaskFacts(task, repos ?? [], prs ?? []);
+  const sessionRepos = useQuery(api.sessions.listRepos, { sessionId: task._id });
+  const linkedRepoIds = (sessionRepos ?? [])
+    .filter((repo) => repo.kind !== "primary")
+    .map((repo) => repo.repoId);
+  const facts = projectTaskFacts({ ...task, linkedRepoIds }, repos ?? [], prs ?? []);
   return (
     <p className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
       <span className="truncate">{facts.text}</span>
