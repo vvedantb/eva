@@ -47,7 +47,7 @@ import {
   type ExpiredTurnLeaseCause,
 } from "./_chat/turnLease";
 import {
-  chatTurnEntityIdValidator,
+  chatParentIdValidator,
   turnEntityIdValidator,
   turnStateValidator,
 } from "./_validators/tableFields";
@@ -116,7 +116,7 @@ async function readLegacyExecuting(
 }
 
 export const getChatStatus = authQuery({
-  args: { entityId: chatTurnEntityIdValidator },
+  args: { entityId: chatParentIdValidator },
   returns: v.union(chatTurnStatusValidator, v.null()),
   handler: async (ctx, args): Promise<ChatTurnStatus | null> =>
     await readChatStatus(ctx, ctx.userId, args.entityId),

@@ -15,7 +15,6 @@ export type ChatSource = Omit<StoredChatSource, "kind"> & { kind: ChatSourceKind
 
 export type { ChatSourceKind } from "@eva/shared";
 export {
-  asProjectTaskSource,
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,

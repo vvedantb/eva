@@ -296,11 +296,6 @@ export const feedbackRepoParser = parseAsString.withOptions(searchOptions);
 
 export const reviewPullRequestParser = parseAsString.withOptions(searchOptions);
 
-const docCommentFilters = ["open", "resolved"] as const;
-export const docCommentFilterParser = parseAsStringLiteral(docCommentFilters)
-  .withDefault("open")
-  .withOptions(searchOptions);
-
 const automationTabs = ["latest", "run-history", "settings"] as const;
 export type AutomationTab = (typeof automationTabs)[number];
 
@@ -357,7 +352,7 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
 
 export const runGroupParser = parseAsString.withOptions(searchOptions);
 
-export const statsViews = ["impact", "usage", "runs"] as const;
+const statsViews = ["impact", "usage", "runs"] as const;
 export type StatsView = (typeof statsViews)[number];
 export const statsViewParser = parseAsStringLiteral(statsViews)
   .withDefault("impact")

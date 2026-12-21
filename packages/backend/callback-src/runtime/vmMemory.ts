@@ -16,7 +16,7 @@ export type VmMemory = {
 const VM_MEMORY_SAMPLE_INTERVAL_MS = 30_000;
 let lastSampleAt = 0;
 
-export function parseMeminfo(text: string): VmMemory | null {
+function parseMeminfo(text: string): VmMemory | null {
   const kb = (key: string): number | null => {
     const match = new RegExp(`^${key}:\\s+(\\d+) kB$`, "m").exec(text);
     return match ? Number(match[1]) : null;
@@ -41,7 +41,7 @@ export function parseMeminfo(text: string): VmMemory | null {
   };
 }
 
-export function parseOomKills(vmstat: string): number | null {
+function parseOomKills(vmstat: string): number | null {
   const match = /^oom_kill (\d+)$/m.exec(vmstat);
   return match ? Number(match[1]) : null;
 }
@@ -80,7 +80,7 @@ export function appendVmMemory(body: URLSearchParams, now = Date.now()): void {
 
 const LOW_MEMORY_AVAILABLE_MB = 1024;
 
-export function isLowMemory(sample: VmMemory): boolean {
+function isLowMemory(sample: VmMemory): boolean {
   return (
     sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB ||
     (sample.swapTotalMb > 0 && sample.swapUsedMb * 2 > sample.swapTotalMb)

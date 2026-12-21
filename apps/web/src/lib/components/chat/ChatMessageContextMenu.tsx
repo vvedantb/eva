@@ -53,7 +53,7 @@ export interface ChatMessageActionItem {
   disabled?: boolean;
 }
 
-export interface ChatMessageRating {
+interface ChatMessageRating {
   sentiment: FeedbackSentiment | undefined;
   comment: string | undefined;
   onRate: RateHandler;

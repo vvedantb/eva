@@ -57,7 +57,7 @@ interface KanbanBoardProps<T extends BaseTask> {
   columnFooter?: (status: TaskStatus) => ReactNode;
 }
 
-export type ColumnCount = { count: number; capped: boolean };
+type ColumnCount = { count: number; capped: boolean };
 
 const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({
   id: status,

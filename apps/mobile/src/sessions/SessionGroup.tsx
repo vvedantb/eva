@@ -34,7 +34,7 @@ import { type Scheme, useScheme } from "@/ui/theme";
 const closedSessionGroups = persistedIdSet("sessionGroupsClosed");
 
 export type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
-export type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
+type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 export type SessionEntry = SessionListEntry<SessionListItem, RepoRow>;
 
 export type SessionRow = { session: SessionListItem; repo: RepoRow };

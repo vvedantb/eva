@@ -87,7 +87,7 @@ export function RepoPickerTrigger({ repo, expanded, onPress }: { repo: Repo; exp
   );
 }
 
-export function RepoSheet({
+function RepoSheet({
   open,
   onOpenChange,
   repos,

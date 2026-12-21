@@ -35,7 +35,7 @@ export function ReplyThreadList({
   );
 }
 
-export function ReplyThreadRows({
+function ReplyThreadRows({
   threads,
   onOpen,
 }: {

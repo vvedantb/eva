@@ -56,7 +56,7 @@ export function useTurnRestore() {
   return { request: (target: { sessionId: Id<"sessions">; messageId: string }) => setPending(target), dialog };
 }
 
-export function TurnChangesRows({ turn, close, onRestore }: { turn: TurnChangesTarget; close: () => void; onRestore: () => void }) {
+function TurnChangesRows({ turn, close, onRestore }: { turn: TurnChangesTarget; close: () => void; onRestore: () => void }) {
   const router = useRouter();
   return (
     <>

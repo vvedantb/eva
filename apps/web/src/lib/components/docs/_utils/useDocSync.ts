@@ -7,11 +7,7 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 
-/**
- * The old doc comment anchor mark, now inert. Saved docs still hold it, and
- * ProseMirror cannot load a doc with a mark its schema does not know.
- */
-export const LegacyDocCommentMark = Mark.create({
+const LegacyDocCommentMark = Mark.create({
   name: "docComment",
   excludes: "",
   inclusive: false,

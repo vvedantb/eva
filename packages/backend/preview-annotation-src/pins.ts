@@ -31,7 +31,7 @@ export interface PinInput {
   working: boolean;
 }
 
-export interface RevealTarget {
+interface RevealTarget {
   id: string;
   anchor: PreviewCommentAnchor;
 }

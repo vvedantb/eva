@@ -19,7 +19,7 @@ import { readBoolean } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
 import { buildTitleDigest } from "./_sessions/prompts";
 import { ownedSessionOwnerValidator } from "./_sessions/owner";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 
 const TEXT_GEN_MODEL = "openai/gpt-6-luna";
 
@@ -390,7 +390,7 @@ function cleanPrediction(raw: string): string {
  */
 export const predictNextMessageInternal = internalAction({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     replyId: v.id("messages"),
   },
   returns: v.string(),
@@ -437,7 +437,7 @@ const predictionCache = new ActionCache(components.actionCache, {
  */
 export const predictNextMessage = action({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
   },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {

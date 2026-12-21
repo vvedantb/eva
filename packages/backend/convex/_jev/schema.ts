@@ -10,7 +10,7 @@ export const MAX_QUESTIONS = 32;
 export const MAX_OPTIONS = 255;
 export const MAX_INSTRUCTION_CHARS = 20_000;
 
-export const evalInput = z.union([
+const evalInput = z.union([
   z.string().min(1),
   z.record(z.string(), jsonValue),
   z.array(jsonValue),
@@ -50,7 +50,7 @@ export const choiceQuestion = z.object({
     ),
 });
 
-export const scoreQuestion = z.object({
+const scoreQuestion = z.object({
   type: z.literal("score"),
   instructions: evalInput.describe("What to rate about the state."),
   criteria: z
@@ -62,15 +62,15 @@ export const scoreQuestion = z.object({
     ),
 });
 
-export const question = z.discriminatedUnion("type", [
+const question = z.discriminatedUnion("type", [
   booleanQuestion,
   choiceQuestion,
   scoreQuestion,
 ]);
 
-export const QUESTION_ID = /^[A-Za-z0-9_-]+$/;
+const QUESTION_ID = /^[A-Za-z0-9_-]+$/;
 
-export const evaluateImage = z.object({
+const evaluateImage = z.object({
   name: z.string().min(1).max(64).regex(QUESTION_ID),
   storageId: z.string().min(1),
 });
@@ -156,7 +156,7 @@ export type EvaluateAnswer =
   | { type: "choice"; choice: string; probabilities?: Record<string, number> }
   | { type: "score"; score: number; probabilities?: Record<string, number> };
 
-export type EvaluateErrorCode =
+type EvaluateErrorCode =
   | "missing_config"
   | "invalid_request"
   | "provider_error";

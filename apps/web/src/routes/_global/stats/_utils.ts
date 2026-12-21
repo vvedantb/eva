@@ -7,7 +7,6 @@ export {
   type CacheChartBucket,
   type UsageBucketSize,
   type UsageChartBucket,
-  type UsageSeries,
 } from "@eva/shared/statsCharts";
 
 export { formatCost, formatTokens };
@@ -17,9 +16,7 @@ export {
   usageOf,
   logTotals,
   groupRuns,
-  type RunGroup,
   type LogCostFields,
-  type LogUsage,
   type LogTotals,
 } from "@eva/shared/usageLogs";
 

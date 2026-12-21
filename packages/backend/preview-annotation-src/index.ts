@@ -139,6 +139,7 @@ interface EvaWebMcpDiscovery {
   tools: EvaWebMcpTool[];
 }
 
+/** Imported by name in `scripts/build-annotation-script.mjs`. @public */
 export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPreviewHooks>): void {
   const ATTR = "data-eva-annotate";
   const STYLE_DEFAULTS = [

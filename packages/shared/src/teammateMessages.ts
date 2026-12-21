@@ -1,5 +1,4 @@
-/** Who sent a message no person typed (stored as `systemSender`). */
-export type SystemSender =
+type SystemSender =
   | { kind: "ave" }
   | { kind: "agent"; name: string }
   | { kind: "prCheck" }
@@ -81,12 +80,7 @@ export type TaskThreadRow<TTaskId extends string> = {
   coordinatorLink?: { direction: string; sessionId?: TTaskId };
 };
 
-/**
- * The task a row in a coordinator chat is about: a send to a task or a
- * task's report. Rows in a task's own chat (`to_task`) have none, so a task
- * chat never groups into threads.
- */
-export function threadTaskId<TTaskId extends string>(
+function threadTaskId<TTaskId extends string>(
   row: TaskThreadRow<TTaskId>,
 ): TTaskId | undefined {
   if (row.sentToTask !== undefined) return row.sentToTask.sessionId;

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalQuery } from "./_generated/server";
 import { assertMessageParentAccess, authQuery } from "./functions";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 import { newestChatRows } from "./_messages/taskEvents";
 
 const PREDICTION_CONTEXT_MESSAGE_LIMIT = 30;
@@ -25,7 +25,7 @@ function waitsOnUser(message: Doc<"messages">): boolean {
  * most idle chats, and the user is still answering that reply.
  */
 export const getPredictionTarget = authQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
@@ -40,7 +40,7 @@ export const getPredictionTarget = authQuery({
 });
 
 export const getPredictionMessages = internalQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.array(
     v.object({
       role: v.string(),

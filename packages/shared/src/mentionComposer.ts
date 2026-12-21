@@ -15,8 +15,6 @@ export {
   type InsertedToken,
   type MentionKind,
   type MentionTrigger,
-  type PickerItem,
-  type PickerPools,
 } from "./mentionPicker";
 
 export interface MentionItem<TId extends string = string> extends PickerItem<TId> {

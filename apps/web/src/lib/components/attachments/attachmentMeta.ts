@@ -22,7 +22,6 @@ export {
   labelForAttachment,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
-  type AttachmentFileMeta,
 } from "@eva/shared";
 
 export const PASTE_ATTACHMENT_THRESHOLD_CHARS = 2000;

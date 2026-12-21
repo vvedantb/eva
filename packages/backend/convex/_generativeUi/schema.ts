@@ -7,12 +7,12 @@ import {
 import { isHttpUrl } from "@eva/shared/safeUrl";
 
 export const MAX_BLOCKS = 24;
-export const MAX_PROMPT_CHARS = 600;
-export const MAX_TEXT_CHARS = 2_000;
-export const MAX_CODE_CHARS = 4_000;
-export const MAX_TABLE_ROWS = 20;
-export const MAX_TABLE_COLUMNS = 6;
-export const MAX_LIST_ITEMS = 12;
+const MAX_PROMPT_CHARS = 600;
+const MAX_TEXT_CHARS = 2_000;
+const MAX_CODE_CHARS = 4_000;
+const MAX_TABLE_ROWS = 20;
+const MAX_TABLE_COLUMNS = 6;
+const MAX_LIST_ITEMS = 12;
 export const MAX_PANEL_ELEMENTS = 32;
 
 const tone = z.enum(GENERATIVE_UI_TONES);
@@ -106,7 +106,7 @@ const buttonBlock = z.object({
   variant: z.enum(GENERATIVE_UI_BUTTON_VARIANTS).default("secondary"),
 });
 
-export const chatUiBlock = z.discriminatedUnion("kind", [
+const chatUiBlock = z.discriminatedUnion("kind", [
   headingBlock,
   textBlock,
   metricBlock,
