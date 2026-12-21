@@ -9,7 +9,7 @@ export interface ModelPricing {
 
 const ANTHROPIC_PRICING_URL =
   "https://platform.claude.com/docs/en/about-claude/pricing";
-const ANTHROPIC_PRICING_AS_OF = "2026-11-09";
+const ANTHROPIC_PRICING_AS_OF = "2026-12-21";
 
 function anthropicRow(
   inputPerMillion: number,
@@ -34,13 +34,15 @@ export const CLAUDE_PRICING_PER_MILLION: Record<string, ModelPricing> = {
   "claude-mythos-5-1": anthropicRow(10, 0.25, 12.5, 50),
   "claude-fable-5": anthropicRow(10, 1, 12.5, 50),
   "claude-mythos-5": anthropicRow(10, 1, 12.5, 50),
+  "claude-opus-5-6": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5-5": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-8": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-7": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-6": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-5": anthropicRow(5, 0.5, 6.25, 25),
-  "claude-sonnet-5-5": anthropicRow(2, 0.2, 2.5, 10),
+  "claude-sonnet-5-6": anthropicRow(2, 0.1, 2.5, 10),
+  "claude-sonnet-5-5": anthropicRow(2, 0.1, 2.5, 10),
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
@@ -66,10 +68,6 @@ export const CODEX_PRICING_PER_MILLION: Record<
   "gpt-5-codex": { input: 1.25, cached: 0.125, output: 10.0 },
 };
 
-const CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
-  (a, b) => b.length - a.length,
-);
-
 const PROVIDER_PREFIXES = ["claude:", "anthropic/", "anthropic."];
 
 export function normaliseModelId(model: string): string {
@@ -84,13 +82,8 @@ export function normaliseModelId(model: string): string {
 }
 
 export function resolveModelPricing(model: string): ModelPricing | null {
-  const id = normaliseModelId(model);
-  for (const key of CLAUDE_KEYS_BY_LENGTH) {
-    if (id === key || id.startsWith(`${key}-`)) {
-      return CLAUDE_PRICING_PER_MILLION[key] ?? null;
-    }
-  }
-  return null;
+  const undatedId = normaliseModelId(model).replace(/-\d{8}$/, "");
+  return CLAUDE_PRICING_PER_MILLION[undatedId] ?? null;
 }
 
 export function computeCacheSavingsUsd(
