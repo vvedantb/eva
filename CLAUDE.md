@@ -12,7 +12,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 
 - Greenfield OK — breaking changes fine.
 - Implementing from an agreed plan: just implement.
-- Think first; simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
+- Simplest solution wins. Ask when unsure / ambiguous — as many questions as needed.
 - Plans cover every step and unresolved question, in few words; use `grill-me` / AskUserQuestion to interview until shared understanding.
 - Explain changes when done. Check web/docs when needed.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
@@ -33,7 +33,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam; it has a measured GPU cost.
 - For debugging, use Eva MCP and Convex CLI for prod logs.
 - Encode repeated mistakes as a lint or test rather than adding prose.
-
+- Fight entropy. Leave the codebase better than you found it.
 
 ## Domain docs (read when relevant)
 
@@ -50,8 +50,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.
 - Backend changes may break old APKs: delete old functions and args now, no compat shims; prod Convex deploys with the next phone release.
-
-Fight entropy. Leave the codebase better than you found it.
 
 ## UI copy
 - Subtext is the exception, not the default. Most sections, cards and rows show a title only.
