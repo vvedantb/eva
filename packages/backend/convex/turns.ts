@@ -20,16 +20,8 @@ import {
   type ChatAlert,
 } from "./_chat/surfaceAdapters";
 import { tearDownStaleAgentJob } from "./_agentJobs/slot";
-import {
-  clearStreamingActivity,
-  touchStreamingEntity,
-  upsertStreamingActivity,
-} from "./streaming";
-import {
-  authMutation,
-  authQuery,
-  hasRepoAccess,
-} from "./functions";
+import { clearStreamingActivity, upsertStreamingActivity } from "./streaming";
+import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import {
   acquireTurnLease,
   advanceTurn,
@@ -172,17 +164,13 @@ async function applyFencedHeartbeat(
     leaseGeneration: args.leaseGeneration,
     streamingEntityId: args.entityId,
   });
-  if (lease.status === "terminal") return lease;
-  if (args.touchOnly) {
-    await touchStreamingEntity(ctx, args.entityId);
-  } else {
-    await upsertStreamingActivity(ctx, {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity ?? "[]",
-      currentContent: args.currentContent,
-      pendingQuestion: args.pendingQuestion,
-    });
-  }
+  if (lease.status === "terminal" || args.touchOnly) return lease;
+  await upsertStreamingActivity(ctx, {
+    entityId: args.entityId,
+    currentActivity: args.currentActivity ?? "[]",
+    currentContent: args.currentContent,
+    pendingQuestion: args.pendingQuestion,
+  });
   return lease;
 }
 

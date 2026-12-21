@@ -4,6 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { cancelTrackedWorkflow } from "../workflowManager";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import type { ChatAlert, ChatSurfaceAdapter } from "./surfaceAdapters";
@@ -38,10 +39,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
   opts: { sandboxStopped?: boolean } = {},
 ): Promise<void> {
   const streamEntityId = adapter.streamingEntityId(id);
-  const streaming = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", streamEntityId))
-    .first();
+  const streaming = await readStreamingActivity(ctx, streamEntityId);
 
   await cancelStaleWorkflow(ctx, workflowId, [
     streamEntityId,

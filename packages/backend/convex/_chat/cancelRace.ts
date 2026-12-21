@@ -3,6 +3,7 @@ import type { Id } from "../_generated/dataModel";
 import { cancelTrackedWorkflow } from "../workflowManager";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import { finalizeOpenSyntheticTurnOnCancel } from "./chatResult";
@@ -72,10 +73,7 @@ export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
     });
   }
 
-  const streaming = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", p.streamingEntityId))
-    .first();
+  const streaming = await readStreamingActivity(ctx, p.streamingEntityId);
 
   const latest = await p.getLatest();
   if (!latest) return null;

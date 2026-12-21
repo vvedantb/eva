@@ -23,6 +23,7 @@ import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
 import { RunEmail } from "@/automations/RunEmail";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
+import { useStreamingActivity } from "@/chat/useStreamingActivity";
 
 type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 type Tab = "runs" | "settings";
@@ -140,7 +141,7 @@ export default function AutomationScreen() {
 }
 
 function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
-  const streaming = useQuery(api.streaming.get, { entityId: `automation-run-${runId}` });
+  const streaming = useStreamingActivity(`automation-run-${runId}`);
   return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
 }
 

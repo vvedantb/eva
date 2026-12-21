@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
+import { useStreamingActivity } from "@/chat/useStreamingActivity";
 import { useScheme } from "@/ui/theme";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
@@ -65,7 +66,7 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
   const clearInterview = useMutation(api.docs.clearInterview);
   const startInterview = useMutation(api.docInterviewWorkflow.startInterview);
   const startGenerate = useMutation(api.docInterviewWorkflow.startGenerate);
-  const streaming = useQuery(api.streaming.get, readOnly ? "skip" : { entityId: doc._id });
+  const streaming = useStreamingActivity(readOnly ? undefined : doc._id);
   const [asking, setAsking] = useState(false);
   const [generateRequestedFor, setGenerateRequestedFor] = useState<number | null>(null);
   const [kickedOff, setKickedOff] = useState(false);

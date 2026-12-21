@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Doc, type SandboxOwner } from "@eva/backend";
+import type { Doc, SandboxOwner } from "@eva/backend";
 import { sandboxStartupEntityId } from "@eva/shared";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type SandboxStatus = Doc<"sessions">["status"];
@@ -24,11 +24,10 @@ export function useSandboxControls({
   onStarted?: () => void;
 }) {
   const [pending, setPending] = useState<SandboxAction | null>(null);
-  const startupStreaming = useQuery(
-    api.streaming.get,
+  const startupStreaming = useStreamingActivity(
     active && status === "starting" && owner
-      ? { entityId: sandboxStartupEntityId(owner) }
-      : "skip",
+      ? sandboxStartupEntityId(owner)
+      : undefined,
   );
 
   const run = async (action: SandboxAction, request: () => Promise<void>) => {

@@ -343,7 +343,16 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
+    chunks: v.optional(
+      v.array(
+        v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
+      ),
+    ),
   }).index("by_entity", ["entityId"]),
+  streamingActivityChunks: defineTable({
+    entityId: v.string(),
+    steps: v.string(),
+  }),
   daemonLaunchLeases: defineTable({
     entityId: v.string(),
     expiresAt: v.number(),

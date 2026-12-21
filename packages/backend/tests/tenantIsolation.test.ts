@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
@@ -299,15 +299,16 @@ describe("live agent output follows the entity's read rule", () => {
         `pr-recap:${f.docId}`,
         String(f.docId),
       ];
-      await f.t.run(async (ctx) => {
-        for (const entityId of streamIds) {
-          await ctx.db.insert("streamingActivity", {
-            entityId,
-            currentActivity: "[]",
-            currentContent: "secret output",
-          });
-        }
-      });
+      const secretSteps = JSON.stringify(
+        Array.from({ length: 8 }, () => ({ type: "tool", label: "secret" })),
+      );
+      for (const entityId of streamIds) {
+        await f.t.mutation(internal.streaming.internalSet, {
+          entityId,
+          currentActivity: secretSteps,
+          currentContent: "secret output",
+        });
+      }
       for (const entityId of streamIds) {
         expect(
           await f.stranger.query(api.streaming.get, { entityId }),
@@ -317,6 +318,23 @@ describe("live agent output follows the entity's read rule", () => {
           (await f.mate.query(api.streaming.get, { entityId }))?.currentContent,
           entityId,
         ).toBe("secret output");
+
+        expect(
+          await f.stranger.query(api.streaming.live, { entityId }),
+          entityId,
+        ).toBeNull();
+        const live = await f.mate.query(api.streaming.live, { entityId });
+        expect(live?.currentContent, entityId).toBe("secret output");
+        const chunkId = live?.chunkIds[0];
+        if (!chunkId) throw new Error(`${entityId} stored no chunk`);
+        expect(
+          await f.stranger.query(api.streaming.steps, { chunkId }),
+          entityId,
+        ).toBeNull();
+        expect(
+          await f.mate.query(api.streaming.steps, { chunkId }),
+          entityId,
+        ).toBe(secretSteps);
       }
     },
     TIMEOUT_MS,
