@@ -24,7 +24,11 @@ import {
   pagedReader,
   readAllPages,
 } from "./_shared/readLimits";
-import { isTaskEvent } from "./_messages/taskEvents";
+import { isTaskEvent, newestChatRows } from "./_messages/taskEvents";
+import {
+  findUsageLimitHold,
+  isHeldByUsageLimit,
+} from "./_queues/usageLimitReset";
 import { resolveStorageEntries } from "./_chat/storageUrls";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -82,6 +86,8 @@ const commentFields = {
   point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
+  /** Waiting for the chat's usage limit to reset; Eva carries on at this time. */
+  heldUntil: v.optional(v.number()),
 };
 
 const previewCommentValidator = v.union(
@@ -243,6 +249,27 @@ async function pinOf(
   };
 }
 
+const HOLD_SCAN_ROWS = 50;
+
+/**
+ * When the chat waits for a usage-limit reset: the time Eva carries on, and
+ * the failed replies whose comments wait for it.
+ */
+async function usageLimitWait(ctx: QueryCtx, chat: Doc<"sessionChats">) {
+  const recent = await newestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS);
+  const hold = findUsageLimitHold(recent, Date.now());
+  if (
+    hold === null ||
+    !isHeldByUsageLimit(hold, normalizeAIModel(chat.lastModel), chat.providerAccountId ?? null)
+  ) {
+    return null;
+  }
+  const failedReplyIds = new Set<Id<"messages">>(
+    recent.flatMap((row) => (row.errorType === "rate_limit" ? [row._id] : [])),
+  );
+  return { resumeAt: hold.resumeAt, failedReplyIds };
+}
+
 async function listComments(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,
@@ -251,7 +278,7 @@ async function listComments(
   {
     const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
     const parentId = chat._id;
-    const [rows, queued] = await Promise.all([
+    const [rows, queued, wait] = await Promise.all([
       readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("messages")
@@ -264,7 +291,9 @@ async function listComments(
         .query("queuedMessages")
         .withIndex("by_parent_and_created", (q) => q.eq("parentId", parentId))
         .take(LIST_LIMIT),
+      usageLimitWait(ctx, chat),
     ]);
+    const heldUntil = wait?.resumeAt;
     const newest = rows
       .filter(
         (row) =>
@@ -296,6 +325,9 @@ async function listComments(
           author: nameOf(names, row.userId),
           feedback: feedbackOf(row.content),
           ...pin,
+          ...(row.answerId !== undefined && wait?.failedReplyIds.has(row.answerId) === true
+            ? { heldUntil }
+            : {}),
           timestamp: row.timestamp,
           replies: row.replyCount ?? 0,
           replierIds: row.replierIds ?? [],
@@ -327,6 +359,7 @@ async function listComments(
             author: nameOf(names, row.userId),
             feedback: feedbackOf(row.displayContent ?? row.content),
             ...pin,
+            ...(heldUntil !== undefined ? { heldUntil } : {}),
             timestamp: row.createdAt,
           })),
         ];

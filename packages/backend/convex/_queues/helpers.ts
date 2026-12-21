@@ -1,5 +1,8 @@
 import { bumpThreadRoot } from "../_messages/replies";
-import { linkCommentAnswers } from "../_messages/commentAnswers";
+import {
+  claimUsageLimitedComments,
+  linkCommentAnswers,
+} from "../_messages/commentAnswers";
 import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
@@ -537,6 +540,9 @@ const sessionChatQueueConfig: ChatQueueConfig<
       await bumpThreadRoot(ctx, next.replyTo, undefined);
     }
     await linkCommentAnswers(ctx, promptIds, placeholderMessageId);
+    if (next.replyTo === undefined) {
+      await claimUsageLimitedComments(ctx, id, placeholderMessageId);
+    }
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
       sessionId: session._id,

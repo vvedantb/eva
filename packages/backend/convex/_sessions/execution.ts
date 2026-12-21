@@ -88,7 +88,10 @@ import {
 } from "../_sessionChats/helpers";
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
-import { moveCommentAnswers } from "../_messages/commentAnswers";
+import {
+  claimUsageLimitedComments,
+  moveCommentAnswers,
+} from "../_messages/commentAnswers";
 
 type TurnSettings = {
   model: Doc<"turns">["model"];
@@ -445,7 +448,11 @@ export const retryLastTurnWithAccount = authMutation({
         attachmentStorageIds: userMessage.attachmentStorageIds,
       },
     });
-    if (failed) await moveCommentAnswers(ctx, failed._id, answerId);
+    if (failed?.replyTo === undefined) {
+      await claimUsageLimitedComments(ctx, chat._id, answerId);
+    } else {
+      await moveCommentAnswers(ctx, failed._id, answerId);
+    }
     console.log(
       `[sessions] retryLastTurnWithAccount chatId=${args.chatId} providerAccountId=${String(args.providerAccountId)}`,
     );
