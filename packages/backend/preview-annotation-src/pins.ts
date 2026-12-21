@@ -29,6 +29,7 @@ export interface PinInput {
   at: number;
   canResolve: boolean;
   working: boolean;
+  unread: boolean;
 }
 
 interface RevealTarget {
@@ -63,6 +64,8 @@ const STYLES = `
 .drop { position: relative; z-index: 1; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: ${SIZE_PX}px; height: ${SIZE_PX}px; padding: 0 5px; border: ${PREVIEW_PIN.borderPx}px solid ${PREVIEW_PIN.border}; border-radius: 0 999px 999px 999px; background: ${PREVIEW_PIN.fill}; color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); font: 600 11px/1 var(--font); font-variant-numeric: tabular-nums; }
 .avatar { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: ${AVATAR_PX}px; height: ${AVATAR_PX}px; margin-left: -${AVATAR_OVERLAP_PX}px; padding-left: ${AVATAR_OVERLAP_PX}px; border: 1.5px solid #fff; border-radius: 999px; background: var(--avatar-bg); color: var(--avatar-text); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font: 500 9px/1 var(--font); }
 .pin.loose .drop { opacity: 0.7; }
+.pin.unread .drop { background: var(--primary); }
+.pin.unread .drop::before { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 999px; background: var(--primary); }
 .pin.working .drop::after { content: ''; position: absolute; inset: -8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9' stroke='%23000' stroke-opacity='.55' stroke-width='4.5'/%3E%3Cpath d='M12 3a9 9 0 1 0 9 9' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: eva-pin-spin 1s linear infinite; }
 @keyframes eva-pin-spin { to { transform: rotate(360deg); } }
 .pin.pulse { animation: eva-pin-pulse 360ms ease-out 2; }
@@ -83,7 +86,8 @@ const STYLES = `
 
 function drawPin(button: HTMLButtonElement, pin: PinInput): void {
   button.classList.toggle("working", pin.working);
-  const drawn = `${pin.messages}|${pin.label}`;
+  button.classList.toggle("unread", pin.unread);
+  const drawn = `${pin.messages}|${pin.label}|${pin.unread}`;
   if (button.dataset.drawn === drawn) return;
   button.dataset.drawn = drawn;
   const count = pin.messages > 99 ? "99+" : String(pin.messages);
@@ -95,7 +99,8 @@ function drawPin(button: HTMLButtonElement, pin: PinInput): void {
   avatar.className = "avatar";
   avatar.textContent = userInitials({ fullName: pin.label });
   button.replaceChildren(drop, avatar);
-  button.setAttribute("aria-label", `Open comment by ${pin.label}, ${pin.messages} ${noun}`);
+  const unread = pin.unread ? ", new reply from Eva" : "";
+  button.setAttribute("aria-label", `Open comment by ${pin.label}, ${pin.messages} ${noun}${unread}`);
 }
 
 function visibleRect(element: Element): DOMRect | null {

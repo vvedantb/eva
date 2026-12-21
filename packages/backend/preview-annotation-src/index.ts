@@ -1652,6 +1652,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         at: typeof at === "number" ? at : Date.now(),
         canResolve: Reflect.get(value, "canResolve") === true,
         working: Reflect.get(value, "working") === true,
+        unread: Reflect.get(value, "unread") === true,
       },
     ];
   }
@@ -2053,6 +2054,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
                 at: comment.timestamp,
                 canResolve: comment.kind === "message",
                 working: comment.reply?.status === "working",
+                unread: comment.unread,
               },
             ]
           : [],

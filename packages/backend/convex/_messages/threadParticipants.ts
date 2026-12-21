@@ -138,15 +138,20 @@ export async function newestReplyAt(
   return newest?._creationTime;
 }
 
+/**
+ * Read up to now: thread replies and Eva's answers posted in the main chat
+ * (a preview comment's) both count. The root's author joins on first read,
+ * so their own comment tracks what Eva said since.
+ */
 export async function markThreadRead(
   ctx: MutationCtx,
   userId: Id<"users">,
   root: Doc<"messages">,
   answered: boolean,
 ): Promise<void> {
-  const [row, readAt, unread] = await Promise.all([
+  const readAt = Date.now();
+  const [row, unread] = await Promise.all([
     findThreadParticipant(ctx.db, userId, root._id),
-    newestReplyAt(ctx.db, root._id),
     ctx.db
       .query("notifications")
       .withIndex("by_user_and_thread_root_and_read", (q) =>
@@ -154,8 +159,12 @@ export async function markThreadRead(
       )
       .take(MAX_THREAD_PARTICIPANTS),
   ]);
-  if (row && readAt !== undefined && (row.lastReadAt ?? 0) < readAt) {
-    await ctx.db.patch(row._id, { lastReadAt: readAt });
+  if (row) {
+    if ((row.lastReadAt ?? 0) < readAt) {
+      await ctx.db.patch(row._id, { lastReadAt: readAt });
+    }
+  } else if (root.role === "user" && root.userId === userId) {
+    await joinThread(ctx, root._id, userId, readAt);
   }
   await Promise.all(
     unread

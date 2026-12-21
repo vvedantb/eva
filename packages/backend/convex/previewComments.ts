@@ -42,6 +42,7 @@ import {
   stickyTurnSettings,
 } from "./_sessions/execution";
 import {
+  findThreadParticipant,
   markThreadRead,
   threadReadState,
   threadReadStateValidator,
@@ -89,6 +90,7 @@ const previewCommentValidator = v.union(
     id: v.id("messages"),
     ...commentFields,
     reply: v.optional(replyValidator),
+    unread: v.boolean(),
     resolved: v.optional(v.object({ at: v.number(), byName: v.string() })),
     replies: v.number(),
     replierIds: v.array(v.id("users")),
@@ -149,9 +151,26 @@ async function evaPostsOf(
   return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
-  const row = (await evaPostsOf(ctx, comment)).at(-1);
-  return row ? replyOf(row) : undefined;
+/**
+ * Eva's latest post on the comment, and whether the caller has not read it
+ * yet. Only for threads the caller is in: their own comment, or one they
+ * replied to or were mentioned in.
+ */
+async function evaReplyOf(
+  ctx: QueryCtx,
+  comment: Doc<"messages">,
+  userId: Id<"users">,
+) {
+  const latest = (await evaPostsOf(ctx, comment)).at(-1);
+  if (!latest) return { reply: undefined, unread: false };
+  const reply = replyOf(latest);
+  if (latest.finishedAt === undefined) return { reply, unread: false };
+  const own = comment.userId === userId;
+  const row = await findThreadParticipant(ctx.db, userId, comment._id);
+  return {
+    reply,
+    unread: (own || row !== null) && latest.finishedAt > (row?.lastReadAt ?? 0),
+  };
 }
 
 function withAbsoluteEvaLinks(markdown: string): string {
@@ -266,8 +285,8 @@ async function listComments(
       newest.map(async (row) => {
         const annotation = row.annotation;
         if (!annotation) return null;
-        const [reply, pin] = await Promise.all([
-          findReply(ctx, row),
+        const [{ reply, unread }, pin] = await Promise.all([
+          evaReplyOf(ctx, row, userId),
           pinOf(ctx, annotation, row.attachmentStorageIds),
         ]);
         const { resolvedAt, resolvedBy } = annotation;
@@ -284,6 +303,7 @@ async function listComments(
             ? { lastReplyAt: row.lastReplyAt }
             : {}),
           ...(reply ? { reply } : {}),
+          unread,
           ...(resolvedAt !== undefined
             ? {
                 resolved: {

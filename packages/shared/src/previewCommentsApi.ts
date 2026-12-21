@@ -35,6 +35,7 @@ export interface EvaComment {
   attachments: EvaAttachment[];
   timestamp: number;
   reply: { status: string; excerpt: string } | null;
+  unread: boolean;
   resolved: { at: number; byName: string } | null;
 }
 
@@ -129,6 +130,7 @@ function parseComment(raw: unknown): EvaComment | null {
     attachments: attachmentsOf(raw),
     timestamp: num(raw, "timestamp"),
     reply: reply ? { status: str(reply, "status"), excerpt: str(reply, "excerpt") } : null,
+    unread: typeof raw === "object" && raw ? Reflect.get(raw, "unread") === true : false,
     resolved: resolved
       ? { at: num(resolved, "at"), byName: str(resolved, "byName") }
       : null,
