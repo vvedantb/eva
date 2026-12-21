@@ -176,7 +176,7 @@ export default function ReplyThreadScreen() {
     const text = (
       <>
         <UserAttachments attachments={comment ? previewCommentAttachments(message) : messageAttachments(message)} />
-        {comment ? <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={openPreviewPage} /> : null}
+        {comment ? <PreviewCommentPage comment={comment} onOpenPage={openPreviewPage} /> : null}
         <UserMessageText content={comment?.text ?? message.content} />
       </>
     );

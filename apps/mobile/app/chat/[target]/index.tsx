@@ -1020,7 +1020,7 @@ function ChatMessageRow({
       <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
         <>
-          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
+          <PreviewCommentPage comment={comment} onOpenPage={onOpenPreviewPage} />
           <UserMessageText content={comment.text} />
         </>
       ) : message.content ? (

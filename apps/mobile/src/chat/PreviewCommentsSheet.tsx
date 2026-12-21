@@ -367,10 +367,7 @@ function CommentThread({
             <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
             <MessageMarkdown content={comment.feedback} />
             <PreviewCommentMeta
-              comment={{
-                text: comment.feedback,
-                pagePath: comment.pagePath,
-              }}
+              comment={comment}
               images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
               onOpenPage={onOpenPage}
             />
