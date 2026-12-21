@@ -191,6 +191,7 @@ const schema = defineSchema({
     .index("by_parent_and_reply_to", ["parentId", "replyTo"])
     .index("by_parent_reply_event", ["parentId", "replyTo", "taskEvent.field"])
     .index("by_reply_to", ["replyTo"])
+    .index("by_answer", ["answerId"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
     .index("by_coordinator_session", ["coordinatorLink.sessionId", "timestamp"])
