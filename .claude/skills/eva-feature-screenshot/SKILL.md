@@ -192,8 +192,8 @@ collapseSidebar, settle }`. Use `page.getByRole(...)` (Playwright) locators. To 
   pixels and discards devicePixelRatio, so it caps at 1280×720. `hd-shot.mjs` / `hd-frame.mjs` use
   the playwright-core bundled inside the global agent-browser install; set `PW_CORE` if it lives
   elsewhere. Both launch `channel:"chrome"`, so system Chrome must be installed.
-- **The scripts sign themselves in** at `/?agent=true` (a boolean; `/?agent` throws a zod
-  `SearchParamError`) in a fresh browser context. No agent-browser session needed to shoot.
+- **The scripts sign themselves in** at `/?agent=true` in a fresh browser context. No
+  agent-browser session needed to shoot.
 - **The dev overlays are three nodes, all hanging off `<html>`, not `<body>`.** Hiding
   `#react-scan-root` alone is not enough: react-scan draws its component outlines and labels on a
   bare `html > canvas` with no id or class, and that is the one that ruins the shot. `hd-shot.mjs`
