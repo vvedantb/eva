@@ -8,6 +8,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import {
+  Button,
   cn,
   ContextMenu,
   ContextMenuContent,
@@ -83,7 +84,7 @@ const NO_ITEMS: ChatMessageActionItem[] = [];
 const MessageMenuContext = createContext<MessageMenu | null>(null);
 
 const MENU_BUTTON_CLASS =
-  "motion-press flex size-6 items-center justify-center rounded-control text-muted-foreground opacity-0 transition-opacity hover:bg-surface-secondary hover:text-foreground focus-visible:opacity-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden";
+  "size-6 rounded-control text-muted-foreground opacity-0 transition-opacity hover:bg-surface-secondary hover:text-foreground focus-visible:opacity-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden";
 
 function copyText(value: string) {
   if (value) void navigator.clipboard.writeText(value);
@@ -217,15 +218,16 @@ export function ChatMessageMenuButton({ className }: { className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
+        <Button
+          size="icon-sm"
+          variant="ghost"
           aria-label={MESSAGE_MENU_BUTTON_LABEL}
           className={cn(MENU_BUTTON_CLASS, className)}
           onPointerDownCapture={anchorAtButton}
           onKeyDownCapture={anchorAtButton}
         >
           <IconDots className="size-3.5" aria-hidden />
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
