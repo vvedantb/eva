@@ -1,7 +1,9 @@
 import { EVA_MENTION_ID } from "./chatMessageRoute";
 import { tokenizedToDisplayText } from "./mentionText";
+import { parseAnnotationDisplay } from "./previewAnnotationDisplay";
 
 const THREAD_PREVIEW_WORDS = 6;
+const THREAD_CARD_WORDS = 60;
 
 export function messageTextPreview(content: string, maxWords: number): string {
   const words = tokenizedToDisplayText(content)
@@ -15,6 +17,11 @@ export function messageTextPreview(content: string, maxWords: number): string {
 
 export function threadRootPreview(content: string): string {
   return messageTextPreview(content, THREAD_PREVIEW_WORDS);
+}
+
+/** A Replies-list card's root text: a preview comment shows only its feedback. */
+export function threadCardText(content: string): string {
+  return messageTextPreview(parseAnnotationDisplay(content)?.feedback ?? content, THREAD_CARD_WORDS);
 }
 
 export function threadTurnStatusText(hasQuestion: boolean): string {

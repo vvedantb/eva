@@ -45,14 +45,12 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
           >
             <View className="flex-row items-center gap-2 pb-1">
               {thread.authorId ? <InitialsAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
-              {thread.authorId ? null : (
-                <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
-                  Eva
-                </Text>
-              )}
-              <TimeAgo at={thread.rootAt} className="text-xs" style={{ color: theme.mutedForeground }} />
+              <Text numberOfLines={1} className="shrink font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
+                {thread.author}
+              </Text>
+              <TimeAgo at={thread.rootAt} className="ml-auto text-xs" style={{ color: theme.mutedForeground }} />
             </View>
-            <Text numberOfLines={2} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
+            <Text numberOfLines={4} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
               {thread.preview}
             </Text>
             <ThreadSummary className="mt-2" rootId={thread.rootId} replyCount={thread.replyCount} onPress={() => open(thread.rootId)} />

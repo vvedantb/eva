@@ -5,7 +5,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { IconEva } from "@vvedantb/ui/brand";
-import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
+import { InitialsAvatar } from "@eva/shared/user-initials";
+import { previewAuthorInitials } from "@eva/shared/previewComments";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 
@@ -53,22 +54,29 @@ export function ReplyThreadRows({
   return (
     <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {threads.map((thread) => (
-        <li key={thread.rootId} className="rounded-surface bg-surface-secondary p-3 transition-colors hover:bg-accent-soft">
-          <div className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
+        <li
+          key={thread.rootId}
+          className="rounded-surface bg-card p-2.5 smooth-shadow-ring"
+        >
+          <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
             {thread.authorId ? (
-              <UserMessageAvatar userId={thread.authorId} />
+              <InitialsAvatar initials={previewAuthorInitials(thread.author)} />
             ) : (
               <IconEva title="Eva" size={16} />
             )}
-            {thread.authorId ? null : <span className="font-medium text-foreground">Eva</span>}
-            <span>{compactRelativeTime(thread.rootAt)}</span>
+            <span className="truncate font-medium text-foreground">
+              {thread.author}
+            </span>
+            <span className="ml-auto shrink-0 tabular-nums">
+              {compactRelativeTime(thread.rootAt)}
+            </span>
           </div>
           <Button
             variant="ghost"
             className="h-auto w-full justify-start whitespace-normal p-0 text-left text-sm font-normal hover:bg-transparent"
             onClick={() => onOpen(thread.rootId)}
           >
-            <span className="line-clamp-2">{thread.preview}</span>
+            <span className="line-clamp-4 break-words">{thread.preview}</span>
           </Button>
           <div className="mt-2">
             <ThreadSummary
