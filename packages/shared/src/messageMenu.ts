@@ -13,6 +13,8 @@ export const MESSAGE_MENU_ACTIONS = [
   "turn-restore",
 ] as const;
 
+export const MESSAGE_MENU_BUTTON_LABEL = "Message actions";
+
 export type MessageMenuActionKey = (typeof MESSAGE_MENU_ACTIONS)[number];
 
 const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {

@@ -27,7 +27,10 @@ import {
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { MentionText } from "@/lib/components/mentions";
 import { ReplyComposer } from "@/lib/components/chat/replies/ReplyComposer";
-import { ChatMessageContextMenu } from "@/lib/components/chat/ChatMessageContextMenu";
+import {
+  ChatMessageContextMenu,
+  ChatMessageMenuButton,
+} from "@/lib/components/chat/ChatMessageContextMenu";
 import {
   CommentAttachments,
   CommentImages,
@@ -119,7 +122,7 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <ChatMessageContextMenu content={comment.feedback}>
+        <ChatMessageContextMenu button="inline" content={comment.feedback}>
           <div>
             <PostHeader
               avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
@@ -145,7 +148,11 @@ export function PreviewCommentThread({
           </div>
         </ChatMessageContextMenu>
         {replies?.map((post) => (
-          <ChatMessageContextMenu key={post.id} content={post.working ? "" : post.text}>
+          <ChatMessageContextMenu
+            key={post.id}
+            button="inline"
+            content={post.working ? "" : post.text}
+          >
             <div>
               <PostHeader
                 avatar={
@@ -211,6 +218,7 @@ function PostHeader({
         {name}
       </span>
       <span className="shrink-0 tabular-nums">{compactRelativeTime(at)}</span>
+      <ChatMessageMenuButton className="-my-1 ml-auto size-5" />
     </div>
   );
 }

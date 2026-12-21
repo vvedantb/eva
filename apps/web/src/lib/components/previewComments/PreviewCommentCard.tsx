@@ -21,7 +21,10 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
-import { ChatMessageContextMenu } from "@/lib/components/chat/ChatMessageContextMenu";
+import {
+  ChatMessageContextMenu,
+  ChatMessageMenuButton,
+} from "@/lib/components/chat/ChatMessageContextMenu";
 
 export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
@@ -41,6 +44,7 @@ export function PreviewCommentCard({
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
     <ChatMessageContextMenu
+      button="inline"
       content={comment.feedback}
       extraItems={
         comment.kind === "message"
@@ -70,6 +74,7 @@ export function PreviewCommentCard({
           <span className="ml-auto shrink-0 tabular-nums">
             {compactRelativeTime(comment.timestamp)}
           </span>
+          <ChatMessageMenuButton className="-my-1 size-5" />
         </div>
         <MentionText
           text={withEvaMentionToken(comment.feedback)}
