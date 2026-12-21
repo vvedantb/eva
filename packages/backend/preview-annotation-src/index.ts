@@ -110,7 +110,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     "visible",
     "start",
   ];
-  /** Computed styles sent with a comment; values that are browser defaults are left out. */
   const STYLE_PROPERTIES = [
     "color",
     "background-color",
@@ -617,10 +616,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
   }
 
-  /**
-   * The element under the pointer, read from the composed path so clicks inside open shadow roots reach the real
-   * element, not its host. Parts of an inline SVG resolve to the `<svg>` itself. Eva's own overlay UI is ignored.
-   */
   function pickTarget(event: MouseEvent): HTMLElement | SVGSVGElement | null {
     const path = event.composedPath();
     for (const node of path) {

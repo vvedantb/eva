@@ -1,8 +1,3 @@
-/**
- * React registers each renderer with the DevTools hook when it loads. This inline script runs before the app's
- * scripts, so a minimal hook here (the shape react-refresh also installs) lets the picker reach the renderer's
- * hooks dispatcher later. A hook that DevTools or react-refresh already installed is left as it is.
- */
 function installReactDevtoolsHook(): void {
   if (Reflect.get(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__")) return;
   let nextId = 0;

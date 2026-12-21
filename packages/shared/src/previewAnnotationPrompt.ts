@@ -1,7 +1,7 @@
 import { buildAnnotationDisplay as buildDisplayText, type PreviewAnnotation } from "./previewAnnotationDisplay";
 import type { PreviewAnnotationContext, PreviewSourceLocation } from "./previewAnnotationContext";
 import { elementFingerprint } from "./previewComments";
-import { SHORT_REPLY_RULE } from "./threadPrompt";
+import { SHORT_REPLY_RULE } from "./shortReplyRule";
 
 /** Attributes teams add on purpose to name an element; the selector prefers them. */
 export const PREVIEW_TEST_ID_ATTRIBUTES = ["data-testid", "data-test", "data-qa", "data-cy"] as const;

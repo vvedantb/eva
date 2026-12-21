@@ -767,8 +767,6 @@ async function buildPreviewUrl(
       ? ctx.runQuery(internal.sessions.getBySandboxInternal, { sandboxId: args.sandboxId })
       : null,
   ]);
-  // Decided by owner, not published ports: coordinator sandboxes made before
-  // 18 Dec 2026 still publish the app port.
   if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
     throw new Error(
       "A project coordinator's sandbox never runs the app. Open the project preview instead.",

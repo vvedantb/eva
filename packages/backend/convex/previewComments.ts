@@ -86,7 +86,6 @@ const commentFields = {
   point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
-  /** Waiting for the chat's usage limit to reset; Eva carries on at this time. */
   heldUntil: v.optional(v.number()),
 };
 
@@ -157,16 +156,10 @@ async function evaPostsOf(
   return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-/** Eva posts the thread shows: a stopped or failed turn is left out. */
 function isShownEvaPost(row: Doc<"messages">): boolean {
   return row.stopped !== true && row.errorDetail === undefined && row.errorType === undefined;
 }
 
-/**
- * Eva's latest post on the comment, and whether the caller has not read it
- * yet. Only for threads the caller is in: their own comment, or one they
- * replied to or were mentioned in.
- */
 async function evaReplyOf(
   ctx: QueryCtx,
   comment: Doc<"messages">,
@@ -257,10 +250,6 @@ async function pinOf(
 
 const HOLD_SCAN_ROWS = 50;
 
-/**
- * When the chat waits for a usage-limit reset: the time Eva carries on, and
- * the failed replies whose comments wait for it.
- */
 async function usageLimitWait(ctx: QueryCtx, chat: Doc<"sessionChats">) {
   const recent = await newestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS);
   const hold = findUsageLimitHold(recent, Date.now());
@@ -325,9 +314,7 @@ async function listComments(
           pinOf(ctx, annotation, row.attachmentStorageIds),
         ]);
         const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
-        // Eva's answer to the comment is a chat message, not a `replyTo` row,
-        // so `replyCount` misses it; the thread shows both.
-        const evaAnswers = evaPosts.filter(
+        const evaAnswersInMainChat = evaPosts.filter(
           (post) => isShownEvaPost(post) && post.replyTo !== row._id,
         ).length;
         const { resolvedAt, resolvedBy } = annotation;
@@ -341,7 +328,7 @@ async function listComments(
             ? { heldUntil }
             : {}),
           timestamp: row.timestamp,
-          replies: (row.replyCount ?? 0) + evaAnswers,
+          replies: (row.replyCount ?? 0) + evaAnswersInMainChat,
           replierIds: row.replierIds ?? [],
           ...(row.lastReplyAt !== undefined
             ? { lastReplyAt: row.lastReplyAt }

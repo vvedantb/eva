@@ -39,6 +39,7 @@
     "./instantSend": "./src/instantSend.ts",
     "./deployBots": "./src/deployBots.ts",
     "./agentGoal": "./src/agentGoal.ts",
+    "./shortReplyRule": "./src/shortReplyRule.ts",
     "./threadPrompt": "./src/threadPrompt.ts",
     "./coordinatorReplyParts": "./src/coordinatorReplyParts.ts",
     "./projectProgress": "./src/projectProgress.ts",

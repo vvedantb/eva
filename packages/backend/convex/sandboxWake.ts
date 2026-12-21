@@ -25,10 +25,6 @@ const wakeTargetValidator = v.union(
 
 type WakeTarget = Infer<typeof wakeTargetValidator>;
 
-/**
- * A project link always opens the project preview, never the coordinator's own
- * sandbox: coordinators do not run the app.
- */
 function resolveWakeTarget(
   ctx: QueryCtx,
   kind: PreviewWakeKind,

@@ -21,7 +21,6 @@ async function recoverSessionPreview(
   const status = session.status;
   if (status === "closed" || status === "stopping" || status === "starting")
     return null;
-  // A coordinator's sandbox never runs the app, even when its preview URL is hit.
   if (!sessionSandboxProfile(sessionOwner(session)).runsServices) return null;
 
   const { devPort, devCommand } = session;
