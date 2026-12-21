@@ -8,7 +8,7 @@
 ## After
 
 - `ChatMessageContextMenu` renders its items once (`MessageMenuItems`) for both the right-click menu and a new `ChatMessageMenuButton` dropdown, so the two never drift.
-- Chat messages show the dots button floating on the top-right corner (`button="floating"`); preview comment cards and thread posts place it after the timestamp (`button="inline"`).
+- Chat messages show the dots button floating on the top-right corner (`menuButton="floating"`); preview comment cards and thread posts place it after the timestamp (`menuButton="inChild"`).
 - Comment cards get Copy message, Copy as markdown and Reply in thread; thread posts get the two copy actions.
 - The button shows on hover or focus and is hidden on coarse pointers, where a long press already opens the menu.
 

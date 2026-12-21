@@ -44,7 +44,7 @@ export function PreviewCommentCard({
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
     <ChatMessageContextMenu
-      button="inline"
+      menuButton="inChild"
       content={comment.feedback}
       extraItems={
         comment.kind === "message"

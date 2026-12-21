@@ -122,7 +122,7 @@ export function PreviewCommentThread({
           className="gap-3 p-3"
           scrollClassName="scrollbar scroll-fade"
         >
-        <ChatMessageContextMenu button="inline" content={comment.feedback}>
+        <ChatMessageContextMenu menuButton="inChild" content={comment.feedback}>
           <div>
             <PostHeader
               avatar={<InitialsAvatar initials={previewAuthorInitials(comment.author)} />}
@@ -150,7 +150,7 @@ export function PreviewCommentThread({
         {replies?.map((post) => (
           <ChatMessageContextMenu
             key={post.id}
-            button="inline"
+            menuButton="inChild"
             content={post.working ? "" : post.text}
           >
             <div>

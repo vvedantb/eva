@@ -63,26 +63,22 @@ interface ChatMessageContextMenuProps {
   extraItems?: ChatMessageActionItem[];
   rating?: ChatMessageRating;
   meta?: ReactNode;
-  /**
-   * `floating`: the dots button floats over the message's top-right corner.
-   * `inline`: the child places `ChatMessageMenuButton` itself, e.g. in a header.
-   */
-  button?: "floating" | "inline";
+  menuButton?: "floating" | "inChild";
   children: ReactElement;
 }
 
 type MenuVariant = "context" | "dropdown";
 
-/** What both the right-click menu and the dots dropdown show. */
 interface MessageMenu {
   items: ChatMessageActionItem[];
   rating: ChatMessageRating | undefined;
   meta: ReactNode;
-  /** Runs a thumb once the menu has closed, so the comment popover keeps focus. */
-  queueThumb: (sentiment: FeedbackSentiment) => void;
+  queueThumbUntilMenuCloses: (sentiment: FeedbackSentiment) => void;
   runQueuedThumb: (event: Event) => void;
   anchorAt: (rect: DOMRect) => void;
 }
+
+const NO_ITEMS: ChatMessageActionItem[] = [];
 
 const MessageMenuContext = createContext<MessageMenu | null>(null);
 
@@ -115,10 +111,10 @@ function openFromKeyboard(event: KeyboardEvent<HTMLElement>) {
 
 export function ChatMessageContextMenu({
   content,
-  extraItems = [],
+  extraItems = NO_ITEMS,
   rating,
   meta,
-  button = "floating",
+  menuButton = "floating",
   children,
 }: ChatMessageContextMenuProps) {
   const anchorRect = useRef(new DOMRect());
@@ -153,7 +149,7 @@ export function ChatMessageContextMenu({
     items: sortMessageMenuActions([...copyItems, ...extraItems]),
     rating,
     meta,
-    queueThumb: (sentiment) => {
+    queueThumbUntilMenuCloses: (sentiment) => {
       pendingThumb.current = sentiment;
     },
     runQueuedThumb: (event) => {
@@ -190,7 +186,7 @@ export function ChatMessageContextMenu({
           >
             <div className="group/message relative">
               {children}
-              {button === "floating" ? (
+              {menuButton === "floating" ? (
                 <div className="absolute top-0 right-1 z-2 -translate-y-1/2">
                   <ChatMessageMenuButton className="bg-card smooth-shadow-ring" />
                 </div>
@@ -268,7 +264,7 @@ function MessageMenuItems({
                 aria-checked={active}
                 aria-label={label}
                 className="p-0"
-                onSelect={() => menu.queueThumb(sentiment)}
+                onSelect={() => menu.queueThumbUntilMenuCloses(sentiment)}
               >
                 <Tooltip>
                   <TooltipTrigger asChild>
