@@ -28,6 +28,5 @@ export {
   prewarmDaemon,
   prewarmDaemonNow,
   getDaemonPrewarmData,
-  addReply,
   cancelSessionExecution,
 } from "./_sessions/execution";

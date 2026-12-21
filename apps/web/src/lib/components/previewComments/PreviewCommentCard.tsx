@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
@@ -13,14 +14,18 @@ import {
   IconArrowBackUp,
   IconArrowUpRight,
   IconCheck,
-  IconMessageReply,
+  IconLink,
 } from "@tabler/icons-react";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { copyLink } from "@/lib/utils/copyLink";
 import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
-import { CommentPost, commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { ThreadCard } from "@/lib/components/comments/ThreadCard";
+import { PreviewCommentContent } from "./PreviewCommentContent";
 
 export type PreviewComment = FunctionReturnType<
   typeof api.previewComments.list
@@ -50,23 +55,28 @@ export function previewCommentHrefs(
   };
 }
 
+/**
+ * A preview comment's card, in the drawer and in the Replies list. `page`
+ * shows the comment's page where the list does not group by page.
+ */
 export function PreviewCommentCard({
   comment,
   detached,
-  links,
+  hrefs,
+  page,
   onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  links: PreviewCommentLinks | undefined;
-  onView: (comment: PreviewComment) => void;
+  hrefs: { messageHref?: string; threadHref?: string };
+  page?: ReactNode;
+  onView?: (comment: PreviewComment) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
   return (
-    <CommentPost
-      card
+    <ThreadCard
       commentId={comment.id}
       author={{ kind: "person", name: comment.author }}
       at={comment.timestamp}
@@ -75,38 +85,69 @@ export function PreviewCommentCard({
         comment.kind === "message"
           ? commentMenuItems({
               onReply: () => onOpenThread(comment.id),
-              ...previewCommentHrefs(links, comment.id),
+              ...hrefs,
             })
           : []
       }
       className={resolved ? "opacity-70" : undefined}
+      thread={
+        comment.kind === "message"
+          ? {
+              rootId: comment.id,
+              replyCount: comment.replies,
+              replierIds: comment.replierIds,
+              lastReplyAt: comment.lastReplyAt,
+            }
+          : null
+      }
+      onOpenThread={() => {
+        if (comment.kind === "message") onOpenThread(comment.id);
+      }}
+      actions={
+        comment.kind === "message" ? (
+          <>
+            <ResolveButton comment={comment} />
+            {onView ? <ViewButton comment={comment} onView={onView} /> : null}
+          </>
+        ) : null
+      }
     >
-      <MentionText
-        text={withEvaMentionToken(comment.feedback)}
-        className="whitespace-pre-wrap break-words text-sm"
+      <PreviewCommentContent
+        page={page}
+        text={
+          <MentionText
+            text={withEvaMentionToken(comment.feedback)}
+            className="whitespace-pre-wrap break-words text-sm"
+          />
+        }
+        attachments={<CommentImages comment={comment} />}
       />
-      <CommentImages comment={comment} />
       <DetachedNote detached={detached} />
       <WaitingNote comment={comment} />
       <ResolvedNote comment={comment} />
-      {comment.kind === "message" ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={() => onOpenThread(comment.id)}
-          >
-            <IconMessageReply className="size-3.5" aria-hidden />
-            {comment.replies > 0
-              ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
-              : PREVIEW_COMMENTS_COPY.reply}
-          </Button>
-          <ResolveButton comment={comment} />
-          <ViewButton comment={comment} onView={onView} />
-        </div>
-      ) : null}
-    </CommentPost>
+    </ThreadCard>
+  );
+}
+
+/** Copies the comment's preview link, in a thread's header. */
+export function CopyThreadLinkButton({
+  links,
+  commentId,
+}: {
+  links: PreviewCommentLinks | undefined;
+  commentId: string;
+}) {
+  if (!links) return null;
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="sm:size-6"
+      aria-label={messageMenuLabel("copy-thread-link")}
+      onClick={() => copyLink(previewCommentLinkHref(links.previewUrl, commentId))}
+    >
+      <IconLink size={14} aria-hidden />
+    </Button>
   );
 }
 

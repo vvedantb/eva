@@ -155,10 +155,9 @@ describe("chat unread for people's messages", () => {
         }),
       );
       await f.as("Ana").mutation(api.chatReads.markRead, { parentId: f.chatId });
-      await f.as("Ben").mutation(api.sessionWorkflow.addReply, {
+      await f.as("Ben").mutation(api.threads.reply, {
         rootId,
         content: "Two open items.",
-        model: DEFAULT_AI_MODEL,
       });
       expect(await unread(f, "Ana")).toEqual({ chat: false, card: false });
     },

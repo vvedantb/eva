@@ -1,13 +1,13 @@
 import { api } from "@eva/backend";
-import type { ThreadReadState } from "@eva/shared/chatReadState";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCheck } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useScheme } from "@/ui/theme";
 
-export function ThreadFollowButton({ rootId, state }: { rootId: string; state: ThreadReadState | undefined }) {
+export function ThreadFollowButton({ rootId }: { rootId: string }) {
+  const state = useQuery(api.threads.readState, { rootId });
   const theme = EVA_THEME[useScheme()];
   const setFollowing = useMutation(api.threads.setFollowing);
   if (state === undefined) return null;

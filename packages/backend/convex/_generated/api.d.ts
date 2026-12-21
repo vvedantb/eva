@@ -250,6 +250,7 @@ import type * as _prRecapWorkflow_prompts from "../_prRecapWorkflow/prompts.js";
 import type * as _prRecapWorkflow_recapState from "../_prRecapWorkflow/recapState.js";
 import type * as _prRecapWorkflow_start from "../_prRecapWorkflow/start.js";
 import type * as _prRecapWorkflow_walkthrough from "../_prRecapWorkflow/walkthrough.js";
+import type * as _previewComments_comments from "../_previewComments/comments.js";
 import type * as _previewToolCalls_calls from "../_previewToolCalls/calls.js";
 import type * as _projects_batches from "../_projects/batches.js";
 import type * as _projects_commentTasks from "../_projects/commentTasks.js";
@@ -448,6 +449,7 @@ import type * as _systemSkills_evaResolveConflicts from "../_systemSkills/evaRes
 import type * as _systemSkills_evaSetup from "../_systemSkills/evaSetup.js";
 import type * as _systemSkills_evaTaskBrief from "../_systemSkills/evaTaskBrief.js";
 import type * as _systemSkills_registry from "../_systemSkills/registry.js";
+import type * as _threads_thread from "../_threads/thread.js";
 import type * as _usageLimits_claudeUsage from "../_usageLimits/claudeUsage.js";
 import type * as _usageLimits_rows from "../_usageLimits/rows.js";
 import type * as _userProviderAccounts_credentialSource from "../_userProviderAccounts/credentialSource.js";
@@ -904,6 +906,7 @@ declare const fullApi: ApiFromModules<{
   "_prRecapWorkflow/recapState": typeof _prRecapWorkflow_recapState;
   "_prRecapWorkflow/start": typeof _prRecapWorkflow_start;
   "_prRecapWorkflow/walkthrough": typeof _prRecapWorkflow_walkthrough;
+  "_previewComments/comments": typeof _previewComments_comments;
   "_previewToolCalls/calls": typeof _previewToolCalls_calls;
   "_projects/batches": typeof _projects_batches;
   "_projects/commentTasks": typeof _projects_commentTasks;
@@ -1102,6 +1105,7 @@ declare const fullApi: ApiFromModules<{
   "_systemSkills/evaSetup": typeof _systemSkills_evaSetup;
   "_systemSkills/evaTaskBrief": typeof _systemSkills_evaTaskBrief;
   "_systemSkills/registry": typeof _systemSkills_registry;
+  "_threads/thread": typeof _threads_thread;
   "_usageLimits/claudeUsage": typeof _usageLimits_claudeUsage;
   "_usageLimits/rows": typeof _usageLimits_rows;
   "_userProviderAccounts/credentialSource": typeof _userProviderAccounts_credentialSource;

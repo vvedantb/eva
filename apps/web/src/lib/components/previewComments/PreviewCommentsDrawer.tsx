@@ -17,7 +17,9 @@ import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
+  CopyThreadLinkButton,
   PreviewCommentCard,
+  previewCommentHrefs,
   type PreviewComment,
   usePreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -55,7 +57,7 @@ import {
   CommentOrderButton,
   useCommentOrder,
 } from "@/lib/components/comments/CommentOrderButton";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
 import type { PreviewBox } from "./useIframeBox";
 import type { PinFocus } from "./pinTargets";
 
@@ -349,12 +351,15 @@ export function PreviewCommentsDrawer({
       }}
     >
       {threadComment ? (
-        <PreviewCommentThread
+        <ThreadView
           key={threadComment.id}
+          rootId={threadComment.id}
           repoId={repoId}
-          comment={threadComment}
+          active
+          hrefs={previewCommentHrefs(links, threadComment.id)}
           detached={detached.has(threadComment.id)}
-          links={links}
+          dragHandle
+          actions={<CopyThreadLinkButton links={links} commentId={threadComment.id} />}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
@@ -366,11 +371,9 @@ export function PreviewCommentsDrawer({
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
           }}
-          onOpenPage={
-            pagePathname(threadComment.pagePath) === currentPage
-              ? undefined
-              : (comment) => onOpenPage(comment.pagePath)
-          }
+          {...(pagePathname(threadComment.pagePath) === currentPage
+            ? {}
+            : { onOpenPage })}
           onClose={onClose}
         />
       ) : (
@@ -503,7 +506,7 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        links={links}
+                        hrefs={previewCommentHrefs(links, comment.id)}
                         onView={viewComment}
                         onOpenThread={openThread}
                       />
