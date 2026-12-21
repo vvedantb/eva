@@ -1,4 +1,3 @@
-import { api } from "@eva/backend";
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -61,7 +60,6 @@ import { Markdown } from "@vvedantb/native-ui/markdown";
 import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useQuery } from "convex/react";
 import type { ResolvedMediaEntry } from "@eva/shared";
 import { useDeferredValue, useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -71,6 +69,7 @@ import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
 import { TypingBubble } from "./TypingIndicator";
+import { useStreamingActivity } from "./useStreamingActivity";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -445,7 +444,7 @@ function StoppedLine() {
 }
 
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
-  const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
+  const streaming = useStreamingActivity(streamingEntityId);
   const activity = useDeferredValue(streaming?.currentActivity);
   if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
     return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;

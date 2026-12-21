@@ -61,6 +61,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import {
@@ -71,7 +72,6 @@ import { mergeBackgroundAgents } from "./backgroundAgents";
 import { deliveredContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
-import { isStreamingActivityStale } from "../_chat/turnLease";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import {
   advanceTurn,
@@ -136,12 +136,10 @@ async function finalizeOpenSyntheticTurn(
   if (syntheticTurnMessageId === undefined) return;
   const syntheticMessage = await ctx.db.get(syntheticTurnMessageId);
   if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) =>
-        q.eq("entityId", sessionChatStreamingEntityId(chatId)),
-      )
-      .first();
+    const streaming = await readStreamingActivity(
+      ctx,
+      sessionChatStreamingEntityId(chatId),
+    );
     await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
   }
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
@@ -1505,13 +1503,8 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
-    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-      .first();
-    const streamingStale = isStreamingActivityStale(streaming);
-    if (!streamingStale) {
+    const openTurn = await findOpenTurn(ctx, chat._id);
+    if (openTurn && openTurn.leaseExpiresAt > Date.now()) {
       await ctx.scheduler.runAfter(
         10 * 60 * 1000,
         internal.sessionWorkflow.handleStaleSyntheticTurn,
@@ -1520,8 +1513,9 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
+    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
+    const streaming = await readStreamingActivity(ctx, streamingEntityId);
     await finalizeCancelledAssistantMessage(ctx, message, streaming);
-    const openTurn = await findOpenTurn(ctx, chat._id);
     if (openTurn?.placeholderMessageId === args.messageId) {
       await closeTurn(ctx, openTurn, "error", {
         error: "Synthetic turn stopped reporting activity",

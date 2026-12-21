@@ -1,4 +1,3 @@
-import { api } from "@eva/backend";
 import { parseActivityLog } from "@eva/shared/activityTrace";
 import {
   COMPOSER_TASK_NOW,
@@ -13,10 +12,10 @@ import {
 import { EVA_THEME, type EvaThemeScheme } from "@eva/shared/evaTheme";
 import { IconCheck, IconCircle, IconListCheck, IconPointFilled, IconX } from "@tabler/icons-react-native";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useQuery } from "convex/react";
 import { useDeferredValue, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
+import { useStreamingActivity } from "./useStreamingActivity";
 
 type Theme = (typeof EVA_THEME)[EvaThemeScheme];
 
@@ -49,7 +48,7 @@ export function ComposerTasksPanel({
   const theme = EVA_THEME[useScheme()];
   const [expanded, setExpanded] = useState(false);
   const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
-  const streaming = useQuery(api.streaming.get, streamingEntityId && turnId ? { entityId: streamingEntityId } : "skip");
+  const streaming = useStreamingActivity(turnId ? streamingEntityId : undefined);
   const activity = useDeferredValue(streaming?.currentActivity);
   const steps = activity?.includes('"todos"') ? composerTaskSteps(parseActivityLog(activity)) : [];
   const progress = turnId !== undefined && dismissedTurnId !== turnId ? composerTaskProgress(steps) : null;
