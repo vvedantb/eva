@@ -183,4 +183,35 @@ describe("a preview comment's work in a project", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "the Replies list shows a preview comment with its card and a chat thread as a thread",
+    async () => {
+      const f = await fixture();
+      const chatRootId = await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.commentId, { replyCount: 2, lastReplyAt: 300 });
+        return ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "user",
+          content: "Ship it?",
+          timestamp: 100,
+          userId: f.userId,
+          replyCount: 1,
+          lastReplyAt: 200,
+        });
+      });
+      const threads = await f.asUser.query(api.messages.listThreadSummaries, { parentId: f.chatId });
+      expect(
+        threads.map((thread) =>
+          thread.kind === "preview"
+            ? { kind: thread.kind, id: thread.rootId, page: thread.comment.pagePath, replies: thread.comment.replies }
+            : { kind: thread.kind, id: thread.rootId, lastReplyAt: thread.lastReplyAt },
+        ),
+      ).toEqual([
+        { kind: "preview", id: f.commentId, page: "/finder", replies: 2 },
+        { kind: "chat", id: chatRootId, lastReplyAt: 200 },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
 });

@@ -1071,7 +1071,7 @@ function ChatMessageRow({
   const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
-      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
+      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} lastReplyAt={message.lastReplyAt} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
     <SwipeDetailsRow

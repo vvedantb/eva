@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
@@ -50,17 +51,23 @@ export function previewCommentHrefs(
   };
 }
 
+/**
+ * A preview comment's card, in the drawer and in the Replies list. `page`
+ * shows the comment's page where the list does not group by page.
+ */
 export function PreviewCommentCard({
   comment,
   detached,
-  links,
+  hrefs,
+  page,
   onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  links: PreviewCommentLinks | undefined;
-  onView: (comment: PreviewComment) => void;
+  hrefs: { messageHref?: string; threadHref?: string };
+  page?: ReactNode;
+  onView?: (comment: PreviewComment) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
@@ -75,12 +82,13 @@ export function PreviewCommentCard({
         comment.kind === "message"
           ? commentMenuItems({
               onReply: () => onOpenThread(comment.id),
-              ...previewCommentHrefs(links, comment.id),
+              ...hrefs,
             })
           : []
       }
       className={resolved ? "opacity-70" : undefined}
     >
+      {page}
       <MentionText
         text={withEvaMentionToken(comment.feedback)}
         className="whitespace-pre-wrap break-words text-sm"
@@ -101,9 +109,14 @@ export function PreviewCommentCard({
             {comment.replies > 0
               ? PREVIEW_COMMENTS_COPY.viewReplies(comment.replies)
               : PREVIEW_COMMENTS_COPY.reply}
+            {comment.replies > 0 && comment.lastReplyAt !== undefined ? (
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {compactRelativeTime(comment.lastReplyAt)}
+              </span>
+            ) : null}
           </Button>
           <ResolveButton comment={comment} />
-          <ViewButton comment={comment} onView={onView} />
+          {onView ? <ViewButton comment={comment} onView={onView} /> : null}
         </div>
       ) : null}
     </CommentPost>

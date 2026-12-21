@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -22,8 +22,15 @@ import {
   threadRootContent,
   threadRootPreview,
 } from "@eva/shared";
-import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import {
+  isPreviewCommentRoot,
+  nameOf,
+  namesOf,
+  postedCommentValidator,
+  postedComments,
+  usageLimitWait,
+} from "./_previewComments/comments";
 import {
   isTaskEvent,
   newestChatRow,
@@ -327,21 +334,50 @@ export const listThreadRoots = authQuery({
  * A chat's threads for the Replies tab list, latest reply first: each root's
  * first words, its reply count and when it last got a reply.
  */
+const chatThreadSummaryValidator = v.object({
+  kind: v.literal("chat"),
+  rootId: v.id("messages"),
+  preview: v.string(),
+  content: v.string(),
+  authorId: v.optional(v.id("users")),
+  author: v.string(),
+  rootAt: v.number(),
+  replyCount: v.number(),
+  lastReplyAt: v.number(),
+  replierIds: v.array(v.id("users")),
+});
+
+const threadSummaryValidator = v.union(
+  chatThreadSummaryValidator,
+  v.object({
+    kind: v.literal("preview"),
+    rootId: v.id("messages"),
+    lastReplyAt: v.number(),
+    comment: postedCommentValidator,
+  }),
+);
+
+/** Preview comment roots as the drawer shows them, with the chat's usage-limit wait. */
+async function commentsOfRoots(
+  ctx: QueryCtx,
+  parentId: Doc<"messages">["parentId"],
+  roots: Doc<"messages">[],
+  userId: Id<"users">,
+) {
+  if (roots.length === 0) return [];
+  const chatId = ctx.db.normalizeId("sessionChats", parentId);
+  const chat = chatId ? await ctx.db.get(chatId) : null;
+  const wait = chat ? await usageLimitWait(ctx, chat) : null;
+  return postedComments(ctx, roots, userId, wait);
+}
+
+/**
+ * The chat's messages that have replies, latest reply first. A preview
+ * comment comes with its full comment, so it shows as in the drawer.
+ */
 export const listThreadSummaries = authQuery({
   args: { parentId: parentIdValidator },
-  returns: v.array(
-    v.object({
-      rootId: v.id("messages"),
-      preview: v.string(),
-      content: v.string(),
-      authorId: v.optional(v.id("users")),
-      author: v.string(),
-      rootAt: v.number(),
-      replyCount: v.number(),
-      lastReplyAt: v.number(),
-      replierIds: v.array(v.id("users")),
-    }),
-  ),
+  returns: v.array(threadSummaryValidator),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
     const roots = await ctx.db
@@ -351,34 +387,38 @@ export const listThreadSummaries = authQuery({
       )
       .order("desc")
       .take(MAX_THREAD_REPLIES);
-    const authorIds = [
-      ...new Set(
+    const [names, comments] = await Promise.all([
+      namesOf(
+        ctx,
         roots.flatMap((root) =>
           root.role === "user" && root.userId ? [root.userId] : [],
         ),
       ),
-    ];
-    const authors = await Promise.all(authorIds.map((id) => ctx.db.get(id)));
-    const names = new Map(
-      authorIds.map((id, index) => {
-        const user = authors[index];
-        return [id, user ? getUserDisplayName(user) : "Someone"];
-      }),
-    );
-    return roots.map((root) => {
+      commentsOfRoots(
+        ctx,
+        args.parentId,
+        roots.filter(isPreviewCommentRoot),
+        ctx.userId,
+      ),
+    ]);
+    const commentById = new Map(comments.map((comment) => [comment.id, comment]));
+    return roots.map((root): Infer<typeof threadSummaryValidator> => {
+      const lastReplyAt = root.lastReplyAt ?? 0;
+      const comment = commentById.get(root._id);
+      if (comment) {
+        return { kind: "preview", rootId: root._id, lastReplyAt, comment };
+      }
       const authorId = root.role === "user" ? root.userId : undefined;
       return {
+        kind: "chat",
         rootId: root._id,
         preview: threadCardText(root.content),
         content: threadRootContent(root.content),
         authorId,
-        author:
-          root.role === "user"
-            ? ((authorId && names.get(authorId)) ?? "Someone")
-            : "Eva",
+        author: root.role === "user" ? nameOf(names, authorId) : "Eva",
         rootAt: root.timestamp,
         replyCount: root.replyCount ?? 0,
-        lastReplyAt: root.lastReplyAt ?? 0,
+        lastReplyAt,
         replierIds: root.replierIds ?? [],
       };
     });

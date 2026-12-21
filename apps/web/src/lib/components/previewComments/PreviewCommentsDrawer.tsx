@@ -18,6 +18,7 @@ import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
   PreviewCommentCard,
+  previewCommentHrefs,
   type PreviewComment,
   usePreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -503,7 +504,7 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        links={links}
+                        hrefs={previewCommentHrefs(links, comment.id)}
                         onView={viewComment}
                         onOpenThread={openThread}
                       />

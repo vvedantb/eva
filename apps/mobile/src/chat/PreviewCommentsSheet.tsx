@@ -195,12 +195,15 @@ function PagePath({ path }: { path: string }) {
   );
 }
 
-function CommentCard({
+/** A preview comment's card, in the sheet and in the Replies list; `page` shows its page where the list is not grouped by page. */
+export function CommentCard({
   comment,
+  page,
   onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
+  page?: ReactNode;
   onView: ((comment: PreviewComment) => void) | undefined;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
@@ -218,6 +221,7 @@ function CommentCard({
           {compactRelativeTime(comment.timestamp)}
         </Text>
       </View>
+      {page}
       <Text className="text-sm" style={{ color: theme.foreground }}>
         {comment.feedback}
       </Text>
@@ -249,6 +253,11 @@ function CommentCard({
           >
             {comment.replies > 0 ? THREAD_COPY.viewReplies(comment.replies) : PREVIEW_COMMENTS_COPY.reply}
           </Button>
+          {comment.replies > 0 && comment.lastReplyAt !== undefined ? (
+            <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+              {compactRelativeTime(comment.lastReplyAt)}
+            </Text>
+          ) : null}
           <ResolveButton comment={comment} />
           <View className="flex-1" />
           {onView ? (

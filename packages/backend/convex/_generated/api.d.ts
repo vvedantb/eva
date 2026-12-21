@@ -250,6 +250,7 @@ import type * as _prRecapWorkflow_prompts from "../_prRecapWorkflow/prompts.js";
 import type * as _prRecapWorkflow_recapState from "../_prRecapWorkflow/recapState.js";
 import type * as _prRecapWorkflow_start from "../_prRecapWorkflow/start.js";
 import type * as _prRecapWorkflow_walkthrough from "../_prRecapWorkflow/walkthrough.js";
+import type * as _previewComments_comments from "../_previewComments/comments.js";
 import type * as _previewToolCalls_calls from "../_previewToolCalls/calls.js";
 import type * as _projects_batches from "../_projects/batches.js";
 import type * as _projects_commentTasks from "../_projects/commentTasks.js";
@@ -904,6 +905,7 @@ declare const fullApi: ApiFromModules<{
   "_prRecapWorkflow/recapState": typeof _prRecapWorkflow_recapState;
   "_prRecapWorkflow/start": typeof _prRecapWorkflow_start;
   "_prRecapWorkflow/walkthrough": typeof _prRecapWorkflow_walkthrough;
+  "_previewComments/comments": typeof _previewComments_comments;
   "_previewToolCalls/calls": typeof _previewToolCalls_calls;
   "_projects/batches": typeof _projects_batches;
   "_projects/commentTasks": typeof _projects_commentTasks;

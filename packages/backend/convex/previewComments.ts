@@ -1,9 +1,5 @@
-import { v, type Infer } from "convex/values";
-import {
-  buildAnnotationDisplay,
-  parseAnnotationDisplay,
-} from "@eva/shared/previewAnnotationDisplay";
-import { getUserDisplayName } from "@eva/shared/taskDetail";
+import { v } from "convex/values";
+import { buildAnnotationDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { previewCommentsTokenCaller } from "./_auth/previewCommentsToken";
@@ -17,26 +13,18 @@ import { sendChatMessage } from "./chats";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
 import { findOwnedSession, sessionOwner } from "./_sessions/owner";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import {
   LIST_LIMIT,
   READ_PAGE_SIZE,
   pagedReader,
   readAllPages,
 } from "./_shared/readLimits";
-import { isTaskEvent, newestChatRows } from "./_messages/taskEvents";
-import {
-  findUsageLimitHold,
-  isHeldByUsageLimit,
-} from "./_queues/usageLimitReset";
-import { resolveStorageEntries } from "./_chat/storageUrls";
+import { isTaskEvent } from "./_messages/taskEvents";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { normalizeAIModel } from "./_validators/aiModels";
-import {
-  previewAnnotationValidator,
-  previewPagePointValidator,
-} from "./_validators/tableFields";
+import { previewAnnotationValidator } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import { SHORTCUT_DEFS } from "./_validators/shortcuts";
 import { taskHref } from "./_agentTasks/taskHref";
@@ -46,7 +34,6 @@ import {
   stickyTurnSettings,
 } from "./_sessions/execution";
 import {
-  findThreadParticipant,
   markThreadRead,
   threadReadState,
   threadReadStateValidator,
@@ -57,217 +44,24 @@ import {
   homeRepoMentionItems,
   readableEntity,
 } from "./_mentions/listData";
-
-const MAX_COMMENTS = 200;
-const EXCERPT_LENGTH = 280;
-
-const replyValidator = v.union(
-  v.object({ status: v.literal("working") }),
-  v.object({ status: v.literal("done"), excerpt: v.string() }),
-  v.object({ status: v.literal("stopped") }),
-  v.object({ status: v.literal("failed") }),
-);
-
-const attachmentValidator = v.object({
-  url: v.string(),
-  contentType: v.union(v.string(), v.null()),
-});
-
-const commentFields = {
-  author: v.string(),
-  feedback: v.string(),
-  element: v.string(),
-  pagePath: v.string(),
-  pageTitle: v.optional(v.string()),
-  timestamp: v.number(),
-  selector: v.optional(v.string()),
-  path: v.optional(v.string()),
-  text: v.optional(v.string()),
-  point: v.optional(previewPagePointValidator),
-  snapshotUrl: v.optional(v.string()),
-  attachments: v.array(attachmentValidator),
-  /** Waiting for the chat's usage limit to reset; Eva carries on at this time. */
-  heldUntil: v.optional(v.number()),
-};
-
-const previewCommentValidator = v.union(
-  v.object({
-    kind: v.literal("message"),
-    id: v.id("messages"),
-    ...commentFields,
-    reply: v.optional(replyValidator),
-    unread: v.boolean(),
-    resolved: v.optional(v.object({ at: v.number(), byName: v.string() })),
-    replies: v.number(),
-    replierIds: v.array(v.id("users")),
-    lastReplyAt: v.optional(v.number()),
-  }),
-  v.object({
-    kind: v.literal("queued"),
-    id: v.id("queuedMessages"),
-    ...commentFields,
-  }),
-);
-
-function plainExcerpt(markdown: string): string {
-  const text = markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[`*_#>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text.length > EXCERPT_LENGTH
-    ? `${text.slice(0, EXCERPT_LENGTH - 1)}…`
-    : text;
-}
-
-function replyOf(row: Doc<"messages">) {
-  if (row.finishedAt === undefined) return { status: "working" as const };
-  if (row.stopped === true) return { status: "stopped" as const };
-  if (row.errorDetail !== undefined || row.errorType !== undefined) {
-    return { status: "failed" as const };
-  }
-  return { status: "done" as const, excerpt: plainExcerpt(row.content) };
-}
-
-const MAX_EVA_POSTS = 50;
-
-async function evaPostsOf(
-  ctx: QueryCtx,
-  comment: Doc<"messages">,
-): Promise<Doc<"messages">[]> {
-  const [answer, quoting] = await Promise.all([
-    comment.answerId === undefined ? null : ctx.db.get(comment.answerId),
-    ctx.db
-      .query("messages")
-      .withIndex("by_reply_quote", (q) => q.eq("replyQuote.messageId", comment._id))
-      .take(MAX_EVA_POSTS),
-  ]);
-  const ownAnswer =
-    answer &&
-    (answer.replyQuote === undefined || answer.replyQuote.messageId === comment._id)
-      ? [answer]
-      : [];
-  const byId = new Map(
-    [...ownAnswer, ...quoting]
-      .filter((row) => row.role === "assistant" && row.parentId === comment.parentId)
-      .map((row) => [row._id, row]),
-  );
-  return [...byId.values()].sort((a, b) => a.timestamp - b.timestamp);
-}
-
-/**
- * Eva's latest post on the comment, and whether the caller has not read it
- * yet. Only for threads the caller is in: their own comment, or one they
- * replied to or were mentioned in.
- */
-async function evaReplyOf(
-  ctx: QueryCtx,
-  comment: Doc<"messages">,
-  userId: Id<"users">,
-) {
-  const latest = (await evaPostsOf(ctx, comment)).at(-1);
-  if (!latest) return { reply: undefined, unread: false };
-  const reply = replyOf(latest);
-  if (latest.finishedAt === undefined) return { reply, unread: false };
-  const own = comment.userId === userId;
-  const row = await findThreadParticipant(ctx.db, userId, comment._id);
-  return {
-    reply,
-    unread: (own || row !== null) && latest.finishedAt > (row?.lastReadAt ?? 0),
-  };
-}
+import {
+  MAX_COMMENTS,
+  attachmentValidator,
+  attachmentsOf,
+  evaPostsOf,
+  feedbackOf,
+  isPreviewCommentRoot,
+  nameOf,
+  namesOf,
+  pinOf,
+  postedComments,
+  previewCommentValidator,
+  usageLimitWait,
+} from "./_previewComments/comments";
 
 function withAbsoluteEvaLinks(markdown: string): string {
   const base = tryGetEvaBaseUrl();
   return base ? markdown.replace(/\]\(\/(?!\/)/g, `](${base}/`) : markdown;
-}
-
-async function namesOf(
-  ctx: QueryCtx,
-  userIds: readonly Id<"users">[],
-): Promise<Map<Id<"users">, string>> {
-  const unique = [...new Set(userIds)];
-  const users = await Promise.all(unique.map((id) => ctx.db.get(id)));
-  const names = new Map<Id<"users">, string>();
-  unique.forEach((id, index) => {
-    const user = users[index];
-    if (user) names.set(id, getUserDisplayName(user));
-  });
-  return names;
-}
-
-function nameOf(
-  names: Map<Id<"users">, string>,
-  userId: Id<"users"> | undefined,
-): string {
-  return (userId && names.get(userId)) ?? "Someone";
-}
-
-async function attachmentsOf(
-  ctx: QueryCtx,
-  storageIds: Id<"_storage">[] | undefined,
-): Promise<Infer<typeof attachmentValidator>[]> {
-  const entries = await resolveStorageEntries(
-    (id) => ctx.storage.getUrl(id),
-    (id) => ctx.storage.getMetadata(id),
-    storageIds,
-  );
-  return entries.flatMap((entry) =>
-    entry.url ? [{ url: entry.url, contentType: entry.contentType }] : [],
-  );
-}
-
-function feedbackOf(content: string): string {
-  return tokenizedToDisplayText(parseAnnotationDisplay(content)?.feedback ?? content);
-}
-
-async function pinOf(
-  ctx: QueryCtx,
-  annotation: Infer<typeof previewAnnotationValidator>,
-  attachmentStorageIds: Id<"_storage">[] | undefined,
-) {
-  const [snapshotUrl, attachments] = await Promise.all([
-    annotation.snapshot ? ctx.storage.getUrl(annotation.snapshot) : null,
-    attachmentsOf(ctx, attachmentStorageIds),
-  ]);
-  return {
-    element: annotation.element,
-    pagePath: annotation.pagePath,
-    ...(annotation.pageTitle !== undefined
-      ? { pageTitle: annotation.pageTitle }
-      : {}),
-    ...(annotation.selector !== undefined
-      ? { selector: annotation.selector }
-      : {}),
-    ...(annotation.path !== undefined ? { path: annotation.path } : {}),
-    ...(annotation.text !== undefined ? { text: annotation.text } : {}),
-    ...(annotation.point !== undefined ? { point: annotation.point } : {}),
-    ...(snapshotUrl ? { snapshotUrl } : {}),
-    attachments,
-  };
-}
-
-const HOLD_SCAN_ROWS = 50;
-
-/**
- * When the chat waits for a usage-limit reset: the time Eva carries on, and
- * the failed replies whose comments wait for it.
- */
-async function usageLimitWait(ctx: QueryCtx, chat: Doc<"sessionChats">) {
-  const recent = await newestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS);
-  const hold = findUsageLimitHold(recent, Date.now());
-  if (
-    hold === null ||
-    !isHeldByUsageLimit(hold, normalizeAIModel(chat.lastModel), chat.providerAccountId ?? null)
-  ) {
-    return null;
-  }
-  const failedReplyIds = new Set<Id<"messages">>(
-    recent.flatMap((row) => (row.errorType === "rate_limit" ? [row._id] : [])),
-  );
-  return { resumeAt: hold.resumeAt, failedReplyIds };
 }
 
 async function listComments(
@@ -275,101 +69,50 @@ async function listComments(
   chatId: Id<"sessionChats">,
   userId: Id<"users">,
 ) {
-  {
-    const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
-    const parentId = chat._id;
-    const [rows, queued, wait] = await Promise.all([
-      readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("messages")
-          .withIndex("by_parent_and_annotation_page", (q) =>
-            q.eq("parentId", parentId).gte("annotation.pagePath", ""),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
-      ctx.db
-        .query("queuedMessages")
-        .withIndex("by_parent_and_created", (q) => q.eq("parentId", parentId))
-        .take(LIST_LIMIT),
-      usageLimitWait(ctx, chat),
-    ]);
-    const heldUntil = wait?.resumeAt;
-    const newest = rows
-      .filter(
-        (row) =>
-          row.role === "user" &&
-          row.annotation !== undefined &&
-          row.replyTo === undefined,
-      )
-      .sort((a, b) => b._creationTime - a._creationTime)
-      .slice(0, MAX_COMMENTS);
-    const names = await namesOf(ctx, [
-      ...newest.flatMap((row) =>
-        row.annotation?.resolvedBy ? [row.annotation.resolvedBy] : [],
-      ),
-      ...newest.flatMap((row) => (row.userId ? [row.userId] : [])),
-      ...queued.flatMap((row) => (row.userId ? [row.userId] : [])),
-    ]);
-    const messages = await Promise.all(
-      newest.map(async (row) => {
-        const annotation = row.annotation;
-        if (!annotation) return null;
-        const [{ reply, unread }, pin] = await Promise.all([
-          evaReplyOf(ctx, row, userId),
-          pinOf(ctx, annotation, row.attachmentStorageIds),
-        ]);
-        const { resolvedAt, resolvedBy } = annotation;
-        return {
-          kind: "message" as const,
+  const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
+  const parentId = chat._id;
+  const [rows, queued, wait] = await Promise.all([
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent_and_annotation_page", (q) =>
+          q.eq("parentId", parentId).gte("annotation.pagePath", ""),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    ctx.db
+      .query("queuedMessages")
+      .withIndex("by_parent_and_created", (q) => q.eq("parentId", parentId))
+      .take(LIST_LIMIT),
+    usageLimitWait(ctx, chat),
+  ]);
+  const heldUntil = wait?.resumeAt;
+  const newest = rows
+    .filter(isPreviewCommentRoot)
+    .sort((a, b) => b._creationTime - a._creationTime)
+    .slice(0, MAX_COMMENTS);
+  const [messages, names] = await Promise.all([
+    postedComments(ctx, newest, userId, wait),
+    namesOf(ctx, queued.flatMap((row) => (row.userId ? [row.userId] : []))),
+  ]);
+  const waiting = await Promise.all(
+    queued.flatMap((row) => {
+      const annotation = row.annotation;
+      if (!annotation || row.replyTo !== undefined) return [];
+      return [
+        pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
+          kind: "queued" as const,
           id: row._id,
           author: nameOf(names, row.userId),
-          feedback: feedbackOf(row.content),
+          feedback: feedbackOf(row.displayContent ?? row.content),
           ...pin,
-          ...(row.answerId !== undefined && wait?.failedReplyIds.has(row.answerId) === true
-            ? { heldUntil }
-            : {}),
-          timestamp: row.timestamp,
-          replies: row.replyCount ?? 0,
-          replierIds: row.replierIds ?? [],
-          ...(row.lastReplyAt !== undefined
-            ? { lastReplyAt: row.lastReplyAt }
-            : {}),
-          ...(reply ? { reply } : {}),
-          unread,
-          ...(resolvedAt !== undefined
-            ? {
-                resolved: {
-                  at: resolvedAt,
-                  byName:
-                    (resolvedBy && names.get(resolvedBy)) ?? "Someone",
-                },
-              }
-            : {}),
-        };
-      }),
-    );
-    const waiting = await Promise.all(
-      queued.flatMap((row) => {
-        const annotation = row.annotation;
-        if (!annotation || row.replyTo !== undefined) return [];
-        return [
-          pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
-            kind: "queued" as const,
-            id: row._id,
-            author: nameOf(names, row.userId),
-            feedback: feedbackOf(row.displayContent ?? row.content),
-            ...pin,
-            ...(heldUntil !== undefined ? { heldUntil } : {}),
-            timestamp: row.createdAt,
-          })),
-        ];
-      }),
-    );
-    return [
-      ...waiting.sort((a, b) => b.timestamp - a.timestamp),
-      ...messages.flatMap((comment) => (comment ? [comment] : [])),
-    ];
-  }
+          ...(heldUntil !== undefined ? { heldUntil } : {}),
+          timestamp: row.createdAt,
+        })),
+      ];
+    }),
+  );
+  return [...waiting.sort((a, b) => b.timestamp - a.timestamp), ...messages];
 }
 
 const linksValidator = v.union(

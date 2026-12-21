@@ -263,6 +263,7 @@ export function ChatMessage({
         rootId={message._id}
         replyCount={message.replyCount ?? 0}
         replierIds={message.replierIds ?? []}
+        lastReplyAt={message.lastReplyAt}
         onOpen={() => onReply(message._id)}
       />
     ) : null;

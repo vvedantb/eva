@@ -7,6 +7,8 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
+import { CommentCard } from "@/chat/PreviewCommentsSheet";
+import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
@@ -45,6 +47,17 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
       keyExtractor={(thread) => thread.rootId}
       contentContainerStyle={{ gap: 8, padding: 12 }}
       renderItem={({ item: thread }) => {
+        if (thread.kind === "preview") {
+          const { comment } = thread;
+          return (
+            <CommentCard
+              comment={comment}
+              page={<PreviewCommentPage comment={{ text: comment.feedback, pagePath: comment.pagePath, pageTitle: comment.pageTitle }} />}
+              onView={undefined}
+              onOpenThread={open}
+            />
+          );
+        }
         const author = thread.authorId ? users?.find((user) => user._id === thread.authorId) : undefined;
         return (
           <Pressable
@@ -63,7 +76,13 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
             <Text numberOfLines={4} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
               {thread.preview}
             </Text>
-            <ThreadSummary className="mt-2" rootId={thread.rootId} replyCount={thread.replyCount} onPress={() => open(thread.rootId)} />
+            <ThreadSummary
+              className="mt-2"
+              rootId={thread.rootId}
+              replyCount={thread.replyCount}
+              lastReplyAt={thread.lastReplyAt}
+              onPress={() => open(thread.rootId)}
+            />
           </Pressable>
         );
       }}
