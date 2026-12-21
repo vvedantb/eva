@@ -44,6 +44,10 @@ import { mountToolbar, type Toolbar } from "./toolbar";
 import { setSelectGlow } from "./selectGlow";
 import { mountPins, type PinInput } from "./pins";
 import { mountToast } from "./toast";
+import { collectReactNames, resolveElementSource } from "./react";
+import { generateSelector } from "./selector";
+import type { PreviewAnnotationContext } from "@eva/shared/previewAnnotationContext";
+import { formatAnnotationRequest } from "@eva/shared/previewAnnotationPrompt";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
 
@@ -58,52 +62,6 @@ type InboundType = Msg[
   | "toolbarDrawerInset"
   | "commentPins"
   | "commentReveal"];
-
-interface EvaAnnotationContext {
-  tagName: string;
-  id: string;
-  classNames: string[];
-  selector: string;
-  path: string;
-  point: PreviewPagePoint;
-  textContent: string;
-  outerHTML: string;
-  attributes: Record<string, string>;
-  boundingRect: {
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  };
-  computedStyles: {
-    color: string;
-    backgroundColor: string;
-    fontSize: string;
-    fontWeight: string;
-    fontFamily: string;
-    display: string;
-    position: string;
-    margin: string;
-    padding: string;
-    borderRadius: string;
-  };
-  reactComponents: string[];
-  accessibility: string;
-  nearbyText: string;
-  nearbyElements: string;
-  fullPath: string;
-  stylesSummary: string;
-  environment: {
-    viewportWidth: number;
-    viewportHeight: number;
-    devicePixelRatio: number;
-    userAgent: string;
-  };
-  pageUrl: string;
-  pagePath: string;
-  pageTitle: string;
-  capturedAt: number;
-}
 
 interface EvaPreviewSnapshotElement {
   role: string;
@@ -265,7 +223,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       | { type: Msg["annotateReady"] }
       | {
           type: Msg["annotateSelected"];
-          context: EvaAnnotationContext;
+          context: PreviewAnnotationContext;
           rect: {
             top: number;
             left: number;
@@ -351,88 +309,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       `position:fixed;pointer-events:none;z-index:${PREVIEW_OVERLAY_Z.hover};background:#1e293b;color:#f8fafc;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:2px 6px;border-radius:3px;display:none;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
     document.documentElement.appendChild(overlay);
     document.documentElement.appendChild(labelEl);
-  }
-
-  function escapeCssIdent(value: string): string {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(value);
-    }
-    return value.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-  }
-
-  function generateSelector(element: HTMLElement): string {
-    const parts: string[] = [];
-    let current: HTMLElement | null = element;
-    while (current && current !== document.body) {
-      let selector = current.tagName.toLowerCase();
-      if (current.id) {
-        selector += "#" + escapeCssIdent(current.id);
-        parts.unshift(selector);
-        break;
-      }
-      if (current.className && typeof current.className === "string") {
-        const classes = current.className.trim().split(/\s+/).slice(0, 2);
-        if (classes.length > 0 && classes[0]) {
-          selector += "." + classes.map((c) => escapeCssIdent(c)).join(".");
-        }
-      }
-      const parentEl: HTMLElement | null = current.parentElement;
-      if (parentEl) {
-        const currentElement = current;
-        const siblings: Element[] = [];
-        for (let i = 0; i < parentEl.children.length; i++) {
-          const child = parentEl.children.item(i);
-          if (child && child.tagName === currentElement.tagName) {
-            siblings.push(child);
-          }
-        }
-        if (siblings.length > 1) {
-          const index = siblings.indexOf(currentElement) + 1;
-          selector += ":nth-of-type(" + index + ")";
-        }
-      }
-      parts.unshift(selector);
-      current = parentEl;
-    }
-    return parts.join(" > ");
-  }
-
-  function collectReactNames(element: Element): string[] {
-    const names: string[] = [];
-    let fiber: object | null = null;
-    const keys = Object.keys(element);
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (!key) continue;
-      if (
-        !key.startsWith("__reactFiber$") &&
-        !key.startsWith("__reactInternalInstance$")
-      ) {
-        continue;
-      }
-      const value = Reflect.get(element, key);
-      if (value && typeof value === "object") {
-        fiber = value;
-        break;
-      }
-    }
-    let current = fiber;
-    while (current && names.length < 3) {
-      const typeVal = Reflect.get(current, "type");
-      if (typeof typeVal === "function") {
-        const displayName = Reflect.get(typeVal, "displayName");
-        const name =
-          typeof displayName === "string" && displayName
-            ? displayName
-            : typeVal.name;
-        if (name && names.indexOf(name) === -1) {
-          names.push(name);
-        }
-      }
-      const next = Reflect.get(current, "return");
-      current = next && typeof next === "object" ? next : null;
-    }
-    return names;
   }
 
   function stripClassHash(className: string): string {
@@ -593,34 +469,50 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     return parts.join("; ");
   }
 
-  function captureContext(
+  const TEXT_LIMIT = 300;
+  const HTML_LIMIT = 2048;
+  const SOURCE_WAIT_MS = 1000;
+
+  function selectedTextIn(element: Element): string | undefined {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined;
+    if (!selection.getRangeAt(0).intersectsNode(element)) return undefined;
+    const text = selection.toString().replace(/\s+/g, " ").trim();
+    return text ? text.slice(0, 500) : undefined;
+  }
+
+  function sourceWithin(element: Element): Promise<PreviewAnnotationContext["source"]> {
+    return Promise.race([
+      resolveElementSource(element),
+      new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), SOURCE_WAIT_MS)),
+    ]);
+  }
+
+  async function captureContext(
     element: HTMLElement,
     point: PreviewPagePoint,
-  ): EvaAnnotationContext {
+  ): Promise<PreviewAnnotationContext> {
+    const source = sourceWithin(element);
     const rect = element.getBoundingClientRect();
     const styles = window.getComputedStyle(element);
     const classNames = Array.from(element.classList);
     const attributes: Record<string, string> = {};
-    const attrs = element.attributes;
-    for (
-      let i = 0;
-      i < attrs.length && Object.keys(attributes).length < 20;
-      i++
-    ) {
-      const attr = attrs.item(i);
-      if (!attr) continue;
-      attributes[attr.name] = attr.value.slice(0, 200);
+    for (const attr of Array.from(element.attributes).slice(0, 30)) {
+      if (attr.value.length <= 500) attributes[attr.name] = attr.value;
     }
     const text = (element.textContent || "").replace(/\s+/g, " ").trim();
-    return {
+    const html = element.outerHTML;
+    const selectedText = selectedTextIn(element);
+    const context: PreviewAnnotationContext = {
       tagName: element.tagName.toLowerCase(),
       id: element.id || "",
       classNames,
       selector: generateSelector(element),
       path: previewElementPath(element),
       point,
-      textContent: text.slice(0, 300),
-      outerHTML: element.outerHTML.slice(0, 2048),
+      textContent: text.length > TEXT_LIMIT ? text.slice(0, TEXT_LIMIT) + "…" : text,
+      ...(selectedText ? { selectedText } : {}),
+      outerHTML: html.length > HTML_LIMIT ? html.slice(0, HTML_LIMIT) + "\n<!-- truncated -->" : html,
       attributes,
       boundingRect: {
         top: rect.top,
@@ -657,6 +549,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       pageTitle: document.title,
       capturedAt: Date.now(),
     };
+    const location = await source;
+    return location ? { ...context, source: location } : context;
   }
 
   function paintBox(
@@ -698,7 +592,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   function chipLabel(el: Element): string {
-    const react = collectReactNames(el);
+    const react = collectReactNames(el, 1);
     const reactPrefix = react[0] ? react[0] + " " : "";
     return reactPrefix + elementChip(el);
   }
@@ -778,6 +672,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
     if (selectedEl) return;
     paintBox(target, chipLabel(target), false);
+    void resolveElementSource(target);
   }
 
   function finishSelection(message: string): void {
@@ -788,7 +683,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   function openCard(
     target: HTMLElement,
-    context: EvaAnnotationContext,
+    context: PreviewAnnotationContext,
     rect: DOMRect,
   ): void {
     selectionCard?.close();
@@ -802,7 +697,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
         onCancel: clearAll,
         onSubmit: async (note, attachments) => {
           if (!session) {
-            const ok = await copyToClipboard(formatContextForClipboard(context, note));
+            const ok = await copyToClipboard(formatAnnotationRequest(note, context));
             if (!ok) return "Couldn't copy";
             selectionCard = null;
             finishSelection(PREVIEW_TOAST_COPY.copiedForEva);
@@ -855,12 +750,17 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     event.preventDefault();
     event.stopImmediatePropagation();
     selectedEl = target;
-    const context = captureContext(target, {
+    paintBox(target, chipLabel(target), true);
+    void captureContext(target, {
       x: Math.round(event.pageX),
       y: Math.round(event.pageY),
+    }).then((context) => {
+      if (selectedEl === target) showSelection(target, context);
     });
+  }
+
+  function showSelection(target: HTMLElement, context: PreviewAnnotationContext): void {
     const rect = target.getBoundingClientRect();
-    paintBox(target, chipLabel(target), true);
     if (!embedded) {
       openCard(target, context, rect);
       return;
@@ -1742,25 +1642,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       () => true,
       () => false,
     );
-  }
-
-  function formatContextForClipboard(
-    context: EvaAnnotationContext,
-    note: string,
-  ): string {
-    const lines = note ? [`Feedback: ${note}`, ""] : [];
-    lines.push(
-      `Element: ${context.selector}`,
-      `Page: ${context.pageUrl}`,
-      `Path: ${context.fullPath}`,
-    );
-    if (context.reactComponents.length > 0) {
-      lines.push(`React: ${context.reactComponents.join(" > ")}`);
-    }
-    if (context.textContent) lines.push(`Text: ${context.textContent}`);
-    if (context.stylesSummary) lines.push(`Styles: ${context.stylesSummary}`);
-    lines.push(`HTML: ${context.outerHTML}`);
-    return lines.join("\n");
   }
 
   function saveScreenshotLocally(): void {

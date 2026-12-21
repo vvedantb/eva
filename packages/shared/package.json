@@ -99,6 +99,7 @@
     "./pendingQuestion": "./src/pendingQuestion.ts",
     "./previewAnnotationContext": "./src/previewAnnotationContext.ts",
     "./previewAnnotationDisplay": "./src/previewAnnotationDisplay.ts",
+    "./previewAnnotationPrompt": "./src/previewAnnotationPrompt.ts",
     "./previewWake": "./src/previewWake.ts",
     "./previewFrameMessages": "./src/previewFrameMessages.ts",
     "./projectStatus": "./src/projectStatus.ts",
