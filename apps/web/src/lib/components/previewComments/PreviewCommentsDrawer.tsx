@@ -17,9 +17,9 @@ import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
-  CopyThreadLinkButton,
+  CopyCommentLinkButton,
   PreviewCommentCard,
-  previewCommentHrefs,
+  previewCommentHref,
   type PreviewComment,
   usePreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -130,7 +130,7 @@ export function PreviewCommentsDrawer({
   comments,
   detached,
   focus,
-  initialThreadId,
+  linkedThread,
   previewPath,
   selectShortcut,
   onView,
@@ -145,7 +145,7 @@ export function PreviewCommentsDrawer({
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
-  initialThreadId?: string;
+  linkedThread?: { id: string; replyId?: string };
   previewPath: string;
   selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
@@ -159,7 +159,7 @@ export function PreviewCommentsDrawer({
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [view, setView] = useState<PreviewCommentsView>(
-    initialThreadId ? { kind: "thread", id: initialThreadId } : { kind: "list" },
+    linkedThread ? { kind: "thread", id: linkedThread.id } : { kind: "list" },
   );
   const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
@@ -356,10 +356,13 @@ export function PreviewCommentsDrawer({
           rootId={threadComment.id}
           repoId={repoId}
           active
-          hrefs={previewCommentHrefs(links, threadComment.id)}
+          linkHref={(replyId) => previewCommentHref(links, threadComment.id, replyId)}
+          linkedReplyId={
+            linkedThread?.id === threadComment.id ? linkedThread.replyId : undefined
+          }
           detached={detached.has(threadComment.id)}
           dragHandle
-          actions={<CopyThreadLinkButton links={links} commentId={threadComment.id} />}
+          actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, threadComment.id)} />}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
@@ -506,7 +509,7 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        hrefs={previewCommentHrefs(links, comment.id)}
+                        linkHref={previewCommentHref(links, comment.id)}
                         onView={viewComment}
                         onOpenThread={openThread}
                       />

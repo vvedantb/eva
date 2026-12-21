@@ -47,6 +47,7 @@ export function CommentPost({
     >
       <div
         data-comment-id={commentId}
+        data-message-id={commentId}
         className={cn(
           card && "rounded-surface bg-card p-2.5 smooth-shadow-ring",
           className,
@@ -75,12 +76,10 @@ export function CommentPost({
 /** The menu items every comment shares; each one shows only when its input is given. */
 export function commentMenuItems({
   onReply,
-  messageHref,
-  threadHref,
+  linkHref,
 }: {
   onReply?: () => void;
-  messageHref?: string;
-  threadHref?: string;
+  linkHref?: string;
 }): ChatMessageActionItem[] {
   const items: ChatMessageActionItem[] = [];
   if (onReply) {
@@ -91,20 +90,12 @@ export function commentMenuItems({
       onClick: onReply,
     });
   }
-  if (messageHref) {
+  if (linkHref) {
     items.push({
       key: "copy-link",
       label: messageMenuLabel("copy-link"),
       icon: <IconLink />,
-      onClick: () => copyLink(messageHref),
-    });
-  }
-  if (threadHref) {
-    items.push({
-      key: "copy-thread-link",
-      label: messageMenuLabel("copy-thread-link"),
-      icon: <IconLink />,
-      onClick: () => copyLink(threadHref),
+      onClick: () => copyLink(linkHref),
     });
   }
   return items;

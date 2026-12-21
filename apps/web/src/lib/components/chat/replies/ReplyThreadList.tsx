@@ -6,7 +6,6 @@ import { api } from "@eva/backend";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 import { commentMenuItems } from "@/lib/components/comments/CommentPost";
 import { ThreadCard } from "@/lib/components/comments/ThreadCard";
-import { messageLinkUrl } from "@/lib/components/chat/messageLink";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { PreviewCommentCard } from "@/lib/components/previewComments/PreviewCommentCard";
 import { replyThreadLinkHref } from "@eva/shared/messageLink";
@@ -84,7 +83,7 @@ function ReplyThreadRows({
             <PreviewCommentCard
               comment={thread.comment}
               detached={false}
-              hrefs={threadHrefs(thread.rootId)}
+              linkHref={replyThreadLinkHref(window.location.href, thread.rootId)}
               page={
                 <PreviewCommentPage
                   messageId={thread.rootId}
@@ -100,13 +99,6 @@ function ReplyThreadRows({
       ))}
     </ul>
   );
-}
-
-function threadHrefs(rootId: string) {
-  return {
-    messageHref: messageLinkUrl(rootId),
-    threadHref: replyThreadLinkHref(window.location.href, rootId),
-  };
 }
 
 function ChatThreadCard({
@@ -127,7 +119,7 @@ function ChatThreadCard({
       content={thread.content}
       menuItems={commentMenuItems({
         onReply: () => onOpen(thread.rootId),
-        ...threadHrefs(thread.rootId),
+        linkHref: replyThreadLinkHref(window.location.href, thread.rootId),
       })}
       thread={thread}
       onOpenThread={() => onOpen(thread.rootId)}

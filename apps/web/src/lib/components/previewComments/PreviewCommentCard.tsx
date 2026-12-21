@@ -18,7 +18,7 @@ import {
 } from "@tabler/icons-react";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { copyLink } from "@/lib/utils/copyLink";
-import { messageLinkHref, previewCommentLinkHref } from "@eva/shared/messageLink";
+import { previewCommentLinkHref } from "@eva/shared/messageLink";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -43,16 +43,13 @@ export function usePreviewCommentLinks(
   );
 }
 
-/** A preview comment's absolute links; the copy actions need both. */
-export function previewCommentHrefs(
+/** The absolute link to a comment's thread, or to one reply in it. */
+export function previewCommentHref(
   links: PreviewCommentLinks | undefined,
   commentId: string,
-): { messageHref?: string; threadHref?: string } {
-  if (!links) return {};
-  return {
-    messageHref: messageLinkHref(links.chatUrl, commentId),
-    threadHref: previewCommentLinkHref(links.previewUrl, commentId),
-  };
+  replyId?: string,
+): string | undefined {
+  return links ? previewCommentLinkHref(links.previewUrl, commentId, replyId) : undefined;
 }
 
 /**
@@ -62,14 +59,14 @@ export function previewCommentHrefs(
 export function PreviewCommentCard({
   comment,
   detached,
-  hrefs,
+  linkHref,
   page,
   onView,
   onOpenThread,
 }: {
   comment: PreviewComment;
   detached: boolean;
-  hrefs: { messageHref?: string; threadHref?: string };
+  linkHref: string | undefined;
   page?: ReactNode;
   onView?: (comment: PreviewComment) => void;
   onOpenThread: (id: Id<"messages">) => void;
@@ -85,7 +82,7 @@ export function PreviewCommentCard({
         comment.kind === "message"
           ? commentMenuItems({
               onReply: () => onOpenThread(comment.id),
-              ...hrefs,
+              linkHref,
             })
           : []
       }
@@ -130,21 +127,19 @@ export function PreviewCommentCard({
 }
 
 /** Copies the comment's preview link, in a thread's header. */
-export function CopyThreadLinkButton({
-  links,
-  commentId,
+export function CopyCommentLinkButton({
+  linkHref,
 }: {
-  links: PreviewCommentLinks | undefined;
-  commentId: string;
+  linkHref: string | undefined;
 }) {
-  if (!links) return null;
+  if (!linkHref) return null;
   return (
     <Button
       size="icon-sm"
       variant="ghost"
       className="sm:size-6"
-      aria-label={messageMenuLabel("copy-thread-link")}
-      onClick={() => copyLink(previewCommentLinkHref(links.previewUrl, commentId))}
+      aria-label={messageMenuLabel("copy-link")}
+      onClick={() => copyLink(linkHref)}
     >
       <IconLink size={14} aria-hidden />
     </Button>

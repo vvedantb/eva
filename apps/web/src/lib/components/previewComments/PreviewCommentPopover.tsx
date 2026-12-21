@@ -7,8 +7,8 @@ import {
 } from "@eva/shared/previewComments";
 import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
 import {
-  CopyThreadLinkButton,
-  previewCommentHrefs,
+  CopyCommentLinkButton,
+  previewCommentHref,
   usePreviewCommentLinks,
   type PreviewComment,
 } from "./PreviewCommentCard";
@@ -101,9 +101,9 @@ export function PreviewCommentPopover({
         rootId={comment.id}
         repoId={repoId}
         active
-        hrefs={previewCommentHrefs(links, comment.id)}
+        linkHref={(replyId) => previewCommentHref(links, comment.id, replyId)}
         detached={detached.has(comment.id)}
-        actions={<CopyThreadLinkButton links={links} commentId={comment.id} />}
+        actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, comment.id)} />}
         previous={previewThreadStep(ids, comment.id, -1)}
         next={previewThreadStep(ids, comment.id, 1)}
         onBack={onExpand}

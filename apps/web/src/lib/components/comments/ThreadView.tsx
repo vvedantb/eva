@@ -24,6 +24,7 @@ import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { MentionText } from "@/lib/components/mentions";
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
+import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
 import { ChatInlineQuestion } from "@/lib/components/chat/ChatQuestionDock";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
@@ -46,21 +47,21 @@ type Thread = NonNullable<FunctionReturnType<typeof api.threads.posts>>;
 type Post = Thread["posts"][number];
 type AnswerTarget = FunctionArgs<typeof api.threads.answerQuestion>["target"];
 
-export type ThreadHrefs = { messageHref?: string; threadHref?: string };
-
 /**
  * Every reply thread, Slack style: the root post, its replies as posts, Eva's
  * open question and a composer. The Replies pane and the preview comments
  * drawer and popover all render threads through this, for chat messages and
  * preview comments alike. A preview comment's root adds its page, snapshot,
  * Resolve and View. The surface owns only `actions` (Follow, copy link) and
- * the drawer's drag handle.
+ * the drawer's drag handle. `linkHref` links to the thread, or to one reply
+ * in it; `linkedReplyId` is the reply such a link opened.
  */
 export function ThreadView({
   rootId,
   repoId,
   active,
-  hrefs,
+  linkHref,
+  linkedReplyId,
   previous,
   next,
   onStep,
@@ -75,7 +76,8 @@ export function ThreadView({
   rootId: string;
   repoId: Id<"githubRepos"> | undefined;
   active: boolean;
-  hrefs: ThreadHrefs;
+  linkHref: (replyId?: string) => string | undefined;
+  linkedReplyId?: string;
   previous: string | null;
   next: string | null;
   onStep: (rootId: string) => void;
@@ -152,7 +154,7 @@ export function ThreadView({
               <>
                 <RootPost
                   thread={thread}
-                  hrefs={hrefs}
+                  linkHref={linkHref()}
                   detached={detached}
                   onOpenPage={onOpenPage}
                   onView={onView}
@@ -160,9 +162,16 @@ export function ThreadView({
                 {thread.posts.map((post) => (
                   <div key={post.id} className="flex flex-col gap-3">
                     {post.id === firstNewId ? <ChatNewDivider /> : null}
-                    <ReplyPost post={post} threadHref={hrefs.threadHref} />
+                    <ReplyPost
+                      post={post}
+                      linkHref={linkHref(post.id)}
+                      linked={post.id === linkedReplyId}
+                    />
                   </div>
                 ))}
+                {linkedReplyId && thread.posts.some((post) => post.id === linkedReplyId) ? (
+                  <ChatMessageScroll key={linkedReplyId} messageId={linkedReplyId} block="center" />
+                ) : null}
                 <ThreadQuestion rootId={rootId} />
               </>
             ) : null}
@@ -209,13 +218,13 @@ function HeaderIcon({
 
 function RootPost({
   thread,
-  hrefs,
+  linkHref,
   detached,
   onOpenPage,
   onView,
 }: {
   thread: Thread;
-  hrefs: ThreadHrefs;
+  linkHref: string | undefined;
   detached: boolean;
   onOpenPage: ((pagePath: string) => void) | undefined;
   onView: ((comment: PreviewComment) => void) | undefined;
@@ -227,7 +236,7 @@ function RootPost({
         author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
         at={post.timestamp}
         content={post.text}
-        menuItems={commentMenuItems(hrefs)}
+        menuItems={commentMenuItems({ linkHref })}
       >
         <PostText post={post} indent={false} />
         <CommentAttachments attachments={post.attachments} className="mt-2 mb-0" />
@@ -240,7 +249,7 @@ function RootPost({
       author={{ kind: "person", name: comment.author }}
       at={comment.timestamp}
       content={comment.feedback}
-      menuItems={commentMenuItems(hrefs)}
+      menuItems={commentMenuItems({ linkHref })}
     >
       <PreviewCommentContent
         page={
@@ -269,13 +278,23 @@ function RootPost({
   );
 }
 
-function ReplyPost({ post, threadHref }: { post: Post; threadHref: string | undefined }) {
+function ReplyPost({
+  post,
+  linkHref,
+  linked,
+}: {
+  post: Post;
+  linkHref: string | undefined;
+  linked: boolean;
+}) {
   return (
     <CommentPost
+      commentId={post.id}
+      className={linked ? "rounded-control t-anchor-flash" : undefined}
       author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
       at={post.timestamp}
       content={post.working ? "" : post.text}
-      menuItems={commentMenuItems({ threadHref })}
+      menuItems={commentMenuItems({ linkHref })}
     >
       {post.working && post.text.trim() === "" ? (
         <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} className="ml-7" />

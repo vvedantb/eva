@@ -2,9 +2,10 @@
 import { useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { replyThreadLinkHref } from "@eva/shared/messageLink";
+import { useQueryState } from "nuqs";
+import { THREAD_REPLY_LINK_PARAM, replyThreadLinkHref } from "@eva/shared/messageLink";
+import { threadReplyLinkParser } from "@/lib/search-params";
 import { ThreadView } from "@/lib/components/comments/ThreadView";
-import { messageLinkUrl } from "@/lib/components/chat/messageLink";
 import { ThreadFollowButton } from "@/lib/components/chat/replies/ThreadFollowButton";
 import { ReplyMentionInputProvider } from "@/lib/components/chat/replies/ReplyComposer";
 import { renderCommentMentionInput } from "@/lib/components/tasks/_components/CommentMentionInput";
@@ -29,6 +30,7 @@ export function RepliesThread({
   onOpen: (rootId: string) => void;
   onBack: () => void;
 }) {
+  const [linkedReplyId] = useQueryState(THREAD_REPLY_LINK_PARAM, threadReplyLinkParser);
   const roots = useQuery(api.messages.listThreadRoots, { parentId: chatParentId });
   const index = roots ? roots.findIndex((id) => id === rootId) : -1;
   useEffect(() => {
@@ -45,10 +47,8 @@ export function RepliesThread({
         rootId={rootId}
         repoId={repoId}
         active={active}
-        hrefs={{
-          messageHref: messageLinkUrl(rootId),
-          threadHref: replyThreadLinkHref(window.location.href, rootId),
-        }}
+        linkHref={(replyId) => replyThreadLinkHref(window.location.href, rootId, replyId)}
+        linkedReplyId={linkedReplyId ?? undefined}
         previous={roots && index > 0 ? (roots[index - 1] ?? null) : null}
         next={roots && index !== -1 ? (roots[index + 1] ?? null) : null}
         onStep={onOpen}
