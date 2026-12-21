@@ -20,6 +20,7 @@ Keep technical documentation current and useful as the codebase evolves.
 - Do not fabricate behavior; verify against source code.
 - Prefer updating existing docs over creating redundant pages.
 - Keep the change documentation-only.
+- If the docs are already current, make no commit and say so in your summary.
 
 ## Output
 

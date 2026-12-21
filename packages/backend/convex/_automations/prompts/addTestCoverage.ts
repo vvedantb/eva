@@ -23,6 +23,7 @@ Avoid:
 - Keep tests deterministic and independent.
 - Add the minimum set of tests that clearly prove correctness.
 - Do not change production behavior unless a tiny testability refactor is required.
+- If no recent code needs a test, make no commit and say so in your summary.
 
 ## Validation
 

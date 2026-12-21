@@ -16,4 +16,4 @@ Find the change that makes the code dramatically simpler, not the one that polis
 
 ## What to change
 
-Fix the few structural problems that matter most, and leave cosmetic nits alone. Keep behavior the same. If a problem is real but too large or risky for one run, leave the code and name it in your summary.`;
+Fix the few structural problems that matter most, and leave cosmetic nits alone. Keep behavior the same. If a problem is real but too large or risky for one run, leave the code and name it in your summary. If nothing is worth changing, make no commit and say so in your summary.`;

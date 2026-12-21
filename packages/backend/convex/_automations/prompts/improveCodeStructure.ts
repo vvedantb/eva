@@ -1,4 +1,4 @@
-export const IMPROVE_CODE_STRUCTURE_PROMPT = `Apply this guide to the entire codebase but with a focus on commits made in the past week (if any).
+export const IMPROVE_CODE_STRUCTURE_PROMPT = `Apply this guide to the entire codebase but with a focus on commits made in the past week (if any). If nothing is worth restructuring, make no commit and say so in your summary.
 
 # Service Layer Architecture
 
