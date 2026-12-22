@@ -1259,7 +1259,6 @@ export const docFields = {
   ...modelTraitsExecutionFields,
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
-  /** Retired with the doc interview and test generation; `dataMigrations:dropDocInterviewFields` clears them. */
   requirements: v.optional(v.array(v.string())),
   interviewHistory: v.optional(
     v.array(
@@ -1273,7 +1272,6 @@ export const docFields = {
   ),
   sandboxId: v.optional(v.string()),
   activeWorkflowId: v.optional(v.string()),
-  /** Retired, cleared by the same migration. */
   testGenStatus: v.optional(evaluationStatusValidator),
   testPrUrl: v.optional(v.string()),
   arenaPrRunsUserId: v.optional(v.id("users")),

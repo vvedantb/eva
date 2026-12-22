@@ -11,7 +11,6 @@ import {
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
 interface RenameDialogProps {
-  /** What is renamed, in lower case ("project"): used in the title and toasts. */
   noun: string;
   title: string;
   open: boolean;
