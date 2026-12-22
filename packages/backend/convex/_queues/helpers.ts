@@ -1,4 +1,5 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import { needsFreshBranch } from "../_agentTasks/settle";
 import {
   claimUsageLimitedComments,
   linkCommentAnswers,
@@ -582,6 +583,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           attachmentStorageIds: next.attachmentStorageIds,
           model,
           coordinatorContext,
+          awaitingBranch: await needsFreshBranch(ctx.db, session),
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {

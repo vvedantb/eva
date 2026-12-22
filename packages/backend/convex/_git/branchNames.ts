@@ -43,11 +43,20 @@ export function taskBranchName(session: BranchSession): string {
   return session.branchName ?? buildSessionBranchName(session._id);
 }
 
-const VERSIONED_OWNER_BRANCH = /^(.*-(?:session|task)-[^-]+)-(\d+)$/;
+const VERSIONED_OWNER_BRANCH = /^(.*[-/](?:session|task)-[^-]+)((?:-\d+)+)$/;
 
-/** The next branch for a work session that reopens after its PR merged: `<branch>-2`, then `-3`. */
+/**
+ * The next branch for a work session that reopens after its PR merged:
+ * `<branch>-2`, then `-3`. A branch that already carries several suffixes
+ * (`-2-2-2`) continues as one number above all of them.
+ */
 export function nextTaskBranchName(session: BranchSession): string {
   const current = taskBranchName(session);
   const match = VERSIONED_OWNER_BRANCH.exec(current);
-  return match ? `${match[1]}-${Number(match[2]) + 1}` : `${current}-2`;
+  if (!match) return `${current}-2`;
+  const reopened = match[2]
+    .split("-")
+    .slice(1)
+    .reduce((total, version) => total + Number(version) - 1, 0);
+  return `${match[1]}-${reopened + 2}`;
 }

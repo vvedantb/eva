@@ -2,10 +2,9 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
   internalMutation,
-  type DatabaseReader,
   type MutationCtx,
 } from "../_generated/server";
-import { nextTaskBranchName, taskBranchName } from "../_git/branchNames";
+import { nextTaskBranchName } from "../_git/branchNames";
 import { onProjectTasksChanged } from "../functions";
 import { logTaskEvent } from "./taskEvents";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
@@ -14,16 +13,8 @@ import { getSessionChatOrThrow } from "../_sessionChats/helpers";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { reconcileTaskCloseTimes } from "./closeTimes";
-import { branchMerged, taskRunPending } from "./settle";
+import { needsFreshBranch, taskRunPending } from "./settle";
 import { startTaskRunTurn } from "./taskRunTurn";
-
-async function needsFreshBranch(
-  db: DatabaseReader,
-  session: WorkSession,
-): Promise<boolean> {
-  if (session.deletedAt !== undefined || session.workStatus === "cancelled") return false;
-  return await branchMerged(db, session._id, taskBranchName(session));
-}
 
 async function moveToFreshBranch(
   ctx: MutationCtx,

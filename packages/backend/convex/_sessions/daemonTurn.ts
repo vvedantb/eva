@@ -13,6 +13,7 @@ export function buildDaemonPendingTurn(turn: {
   model: AIModel;
   attachmentStorageIds?: Id<"_storage">[];
   coordinatorContext?: HeldContext;
+  awaitingBranch: boolean;
 }): NonNullable<Doc<"sessionChats">["pendingTurn"]> {
   return {
     prompt: turn.prompt,
@@ -22,6 +23,7 @@ export function buildDaemonPendingTurn(turn: {
     model: turn.model,
     interactionMode: "default",
     coordinatorContext: turn.coordinatorContext,
+    ...(turn.awaitingBranch ? { awaitingBranch: true } : {}),
   };
 }
 

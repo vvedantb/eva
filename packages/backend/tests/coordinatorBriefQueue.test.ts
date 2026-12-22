@@ -5,10 +5,14 @@ import { api, internal } from "../convex/_generated/api";
 import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
-import { closeOpenTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { closeOpenTurn, findOpenTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { drainSessionChatQueues } from "../convex/_queues/helpers";
 import { ensureOwnerChat } from "../convex/_sessions/ownedSession";
-import { resolveProjectBranchName } from "../convex/_git/branchNames";
+import {
+  nextTaskBranchName,
+  resolveProjectBranchName,
+  taskBranchName,
+} from "../convex/_git/branchNames";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 import { modules } from "./_helpers/convexModules";
 
@@ -185,4 +189,87 @@ test("a comment's work goes queued, building, merged, in preview", async () => {
     outcome: { kind: "ready", commit: "abc" },
   });
   expect(await work()).toBe("in_preview");
+}, 30_000);
+
+async function turnAfterMerge(f: Awaited<ReturnType<typeof fixture>>) {
+  await f.t.run(async (ctx) => {
+    const session = await ctx.db.get(f.taskId);
+    if (!session) throw new Error("session missing");
+    await ctx.db.insert("pullRequests", {
+      owner: { kind: "session", sessionId: f.taskId },
+      repoId: f.repoId,
+      prUrl: PR_URL,
+      prNumber: 1,
+      primary: true,
+      origin: "eva",
+      updatedAt: 1,
+      state: "merged",
+      headBranch: taskBranchName(session),
+      createdAt: 1,
+    });
+    await f.queue(ctx, 1, "Move the filters", { brief: true });
+  });
+  await f.finishTurn();
+  const turnId = await f.t.run(
+    async (ctx) => (await findOpenTurn(ctx, f.taskChatId))?._id,
+  );
+  if (!turnId) throw new Error("no open turn");
+  const claim = () =>
+    f.asUser.mutation(api.sessionWorkflow.claimPendingTurn, {
+      chatId: f.taskChatId,
+      model: DEFAULT_AI_MODEL,
+    });
+  return { turnId, claim };
+}
+
+test("after a merge, the agent cannot start until its new branch is checked out", async () => {
+  const f = await fixture();
+  const { claim } = await turnAfterMerge(f);
+
+  expect((await claim()).prompt).toBeNull();
+  expect(
+    await f.asUser.query(api.sessionWorkflow.hasPendingClaim, { chatId: f.taskChatId }),
+  ).toBe(false);
+
+  await f.t.mutation(internal.sessionWorkflow.ensurePendingTurn, {
+    chatId: f.taskChatId,
+    prompt: "Work on the new branch",
+    model: DEFAULT_AI_MODEL,
+  });
+  expect((await claim()).prompt).toBe("Work on the new branch");
+}, 30_000);
+
+test("a crashed workflow closes its turn with the error, and leaves a finished one alone", async () => {
+  const f = await fixture();
+  const { turnId } = await turnAfterMerge(f);
+  const crash = (error: string) =>
+    f.t.mutation(internal.sessionWorkflow.failCrashedTurn, {
+      chatId: f.taskChatId,
+      turnId,
+      workflowId: "crashed",
+      error,
+    });
+  const reply = () =>
+    f.t.run(async (ctx) => {
+      const turn = await ctx.db.get(turnId);
+      const row = turn?.placeholderMessageId
+        ? await ctx.db.get(turn.placeholderMessageId)
+        : null;
+      return { state: turn?.state, open: turn?.open, content: row?.content };
+    });
+
+  await crash("checkout failed");
+  const closed = { state: "error" as const, open: false, content: "Error: checkout failed" };
+  expect(await reply()).toEqual(closed);
+  await crash("later step failed");
+  expect(await reply()).toEqual(closed);
+}, 30_000);
+
+test("each reopened branch gets the next number", async () => {
+  const f = await fixture();
+  const next = (branchName: string) => nextTaskBranchName({ _id: f.taskId, branchName });
+  expect(next("eva/task-abc")).toBe("eva/task-abc-2");
+  expect(next("eva/task-abc-2")).toBe("eva/task-abc-3");
+  expect(next("eva/session-abc-9")).toBe("eva/session-abc-10");
+  expect(next("eva/task-abc-2-2-2")).toBe("eva/task-abc-5");
 }, 30_000);

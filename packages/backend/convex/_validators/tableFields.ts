@@ -395,6 +395,8 @@ export const pendingTurnFields = {
   model: v.optional(aiModelValidator),
   interactionMode: v.optional(interactionModeValidator),
   coordinatorContext: v.optional(coordinatorContextValidator),
+  /** Set while the turn's workflow still has to check out its new branch. No daemon may claim the turn until then. */
+  awaitingBranch: v.optional(v.boolean()),
   daemonLaunch: v.optional(
     v.object({
       userId: v.id("users"),

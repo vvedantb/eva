@@ -1,7 +1,7 @@
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { defineEvent } from "@convex-dev/workflow";
@@ -95,6 +95,7 @@ import {
   sessionChatStreamingEntityId,
 } from "../_sessionChats/helpers";
 import { errorMessage } from "@vvedantb/server";
+import { settleSessionPrs } from "../_agentTasks/settle";
 import { insertTurnFollowUp } from "../_messages/replies";
 import {
   isReadOnlySandboxOwner,
@@ -194,369 +195,395 @@ export const sessionSandboxStartupWorkflow = workflow.define({
   },
 });
 
-export const sessionExecuteWorkflow = workflow.define({
-  args: {
-    chatId: v.id("sessionChats"),
-    message: v.string(),
-    model: aiModelValidator,
-    reasoningLevel: v.optional(reasoningLevelValidator),
-    thinkingEnabled: v.optional(v.boolean()),
-    use1mContext: v.optional(v.boolean()),
-    fastMode: v.optional(v.boolean()),
-    providerAccountId: v.optional(v.id("userProviderAccounts")),
-    credentialOwnerUserId: v.optional(v.id("users")),
-    userId: v.id("users"),
-    installationId: v.number(),
-    turnId: v.id("turns"),
-  },
-  handler: async (step, args): Promise<void> => {
-    await step.runMutation(internal.sessionWorkflow.addAssistantPlaceholder, {
-      chatId: args.chatId,
-    });
-    const freshBranch = await step.runMutation(
-      internal._agentTasks.reopen.reopenTaskOnTurnStart,
-      { chatId: args.chatId },
-    );
+const sessionExecuteArgs = {
+  chatId: v.id("sessionChats"),
+  message: v.string(),
+  model: aiModelValidator,
+  reasoningLevel: v.optional(reasoningLevelValidator),
+  thinkingEnabled: v.optional(v.boolean()),
+  use1mContext: v.optional(v.boolean()),
+  fastMode: v.optional(v.boolean()),
+  providerAccountId: v.optional(v.id("userProviderAccounts")),
+  credentialOwnerUserId: v.optional(v.id("users")),
+  userId: v.id("users"),
+  installationId: v.number(),
+  turnId: v.id("turns"),
+};
 
-    const data = await step.runQuery(internal.sessionWorkflow.getSessionData, {
-      chatId: args.chatId,
-      message: args.message,
-      model: args.model,
-      userId: args.userId,
+async function runSessionTurn(
+  step: WorkflowCtx,
+  args: ObjectType<typeof sessionExecuteArgs>,
+): Promise<void> {
+  await step.runMutation(internal.sessionWorkflow.addAssistantPlaceholder, {
+    chatId: args.chatId,
+  });
+  const freshBranch = await step.runMutation(
+    internal._agentTasks.reopen.reopenTaskOnTurnStart,
+    { chatId: args.chatId },
+  );
+
+  const data = await step.runQuery(internal.sessionWorkflow.getSessionData, {
+    chatId: args.chatId,
+    message: args.message,
+    model: args.model,
+    userId: args.userId,
+  });
+  const sessionId = data.sessionId;
+  const settleOwnerTask = async () => {
+    if (!data.projectTask) return;
+    await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+      sessionId,
+      workflowId: step.workflowId,
     });
-    const sessionId = data.sessionId;
-    const settleOwnerTask = async () => {
-      if (!data.projectTask) return;
-      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        sessionId,
-        workflowId: step.workflowId,
+  };
+
+  let sandboxId: string | null = null;
+  let validatedSandboxId: string | null = null;
+
+  if (data.sandboxId) {
+    let started: Awaited<ReturnType<typeof ensureSandboxStartedSteps>>;
+    try {
+      started = await ensureSandboxStartedSteps(step, {
+        sandboxId: data.sandboxId,
+        repoId: data.repoId,
+        streamingEntityId: args.chatId,
+        sandboxRunning: data.status === "active",
       });
-    };
+    } catch (error) {
+      await step.runMutation(internal.sessionWorkflow.saveResult, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        success: false,
+        result: null,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Sandbox could not be restored from cold storage. Please retry.",
+        activityLog: null,
+      });
+      await settleOwnerTask();
+      return;
+    }
 
-    let sandboxId: string | null = null;
-    let validatedSandboxId: string | null = null;
-
-    if (data.sandboxId) {
-      let started: Awaited<ReturnType<typeof ensureSandboxStartedSteps>>;
-      try {
-        started = await ensureSandboxStartedSteps(step, {
-          sandboxId: data.sandboxId,
+    const thawId = started.thawId;
+    if (thawId) {
+      const validation = await step.runAction(
+        internal.sandbox.validateSandbox,
+        {
+          sandboxId: thawId,
           repoId: data.repoId,
-          streamingEntityId: args.chatId,
-          sandboxRunning: data.status === "active",
+          skipDocker: data.sandboxSetupPending,
+        },
+        { retry: false },
+      );
+      validatedSandboxId = validation.healthy ? thawId : null;
+    }
+  }
+
+  if (validatedSandboxId) {
+    sandboxId = validatedSandboxId;
+  } else {
+    const prepared = await step.runAction(
+      internal.sandbox.prepareSessionSandbox,
+      {
+        sessionId,
+        existingSandboxId: data.sandboxId,
+        installationId: args.installationId,
+        repoOwner: data.repoOwner,
+        repoName: data.repoName,
+        branchName: data.branchName ?? buildSessionBranchName(sessionId),
+        baseBranch: data.baseBranch,
+        repoId: data.repoId,
+        startDesktop: false,
+      },
+      { retry: { maxAttempts: 2, initialBackoffMs: 2000, base: 2 } },
+    );
+    sandboxId = prepared.sandboxId;
+
+    await step.runMutation(internal.sessionWorkflow.updateSandboxId, {
+      sessionId,
+      sandboxId,
+      branchName: data.branchName,
+    });
+    if ((data.linkedRepoCount ?? 0) > 0) {
+      await prepareLinkedRepoSteps(step, {
+        sessionId,
+        sandboxId,
+        repoId: data.repoId,
+      });
+    }
+  }
+
+  if (sandboxId === null) {
+    throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
+  }
+  if (freshBranch !== null) {
+    await checkOutFreshTaskBranch(step, {
+      sandboxId,
+      installationId: args.installationId,
+      repoOwner: data.repoOwner,
+      repoName: data.repoName,
+      repoId: data.repoId,
+      baseBranch: data.baseBranch,
+      branchName: freshBranch,
+    });
+  }
+
+  await step.runMutation(internal.turns.markLaunching, {
+    turnId: args.turnId,
+    sandboxId,
+  });
+  await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
+    sandboxId,
+    repoId: data.repoId,
+    userId: args.userId,
+    branchName: data.branchName ?? buildSessionBranchName(sessionId),
+    readOnly: data.readOnlyGit,
+  });
+  await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
+    sessionId,
+  });
+
+  if (usesChatDaemon(data.model)) {
+    await step.runMutation(internal.sessionWorkflow.ensurePendingTurn, {
+      chatId: args.chatId,
+      prompt: data.prompt,
+      attachmentStorageIds: data.attachmentStorageIds,
+      model: args.model,
+    });
+  }
+
+  if (usesChatDaemon(data.model)) {
+    await step.runAction(internal.sandbox.prewarmSessionDaemon, {
+      sandboxId,
+      chatId: args.chatId,
+      repoId: data.repoId,
+      userId: args.userId,
+      model: data.model,
+      reasoningLevel: args.reasoningLevel,
+      thinkingEnabled: args.thinkingEnabled,
+      use1mContext: args.use1mContext,
+      fastMode: args.fastMode,
+      allowedTools: SESSION_TOOLS,
+      providerAccountId: args.providerAccountId,
+      credentialOwnerUserId: args.credentialOwnerUserId,
+      sessionPersistenceId: data.sessionPersistenceId,
+    });
+  } else {
+    try {
+      if (data.sandboxSetupPending) {
+        await step.runAction(internal.sessionWorkflow.waitForSessionSetup, {
+          sessionId,
         });
-      } catch (error) {
+      }
+      const turnLease = await step.runMutation(
+        internal.turns.acquireOneShotLease,
+        { turnId: args.turnId, sandboxId },
+      );
+      if (turnLease === null) {
         await step.runMutation(internal.sessionWorkflow.saveResult, {
           chatId: args.chatId,
           turnId: args.turnId,
           success: false,
           result: null,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Sandbox could not be restored from cold storage. Please retry.",
+          error: "The turn no longer owns this chat. Please retry.",
           activityLog: null,
         });
         await settleOwnerTask();
         return;
       }
-
-      const thawId = started.thawId;
-      if (thawId) {
-        const validation = await step.runAction(
-          internal.sandbox.validateSandbox,
-          {
-            sandboxId: thawId,
-            repoId: data.repoId,
-            skipDocker: data.sandboxSetupPending,
-          },
-          { retry: false },
-        );
-        validatedSandboxId = validation.healthy ? thawId : null;
-      }
-    }
-
-    if (validatedSandboxId) {
-      sandboxId = validatedSandboxId;
-    } else {
-      const prepared = await step.runAction(
-        internal.sandbox.prepareSessionSandbox,
-        {
-          sessionId,
-          existingSandboxId: data.sandboxId,
-          installationId: args.installationId,
-          repoOwner: data.repoOwner,
-          repoName: data.repoName,
-          branchName: data.branchName ?? buildSessionBranchName(sessionId),
-          baseBranch: data.baseBranch,
-          repoId: data.repoId,
-          startDesktop: false,
-        },
-        { retry: { maxAttempts: 2, initialBackoffMs: 2000, base: 2 } },
-      );
-      sandboxId = prepared.sandboxId;
-
-      await step.runMutation(internal.sessionWorkflow.updateSandboxId, {
-        sessionId,
+      await step.runAction(internal.sandbox.launchOnExistingSandbox, {
         sandboxId,
-        branchName: data.branchName,
-      });
-      if ((data.linkedRepoCount ?? 0) > 0) {
-        await prepareLinkedRepoSteps(step, {
-          sessionId,
-          sandboxId,
-          repoId: data.repoId,
-        });
-      }
-    }
-
-    if (sandboxId === null) {
-      throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
-    }
-    if (freshBranch !== null) {
-      await checkOutFreshTaskBranch(step, {
-        sandboxId,
-        installationId: args.installationId,
-        repoOwner: data.repoOwner,
-        repoName: data.repoName,
-        repoId: data.repoId,
-        baseBranch: data.baseBranch,
-        branchName: freshBranch,
-      });
-    }
-
-    await step.runMutation(internal.turns.markLaunching, {
-      turnId: args.turnId,
-      sandboxId,
-    });
-    await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
-      sandboxId,
-      repoId: data.repoId,
-      userId: args.userId,
-      branchName: data.branchName ?? buildSessionBranchName(sessionId),
-      readOnly: data.readOnlyGit,
-    });
-    await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
-      sessionId,
-    });
-
-    if (usesChatDaemon(data.model)) {
-      await step.runMutation(internal.sessionWorkflow.ensurePendingTurn, {
-        chatId: args.chatId,
+        entityId: String(args.chatId),
         prompt: data.prompt,
-        attachmentStorageIds: data.attachmentStorageIds,
-        model: args.model,
-      });
-    }
-
-    if (usesChatDaemon(data.model)) {
-      await step.runAction(internal.sandbox.prewarmSessionDaemon, {
-        sandboxId,
-        chatId: args.chatId,
-        repoId: data.repoId,
         userId: args.userId,
+        completionMutation: "sessionWorkflow:handleCompletion",
+        entityIdField: "chatId",
         model: data.model,
         reasoningLevel: args.reasoningLevel,
         thinkingEnabled: args.thinkingEnabled,
         use1mContext: args.use1mContext,
         fastMode: args.fastMode,
         allowedTools: SESSION_TOOLS,
+        repoId: data.repoId,
+        streamingEntityId: String(args.chatId),
+        sessionPersistenceId: data.sessionPersistenceId,
         providerAccountId: args.providerAccountId,
         credentialOwnerUserId: args.credentialOwnerUserId,
-        sessionPersistenceId: data.sessionPersistenceId,
+        attachmentStorageIds: data.attachmentStorageIds,
+        turnId: turnLease.turnId,
+        turnLeaseGeneration: turnLease.leaseGeneration,
       });
-    } else {
-      try {
-        if (data.sandboxSetupPending) {
-          await step.runAction(internal.sessionWorkflow.waitForSessionSetup, {
-            sessionId,
-          });
-        }
-        const turnLease = await step.runMutation(
-          internal.turns.acquireOneShotLease,
-          { turnId: args.turnId, sandboxId },
-        );
-        if (turnLease === null) {
-          await step.runMutation(internal.sessionWorkflow.saveResult, {
-            chatId: args.chatId,
-            turnId: args.turnId,
-            success: false,
-            result: null,
-            error: "The turn no longer owns this chat. Please retry.",
-            activityLog: null,
-          });
-          await settleOwnerTask();
-          return;
-        }
-        await step.runAction(internal.sandbox.launchOnExistingSandbox, {
-          sandboxId,
-          entityId: String(args.chatId),
-          prompt: data.prompt,
-          userId: args.userId,
-          completionMutation: "sessionWorkflow:handleCompletion",
-          entityIdField: "chatId",
-          model: data.model,
-          reasoningLevel: args.reasoningLevel,
-          thinkingEnabled: args.thinkingEnabled,
-          use1mContext: args.use1mContext,
-          fastMode: args.fastMode,
-          allowedTools: SESSION_TOOLS,
-          repoId: data.repoId,
-          streamingEntityId: String(args.chatId),
-          sessionPersistenceId: data.sessionPersistenceId,
-          providerAccountId: args.providerAccountId,
-          credentialOwnerUserId: args.credentialOwnerUserId,
-          attachmentStorageIds: data.attachmentStorageIds,
-          turnId: turnLease.turnId,
-          turnLeaseGeneration: turnLease.leaseGeneration,
-        });
-      } catch (error) {
-        await step.runMutation(internal.sessionWorkflow.saveResult, {
-          chatId: args.chatId,
-          turnId: args.turnId,
-          success: false,
-          result: null,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to launch the agent on the sandbox. Please retry.",
-          activityLog: null,
-        });
-        await settleOwnerTask();
-        return;
-      }
-      await step.runMutation(internal.sessionWorkflow.recordDeliveredContext, {
+    } catch (error) {
+      await step.runMutation(internal.sessionWorkflow.saveResult, {
         chatId: args.chatId,
         turnId: args.turnId,
-        coordinatorContext: data.coordinatorContext,
+        success: false,
+        result: null,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to launch the agent on the sandbox. Please retry.",
+        activityLog: null,
       });
+      await settleOwnerTask();
+      return;
     }
-
-    const result = await step.awaitEvent(sessionCompleteEvent);
-
-    await step.runMutation(internal.sessionWorkflow.saveResult, {
+    await step.runMutation(internal.sessionWorkflow.recordDeliveredContext, {
       chatId: args.chatId,
       turnId: args.turnId,
-      success: result.success,
-      result: result.result,
-      error: result.error,
-      activityLog: result.activityLog,
-      model: args.model,
-      pendingQuestion: result.pendingQuestion,
-      beforeSha: result.beforeSha,
-      afterSha: result.afterSha,
-      beforeShas: result.beforeShas,
-      afterShas: result.afterShas,
+      coordinatorContext: data.coordinatorContext,
     });
+  }
 
-    let pushSucceeded = false;
-    let pushedCommits = false;
-    let branchPublished = false;
-    if (result.success && data.branchName && !data.readOnlyGit) {
-      try {
-        const pushResult = await step.runAction(
-          internal.sandbox.pushSandboxBranch,
-          {
-            sandboxId,
-            installationId: args.installationId,
-            repoOwner: data.repoOwner,
-            repoName: data.repoName,
-            repoId: data.repoId,
-            branchName: data.branchName,
-          },
-        );
-        pushSucceeded = true;
-        pushedCommits = pushResult.pushed;
-        branchPublished = pushResult.published;
-      } catch (error) {
-        const publishError = formatDelayedPublishFailureError("session", error);
-        console.error(
-          `[sessionWorkflow] pushSandboxBranch failed chatId=${args.chatId}: ${errorMessage(error)}`,
-        );
-        await step.runMutation(internal.sessionWorkflow.saveResult, {
-          chatId: args.chatId,
-          turnId: args.turnId,
-          success: false,
-          result: result.result,
-          error: publishError,
-          activityLog: result.activityLog,
-          pendingQuestion: result.pendingQuestion,
-        });
-      }
-    }
+  const result = await step.awaitEvent(sessionCompleteEvent);
 
-    if (pushSucceeded) {
-      await step.runMutation(
-        internal.sessionWorkflow.scheduleSessionDeploymentTracking,
+  await step.runMutation(internal.sessionWorkflow.saveResult, {
+    chatId: args.chatId,
+    turnId: args.turnId,
+    success: result.success,
+    result: result.result,
+    error: result.error,
+    activityLog: result.activityLog,
+    model: args.model,
+    pendingQuestion: result.pendingQuestion,
+    beforeSha: result.beforeSha,
+    afterSha: result.afterSha,
+    beforeShas: result.beforeShas,
+    afterShas: result.afterShas,
+  });
+
+  let pushSucceeded = false;
+  let pushedCommits = false;
+  let branchPublished = false;
+  if (result.success && data.branchName && !data.readOnlyGit) {
+    try {
+      const pushResult = await step.runAction(
+        internal.sandbox.pushSandboxBranch,
         {
-          sessionId,
+          sandboxId,
           installationId: args.installationId,
           repoOwner: data.repoOwner,
           repoName: data.repoName,
           repoId: data.repoId,
           branchName: data.branchName,
-          deploymentProjectName: data.deploymentProjectName,
         },
       );
-
-      const turnCommitted =
-        result.afterSha !== undefined && result.afterSha !== result.beforeSha;
-      if (
-        data.projectTask &&
-        (pushedCommits || (branchPublished && turnCommitted))
-      ) {
-        try {
-          await step.runAction(internal.taskWorkflowActions.ensureTaskChatPr, {
-            sessionId,
-          });
-        } catch (error) {
-          const errorDetail = errorMessage(error);
-          console.error(
-            `[sessionWorkflow] ensureTaskChatPr failed sessionId=${sessionId}: ${errorDetail}`,
-          );
-          await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
-            chatId: args.chatId,
-            content: "Failed to create task PR",
-            errorDetail,
-          });
-        }
-      }
-      if (
-        data.ownsPullRequests !== false &&
-        (pushedCommits || (branchPublished && data.primaryPrUrl === undefined))
-      ) {
-        try {
-          await step.runAction(internal.github.createDraftSessionPr, {
-            sessionId,
-          });
-        } catch (error) {
-          const errorDetail =
-            errorMessage(error);
-          console.error(
-            `[sessionWorkflow] createDraftSessionPr failed sessionId=${sessionId}: ${errorDetail}`,
-          );
-          await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
-            chatId: args.chatId,
-            content: "Failed to create draft PR",
-            errorDetail,
-          });
-        }
-      }
-    }
-
-    if (
-      result.success &&
-      (data.ownsPullRequests !== false || data.projectTask) &&
-      (data.linkedRepoCount ?? 0) > 0
-    ) {
-      await publishLinkedRepoSteps(step, {
-        sessionId,
-        sandboxId,
-        repoId: data.repoId,
-        alert: { chatId: args.chatId },
+      pushSucceeded = true;
+      pushedCommits = pushResult.pushed;
+      branchPublished = pushResult.published;
+    } catch (error) {
+      const publishError = formatDelayedPublishFailureError("session", error);
+      console.error(
+        `[sessionWorkflow] pushSandboxBranch failed chatId=${args.chatId}: ${errorMessage(error)}`,
+      );
+      await step.runMutation(internal.sessionWorkflow.saveResult, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        success: false,
+        result: result.result,
+        error: publishError,
+        activityLog: result.activityLog,
+        pendingQuestion: result.pendingQuestion,
       });
     }
-    await settleOwnerTask();
+  }
+
+  if (pushSucceeded) {
+    await step.runMutation(
+      internal.sessionWorkflow.scheduleSessionDeploymentTracking,
+      {
+        sessionId,
+        installationId: args.installationId,
+        repoOwner: data.repoOwner,
+        repoName: data.repoName,
+        repoId: data.repoId,
+        branchName: data.branchName,
+        deploymentProjectName: data.deploymentProjectName,
+      },
+    );
+
+    const turnCommitted =
+      result.afterSha !== undefined && result.afterSha !== result.beforeSha;
+    if (
+      data.projectTask &&
+      (pushedCommits || (branchPublished && turnCommitted))
+    ) {
+      try {
+        await step.runAction(internal.taskWorkflowActions.ensureTaskChatPr, {
+          sessionId,
+          branchName: data.branchName,
+        });
+      } catch (error) {
+        const errorDetail = errorMessage(error);
+        console.error(
+          `[sessionWorkflow] ensureTaskChatPr failed sessionId=${sessionId}: ${errorDetail}`,
+        );
+        await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
+          chatId: args.chatId,
+          content: "Failed to create task PR",
+          errorDetail,
+        });
+      }
+    }
+    if (
+      data.ownsPullRequests !== false &&
+      (pushedCommits || (branchPublished && data.primaryPrUrl === undefined))
+    ) {
+      try {
+        await step.runAction(internal.github.createDraftSessionPr, {
+          sessionId,
+        });
+      } catch (error) {
+        const errorDetail =
+          errorMessage(error);
+        console.error(
+          `[sessionWorkflow] createDraftSessionPr failed sessionId=${sessionId}: ${errorDetail}`,
+        );
+        await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
+          chatId: args.chatId,
+          content: "Failed to create draft PR",
+          errorDetail,
+        });
+      }
+    }
+  }
+
+  if (
+    result.success &&
+    (data.ownsPullRequests !== false || data.projectTask) &&
+    (data.linkedRepoCount ?? 0) > 0
+  ) {
+    await publishLinkedRepoSteps(step, {
+      sessionId,
+      sandboxId,
+      repoId: data.repoId,
+      alert: { chatId: args.chatId },
+    });
+  }
+  await settleOwnerTask();
+}
+
+/**
+ * Anything `runSessionTurn` does not handle itself lands here. Without it the
+ * workflow dies silently and its turn stays open, holding the queue.
+ */
+export const sessionExecuteWorkflow = workflow.define({
+  args: sessionExecuteArgs,
+  handler: async (step, args): Promise<void> => {
+    try {
+      await runSessionTurn(step, args);
+    } catch (error) {
+      console.error(
+        `[sessionWorkflow] turn workflow crashed chatId=${args.chatId} turnId=${args.turnId}: ${errorMessage(error)}`,
+      );
+      await step.runMutation(internal.sessionWorkflow.failCrashedTurn, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        workflowId: step.workflowId,
+        error: errorMessage(error),
+      });
+    }
   },
 });
 
@@ -975,6 +1002,35 @@ export const saveResult = internalMutation({
   },
 });
 
+/** Closes a turn whose workflow crashed, so the chat shows the error and its queue moves on. */
+export const failCrashedTurn = internalMutation({
+  args: {
+    chatId: v.id("sessionChats"),
+    turnId: v.id("turns"),
+    workflowId: v.string(),
+    error: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const turn = await ctx.db.get(args.turnId);
+    if (turn?.open === true) {
+      await ctx.runMutation(internal.sessionWorkflow.saveResult, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        success: false,
+        result: null,
+        error: args.error,
+        activityLog: null,
+      });
+    }
+    const context = await loadSessionChat(ctx.db, args.chatId);
+    if (context) {
+      await settleSessionPrs(ctx, context.session._id, args.workflowId);
+    }
+    return null;
+  },
+});
+
 /**
  * True while `claimPendingTurn` has something to hand over. A warm daemon
  * subscribes to this, so it claims when work arrives and stays silent otherwise.
@@ -993,7 +1049,8 @@ export const hasPendingClaim = authQuery({
       throw new Error("Not authorized");
     }
     return (
-      chat.pendingTurn !== undefined ||
+      (chat.pendingTurn !== undefined &&
+        chat.pendingTurn.awaitingBranch !== true) ||
       chat.cancelRequestedAt !== undefined ||
       chat.steerRequestedAt !== undefined ||
       chat.usageRefreshRequestedAt !== undefined ||
@@ -1083,7 +1140,9 @@ export const claimPendingTurn = authMutation({
       return drained;
     }
 
-    if (!chat.pendingTurn) return drained;
+    if (!chat.pendingTurn || chat.pendingTurn.awaitingBranch === true) {
+      return drained;
+    }
 
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
@@ -1233,6 +1292,19 @@ export const ensurePendingTurn = internalMutation({
 
     const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn || isTurnClaimed(openTurn)) return null;
+    if (
+      chat.pendingTurn?.awaitingBranch === true &&
+      chat.pendingTurn.turnId === openTurn._id
+    ) {
+      await ctx.db.patch(args.chatId, {
+        pendingTurn: {
+          ...chat.pendingTurn,
+          prompt: args.prompt,
+          awaitingBranch: undefined,
+        },
+      });
+      return null;
+    }
     const last = await newestChatRow(ctx.db, args.chatId);
     if (
       !isUnclaimedOpenTurn({
