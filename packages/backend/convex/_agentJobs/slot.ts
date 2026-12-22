@@ -64,12 +64,7 @@ async function ephemeralJobSandbox(
       ? { sandboxId: turn.sandboxId, repoId: turn.repoId }
       : null;
   switch (owner.kind) {
-    case "doc": {
-      const doc = await ctx.db.get(owner.id);
-      return fromTurn && doc?.sandboxId !== fromTurn.sandboxId
-        ? fromTurn
-        : null;
-    }
+    case "doc":
     case "evaluation":
       return fromTurn;
     case "automation": {
