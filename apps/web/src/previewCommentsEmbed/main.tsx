@@ -65,6 +65,12 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
       }
     });
   }
+  // A modal on the page cancels scrolls it sees outside itself, which includes this host.
+  for (const type of ["wheel", "touchmove"]) {
+    element.addEventListener(type, (event) => event.stopPropagation(), {
+      passive: true,
+    });
+  }
   const style = document.createElement("style");
   style.textContent = css;
   const root = document.createElement("div");
