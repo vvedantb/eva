@@ -7,7 +7,6 @@ import {
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
-  snapshotBuildStatusValidator,
   seededAppStatusValidator,
   snapshotBuildFields,
 } from "../validators";
@@ -59,7 +58,6 @@ function sanitizeBuildForReturn(build: Doc<"snapshotBuilds">) {
   };
 }
 
-/** Lists the most recent 20 snapshot builds for a given snapshot config. */
 export const listBuilds = authQuery({
   args: { repoSnapshotId: v.id("repoSnapshots") },
   returns: v.array(snapshotBuildReturnValidator),
@@ -78,7 +76,6 @@ export const listBuilds = authQuery({
   },
 });
 
-/** Retrieves a single snapshot build by ID. */
 export const getBuild = authQuery({
   args: { buildId: v.id("snapshotBuilds") },
   returns: v.union(snapshotBuildReturnValidator, v.null()),
@@ -94,7 +91,6 @@ export const getBuild = authQuery({
   },
 });
 
-/** Cron-triggered handler that starts a new snapshot build if none is currently running. Hidden apps are skipped. */
 export const triggerScheduledBuild = internalMutation({
   args: {
     repoSnapshotId: v.id("repoSnapshots"),
@@ -134,6 +130,7 @@ export const triggerScheduledBuild = internalMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId: args.repoSnapshotId,
         forceImageRebuild: args.forceImageRebuild,
@@ -145,12 +142,6 @@ export const triggerScheduledBuild = internalMutation({
   },
 });
 
-/**
- * Internal: the subset of `sandboxIds` with a real product owner (a session,
- * a doc or an automation run). Credential-helper rows are intentionally
- * excluded: they are implementation detail rows created for every sandbox,
- * including leaked seed-prep sandboxes.
- */
 export const listReferencedSandboxIds = internalQuery({
   args: { sandboxIds: v.array(v.string()) },
   returns: v.array(v.string()),
@@ -233,6 +224,7 @@ export const startBuild = authMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId: config._id,
         appRepoId: effectiveAppRepoId,
@@ -245,10 +237,6 @@ export const startBuild = authMutation({
   },
 });
 
-/**
- * Internal entry for ops / agent loops: start a snapshot build for a specific
- * app repo (creates a per-app config from a shared monorepo config if needed).
- */
 export const startBuildForRepo = internalMutation({
   args: { repoId: v.id("githubRepos") },
   returns: v.id("snapshotBuilds"),
@@ -314,6 +302,7 @@ export const startBuildForRepo = internalMutation({
       ctx,
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
+        fencedPublication: true,
         buildId,
         repoSnapshotId,
         appRepoId: args.repoId,
@@ -325,11 +314,10 @@ export const startBuildForRepo = internalMutation({
   },
 });
 
-/** Marks a build as complete (success/error); retries on cron failure. */
 export const completeBuild = internalMutation({
   args: {
     buildId: v.id("snapshotBuilds"),
-    status: snapshotBuildStatusValidator,
+    status: v.union(v.literal("success"), v.literal("error")),
     logs: v.string(),
     error: v.optional(v.string()),
   },
@@ -366,6 +354,7 @@ export const completeBuild = internalMutation({
         ctx,
         internal.snapshotWorkflow.snapshotBuildWorkflow,
         {
+          fencedPublication: true,
           buildId: retryBuildId,
           repoSnapshotId: build.repoSnapshotId,
         },
@@ -376,11 +365,6 @@ export const completeBuild = internalMutation({
   },
 });
 
-/**
- * Cancels a running snapshot build: stops the workflow (so sandbox work ends
- * rather than continuing unwatched) and marks the row errored, which also
- * unblocks `startBuild` / `triggerScheduledBuild` before the stale window.
- */
 export const cancelBuild = authMutation({
   args: {
     buildId: v.id("snapshotBuilds"),
@@ -407,7 +391,6 @@ export const cancelBuild = authMutation({
   },
 });
 
-/** Appends a log chunk to an existing snapshot build record. */
 export const appendLogs = internalMutation({
   args: {
     buildId: v.id("snapshotBuilds"),
@@ -416,7 +399,7 @@ export const appendLogs = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (build?.status !== "running") return null;
     await ctx.db.patch(args.buildId, {
       logs: build.logs + args.chunk,
     });
@@ -424,12 +407,6 @@ export const appendLogs = internalMutation({
   },
 });
 
-/**
- * Records a single app's seeding outcome on a build (called during Step 5).
- * seededSnapshotName is the captured snapshot name on success, or null when the
- * app fell back to the base Image. Replaces any prior entry for the same repo so
- * the operation is idempotent under workflow retries.
- */
 export const recordSeededApp = internalMutation({
   args: {
     buildId: v.id("snapshotBuilds"),
@@ -440,7 +417,7 @@ export const recordSeededApp = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (build?.status !== "running") return null;
     const repo = await ctx.db.get(args.repoId);
     const seededApps = [
       ...(build.seededApps ?? []).filter((a) => a.repoId !== args.repoId),

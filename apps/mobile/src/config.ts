@@ -10,6 +10,5 @@ export const PUBLISHABLE_KEY = required(
 export const CONVEX_URL = required("EXPO_PUBLIC_CONVEX_URL", process.env.EXPO_PUBLIC_CONVEX_URL);
 export const WEB_URL = required("EXPO_PUBLIC_WEB_URL", process.env.EXPO_PUBLIC_WEB_URL).replace(/\/$/, "");
 
-/** Google sign-in redirect: `eva://sso-callback`. */
 export const SSO_SCHEME = "eva";
 export const SSO_PATH = "sso-callback";

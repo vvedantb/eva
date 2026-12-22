@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildAgentMemoryBlock } from "../convex/prompts";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
-import { buildImplementationPrompt } from "../convex/_agentTasks/prompts";
 import { MEMORY_DREAMING_PROMPT } from "../convex/_automations/prompts/memoryDreaming";
 
 const HEADING = "## Agent memory (this repo opted in):";
@@ -27,34 +26,13 @@ function sessionPrompt(agentMemoryEnabled: boolean): string {
     rootDirectory: "",
     customInstructionsBlock: "",
     devPort: 5173,
-    runtime: { ownerKey: "session-1", agentMemoryEnabled },
+    runtime: { ownerKey: "session-1", runsServices: true, agentMemoryEnabled },
   });
 }
 
 test("session prompt carries memory only when enabled", () => {
   expect(sessionPrompt(true)).toContain(HEADING);
   expect(sessionPrompt(false)).not.toContain(HEADING);
-});
-
-test("quick task prompt carries memory only when enabled", () => {
-  const prompt = (enabled: boolean) =>
-    buildImplementationPrompt(
-      { title: "Fix it" },
-      "eva/task-1",
-      true,
-      "",
-      "vvedantb",
-      "eva",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      [],
-      enabled,
-    );
-
-  expect(prompt(true)).toContain(HEADING);
-  expect(prompt(false)).not.toContain(HEADING);
 });
 
 test("dreaming prompt shares the memory entry format", () => {

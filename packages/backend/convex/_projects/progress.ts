@@ -4,25 +4,18 @@ import { bucketProjectProgress } from "@eva/shared/projectProgress";
 import { authQuery, hasRepoAccess } from "../functions";
 
 const chartTaskValidator = v.object({
-  id: v.id("agentTasks"),
+  id: v.id("sessions"),
   numId: v.optional(v.number()),
   title: v.string(),
 });
 
 const chartDayValidator = v.object({
   start: v.number(),
-  shipped: v.array(v.id("agentTasks")),
-  archived: v.array(v.id("agentTasks")),
+  shipped: v.array(v.id("sessions")),
+  archived: v.array(v.id("sessions")),
   open: v.number(),
 });
 
-/**
- * The Project page's 30-day progress chart: per local day, the tasks that
- * shipped and the ones archived without shipping, and how many were open at
- * the day's end (`bucketProjectProgress`). Drafts are not work yet, so they
- * are left out. `tasks` names every task a day lists. Reads the project's
- * tasks once; a project holds tens of tasks, not thousands.
- */
 export const progressChart = authQuery({
   args: {
     projectId: v.id("projects"),
@@ -46,20 +39,24 @@ export const progressChart = authQuery({
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
       return null;
     }
-    const tasks = (
+    const sessions = (
       await readAllPages((cursor) =>
         pagedReader(ctx.db)
-          .query("agentTasks")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+          .query("sessions")
+          .withIndex("by_project_workStatus_deleted_retries", (q) =>
+            q.eq("projectId", args.projectId),
+          )
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       )
-    ).filter((task) => task.status !== "draft");
+    ).filter(
+      (session) => session.workStatus !== undefined && session.workStatus !== "draft",
+    );
     const progress = bucketProjectProgress(
-      tasks.map((task) => ({
-        id: task._id,
-        createdAt: task.createdAt,
-        shippedAt: task.shippedAt,
-        closedAt: task.closedAt,
+      sessions.map((session) => ({
+        id: session._id,
+        createdAt: session.createdAt ?? session._creationTime,
+        shippedAt: session.shippedAt,
+        closedAt: session.closedAt,
       })),
       args.nowMs,
       args.tzOffsetMinutes,
@@ -69,9 +66,9 @@ export const progressChart = authQuery({
     );
     return {
       ...progress,
-      tasks: tasks
-        .filter((task) => listed.has(task._id))
-        .map((task) => ({ id: task._id, numId: task.numId, title: task.title })),
+      tasks: sessions
+        .filter((session) => listed.has(session._id))
+        .map((session) => ({ id: session._id, numId: session.numId, title: session.title })),
     };
   },
 });

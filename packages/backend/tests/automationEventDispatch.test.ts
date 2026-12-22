@@ -17,7 +17,7 @@ import { collectFeedback } from "../convex/_automationEvents/messages";
 import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
@@ -227,14 +227,15 @@ describe("event dispatch", () => {
       await dispatch(labelled);
       const [run] = await runsOf(toTask);
       await t.run(async (ctx) => {
-        const taskId = await ctx.db.insert("agentTasks", {
+        const sessionId = await ctx.db.insert("sessions", {
+          repoId: ids.rootRepoId,
+          userId: ids.userId,
           title: "Crash on save",
-          status: "todo",
-          createdAt: 0,
-          updatedAt: 0,
+          status: "closed",
+          workStatus: "todo",
           createdBy: ids.userId,
         });
-        await ctx.db.patch(run._id, { createdTaskId: taskId, status: "error" });
+        await ctx.db.patch(run._id, { createdSessionId: sessionId, status: "error" });
       });
 
       await dispatch(labelled);

@@ -14,14 +14,6 @@ import { COMPOSER_CHIP_CLASS } from "./composerChip";
 
 const CLOSE_DELAY_MS = 150;
 
-/**
- * "View PRs" on the composer's chip row, behind the `viewPrsChip` flag. It
- * shows only when the chat's owner has pull requests. The menu opens when the
- * pointer rests on the chip and closes shortly after it leaves the chip and
- * the menu (submenus count as the menu, as React events cross portals). Touch
- * and keyboard still open it on tap or key press. It shows the same PR rows
- * and actions as the chat's "…" menu (`PrActionsSubmenus`).
- */
 export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   const enabled = useViewPrsChip();
   const prs = useOwnerPullRequests(enabled ? owner : undefined);

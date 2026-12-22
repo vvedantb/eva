@@ -1,3 +1,4 @@
+import { useChatTiming } from "@/lib/hooks/usePerformance";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
@@ -31,6 +32,8 @@ import {
   type LocalChatDraft,
 } from "@/lib/components/chat/ChatComposer";
 import { ChatMessage } from "@/lib/components/chat/ChatMessage";
+import { TaskEventLines } from "@/lib/components/chat/TaskEventLines";
+import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
@@ -51,7 +54,7 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
-  hasMultiplePeople,
+  hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -70,7 +73,11 @@ import {
   usePendingPullRequests,
 } from "@/lib/contexts/PendingPullRequestsContext";
 import type { TurnCheckpointContext } from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import { ChatQuestionDock } from "@/lib/components/chat/ChatQuestionDock";
+import { OpenQuestionShownElsewhereContext } from "@/lib/components/chat/_components/AssistantQuestionCards";
+import {
+  ChatInlineQuestion,
+  ChatQuestionDock,
+} from "@/lib/components/chat/ChatQuestionDock";
 import { useAgentReplyChime } from "@/lib/components/chat/useAgentReplyChime";
 import { useChatReadState } from "@/lib/components/chat/useChatReadState";
 import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFrame";
@@ -84,13 +91,9 @@ import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { useChatTeammates } from "@/lib/hooks/useChatTeammates";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
-import {
-  api,
-  type BackgroundAgentEntry,
-  type Doc,
-  type Id,
-} from "@eva/backend";
+import { api, type Doc, type Id } from "@eva/backend";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -102,9 +105,7 @@ import {
   findBubbleGroups,
   findStreamingTargetMessage,
   findTurnWindowStart,
-  firstNameByUserId,
   isOtherUserChatMessage,
-  otherUserIdsInChat,
   TRANSCRIPT_TURN_WINDOW,
   visibleChatMessages,
   type ChatBodyMessage,
@@ -120,20 +121,14 @@ import {
 } from "@eva/shared/typingPresence";
 import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
-
 import {
-  ChatMessageScroll,
-  useLinkedMessageId,
-} from "@/lib/components/chat/messageLink";
+  findQuestionAnchorId,
+  parsePendingQuestion,
+} from "@eva/shared/pendingQuestion";
 
-/**
- * Extra context ChatBody hands its surface's send handler. The prompt the
- * handler receives has the pending citation / preview-snapshot / WebMCP blocks
- * appended to it, so a failure cannot offer it back to the user to re-edit —
- * `draftContent` is the text they actually typed, and is what the failure toast
- * restores.
- */
+import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
+import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
+
 export interface ChatSendOptions {
   draftContent?: string;
 }
@@ -209,9 +204,7 @@ export interface ChatBodyProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
-  onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
-  backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
@@ -233,10 +226,7 @@ export function ChatBody(props: ChatBodyProps) {
         <ChatDocumentLinkProvider
           value={
             props.onOpenDocument
-              ? {
-                  repoId: props.repo?.id,
-                  openDocument: props.onOpenDocument,
-                }
+              ? { openDocument: props.onOpenDocument }
               : null
           }
         >
@@ -291,9 +281,7 @@ function ChatBodyInner({
   onOpenFile,
   onViewDiff,
   hasPendingContext,
-  onOpenAgentsTab,
   onOpenDocument,
-  backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
@@ -328,6 +316,7 @@ function ChatBodyInner({
       withSnapshots,
       sentWebMcp.map((item) => item.discovery),
     );
+    timing.sent();
     void onSend(withWebMcp, attachmentStorageIds, {
       draftContent: content,
     }).then(
@@ -337,8 +326,7 @@ function ChatBodyInner({
         for (const item of sentWebMcp) webmcp?.remove(item.id);
         for (const pr of sentPullRequests) pullRequests?.remove(pr.url);
       },
-      () => {
-      },
+      timing.failed,
     );
   };
   const hasComposerContext =
@@ -367,7 +355,7 @@ function ChatBodyInner({
       ? { parentId: chatParentId }
       : "skip",
   );
-  const firstLoadedAt = displayMessages[0]?._creationTime;
+  const firstLoadedAt = messages[0]?._creationTime;
   const unloadedUserMessages =
     hasOlderHistory && userMessages && firstLoadedAt !== undefined
       ? userMessages
@@ -403,6 +391,7 @@ function ChatBodyInner({
     streamingTarget.finishedAt === undefined &&
     liveTurnShowsTypingBubble({
       bubbleChat: assistantBubbles,
+      simpleActivity: simpleChatActivity,
       activity: deferredStreamingActivity,
       text: streamingContent,
     })
@@ -544,13 +533,23 @@ function ChatBodyInner({
     newBoundaryId === undefined
       ? dayBoundaryIds
       : new Set([...dayBoundaryIds, newBoundaryId]);
+  const updateFolds = findUpdateFolds(displayMessages);
+  const taskEventRows = useTaskEvents(chatParentId);
+  const shownRows = displayMessages.filter(
+    (message) =>
+      !updateFolds.hidden.has(message._id) &&
+      message._id !== typingBubbleTurnId,
+  );
+  const taskEvents = placeTaskEvents(
+    shownRows,
+    taskEventRows ?? [],
+    hasOlderHistory,
+  );
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore: dividerIds,
+    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
-  const multiplePeople = hasMultiplePeople(displayMessages);
-  const updateFolds = findUpdateFolds(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -809,13 +808,7 @@ function ChatBodyInner({
     return outputs ? outputs.map((output) => output.node) : undefined;
   };
 
-  const otherUserIds = otherUserIdsInChat(displayMessages, currentUserId);
-  const users = useHeldQuery(
-    api.users.getMany,
-    otherUserIds.length > 0 ? { ids: otherUserIds } : "skip",
-    windowKey,
-  );
-  const firstNames = firstNameByUserId(users ?? []);
+  const teammates = useChatTeammates(displayMessages, currentUserId, windowKey);
   const chatDataLoading =
     chatParentId !== undefined &&
     [
@@ -827,15 +820,49 @@ function ChatBodyInner({
       chatDocs,
       chatFeedback,
     ].includes(undefined) ||
-    (otherUserIds.length > 0 && users === undefined);
+    teammates.loading;
   const transcriptShown = displayMessages.length > 0 && !chatDataLoading;
   const backlogReady = useDeferredValue(transcriptShown, false);
   const showTranscript =
     transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
+  const timing = useChatTiming(
+    chatParentId, showTranscript || (!isLoadingMessages && !chatDataLoading && !messages.length),
+    displayMessages[lastUserMessageIndex]?._id, streamingTargetId, streamingContent, streamingActivity,
+  );
   const rowsAnimateIn = useDeferredValue(
     !isLoadingMessages && !chatDataLoading,
     false,
   );
+
+  const renderedFrom =
+    lastUserMessageIndex < 0
+      ? 0
+      : backlogReady
+        ? windowStart
+        : lastUserMessageIndex;
+  const renderedIds = new Set(
+    displayMessages.slice(renderedFrom).map((message) => message._id),
+  );
+  const questionAnchorId = pinnedQuestion
+    ? findQuestionAnchorId(
+        shownRows.filter((row) => renderedIds.has(row._id)),
+        pinnedQuestion.askedAt,
+      )
+    : undefined;
+  const openQuestionRowId =
+    pinnedQuestions || dockedQuestions
+      ? (questionAnchorId ??
+        shownRows.findLast((row) => row.role === "assistant")?._id)
+      : undefined;
+  const inlineQuestion =
+    pinnedQuestions && !isArchived ? (
+      <ChatInlineQuestion
+        key={pinnedQuestion?.askedAt}
+        questions={pinnedQuestions}
+        onAnswer={handlePinnedAnswer}
+        isLoading={isAnsweringQuestion}
+      />
+    ) : null;
 
   const handleRetryTurn =
     isArchived || isExecuting
@@ -902,9 +929,11 @@ function ChatBodyInner({
     const joinsNext = bubbleGroups.joinsNext.has(message._id);
     const senderFirstName =
       isOtherUser && message.userId && !joinsPrevious
-        ? firstNames.get(message.userId)
+        ? teammates.firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
+    const leadingEvents =
+      message._id === shownRows[0]?._id ? taskEvents.leading : [];
 
     return (
       <div
@@ -918,19 +947,24 @@ function ChatBodyInner({
         {startsNew ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
+        <TaskEventLines events={leadingEvents} />
+        <OpenQuestionShownElsewhereContext
+          value={message._id === openQuestionRowId}
+        >
         <ChatMessage
           message={message}
           updateFold={updateFold}
+          taskThread={updateFolds.threads.get(message._id)}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
-          showEvaSender={!joinsPrevious && multiplePeople}
+          joinsPrevious={joinsPrevious}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
           sender={
-            isOtherUser
-              ? users?.find((user) => user._id === message.userId)
+            isOtherUser && message.userId
+              ? teammates.byId.get(message.userId)
               : undefined
           }
           bubbleChat={bubbleChat}
@@ -944,12 +978,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
-          backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
           turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
-            message.errorType !== undefined ? handleRetryTurn : undefined
+            hasInlineRetry(message.errorType) ? handleRetryTurn : undefined
           }
           precedingUser={precedingUser}
           citeHighlight={citations?.highlightedMessageId === message._id}
@@ -972,12 +1004,17 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
+        </OpenQuestionShownElsewhereContext>
+        {message._id === questionAnchorId ? inlineQuestion : null}
+        <TaskEventLines
+          events={taskEvents.afterRow.get(message._id) ?? []}
+        />
       </div>
     );
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-chat-pane="">
+    <div className="relative flex min-h-0 flex-1 flex-col" data-chat-pane="" data-chat-ready={!isLoadingMessages && !chatDataLoading || undefined}>
       <ThreadFindBar
         documents={findDocuments}
         onQueryChange={revealFirstFindMatch}
@@ -1063,6 +1100,7 @@ function ChatBodyInner({
           {showTranscript ? (
             <>
               {lastUserMessageIndex < 0 ? recapCard : null}
+              {questionAnchorId === undefined ? inlineQuestion : null}
               {transcriptTail}
             </>
           ) : null}
@@ -1139,17 +1177,9 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
-              {pinnedQuestions ? (
-                <ChatQuestionDock
-                  questions={pinnedQuestions}
-                  onAnswer={handlePinnedAnswer}
-                  isLoading={isAnsweringQuestion}
-                  pinned
-                />
-              ) : null}
               <ChatComposer
                 repo={repo}
-                mentionEva={bubbleChat === "coordinator"}
+                mentionEva={repo !== undefined}
                 typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}

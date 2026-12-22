@@ -1,12 +1,11 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { findWorkSession } from "../_sessions/owner";
+import { loadWorkSession } from "../_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
 
-/** How a task's latest run (its newest closed task-mode turn) ended. */
 export type TaskRunOutcome = {
   id: string;
   state: "done" | "error" | "cancelled";
@@ -26,7 +25,7 @@ function closedReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
     .order("desc");
 }
 
-async function hasOpenReplyTurn(
+export async function hasOpenReplyTurn(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<boolean> {
@@ -63,61 +62,53 @@ async function turnOutcome(
   };
 }
 
-/**
- * How the task's latest run ended, or null before its first. Its newest
- * closed task-mode turn.
- */
+type SessionRef = Pick<Doc<"sessions">, "_id">;
+
 export async function lastTaskRunOutcome(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: SessionRef,
 ): Promise<TaskRunOutcome | null> {
-  const session = await findWorkSession(db, { kind: "task", task });
-  if (!session) return null;
-  for await (const turn of closedReplyTurns(db, session._id)) {
+  return await sessionLastRunOutcome(db, session._id);
+}
+
+async function sessionLastRunOutcome(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<TaskRunOutcome | null> {
+  for await (const turn of closedReplyTurns(db, sessionId)) {
     if (turn.taskRun !== undefined) return await turnOutcome(db, turn);
   }
   return null;
 }
 
-/** The task's last run failed: when, and the turn's error if it kept one. */
 export type TaskRunFailure = { at: number; error?: string };
 
-/**
- * The task's last run failure, if that is still its latest outcome: the
- * newest finished reply turn is a failed task-mode turn and none is open. A
- * later chat reply or run clears it. The error is the turn's own, so no
- * extra read for its reply.
- */
 export async function taskRunFailure(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: SessionRef,
 ): Promise<TaskRunFailure | null> {
-  const session = await findWorkSession(db, { kind: "task", task });
-  if (!session || (await hasOpenReplyTurn(db, session._id))) return null;
-  for await (const turn of closedReplyTurns(db, session._id)) {
-    if (turn.taskRun === undefined || turn.state !== "error") return null;
-    return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
-  }
-  return null;
+  const turn = await closedReplyTurns(db, session._id).first();
+  if (turn?.taskRun === undefined || turn.state !== "error") return null;
+  if (await hasOpenReplyTurn(db, session._id)) return null;
+  return { at: turn.finishedAt ?? turn.turnStartedAt, error: turn.error };
 }
 
-/** The task's open or queued task-mode run, if any. */
-export async function hasActiveTaskRun(
-  db: DatabaseReader,
-  task: Doc<"agentTasks">,
-): Promise<boolean> {
-  const session = await findWorkSession(db, { kind: "task", task });
-  if (!session) return false;
-  const openTurns = await readAllPages((cursor) =>
+async function openReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
+  return await readAllPages((cursor) =>
     pagedReader(db)
       .query("turns")
       .withIndex("by_session_open", (q) =>
-        q.eq("sessionId", session._id).eq("open", true),
+        q.eq("sessionId", sessionId).eq("open", true),
       )
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
-  if (openTurns.some((turn) => turn.taskRun !== undefined)) return true;
-  const chat = await findMainChat(db, session._id);
+}
+
+async function hasQueuedTaskRun(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<boolean> {
+  const chat = await findMainChat(db, sessionId);
   if (!chat) return false;
   const queued = await readAllPages((cursor) =>
     pagedReader(db)
@@ -128,26 +119,51 @@ export async function hasActiveTaskRun(
   return queued.some((row) => row.taskRun !== undefined);
 }
 
-async function sessionTask(
+export async function taskRunState(
   db: DatabaseReader,
-  sessionId: Id<"sessions"> | undefined,
-): Promise<Doc<"agentTasks"> | null> {
-  if (sessionId === undefined) return null;
-  const owner = (await db.get(sessionId))?.owner;
-  if (owner?.kind !== "task") return null;
-  return await db.get(owner.taskId);
+  session: SessionRef,
+  withLatest: boolean,
+): Promise<{
+  latest: TaskRunOutcome | null;
+  active: boolean;
+  turnOpen: boolean;
+}> {
+  const [openTurns, latest] = await Promise.all([
+    openReplyTurns(db, session._id),
+    withLatest ? sessionLastRunOutcome(db, session._id) : null,
+  ]);
+  const active =
+    openTurns.some((turn) => turn.taskRun !== undefined) ||
+    (await hasQueuedTaskRun(db, session._id));
+  return { latest, active, turnOpen: openTurns.length > 0 };
+}
+
+export async function taskTurnOpen(
+  db: DatabaseReader,
+  session: SessionRef,
+): Promise<boolean> {
+  return (await openReplyTurns(db, session._id)).length > 0;
+}
+
+export async function hasActiveTaskRun(
+  db: DatabaseReader,
+  session: SessionRef,
+): Promise<boolean> {
+  const openTurns = await openReplyTurns(db, session._id);
+  if (openTurns.some((turn) => turn.taskRun !== undefined)) return true;
+  return await hasQueuedTaskRun(db, session._id);
 }
 
 async function askFiledSince(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   since: number,
 ): Promise<Doc<"projectTaskReports"> | null> {
   const open = await readAllPages((cursor) =>
     pagedReader(db)
       .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", taskId).eq("state", "open"),
+      .withIndex("by_session_and_state", (q) =>
+        q.eq("sessionId", sessionId).eq("state", "open"),
       )
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
@@ -156,59 +172,45 @@ async function askFiledSince(
   );
 }
 
-/**
- * The start of a task-mode turn: a To Do task is in progress again. Covers
- * a Run that waited in the queue and a retried Run.
- */
 export async function onTaskRunTurnOpened(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
 ): Promise<void> {
-  const task = await sessionTask(ctx.db, sessionId);
-  if (task?.status !== "todo") return;
-  await ctx.db.patch(task._id, {
-    status: "in_progress",
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (session?.workStatus !== "todo") return;
+  await ctx.db.patch(sessionId, {
+    workStatus: "in_progress",
     updatedAt: Date.now(),
   });
 }
 
-/**
- * The end of a task-mode turn, from `closeTurn`: every way a turn ends passes
- * there (reply, error, Stop, stall).
- * - A turn that filed a question to its coordinator is waiting: the task
- *   stays In Progress until the answer starts its next run.
- * - Otherwise In Progress moves to Review on success and to To Do on
- *   anything else. A status a person picked during the run stays.
- * - A project task also: a stopped one closes its open questions; the
- *   project's scheduler looks again (next tasks, coordinator wake-ups), and
- *   once more at a usage limit's reset.
- */
 export async function onTaskRunTurnClosed(
   ctx: MutationCtx,
   turn: Doc<"turns">,
   state: Doc<"turns">["state"],
   finishedAt: number,
 ): Promise<void> {
-  const task = await sessionTask(ctx.db, turn.sessionId);
-  if (!task) return;
-  await recordTaskRun(ctx, task, turn, finishedAt, state === "done");
+  if (turn.sessionId === undefined) return;
+  const session = await loadWorkSession(ctx.db, turn.sessionId);
+  if (!session) return;
+  await recordTaskRun(ctx, session, turn, finishedAt, state === "done");
   const waiting =
     state !== "cancelled" &&
-    (await askFiledSince(ctx.db, task._id, turn.turnStartedAt)) !== null;
-  if (task.status === "in_progress" && !waiting) {
-    await ctx.db.patch(task._id, {
-      status: state === "done" ? "business_review" : "todo",
+    (await askFiledSince(ctx.db, session._id, turn.turnStartedAt)) !== null;
+  if (session.workStatus === "in_progress" && !waiting) {
+    await ctx.db.patch(session._id, {
+      workStatus: state === "done" ? "business_review" : "todo",
       updatedAt: Date.now(),
     });
   }
-  const projectId = task.projectId;
+  const projectId = session.projectId;
   if (projectId === undefined) return;
   if (state === "cancelled") {
     const open = await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("projectTaskReports")
-        .withIndex("by_task_and_state", (q) =>
-          q.eq("taskId", task._id).eq("state", "open"),
+        .withIndex("by_session_and_state", (q) =>
+          q.eq("sessionId", session._id).eq("state", "open"),
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );

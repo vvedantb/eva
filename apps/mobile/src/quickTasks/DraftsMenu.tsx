@@ -11,20 +11,12 @@ import { Pressable, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
-export type QuickTaskDraft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
+export type QuickTaskDraft = FunctionReturnType<typeof api.sessions.listDrafts>[number];
 
-/** The new-task screen with this draft loaded: where a Drafts card and a To Do draft row open. */
 export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId">) {
-  return { pathname: "/quick-task/new", params: { repoId: draft.repoId, draftId: draft._id } };
+  return { pathname: "/session/new", params: { repoId: draft.repoId, draftId: draft._id } };
 }
 
-/**
- * The web quick-task `DraftsMenu`: "Drafts (N)", shown while the repo has
- * saved drafts, opens "Saved Drafts" as a bottom sheet, newest first. A row
- * loads its draft into the form and closes the sheet; its trash asks "Delete
- * draft?" in place of the row, as the web, then `agentTasks.deleteDraft`.
- * `onDeleted` lets the form forget a draft it had loaded.
- */
 export function DraftsMenu({
   drafts,
   onLoad,
@@ -32,17 +24,17 @@ export function DraftsMenu({
 }: {
   drafts: QuickTaskDraft[] | undefined;
   onLoad: (draft: QuickTaskDraft) => void;
-  onDeleted: (draftId: Id<"agentTasks">) => void;
+  onDeleted: (draftId: Id<"sessions">) => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const danger = EVA_THEME[scheme].destructive;
   const [open, setOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<Id<"agentTasks"> | null>(null);
-  const removeDraft = useMutation(api.agentTasks.deleteDraft);
+  const [confirmId, setConfirmId] = useState<Id<"sessions"> | null>(null);
+  const removeDraft = useMutation(api.sessions.deleteDraft);
   if (!drafts || drafts.length === 0) return null;
 
-  const remove = async (draftId: Id<"agentTasks">) => {
+  const remove = async (draftId: Id<"sessions">) => {
     try {
       await removeDraft({ id: draftId });
     } catch {

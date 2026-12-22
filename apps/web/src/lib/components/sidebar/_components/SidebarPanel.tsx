@@ -2,8 +2,12 @@ import { Sidebar } from "@vvedantb/ui";
 import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
+import { SidebarPanelPinned } from "@/lib/components/sidebar/_components/SidebarPanelPinned";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
-import { type SidebarPanelFlags } from "@/lib/components/sidebar/sidebarPanelState";
+import {
+  pinnedSection,
+  type SidebarPanelFlags,
+} from "@/lib/components/sidebar/sidebarPanelState";
 
 interface SidebarPanelProps {
   panelKey: string;
@@ -13,11 +17,6 @@ interface SidebarPanelProps {
   onNavigate: () => void;
 }
 
-/**
- * Secondary sidebar column next to the rail: header, list, footer. The
- * package `Sidebar.Panel` owns the layout: on desktop it floats as a card with
- * a dock arrow at its rail tile, and it hides when unpinned until hovered.
- */
 export function SidebarPanel({
   panelKey,
   flags,
@@ -27,6 +26,7 @@ export function SidebarPanel({
 }: SidebarPanelProps) {
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel, railSection } =
     flags;
+  const pinned = pinnedSection(flags);
   const isGroupedPanel =
     showGlobalSessionsPanel ||
     showGlobalAutomationsPanel ||
@@ -34,6 +34,13 @@ export function SidebarPanel({
   return (
     <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
       <SidebarPanelHeader panelKey={panelKey} flags={flags} onClose={onNavigate} />
+      {pinned !== null ? (
+        <SidebarPanelPinned
+          section={pinned}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+      ) : null}
 
       <nav
         ref={scrollRef}

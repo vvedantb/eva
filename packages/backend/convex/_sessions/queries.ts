@@ -27,12 +27,12 @@ import {
 } from "../_chat/turnProjection";
 import { unreadLookupForList } from "../chatReads";
 import {
-  findWorkSession,
+  findCoordinatorSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
-  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { asWorkSession } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
@@ -148,6 +148,7 @@ async function gatherLinkedSessions(
   const sessions = fetched.filter(
     (session): session is Doc<"sessions"> =>
       session !== null &&
+      isStandaloneSession(session) &&
       session.deletedAt === undefined &&
       isSessionArchived(session) === archived,
   );
@@ -224,24 +225,18 @@ async function toSessionListItems(
   );
 }
 
-/**
- * A repo's open sessions whose work has started (`filterStartedSessions`),
- * sorted by most recently updated. Done ones are `listArchived`.
- */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await filterStartedSessions(
-      ctx.db,
+    const sessions = filterStartedSessions(
       await listRepoSessionsByArchive(ctx.db, args.repoId, false),
     );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
 });
 
-/** Lists all archived sessions for a repo, sorted by most recently updated. */
 export const listArchived = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
@@ -252,10 +247,6 @@ export const listArchived = authQuery({
   },
 });
 
-/**
- * Point-in-time first user-message preview for sidebar hover cards.
- * Messages stay the only source of truth — list subscriptions never join them.
- */
 export const getFirstMessagePreview = authQuery({
   args: { id: v.id("sessions") },
   returns: v.union(v.string(), v.null()),
@@ -270,8 +261,8 @@ export const getFirstMessagePreview = authQuery({
 });
 
 /**
- * The status of a session's task record (`sessionRecordTaskId`), for the
- * sidebar hover card. Null for a project's session or without access.
+ * The status of a work session's record, for the sidebar hover card. Null
+ * for a coordinator, preview or Ave session, or without access.
  */
 export const recordStatus = authQuery({
   args: { id: v.id("sessions") },
@@ -280,9 +271,7 @@ export const recordStatus = authQuery({
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    const taskId = sessionRecordTaskId(session);
-    const task = taskId ? await ctx.db.get(taskId) : null;
-    return task?.status ?? null;
+    return asWorkSession(session)?.workStatus ?? null;
   },
 });
 
@@ -316,11 +305,6 @@ async function toForkLink(
   };
 }
 
-/**
- * Both ends of a session's fork lineage for hover cards: the session it was
- * forked from and the sessions forked from it. Fetched on hover, like the
- * first-message preview, so list subscriptions stay join-free.
- */
 export const getForkLinks = authQuery({
   args: { id: v.id("sessions") },
   returns: v.object({
@@ -354,7 +338,6 @@ export const getForkLinks = authQuery({
   },
 });
 
-/** Counts non-archived sessions with "active" status for a repo. */
 export const countActive = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
@@ -388,10 +371,6 @@ export const get = authQuery({
   },
 });
 
-/**
- * The task or project behind an owner, when `userId` may reach it; null
- * otherwise. The access check for `getOwnedWithSeed` and `ensureOwned`.
- */
 export async function loadOwnerEntityWithAccess(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
@@ -400,13 +379,12 @@ export async function loadOwnerEntityWithAccess(
   const entity = await loadOwnerEntity(db, owner);
   if (!entity) return null;
   const allowed =
-    entity.kind === "task"
-      ? await hasTaskAccess(db, entity.task, userId)
+    entity.kind === "work"
+      ? await hasTaskAccess(db, entity.session, userId)
       : await hasRepoAccess(db, entity.project.repoId, userId);
   return allowed ? entity : null;
 }
 
-/** What `getOwnedWithSeed` / `ensureOwned` return: the session and the owner's chat. */
 export const ownerChatRefValidator = v.object({
   sessionId: v.id("sessions"),
   chatId: v.id("sessionChats"),
@@ -420,7 +398,9 @@ async function readOwned(
   const entity = await loadOwnerEntityWithAccess(db, owner, userId);
   if (!entity) return null;
   const [session, found] = await Promise.all([
-    findWorkSession(db, entity),
+    entity.kind === "work"
+      ? entity.session
+      : findCoordinatorSession(db, entity.project._id),
     findWorkChat(db, entity),
   ]);
   return {
@@ -469,7 +449,6 @@ export const getOwnedWithSeed = authQuery({
   },
 });
 
-/** Resolves a session by per-repo numeric id (URL segment). */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),

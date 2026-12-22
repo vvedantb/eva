@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { tempId } from "@vvedantb/server";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -6,11 +7,37 @@ import { recordPullRequest } from "../convex/_pullRequests/store";
 import { findOpenTurn } from "../convex/_chat/turnStore";
 import { decideSandboxStartPlan } from "../convex/mcp/orchestratorDelivery";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import type { Doc, Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
+import { applyProjectPreviewSandbox } from "../convex/mcp/projectPreviewTarget";
+import { withSelfDefault } from "../convex/mcp/entityRef";
+import { chatPreviewWakeKind } from "@eva/shared";
+import {
+  coordinatorPreviewRefusal,
+  projectCallerOf,
+} from "../convex/mcp/projectScope";
+import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
-const TASK_PR_URL = "https://github.com/vvedantb/eva/pull/701";
+const PROJECT_SESSION_PR_URL = "https://github.com/vvedantb/eva/pull/701";
+
+function insertSession(
+  ctx: MutationCtx,
+  row: {
+    repoId: Id<"githubRepos">;
+    userId: Id<"users">;
+    title: string;
+    status: Doc<"sessions">["status"];
+    numId: number;
+    workStatus: Doc<"sessions">["workStatus"];
+    updatedAt?: number;
+    branchName?: string;
+    projectId?: Id<"projects">;
+  },
+) {
+  return ctx.db.insert("sessions", { ...row, createdBy: row.userId });
+}
 
 async function fixture() {
   const t = convexTest(schema, modules);
@@ -33,11 +60,12 @@ async function fixture() {
       connectedBy: strangerUserId,
     });
 
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await insertSession(ctx, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
       status: "active",
+      workStatus: "in_progress",
       numId: 11,
       updatedAt: now - 1_000,
       branchName: "eva/session-login",
@@ -54,37 +82,14 @@ async function fixture() {
       repoId,
       workflowId: "wf_session",
     });
-    const closedSessionId = await insertStandaloneSession(ctx.db, {
+    const closedSessionId = await insertSession(ctx, {
       repoId,
       userId: ownerUserId,
       title: "Old work",
       status: "closed",
+      workStatus: "todo",
       numId: 12,
       updatedAt: now - 5_000,
-    });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Bump the deps",
-      status: "code_review",
-      numId: 21,
-      createdAt: now,
-      updatedAt: now - 2_000,
-      createdBy: ownerUserId,
-    });
-    const taskSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "task", taskId },
-      repoId,
-      userId: ownerUserId,
-      title: "Bump the deps",
-      status: "active",
-    });
-    await recordPullRequest(ctx, {
-      owner: { kind: "task", taskId },
-      repoId,
-      prUrl: TASK_PR_URL,
-      state: "draft",
-      primary: true,
-      origin: "eva",
     });
     const projectId = await ctx.db.insert("projects", {
       repoId,
@@ -94,11 +99,31 @@ async function fixture() {
       numId: 31,
       updatedAt: now - 3_000,
     });
-    const strangerSessionId = await insertStandaloneSession(ctx.db, {
+    const projectSessionId = await insertSession(ctx, {
+      repoId,
+      userId: ownerUserId,
+      title: "Bump the deps",
+      status: "active",
+      workStatus: "code_review",
+      numId: 21,
+      updatedAt: now - 2_000,
+      projectId,
+    });
+    await recordPullRequest(ctx, {
+      owner: { kind: "session", sessionId: projectSessionId },
+      repoId,
+      prUrl: PROJECT_SESSION_PR_URL,
+      state: "draft",
+      primary: true,
+      origin: "eva",
+    });
+    await ctx.db.patch(projectSessionId, { prUrl: PROJECT_SESSION_PR_URL });
+    const strangerSessionId = await insertSession(ctx, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",
       status: "active",
+      workStatus: "in_progress",
       numId: 1,
     });
 
@@ -109,8 +134,7 @@ async function fixture() {
       otherRepoId,
       sessionId,
       closedSessionId,
-      taskId,
-      taskSessionId,
+      projectSessionId,
       projectId,
       strangerSessionId,
     };
@@ -123,7 +147,7 @@ function listFor(
   args: {
     userId?: string;
     repoIds?: string[];
-    kind?: "session" | "task" | "project";
+    kind?: "session" | "project";
     status?: string;
     limit?: number;
   } = {},
@@ -138,20 +162,20 @@ function listFor(
 }
 
 describe("list_entities returns what the caller can already open", () => {
-  test("all three surfaces come back, most recently updated first", async () => {
+  test("sessions, project sessions and projects come back, most recently updated first", async () => {
     const f = await fixture();
     const { entities, truncated } = await listFor(f);
 
     expect(truncated).toBe(false);
     expect(entities.map((entity) => entity.id)).toEqual([
       f.sessionId,
-      f.taskId,
+      f.projectSessionId,
       f.projectId,
       f.closedSessionId,
     ]);
     expect(entities.map((entity) => entity.kind)).toEqual([
       "session",
-      "task",
+      "session",
       "project",
       "session",
     ]);
@@ -166,28 +190,30 @@ describe("list_entities returns what the caller can already open", () => {
     const { entities } = await listFor(f);
     const byId = new Map(entities.map((entity) => [entity.id, entity]));
 
-    expect(byId.get(f.sessionId)?.status).toBe("active");
+    expect(byId.get(f.sessionId)?.status).toBe("in_progress");
     expect(byId.get(f.sessionId)?.sandboxStatus).toBe("active");
     expect(byId.get(f.sessionId)?.isExecuting).toBe(true);
 
-    expect(byId.get(f.taskId)?.status).toBe("code_review");
-    expect(byId.get(f.taskId)?.sandboxStatus).toBe("active");
-    expect(byId.get(f.taskId)?.isExecuting).toBe(false);
+    expect(byId.get(f.projectSessionId)?.status).toBe("code_review");
+    expect(byId.get(f.projectSessionId)?.sandboxStatus).toBe("active");
+    expect(byId.get(f.projectSessionId)?.isExecuting).toBe(false);
+    expect(byId.get(f.projectSessionId)?.projectId).toBe(f.projectId);
+    expect(byId.get(f.projectSessionId)?.projectNumId).toBe(31);
 
-    expect(byId.get(f.projectId)?.status).toBe("todo");
+    expect(byId.get(f.projectId)?.status).toBe("in_progress");
     expect(byId.get(f.projectId)?.sandboxStatus).toBe("closed");
   });
 
-  test("a quick task reports the PR its run opened", async () => {
+  test("a project session reports the PR its run opened", async () => {
     const f = await fixture();
-    const { entities } = await listFor(f, { kind: "task" });
+    const { entities } = await listFor(f, { status: "code_review" });
     expect(entities).toHaveLength(1);
-    expect(entities[0]?.prUrl).toBe(TASK_PR_URL);
+    expect(entities[0]?.prUrl).toBe(PROJECT_SESSION_PR_URL);
   });
 
   test("kind narrows to one surface", async () => {
     const f = await fixture();
-    for (const kind of ["session", "task", "project"] as const) {
+    for (const kind of ["session", "project"] as const) {
       const { entities } = await listFor(f, { kind });
       expect(entities.every((entity) => entity.kind === kind)).toBe(true);
       expect(entities.length).toBeGreaterThan(0);
@@ -202,18 +228,18 @@ describe("list_entities returns what the caller can already open", () => {
     ).toEqual([f.closedSessionId]);
     expect(
       (await listFor(f, { status: "code_review" })).entities.map((e) => e.id),
-    ).toEqual([f.taskId]);
+    ).toEqual([f.projectSessionId]);
     expect(
-      (await listFor(f, { status: "todo", kind: "project" })).entities.map(
+      (await listFor(f, { status: "in_progress", kind: "project" })).entities.map(
         (e) => e.id,
       ),
     ).toEqual([f.projectId]);
     expect(
-      (await listFor(f, { status: "in_progress", kind: "project" })).entities,
+      (await listFor(f, { status: "done", kind: "project" })).entities,
     ).toEqual([]);
 
     expect(
-      (await listFor(f, { status: "active", kind: "task" })).entities,
+      (await listFor(f, { status: "active", kind: "project" })).entities,
     ).toEqual([]);
     expect((await listFor(f, { status: "nonsense" })).entities).toEqual([]);
   });
@@ -223,17 +249,17 @@ describe("list_entities returns what the caller can already open", () => {
     const { entities, truncated } = await listFor(f, { limit: 2 });
     expect(entities.map((entity) => entity.id)).toEqual([
       f.sessionId,
-      f.taskId,
+      f.projectSessionId,
     ]);
     expect(truncated).toBe(true);
   });
 
-  test("deleted sessions and archived tasks and projects are not listed", async () => {
+  test("deleted sessions and archived projects are not listed", async () => {
     const f = await fixture();
     await f.t.run(async (ctx) => {
       const at = Date.now();
       await ctx.db.patch(f.sessionId, { deletedAt: at });
-      await ctx.db.patch(f.taskId, { archivedAt: at });
+      await ctx.db.patch(f.projectSessionId, { deletedAt: at });
       await ctx.db.patch(f.projectId, { archivedAt: at });
     });
 
@@ -289,7 +315,7 @@ describe("list_entities never leaks another user's work", () => {
     });
 
     const { entities } = await listFor(f, { userId: teammateUserId });
-    expect(entities.map((entity) => entity.id)).toContain(f.taskId);
+    expect(entities.map((entity) => entity.id)).toContain(f.projectSessionId);
   });
 });
 
@@ -305,11 +331,12 @@ describe("start_sandbox and stop_sandbox drive the Eva Start/Stop buttons", () =
   test("a session running a daemon continuation counts as executing", async () => {
     const f = await fixture();
     const loopingSessionId = await f.t.run(async (ctx) => {
-      const sessionId = await insertStandaloneSession(ctx.db, {
+      const sessionId = await insertSession(ctx, {
         repoId: f.repoId,
         userId: f.ownerUserId,
         title: "Looping",
         status: "active",
+        workStatus: "in_progress",
         numId: 13,
       });
       await ctx.db.insert("turns", {
@@ -344,15 +371,15 @@ describe("start_sandbox and stop_sandbox drive the Eva Start/Stop buttons", () =
     expect(listed?.isExecuting).toBe(true);
   });
 
-  test("a task reports its run; a project only its coordinator chat", async () => {
+  test("a project session reports its run; a project only its coordinator chat", async () => {
     const f = await fixture();
     await f.t.run(async (ctx) => {
-      const session = await ctx.db.get(f.taskSessionId);
-      if (!session) throw new Error("task session missing");
+      const session = await ctx.db.get(f.projectSessionId);
+      if (!session) throw new Error("project session missing");
       await ctx.db.insert("turns", {
-        entityId: f.taskSessionId,
-        sessionId: f.taskSessionId,
-        streamingEntityId: String(f.taskSessionId),
+        entityId: f.projectSessionId,
+        sessionId: f.projectSessionId,
+        streamingEntityId: String(f.projectSessionId),
         state: "running",
         open: true,
         turnStartedAt: Date.now(),
@@ -366,8 +393,8 @@ describe("start_sandbox and stop_sandbox drive the Eva Start/Stop buttons", () =
 
     expect(
       await f.t.query(internal.mcp.queries.entityIsExecuting, {
-        kind: "task",
-        id: f.taskId,
+        kind: "session",
+        id: f.projectSessionId,
       }),
     ).toBe(true);
     expect(
@@ -463,7 +490,7 @@ describe("cancel_queued_message only touches the queue", () => {
 describe("get_preview_url can find the running app behind a chat", () => {
   async function resolve(
     f: Awaited<ReturnType<typeof fixture>>,
-    kind: "session" | "task" | "project",
+    kind: "session" | "project",
     id: string,
   ) {
     return f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
@@ -481,7 +508,7 @@ describe("get_preview_url can find the running app behind a chat", () => {
         sandboxId: "sbx_session",
         devPort: 5173,
       });
-      await ctx.db.patch(f.taskSessionId, { sandboxId: "sbx_task" });
+      await ctx.db.patch(f.projectSessionId, { sandboxId: "sbx_task" });
     });
 
     const session = await resolve(f, "session", f.sessionId);
@@ -489,7 +516,7 @@ describe("get_preview_url can find the running app behind a chat", () => {
     expect(session?.sandboxId).toBe("sbx_session");
     expect(session?.devPort).toBe(5173);
 
-    const task = await resolve(f, "task", f.taskId);
+    const task = await resolve(f, "session", f.projectSessionId);
     expect(task?.sandboxStatus).toBe("active");
     expect(task?.sandboxId).toBe("sbx_task");
     expect(task?.devPort).toBe(3000);
@@ -497,5 +524,123 @@ describe("get_preview_url can find the running app behind a chat", () => {
     const project = await resolve(f, "project", f.projectId);
     expect(project?.sandboxStatus).toBe("closed");
     expect(project?.sandboxId).toBeUndefined();
+  });
+});
+
+describe("get_preview_url defaults to the project preview for a coordinator", () => {
+  const coordinator = {
+    clerkUserId: "clerk|coordinator",
+    owner: { kind: "project" as const, projectId: "project_1" },
+  };
+
+  test("no target resolves to the project", () => {
+    expect(withSelfDefault({}, coordinator)).toEqual({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a path or repo name alone still resolves to the project", () => {
+    expect(withSelfDefault({ repoName: "eva" }, coordinator)).toMatchObject({
+      id: "project_1",
+      kind: "project",
+    });
+  });
+
+  test("a named session resolves to the session (the refusal then applies)", () => {
+    const ref = { kind: "session" as const, numId: 142, repoName: "eva" };
+    expect(withSelfDefault(ref, coordinator)).toEqual(ref);
+    expect(withSelfDefault({ id: "session_1" }, coordinator)).toEqual({
+      id: "session_1",
+    });
+  });
+
+  test("the coordinator rules ban task preview links and say how to open one", () => {
+    expect(COORDINATOR_RULES).toContain(
+      "Preview links in this chat are always the project preview",
+    );
+    expect(COORDINATOR_RULES).toContain("Never send a task's preview link");
+    expect(COORDINATOR_RULES).toContain(
+      "open the task's tab in the project, then its Preview tab",
+    );
+  });
+
+  test("a coordinator is refused a project session's preview, with guidance", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    const refusal = coordinatorPreviewRefusal(caller, {
+      kind: "session",
+      projectId: "project_1",
+    });
+    expect(refusal).toContain("Link the project preview instead");
+    expect(refusal).toContain("then its Preview tab");
+  });
+
+  test("a coordinator still gets the project and standalone session links", () => {
+    const caller = projectCallerOf(coordinator.owner);
+    expect(coordinatorPreviewRefusal(caller, { kind: "project" })).toBeNull();
+    expect(coordinatorPreviewRefusal(caller, { kind: "session" })).toBeNull();
+  });
+
+  test("other callers still get project session links", () => {
+    const child = projectCallerOf({
+      kind: "session",
+      sessionId: "session_1",
+      projectId: "project_1",
+    });
+    const projectSession = { kind: "session" as const, projectId: "project_1" };
+    expect(coordinatorPreviewRefusal(child, projectSession)).toBeNull();
+    expect(coordinatorPreviewRefusal(undefined, projectSession)).toBeNull();
+  });
+});
+
+describe("applyProjectPreviewSandbox", () => {
+  const base = {
+    kind: "project" as const,
+    targetId: "p1",
+    title: "t",
+    status: "in_progress",
+    repoId: tempId("githubRepos"),
+    repoOwner: "o",
+    repoName: "n",
+    sandboxStatus: "active",
+    sandboxId: "coordinator-sandbox",
+    devPort: 3000,
+  };
+
+  test("uses the preview session sandbox, not the coordinator's", () => {
+    const out = applyProjectPreviewSandbox(base, {
+      status: "active",
+      sandboxId: "preview-sandbox",
+      devPort: 5173,
+    });
+    expect(out.sandboxId).toBe("preview-sandbox");
+    expect(out.devPort).toBe(5173);
+    expect(out.sandboxStatus).toBe("active");
+  });
+
+  test("no preview session means no sandbox", () => {
+    const out = applyProjectPreviewSandbox(base, null);
+    expect(out.sandboxId).toBeUndefined();
+    expect(out.sandboxStatus).toBe("closed");
+  });
+});
+
+describe("a project chat's preview link", () => {
+  test("wakes the project preview, not the coordinator's sandbox", async () => {
+    const f = await fixture();
+    const target = await f.t.query(internal.sandboxWake.resolveTarget, {
+      kind: chatPreviewWakeKind("project"),
+      id: f.projectId,
+    });
+    expect(target).toEqual({ kind: "projectPreview", projectId: f.projectId });
+  });
+
+  test("an old /p/project/ link also wakes the project preview", async () => {
+    const f = await fixture();
+    const target = await f.t.query(internal.sandboxWake.resolveTarget, {
+      kind: "project",
+      id: f.projectId,
+    });
+    expect(target).toEqual({ kind: "projectPreview", projectId: f.projectId });
   });
 });

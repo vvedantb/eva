@@ -16,7 +16,6 @@ function buildVercelInteractiveWsUrl(url: string, token: string): string {
   return parsed.toString();
 }
 
-/** Ensures Vercel browser terminals attach to one shared pane process. */
 export async function ensureVercelSharedTerminal(
   handle: SandboxHandle,
   ptyInstanceId: string | undefined,
@@ -55,7 +54,6 @@ export async function ensureVercelSharedTerminal(
   };
 }
 
-/** Opens Vercel's controller-hosted PTY and returns a browser-connectable WebSocket URL. */
 export async function connectVercelInteractive(
   sandbox: Sandbox,
   ptySessionId: string,

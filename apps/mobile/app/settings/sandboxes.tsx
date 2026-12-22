@@ -15,12 +15,6 @@ function minutesFromInput(value: string): number | null {
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : null;
 }
 
-/**
- * Settings → Sandboxes, as the web page: Idle pause (on or off, and the two
- * grace periods, in minutes) and Daily auto-stop (on or off, and the stop
- * time as HH:MM in this phone's timezone, saved with it). Each change saves
- * at once, as the web.
- */
 export default function SandboxesSettingsScreen() {
   const settings = useQuery(api.sandboxAutoStop.getSandboxAutoStopSettings, {});
   const save = useMutation(api.sandboxAutoStop.setSandboxAutoStopSettings).withOptimisticUpdate((store, args) => {

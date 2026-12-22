@@ -18,6 +18,7 @@ import {
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
 import { filterActiveEntities } from "../numId";
+import { resolveLogoUrl } from "./logo";
 import { isSessionArchived } from "../_sessions/archive";
 import { isStandaloneSession } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
@@ -36,14 +37,11 @@ async function attachLogoUrls(
   return await Promise.all(
     repos.map(async (repo) => ({
       ...repo,
-      logoUrl: repo.logoStorageId
-        ? await storage.getUrl(repo.logoStorageId)
-        : undefined,
+      logoUrl: await resolveLogoUrl(storage, repo),
     })),
   );
 }
 
-/** Lists all GitHub repos accessible to the current user across their teams. */
 export const list = authQuery({
   args: {
     includeHidden: v.optional(v.boolean()),
@@ -59,11 +57,6 @@ export const list = authQuery({
   },
 });
 
-/**
- * Starters of the active sessions (status active, not archived) the user can
- * see: the rail badge. The client applies the list's "Show all sessions"
- * filter (`filterSessionsStartedBy`), so the badge counts what the list shows.
- */
 export const listActiveSessionStarters = authQuery({
   args: {},
   returns: v.array(
@@ -93,7 +86,6 @@ export const listActiveSessionStarters = authQuery({
   },
 });
 
-/** Resolves the current logo image URL for a repo (null when none set). */
 export const getLogoUrl = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(v.string(), v.null()),
@@ -101,12 +93,10 @@ export const getLogoUrl = authQuery({
     const repo = await ctx.db.get(args.repoId);
     if (!repo) return null;
     if (!(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return null;
-    if (!repo.logoStorageId) return null;
-    return await ctx.storage.getUrl(repo.logoStorageId);
+    return await resolveLogoUrl(ctx.storage, repo);
   },
 });
 
-/** Gets a single GitHub repo by ID if the current user has access. */
 export const get = authQuery({
   args: { id: v.id("githubRepos") },
   returns: v.union(githubRepoValidator, v.null()),
@@ -118,7 +108,6 @@ export const get = authQuery({
   },
 });
 
-/** Gets a single GitHub repo from a URL-provided ID string if the current user has access. */
 export const getByIdString = authQuery({
   args: { repoId: v.string() },
   returns: v.union(githubRepoValidator, v.null()),
@@ -133,7 +122,6 @@ export const getByIdString = authQuery({
   },
 });
 
-/** Checks which AI providers (Claude, Codex, Opencode, Cursor) are available for a repo based on configured env vars. */
 export const getProviderAvailability = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({
@@ -201,7 +189,6 @@ export const getProviderAvailability = authQuery({
   },
 });
 
-/** Finds a GitHub repo by owner, name, and optional app name. */
 export const getByOwnerAndName = authQuery({
   args: {
     owner: v.string(),
@@ -216,11 +203,6 @@ export const getByOwnerAndName = authQuery({
   },
 });
 
-/**
- * The first row of a GitHub owner/name the caller can read, or null. Unlike
- * `getByOwnerAndName` it ignores app rows and visibility: any accessible row
- * holds the installation that can read the repo's pull requests.
- */
 export const findAccessibleIdByOwnerAndName = authQuery({
   args: { owner: v.string(), name: v.string() },
   returns: v.union(v.id("githubRepos"), v.null()),
@@ -233,7 +215,6 @@ export const findAccessibleIdByOwnerAndName = authQuery({
   },
 });
 
-/** Returns the team ID associated with a repo (internal use only). */
 export const getTeamIdForRepo = internalQuery({
   args: { repoId: v.string() },
   returns: v.union(v.id("teams"), v.null()),
@@ -248,7 +229,6 @@ export const getTeamIdForRepo = internalQuery({
   },
 });
 
-/** Lists all non-hidden repos belonging to a specific team. */
 export const listByTeam = authQuery({
   args: { teamId: v.id("teams") },
   returns: v.array(githubRepoWithLogoValidator),
@@ -267,7 +247,6 @@ export const listByTeam = authQuery({
   },
 });
 
-/** Internal: sibling repo ids of a repo (same owner/name and team, self included). */
 export const listSiblingRepoIds = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.id("githubRepos")),
@@ -277,12 +256,6 @@ export const listSiblingRepoIds = internalQuery({
   },
 });
 
-/**
- * Internal: the GitHub App installation id for a repo, by owner/name. Used by
- * `/api/git-credentials` to check whether the requesting sandbox's allow-list
- * covers the repo it is authenticating for. Monorepo sibling app rows share
- * one GitHub repo, so the first match's installation applies to all of them.
- */
 export const getInstallationIdByOwnerAndName = internalQuery({
   args: { owner: v.string(), name: v.string() },
   returns: v.union(v.number(), v.null()),
@@ -297,7 +270,6 @@ export const getInstallationIdByOwnerAndName = internalQuery({
   },
 });
 
-/** Lists sibling monorepo sub-apps for a given repo entry. */
 export const listSiblingApps = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
@@ -323,14 +295,12 @@ export const listSiblingApps = authQuery({
   },
 });
 
-/** Returns the configured GitHub App slug used to build install/configure URLs. */
 export const getAppSlug = authQuery({
   args: {},
   returns: v.string(),
   handler: async () => requiredEnv("GITHUB_APP_SLUG"),
 });
 
-/** Gets a GitHub repo by ID without access control (internal use only). */
 export const findParentRepoByOwnerAndName = internalQuery({
   args: {
     owner: v.string(),
@@ -344,7 +314,6 @@ export const findParentRepoByOwnerAndName = internalQuery({
   },
 });
 
-/** Gets a GitHub repo by ID without access control (internal use only). */
 export const getInternal = internalQuery({
   args: { id: v.id("githubRepos") },
   returns: v.union(githubRepoValidator, v.null()),
@@ -353,7 +322,6 @@ export const getInternal = internalQuery({
   },
 });
 
-/** Gets an accessible repo for server actions, including hidden app rows. */
 export const getAccessibleForAction = authQuery({
   args: { id: v.id("githubRepos") },
   returns: v.union(githubRepoValidator, v.null()),
@@ -364,7 +332,6 @@ export const getAccessibleForAction = authQuery({
   },
 });
 
-/** Describes whether the caller owns, merely shares, or cannot use an installation. */
 export const getInstallationAccessState = authQuery({
   args: { installationId: v.number() },
   returns: v.union(
@@ -391,7 +358,6 @@ export const getInstallationAccessState = authQuery({
   },
 });
 
-/** Lists all repos grouped by codebase (owner/name). Each codebase shows root repo + sub-apps. */
 export const listGroupedByCodebase = authQuery({
   args: {},
   returns: v.array(

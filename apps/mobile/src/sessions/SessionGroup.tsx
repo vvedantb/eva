@@ -3,20 +3,19 @@ import {
   entityHref,
   prStateLabel,
   prStateTone,
+  liveUnread,
+  sessionListSections,
   repoDisplayLabel,
-  SESSION_LIST_STATUS_LABELS,
-  SESSION_LIST_STATUSES,
   sessionActivityAt,
-  sessionListStatus,
   sortSessionsForSidebar,
   type PrState,
   type PrStateTone,
   type SessionListEntry,
   type SessionListGrouping,
-  type SessionListStatus,
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { IconDots, IconGitPullRequest, IconPencil } from "@tabler/icons-react-native";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
@@ -34,16 +33,12 @@ import { type Scheme, useScheme } from "@/ui/theme";
 
 const closedSessionGroups = persistedIdSet("sessionGroupsClosed");
 
-/** One row of the web `sessions.list` / `sessions.listArchived`. */
 export type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
-export type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
-/** The web Sessions sidebar's sections (`sessionListEntries`) over those rows. */
+type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 export type SessionEntry = SessionListEntry<SessionListItem, RepoRow>;
 
-/** One drawn row: the session and the app whose list it sits in. */
 export type SessionRow = { session: SessionListItem; repo: RepoRow };
 
-/** The row menu's target: the web path is the session's own app (`linkedFrom` on a linked-in row). */
 export function sessionActionTarget({ session, repo }: SessionRow): SessionActionTarget {
   return {
     sessionId: session._id,
@@ -67,15 +62,19 @@ const PR_TONE_COLOUR: Record<PrStateTone, keyof (typeof EVA_THEME)["light"]> = {
   muted: "mutedForeground",
 };
 
-/** One section of the Sessions list (an app or a status): its rows, the ones drawn now (`data`) and its fold state. */
+/**
+ * One section of the Sessions list: an app (its rows, the ones drawn now
+ * (`data`) and its fold state), or a status section (`sessionListSections`),
+ * always open and drawn in full, unlabelled for the merged Awake and Asleep
+ * rows when the sandbox is hidden.
+ */
 export type SessionGroupSection = {
   key: string;
-  label: string;
   rows: SessionRow[];
   data: SessionRow[];
   open: boolean;
   expanded: boolean;
-} & ({ kind: "app"; entry: SessionEntry } | { kind: "status"; status: SessionListStatus });
+} & ({ kind: "app"; entry: SessionEntry; label: string } | { kind: "status"; label: string | undefined });
 
 function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
   return sortSessionsForSidebar(entry.sessions ?? [], order).map((session) => ({
@@ -84,39 +83,25 @@ function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
   }));
 }
 
-function statusRows(entries: SessionEntry[], order: SessionSortOrder): SessionRow[] {
-  const repoOf = new Map<string, RepoRow>();
-  for (const entry of entries) {
-    for (const session of entry.sessions ?? []) {
-      if (!repoOf.has(session._id)) repoOf.set(session._id, entry.repo);
-    }
-  }
-  const sessions = entries.flatMap((entry) => entry.sessions ?? []);
-  const unique = [...new Map(sessions.map((session) => [session._id, session])).values()];
-  return sortSessionsForSidebar(unique, order).flatMap((session) => {
-    const repo = repoOf.get(session._id);
-    return repo ? [{ session, repo }] : [];
-  });
-}
-
 /**
- * The Sessions list as `SectionList` sections. By app (`grouping` "app"): in
+ * The Sessions list as `SectionList` sections. By app (`groupBy` "app"): in
  * the web sidebar's order (`sessionListEntries`: apps sorted by their newest
  * row); apps start open (the web opens only the URL's app; this tab has
  * none), and an app with no rows in this list mode is left out (the web
- * draws its empty copy in the group). By status: one group per
- * `SESSION_LIST_STATUSES` across the apps, empty ones kept, Finished folded
- * until opened. Each group shows "Visible threads" rows (three by default),
- * and "Show more" shows the rest.
+ * draws its empty copy in the group); each shows "Visible threads" rows
+ * (three by default), and "Show more" shows the rest. By status
+ * (`sessionListSections`): Needs you, Unread, Working, Awake and Asleep, each
+ * only when it has rows.
  */
 export function useSessionGroups(
   entries: SessionEntry[] | undefined,
   {
     sessionSortOrder,
     sessionPreviewCount,
-    grouping,
-  }: { sessionSortOrder: SessionSortOrder; sessionPreviewCount: number; grouping: SessionListGrouping },
+    groupBy,
+  }: { sessionSortOrder: SessionSortOrder; sessionPreviewCount: number; groupBy: SessionListGrouping },
 ) {
+  const sandboxHidden = useSimpleViewPart("sandboxControls");
   const [toggled, toggleClosed] = closedSessionGroups.useSet("all");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const fold = (key: string, rows: SessionRow[], open: boolean) => {
@@ -130,22 +115,24 @@ export function useSessionGroups(
     };
   };
   const all = entries ?? [];
-  const byStatus = grouping === "status" ? statusRows(all, sessionSortOrder) : [];
   const sections: SessionGroupSection[] =
-    grouping === "status"
-      ? SESSION_LIST_STATUSES.map((status) => {
-          const key = `status:${status}`;
-          const open = !toggled.has(key);
-          const rows = byStatus.filter((row) => sessionListStatus(row.session) === status);
-          return { ...fold(key, rows, open), kind: "status", status, label: SESSION_LIST_STATUS_LABELS[status] };
-        })
-      : all.flatMap((entry) => {
-          const rows = entryRows(entry, sessionSortOrder);
-          if (rows.length === 0) return [];
-          return [
-            { ...fold(entry._id, rows, !toggled.has(entry._id)), kind: "app", entry, label: repoDisplayLabel(entry.repo) },
-          ];
-        });
+    groupBy === "status"
+      ? sessionListSections(all, sessionSortOrder, sandboxHidden, liveUnread).map((section) => ({
+          key: section.key,
+          rows: section.rows,
+          data: section.rows,
+          open: true,
+          expanded: false,
+          kind: "status",
+          label: section.label,
+        }))
+    : all.flatMap((entry) => {
+        const rows = entryRows(entry, sessionSortOrder);
+        if (rows.length === 0) return [];
+        return [
+          { ...fold(entry._id, rows, !toggled.has(entry._id)), kind: "app", entry, label: repoDisplayLabel(entry.repo) },
+        ];
+      });
   const flip = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set);
     if (next.has(key)) next.delete(key);
@@ -159,12 +146,6 @@ export function useSessionGroups(
   };
 }
 
-/**
- * Under an open group's rows: the web `SessionListShowMore` past "Visible threads" rows
- * (medium muted, a 12 dots icon in the 18 status slot), a 44 high row, then
- * the group's `pb-1`. The label is `text-sm` (the web `text-xs`), as the
- * header. A folded group has neither.
- */
 export function SessionGroupFooter({ section, onToggleExpanded }: { section: SessionGroupSection; onToggleExpanded: () => void }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   if (!section.open) return null;
@@ -193,12 +174,6 @@ export function SessionGroupFooter({ section, onToggleExpanded }: { section: Ses
   );
 }
 
-/**
- * The web `SidebarSessionItem` row (status, title, PR icon, age) at the
- * Inbox row's size, for a thumb: 56 high, a 14 title in the foreground, the
- * age in the Inbox `text-xs`. The web drawer's 30 high rows were too tight to
- * tap. A long press opens its menu (the web right-click).
- */
 export function SessionListRow({
   row,
   hasDraft,
@@ -265,7 +240,6 @@ export function SessionListRow({
   );
 }
 
-/** The web `SessionPrIcon`: a pull-request icon in the PR state's tone, at 14 to sit with the 14 title. */
 export function PrIcon({ state, scheme, size = 14 }: { state: PrState | undefined; scheme: Scheme; size?: number }) {
   return (
     <IconGitPullRequest

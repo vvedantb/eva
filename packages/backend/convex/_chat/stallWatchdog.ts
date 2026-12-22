@@ -4,6 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { cancelTrackedWorkflow } from "../workflowManager";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import type { ChatAlert, ChatSurfaceAdapter } from "./surfaceAdapters";
@@ -13,13 +14,9 @@ import {
   detachPendingQuestions,
   findOpenChatQuestion,
 } from "../pendingQuestions";
+import { newestChatRows } from "../_messages/taskEvents";
 
-/**
- * Cancels a workflow by ID and clears streaming activity for associated
- * entities. Shared by every stale-workflow handler in `workflowWatchdog.ts`
- * (chat and non-chat alike).
- */
-export async function cancelStaleWorkflow(
+async function cancelStaleWorkflow(
   ctx: MutationCtx,
   workflowId: string,
   streamingEntityIds: string[],
@@ -32,20 +29,6 @@ export async function cancelStaleWorkflow(
 
 type ChatId = Id<"sessionChats">;
 
-/**
- * Tears down one tracked session chat turn:
- * cancels the workflow, salvages the open assistant bubble (streamed text and
- * tool steps survive; an empty bubble is dropped), surfaces the failure as a
- * standalone system alert, interrupts any still-alive agent process the way
- * cancelExecution does, and schedules the next queued message. The caller must
- * have verified `adapter.activeWorkflowId(entity) === workflowId`; mutation
- * atomicity makes that guard plus these writes race-free against a
- * concurrent send staging a turn.
- *
- * Single implementation for all three chat surfaces — everything
- * surface-specific (field names, alert wording, interrupt mechanics, the
- * stopped-sandbox status field) lives in `adapter`.
- */
 export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
   ctx: MutationCtx,
   adapter: ChatSurfaceAdapter<TId, TEntity>,
@@ -56,10 +39,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
   opts: { sandboxStopped?: boolean } = {},
 ): Promise<void> {
   const streamEntityId = adapter.streamingEntityId(id);
-  const streaming = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", streamEntityId))
-    .first();
+  const streaming = await readStreamingActivity(ctx, streamEntityId);
 
   await cancelStaleWorkflow(ctx, workflowId, [
     streamEntityId,
@@ -74,11 +54,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
     }
   }
 
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", id))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, id, 20);
   const last = recent.find(
     (message) => !(message.role === "user" && message.replyTo !== undefined),
   );
@@ -118,13 +94,6 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
   await scheduleTurnEndedDrain(ctx, id);
 }
 
-/**
- * Starts the next queued message in its OWN mutation, after the stall teardown
- * commits. Inline, any drain failure rolled the teardown back with it: on
- * 2026-11-11 a drain that hit Convex's 16 MiB read limit left a dead turn open
- * for hours, retried every minute, with Stop failing the same way. The turn
- * close must never depend on the next turn starting.
- */
 export async function scheduleTurnEndedDrain(
   ctx: MutationCtx,
   id: ChatId,

@@ -41,20 +41,6 @@ import {
 } from "@eva/shared";
 import type { PrOverview } from "./prOverviewMeta";
 
-/**
- * The one loud control on the review surface, in the header where a reader looks
- * for the decision rather than at the foot of a conversation they have to scroll
- * past. What it offers is whatever the pull request's state makes possible:
- *
- * - open — merge, with the method on a dropdown beside it (a segmented control,
- *   because the method is a modifier of this action, not a separate one).
- * - merged — revert, as a session on the base branch. eva cannot undo a merge
- *   through the API; a revert is a code change, so an agent makes it.
- * - closed — reopen.
- *
- * Merging is irreversible and lands on the base branch, so it stays behind an
- * explicit confirmation and any GitHub rejection is surfaced verbatim.
- */
 export function PrPrimaryAction({
   repoId,
   overview,

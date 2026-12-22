@@ -1,4 +1,4 @@
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import {
   chatStreamingEntityId,
   transcriptLiveArgs,
@@ -8,15 +8,21 @@ import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { parseRouteNumId } from "@/lib/numId";
 
-/**
- * Warms the queries a session page opens with, so clicking a session that is
- * not one of the kept-alive shells paints from the client cache instead of
- * waiting on three round trips (numId → chat → transcript).
- *
- * Args must match the page's own subscriptions exactly (`CachedSessionShell`,
- * `SessionDetailClient`), or the warm result sits under a different key.
- * Fire-and-forget: a failure only means the page loads the normal way.
- */
+async function prefetchTranscript(chatId: Id<"sessionChats">): Promise<void> {
+  const tailArgs = transcriptTailArgs(chatId);
+  prewarm(api.messages.listByParent, tailArgs);
+  const tail = await convex.query(api.messages.listByParent, tailArgs);
+  prewarm(api.messages.listByParent, transcriptLiveArgs(chatId, tail));
+}
+
+async function prefetchStream(entityId: string): Promise<void> {
+  prewarm(api.streaming.live, { entityId });
+  const live = await convex.query(api.streaming.live, { entityId });
+  for (const chunkId of live?.chunkIds ?? []) {
+    prewarm(api.streaming.steps, { chunkId });
+  }
+}
+
 export async function prefetchSession(params: {
   owner: string;
   repo: string;
@@ -38,9 +44,8 @@ export async function prefetchSession(params: {
   });
   if (!chat) return;
   prewarm(api.queuedMessages.listByParent, { parentId: chat._id });
-  prewarm(api.streaming.get, { entityId: chatStreamingEntityId(chat._id) });
-  const tailArgs = transcriptTailArgs(chat._id);
-  prewarm(api.messages.listByParent, tailArgs);
-  const tail = await convex.query(api.messages.listByParent, tailArgs);
-  prewarm(api.messages.listByParent, transcriptLiveArgs(chat._id, tail));
+  await Promise.all([
+    prefetchStream(chatStreamingEntityId(chat._id)),
+    prefetchTranscript(chat._id),
+  ]);
 }

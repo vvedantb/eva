@@ -71,7 +71,6 @@ function narrowJsonValue(
   return obj;
 }
 
-/** Logs a timestamped debug message to stderr and the debug log file. */
 export function log(msg: string): void {
   const line =
     "[callback " + new Date().toISOString() + "] " + redactSecrets(msg) + "\n";
@@ -84,12 +83,10 @@ export function log(msg: string): void {
 
 export { isJsonObject, trimmedString } from "./jsonGuards.js";
 
-/** Coerces a JSON value to an object; non-objects become `{}`. */
 export function asJsonObject(value: JsonValue | undefined): JsonObject {
   return isJsonObject(value) ? value : {};
 }
 
-/** Attempts to parse a JSON string, returning null on failure. */
 export function tryParseJson(text: string): JsonValue | null {
   try {
     const parsed = JSON.parse(text);
@@ -108,16 +105,11 @@ export function tryParseJson(text: string): JsonValue | null {
   }
 }
 
-/** Parses JSON text and keeps it only when it is a plain object. */
 export function tryParseJsonObject(text: string): JsonObject | null {
   const parsed = tryParseJson(text);
   return isJsonObject(parsed) ? parsed : null;
 }
 
-/**
- * Raw (untrimmed) value of the first key whose value is a string with
- * non-blank content; "" when none match.
- */
 export function readStringField(
   obj: JsonObject,
   keys: readonly string[],
@@ -129,17 +121,14 @@ export function readStringField(
   return "";
 }
 
-/** The turn prompt that launch.ts uploads to PROMPT_FILE. */
 export function readTurnPrompt(): string {
   return readFileSync(PROMPT_FILE, "utf8");
 }
 
-/** Prepends SYSTEM_PROMPT for providers that have no system-prompt option. */
 export function withSystemPrompt(prompt: string): string {
   return SYSTEM_PROMPT ? SYSTEM_PROMPT + "\n\n" + prompt : prompt;
 }
 
-/** Narrow a fetch Response.json() body; rejects non-JSON types without assertions. */
 export async function readResponseJson(
   res: Response,
 ): Promise<JsonValue | null> {
@@ -156,14 +145,12 @@ export async function readResponseJson(
   return null;
 }
 
-/** Shortens a file path to show only the last 3 segments for display. */
 export function shortenPath(p: string): string {
   const parts = p.replace(/\\/g, "/").split("/");
   if (parts.length <= 4) return parts.join("/");
   return ".../" + parts.slice(-3).join("/");
 }
 
-/** Copies a file from source to target via bash if the source exists. */
 export function copyFileIfPresent(
   sourcePath: string,
   targetPath: string,
@@ -182,12 +169,10 @@ export function copyFileIfPresent(
   runTimedBashSync(copyScript, label);
 }
 
-/** Decodes a base64-encoded string to UTF-8. */
 export function decodeBase64(value: string): string {
   return Buffer.from(value, "base64").toString("utf8");
 }
 
-/** Runs a bash script synchronously with a timeout, returning success status. */
 export function runTimedBashSync(script: string, label: string): boolean {
   const result = spawnSync("bash", ["-lc", script], {
     encoding: "utf8",
@@ -214,12 +199,6 @@ export function runTimedBashSync(script: string, label: string): boolean {
   return true;
 }
 
-/**
- * Returns the current git HEAD sha in `dir` (defaults to the primary
- * workspace), or empty when unavailable — missing directory, not a git repo,
- * or no commits yet all fail the same way, so callers skip on empty rather
- * than distinguishing why.
- */
 export function readGitHeadSha(dir: string = WORK_DIR): string {
   const result = git(["rev-parse", "HEAD"], {
     cwd: dir,
@@ -228,7 +207,6 @@ export function readGitHeadSha(dir: string = WORK_DIR): string {
   return result.ok ? result.stdout : "";
 }
 
-/** True when the workspace has at least one commit after baselineHead. */
 export function hasNewTaskCommitSince(baselineHead: string): boolean {
   if (!baselineHead) {
     return false;
@@ -248,7 +226,6 @@ export function hasNewTaskCommitSince(baselineHead: string): boolean {
   return Number.isFinite(count) && count > 0;
 }
 
-/** Copies base Claude config files to the runtime config directory. */
 export function copyBaseClaudeConfig(): void {
   const startedAt = Date.now();
   if (!existsSync(CLAUDE_BASE_CONFIG_DIR)) {
@@ -275,15 +252,10 @@ export function copyBaseClaudeConfig(): void {
   );
 }
 
-/**
- * A session id becomes a transcript path segment, so it may not hold a
- * separator or be `.`/`..` (a crafted state file must not escape the dir).
- */
 export function isSafeClaudeSessionId(sessionId: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(sessionId) && !/^\.+$/.test(sessionId);
 }
 
-/** Logs byte size and line count of a Claude transcript file for diagnostics. */
 export function logTranscriptStats(sessionId: string, label: string): void {
   if (!isSafeClaudeSessionId(sessionId)) {
     log(label + ": no valid session id");
@@ -315,7 +287,6 @@ export function logTranscriptStats(sessionId: string, label: string): void {
   }
 }
 
-/** Builds the file path for a Claude session transcript JSONL file. */
 export function buildClaudeTranscriptPath(
   projectDir: string,
   sessionId: string,
@@ -326,14 +297,12 @@ export function buildClaudeTranscriptPath(
   return projectDir + "/" + sessionId + ".jsonl";
 }
 
-/** Milliseconds elapsed since the current attempt started; 0 before it begins. */
 export function attemptElapsedMs(): number {
   return S.activeAttemptStartedAt > 0
     ? Date.now() - S.activeAttemptStartedAt
     : 0;
 }
 
-/** Returns milliseconds elapsed since the current attempt started. */
 export function elapsedAttemptMs(): number {
   return attemptElapsedMs();
 }

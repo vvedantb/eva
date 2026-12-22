@@ -4,7 +4,6 @@ import {
   priorityCompare,
   type DisplayTaskStatus,
   type Priority,
-  type TaskStatus,
 } from "./taskMeta";
 
 export const PROJECT_SORT_FIELDS = ["created", "title", "priority"] as const;
@@ -17,7 +16,6 @@ export const PROJECT_SORT_FIELD_LABELS: Record<ProjectSortField, string> = {
   priority: "Priority",
 };
 
-/** Search, stage filter and sort of the projects list. `hiddenPhases` is a blocklist of stages, so a new stage shows by default. */
 export interface ProjectListFilters {
   q: string;
   hiddenPhases: ProjectStage[];
@@ -32,7 +30,6 @@ export const PROJECT_LIST_DEFAULTS: ProjectListFilters = {
   sortDir: "desc",
 };
 
-/** The fields `searchAndSortProjects` reads from a `projects.list` row. */
 export interface SearchableProject {
   title: string;
   rawInput?: string;
@@ -41,7 +38,6 @@ export interface SearchableProject {
   _creationTime: number;
 }
 
-/** The projects matching the search in the title, raw input or description. */
 export function searchProjects<T extends SearchableProject>(
   projects: readonly T[],
   q: string,
@@ -56,7 +52,6 @@ export function searchProjects<T extends SearchableProject>(
   );
 }
 
-/** The projects matching the search, sorted by the sort field. */
 export function searchAndSortProjects<T extends SearchableProject>(
   projects: readonly T[],
   filters: Pick<ProjectListFilters, "q" | "sortField" | "sortDir">,
@@ -72,10 +67,6 @@ export function searchAndSortProjects<T extends SearchableProject>(
     });
 }
 
-/**
- * Shows or hides one column in the list. The last visible column stays: the
- * list never hides every column.
- */
 export function toggleHiddenProjectPhase<C extends string>(
   hiddenPhases: readonly C[],
   phase: C,
@@ -92,7 +83,6 @@ export function toggleHiddenProjectPhase<C extends string>(
 
 export type ProjectFilterKey = "phases" | "sortField" | "sortDir";
 
-/** True when both lists hide the same phases, in any order. */
 export function sameHiddenPhases<C extends string>(
   a: readonly C[],
   b: readonly C[],
@@ -100,10 +90,6 @@ export function sameHiddenPhases<C extends string>(
   return a.length === b.length && a.every((phase) => b.includes(phase));
 }
 
-/**
- * The "Filtered by" chips, in order: the phase count when the hidden phases
- * differ from `defaultHidden`, a non-default sort field, ascending.
- */
 export function projectFilterChips<C extends string>(
   filters: Omit<ProjectListFilters, "hiddenPhases"> & {
     hiddenPhases: readonly C[];
@@ -132,14 +118,12 @@ export function projectFilterChips<C extends string>(
   return chips;
 }
 
-/** What clearing filters sets: an empty column list fits any column type. */
 export type ClearedProjectFilters = Partial<
   Pick<ProjectListFilters, "sortField" | "sortDir">
 > & {
   hiddenPhases?: [];
 };
 
-/** The filters with one chip's filter back at its default. */
 export function clearedProjectFilter(
   key: ProjectFilterKey,
 ): ClearedProjectFilters {
@@ -153,52 +137,14 @@ export function clearedProjectFilter(
   }
 }
 
-/** The filters "Clear all filters" restores (search stays). */
 export function clearedProjectFilters(): ClearedProjectFilters {
   return { hiddenPhases: [], sortField: "created", sortDir: "desc" };
 }
 
-/** The fields `projectTaskSections` reads from an `agentTasks.listByProject` row. */
-export interface SectionableProjectTask {
-  status: TaskStatus;
-  createdAt: number;
-  lastRunStartedAt?: number;
-}
-
-/**
- * A project's task list: one section per status in workflow order. To Do
- * keeps the project's order (`taskNumber`, which reorder writes); every
- * other section puts the latest run first, else the newest task. A section
- * starts open when it has tasks and is not Merged or Cancelled.
- */
-export function projectTaskSections<T extends SectionableProjectTask>(
-  tasks: readonly T[],
-): Array<{ status: DisplayTaskStatus; tasks: T[]; defaultOpen: boolean }> {
-  const lastRun = (task: T) => task.lastRunStartedAt ?? task.createdAt;
-  return TASK_STATUSES.map((status) => {
-    const matching = tasks.filter((task) => task.status === status);
-    const sorted =
-      status === "todo"
-        ? matching
-        : matching.sort((a, b) => lastRun(b) - lastRun(a));
-    return {
-      status,
-      tasks: sorted,
-      defaultOpen:
-        sorted.length > 0 && status !== "done" && status !== "cancelled",
-    };
-  });
-}
-
-/** A project's task counts (`projects.getTaskProgress` and `listTaskProgress`). */
 export type ProjectTaskProgress = Record<DisplayTaskStatus, number> & {
   total: number;
 };
 
-/**
- * The progress bar's coloured parts, in workflow order: each non-empty
- * status's share of the tasks and where it starts, both from 0 to 1.
- */
 export function projectProgressSegments(
   progress: ProjectTaskProgress,
 ): Array<{ status: DisplayTaskStatus; ratio: number; offset: number }> {
@@ -219,10 +165,6 @@ export function projectProgressSegments(
   return segments;
 }
 
-/**
- * Why "Save" and "Save and Run" are off, or undefined when they can run: a
- * project needs a prompt.
- */
 export function newProjectSubmitBlocker(
   isLoading: boolean,
   prompt: string,

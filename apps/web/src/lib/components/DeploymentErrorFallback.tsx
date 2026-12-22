@@ -13,23 +13,13 @@ import {
 } from "@vvedantb/ui/client";
 import { isMaintenanceError } from "@eva/shared";
 import { MaintenanceScreen } from "./MaintenanceScreen";
-import { STALE_DEPLOY_RELOAD_PARAM } from "@/lib/utils/staleDeployReloadParam";
 
-/**
- * TanStack Router error fallback that silently reloads on stale deployment errors
- * (chunk load failures after a Vercel redeployment) and shows a manual refresh
- * prompt for all other uncaught errors.
- *
- * Real errors used to offer Refresh and nothing else: a refresh loop was the
- * only move, and the message users could send us was "it broke". The details
- * block below is collapsed by default — it is for reporting, not reading.
- */
 export function DeploymentErrorFallback({ error }: { error: Error }) {
   const shouldReload = isChunkLoadError(error) && claimStaleDeployReload();
 
   useEffect(() => {
     if (shouldReload) {
-      reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM, error });
+      reloadForStaleDeploy({ error });
     }
   }, [shouldReload, error]);
 
@@ -54,12 +44,7 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <Button
             size="sm"
-            onClick={() =>
-              reloadForStaleDeploy({
-                reloadParam: STALE_DEPLOY_RELOAD_PARAM,
-                error,
-              })
-            }
+            onClick={() => reloadForStaleDeploy({ error })}
           >
             Refresh
           </Button>

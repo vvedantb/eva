@@ -8,10 +8,6 @@ import { withMutationToast } from "@/lib/utils/mutationToast";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
-/**
- * Regenerate for a recap opened in Documents, which has no model picker: it
- * reruns with the model and traits that produced the current recap.
- */
 export function DocRecapRegenerateButton({
   doc,
   prUrl,

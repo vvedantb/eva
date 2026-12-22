@@ -65,7 +65,7 @@ bashDescribe("git credential helper caches to the token's real expiry", () => {
     writeFileSync(
       script,
       HELPER_SCRIPT.replace(HELPER_CONFIG_PATH, configPath).replaceAll(
-        "/tmp/git-cred-cache-",
+        "/dev/shm/eva-runtime/git-cred-cache-",
         cachePrefix,
       ),
     );

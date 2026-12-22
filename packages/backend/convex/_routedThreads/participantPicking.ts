@@ -1,13 +1,7 @@
-/** Jev judges each teammate independently; this is the bar to be included. */
 export const PARTICIPANT_THRESHOLD = 0.6;
 
-/**
- * Jev answers at most 32 questions per call, and a directory this big means
- * the question is too broad to route anyway.
- */
 export const MAX_JUDGED_CANDIDATES = 12;
 
-/** A question that reaches everyone reaches no one. */
 export const MAX_PICKED = 3;
 
 export interface CandidateProfile {
@@ -18,19 +12,10 @@ export interface CandidateProfile {
   askMeAbout: string;
 }
 
-/**
- * Question id for candidate `index`. Ids are [A-Za-z0-9_-]; a user id is not,
- * so the caller keeps its own array order as the link back to the person.
- */
 export function candidateQuestionId(index: number): string {
   return `candidate_${index}`;
 }
 
-/**
- * The yes/no Jev answers about one teammate. Deliberately biased towards the
- * person who owns the decision: "could have an opinion" is true of most of a
- * team, and a question that reaches everyone is ignored by everyone.
- */
 export function candidateInstructions(candidate: CandidateProfile): string {
   const role = candidate.role ? ` (${candidate.role})` : "";
   return [
@@ -43,11 +28,6 @@ export function candidateInstructions(candidate: CandidateProfile): string {
   ].join("\n");
 }
 
-/**
- * Indices above the threshold, highest probability first, capped at
- * MAX_PICKED. A null probability (absent or wrong-typed answer) is treated as
- * no signal, so one unanswered question cannot drag in the whole directory.
- */
 export function selectByProbability(
   probabilities: ReadonlyArray<number | null>,
 ): number[] {
@@ -61,10 +41,6 @@ export function selectByProbability(
   return scored.slice(0, MAX_PICKED).map((entry) => entry.index);
 }
 
-/**
- * Deterministic fallback used when Jev is unavailable or picks nobody: word
- * overlap between the question and what a person says they own.
- */
 export function scoreOverlap(
   question: string,
   profile: { owns: string; askMeAbout: string; headline: string },
@@ -85,11 +61,6 @@ export function scoreOverlap(
   return score;
 }
 
-/**
- * Best-scoring candidate indices by keyword overlap, capped and zero-filtered.
- * Empty when nothing overlaps, so the caller can report "pick someone" rather
- * than pinging whoever happens to be first in the directory.
- */
 export function selectByOverlap(
   question: string,
   candidates: ReadonlyArray<CandidateProfile>,

@@ -1,8 +1,6 @@
-import { taskRunFailure } from "./_agentTasks/taskRunStatus";
+import { hasActiveTaskRun, taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
-import { taskHref } from "./_agentTasks/taskHref";
-import { isSessionRecord } from "./_sessions/sessionTask";
 import {
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
@@ -10,14 +8,26 @@ import {
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, hasTaskAccess, isTaskVisibleTo } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
-import { loadProjectTaskRows } from "./_projects/taskTable";
-import { findOpenAsk } from "./_projects/reports";
+import {
+  loadProjectFactsContext,
+  projectTaskFacts,
+  sessionStageFacts,
+} from "./_projects/scheduler";
+import { clip } from "./_projects/taskTable";
+import { MAX_COORDINATOR_RETRIES, projectTaskNeedsYou, projectTaskStage } from "@eva/shared/projectStatus";
 import { isSessionArchived } from "./_sessions/archive";
-import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
+import {
+  coordinatorProjectId,
+  isStandaloneWork,
+  loadWorkSession,
+  asWorkSession,
+  type WorkSession,
+} from "./_sessions/record";
+import { LIST_LIMIT, SMALL_SET_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
   key: v.string(),
@@ -35,7 +45,7 @@ const needsYouRowValidator = v.object({
   ),
   projectTitle: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   prUrl: v.optional(v.string()),
   href: v.optional(v.string()),
   chatTarget: v.optional(v.string()),
@@ -82,13 +92,18 @@ export async function collectNeedsYou(
   db: DatabaseReader,
   userId: Id<"users">,
   repos: readonly Doc<"githubRepos">[],
+  unread = unreadNotifications(db, userId),
 ): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
   const [perRepo, sessions, asks] = await Promise.all([
     Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
     sessionRows(db, repos, userId),
-    notificationRows(db, userId, new Set(repos.map((repo) => repo._id))),
+    notificationRows(db, new Set(repos.map((repo) => repo._id)), unread),
   ]);
-  return { live: [...perRepo.flat(), ...sessions], asks };
+  const live = new Map<string, NeedsYouRow>();
+  for (const row of [...perRepo.flat(), ...sessions]) {
+    if (!live.has(row.key)) live.set(row.key, row);
+  }
+  return { live: [...live.values()], asks };
 }
 
 async function repoRows(
@@ -106,31 +121,33 @@ async function repoRows(
 
 const NOTIFICATION_SCAN_LIMIT = 100;
 
+export function unreadNotifications(db: DatabaseReader, userId: Id<"users">) {
+  return db.query("notifications")
+    .withIndex("by_user_and_read", q => q.eq("userId", userId).eq("read", false))
+    .order("desc")
+    .take(NOTIFICATION_SCAN_LIMIT);
+}
+
 async function notificationRows(
   db: DatabaseReader,
-  userId: Id<"users">,
   repoIds: ReadonlySet<Id<"githubRepos">>,
+  notifications: Promise<Doc<"notifications">[]>,
 ): Promise<NeedsYouRow[]> {
-  const unread = (
-    await db
-      .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", userId).eq("read", false),
-      )
-      .order("desc")
-      .take(NOTIFICATION_SCAN_LIMIT)
-  ).filter(
+  const unread = (await notifications).filter(
     (row) =>
       isNeedsYouNotification(row) &&
       row.archivedAt === undefined &&
       row.repoId !== undefined &&
       repoIds.has(row.repoId),
   );
+  const sources = new Map<string, ReturnType<typeof chatSource>>();
   const rows = await Promise.all(
     unread.map(async (row): Promise<NeedsYouRow | null> => {
       const { chatTarget, repoId } = row;
       if (chatTarget === undefined || repoId === undefined) return null;
-      const source = await chatSource(db, chatTarget);
+      const pending = sources.get(chatTarget) ?? chatSource(db, chatTarget);
+      sources.set(chatTarget, pending);
+      const source = await pending;
       if (!source) return null;
       return {
         key: `notification:${row._id}`,
@@ -168,19 +185,50 @@ async function chatSource(
       ? { kind: "project", projectId, projectTitle: project.title }
       : null;
   }
-  const taskId = db.normalizeId("agentTasks", chatTarget);
-  if (taskId) {
-    const task = await db.get(taskId);
-    if (!task) return null;
-    if (task.projectId === undefined) return { kind: "quick_task" };
-    const project = await db.get(task.projectId);
-    return {
-      kind: "project",
-      projectId: task.projectId,
-      projectTitle: project?.title,
-    };
+  const sessionId = db.normalizeId("sessions", chatTarget);
+  if (!sessionId) return null;
+  const session = await loadWorkSession(db, sessionId);
+  if (session?.projectId === undefined) return { kind: "session" };
+  const project = await db.get(session.projectId);
+  return {
+    kind: "project",
+    projectId: session.projectId,
+    projectTitle: project?.title,
+  };
+}
+
+function withRecords(rows: readonly Doc<"sessions">[]): WorkSession[] {
+  return rows.map(asWorkSession).filter((row) => row !== null);
+}
+
+async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) {
+  const [reviews, retries, reports] = await Promise.all([
+    readAllPages(cursor => pagedReader(db).query("sessions")
+      .withIndex("by_project_deleted_pr", q =>
+        q.eq("projectId", projectId).eq("deletedAt", undefined).eq("prState", "open"))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    readAllPages(cursor => pagedReader(db).query("sessions")
+      .withIndex("by_project_workStatus_deleted_retries", q =>
+        q.eq("projectId", projectId).eq("workStatus", "todo").eq("deletedAt", undefined)
+          .gte("coordinatorRetries", MAX_COORDINATOR_RETRIES))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    readAllPages(cursor => pagedReader(db).query("projectTaskReports")
+      .withIndex("by_project_state_kind", q =>
+        q.eq("projectId", projectId).eq("state", "open").eq("kind", "ask"))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+  ]);
+  const sessions = new Map(
+    withRecords([...reviews, ...retries]).map(session => [session._id, session]),
+  );
+  const asks = new Map<Id<"sessions">, Doc<"projectTaskReports">>();
+  for (const report of reports) {
+    if (report.sessionId !== undefined && !asks.has(report.sessionId)) asks.set(report.sessionId, report);
   }
-  return db.normalizeId("sessions", chatTarget) ? { kind: "session" } : null;
+  const missing = [...asks.keys()].filter(id => !sessions.has(id));
+  for (const session of await Promise.all(missing.map(id => loadWorkSession(db, id)))) {
+    if (session?.projectId === projectId && session.deletedAt === undefined) sessions.set(session._id, session);
+  }
+  return { asks, sessions: [...sessions.values()].sort((a, b) => a._creationTime - b._creationTime) };
 }
 
 async function projectRows(
@@ -197,62 +245,57 @@ async function projectRows(
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
-      const rows = await loadProjectTaskRows(db, project, userId, (task) =>
-        mayNeedYou(db, task),
-      );
-      const waiting = rows.flatMap((row) => {
-        if (row.locked) return [];
-        const group = needsYouGroupForProjectTask(row.needsYou);
-        return group ? [{ row, group }] : [];
-      });
-      const tasks = await Promise.all(
-        waiting.map(({ row }) => db.get(row.taskId)),
-      );
-      return waiting.flatMap(({ row, group }, index): NeedsYouRow[] => {
-        const task = tasks[index];
-        if (!task) return [];
-        const number = task.numId !== undefined ? `#${task.numId}` : undefined;
-        const detail =
-          group === "question"
-            ? row.openAsk
-            : group === "review" && task.prUrl
-              ? `PR ${prLabel(task.prUrl)}`
-              : number;
-        return [
-          {
-            key: `${group}:${task._id}`,
+      const { sessions, asks } = await projectCandidates(db, project._id);
+      let context: ReturnType<typeof loadProjectFactsContext> | undefined;
+      const rows = await Promise.all(
+        sessions.map(async (session): Promise<NeedsYouRow | null> => {
+          const stage = projectTaskStage(sessionStageFacts(session));
+          if (stage === "cancelled" || stage === "launched") return null;
+          if (!isTaskVisibleTo(session, userId)) return null;
+          if (session.repoId !== repo._id && !(await hasTaskAccess(db, session, userId))) return null;
+          const ask = asks.get(session._id);
+          let group: NeedsYouRow["group"] | undefined;
+          if (ask || session.workStatus === "todo") {
+            context ??= loadProjectFactsContext(db, project, Date.now());
+            const facts = await projectTaskFacts(db, await context, session, ask ?? null, true);
+            group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
+          } else if (stage === "in_review" && session.prState === "open" && !(await hasActiveTaskRun(db, session))) {
+            group = "review";
+          }
+          if (!group) return null;
+          const number = session.numId !== undefined ? `#${session.numId}` : undefined;
+          const detail =
+            group === "question" && ask
+              ? clip(ask.text)
+              : group === "review" && session.prUrl
+                ? `PR ${prLabel(session.prUrl)}`
+                : number;
+          return {
+            key: `${group}:${session._id}`,
             group,
-            title: task.title,
+            title: session.title,
             detail,
             source: "project",
             projectTitle: project.title,
             projectId: project._id,
-            taskId: task._id,
-            prUrl: group === "review" ? task.prUrl : undefined,
+            sessionId: session._id,
+            prUrl: group === "review" ? session.prUrl : undefined,
             href:
-              project.numId !== undefined && task.numId !== undefined
-                ? projectTaskPath(base, project.numId, task.numId)
+              project.numId !== undefined && session.numId !== undefined
+                ? projectTaskPath(base, project.numId, session.numId)
                 : undefined,
-            chatTarget: String(task._id),
-            chatKey: String(task._id),
-            numId: task.numId,
+            chatTarget: String(session._id),
+            chatKey: String(session._id),
+            numId: session.numId,
             repoId: repo._id,
-            at: task.updatedAt,
-          },
-        ];
-      });
+            at: session.updatedAt ?? session._creationTime,
+          };
+        }),
+      );
+      return rows.filter((row) => row !== null);
     }),
   );
   return perProject.flat();
-}
-
-async function mayNeedYou(
-  db: DatabaseReader,
-  task: Doc<"agentTasks">,
-): Promise<boolean> {
-  if (task.status === "cancelled") return false;
-  if (task.status === "todo" || task.prState === "open") return true;
-  return (await findOpenAsk(db, task._id)) !== null;
 }
 
 async function quickTaskRows(
@@ -260,78 +303,78 @@ async function quickTaskRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const byStatus = (status: "code_review" | "business_review" | "todo") =>
-    db
-      .query("agentTasks")
-      .withIndex("by_repo_status_archived_and_creator", (q) =>
-        q
-          .eq("repoId", repo._id)
-          .eq("status", status)
-          .eq("archivedAt", undefined)
-          .eq("createdBy", userId),
+  const byStatus = async (status: "code_review" | "business_review" | "todo") =>
+    withRecords(await db
+      .query("sessions")
+      .withIndex("by_creator_repo_project_deleted_workStatus", (q) =>
+        q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
+          .eq("deletedAt", undefined).eq("workStatus", status),
       )
       .order("desc")
-      .take(PER_KIND_LIMIT);
-  const [codeReview, businessReview, todo] = await Promise.all([
-    byStatus("code_review"),
-    byStatus("business_review"),
-    byStatus("todo"),
-  ]);
-  const quick = (tasks: Doc<"agentTasks">[]) =>
-    tasks.filter((task) => task.projectId === undefined && !isSessionRecord(task));
-  const todoTasks = quick(todo);
+      .take(PER_KIND_LIMIT));
+  const isQuickTask = (session: WorkSession) => session.origin !== "session";
+  const reviews = async () => {
+    const open = withRecords(await db.query("sessions")
+      .withIndex("by_repo_creator_project_deleted_pr", q =>
+        q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
+          .eq("deletedAt", undefined).eq("prState", "open"))
+      .take(PER_KIND_LIMIT));
+    if (open.length < PER_KIND_LIMIT) {
+      const candidates = open.filter(isQuickTask);
+      return ["code_review", "business_review"].flatMap(status =>
+        candidates.filter(session => session.workStatus === status).reverse());
+    }
+    const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
+    return buckets.flat().filter(isQuickTask);
+  };
+  const [reviewTasks, todoTasks] = await Promise.all([reviews(), byStatus("todo")]);
   const failures = await Promise.all(
-    todoTasks.map((task) => taskRunFailure(db, task)),
+    todoTasks.map((session) => taskRunFailure(db, session)),
   );
   const candidates = [
-    ...quick([...codeReview, ...businessReview]).map((task) => ({
-      task,
+    ...reviewTasks.map((session) => ({
+      session,
       lastRunFailed: false,
       runError: undefined,
-      at: task.updatedAt,
+      at: session.updatedAt ?? session._creationTime,
     })),
-    ...todoTasks.map((task, index) => {
+    ...todoTasks.map((session, index) => {
       const failure = failures[index] ?? null;
       return {
-        task,
+        session,
         lastRunFailed: failure !== null,
         runError: failure?.error,
-        at: failure?.at ?? task.updatedAt,
+        at: failure?.at ?? session.updatedAt ?? session._creationTime,
       };
     }),
   ];
-  const hrefs = await Promise.all(
-    candidates.map(({ task }) => taskHref(db, repo, task)),
-  );
-  return candidates.flatMap(({ task, lastRunFailed, runError, at }, index): NeedsYouRow[] => {
+  return candidates.flatMap(({ session, lastRunFailed, runError, at }): NeedsYouRow[] => {
     const group = needsYouGroupForQuickTask({
-      status: task.status,
-      prState: task.prState,
+      status: session.workStatus,
+      prState: session.prState,
       lastRunFailed,
     });
     if (!group) return [];
-    return [
-      {
-        key: `${group}:${task._id}`,
-        group,
-        title: task.title,
-        detail:
-          group === "review" && task.prUrl
-            ? `PR ${prLabel(task.prUrl)}`
-            : group === "failed"
-              ? runError
-              : undefined,
-        source: "quick_task",
-        taskId: task._id,
-        prUrl: group === "review" ? task.prUrl : undefined,
-        href: hrefs[index],
-        chatTarget: String(task._id),
-        chatKey: String(task._id),
-        numId: task.numId,
-        repoId: repo._id,
-        at,
-      },
-    ];
+    return [{
+      key: `${group}:${session._id}`,
+      group,
+      title: session.title,
+      detail:
+        group === "review" && session.prUrl
+          ? `PR ${prLabel(session.prUrl)}`
+          : group === "failed"
+            ? runError
+            : undefined,
+      source: "quick_task",
+      sessionId: session._id,
+      prUrl: group === "review" ? session.prUrl : undefined,
+      href: entityHref("session", repo, session.numId),
+      chatTarget: String(session._id),
+      chatKey: String(session._id),
+      numId: session.numId,
+      repoId: repo._id,
+      at,
+    }];
   });
 }
 
@@ -343,8 +386,9 @@ async function sessionRows(
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   const sessions = await db
     .query("sessions")
-    .withIndex("by_user_and_pr_state", (q) =>
-      q.eq("userId", userId).eq("prState", "open"),
+    .withIndex("by_user_project_pr_deleted_archived", (q) =>
+      q.eq("userId", userId).eq("projectId", undefined).eq("prState", "open")
+        .eq("deletedAt", undefined).eq("archive.archivedAt", undefined),
     )
     .order("desc")
     .take(LIST_LIMIT);
@@ -352,7 +396,7 @@ async function sessionRows(
     const repo = repoById.get(session.repoId);
     if (
       !repo ||
-      session.owner.kind !== "standalone" ||
+      !isStandaloneWork(session) ||
       session.deletedAt !== undefined ||
       isSessionArchived(session)
     ) {
@@ -395,17 +439,16 @@ async function questionRows(
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
     turns.map(async (turn): Promise<NeedsYouRow | null> => {
-      const [pending, session] = await Promise.all([
-        db
-          .query("pendingQuestions")
-          .withIndex("by_entity", (q) =>
-            q.eq("entityId", String(turn.entityId)),
-          )
-          .take(SMALL_SET_LIMIT),
-        turn.sessionId ? db.get(turn.sessionId) : null,
-      ]);
+      const pending = await db
+        .query("pendingQuestions")
+        .withIndex("by_entity", (q) =>
+          q.eq("entityId", String(turn.entityId)),
+        )
+        .take(SMALL_SET_LIMIT);
       const open = pending.find((row) => row.answer === undefined);
-      if (!open || !session) return null;
+      if (!open || !turn.sessionId) return null;
+      const session = await db.get(turn.sessionId);
+      if (!session) return null;
       const question = parsePendingQuestion(open.payload)?.[0]?.question;
       const common = {
         key: `question:${open._id}`,
@@ -415,20 +458,9 @@ async function questionRows(
         repoId: repo._id,
         at: open.createdAt,
       };
-      const owner = session.owner;
-      if (owner.kind === "standalone") {
-        if (session.userId !== userId) return null;
-        return {
-          ...common,
-          title: session.title,
-          source: "session",
-          chatKey: String(session._id),
-          numId: session.numId,
-          href: entityHref("session", repo, session.numId),
-        };
-      }
-      if (owner.kind === "project") {
-        const project = await db.get(owner.projectId);
+      const coordinatorOf = coordinatorProjectId(session);
+      if (coordinatorOf !== undefined) {
+        const project = await db.get(coordinatorOf);
         if (!project) return null;
         return {
           ...common,
@@ -440,34 +472,33 @@ async function questionRows(
           href: entityHref("project", repo, project.numId),
         };
       }
-      const task = await db.get(owner.taskId);
-      if (!task) return null;
-      if (task.projectId === undefined) {
-        if (task.createdBy !== userId) return null;
+      const work = asWorkSession(session);
+      if (!work) return null;
+      if (work.projectId === undefined) {
+        if (work.userId !== userId) return null;
         return {
           ...common,
-          title: task.title,
-          source: "quick_task",
-          taskId: task._id,
-          chatKey: String(task._id),
-          numId: task.numId,
-          href: entityHref("session", repo, session.numId),
+          title: work.title,
+          source: "session",
+          chatKey: String(work._id),
+          numId: work.numId,
+          href: entityHref("session", repo, work.numId),
         };
       }
-      const project = await db.get(task.projectId);
+      const project = await db.get(work.projectId);
       if (!project) return null;
       return {
         ...common,
-        title: task.title,
+        title: work.title,
         source: "project",
         projectTitle: project.title,
         projectId: project._id,
-        taskId: task._id,
-        chatKey: String(task._id),
-        numId: task.numId,
+        sessionId: work._id,
+        chatKey: String(work._id),
+        numId: work.numId,
         href:
-          project.numId !== undefined && task.numId !== undefined
-            ? projectTaskPath(base, project.numId, task.numId)
+          project.numId !== undefined && work.numId !== undefined
+            ? projectTaskPath(base, project.numId, work.numId)
             : undefined,
       };
     }),

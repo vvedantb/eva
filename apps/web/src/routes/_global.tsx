@@ -31,7 +31,6 @@ export const Route = createFileRoute("/_global")({
 const FULL_HEIGHT_BOARD_PAGES = [
   PROJECTS_BOARD_PATH,
   PROJECTS_TIMELINE_PATH,
-  "/quick-tasks",
   SESSIONS_BOARD_PATH,
 ];
 

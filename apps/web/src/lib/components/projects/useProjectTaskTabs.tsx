@@ -13,28 +13,34 @@ import {
   projectLinkedTaskNumId,
   projectTaskView,
 } from "@eva/shared/projectView";
+import {
+  needsLegacyTaskLookup,
+  projectHasSession,
+} from "@eva/shared/workRoute";
 import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
   IconFileText,
   IconFileTextFilled,
   IconGitPullRequest,
-  IconRobot,
   IconWorld,
   IconWorldFilled,
 } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
+import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import {
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
-  PROJECT_TASK_OPEN_TAB,
   projectEvaPanel,
   projectTaskPanelSegment,
   projectTaskTabList,
+  projectTaskTabsTransition,
   type ProjectSandboxTab,
   type ProjectTaskTab,
+  type ProjectTaskTabsAction,
+  type ProjectView,
 } from "./projectSandboxTabs";
 import {
   useProjectTaskStatus,
@@ -68,23 +74,12 @@ const TASK_TAB_DESCRIPTORS: {
       ActiveIcon: IconFileTextFilled,
     },
   },
-  "task-agents": {
-    value: "task-agents",
-    label: "Agents",
-    icon: { kind: "component", Icon: IconRobot },
-  },
+  "task-replies": { ...REPLIES_TAB, value: "task-replies" },
 };
 
-/** The rail descriptors of the selected task's tabs. */
-export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
-  return tabs.map((tab) => TASK_TAB_DESCRIPTORS[tab]);
+export function projectTaskRailTab(tab: ProjectTaskTab) {
+  return TASK_TAB_DESCRIPTORS[tab];
 }
-
-/**
- * What the project page body shows: the Details tab (`/details`) or the
- * coordinator (Eva or a task tab beside the sandbox).
- */
-export type ProjectView = "overview" | "coordinator";
 
 export interface ProjectTaskTabs {
   numIds: number[];
@@ -94,9 +89,11 @@ export interface ProjectTaskTabs {
   select: (numId: number | null) => void;
   selectOverview: () => void;
   close: (numId: number) => void;
-  showTab: (tab: ProjectTaskTab) => void;
+  showTab: (tab: ProjectSandboxTab) => void;
+  revealPanel: () => void;
   openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
+  openThread: (rootId: string) => void;
   askEva: () => void;
 }
 
@@ -105,16 +102,6 @@ function storedTaskTabs(value: number[]): number[] {
   return value.filter((numId) => Number.isInteger(numId));
 }
 
-/**
- * The project's chat tabs. The URL holds only what is shown: Eva is
- * `/projects/P/eva[/<panel>]`, a task `/projects/P/T[/<panel>]`
- * (`projectTaskPath`), Details `/projects/P/details`. The open task tabs are
- * a per-project list in local storage, not URL state; the selected task is
- * always in it. A task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else
- * its default tab), except from the panel's Tasks list, which keeps the panel
- * tab (`openKeepingPanelTab`; the path names it, `projectTaskPanelSegment`).
- * Eva's tab returns to the coordinator tab it left.
- */
 export function useProjectTaskTabs({
   projectId,
   basePath,
@@ -134,7 +121,7 @@ export function useProjectTaskTabs({
 }): ProjectTaskTabs {
   const navigate = useNavigate();
   const [stored, setStored] = useLocalStorage<number[]>(
-    `eva:project-task-tabs:${projectId}`,
+    `eva:project-session-tabs:${projectId}`,
     [],
   );
   const numIds = projectTaskTabList(storedTaskTabs(stored), selected);
@@ -147,17 +134,21 @@ export function useProjectTaskTabs({
     if (onEva && !isProjectTaskTab(sandboxTab)) setCoordinatorTab(sandboxTab);
   };
 
-  const go = async (
-    list: ReadonlyArray<number>,
-    next: number | null,
-    replace = false,
-    taskTab: ProjectSandboxTab = PROJECT_TASK_OPEN_TAB,
-  ) => {
+  const apply = async (action: ProjectTaskTabsAction) => {
+    const step = projectTaskTabsTransition(
+      { tabs: numIds, selected, view, panelTab: sandboxTab },
+      action,
+    );
+    if (step.kind === "none") return;
+    if (step.kind === "store") {
+      setStored(step.tabs);
+      return;
+    }
     if (!projectPathSegment) return;
     keepCoordinatorTab();
-    setStored([...list]);
+    setStored(step.tabs);
     const path =
-      next === null
+      step.target.kind === "eva"
         ? projectEvaPath(
             basePath,
             projectPathSegment,
@@ -166,29 +157,27 @@ export function useProjectTaskTabs({
         : projectTaskPath(
             basePath,
             projectPathSegment,
-            next,
-            projectTaskPanelSegment(taskTab),
+            step.target.numId,
+            projectTaskPanelSegment(step.target.panelTab),
           );
-    await navigate({ to: toInternalRepoHref(path), search: true, replace });
+    await navigate({
+      to: toInternalRepoHref(path),
+      search: true,
+      replace: step.replace,
+    });
   };
 
   const open = (numId: number) => {
-    void go(projectTaskTabList([...numIds, numId], numId), numId);
+    void apply({ type: "open", numId });
     onShowPanel();
   };
 
   const openKeepingPanelTab = (numId: number) => {
-    void go(
-      projectTaskTabList([...numIds, numId], numId),
-      numId,
-      false,
-      sandboxTab,
-    );
+    void apply({ type: "openFromTasksList", numId });
   };
 
   const select = (numId: number | null) => {
-    if (view === "coordinator" && numId === selected) return;
-    void go(numIds, numId);
+    void apply({ type: "select", numId });
   };
 
   const selectOverview = () => {
@@ -196,9 +185,7 @@ export function useProjectTaskTabs({
     keepCoordinatorTab();
     setStored(numIds);
     void navigate({
-      to: toInternalRepoHref(
-        projectDetailsPath(basePath, projectPathSegment),
-      ),
+      to: toInternalRepoHref(projectDetailsPath(basePath, projectPathSegment)),
       search: true,
     });
   };
@@ -208,17 +195,11 @@ export function useProjectTaskTabs({
       requestComposerFocus();
       return;
     }
-    void go(numIds, null).then(requestComposerFocus);
+    void apply({ type: "select", numId: null }).then(requestComposerFocus);
   };
 
   const close = (numId: number) => {
-    const rest = numIds.filter((id) => id !== numId);
-    if (numId !== selected) {
-      setStored(rest);
-      return;
-    }
-    const index = numIds.indexOf(numId);
-    void go(rest, index > 0 ? numIds[index - 1] : null, true);
+    void apply({ type: "close", numId });
   };
 
   const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {
@@ -238,13 +219,31 @@ export function useProjectTaskTabs({
     });
   };
 
-  const showTab = (tab: ProjectTaskTab) => {
+  const showTab = (tab: ProjectSandboxTab) => {
     showPanelTab(tab);
     onShowPanel();
   };
 
   const openFile = (path: string) => {
     showPanelTab("task-files", path);
+    onShowPanel();
+  };
+
+  const openThread = (rootId: string) => {
+    if (!projectPathSegment) return;
+    const path =
+      selected === null
+        ? projectEvaPath(basePath, projectPathSegment, "replies")
+        : projectTaskPath(
+            basePath,
+            projectPathSegment,
+            selected,
+            projectTaskPanelSegment("task-replies"),
+          );
+    void navigate({
+      to: toInternalRepoHref(path),
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
     onShowPanel();
   };
 
@@ -257,24 +256,20 @@ export function useProjectTaskTabs({
     selectOverview,
     close,
     showTab,
+    revealPanel: onShowPanel,
     openFile,
     showPanelTab,
+    openThread,
     askEva,
   };
 }
 
-/** One task tab: its row and whether the task works now. */
 export interface ProjectTaskTabRow {
   numId: number;
   row: ProjectTaskListRow;
   running: boolean;
 }
 
-/**
- * The open task tabs' rows, from the lists the Tasks tab already loads
- * (archived ones too). A task not in this project, or one the reader cannot
- * open, has no tab.
- */
 export function useProjectTaskTabRows(
   projectId: Id<"projects">,
   repoId: Id<"githubRepos">,
@@ -282,19 +277,28 @@ export function useProjectTaskTabRows(
 ) {
   const { tasks, failedTaskIds } = useProjectTaskStatus(projectId, repoId);
   const archivedTasks = useQuery(
-    api.agentTasks.listByProject,
+    api.sessions.listByProject,
     tabs.numIds.length === 0 ? "skip" : { projectId, archived: true },
   );
   const loading =
     tabs.numIds.length > 0 &&
     (tasks === undefined || archivedTasks === undefined);
+  const selectedInProject =
+    tabs.selected === null
+      ? undefined
+      : projectHasSession(
+          loading ? undefined : [...(tasks ?? []), ...(archivedTasks ?? [])],
+          tabs.selected,
+        );
+  const selectedLegacy = useQuery(
+    api.sessions.legacyTaskPage,
+    tabs.selected !== null && needsLegacyTaskLookup(selectedInProject)
+      ? { repoId, taskNumber: tabs.selected }
+      : "skip",
+  );
   const working = new Set(
     (tasks ?? [])
-      .filter(
-        (row) =>
-          projectTaskView(row, failedTaskIds.has(row._id)).displayStatus ===
-          "working",
-      )
+      .filter((row) => projectTaskView(row, failedTaskIds.has(row._id)).running)
       .map((row) => row._id),
   );
   const byNumId = new Map<number, ProjectTaskListRow>();
@@ -312,16 +316,13 @@ export function useProjectTaskTabRows(
     selectedRow:
       tabs.selected === null ? undefined : byNumId.get(tabs.selected),
     selectedLoading: tabs.selected !== null && loading,
+    selectedInProject,
+    selectedLegacy,
   };
 }
 
 export type ProjectTaskTabRows = ReturnType<typeof useProjectTaskTabRows>;
 
-/**
- * The coordinator chat's task links: a link to one of the project's tasks
- * (archived ones too; a quick task link or this project's task URL) opens it
- * as a chat tab, as a Tasks panel row does.
- */
 export function useProjectChatTaskLinks(
   projectId: Id<"projects">,
   projectPath: string | null,
@@ -329,7 +330,7 @@ export function useProjectChatTaskLinks(
   taskTabs: Pick<ProjectTaskTabs, "openKeepingPanelTab">,
 ): ChatTaskLinks {
   const { tasks } = useProjectTaskStatus(projectId, repoId);
-  const archivedTasks = useQuery(api.agentTasks.listByProject, {
+  const archivedTasks = useQuery(api.sessions.listByProject, {
     projectId,
     archived: true,
   });

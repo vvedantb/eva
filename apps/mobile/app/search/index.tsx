@@ -61,7 +61,7 @@ function tabForPage(path: string): Href | null {
     case "sessions":
       return "/sessions";
     case "quick-tasks":
-      return { pathname: "/sessions", params: { section: "quick-tasks" } };
+      return { pathname: "/sessions", params: { section: "board" } };
     case "today":
       return { pathname: "/", params: { section: "today" } };
     case "reviews":
@@ -75,14 +75,6 @@ function tabForPage(path: string): Href | null {
   }
 }
 
-/**
- * The web spotlight (⌘K, `SpotlightSearch`) as a screen, opened from the
- * Sessions tab's search button: a field at the top, then Recent (before you
- * type) or the results in the web's groups (`spotlight.search`). A result
- * opens its phone screen when there is one (a session, task, project, doc or
- * pull request; a tab for a page), else the web, as a notification link does.
- * Not here from the web: its actions (toggle sidebar, theme, shortcuts).
- */
 export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();

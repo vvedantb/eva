@@ -9,20 +9,6 @@ import {
 const SESSIONS_PER_BATCH = 5;
 const DRAFTS_PER_BATCH = 200;
 
-/**
- * The first `backfillSessionChats` run moved only messages and the queue onto
- * each Main chat. Inline cards (UI panels, HTML renders, env var requests) and
- * pre-chat composer drafts stayed on the session id, so the chat view (read by
- * chat id) hid them. This pass moves them.
- *
- * Self-scheduling by `_creationTime` cursor: first over sessions (each one's
- * leftover rows, paged by `moveLegacyTranscriptPage`), then over `drafts`
- * (indexed by user first, so other users' drafts need a table pass). Safe to
- * re-run. Sessions without a Main chat are skipped; `ensureMainChat` moves
- * their rows when they get one.
- *
- * Run once: `npx convex run _migrations/moveLegacyChatRows:moveLegacyChatRows`
- */
 export const moveLegacyChatRows = internalMutation({
   args: { cursor: v.optional(v.number()) },
   returns: v.object({ processed: v.number(), done: v.boolean() }),
@@ -68,7 +54,6 @@ export const moveLegacyChatRows = internalMutation({
   },
 });
 
-/** Gives every pre-chat session draft (no `chatId`) its session's Main chat. */
 export const moveLegacySessionDrafts = internalMutation({
   args: { cursor: v.optional(v.number()) },
   returns: v.object({ processed: v.number(), done: v.boolean() }),

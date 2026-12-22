@@ -7,7 +7,8 @@
     {
       "name": "no-effect",
       "specifier": "@vvedantb/config/oxlint/no-effect.mjs"
-    }
+    },
+    { "name": "eva", "specifier": "./scripts/oxlint/eva-plugin.mjs" }
   ],
   "categories": {
     "correctness": "error",
@@ -48,6 +49,8 @@
     "no-effect/no-initialize-state": "error",
     "vvedantb/no-is-record": "error",
     "vvedantb/no-tab-search-param": "error",
+    "vvedantb/no-href-redirect": "error",
+    "eva/no-async-route-loader": "error",
     "vvedantb/convex-no-collect-in-query": "error",
     "vvedantb/convex-no-filter-in-query": "error",
     "vvedantb/convex-no-time-or-random-in-queries": "error",
@@ -143,6 +146,9 @@
         "apps/web/src/lib/utils/staleDeployReload.ts",
         "apps/web/src/lib/migrateLegacyStorageKeys.ts",
         "apps/web/src/lib/components/sandbox/useSandboxPreview.ts",
+        "apps/web/src/lib/components/sandbox/previewPrefetch.ts",
+        "apps/web/src/previewAuth/sharedPreview.ts",
+        "apps/web/src/previewCommentsEmbed/main.tsx",
         "apps/web/src/routes/_repo/$owner/$repo/sessions/_utils/previewViewport.ts",
         "apps/web/src/lib/components/notifications/desktopNotifications.ts"
       ],
@@ -186,6 +192,7 @@
     {
       "files": ["apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
       "rules": {
+        "eva/no-view-in-text": "error",
         "no-restricted-properties": [
           "error",
           {
@@ -240,17 +247,6 @@
       "rules": {
         "no-restricted-properties": "off"
       }
-    },
-    {
-      "files": [
-        "apps/web/src/routes/_repo/$owner/$repo/sessions/_components/CachedSessionShell.tsx",
-        "packages/backend/convex/_validators/enums.ts",
-        "packages/backend/convex/_validators/tableFields.ts",
-        "packages/backend/convex/schema.ts",
-        "packages/backend/convex/taskWorkflowActions.ts",
-        "scripts/check-schema-narrowing.mjs"
-      ],
-      "rules": { "vvedantb/no-comments": "off" }
     }
   ],
   "ignorePatterns": [

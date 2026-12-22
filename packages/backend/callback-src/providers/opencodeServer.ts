@@ -33,7 +33,6 @@ const opencodeServerBaseUrl =
   "http://127.0.0.1:" + String(OPENCODE_SERVER_PORT);
 
 
-/** Tail of the detached server's stdout+stderr, for failure diagnostics. */
 export function readOpencodeServerLogTail(
   maxBytes: number = LOG_TAIL_BYTES,
 ): string {
@@ -163,11 +162,6 @@ function releaseStartupLock(): void {
   }
 }
 
-/**
- * Returns the base URL of a healthy `opencode serve`, starting one if needed.
- * Safe to call on every turn: the happy path is a single sub-millisecond
- * loopback request.
- */
 export async function ensureOpencodeServer(): Promise<string> {
   mkdirSync(OPENCODE_RUNTIME_HOME_DIR, { recursive: true });
   if (await probeHealth()) return opencodeServerBaseUrl;

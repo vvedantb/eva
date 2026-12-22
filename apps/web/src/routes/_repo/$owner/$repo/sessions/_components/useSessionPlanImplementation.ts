@@ -15,10 +15,6 @@ import {
 
 type PlanSend = (content: string) => void | Promise<void>;
 
-/**
- * Implements the session plan in this chat, or in a new session that inherits
- * the chat's model, traits and account (`binding`).
- */
 export function useSessionPlanImplementation(binding: SandboxChatBinding) {
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();

@@ -14,7 +14,6 @@ interface UsageWindowRowProps {
   now: number;
 }
 
-/** One plan window: its label, how full it is, and when it frees up again. */
 export function UsageWindowRow({ usageWindow, now }: UsageWindowRowProps) {
   const utilization = usageWindow.utilization ?? 0;
   const tone = toneForUtilization(utilization);

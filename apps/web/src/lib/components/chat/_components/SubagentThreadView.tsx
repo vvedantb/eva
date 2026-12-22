@@ -12,7 +12,7 @@ import {
 import { api } from "@eva/backend";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
-import { AgentStopButton } from "@/lib/components/sandbox/AgentsPanel";
+import { AgentStopButton } from "@/lib/components/sandbox/AgentStopButton";
 import type { RequestAgentStop } from "@/lib/components/chat/useStopBackgroundAgent";
 import {
   subagentTone,
@@ -20,7 +20,6 @@ import {
 } from "@/lib/components/sandbox/agentActivity";
 import { buildSubagentThread, isEmptySubagentThread } from "../subagentThread";
 
-/** A transcript message that holds some of this subagent's steps. */
 export interface SubagentSource {
   messageId: string;
   activityLog: string;
@@ -28,8 +27,7 @@ export interface SubagentSource {
 
 const PARENT_TITLE_MAX = 32;
 
-/** The parent chat's title, cut to fit a thread's breadcrumb. */
-export function shortThreadParentTitle(title: string): string {
+function shortThreadParentTitle(title: string): string {
   return title.length > PARENT_TITLE_MAX
     ? `${title.slice(0, PARENT_TITLE_MAX - 1).trimEnd()}…`
     : title;
@@ -50,11 +48,6 @@ function useFullActivityLogs(sources: ReadonlyArray<SubagentSource>): string[] {
   });
 }
 
-/**
- * A subagent opened as its own read-only thread over the parent chat: the
- * prompt it was given, the tools it ran, what it said, and its result — live
- * while it runs. The breadcrumb's parent title returns to the parent chat.
- */
 export function SubagentThreadView({
   agent,
   parentTitle,

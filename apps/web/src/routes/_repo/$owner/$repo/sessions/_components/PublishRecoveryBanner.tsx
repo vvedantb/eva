@@ -72,15 +72,6 @@ function LinkedRepoRecoveryRow({
   );
 }
 
-/**
- * One-click recovery for the rewritten-branch publish refusal. Shown only
- * while the newest chat message is that refusal alert: the confirmed
- * force-push posts its own outcome alert, which becomes the newest message
- * and dismisses the banner without any extra state.
- *
- * Multi-repo sessions add one compact row per linked repo that has been
- * published, since each clone has its own branch on GitHub to recover.
- */
 export function PublishRecoveryBanner({
   sessionId,
   messages,

@@ -1,15 +1,8 @@
-/**
- * `type` names of the postMessage protocol between Eva and a preview iframe.
- * Senders and receivers live in three places that cannot share runtime code
- * freely: the web app, the auth proxy's nav-sync script (a String.raw template
- * in `_sandbox_runtime/previewProxy.ts`, which interpolates these), and the
- * bundled annotation script (`preview-annotation-src`, which type-imports them
- * so its literals are checked). Keep this file free of imports: the annotation
- * script's tsconfig resolves it directly.
- */
 export const PREVIEW_FRAME_MESSAGE = {
   navigation: "navigation",
   unload: "eva-preview-unload",
+  reload: "eva-preview-reload",
+  paint: "eva-preview-paint",
   historyBack: "eva-preview-history-back",
   historyForward: "eva-preview-history-forward",
   annotateReady: "eva-preview-annotate-ready",
@@ -31,20 +24,19 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpList: "eva-preview-webmcp-list",
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
-  toolbarNotice: "eva-preview-toolbar-notice",
+  toolbarDrawerInset: "eva-preview-toolbar-drawer-inset",
+  toast: "eva-preview-toast",
+  commentPins: "eva-preview-comment-pins",
+  commentPinOpen: "eva-preview-comment-pin-open",
+  commentPinResolve: "eva-preview-comment-pin-resolve",
+  commentPinsDetached: "eva-preview-comment-pins-detached",
+  commentReveal: "eva-preview-comment-reveal",
 } as const;
 
-/**
- * Default key for "Select element". The shortcut registry uses it as the
- * rebindable default; a direct sandbox link has no Eva settings, so its
- * toolbar uses it as is.
- */
+export type PreviewToastTone = "success" | "error";
+
 export const PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
-/**
- * A resolved key combo sent to the page, so the injected script can match it
- * without the hotkey library. `Mod` is already resolved for the platform.
- */
 export interface PreviewHotkey {
   key: string;
   ctrl: boolean;
@@ -53,12 +45,6 @@ export interface PreviewHotkey {
   meta: boolean;
 }
 
-/**
- * Resolved colours of Eva's own design tokens, read from the live app by Eva
- * and sent in, so the toolbar matches Eva's bar in light and dark. The page
- * cannot see Eva's CSS variables; the toolbar's own light and dark palettes
- * cover a direct link.
- */
 export interface PreviewToolbarTheme {
   fontFamily: string;
   surface: string;
@@ -73,18 +59,10 @@ export interface PreviewToolbarTheme {
   activeText: string;
   badgeBg: string;
   badgeText: string;
-  disc: string;
   destructive: string;
-  border: string;
   primary: string;
-  primaryText: string;
-  field: string;
   popover: string;
-  muted: string;
-  warning: string;
-  inputBorder: string;
-  focusBorder: string;
-  secondaryText: string;
-  tabTrack: string;
-  tabPill: string;
+  avatarBg: string;
+  avatarText: string;
+  colorScheme: "light" | "dark";
 }

@@ -5,11 +5,6 @@ import { IconThumbDown, IconThumbUp, IconTrash } from "@tabler/icons-react";
 import { m } from "motion/react";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 
-/**
- * Feedback the agent sent in this turn (`submit_feedback`), shown under its
- * reply so the user sees exactly what went to the Feedback page and can
- * delete it.
- */
 export function AgentFeedbackCard({
   feedback,
 }: {

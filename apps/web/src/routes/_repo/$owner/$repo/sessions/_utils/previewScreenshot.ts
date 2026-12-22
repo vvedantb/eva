@@ -36,20 +36,18 @@ export function downloadPreviewScreenshot(blob: Blob): void {
 }
 
 const CAPTURE_TIMEOUT_MS = 15_000;
+const SNAPSHOT_TIMEOUT_MS = 5_000;
 
-/**
- * Asks the preview page to render its viewport and resolves with a PNG data
- * URL. Rejects with the page's own message, or on timeout.
- */
 export function requestPreviewScreenshot(
   frame: HTMLIFrameElement,
+  crop?: "selection",
 ): Promise<string> {
   const requestId = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(() => {
       window.removeEventListener("message", onMessage);
       reject(new Error("Screenshot timed out"));
-    }, CAPTURE_TIMEOUT_MS);
+    }, crop ? SNAPSHOT_TIMEOUT_MS : CAPTURE_TIMEOUT_MS);
 
     function onMessage(event: MessageEvent) {
       if (!isFromFrame(event, frame)) return;
@@ -69,6 +67,7 @@ export function requestPreviewScreenshot(
     postToFrame(frame, {
       type: PREVIEW_FRAME_MESSAGE.screenshotCapture,
       requestId,
+      ...(crop ? { crop } : {}),
     });
   });
 }

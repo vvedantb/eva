@@ -1,11 +1,6 @@
 import { cn } from "@vvedantb/ui";
 import { statusMeta } from "@/lib/components/reviews/_components/prOverviewMeta";
 
-/**
- * One pull request as a two-line row: state glyph, title, then `#N · branch`.
- * Shared by the stack popover and every PR menu so a PR reads the same
- * wherever it is listed. Callers own the row's box (link, menu trigger).
- */
 export function PrRow({
   status,
   draft,

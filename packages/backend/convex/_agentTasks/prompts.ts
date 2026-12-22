@@ -3,123 +3,58 @@ import {
   buildSummarySection,
   detectUiImplementationTask,
 } from "./uiImplementationPrompt";
-import {
-  buildAgentMemoryBlock,
-  buildReadableReposBlock,
-  buildRootDirectoryInstruction,
-  buildSystemPromptBlock,
-} from "../prompts";
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
-/**
- * A reviewer change request prepared for a re-run prompt.
- * `commitText` is the mention-resolved request used for the edit commit subject;
- * `promptText` is the author/date-annotated version shown to the agent. Keeping
- * them separate stops the `[author · date]` annotation leaking into commits.
- */
-export type ChangeRequestPromptInput = {
-  commitText: string;
-  promptText: string;
-};
+const PUBLISH_RULE =
+  "- Eva pushes the branch and opens the PR after the run. Use git push or gh pr commands only when the task, the user or the coordinator asks.";
 
-/** Builds the full implementation prompt sent to the AI agent in the sandbox. */
-export function buildImplementationPrompt(
-  task: { title: string; description?: string; taskNumber?: number },
-  branchName: string,
-  isQuickTask: boolean,
-  rootDirectory: string,
-  _repoOwner: string,
-  _repoName: string,
-  changeRequests?: ChangeRequestPromptInput[],
-  projectContext?: { title: string; description?: string },
-  systemPrompt?: string,
-  previousRunSummary?: string,
-  readableRepos: ReadonlyArray<{ owner: string; name: string }> = [],
-  agentMemoryEnabled = false,
-): string {
-  const commitScope = isQuickTask
+export function buildImplementationPrompt(p: {
+  task: { title: string; description?: string; taskNumber?: number };
+  isQuickTask: boolean;
+  rootDirectory: string;
+}): string {
+  const { task } = p;
+  const commitScope = p.isQuickTask
     ? "feat"
     : `feat(task-${task.taskNumber ?? task.title})`;
-  const latestChangeRequest =
-    changeRequests?.[changeRequests.length - 1]?.commitText.trim();
-  const editCommitTitle = latestChangeRequest
-    ? latestChangeRequest
-        .replace(/\s+/g, " ")
-        .replace(/"/g, '\\"')
-        .slice(0, 120)
-    : task.title;
-  const commitMessage = changeRequests?.length
-    ? `edit: ${editCommitTitle}`
-    : `${commitScope}: ${task.title}`;
-  const typecheckCommand = buildTypecheckCommand(rootDirectory);
+  const commitMessage = `${commitScope}: ${task.title}`;
+  const typecheckCommand = buildTypecheckCommand(p.rootDirectory);
   const uiTask = detectUiImplementationTask({
     title: task.title,
     description: task.description,
   });
 
-  const previousRunSection = previousRunSummary
-    ? `\n\n### What the previous run completed:\n${previousRunSummary}`
-    : "";
-  const changeRequestSection =
-    changeRequests && changeRequests.length > 0
-      ? `\n## Change Requests (from reviewer):
-${changeRequests.map((r, i) => `${i + 1}. ${r.promptText}`).join("\n")}
+  return `Implement this task by editing the source files directly.
 
-IMPORTANT: This task was already implemented. The branch "${branchName}" has commits from a previous run. Focus ONLY on addressing the change requests above. Do NOT redo work that was already completed successfully.${previousRunSection}\n`
-      : "";
-
-  const projectSection = projectContext
-    ? `## Project: ${projectContext.title}${projectContext.description ? `\n${projectContext.description}` : ""}
-
-`
-    : "";
-
-  return `You are in IMPLEMENTATION MODE. DIRECTLY edit source code files.
-
-${projectSection}## Task: ${task.title}
+## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
-${changeRequestSection}
 
 ## Steps:
-${buildImplementationSteps(typecheckCommand, commitMessage, branchName, uiTask)}
+${buildImplementationSteps(typecheckCommand, commitMessage, uiTask)}
 
 ${buildSummarySection(uiTask)}
 
 ## Rules:
-- Do NOT create .md plan files or run lint/test/dev commands (except typecheck in step 3)
-- Do NOT commit or push if typecheck fails. Fix the errors first.
-- Do NOT run git push or gh pr commands. Eva handles publishing and PR creation after your successful completion.
-- Use lockfile for package manager.
-- Prefix shell commands with timeouts: \`timeout 180 npm install\`, \`timeout 30 gh ...\`
-- For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
-- Do NOT pipe long-running validation commands through \`tail\`; redirect output to a log file, wait for the command to exit, then tail the log.
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`
-- If this task asks for screenshots or a recording, write them to \`/tmp/repo/screenshots/\` (stills) or \`/tmp/repo/recordings/\` (video) using absolute paths, and leave them there when you finish — Eva uploads whatever is in those two folders and posts it into the task chat. Never paste a URL instead, and never commit them.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}${buildReadableReposBlock(readableRepos)}${buildAgentMemoryBlock(agentMemoryEnabled)}`;
+- Create no .md plan files. Run no build, lint, test or dev commands other than the typecheck (when the repo has one): they are slow, and a full build runs out of sandbox memory.
+- Never start your own dev server; when you need the app, call eva MCP \`start_dev_server\`.
+${PUBLISH_RULE}
+- Install with the package manager that matches the lockfile.
+- Prefix shell commands with timeouts: \`timeout 180 <install command>\`, \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
+- Do not pipe long-running validation commands through \`tail\`, because the pipe hides the exit code. Redirect output to a log file, wait for the command to exit, then tail the log.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.`;
 }
 
-/** Builds a prompt for resolving merge conflicts against the base branch. */
-export function buildConflictResolutionPrompt(
-  branchName: string,
-  baseBranch: string,
-  rootDirectory: string,
-  _repoOwner: string,
-  _repoName: string,
-  systemPrompt?: string,
-): string {
-  return `You are resolving merge conflicts. Do NOT re-implement or change any feature — only resolve conflicts and ensure compatibility with the latest base branch.
+export function buildConflictResolutionPrompt(baseBranch: string): string {
+  return `You are resolving merge conflicts. Resolve the conflicts and make the branch work with the latest base branch; change no feature.
 
 ## Steps:
 1. Run: git fetch origin
-2. Run: git merge origin/${baseBranch}
-3. If there are merge conflicts, resolve them — keep the task branch's implementation intent intact but adapt it to work with the latest base branch changes
-4. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "fix: resolve merge conflicts with ${baseBranch}"
-5. Do NOT push. The platform publishes branch "${branchName}" after you finish successfully.
+2. Run: git merge origin/${baseBranch}. Never rebase, reset or amend pushed commits.
+3. If the merge stopped on conflicts: resolve them, keeping the task branch's intent but adapting it to the latest base branch. Confirm \`git diff --check\` and \`git grep -n '^<<<<<<<'\` find nothing, then run \`git add -A && git commit --no-edit\`.
 
 ## Rules:
-- Do NOT re-implement or change the feature — only resolve conflicts and ensure compatibility
-- Keep the task's implementation intent intact
-- Do NOT run git push or gh pr commands. Eva handles publishing and PR creation after your successful completion.
-- Use lockfile for package manager.
-- Prefix shell commands with \`timeout <seconds>\` (e.g. \`timeout 30 npm install\`)
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}`;
+${PUBLISH_RULE}
+- Install with the package manager that matches the lockfile.
+- Prefix shell commands with \`timeout <seconds>\` (e.g. \`timeout 30 <install command>\`)
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.`;
 }

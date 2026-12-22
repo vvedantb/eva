@@ -1,20 +1,14 @@
 import type { ThemeAppearance } from "@/lib/hooks/useThemeMode";
 
 export {
-  EVA_MARK_TOP_POINTS,
-  EVA_MARK_BOTTOM_POINTS,
-  EVA_DISC_STAR_TOP_POINTS,
-  EVA_DISC_STAR_BOTTOM_POINTS,
-  EVA_DISC_STAR_SCALE,
-  EVA_MARK_PURPLE,
-  EVA_MARK_BLUE,
+  EVA_STAR_PATH,
+  EVA_STAR_VIEWBOX,
+  EVA_DISC_STAR_TRANSFORM,
 } from "@eva/shared/evaMark";
 import {
-  EVA_DISC_STAR_BOTTOM_POINTS,
-  EVA_DISC_STAR_SCALE,
-  EVA_DISC_STAR_TOP_POINTS,
-  EVA_MARK_BLUE,
-  EVA_MARK_PURPLE,
+  EVA_DISC_STAR_TRANSFORM,
+  EVA_STAR_INK,
+  EVA_STAR_PATH,
 } from "@eva/shared/evaMark";
 
 const FAVICON_SURFACE: Record<ThemeAppearance, string> = {
@@ -23,7 +17,6 @@ const FAVICON_SURFACE: Record<ThemeAppearance, string> = {
   neutral: "#FFFFFF",
 };
 
-/** Browser/OS chrome colour per theme, mirroring `--app-shell` in globals.css. */
 export const SHELL_COLOR: Record<ThemeAppearance, string> = {
   light: "#F5F5F5",
   dark: "#060606",
@@ -45,12 +38,8 @@ function badgeFontSize(label: string): number {
 
 function markGroup(surface: string): string {
   return (
-    `<defs><clipPath id="eva-disc"><circle cx="${DISC_CX}" cy="${DISC_CY}" r="${DISC_R}"/></clipPath></defs>` +
     `<circle cx="${DISC_CX}" cy="${DISC_CY}" r="${DISC_R}" fill="${surface}"/>` +
-    `<g clip-path="url(#eva-disc)" transform="translate(${DISC_CX} ${DISC_CY}) scale(${EVA_DISC_STAR_SCALE}) translate(-256 -256)">` +
-    `<polygon points="${EVA_DISC_STAR_TOP_POINTS}" fill="${EVA_MARK_PURPLE}"/>` +
-    `<polygon points="${EVA_DISC_STAR_BOTTOM_POINTS}" fill="${EVA_MARK_BLUE}"/>` +
-    `</g>`
+    `<path d="${EVA_STAR_PATH}" transform="${EVA_DISC_STAR_TRANSFORM}" fill="${EVA_STAR_INK}"/>`
   );
 }
 
@@ -62,17 +51,10 @@ function badgeGroup(label: string, fill: string, fg: string): string {
   );
 }
 
-/** Counts above 99 show as "99+". */
 export function formatBadgeLabel(count: number): string {
   return count > 99 ? "99+" : String(count);
 }
 
-/**
- * Eva's mark in the active theme's surface colour, optionally carrying an
- * unread count, as a data URI ready for a `<link rel="icon">` href.
- * `badgeFill` / `badgeFg` are the user's accent (`--primary` /
- * `--primary-foreground`) when a count is shown.
- */
 export function evaMarkDataUri(
   appearance: ThemeAppearance,
   badgeLabel: string | null,

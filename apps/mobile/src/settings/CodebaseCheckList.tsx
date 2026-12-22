@@ -6,11 +6,6 @@ import { useScheme } from "@/ui/theme";
 
 export type CodebaseCheckItem = { key: string; codebase: string; label: string; checked: boolean };
 
-/**
- * The web `CodebaseCheckList`: codebase rows with a checkbox each, grouped
- * under their `owner/name`, a whole 44 row per tap. Shared by "New apps
- * found" and "Visible Codebases" so both look the same.
- */
 export function CodebaseCheckList({
   items,
   onCheckedChange,

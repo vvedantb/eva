@@ -63,14 +63,6 @@ const BLOBS: readonly Blob[] = [
 
 const BLOB_WIDTH_SHARE_OF_SCREEN = 0.75;
 
-/**
- * The web new session composer's aurora (`eva-blob`): Eva's blue, purple and
- * teal as soft blobs behind the page, each drifting on the web's path and
- * pace, back and forth; its tone at 22% fading out. Placed for a tall phone
- * screen so all three show (blue top right, purple left, teal low right), each
- * 75% of the width. As the web, only "Disable page animations" (the
- * `disablePageMotion` flag) stills them; the system Reduce Motion does not.
- */
 export function EvaAurora() {
   const [width, setWidth] = useState(0);
   const still = useQuery(api.auth.getExperimentalFlags, {})?.disablePageMotion === true;

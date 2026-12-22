@@ -23,17 +23,6 @@ export type RepoGroupFingerprintInput = {
   installDependencies: boolean;
 };
 
-/**
- * Stable fingerprint of the inputs a group's seeded snapshot was built from:
- * the primary's own seeded snapshot, every linked repo + the branch it clones,
- * and whether dependencies are installed. When this matches the fingerprint
- * stored alongside `seededSnapshotName`, the existing snapshot is still valid
- * and a rebuild is skipped.
- *
- * djb2 over the JSON payload — cheap, deterministic, dependency-free
- * (isolate functions cannot reach `node:crypto`); mirrors the hash in
- * `_evaConfig/config.ts`. A false match only skips a rebuild.
- */
 export function computeRepoGroupFingerprint(
   input: RepoGroupFingerprintInput,
 ): string {
@@ -87,19 +76,8 @@ const groupForBuildReturnValidator = v.union(
   v.null(),
 );
 
-/**
- * Return shape of `getGroupForBuild`, exported so `snapshotBuild.ts` can
- * annotate the `ctx.runQuery` result explicitly instead of relying on
- * `_generated/api.d.ts` being freshly regenerated.
- */
 export type GroupForBuildResult = Infer<typeof groupForBuildReturnValidator>;
 
-/**
- * Everything `buildGroupSnapshot` needs: the group's install flag + current
- * snapshot/fingerprint, the primary repo (for its seeded snapshot + git
- * identity), and every linked repo resolved to a clone target + branch. Null
- * when the group or its primary repo no longer exists.
- */
 export const getGroupForBuild = internalQuery({
   args: { groupId: v.id("repoGroups") },
   returns: groupForBuildReturnValidator,
@@ -137,7 +115,6 @@ export const getGroupForBuild = internalQuery({
   },
 });
 
-/** Patches a group with a newly-built snapshot. No-ops if the group was deleted mid-build. */
 export const setGroupSeededSnapshot = internalMutation({
   args: {
     groupId: v.id("repoGroups"),
@@ -157,13 +134,6 @@ export const setGroupSeededSnapshot = internalMutation({
   },
 });
 
-/**
- * The group's seeded snapshot name, but only when it is still current — the
- * primary's own seeded snapshot and every linked repo's branch are re-hashed
- * and compared against the fingerprint stored at build time. Returns null
- * (fall back to the plain per-repo snapshot) when the group has no snapshot
- * yet, a member repo was deleted, or the stored fingerprint is stale.
- */
 export const getGroupSnapshotForBoot = internalQuery({
   args: { groupId: v.id("repoGroups") },
   returns: v.union(v.string(), v.null()),
@@ -193,7 +163,6 @@ export const getGroupSnapshotForBoot = internalQuery({
   },
 });
 
-/** Every group whose primary repo is `primaryRepoId`. The table is small; scan + filter. */
 export const listGroupsByPrimaryRepo = internalQuery({
   args: { primaryRepoId: v.id("githubRepos") },
   returns: v.array(v.id("repoGroups")),
@@ -207,7 +176,6 @@ export const listGroupsByPrimaryRepo = internalQuery({
   },
 });
 
-/** Every group's `seededSnapshotName`, for the orphan-snapshot purge protection lists. */
 export const listAllGroupSnapshotNames = internalQuery({
   args: {},
   returns: v.array(v.string()),
@@ -221,11 +189,6 @@ export const listAllGroupSnapshotNames = internalQuery({
   },
 });
 
-/**
- * Schedules a rebuild for one group. A thin mutation wrapper around the
- * scheduler call so callers that only have a query context (e.g. a workflow
- * step that just ran `listGroupsByPrimaryRepo`) can still trigger it.
- */
 export const scheduleGroupRebuild = internalMutation({
   args: { groupId: v.id("repoGroups") },
   returns: v.null(),

@@ -28,10 +28,9 @@ import type {
   ProjectSandboxState,
 } from "./projectDetailHelpers";
 
-/** The chat the coordinator view shows: Eva's, an open task tab's, or a task tab still loading. */
 export type ProjectShownChat =
   | { kind: "eva" }
-  | { kind: "task"; taskId: Id<"agentTasks"> }
+  | { kind: "task"; taskId: Id<"sessions"> }
   | { kind: "loading" };
 
 interface ProjectDetailHeaderActionsProps {
@@ -135,7 +134,7 @@ export function ProjectDetailHeaderActions({
   );
 }
 
-function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"agentTasks"> }) {
+function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"sessions"> }) {
   const {
     isLoading,
     canStartSandbox,

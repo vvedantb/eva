@@ -18,7 +18,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { components, internal } from "./_generated/api";
-import { extractPrNumberFromUrl } from "./_github/prUrl";
+import { extractPrNumber } from "./_github/prUrl";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -329,7 +329,6 @@ async function listDocsForSource(
   return merged;
 }
 
-/** Returns the per-repo numId used in Eva doc URLs (/docs/$numId/…). */
 export const getPathNumId = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.number(),
@@ -342,7 +341,6 @@ export const getPathNumId = internalQuery({
   },
 });
 
-/** Fetches a PR recap doc by pull request URL. */
 export const getRecapByPrUrl = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -372,6 +370,22 @@ export const get = authQuery({
   handler: async (ctx, args) => {
     const doc = await findDocWithAccess(ctx.db, args.id, ctx.userId);
     return doc ? entityVisible(doc) : null;
+  },
+});
+
+/**
+ * The id and title of a doc the caller can read, from an id taken out of a URL
+ * (`?panelItem=`), which may be stale or not an id at all. Null then, so the
+ * side panel can open a doc from outside its chat's own list.
+ */
+export const getRef = authQuery({
+  args: { id: v.string() },
+  returns: v.union(v.object({ _id: v.id("docs"), title: v.string() }), v.null()),
+  handler: async (ctx, args) => {
+    const docId = ctx.db.normalizeId("docs", args.id);
+    if (!docId) return null;
+    const doc = entityVisible(await findDocWithAccess(ctx.db, docId, ctx.userId));
+    return doc ? { _id: doc._id, title: doc.title } : null;
   },
 });
 
@@ -417,7 +431,6 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Creates a new doc in a repo. */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -449,7 +462,11 @@ export const create = authMutation({
   },
 });
 
-/** Updates a doc's title or description. Content is now managed via live sync. */
+/**
+ * Updates a doc's title, description or whole body. A body goes through
+ * `replaceDocBody` so the open editor (the sync document) shows it and its
+ * next snapshot does not write the old text back.
+ */
 export const update = authMutation({
   args: {
     id: v.id("docs"),
@@ -462,16 +479,17 @@ export const update = authMutation({
     await getDocWithAccess(ctx.db, args.id, ctx.userId);
     const updates: {
       title?: string;
-      content?: string;
       description?: string;
       updatedAt: number;
     } = {
       updatedAt: Date.now(),
     };
     if (args.title !== undefined) updates.title = args.title;
-    if (args.content !== undefined) updates.content = args.content;
     if (args.description !== undefined) updates.description = args.description;
     await ctx.db.patch(args.id, updates);
+    if (args.content !== undefined) {
+      await replaceDocBody(ctx, args.id, args.content);
+    }
     return null;
   },
 });
@@ -535,7 +553,6 @@ export const createFromSession = authMutation({
   },
 });
 
-/** Ensures a sync document exists for a legacy doc (lazy migration). */
 export const ensureSyncDoc = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
@@ -588,7 +605,6 @@ export const addInterviewMessage = authMutation({
   },
 });
 
-/** Clears a doc's interview history and associated sandbox. */
 export const clearInterview = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
@@ -602,7 +618,6 @@ export const clearInterview = authMutation({
   },
 });
 
-/** Looks up a PR recap doc by stable GitHub PR URL within a codebase. */
 export const getByPrUrl = internalQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -838,14 +853,9 @@ export const patchPrRecapStatus = internalMutation({
   },
 });
 
-const reviewerFeedbackItemValidator = v.object({
-  anchorText: v.optional(v.string()),
-  content: v.string(),
-});
-
 /**
- * Upserts a pending recap doc and starts prRecapWorkflow. Shared by the panel
- * Generate button and "Revise recap" from agent-targeted comments.
+ * Upserts a pending recap doc and starts prRecapWorkflow (the panel's
+ * Generate button and the automatic recap).
  */
 export const startPrRecap = internalMutation({
   args: {
@@ -859,8 +869,6 @@ export const startPrRecap = internalMutation({
     prTitle: v.string(),
     headSha: v.string(),
     pendingPlaceholder: v.optional(v.string()),
-    reviewerFeedback: v.optional(v.array(reviewerFeedbackItemValidator)),
-    consumeAgentCommentIds: v.optional(v.array(v.id("docComments"))),
     model: v.optional(aiModelValidator),
     ...modelTraitsExecutionFields,
   },
@@ -882,11 +890,7 @@ export const startPrRecap = internalMutation({
       throw new Error("Repository not found");
     }
 
-    const placeholder =
-      args.pendingPlaceholder ??
-      (args.reviewerFeedback && args.reviewerFeedback.length > 0
-        ? "_Revising recap from feedback…_"
-        : "_Generating recap…_");
+    const placeholder = args.pendingPlaceholder ?? "_Generating recap…_";
 
     const prRecapOrigin = (await isEvaOwnedPullRequest(ctx, args.prUrl))
       ? "eva"
@@ -917,8 +921,6 @@ export const startPrRecap = internalMutation({
         prUrl: args.prUrl,
         prTitle: args.prTitle,
         headSha: args.headSha,
-        reviewerFeedback: args.reviewerFeedback,
-        consumeAgentCommentIds: args.consumeAgentCommentIds,
         model,
         reasoningLevel: args.reasoningLevel,
         thinkingEnabled: args.thinkingEnabled,
@@ -928,76 +930,6 @@ export const startPrRecap = internalMutation({
     );
 
     return { docId, workflowId };
-  },
-});
-
-/** Starts a recap revision workflow from queued agent-targeted comments. */
-export const reviseRecapFromFeedback = authMutation({
-  args: { docId: v.id("docs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.docId);
-    if (!doc || doc.kind !== "pr-recap") {
-      throw new Error("PR recap not found");
-    }
-    if (!(await hasCodebaseRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const pendingIds = doc.pendingAgentCommentIds ?? [];
-    if (pendingIds.length === 0) {
-      throw new Error("No pending agent feedback to revise from");
-    }
-    if (doc.activeWorkflowId) {
-      throw new Error("A recap revision is already in progress");
-    }
-    if (
-      doc.prUrl === undefined ||
-      doc.prNumber === undefined ||
-      doc.headSha === undefined
-    ) {
-      throw new Error("PR recap is missing pull request metadata");
-    }
-
-    const commentRows = await Promise.all(
-      pendingIds.map((commentId) => ctx.db.get(commentId)),
-    );
-    const reviewerFeedback = commentRows
-      .filter((comment) => comment !== null)
-      .map((comment) => ({
-        anchorText: comment.anchorText,
-        content: comment.content,
-      }));
-
-    const siblings = await findSiblingRepos(ctx.db, doc.repoId);
-    const workflowRepo =
-      siblings.find((repo) => repo.rootDirectory === undefined) ?? siblings[0];
-    if (!workflowRepo) {
-      throw new Error("Repository not found");
-    }
-
-    const titleMatch = doc.title.match(/^PR #\d+ — (.+)$/);
-    const prTitle = titleMatch ? titleMatch[1] : doc.title;
-
-    await ctx.runMutation(internal.docs.startPrRecap, {
-      repoId: workflowRepo._id,
-      userId: ctx.userId,
-      installationId: workflowRepo.installationId,
-      owner: workflowRepo.owner,
-      name: workflowRepo.name,
-      prUrl: doc.prUrl,
-      prNumber: doc.prNumber,
-      prTitle,
-      headSha: doc.headSha,
-      reviewerFeedback,
-      consumeAgentCommentIds: pendingIds,
-      model: doc.prRecapModel,
-      reasoningLevel: doc.reasoningLevel,
-      thinkingEnabled: doc.thinkingEnabled,
-      use1mContext: doc.use1mContext,
-      fastMode: doc.fastMode,
-    });
-
-    return null;
   },
 });
 
@@ -1025,7 +957,7 @@ export const generatePrRecap = authAction({
       throw new Error("Not authorized");
     }
 
-    const prNumber = extractPrNumberFromUrl(args.prUrl);
+    const prNumber = extractPrNumber(args.prUrl);
     if (prNumber === null) {
       throw new Error("Invalid pull request URL");
     }

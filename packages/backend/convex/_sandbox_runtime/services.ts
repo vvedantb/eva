@@ -23,7 +23,6 @@ import { buildHttpReadyProbeCommand } from "./httpReadyProbe";
 import { writeSandboxFile as writeFileToSandbox } from "./sandboxFiles";
 import { errorMessage } from "@vvedantb/server";
 
-/** Starts or stops a code-server instance inside a sandbox. */
 export const toggleCodeServer = action({
   args: {
     sandboxId: v.string(),
@@ -144,7 +143,6 @@ export const toggleCodeServer = action({
   },
 });
 
-/** Starts or stops the desktop (computer-use) server inside a sandbox. */
 export const toggleDesktopServer = action({
   args: {
     sandboxId: v.string(),
@@ -175,7 +173,6 @@ export const toggleDesktopServer = action({
   },
 });
 
-/** Launches Chrome inside the sandbox desktop environment. */
 export const launchChromeInDesktop = action({
   args: {
     sandboxId: v.string(),
@@ -194,11 +191,6 @@ export const launchChromeInDesktop = action({
   },
 });
 
-/**
- * On-demand desktop + Chrome for the shared browser MCP tools. Idempotent —
- * safe to call when VNC/Chrome are already up. Resolves the session/task/
- * project from the MCP token claim (entityKind + entityId).
- */
 export const startDesktopForBrowserEntity = internalAction({
   args: {
     sessionId: v.string(),
@@ -275,17 +267,6 @@ const MAX_MEDIA_VIEWER_BYTES = 4 * 1024 * 1024;
 const NOT_FOUND_MARKER = "__EVA_NOT_FOUND__";
 const TOO_LARGE_MARKER = "__EVA_TOO_LARGE__";
 
-/**
- * Resolves the sandbox handle for a File Viewer read, or null when the sandbox
- * is not running. Throws when the caller is unauthenticated, has no access to
- * the claimed repo, or the sandbox is not bound to that repo — the binding
- * check stops a caller from pairing their own repoId with another tenant's
- * sandboxId (same guard as getPreviewUrl).
- *
- * Never resumes a stopped sandbox: on Vercel any exec on a stopped VM revives
- * it (see getPreviewUrl in execution.ts), so we check `handle.state` — which is
- * fresh, since getSandboxHandle fetches with resume:false — before touching it.
- */
 export async function authorizedRunningHandle(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -305,11 +286,6 @@ export async function authorizedRunningHandle(
   return handle.state === "running" ? handle : null;
 }
 
-/**
- * Reads a single file's contents out of a running sandbox for the chat File
- * Viewer. Uses a shell `head -c` so the read is size-capped in the sandbox
- * rather than streaming an arbitrarily large file back.
- */
 export const readSandboxFile = action({
   args: {
     sandboxId: v.string(),
@@ -364,12 +340,6 @@ export const readSandboxFile = action({
   },
 });
 
-/**
- * Whether a path is safe to write to. The File Viewer only ever saves back a
- * path it received from listSandboxFiles or readSandboxFile, so anything else
- * is a client bug or a probe: reject outright rather than normalise, so a
- * traversal attempt can never resolve to a write somewhere unintended.
- */
 export function isValidSandboxWritePath(path: string): boolean {
   if (!path.startsWith("/")) return false;
   if (path.includes(String.fromCharCode(0))) return false;
@@ -381,11 +351,6 @@ const VIEWER_ROOTS = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR, WORKSPACE_ROOT];
 
 const VIEWER_DENIED_NAMES = [".git", ".eva-env.sh", "git-credentials.env"];
 
-/**
- * Whether the File Viewer may read or write `path`: a clean absolute path
- * under a viewer root with no denied segment. A pre-check only — symlinks are
- * resolved and re-checked in the sandbox by `resolveViewerPathScript`.
- */
 export function isValidSandboxViewerPath(path: string): boolean {
   if (!isValidSandboxWritePath(path)) return false;
   if (path.split("/").some((part) => VIEWER_DENIED_NAMES.includes(part))) {
@@ -407,17 +372,6 @@ function resolveViewerPathScript(path: string): string {
   );
 }
 
-/**
- * Writes a file back into a running sandbox — the File Viewer's save path.
- *
- * Authorization is identical to readSandboxFile: authorizedRunningHandle checks
- * identity, repo access, and the repo↔sandbox binding, and never resumes a
- * stopped VM.
- *
- * Deliberately overwrites with no conflict check. The sandbox is the user's own
- * workspace and the agent may be editing the same file; last write wins, the
- * same as two terminals would.
- */
 export const writeSandboxFile = action({
   args: {
     sandboxId: v.string(),
@@ -460,14 +414,6 @@ export const writeSandboxFile = action({
   },
 });
 
-/**
- * Reads an image or video out of a running sandbox as base64 so the File Viewer
- * can preview it as a data URL. The bytes cannot travel as text — the exec
- * transport returns a string — so they are encoded in the sandbox.
- *
- * Unlike readSandboxFile this refuses rather than truncates: half an image is
- * not viewable, so anything over the cap comes back as `too_large`.
- */
 export const readSandboxMediaFile = action({
   args: {
     sandboxId: v.string(),
@@ -534,15 +480,6 @@ export const readSandboxMediaFile = action({
 
 const MAX_FILE_LIST_ENTRIES = 20_000;
 
-/**
- * Lists tracked + untracked (non-ignored) files in a running sandbox for the
- * session Files tab tree. Uses `git ls-files -z` so non-ASCII paths stay
- * unambiguous; NUL survives the exec transport (see binary detection above).
- *
- * The script embeds only a numeric cap — no user input — so shell-quote is
- * unnecessary. Cap is applied in-sandbox via GNU `head -z` so pathological
- * repos do not ship megabytes into the action.
- */
 export const listSandboxFiles = action({
   args: {
     sandboxId: v.string(),

@@ -1,1 +1,1 @@
-export { extractHostname, isAppRepo } from "@eva/shared/repoSettings";
+export {  isAppRepo } from "@eva/shared/repoSettings";

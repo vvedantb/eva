@@ -29,11 +29,6 @@ function proseTokenCss() {
   };
 }
 
-/** Colour names that `@vvedantb/ui/tokens` defines in its CSS `@theme`
- * (`primary` is the brand `--accent`, `card`, `popover`, `destructive` and the
- * rest) win over this file, so they are not repeated here. Only eva's own
- * tokens and sub-keys live below. The shadcn `muted` fill is remapped in
- * `globals.css` for the same reason. */
 export const themeExtend = {
   colors: {
     "accent-soft": {

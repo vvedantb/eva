@@ -20,9 +20,6 @@ function AutomationsGlobalPage() {
       <EmptyState.Root>
         <EmptyState.Icon icon={IconPlayerPlay} size={28} />
         <EmptyState.Title>Select an automation</EmptyState.Title>
-        <EmptyState.Description>
-          Choose one from the sidebar, or use + on an app to create one.
-        </EmptyState.Description>
         <EmptyState.Actions>
           {<OpenNavigationButton label="Browse automations" className="mt-6" />}
         </EmptyState.Actions>

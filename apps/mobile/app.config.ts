@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
+const iosBenchmarkId = process.env.EXPO_PUBLIC_EVA_BENCH === "1" ? process.env.EVA_IOS_BUNDLE_ID : undefined;
 const DEFAULT_VERSION_NAME = "0.1.0";
 const DEFAULT_VERSION_CODE = 1;
 const GOOGLE_SERVICES_FILE = "./google-services.json";
@@ -49,7 +50,8 @@ export default (_context: ConfigContext): ExpoConfig => ({
   scheme: "eva",
   icon: "../web/public/icon.png",
   userInterfaceStyle: "automatic",
-  platforms: ["android", "web"],
+  platforms: iosBenchmarkId ? ["android", "web", "ios"] : ["android", "web"],
+  ...(iosBenchmarkId ? { ios: { bundleIdentifier: iosBenchmarkId } } : {}),
   web: { output: "single", bundler: "metro" },
   android: {
     package: "com.projectvdotuk.eva",
@@ -80,6 +82,8 @@ export default (_context: ConfigContext): ExpoConfig => ({
       },
     ],
     "./plugins/withReleaseSigning.js",
+    "./plugins/withDisableViewPreallocation.js",
+    "./plugins/withEnglishOnlyResources.js",
   ],
   experiments: {
     typedRoutes: false,

@@ -25,13 +25,6 @@ function idleTimer(ms: number) {
   return { schedule, cancel };
 }
 
-/**
- * The web `useSkillSuggestions`: once the draft has sat still for
- * `SUGGEST_IDLE_MS`, Eva ranks the chat's `/` skills against it
- * (`skillSuggestions.suggest`) and the confident ones become chips. The
- * answer counts only for the exact text it was asked about, so the chips go
- * as soon as the draft moves on, as the web. Call `noteDraft` on each edit.
- */
 export function useSkillSuggestions(skills: readonly MentionItem[], text: string) {
   const enabled = useQuery(api.auth.getExperimentalFlags, {})?.skillSuggestions === true;
   const suggest = useAction(api.skillSuggestions.suggest);

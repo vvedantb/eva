@@ -1,4 +1,3 @@
-/** Composer knobs as the mutations accept them. Undefined means leave. */
 export type ComposerTraits<TReasoningLevel = string> = {
   reasoningLevel?: TReasoningLevel;
   thinkingEnabled?: boolean;
@@ -6,7 +5,6 @@ export type ComposerTraits<TReasoningLevel = string> = {
   fastMode?: boolean;
 };
 
-/** Sticky last-* columns on session, project, and task. */
 export type ComposerTraitFields<TReasoningLevel = string> = {
   lastReasoningLevel?: TReasoningLevel;
   lastThinkingEnabled?: boolean;
@@ -14,7 +12,6 @@ export type ComposerTraitFields<TReasoningLevel = string> = {
   lastFastMode?: boolean;
 };
 
-/** Menu-shaped traits (`effortLevel` is the persisted reasoning knob). */
 export type StoredComposerTraits<TReasoningLevel = string> = {
   effortLevel?: TReasoningLevel;
   thinkingEnabled?: boolean;
@@ -22,7 +19,6 @@ export type StoredComposerTraits<TReasoningLevel = string> = {
   fastMode?: boolean;
 };
 
-/** Maps incoming composer knobs onto the last-* columns. */
 export function composerTraitFields<TReasoningLevel = string>(
   traits: ComposerTraits<TReasoningLevel>,
 ): ComposerTraitFields<TReasoningLevel> {
@@ -40,7 +36,6 @@ export function composerTraitFields<TReasoningLevel = string>(
   };
 }
 
-/** True when at least one composer knob is present to persist. */
 export function hasComposerTraitUpdate<TReasoningLevel = string>(
   traits: ComposerTraits<TReasoningLevel>,
 ): boolean {
@@ -52,7 +47,6 @@ export function hasComposerTraitUpdate<TReasoningLevel = string>(
   );
 }
 
-/** Maps persisted last-* columns onto the traits menu shape. */
 export function storedComposerTraits<TReasoningLevel = string>(
   fields: ComposerTraitFields<TReasoningLevel> | null | undefined,
 ): StoredComposerTraits<TReasoningLevel> {

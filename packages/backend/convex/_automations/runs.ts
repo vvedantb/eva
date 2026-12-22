@@ -16,14 +16,13 @@ import {
   gatherAccessibleRepos,
   resolveSandboxRepoId,
 } from "../_githubRepos/helpers";
-import { automationAction } from "./systemAutomations";
+import { automationAction, getSystemAutomation } from "./systemAutomations";
 import { queueRunEmail } from "./email";
 import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
 import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
 
-/** Lists the most recent 50 runs for a given automation, newest first. */
 export const listRuns = authQuery({
   args: { automationId: v.id("automations") },
   returns: v.array(
@@ -49,7 +48,6 @@ export const listRuns = authQuery({
   },
 });
 
-/** Marks an automation run as acknowledged by the user. */
 export const acknowledgeRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -87,7 +85,6 @@ async function countUnreadForAutomations(
   return count;
 }
 
-/** Unread automation runs across every repo the user can see (rail badge). */
 export const countUnreadAll = authQuery({
   args: {},
   returns: v.number(),
@@ -130,7 +127,6 @@ export const countUnreadAll = authQuery({
   },
 });
 
-/** Fetches repository data needed for an automation run. */
 export const getAutomationData = internalQuery({
   args: { automationId: v.id("automations"), repoId: v.id("githubRepos") },
   returns: v.union(
@@ -140,23 +136,30 @@ export const getAutomationData = internalQuery({
       rootDirectory: v.string(),
       defaultBaseBranch: v.optional(v.string()),
       sandboxRepoId: v.id("githubRepos"),
+      commitOptional: v.boolean(),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
+    const [repo, automation] = await Promise.all([
+      ctx.db.get(args.repoId),
+      ctx.db.get(args.automationId),
+    ]);
     if (!repo) return null;
+    const systemKey = automation?.systemKey;
     return {
       repoOwner: repo.owner,
       repoName: repo.name,
       rootDirectory: repo.rootDirectory ?? "",
       defaultBaseBranch: repo.defaultBaseBranch,
       sandboxRepoId: await resolveSandboxRepoId(ctx.db, args.repoId),
+      commitOptional:
+        systemKey !== undefined &&
+        getSystemAutomation(systemKey)?.commitOptional === true,
     };
   },
 });
 
-/** Updates an automation run's status and optional metadata fields (sandbox, error, PR URL, etc). */
 export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -216,10 +219,6 @@ export const updateRunStatus = internalMutation({
   },
 });
 
-/**
- * A run's repo and findings for the triage action. Null when the run is gone
- * or produced nothing to triage.
- */
 export const getRunForTriage = internalQuery({
   args: { runId: v.id("automationRuns") },
   returns: v.union(
@@ -236,11 +235,6 @@ export const getRunForTriage = internalQuery({
   },
 });
 
-/**
- * Stamps triage verdicts onto a run's findings. Re-reads the run rather than
- * taking the array the action saw, so a `taskId` linked while Jev was thinking
- * survives the write.
- */
 export const setFindingsTriage = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -263,7 +257,6 @@ export const setFindingsTriage = internalMutation({
   },
 });
 
-/** Clears the active workflow reference from a completed or failed automation run. */
 export const clearRunWorkflow = internalMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -273,7 +266,6 @@ export const clearRunWorkflow = internalMutation({
   },
 });
 
-/** Cancels an active automation run: stops its job and marks it cancelled. */
 export const cancelRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),

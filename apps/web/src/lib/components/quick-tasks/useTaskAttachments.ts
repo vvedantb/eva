@@ -8,7 +8,6 @@ import {
 } from "@/lib/components/attachments/attachmentMeta";
 import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
 
-/** One file in the quick task composer, either picked locally or already stored. */
 export type TaskAttachment = {
   key: string;
   name?: string;
@@ -19,12 +18,6 @@ export type TaskAttachment = {
   file: File | null;
 };
 
-/**
- * Attachment state for the quick task composer. Files are held locally and
- * uploaded on submit (matching the chat composer), so abandoning the modal
- * never leaves orphaned blobs in storage. Accept list and limits come from the
- * shared attachment rules, so quick tasks reject the same files as chat.
- */
 export function useTaskAttachments() {
   const [attachments, setAttachments] = useState<TaskAttachment[]>([]);
   const uploadBlobs = useUploadBlobs();

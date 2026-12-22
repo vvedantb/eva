@@ -4,7 +4,7 @@ import { WORK_DIR } from "./config.js";
 import type { JsonObject, JsonValue } from "./types.js";
 import { log, tryParseJson } from "./utils.js";
 
-export type McpServerDefinition =
+type McpServerDefinition =
   | { type: "http"; url: string; headers: Record<string, string> }
   | { type: "sse"; url: string; headers: Record<string, string> }
   | {
@@ -18,7 +18,7 @@ export type McpServers = Record<string, McpServerDefinition>;
 
 const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
-export interface ConnectorMcpEntry {
+interface ConnectorMcpEntry {
   name: string;
   label: string;
   url: string;
@@ -55,8 +55,7 @@ function stringField(value: JsonObject, key: string): string | null {
   return typeof field === "string" && field.length > 0 ? field : null;
 }
 
-/** Parses `EVA_CONNECTOR_MCP` (set by Convex at launch); bad entries are skipped. */
-export function parseConnectorMcpEntries(
+function parseConnectorMcpEntries(
   text: string | undefined,
 ): ConnectorMcpEntry[] {
   const parsed = text ? tryParseJson(text) : null;
@@ -180,11 +179,6 @@ function parseRepoMcpServer(
   throw new SkipServer("unsupported type " + JSON.stringify(type));
 }
 
-/**
- * Parses a repo's committed `.eva/mcp.json` (Claude `.mcp.json` shape) and
- * fills `${VAR}` placeholders from `env`. Never throws: a bad file or server is
- * dropped with a warning so a typo cannot fail the launch.
- */
 export function parseRepoMcpConfig(
   text: string,
   env: Record<string, string | undefined>,
@@ -209,10 +203,6 @@ export function parseRepoMcpConfig(
   return { servers, warnings };
 }
 
-/**
- * Repo servers first, Eva's after, so `eva` and every injected connector win
- * over a repo entry with the same name. Dropped entries are reported.
- */
 export function mergeRepoMcpServers(
   evaServers: McpServers,
   repoServers: McpServers,
@@ -230,10 +220,6 @@ export function mergeRepoMcpServers(
 }
 
 const REPO_MCP_PATH = join(WORK_DIR, ".eva", "mcp.json");
-/**
- * True when the repo commits `.eva/mcp.json`, even an empty one. Only then does
- * Eva own the repo's MCP set; otherwise the repo's own `.mcp.json` still loads.
- */
 export const hasRepoMcpFile = existsSync(REPO_MCP_PATH);
 
 function loadRepoMcpServers(evaServers: McpServers): McpServers {
@@ -255,14 +241,5 @@ function loadRepoMcpServers(evaServers: McpServers): McpServers {
 
 const consumed = consumeEvaMcpEnvironment(process.env);
 export const evaMcpServers = loadRepoMcpServers(consumed.servers);
-/**
- * The scrubbed transport variables, re-exported for spawning a trusted child
- * that runs this same callback bundle (the disposable Cursor turn worker).
- * Without this handoff the worker re-imports this module, finds the variables
- * already deleted from the inherited environment, and silently runs the whole
- * turn without the eva MCP server. The child's own module load consumes and
- * deletes them again before any agent tools spawn, so the token still never
- * reaches untrusted processes.
- */
 export const evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 export const hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;

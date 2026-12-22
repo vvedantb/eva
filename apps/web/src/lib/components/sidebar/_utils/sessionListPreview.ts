@@ -1,10 +1,5 @@
 const SESSION_SIDEBAR_PREVIEW_LIMIT = 3;
 
-/**
- * Cap the non-archived session list like t3code's thread preview: show the
- * first `limit` rows when collapsed, and always keep the selected session
- * visible even if it falls past the cutoff.
- */
 export function previewSessions<T extends { _id: string }>(
   sessions: T[],
   options: {

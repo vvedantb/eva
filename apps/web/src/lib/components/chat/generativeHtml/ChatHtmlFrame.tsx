@@ -49,11 +49,6 @@ function readHostContext(theme: HtmlRenderAppearance): HtmlRenderHostContext {
   return { theme, styles: { variables } };
 }
 
-/**
- * One agent-authored HTML page (`render_html`) in the transcript. The page
- * loads on mount; until then its box holds the agent's height so nothing
- * below it moves.
- */
 export function ChatHtmlFrame({ render }: { render: Doc<"chatHtmlRenders"> }) {
   const html = useQuery(api.chatHtml.getHtml, { renderId: render._id });
   return (

@@ -8,9 +8,10 @@ import {
   hasTeamAccess,
 } from "./functions";
 import { createNotification } from "./notifications";
-import { entityHref } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { isEntityArchived, isEntityDeleted } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
+import { isProjectSession, asWorkSession } from "./_sessions/record";
 import {
   ensureMainChat,
   findMainChat,
@@ -20,7 +21,7 @@ import {
   queueSystemChatMessage,
   stickyTurnSettings,
 } from "./_sessions/execution";
-import { ensureOwnerChat, loadOwnerEntity } from "./_sessions/ownedSession";
+import { ensureOwnerChat } from "./_sessions/ownedSession";
 import { findWorkChat } from "./_sessions/ownerState";
 import { listDirectoryForTeam, teamHasOtherMembers } from "./workProfiles";
 import {
@@ -33,13 +34,14 @@ import {
 import {
   normalizeAIModel,
   roleUserValidator,
-  routedSourceKindValidator,
+  chatEntityKindValidator,
   routedThreadStatusValidator,
   type RoleUser,
 } from "./validators";
 import type { Infer } from "convex/values";
+import { newestChatRows } from "./_messages/taskEvents";
 
-type SourceKind = Infer<typeof routedSourceKindValidator>;
+type SourceKind = Infer<typeof chatEntityKindValidator>;
 type ThreadStatus = Infer<typeof routedThreadStatusValidator>;
 
 const OPEN_STATUSES: ReadonlySet<ThreadStatus> = new Set([
@@ -61,7 +63,7 @@ const threadSummary = v.object({
   ),
   needsMyReply: v.boolean(),
   sourceOwnerUserId: v.optional(v.id("users")),
-  sourceKind: routedSourceKindValidator,
+  sourceKind: chatEntityKindValidator,
   sourceId: v.string(),
   sourceNumId: v.optional(v.number()),
   sourceTitle: v.string(),
@@ -114,7 +116,6 @@ function quotedTitle(question: string): string {
 
 function sourceKindLabel(kind: SourceKind): string {
   if (kind === "session") return "Session";
-  if (kind === "task") return "Task";
   return "Project";
 }
 
@@ -145,24 +146,15 @@ async function latestUserRequest(
   sourceId: string,
 ): Promise<string | undefined> {
   const sessionId = ctx.db.normalizeId("sessions", sourceId);
-  const taskId = ctx.db.normalizeId("agentTasks", sourceId);
   const projectId = ctx.db.normalizeId("projects", sourceId);
-  const owner = taskId
-    ? await loadOwnerEntity(ctx.db, { kind: "task", taskId })
-    : projectId
-      ? await loadOwnerEntity(ctx.db, { kind: "project", projectId })
-      : null;
+  const project = projectId ? await ctx.db.get(projectId) : null;
   const parentId = sessionId
     ? (await findMainChat(ctx.db, sessionId))?._id
-    : owner
-      ? (await findWorkChat(ctx.db, owner))?.chat._id
+    : project
+      ? (await findWorkChat(ctx.db, { kind: "project", project }))?.chat._id
       : undefined;
   if (!parentId) return undefined;
-  const rows = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(30);
+  const rows = await newestChatRows(ctx.db, parentId, 30);
   const user = rows.find(
     (row) =>
       row.role === "user" &&
@@ -190,15 +182,28 @@ function sourceHref(
   return entityHref(kind, repo, numId);
 }
 
+async function threadSourceHref(
+  ctx: QueryCtx,
+  repo: Doc<"githubRepos">,
+  thread: Doc<"routedThreads">,
+  source: SourceRecord | null,
+): Promise<string | undefined> {
+  const project = source?.projectId ? await ctx.db.get(source.projectId) : null;
+  if (project?.numId !== undefined && thread.sourceNumId !== undefined) {
+    return projectTaskPath(repoBasePath(repo), project.numId, thread.sourceNumId);
+  }
+  return sourceHref(repo, thread.sourceKind, thread.sourceNumId);
+}
+
 type SourceRef =
   | { kind: "session"; id: Id<"sessions"> }
-  | { kind: "task"; id: Id<"agentTasks"> }
   | { kind: "project"; id: Id<"projects"> };
 
 type SourceRecord = {
   sourceKind: SourceKind;
   sourceId: string;
   ref: SourceRef;
+  projectId?: Id<"projects">;
   repoId: Id<"githubRepos">;
   numId: number | undefined;
   title: string;
@@ -215,43 +220,24 @@ async function loadSource(
   if (sourceKind === "session") {
     const id = ctx.db.normalizeId("sessions", sourceId);
     if (!id) return null;
-    const session = await ctx.db.get(id);
-    if (!session) return null;
+    const row = await ctx.db.get(id);
+    if (!row) return null;
+    const session = asWorkSession(row) ?? row;
+    const inProject = isProjectSession(session);
     return {
       sourceKind,
       sourceId: id,
       ref: { kind: "session", id },
+      projectId: session.projectId,
       repoId: session.repoId,
       numId: session.numId,
       title: session.title,
-      ownerUserId: session.userId,
+      ownerUserId: inProject ? (session.createdBy ?? session.userId) : session.userId,
       deleted: isEntityDeleted(session),
-      archived: isSessionArchived(session),
+      archived: !inProject && isSessionArchived(session),
     };
   }
-  if (sourceKind === "task") {
-    const id = ctx.db.normalizeId("agentTasks", sourceId);
-    if (!id) return null;
-    const task = await ctx.db.get(id);
-    if (!task) return null;
-    let repoId = task.repoId;
-    if (!repoId && task.projectId) {
-      const project = await ctx.db.get(task.projectId);
-      repoId = project?.repoId;
-    }
-    if (!repoId) return null;
-    return {
-      sourceKind,
-      sourceId: id,
-      ref: { kind: "task", id },
-      repoId,
-      numId: task.numId,
-      title: task.title,
-      ownerUserId: task.createdBy,
-      deleted: false,
-      archived: isEntityArchived(task),
-    };
-  }
+  if (sourceKind !== "project") return null;
   const id = ctx.db.normalizeId("projects", sourceId);
   if (!id) return null;
   const project = await ctx.db.get(id);
@@ -300,9 +286,7 @@ async function enrichThread(
     sourceId: thread.sourceId,
     sourceNumId: thread.sourceNumId,
     sourceTitle: thread.sourceTitle,
-    sourceHref: repo
-      ? sourceHref(repo, thread.sourceKind, thread.sourceNumId)
-      : undefined,
+    sourceHref: repo ? await threadSourceHref(ctx, repo, thread, source) : undefined,
     topicKey: thread.topicKey,
     title: thread.title,
     status: thread.status,
@@ -363,11 +347,9 @@ function notifyEntityArgs(
   source: SourceRecord,
 ): {
   sessionId?: Id<"sessions">;
-  taskId?: Id<"agentTasks">;
   projectId?: Id<"projects">;
 } {
   if (source.ref.kind === "session") return { sessionId: source.ref.id };
-  if (source.ref.kind === "task") return { taskId: source.ref.id };
   return { projectId: source.ref.id };
 }
 
@@ -387,14 +369,9 @@ async function transcriptParent(
       model: chat.lastModel,
     };
   }
-  const entity = await loadOwnerEntity(
-    ctx.db,
-    source.ref.kind === "task"
-      ? { kind: "task", taskId: source.ref.id }
-      : { kind: "project", projectId: source.ref.id },
-  );
-  if (!entity) return undefined;
-  const context = await ensureOwnerChat(ctx, entity);
+  const project = await ctx.db.get(source.ref.id);
+  if (!project) return undefined;
+  const context = await ensureOwnerChat(ctx, { kind: "project", project });
   return { context, model: context.chat.lastModel };
 }
 
@@ -569,7 +546,7 @@ export const listWaitingForMe = authQuery({
 
 export const listBySource = authQuery({
   args: {
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
   },
   returns: v.array(threadSummary),
@@ -582,7 +559,7 @@ export const listBySource = authQuery({
     const rows = await ctx.db
       .query("routedThreads")
       .withIndex("by_source", (q) =>
-        q.eq("sourceKind", args.sourceKind).eq("sourceId", source.sourceId),
+        q.eq("sourceKind", source.sourceKind).eq("sourceId", source.sourceId),
       )
       .take(LIST_LIMIT);
     rows.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
@@ -749,9 +726,8 @@ export const reply = authMutation({
           title: `${name} replied about "${thread.title}"`,
           message: previewOf(body),
           href:
-            (repo
-              ? sourceHref(repo, thread.sourceKind, thread.sourceNumId)
-              : undefined) ?? AVE_HREF,
+            (repo ? await threadSourceHref(ctx, repo, thread, source) : undefined) ??
+            AVE_HREF,
           repoId: thread.repoId,
           ...notifyEntityArgs(source),
         });
@@ -945,7 +921,7 @@ async function askCore(
 
 export const ask = authMutation({
   args: {
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     question: v.string(),
     context: v.string(),
@@ -971,7 +947,7 @@ export const ask = authMutation({
 export const askFromAgent = internalMutation({
   args: {
     userId: v.string(),
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     question: v.string(),
     context: v.string(),
@@ -1014,7 +990,7 @@ export const askFromAgent = internalMutation({
 export const candidatesFor = internalQuery({
   args: {
     userId: v.string(),
-    sourceKind: routedSourceKindValidator,
+    sourceKind: chatEntityKindValidator,
     sourceId: v.string(),
     role: v.optional(roleUserValidator),
   },

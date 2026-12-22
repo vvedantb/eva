@@ -1,12 +1,6 @@
 import { v } from "convex/values";
 import { authMutation, getProjectWithAccess } from "../functions";
 
-/**
- * Kept so older clients still find it. Every child task now owns its PR and
- * resolves its own conflicts (`agentTasks.startExecution` with mode
- * `resolve_conflicts`); a project's old PR on the project branch takes no new
- * runs, so this always refuses.
- */
 export const resolveProjectConflicts = authMutation({
   args: { projectId: v.id("projects") },
   returns: v.null(),

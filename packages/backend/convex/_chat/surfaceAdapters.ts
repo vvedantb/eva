@@ -22,21 +22,10 @@ import {
   type SessionChatContext,
 } from "../_sessionChats/helpers";
 
-/** A standalone system-alert message surfaced when a stale turn is torn down. */
 export type ChatAlert = { text: string; detail?: string };
 
-/** Every chat entity id: a session chat. */
 export type ChatEntityId = Id<"sessionChats">;
 
-/**
- * Everything the shared stall-watchdog logic (`_chat/stallWatchdog.ts`) needs
- * to know about one chat surface (session, task chat, project chat), typed
- * per-surface so the shared code never has to guess a field name or table.
- * Read/write access to the entity is deliberately closure-shaped — every
- * function that touches `ctx.db` for the entity's own table lives inside the
- * adapter, so the generic shared code only ever calls opaque functions
- * instead of writing table-specific patches itself.
- */
 export type ChatSurfaceAdapter<TId extends ChatEntityId, TEntity> = {
   kind: "sessionChat";
   logLabel: string;
@@ -79,7 +68,6 @@ export type ChatSurfaceAdapter<TId extends ChatEntityId, TEntity> = {
   };
 };
 
-/** Alert text shared by every surface when the agent process itself has gone silent (not the sandbox VM). */
 export function stalledAlert(
   staleSeconds: number,
   phase: string,
@@ -87,7 +75,7 @@ export function stalledAlert(
 ): ChatAlert {
   return {
     text: STALL_ALERT_TEXT,
-    detail: `No lease renewal for ${staleSeconds}s (phase: ${phase}, running lease: ${thresholdSeconds}s). The agent process stopped heartbeating. The sandbox was preserved — any committed work is intact. Eva retries an empty stalled prompt once.`,
+    detail: `No lease renewal for ${staleSeconds}s (phase: ${phase}, running lease: ${thresholdSeconds}s). The agent process stopped heartbeating. The sandbox was preserved — any committed work is intact. Eva retries the stalled turn once.`,
   };
 }
 
@@ -158,7 +146,7 @@ const sessionChatAdapter: ChatSurfaceAdapter<
   afterStallFinalize: async (ctx, id, turnId) => {
     await ctx.scheduler.runAfter(
       0,
-      internal._sessions.execution.retryEmptyStalledSessionTurn,
+      internal._sessions.execution.retryStalledSessionTurn,
       { chatId: id, turnId, sandboxStopped: false },
     );
   },
@@ -172,39 +160,22 @@ const sessionChatAdapter: ChatSurfaceAdapter<
   },
 };
 
-/**
- * Every chat surface's adapter, registered once. The drift-guard test
- * (`tests/chatSurfaceUnificationContract.test.ts`) pins that a fourth surface
- * cannot exist without appearing here.
- */
 export const chatSurfaceAdapters = [sessionChatAdapter] as const;
 
 export { sessionChatAdapter };
 
-/** Generic over the surface, so one body serves every adapter type-safely. */
 export type ChatAdapterVisitor<R> = <TId extends ChatEntityId, TEntity>(
   adapter: ChatSurfaceAdapter<TId, TEntity>,
   id: TId,
 ) => R;
 
-/**
- * A turn owner that is not a chat: a one-shot agent job (a task's run is a
- * chat turn). It has no placeholder, queue or synthetic turn, so it does not
- * fit `ChatSurfaceAdapter`.
- */
 export type AgentTurnOwner = AgentJobOwner;
 
-/** One handler per kind of turn owner. */
 export type TurnAdapterVisitor<R> = {
   chat: ChatAdapterVisitor<R>;
   agent: (owner: AgentTurnOwner) => R;
 };
 
-/**
- * Picks the adapter for a durable turn by its `entityId` table, then
- * hands it and the parsed id to the matching handler. Null when no turn owner
- * table holds the id.
- */
 export function turnAdapterForEntity<R>(
   db: DatabaseReader,
   turn: { entityId: string },
@@ -216,12 +187,6 @@ export function turnAdapterForEntity<R>(
   return owner ? visit.agent(owner) : null;
 }
 
-/**
- * Schedules the `TURN_BACKSTOP_MS` backstop for a session chat workflow. The
- * caller has already bound the workflow to the chat's open turn
- * (`bindTurnWorkflow`): that turn is the only record of it. The turn lease
- * (`turns.reconcile`) is the stall check.
- */
 export async function trackSessionChatWorkflow(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,

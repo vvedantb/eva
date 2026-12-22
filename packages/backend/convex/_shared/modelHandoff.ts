@@ -13,6 +13,7 @@ import {
 } from "../_chatSource/helpers";
 import { chatLogDigestBlock } from "../chatLog";
 import { bumpThreadRoot } from "../_messages/replies";
+import { isTaskEvent } from "../_messages/taskEvents";
 
 const HANDOFF_CONTEXT_LIMIT = 24_000;
 const RECENT_MESSAGE_COUNT = 6;
@@ -168,13 +169,6 @@ export function buildHandoffContextBlock(
   ].join("\n");
 }
 
-/**
- * Decides whether the turn at the end of `messages` is a cross-provider
- * handoff. `fallbackPreviousProvider` is the entity's creation-time provider,
- * used only when the previous turn carries no model stamp (history written
- * before stamping existed): matching or absent means the incoming provider's
- * native session already holds that history, so there is nothing to replay.
- */
 export function detectModelHandoffFromMessages(
   messages: ReadonlyArray<HandoffMessage>,
   incomingModelInput: string,
@@ -213,12 +207,6 @@ export function detectModelHandoffFromMessages(
   };
 }
 
-/**
- * Detection against stored history. Requires the turn's user row to already be
- * inserted, which every caller guarantees: the queue dequeue (every send,
- * from the apps' `chats.send` and from MCP) inserts the user row in the same
- * mutation.
- */
 export async function detectModelHandoff(
   ctx: QueryCtx,
   parentId: HandoffParentId,
@@ -232,7 +220,6 @@ export async function detectModelHandoff(
   );
 }
 
-/** The chat's newest rows, oldest first, within the count and byte bounds. */
 export async function readHandoffHistory(
   ctx: QueryCtx,
   parentId: HandoffParentId,
@@ -251,6 +238,7 @@ export async function readHandoffHistory(
       .order("desc")
       .take(HANDOFF_SCAN_BATCH);
     for (const message of batch) {
+      if (isTaskEvent(message)) continue;
       newestFirst.push(message);
       bytes += JSON.stringify(message).length;
     }
@@ -267,7 +255,6 @@ export async function readHandoffHistory(
   return newestFirst.reverse();
 }
 
-/** Posts the "Handed off from X to Y" chat alert, when this turn is a handoff. */
 export async function maybeInsertModelHandoffAlert(
   ctx: MutationCtx,
   parentId: HandoffParentId,
@@ -293,11 +280,6 @@ export async function maybeInsertModelHandoffAlert(
   if (replyTo !== undefined) await bumpThreadRoot(ctx, replyTo, undefined);
 }
 
-/**
- * Whether an earlier turn of this chat already reached the agent: some
- * assistant reply before the current user row finished with content. Then the
- * provider's resumed session already holds that turn's full instructions.
- */
 export function hasDeliveredTurn(
   messages: ReadonlyArray<HandoffMessage>,
 ): boolean {
@@ -313,7 +295,6 @@ export function hasDeliveredTurn(
     );
 }
 
-/** Prepends the catch-up block to an agent prompt, when this turn is a handoff. */
 export async function prependModelHandoffContext(
   ctx: QueryCtx,
   parentId: HandoffParentId,

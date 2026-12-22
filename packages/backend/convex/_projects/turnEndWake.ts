@@ -1,9 +1,9 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import type { TerminalTurnState } from "../_chat/turnLease";
-import { sessionOwnerTaskId } from "../_sessions/owner";
-import { isEntityArchived } from "../numId";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { isStallError } from "../_chat/stallRetry";
+import { CAPTURE_HOLD_MS, requestCoordinatorWake } from "./coordinatorWake";
 import { askFiledDuring } from "./reports";
 import { taskLabel } from "./scheduler";
 
@@ -13,16 +13,16 @@ type PrSummary = { pr: string; ci: string };
 
 async function taskPrSummary(
   db: DatabaseReader,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<PrSummary> {
-  const prUrl = task.prUrl;
+  const prUrl = session.prUrl;
   const row = prUrl
     ? await db
         .query("pullRequests")
         .withIndex("by_pr_url", (q) => q.eq("prUrl", prUrl))
         .first()
     : null;
-  const state = row?.state ?? task.prState;
+  const state = row?.state ?? session.prState;
   if (state === undefined) return { pr: "none", ci: "none" };
   const watched = state === "draft" || state === "open";
   return { pr: state, ci: watched ? (row?.watch?.ciState ?? "none") : "none" };
@@ -36,12 +36,32 @@ function lastReplyText(reply: Doc<"messages"> | null): string {
     : text;
 }
 
+function turnEndWakeText(
+  label: string,
+  turn: Pick<Doc<"turns">, "error">,
+  state: "done" | "error",
+  reply: Doc<"messages"> | null,
+  { pr, ci }: PrSummary,
+): string {
+  const lastReply = lastReplyText(reply);
+  const where = `PR: ${pr}, CI: ${ci}.`;
+  if (state === "done") {
+    return `Task ${label} finished a turn. ${where} Last reply: ${lastReply}`;
+  }
+  const outcome = isStallError(turn.error)
+    ? "stalled"
+    : "finished a turn with an error";
+  const replyPart = lastReply === "(none)" ? "" : ` Last reply: ${lastReply}`;
+  return `Task ${label} ${outcome}. Error: ${turn.error ?? "no error text"} ${where}${replyPart}`;
+}
+
 /**
  * A project task's chat turn ended (done or error): wake its coordinator in
  * the batch window, with the task's PR and CI state and its reply. No wake
  * for a Stop, for the coordinator's own chat or a task outside a project, or
  * when the turn filed an ask (that ask woke the coordinator). Delivery drops
- * the line when a failed or batch_done wake covers the task.
+ * the line when a failed or batch_done wake covers the task, and holds it
+ * until the sandbox reports the turn's captures (`forwardTaskMediaToCoordinator`).
  */
 export async function requestTurnEndWake(
   ctx: MutationCtx,
@@ -49,21 +69,28 @@ export async function requestTurnEndWake(
   state: TerminalTurnState,
 ): Promise<void> {
   if (state === "cancelled" || turn.sessionId === undefined) return;
-  const session = await ctx.db.get(turn.sessionId);
-  const taskId = session ? sessionOwnerTaskId(session) : undefined;
-  const task = taskId ? await ctx.db.get(taskId) : null;
-  if (!task || task.projectId === undefined || isEntityArchived(task)) return;
-  if (await askFiledDuring(ctx.db, task._id, turn.turnStartedAt)) return;
+  const session = await loadWorkSession(ctx.db, turn.sessionId);
+  if (!session || session.projectId === undefined || session.deletedAt !== undefined) return;
+  if (await askFiledDuring(ctx.db, session._id, turn.turnStartedAt)) return;
   const reply =
     turn.placeholderMessageId !== undefined
       ? await ctx.db.get(turn.placeholderMessageId)
       : null;
-  const { pr, ci } = await taskPrSummary(ctx.db, task);
   await requestCoordinatorWake(ctx, {
-    projectId: task.projectId,
+    projectId: session.projectId,
     reason: "turn_end",
-    taskId: task._id,
+    sessionId: session._id,
     key: `turn_end:${turn._id}`,
-    text: `Task ${taskLabel(task)} (${task._id}) finished a turn${state === "error" ? " with an error" : ""}. PR: ${pr}, CI: ${ci}. Last reply: ${lastReplyText(reply)}`,
+    text: turnEndWakeText(
+      `${taskLabel(session)} (${session._id})`,
+      turn,
+      state,
+      reply,
+      await taskPrSummary(ctx.db, session),
+    ),
+    captureHold: {
+      until: Date.now() + CAPTURE_HOLD_MS,
+      deliveryWaiting: false,
+    },
   });
 }

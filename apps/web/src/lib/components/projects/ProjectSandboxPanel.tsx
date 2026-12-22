@@ -1,11 +1,16 @@
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconCalendarRepeat, IconChecklist, IconMessages } from "@tabler/icons-react";
-import { useQueryState } from "nuqs";
-import { ReplyThreadList } from "@/lib/components/chat/replies/ReplyThreadList";
-import { ReplyThreadView } from "@/lib/components/chat/replies/ReplyThreadView";
-import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import {
+  IconCalendarRepeat,
+  IconChecklist,
+  IconWorld,
+  IconWorldFilled,
+} from "@tabler/icons-react";
+import {
+  REPLIES_TAB,
+  RepliesPane,
+} from "@/lib/components/chat/replies/RepliesPane";
+import { TaskRepliesPane } from "@/lib/components/tasks/TaskSandboxChatPanel";
 import { projectEvaPath } from "@eva/shared";
-import { messageLinkParser, replyThreadParser } from "@/lib/search-params";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import { useParams } from "@tanstack/react-router";
@@ -22,7 +27,6 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
-import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import { useProjectChatBinding } from "./ProjectSandboxChatPanel";
 import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
@@ -30,15 +34,20 @@ import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
 import { ProjectRoutinesPanel } from "./ProjectRoutinesPanel";
+import { ProjectPreviewTab } from "./ProjectPreviewTab";
+import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
 import {
   PROJECT_ROUTINES_TAB,
   PROJECT_ROUTINES_TAB_LABEL,
 } from "@eva/shared/projectView";
 import {
+  isCoordinatorHiddenTab,
   isProjectSandboxTab,
-  defaultProjectTaskTab,
   isProjectTaskTab,
-  visibleProjectTaskTabs,
+  PROJECT_PREVIEW_PANEL_TAB,
+  projectEvaPanel,
+  projectPanelTabs,
+  type ProjectPanelLeadingTab,
   type ProjectSandboxTab,
 } from "./projectSandboxTabs";
 import {
@@ -46,21 +55,12 @@ import {
   type ProjectTaskListRow,
 } from "./useProjectStatus";
 import { ProjectTaskPane } from "./ProjectTaskPane";
-import { projectTaskRailTabs } from "./useProjectTaskTabs";
+import { projectTaskRailTab } from "./useProjectTaskTabs";
 
-const COORDINATOR_HIDDEN_TABS: ReadonlySet<string> = new Set([
-  "preview",
-  "browser",
-  "review",
-  "computer",
-  "editor",
-  "files",
-]);
-
-const REPLIES_TAB: SandboxTabDescriptor = {
-  value: "replies",
-  label: "Replies",
-  icon: { kind: "component", Icon: IconMessages },
+const PREVIEW_TAB: SandboxTabDescriptor = {
+  value: PROJECT_PREVIEW_PANEL_TAB,
+  label: PROJECT_PREVIEW_TAB_LABEL,
+  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
 };
 
 const ROUTINES_TAB: SandboxTabDescriptor = {
@@ -86,11 +86,10 @@ interface ProjectSandboxPanelProps {
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
   autoWakeEligible?: boolean;
-  isArchived: boolean;
+  previewCanStart: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
   title: string;
-  onCloseThread: () => void;
   selectedTask: ProjectTaskListRow | undefined;
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
@@ -116,11 +115,10 @@ export function ProjectSandboxPanel({
   onStartSandbox,
   isSandboxStarting,
   autoWakeEligible,
-  isArchived,
+  previewCanStart,
   collapsed = false,
   onToggle,
   title,
-  onCloseThread,
   selectedTask,
   selectedTaskLoading,
   openTaskIds,
@@ -128,15 +126,9 @@ export function ProjectSandboxPanel({
   onSelectTab,
   onOpenTaskFile,
 }: ProjectSandboxPanelProps) {
-  const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
-  const [, setLinkedMessage] = useQueryState(
-    MESSAGE_LINK_PARAM,
-    messageLinkParser,
-  );
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const chatBinding = useProjectChatBinding(projectId, projectSession);
-  const chatKeys = sandboxChatKeys(chatBinding.entity);
 
   const projectDocuments = useProjectDocuments(projectId, repoId);
   const { status: taskStatus } = useProjectTaskStatus(
@@ -144,19 +136,14 @@ export function ProjectSandboxPanel({
     repoId,
   );
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
-  const taskTabs = selectedTask
-    ? visibleProjectTaskTabs(selectedTask, sandboxTab)
-    : [];
-  const activeTab: ProjectSandboxTab = taskSelected
-    ? sandboxTab === "tasks" ||
-      (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
-      ? sandboxTab
-      : selectedTask
-        ? defaultProjectTaskTab(selectedTask)
-        : "tasks"
-    : COORDINATOR_HIDDEN_TABS.has(sandboxTab) || isProjectTaskTab(sandboxTab)
-      ? "tasks"
-      : sandboxTab;
+  const { active: activeTab, leading } = projectPanelTabs(
+    selectedTask
+      ? { kind: "loaded", task: selectedTask }
+      : selectedTaskLoading
+        ? { kind: "loading" }
+        : { kind: "none" },
+    sandboxTab,
+  );
   const rail = useSandboxRail({
     owner,
     sandboxId,
@@ -183,16 +170,22 @@ export function ProjectSandboxPanel({
   const artifactSource = { kind: "project" as const, projectId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
-  const { agents, hasAgents, hasRunningAgents } = rail.roster;
 
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
+
+  const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
+    if (tab === "tasks") return tasksTab;
+    if (tab === PROJECT_PREVIEW_PANEL_TAB) return PREVIEW_TAB;
+    if (tab === "replies") return REPLIES_TAB;
+    return projectTaskRailTab(tab);
+  };
 
   const handleTabChange = (tab: string) => {
     if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
-    (tab) => !COORDINATOR_HIDDEN_TABS.has(tab),
+    (tab) => !isCoordinatorHiddenTab(tab),
   );
   const { owner: ownerParam, repo: repoParam } = useParams({ strict: false });
 
@@ -215,22 +208,17 @@ export function ProjectSandboxPanel({
         collapsed={collapsed}
         tabBar={
           <SandboxTabBar
+            previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
             activeTab={activeTab}
             onTabChange={handleTabChange}
             collapsed={collapsed}
             onToggle={onToggle}
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
-            leadingTabs={
-              taskSelected
-                ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
-                : [tasksTab, REPLIES_TAB]
-            }
+            leadingTabs={leading.map(leadingTab)}
             trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
-            showAgentsTab={!taskSelected && hasAgents}
-            hasRunningAgents={hasRunningAgents}
             artifactCount={artifactCount}
             documentCount={documentCount}
             agentBrowsingAt={rail.agentBrowsingAt}
@@ -252,7 +240,12 @@ export function ProjectSandboxPanel({
               onOpenTask={onOpenTask}
             />
           </KeepAlivePane>
-          {selectedTask && isProjectTaskTab(activeTab) ? (
+          {selectedTask && activeTab === "task-replies" ? (
+            <TaskRepliesPane key={selectedTask._id} taskId={selectedTask._id} />
+          ) : null}
+          {selectedTask &&
+          isProjectTaskTab(activeTab) &&
+          activeTab !== "task-replies" ? (
             <ProjectTaskPane
               key={selectedTask._id}
               row={selectedTask}
@@ -263,31 +256,32 @@ export function ProjectSandboxPanel({
             />
           ) : null}
           <KeepAlivePane
-            active={activeTab === "replies"}
-            className="flex h-full min-h-0 flex-col overflow-hidden"
+            active={activeTab === PROJECT_PREVIEW_PANEL_TAB}
+            className="h-full min-h-0 overflow-hidden"
           >
-            {chatKeys.parentId ? (
-              threadId ? (
-                <ReplyThreadView
-                  rootId={threadId}
-                  chatParentId={chatKeys.parentId}
-                  repo={{ id: repoId, basePath }}
-                  model={chatBinding.model}
-                  isOpen={activeTab === "replies"}
-                  onOpen={(rootId) => {
-                    void setThreadId(rootId);
-                    void setLinkedMessage(rootId);
-                  }}
-                  onClose={onCloseThread}
-                />
-              ) : (
-                <ReplyThreadList
-                  chatParentId={chatKeys.parentId}
-                  onOpen={(rootId) => void setThreadId(rootId)}
-                />
-              )
-            ) : null}
+            <ProjectPreviewTab
+              projectId={projectId}
+              projectSession={projectSession}
+              canStart={previewCanStart}
+              active={activeTab === PROJECT_PREVIEW_PANEL_TAB && !collapsed}
+              miniPlayer={
+                projectPathSegment && !collapsed
+                  ? {
+                      returnTo: projectEvaPath(
+                        basePath,
+                        projectPathSegment,
+                        projectEvaPanel(PROJECT_PREVIEW_PANEL_TAB),
+                      ),
+                      title,
+                    }
+                  : undefined
+              }
+            />
           </KeepAlivePane>
+          <RepliesPane
+            binding={chatBinding}
+            active={activeTab === "replies"}
+          />
           <KeepAlivePane
             active={activeTab === PROJECT_ROUTINES_TAB}
             className="flex h-full min-h-0 flex-col overflow-hidden"
@@ -298,11 +292,6 @@ export function ProjectSandboxPanel({
             activeTab={activeTab}
             artifactSource={artifactSource}
             projectDocuments={projectDocuments}
-            agents={{
-              entity: chatBinding.entity,
-              list: agents,
-              isReadOnly: isArchived,
-            }}
           />
           <ReviewChatTargetProvider value={rail.reviewTarget}>
             <SandboxPaneSlots
@@ -315,19 +304,7 @@ export function ProjectSandboxPanel({
               isSandboxStarting={isSandboxStarting}
               autoWakeEligible={autoWakeEligible}
               presenceEnabled={!collapsed}
-              miniPlayer={
-                projectPathSegment && !collapsed
-                  ? {
-                      owner,
-                      returnTo: projectEvaPath(
-                        basePath,
-                        projectPathSegment,
-                        "preview",
-                      ),
-                      title,
-                    }
-                  : undefined
-              }
+              miniPlayer={undefined}
             />
           </ReviewChatTargetProvider>
         </div>

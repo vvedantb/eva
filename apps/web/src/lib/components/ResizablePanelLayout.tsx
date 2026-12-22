@@ -58,7 +58,6 @@ interface ResizablePanelLayoutProps {
   rightCollapsedSizePx?: number;
   seamlessSeparator?: boolean;
   expandRightSignal?: number;
-  collapseRightSignal?: number;
   mobilePaneLabels?: MobilePaneLabels;
   hotkeyEnabled?: boolean;
   chatPane?: "left" | "right";
@@ -82,7 +81,6 @@ export function ResizablePanelLayout({
   rightCollapsedSizePx = 0,
   seamlessSeparator = false,
   expandRightSignal,
-  collapseRightSignal,
   mobilePaneLabels = DEFAULT_MOBILE_PANE_LABELS,
   hotkeyEnabled = true,
   chatPane,
@@ -124,15 +122,6 @@ export function ResizablePanelLayout({
   const restoredLeftSize = initialCollapsed
     ? "100%"
     : complementaryPercentage(initialRightSize, leftDefaultSize);
-
-  const [prevCollapseSignal, setPrevCollapseSignal] =
-    useState(collapseRightSignal);
-  if (collapseRightSignal !== prevCollapseSignal) {
-    setPrevCollapseSignal(collapseRightSignal);
-    if (isMobile && collapseRightSignal !== undefined) {
-      setMobileShowsRight(false);
-    }
-  }
 
   const railMinSizePx = rightCollapsedSizePx > 0 ? rightMinWidthPx : 0;
 
@@ -181,9 +170,7 @@ export function ResizablePanelLayout({
     { enabled: hotkeyEnabled },
   );
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     `expandRightSignal` is a bumped counter from elsewhere in the tree, and the
-     response is an imperative `panel.resize()` on the layout library. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (expandRightSignal === undefined || expandRightSignal === 0) return;
     if (isMobile) {
@@ -208,9 +195,7 @@ export function ResizablePanelLayout({
   ]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
-  /* eslint-disable no-effect/no-event-handler --
-     Re-applies a pixel snap on the layout library's panel handle, which only
-     reports its size after it has laid out. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (isMobile || rightCollapsedSizePx <= 0) return;
     const panel = rightPanelRef.current;

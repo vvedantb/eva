@@ -23,13 +23,6 @@ import {
   type SandboxTurnSettings,
 } from "./sandboxChatTurn";
 
-/**
- * Everything that differs between the chats on the shared sandbox panel: a
- * session's chat, a quick task (its owned session's Main chat), a project
- * task or a project. Each builds one (`useSessionChatBinding`,
- * `useTaskChatBinding`, `useProjectChatBinding`); the shared panel and
- * annotation send do the rest.
- */
 export interface SandboxChatBinding {
   entity: ChatEntityRef | undefined;
   chatPending: boolean;
@@ -59,7 +52,6 @@ export interface SandboxChatBinding {
   cancel: () => Promise<null>;
 }
 
-/** The settings the next turn runs on. */
 export function sandboxTurnSettings(
   binding: SandboxChatBinding,
 ): SandboxTurnSettings {
@@ -73,10 +65,6 @@ export function sandboxTurnSettings(
   };
 }
 
-/**
- * The chat's settings for a new session made from it (a fork, or a plan
- * implemented in a new session): same model, traits and account.
- */
 export function newSessionSettings(binding: SandboxChatBinding) {
   return {
     model: binding.model,
@@ -90,10 +78,6 @@ export function newSessionSettings(binding: SandboxChatBinding) {
   };
 }
 
-/**
- * The chat transcript and whether a turn owns it. Same rule as every chat
- * (`isChatTurnExecuting`); a task's run is a turn in its chat.
- */
 export function useSandboxChatTranscript(binding: SandboxChatBinding) {
   const { parentId } = sandboxChatKeys(binding.entity);
   const live = binding.active ? parentId : undefined;
@@ -106,12 +90,9 @@ export function useSandboxChatTranscript(binding: SandboxChatBinding) {
   return { messages, isExecuting };
 }
 
-/**
- * Sends a preview annotation into the chat as display text + rich agent
- * prompt. Queues while a turn runs (see `annotationSender`).
- */
 export function useSandboxAnnotationSend(
   binding: SandboxChatBinding,
+  repoId: Id<"githubRepos">,
 ): PreviewAnnotationTarget {
   const { isExecuting } = useSandboxChatTranscript(binding);
   return {
@@ -121,5 +102,7 @@ export function useSandboxAnnotationSend(
       isExecuting,
     ),
     chatId: binding.entity?.chatId,
+    repoId,
+    isExecuting,
   };
 }

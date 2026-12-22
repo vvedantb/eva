@@ -9,7 +9,6 @@ function id<Table extends TableNames>() {
   return z.custom<Id<Table>>((value) => typeof value === "string");
 }
 
-/** Parses `_loadTest/seed:setup`'s return value at the HTTP boundary. */
 export const seedRefsSchema = z.object({
   now: z.number(),
   userId: id<"users">(),
@@ -19,7 +18,7 @@ export const seedRefsSchema = z.object({
   shellRepoId: id<"githubRepos">(),
   sessionId: id<"sessions">(),
   mainChatId: id<"sessionChats">(),
-  taskId: id<"agentTasks">(),
+  taskSessionId: id<"sessions">(),
   projectId: id<"projects">(),
   docId: id<"docs">(),
   automationId: id<"automations">(),
@@ -57,7 +56,7 @@ function q<Query extends FunctionReference<"query">>(
   return { name, surface, functionName: getFunctionName(query), run: (call, refs) => call(query, args(refs)) };
 }
 
-type QuickTaskColumnArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks>;
+type QuickTaskColumnArgs = FunctionArgs<typeof api.sessions.countBoard>;
 
 function quickTaskColumn(
   now: number,
@@ -69,7 +68,6 @@ function quickTaskColumn(
     status: "todo",
     q: "",
     user: "all",
-    assignee: "all",
     tags: [],
     timeRange: "all",
     sortField: "updated",
@@ -94,7 +92,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("sessionChats.resolveForSession", "session open", api.sessionChats.resolveForSession, (r) => ({ sessionId: r.sessionId })),
   q("turns.getChatStatus", "session open", api.turns.getChatStatus, (r) => ({ entityId: r.mainChatId })),
   q("queuedMessages.listByParent", "session open", api.queuedMessages.listByParent, (r) => ({ parentId: r.mainChatId })),
-  q("streaming.get", "session open", api.streaming.get, (r) => ({ entityId: r.mainChatId })),
+  q("streaming.live", "session open", api.streaming.live, (r) => ({ entityId: r.mainChatId })),
   q("chatUi.listByParent", "session open", api.chatUi.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("chatHtml.listByParent", "session open", api.chatHtml.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("envVarRequests.listByParent", "session open", api.envVarRequests.listByParent, (r) => ({ parentId: r.mainChatId })),
@@ -107,23 +105,19 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
   q("projects.listAwakeProjectOwners", "sidebar badge", api.projects.listAwakeProjectOwners, (r) => ({ repoId: r.repoId })),
   q("projects.listTaskProgress", "projects page", api.projects.listTaskProgress, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.getAllTasks", "tasks board", api.agentTasks.getAllTasks, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listQuickTaskPage", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.title", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.search", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.countQuickTasks", "tasks board column", api.agentTasks.countQuickTasks, (r) => quickTaskColumn(r.now, r.repoId)),
-  q("agentTasks.countSandboxTasks", "sidebar badge", api.agentTasks.countSandboxTasks, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listDrafts", "tasks board", api.agentTasks.listDrafts, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listByProject", "project page", api.agentTasks.listByProject, (r) => ({ projectId: r.projectId })),
-  q("agentTasks.getRunFacts", "task page", api.agentTasks.getRunFacts, (r) => ({ taskId: r.taskId })),
-  q("taskComments.listByTask", "task page", api.taskComments.listByTask, (r) => ({ taskId: r.taskId })),
-  q("taskActivity.listByTask", "task page", api.taskActivity.listByTask, (r) => ({ taskId: r.taskId })),
+  q("sessions.listTags", "tag pickers", api.sessions.listTags, (r) => ({ repoId: r.repoId })),
+  q("sessions.listBoardPage", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.listBoardPage.title", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.listBoardPage.search", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.countBoard", "tasks board column", api.sessions.countBoard, (r) => quickTaskColumn(r.now, r.repoId)),
+  q("sessions.listDrafts", "tasks board", api.sessions.listDrafts, (r) => ({ repoId: r.repoId })),
+  q("sessions.listByProject", "project page", api.sessions.listByProject, (r) => ({ projectId: r.projectId })),
+  q("sessions.getRunFacts", "task page", api.sessions.getRunFacts, (r) => ({ sessionId: r.taskSessionId })),
   q("needsYou.list", "rail badge, every page", api.needsYou.list, () => ({})),
   q("inbox.list", "inbox", api.inbox.list, () => ({})),
   q("notifications.list", "inbox", api.notifications.list, () => ({})),
   q("notifications.countUnread", "inbox badge", api.notifications.countUnread, () => ({})),
   q("docs.list", "docs page", api.docs.list, (r) => ({ repoId: r.repoId })),
-  q("docComments.listByDoc", "doc page", api.docComments.listByDoc, (r) => ({ docId: r.docId })),
   q("users.listAll", "assignee pickers", api.users.listAll, () => ({})),
   q("teamMembers.list", "team settings", api.teamMembers.list, (r) => ({ teamId: r.teamId })),
   q("chatLog.listForRepo", "log page", api.chatLog.listForRepo, (r) => ({ repoId: r.repoId })),
@@ -135,7 +129,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("analytics.getActivityTimeline", "analytics page", api.analytics.getActivityTimeline, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY, endTime: r.now, bucketSizeMs: DAY })),
   q("analytics.getActivityHeatmap", "analytics page", api.analytics.getActivityHeatmap, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY })),
   q("analytics.getLeaderboard", "analytics page", api.analytics.getLeaderboard, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY })),
-  q("usage.summary", "usage page", api.usage.summary, (r) => ({ repoId: r.repoId, startTime: r.now - 30 * DAY, endTime: r.now, bucket: dayBucket() })),
+  q("usage.summary", "usage page", api.usage.summary, (r) => ({ repoIds: [r.repoId], startTime: r.now - 30 * DAY, endTime: r.now, bucket: dayBucket() })),
   q("mentions.listData", "@-mention picker", api.mentions.listData, (r) => ({ repoId: r.repoId })),
   q("spotlight.search", "⌘K search", api.spotlight.search, () => ({ query: "session" })),
   q("routedThreads.countWaitingForMe", "sidebar badge", api.routedThreads.countWaitingForMe, () => ({})),

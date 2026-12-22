@@ -23,13 +23,6 @@ function packageDirShell(rootDir: string, baseDir: string): string {
   return rootDir ? `${baseDir}/${rootDir}` : baseDir;
 }
 
-/**
- * Detects the package manager (pnpm, yarn, or npm) by checking lock files.
- *
- * `baseDir` defaults to the primary repo's workspace root; a linked repo's
- * prep passes its own clone directory instead so detection never looks at
- * `/tmp/repo`. `rootDir` stays relative to `baseDir` for monorepo apps.
- */
 export async function detectPackageManager(
   sandbox: SandboxHandle,
   rootDir = "",
@@ -54,11 +47,6 @@ export async function detectPackageManager(
   return "npm";
 }
 
-/**
- * Detects a Python install manifest at `baseDir` (default: the primary
- * repo's workspace root). `requirements.txt` wins over `pyproject.toml` when
- * both exist.
- */
 export async function detectPythonManifest(
   sandbox: SandboxHandle,
   baseDir: string = workspaceDirShell(),
@@ -81,12 +69,6 @@ export async function detectPythonManifest(
 
 const PIP_INSTALL_TIMEOUT_SECONDS = 900;
 
-/**
- * Best-effort `pip install --user` for `baseDir`'s requirements.txt /
- * pyproject.toml (default: the primary repo's workspace root). Fresh sandboxes
- * may lack gcc/libpq-devel — failures must not kill the caller. Returns
- * whether an install was attempted and whether it succeeded.
- */
 export async function installPythonDependenciesBestEffort(
   sandbox: SandboxHandle,
   baseDir: string = workspaceDirShell(),
@@ -121,7 +103,6 @@ const FRAMEWORK_DEFAULT_PORTS: Record<string, number> = {
   "@angular/core": 4200,
 };
 
-/** Detects the dev server port from package.json scripts or framework defaults. */
 export async function detectDevPort(
   sandbox: SandboxHandle,
   rootDir: string,
@@ -150,47 +131,31 @@ export async function detectDevPort(
   return 3000;
 }
 
-/**
- * Detects package manager and dev port, returning the dev command for the session.
- *
- * `overrides` lets a user-defined config (stored on `githubRepos`) take precedence
- * over auto-detection:
- * - `overrides.devPort` short-circuits port detection.
- * - `overrides.devCommand` is run verbatim — the user owns `cd` and `PORT=`.
- *   We still resolve a port for downstream consumers (preview URL routing) using
- *   the override port, else detection.
- */
 export async function startSessionServices(
   sandbox: SandboxHandle,
   rootDir: string,
   overrides?: { devPort?: number; devCommand?: string },
 ): Promise<{ port: number; devCommand: string; restoreError?: string }> {
-  const restoreError = await restoreSeededRuntimeState(sandbox);
+  const command = overrides?.devCommand;
+  const [restoreError, port, pm] = await Promise.all([
+    restoreSeededRuntimeState(sandbox),
+    overrides?.devPort ?? detectDevPort(sandbox, rootDir),
+    command?.trim() ? null : detectPackageManager(sandbox, rootDir),
+  ]);
 
-  const port =
-    overrides?.devPort !== undefined
-      ? overrides.devPort
-      : await detectDevPort(sandbox, rootDir);
-
-  if (overrides?.devCommand && overrides.devCommand.trim().length > 0) {
+  if (pm === null) {
     return {
       port,
-      devCommand: `cd ${workspaceDirShell()} && HOSTNAME=0.0.0.0 PORT=${port} ${overrides.devCommand}`,
+      devCommand: `cd ${workspaceDirShell()} && HOSTNAME=0.0.0.0 PORT=${port} ${command}`,
       restoreError,
     };
   }
 
-  const pm = await detectPackageManager(sandbox, rootDir);
   const dir = packageDirShell(rootDir, workspaceDirShell());
   const devCommand = `cd ${dir} && HOSTNAME=0.0.0.0 PORT=${port} ${pm} run dev`;
   return { port, devCommand, restoreError };
 }
 
-/**
- * Restores service state that was exported into a seeded snapshot filesystem.
- * Returns the dump-restore error instead of throwing, so callers can alert the
- * chat and still launch the dev server.
- */
 export async function restoreSeededRuntimeState(
   sandbox: SandboxHandle,
 ): Promise<string | undefined> {
@@ -268,7 +233,6 @@ const DEVSERVER_LOCK = "/tmp/eva-devserver.lock";
 const DEVSERVER_LAST_LAUNCH = "/tmp/eva-devserver-last-launch";
 const DEVSERVER_RELAUNCH_COOLDOWN_SECONDS = 20;
 
-/** Starts the dev server detached so preview can load without an open terminal tab. */
 export async function launchDevServerInBackground(
   sandbox: SandboxHandle,
   devCommand: string,

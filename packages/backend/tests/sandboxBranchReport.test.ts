@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import {
+  insertCoordinatorSession,
+  insertProjectSession,
+  insertStandaloneSession,
+} from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|sandbox-branch";
@@ -32,15 +36,6 @@ async function fixture() {
       branchName: "eva/session-boot",
       updatedAt: STAMP,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Quick task",
-      status: "code_review",
-      numId: 2,
-      createdAt: STAMP,
-      updatedAt: STAMP,
-      createdBy: userId,
-    });
     const projectId = await ctx.db.insert("projects", {
       repoId,
       userId,
@@ -49,34 +44,34 @@ async function fixture() {
       numId: 3,
       updatedAt: STAMP,
     });
-    const ownedSession = (
-      title: string,
-      owner:
-        | { kind: "task"; taskId: typeof taskId }
-        | { kind: "project"; projectId: typeof projectId },
-    ) =>
-      ctx.db.insert("sessions", {
-        owner,
-        repoId,
-        userId,
-        title,
-        status: "active",
-        updatedAt: STAMP,
-      });
-    const taskSessionId = await ownedSession("Quick task", {
-      kind: "task",
-      taskId,
-    });
-    const projectSessionId = await ownedSession("Project", {
-      kind: "project",
+    const taskSessionId = await insertProjectSession(ctx.db, {
       projectId,
+      repoId,
+      userId,
+      title: "Project task",
+      status: "active",
+      numId: 2,
+      updatedAt: STAMP,
+    });
+    const taskChatId = await ctx.db.insert("sessionChats", {
+      sessionId: taskSessionId,
+      repoId,
+      userId,
+    });
+    const projectSessionId = await insertCoordinatorSession(ctx.db, {
+      projectId,
+      repoId,
+      userId,
+      title: "Project",
+      status: "active",
+      updatedAt: STAMP,
     });
     return {
       userId,
       strangerUserId,
       repoId,
       sessionId,
-      taskId,
+      taskChatId,
       projectId,
       taskSessionId,
       projectSessionId,
@@ -101,7 +96,7 @@ describe("sandboxGit.reportBranch", () => {
         branch: "feature/live",
       });
       await f.asUser.mutation(api.sandboxGit.reportBranch, {
-        target: { kind: "task", taskId: f.taskId },
+        target: { kind: "sessionChat", chatId: f.taskChatId },
         branch: "feature/live",
       });
       await f.asUser.mutation(api.sandboxGit.reportBranch, {
@@ -120,9 +115,7 @@ describe("sandboxGit.reportBranch", () => {
           expect(session?.updatedAt).toBe(STAMP);
         }
         expect(sessions[0]?.branchName).toBe("eva/session-boot");
-        const task = await ctx.db.get(f.taskId);
         const project = await ctx.db.get(f.projectId);
-        expect(task?.updatedAt).toBe(STAMP);
         expect(project?.updatedAt).toBe(STAMP);
       });
     },
@@ -167,30 +160,6 @@ describe("sandboxGit.reportBranch", () => {
       expect(
         (await f.t.run((ctx) => ctx.db.get(f.sessionId)))?.sandboxBranch,
       ).toBe(undefined);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a task with no session has no checkout and is refused",
-    async () => {
-      const f = await fixture();
-      const orphanTaskId = await f.t.run((ctx) =>
-        ctx.db.insert("agentTasks", {
-          title: "Repo-less task",
-          status: "todo",
-          numId: 9,
-          createdAt: STAMP,
-          updatedAt: STAMP,
-          createdBy: f.userId,
-        }),
-      );
-      await expect(
-        f.asUser.mutation(api.sandboxGit.reportBranch, {
-          target: { kind: "task", taskId: orphanTaskId },
-          branch: "feature/live",
-        }),
-      ).rejects.toThrow();
     },
     TIMEOUT_MS,
   );

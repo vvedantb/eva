@@ -34,7 +34,9 @@ export function SandboxAsleepState({
           disabled={wake.isSandboxStarting}
         >
           <IconPlayerPlay size={14} />
-          {wake.isSandboxStarting ? "Starting..." : WAKE_EVA_LABEL}
+          {wake.isSandboxStarting
+            ? "Starting..."
+            : WAKE_EVA_LABEL}
         </Button>
       ) : null}
     </div>

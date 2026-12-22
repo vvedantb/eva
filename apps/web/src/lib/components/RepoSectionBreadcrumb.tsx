@@ -18,7 +18,6 @@ interface RepoSectionBreadcrumbProps {
   size?: "sm" | "base";
 }
 
-/** Single-line section breadcrumb: Section > entity (truncates / marquees on overflow). */
 export function RepoSectionBreadcrumb({
   sectionLabel,
   onSectionClick,

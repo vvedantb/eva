@@ -1,7 +1,6 @@
 import type { NeedsYouReason } from "./projectStatus";
 import { ownerLabel } from "./chatSourceLabel";
 
-/** The Needs you groups, in their on-screen order. */
 export const NEEDS_YOU_GROUPS = [
   "question",
   "review",
@@ -15,10 +14,8 @@ export const NEEDS_YOU_GROUP_LABELS: Record<NeedsYouGroup, string> = {
   failed: "Failed",
 };
 
-/** Where a row comes from: its chip says so. */
 export type NeedsYouSource = "project" | "quick_task" | "session";
 
-/** A project child task's Needs you reason, as an Inbox group. The rest stay on the project. */
 export function needsYouGroupForProjectTask(
   reason: NeedsYouReason | undefined,
 ): NeedsYouGroup | undefined {
@@ -39,10 +36,6 @@ const QUICK_TASK_REVIEW_STATUSES: ReadonlySet<string> = new Set([
   "business_review",
 ]);
 
-/**
- * A quick task's Inbox group: its open (not draft) PR waits for review, or
- * its last run failed and nothing restarts it.
- */
 export function needsYouGroupForQuickTask(task: {
   status: string;
   prState?: string;
@@ -55,14 +48,12 @@ export function needsYouGroupForQuickTask(task: {
   return undefined;
 }
 
-/** A standalone session's Inbox group: its open (not draft) PR waits for review. */
 export function needsYouGroupForSession(session: {
   prState?: string;
 }): NeedsYouGroup | undefined {
   return session.prState === "open" ? "review" : undefined;
 }
 
-/** The chip on a row: "Project · Checkout v2", "Quick task" or "Session". */
 export function needsYouSourceLabel(row: {
   source: NeedsYouSource;
   projectTitle?: string;
@@ -73,10 +64,6 @@ export function needsYouSourceLabel(row: {
   return ownerLabel(row.source);
 }
 
-/**
- * Rows by group, in group order, newest first inside a group. Empty groups
- * are left out.
- */
 export function groupNeedsYou<Row extends { group: NeedsYouGroup; at: number }>(
   rows: readonly Row[],
 ): Array<{ group: NeedsYouGroup; label: string; rows: Row[] }> {

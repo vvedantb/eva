@@ -4,31 +4,29 @@ import type { FunctionReturnType } from "convex/server";
 import type { ProjectStatus } from "./projectStatus";
 import {
   projectStatusFromRows,
+  projectTaskView,
   projectTaskNotesByTask,
   type ProjectListStatus,
   type ProjectTaskNotes,
 } from "./projectView";
 
 export type ProjectTaskListRow = FunctionReturnType<
-  typeof api.agentTasks.listByProject
+  typeof api.sessions.listByProject
 >[number];
 
-/**
- * The hooks, bound to the app's `useQuery`: the web passes its cached one
- * (`convex-helpers`), the phone the plain `convex/react` one.
- */
 export function projectStatusHooks(useQuery: typeof convexUseQuery) {
   function useFailedTaskIds(
     repoId: Id<"githubRepos">,
     rows: ReadonlyArray<ProjectTaskListRow> | undefined,
   ): ReadonlySet<string> | undefined {
-    const taskIds = (rows ?? [])
-      .filter((row) => row.locked !== true)
+    const sessionIds = (rows ?? [])
+      .filter(row => !row.locked && (!row.facts || projectTaskView(row, false).displayStatus === "working"))
       .map((row) => row._id);
     const failed = useQuery(
-      api.agentTasks.getTaskIdsWithFailedRun,
-      rows === undefined ? "skip" : { repoId, taskIds },
+      api.sessions.listFailedRunIds,
+      sessionIds.length === 0 ? "skip" : { repoId, sessionIds },
     );
+    if (rows && !sessionIds.length) return new Set<string>();
     return failed === undefined ? undefined : new Set<string>(failed);
   }
 
@@ -36,7 +34,7 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     projectId: Id<"projects">,
     repoId: Id<"githubRepos">,
   ) {
-    const tasks = useQuery(api.agentTasks.listByProject, { projectId });
+    const tasks = useQuery(api.sessions.listByProject, { projectId });
     const project = useQuery(api.projects.get, { id: projectId });
     const failedTaskIds = useFailedTaskIds(repoId, tasks);
     const status: ProjectStatus | undefined =

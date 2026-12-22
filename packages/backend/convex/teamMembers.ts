@@ -1,6 +1,6 @@
 import type { GenericDatabaseReader } from "convex/server";
-import { v } from "convex/values";
-import type { DataModel, Doc } from "./_generated/dataModel";
+import { v, type Infer } from "convex/values";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import {
   authQuery,
   authMutation,
@@ -94,6 +94,42 @@ export const list = authQuery({
   },
 });
 
+export const teammateValidator = v.object({
+  _id: v.id("users"),
+  fullName: v.optional(v.string()),
+  email: v.optional(v.string()),
+});
+
+export async function listRepoTeammates(
+  db: GenericDatabaseReader<DataModel>,
+  repoId: Id<"githubRepos">,
+  userId: Id<"users">,
+): Promise<Infer<typeof teammateValidator>[]> {
+  if (!(await hasRepoAccess(db, repoId, userId))) return [];
+  const repo = await db.get(repoId);
+  const teamId = repo?.teamId;
+  if (!teamId) return [];
+
+  const members = await db
+    .query("teamMembers")
+    .withIndex("by_team", (q) => q.eq("teamId", teamId))
+    .take(LIST_LIMIT);
+
+  const callerOnTeam = members.some((m) => m.userId === userId);
+  const users = await Promise.all(members.map((member) => db.get(member.userId)));
+  return users.flatMap((user) =>
+    user
+      ? [
+          {
+            _id: user._id,
+            fullName: user.fullName,
+            email: callerOnTeam ? user.email : undefined,
+          },
+        ]
+      : [],
+  );
+}
+
 /**
  * Lists the user profiles that can be `@`-mentioned in a repo: the members of
  * the repo's team. Takes a repoId rather than a teamId because mention pickers
@@ -103,43 +139,10 @@ export const list = authQuery({
  */
 export const listForRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.array(
-    v.object({
-      _id: v.id("users"),
-      fullName: v.optional(v.string()),
-      email: v.optional(v.string()),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const repo = await ctx.db.get(args.repoId);
-    const teamId = repo?.teamId;
-    if (!teamId) return [];
-
-    const members = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", teamId))
-      .take(LIST_LIMIT);
-
-    const callerOnTeam = members.some((m) => m.userId === ctx.userId);
-    const users = await Promise.all(
-      members.map((member) => ctx.db.get(member.userId)),
-    );
-    return users.flatMap((user) =>
-      user
-        ? [
-            {
-              _id: user._id,
-              fullName: user.fullName,
-              email: callerOnTeam ? user.email : undefined,
-            },
-          ]
-        : [],
-    );
-  },
+  returns: v.array(teammateValidator),
+  handler: (ctx, args) => listRepoTeammates(ctx.db, args.repoId, ctx.userId),
 });
 
-/** Adds a user to a team by email. Only team owners can add members. */
 export const add = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -218,7 +221,6 @@ export const remove = authMutation({
   },
 });
 
-/** Changes a team member's role (owner/member). Only owners can change roles. */
 export const updateRole = authMutation({
   args: {
     teamId: v.id("teams"),

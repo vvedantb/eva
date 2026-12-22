@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import type { Doc, Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import type { FunctionReturnType } from "convex/server";
 import type { TaskStatus } from "../TaskStatusBadge";
@@ -20,17 +21,15 @@ import {
   DeploymentRow,
   PrioritySelectField,
   ProjectSelectField,
-  ReviewerSelectField,
   StatusSelectField,
   type TaskDeploymentStatus,
 } from "./StatusFieldsControls";
 
 
 interface StatusFieldsSectionProps {
-  taskId: Id<"agentTasks">;
-  task: Doc<"agentTasks"> | undefined;
+  taskId: Id<"sessions">;
+  task: WorkSession | undefined;
   status: TaskStatus | undefined;
-  users: FunctionReturnType<typeof api.users.listAll> | undefined;
   projects: FunctionReturnType<typeof api.projects.list> | undefined;
   baseBranch: string;
   deploymentStatus: TaskDeploymentStatus;
@@ -42,7 +41,6 @@ export function StatusFieldsSection({
   taskId,
   task,
   status,
-  users,
   projects,
   baseBranch,
   deploymentStatus,
@@ -52,13 +50,13 @@ export function StatusFieldsSection({
   const viewVercelDeployment = useViewVercelDeployment();
   const updateTask = useTaskUpdate();
   const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
+    api.sessions.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     patchLoadedQuery(
       localStore,
-      api.agentTasks.get,
+      api.sessions.getWork,
       { id: args.id },
-      (cached) => cached && { ...cached, status: args.status },
+      (cached) => cached && { ...cached, workStatus: args.status },
     );
   });
   const [isCreatingProject, setIsCreatingProject] = useState(false);
@@ -78,14 +76,6 @@ export function StatusFieldsSection({
         <PrioritySelectField
           taskId={taskId}
           priority={task?.priority}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
-
-        <ReviewerSelectField
-          taskId={taskId}
-          assignedTo={task?.assignedTo}
-          users={users}
           updateTask={updateTask}
           disabled={readOnly}
         />
@@ -139,7 +129,7 @@ function TaskModelRow({
   taskId,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   disabled: boolean;
 }) {
   const binding = useTaskChatBinding(taskId);
@@ -166,14 +156,13 @@ function TaskModelRow({
 }
 
 function useTaskUpdate() {
-  return useMutation(api.agentTasks.update).withOptimisticUpdate(
+  return useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       const {
         id: _id,
         repoId: _repoId,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       const nullSafe = {
@@ -182,13 +171,10 @@ function useTaskUpdate() {
         ...(projectId !== undefined
           ? { projectId: projectId ?? undefined }
           : {}),
-        ...(assignedTo !== undefined
-          ? { assignedTo: assignedTo ?? undefined }
-          : {}),
       };
       patchLoadedQuery(
         localStore,
-        api.agentTasks.get,
+        api.sessions.getWork,
         { id: args.id },
         (cached) => cached && { ...cached, ...nullSafe },
       );

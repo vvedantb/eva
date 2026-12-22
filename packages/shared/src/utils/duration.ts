@@ -1,4 +1,3 @@
-/** Coarse human duration for a millisecond span: "42s", "18m", "2h 5m". */
 export function formatDurationCompactMs(ms: number): string {
   const totalSeconds = Math.round(ms / 1000);
   if (totalSeconds < 60) return `${totalSeconds}s`;

@@ -8,7 +8,7 @@ import { prStateValidator } from "./tableFields";
  */
 export const projectTaskFactsValidator = v.object({
   id: v.string(),
-  taskNumber: v.optional(v.number()),
+  numId: v.optional(v.number()),
   status: taskStatusValidator,
   prState: v.optional(prStateValidator),
   approved: v.boolean(),
@@ -16,9 +16,11 @@ export const projectTaskFactsValidator = v.object({
   halted: v.optional(v.union(v.literal("failed"), v.literal("cancelled"))),
   usageLimited: v.boolean(),
   runPending: v.boolean(),
+  turnOpen: v.boolean(),
   scheduled: v.optional(v.boolean()),
   coordinatorRetries: v.optional(v.number()),
   openAsk: v.optional(v.union(v.literal("coordinator"), v.literal("person"))),
+  opus: v.boolean(),
 });
 
 const needsYouValidator = v.union(
@@ -31,17 +33,17 @@ const needsYouValidator = v.union(
 );
 
 /**
- * One task row. A task in a repo the reader cannot open is `locked`: only
+ * One project session row. A session in a repo the reader cannot open is `locked`: only
  * its id, so derived counts still include it.
  */
 export const projectTaskRowValidator = v.union(
-  v.object({ locked: v.literal(true), taskId: v.id("agentTasks") }),
+  v.object({ locked: v.literal(true), sessionId: v.id("sessions") }),
   v.object({
     locked: v.literal(false),
-    taskId: v.id("agentTasks"),
-    taskNumber: v.optional(v.number()),
+    sessionId: v.id("sessions"),
+    numId: v.optional(v.number()),
     title: v.string(),
-    status: taskStatusValidator,
+    workStatus: taskStatusValidator,
     stage: v.union(
       v.literal("launched"),
       v.literal("in_review"),

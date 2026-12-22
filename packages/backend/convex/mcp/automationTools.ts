@@ -2,7 +2,7 @@ import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import type { JsonValue } from "../_jev/jsonValue";
-import { AI_MODEL_OPTIONS, RUN_STATUSES } from "../validators";
+import { RUN_STATUSES } from "../validators";
 import { repoBasePath } from "../_githubRepos/helpers";
 import { entityAccess, repoRefArgs } from "./entityRef";
 import {
@@ -11,6 +11,7 @@ import {
   mcpCallAsUser,
   mcpGetContext,
   mcpListUserRepos,
+  mcpModelArg,
   repoRefLabel,
   type McpCredentials,
   type RepoInfo,
@@ -59,7 +60,7 @@ const runSchema = z.object({
         description: z.string(),
         severity: z.string(),
         filePaths: z.array(z.string()).optional(),
-        taskId: z.string().optional(),
+        sessionId: z.string().optional(),
         triage: z
           .object({
             severity: z.string(),
@@ -90,26 +91,9 @@ function isoTime(ms: number | undefined): string | null {
   return ms === undefined ? null : new Date(ms).toISOString();
 }
 
-const MODEL_ALIASES: Record<string, string> = {
-  opus: "claude:opus",
-  sonnet: "claude:sonnet",
-  haiku: "claude:haiku",
-  fable: "claude:claude-fable-5-2",
-};
-const MODEL_IDS: string[] = AI_MODEL_OPTIONS.map((option) => option.id);
-
-const modelArg = z
-  .string()
-  .optional()
-  .transform((model) =>
-    model === undefined ? undefined : (MODEL_ALIASES[model] ?? model),
-  )
-  .refine((model) => model === undefined || MODEL_IDS.includes(model), {
-    message: `Unknown model. Use "opus", "sonnet", "haiku", "fable" or one of: ${MODEL_IDS.join(", ")}`,
-  })
-  .describe(
-    `Model the automation runs on: "opus", "sonnet", "haiku", "fable", or a full Eva model id (${MODEL_IDS.join(", ")}). Omit to keep the current one (new automations use the repo default).`,
-  );
+const modelArg = mcpModelArg(
+  "The model the automation runs on. Omit to keep the current one (new automations use the repo default).",
+);
 
 const scheduleArg = z
   .string()
@@ -143,7 +127,7 @@ const settingsArgs = {
     .boolean()
     .optional()
     .describe(
-      "Read-only automations only: lets the agent take actions (e.g. comment, create tasks) while still not editing code. Turned off whenever readOnly is false.",
+      "Read-only automations only: lets the agent take actions (e.g. comment, create sessions) while still not editing code. Turned off whenever readOnly is false.",
     ),
   sendEmail: z
     .boolean()
@@ -205,15 +189,6 @@ const automationIdArg = z
   .string()
   .describe("The automation's id, as returned by list_automations.");
 
-/**
- * Tools that manage Eva automations: scheduled prompts that run an agent
- * against a repo, report a summary and findings, and (unless read-only) open
- * a PR. Findings can be turned into quick tasks.
- *
- * Deliberately absent: installing catalog system automations. That stays a
- * Hub choice in the UI; installed ones are listed and can be scheduled,
- * enabled, run and removed here like any other.
- */
 export function automationTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
@@ -265,9 +240,9 @@ export function automationTools(
   tools.push(
     defineTool({
       name: "list_automations",
-      description: `List Eva automations for one repo, or across every repo you can reach when no repo is given. An automation is a saved prompt that an agent runs against its repo on a schedule, reporting a summary and findings and, unless read-only, opening a PR. ${DURABLE_NOTE}
+      description: `List Eva automations for one repo, or across every repo you can reach when no repo is given. An automation is a saved prompt that an agent runs against its repo on a schedule, reporting a summary and findings and, unless read-only, opening a PR.
 
-Each row has the "id" the other automation tools take, the schedule as raw UTC cron (empty for manual-only), "enabled", and the latest run's status and times. "systemKey" marks a catalog system automation: its title, prompt and mode are managed by Eva, only its schedule, model, enabled and email settings can change. ${TIMEZONE_NOTE}
+Each row has the "id" the other automation tools take, the schedule as raw UTC cron (empty for manual-only), "enabled", and the latest run's status and times. "systemKey" marks a catalog system automation: its title, prompt and mode are managed by Eva, only its schedule, model, enabled and email settings can change.
 
 A shared monorepo automation appears once, under the first app that surfaces it. Prompts are cut to ${FINDING_TEXT_LIMIT} characters here; get_automation_runs shows the full prompt.`,
       mutating: false,
@@ -347,7 +322,7 @@ A shared monorepo automation appears once, under the first app that surfaces it.
       name: "get_automation_runs",
       description: `Recent runs of one automation, newest first, with the automation's full prompt. Each run has its status ("queued", "running", "success", "error", "cancelled"), start and finish times (UTC), PR link, error, a summary cut to ${SUMMARY_LIMIT} characters, and its findings.
 
-Each finding has an "id" for create_tasks_from_automation_findings, a severity, and "taskId" once a task was made from it. "triage" is Eva's own ranking: its severity and, when it looks like open work already covers it, the duplicate task's number and probability. Finding descriptions are cut to ${FINDING_TEXT_LIMIT} characters. At most 50 runs are kept for listing.`,
+Each finding has an "id" for create_sessions_from_automation_findings, a severity, and "sessionId" once a session was made from it. "triage" is Eva's own ranking: its severity and, when it looks like open work already covers it, the duplicate session's number and probability. Finding descriptions are cut to ${FINDING_TEXT_LIMIT} characters. At most 50 runs are kept for listing.`,
       mutating: false,
       input: {
         automationId: automationIdArg,
@@ -391,7 +366,7 @@ Each finding has an "id" for create_tasks_from_automation_findings, a severity, 
                 severity: finding.severity,
                 description: truncate(finding.description, FINDING_TEXT_LIMIT),
                 filePaths: finding.filePaths ?? [],
-                taskId: finding.taskId ?? null,
+                sessionId: finding.sessionId ?? null,
                 triage: finding.triage ?? null,
               })),
             })),
@@ -579,7 +554,7 @@ Rejected when the automation has no prompt or already has a run queued or runnin
       name: "delete_automation",
       description: `Delete an automation: its schedule stops and it disappears from Eva. Run history is kept on the server but no longer shown; a deleted system automation comes back with its history if reinstalled from the Hub. There is no undo for a custom automation from here.
 
-Ask the user first and pass confirmed: true only after they say yes. To pause instead, use update_automation with enabled: false.`,
+To pause instead, use update_automation with enabled: false.`,
       mutating: true,
       input: { automationId: automationIdArg, confirmed: confirmedDeleteArg },
       handler: ({ automationId }) =>
@@ -607,10 +582,10 @@ Ask the user first and pass confirmed: true only after they say yes. To pause in
 
   tools.push(
     defineTool({
-      name: "create_tasks_from_automation_findings",
-      description: `Turn findings from one automation run into Eva quick tasks in the automation's repo, as the Findings panel's "Create tasks" does. Each task gets the finding's title, description, files and suggested fix, and the automation's model.
+      name: "create_sessions_from_automation_findings",
+      description: `Turn findings from one automation run into Eva sessions in the automation's repo, as the Findings panel does. Each session gets the finding's title, description, files and suggested fix, and the automation's model.
 
-Findings that already have a task are skipped, so repeating a call does not duplicate work. autoRun: true also starts each new task's agent straight away. Replies with the ids of the tasks created (empty when every finding already had one).`,
+Findings that already have a session are skipped, so repeating a call does not duplicate work. autoRun: true also starts each new session's agent straight away. Replies with the ids of the sessions created (empty when every finding already had one).`,
       mutating: true,
       input: {
         runId: z.string().describe("The run's id, from get_automation_runs."),
@@ -622,12 +597,12 @@ Findings that already have a task are skipped, so repeating a call does not dupl
           .boolean()
           .default(false)
           .describe(
-            "true starts each new task immediately; false (default) leaves them in todo.",
+            "true starts each new session immediately; false (default) leaves them in todo.",
           ),
       },
       handler: ({ runId, findingIds, autoRun }) =>
         guarded(async () => {
-          const taskIds = await mcpCallAsUser(
+          const sessionIds = await mcpCallAsUser(
             ctx,
             clerkUserId,
             {
@@ -637,7 +612,11 @@ Findings that already have a task are skipped, so repeating a call does not dupl
             },
             z.array(z.string()),
           );
-          return toolJsonResult({ created: taskIds.length, taskIds, autoRun });
+          return toolJsonResult({
+            created: sessionIds.length,
+            sessionIds,
+            autoRun,
+          });
         }),
     }),
   );

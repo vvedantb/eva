@@ -399,15 +399,6 @@ const containSizeSchema = z.object({
   height: z.number().finite(),
 });
 
-/**
- * Locked guest box for the preview-bar contain toggle (fill + letterbox).
- *
- * This reads sessionStorage, so anything can be on the other end of it — a
- * value an older build wrote in another shape, or a hand-edited entry. Coercing
- * with `Number()` turned every one of those into NaN, which the clamp floors to
- * the 240px minimum: the preview letterboxed to a 240×240 stamp and stayed that
- * way across reloads. Reject the whole value instead and fall back.
- */
 export function parsePreviewContainSize(raw: string): {
   width: number;
   height: number;
@@ -434,7 +425,6 @@ export interface PreviewContainSize {
   height: number;
 }
 
-/** The three pieces of pane state the two toolbar toggles move between. */
 export interface PreviewFraming {
   viewport: PreviewViewport;
   contain: boolean;
@@ -445,14 +435,6 @@ export interface PreviewFramingChange extends PreviewFraming {
   resetAspectRatio: boolean;
 }
 
-/**
- * The viewport the pane actually paints.
- *
- * Contain applies to `fill` only. A device viewport is already a locked box
- * that the frame letterboxes on its own, so honouring a leftover `contain`
- * flag there would paint the stored contain size instead of the chosen
- * device — a phone preview silently rendering at 1280×800.
- */
 export function framedPreviewViewport(
   viewport: PreviewViewport,
   contain: boolean,
@@ -463,13 +445,6 @@ export function framedPreviewViewport(
   return { mode: "freeform", ...containSize };
 }
 
-/**
- * Device toggle: a sized viewport goes back to fill, and fill snapshots the
- * live pane rect so the guest keeps its current size while gaining a frame.
- *
- * Either way contain drops. Leaving it set is what makes the pane letterbox
- * to a box the user never chose the next time they land in fill mode.
- */
 export function togglePreviewDevice(
   current: PreviewFraming,
   fillRect: { width: number; height: number } | null,
@@ -493,15 +468,6 @@ export function togglePreviewDevice(
   };
 }
 
-/**
- * Contain toggle. From a device viewport this hands the device's box over to
- * contain and drops back to fill, so the same pixels keep being shown — the
- * device size would otherwise be lost the moment the frame came off.
- *
- * From fill it is a plain flip that keeps the stored box (default 1280×800)
- * rather than snapshotting the pane: a snapshot matches the pane exactly and
- * looks like a dead button until the splitter moves.
- */
 export function togglePreviewContain(
   current: PreviewFraming,
 ): PreviewFramingChange {

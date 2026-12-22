@@ -14,7 +14,6 @@ function pickWorkflowRepo(
   );
 }
 
-/** Manual Generate context: access-checked; recaps only ever run from the panel button. */
 export const getManualRecapContext = internalQuery({
   args: {
     repoId: v.id("githubRepos"),

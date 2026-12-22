@@ -9,6 +9,7 @@ import {
   IconClock,
   IconEye,
   IconFileText,
+  IconAt,
   IconMessageCircle,
   IconMoon,
   IconPlus,
@@ -21,16 +22,17 @@ import {
   type IconProps,
 } from "@tabler/icons-react-native";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { Button, CenteredSpinner, HeaderIconButton } from "@vvedantb/native-ui/primitives";
+import { Button, CenteredSpinner, EmptyState, HeaderIconButton } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import type { ComponentType } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNewAutomation } from "@/automations/useNewAutomation";
+import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
 type Entry = FunctionReturnType<typeof api.automations.listSystemAutomations>[number];
@@ -44,23 +46,18 @@ const ENTRY_ICONS: Record<string, ComponentType<IconProps>> = {
   "thermo-nuclear-code-review": IconRadioactive,
   "ci-autofix": IconTool,
   "review-responder": IconMessageCircle,
+  "mention-responder": IconAt,
   "issue-to-task": IconTicket,
   "memory-dreaming": IconMoon,
 };
 
-/**
- * The web Automations Hub for one repo (`?repo=`): "N of M installed", then
- * each eva-managed automation as a card (its icon, title and blurb, its
- * schedule or event and "Report only"), with Install, or Installed with Open
- * and Uninstall (`installSystemAutomation`, `uninstallSystemAutomation`). The
- * header "+" is the web hub's "New" (`useNewAutomation`).
- */
 export default function AutomationsHubScreen() {
-  const { repo } = useLocalSearchParams<{ repo: Id<"githubRepos"> }>();
+  const { repos, repo: picked, setRepo } = useRepoParam();
+  const repo = picked?._id;
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
-  const entries = useQuery(api.automations.listSystemAutomations, { repoId: repo });
-  const automations = useQuery(api.automations.list, { repoId: repo });
+  const entries = useQuery(api.automations.listSystemAutomations, repo === undefined ? "skip" : { repoId: repo });
+  const automations = useQuery(api.automations.list, repo === undefined ? "skip" : { repoId: repo });
   const install = useMutation(api.automations.installSystemAutomation);
   const uninstall = useMutation(api.automations.uninstallSystemAutomation);
   const newAutomation = useNewAutomation(repo);
@@ -78,13 +75,18 @@ export default function AutomationsHubScreen() {
           </HeaderIconButton>
         }
       />
-      {entries === undefined ? (
+      {repos !== undefined && repos.length === 0 ? (
+        <EmptyState icon={IconSparkles} title="No repos" description="Connect a repo on the web. It shows up here." />
+      ) : repo === undefined || repos === undefined || picked === undefined || entries === undefined ? (
         <CenteredSpinner label="Loading automations" />
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24, gap: 12 }}>
-          <Text className="font-instrument-sans text-right text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-            {`${installed} of ${entries.length} installed`}
-          </Text>
+          <View className="flex-row items-center justify-between gap-3">
+            <RepoPicker repos={repos} value={picked} onChange={setRepo} />
+            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+              {`${installed} of ${entries.length} installed`}
+            </Text>
+          </View>
           {entries.map((entry) => (
             <HubCard
               key={entry.key}

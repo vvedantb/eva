@@ -8,7 +8,7 @@ import {
   type HandoffMessage,
 } from "../convex/_shared/modelHandoff";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 describe("model handoff context", () => {

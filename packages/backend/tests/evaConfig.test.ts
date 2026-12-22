@@ -194,6 +194,7 @@ describe("buildEvaConfigDraft", () => {
       path: "apps/web",
       dev: { command: "pnpm dev", port: 5173 },
       startup: ["a"],
+      sync: [],
       background: ["b"],
       stop: [],
       snapshot: { build: ["pnpm install"], seed: [] },

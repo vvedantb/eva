@@ -17,12 +17,6 @@ export type PrDiffState =
       refreshing: boolean;
     } & PrDiffData);
 
-/**
- * Loads a pull request's diff, already split into per-file entries. `getPrDiff`
- * is a Convex action rather than a reactive query, so it is cached by TanStack
- * Query: a PR seen before in this session — or warmed by hovering the reviews
- * list — paints from cache and revalidates behind the scenes.
- */
 export function usePrDiff(
   prUrl: string | undefined,
   repoId: Id<"githubRepos">,

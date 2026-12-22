@@ -12,7 +12,8 @@ import {
   ViewTransitionSuspense,
 } from "@vvedantb/ui";
 import { AveMark } from "@/lib/components/ave/AveMark";
-import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButton";
+import { AveNewChatButton } from "@/lib/components/ave/AveNewChatButton";
+import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButtonClass";
 import { PANEL_POSITION_STYLE } from "@/lib/components/ave/useAveLauncherPosition";
 
 const AvePanelBody = lazy(() =>
@@ -21,29 +22,6 @@ const AvePanelBody = lazy(() =>
   })),
 );
 
-/**
- * Manager Ave's chat as a floating popover, anchored above the launcher button
- * — including after the launcher has been dragged, since both read the same
- * position custom properties. Its size lives in `PANEL_POSITION_STYLE` because
- * the clamp that keeps it on screen has to be written in terms of it.
- *
- * Stays mounted once opened — `visible` only drives opacity/scale and a trailing
- * `visibility: hidden`, never an unmount — so minimizing keeps the conversation,
- * the composer draft and the scroll position exactly where they were.
- *
- * The height is a hard clamp, not a `max-h`: the chat virtualizer measures
- * against its nearest sized ancestor, and an unclamped one makes its measure
- * loop diverge and grow the surface by hundreds of px per second.
- *
- * The chrome is eager so the first click can play this spring immediately. The
- * chat tree stays lazy — it is what used to delay the whole surface.
- *
- * Below `md` there is no launcher to anchor to — the summon button lives in the
- * mobile header — so the popover becomes a sheet filling the space under that
- * header. It cannot keep `PANEL_POSITION_STYLE`: that style carries the panel's
- * width and height as well as its offsets, and a 26rem box hung off a
- * non-existent launcher lands half off a phone screen.
- */
 export function AvePanel({
   visible,
   onMinimize,
@@ -87,6 +65,7 @@ export function AvePanel({
         <span className="flex-1 truncate text-sm font-medium">
           Manager Ave
         </span>
+        <AveNewChatButton />
         <Tooltip>
           <TooltipTrigger asChild>
             <Link

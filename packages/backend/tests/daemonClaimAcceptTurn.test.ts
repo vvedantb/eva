@@ -5,11 +5,12 @@ import schema from "../convex/schema";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { TURN_RUNNING_LEASE_MS } from "../convex/_chat/turnLease";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|daemon-poller";
+const STRANGER_CLERK_ID = "clerk|stranger";
 const MODEL = "claude:sonnet";
 const PROMPT = "list the 38 task names";
 
@@ -60,7 +61,11 @@ async function createStagedTurnFixture() {
     });
     return { sessionId, chatId, turnId };
   });
-  return { t: t.withIdentity({ subject: CLERK_ID }), ...ids };
+  return {
+    t: t.withIdentity({ subject: CLERK_ID }),
+    stranger: t.withIdentity({ subject: STRANGER_CLERK_ID }),
+    ...ids,
+  };
 }
 
 async function readTurnState(
@@ -167,6 +172,61 @@ describe("a daemon only takes the running lease when it is idle", () => {
       expect(claim.prompt).toBe(PROMPT);
       const after = await readTurnState(t, { chatId, turnId });
       expect(after.state).toBe("running");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("the signal a warm daemon waits on", () => {
+  test(
+    "is true while a claim would hand something over, and false once drained",
+    async () => {
+      const { t, chatId } = await createStagedTurnFixture();
+      const isPending = () =>
+        t.query(api.sessionWorkflow.hasPendingClaim, { chatId });
+      const claim = (acceptTurn: boolean) =>
+        t.mutation(api.sessionWorkflow.claimPendingTurn, {
+          chatId,
+          model: MODEL,
+          acceptTurn,
+        });
+
+      expect(await isPending()).toBe(true);
+      await claim(false);
+      expect(await isPending()).toBe(true);
+      await claim(true);
+      expect(await isPending()).toBe(false);
+
+      for (const work of [
+        { cancelRequestedAt: Date.now() },
+        { pendingTaskStops: ["toolu_stop_me"] },
+        { steerRequestedAt: Date.now() - 1 },
+      ]) {
+        await t.run((ctx) => ctx.db.patch(chatId, work));
+        expect(await isPending()).toBe(true);
+        await t.mutation(api.sessionWorkflow.claimPendingTurn, {
+          chatId,
+          model: MODEL,
+          acceptTurn: false,
+          acceptSteer: true,
+        });
+        expect(await isPending()).toBe(false);
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "refuses a user without access to the repo",
+    async () => {
+      const { t, stranger, chatId } = await createStagedTurnFixture();
+      await t.run((ctx) =>
+        ctx.db.insert("users", { clerkId: STRANGER_CLERK_ID }),
+      );
+
+      await expect(
+        stranger.query(api.sessionWorkflow.hasPendingClaim, { chatId }),
+      ).rejects.toThrow("Not authorized");
     },
     TIMEOUT_MS,
   );

@@ -7,6 +7,7 @@ description: >-
   that play on their own, verified with screenshots. Use when the user says
   /slide-creator, asks for a new slide or deck, or asks to change slide
   content, layout or motion.
+disable-model-invocation: true
 ---
 
 # Slide creator

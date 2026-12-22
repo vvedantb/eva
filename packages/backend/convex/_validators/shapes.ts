@@ -17,15 +17,6 @@ export const repoShaValidator = v.object({
   sha: v.string(),
 });
 
-/**
- * Turn checkpoint shas the sandbox callback stamps on every completion it posts
- * (`callback-src/runtime/turnCheckpoint.ts`), whatever the surface. Every
- * completion receiver must spread these into its args: a closed validator
- * rejects the whole call with ArgumentValidationError, the reply is lost and
- * the turn hangs on "Working…". Session, quick-task and project chat persist
- * them (`messageFields.beforeSha`); other surfaces accept and ignore them, and
- * the callback's own allow-list stops it stamping those in the first place.
- */
 export const turnCheckpointArgs = {
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
@@ -33,17 +24,11 @@ export const turnCheckpointArgs = {
   afterShas: v.optional(v.array(repoShaValidator)),
 };
 
-/**
- * The durable-turn lease a daemon presents with every completion it posts
- * while it holds one. Every chat completion receiver accepts these, or a
- * fenced completion fails validation and the reply is lost.
- */
 export const turnLeaseFenceArgs = {
   turnId: v.optional(v.string()),
   leaseGeneration: v.optional(v.number()),
 };
 
-/** Args every sandbox completion callback posts to a `handleCompletion` receiver. */
 export const completionCallbackArgs = {
   success: v.boolean(),
   result: v.union(v.string(), v.null()),
@@ -59,14 +44,9 @@ const daemonClaimDrainFields = {
   cancelRequested: v.boolean(),
   usageRefreshRequested: v.boolean(),
   interactionMode: v.optional(interactionModeValidator),
-  steers: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+  steers: v.optional(v.array(v.object({ id: v.string(), text: v.string(), prompt: v.string() }))),
 };
 
-/**
- * What a chat daemon's `claimPendingTurn` returns on every surface: an empty
- * claim (drains only, no prompt) or a durable claim that carries the lease.
- * The empty claim keeps the `legacy` tag so every daemon bundle parses it.
- */
 export const daemonClaimResultValidator = v.union(
   v.object({
     prompt: v.null(),
@@ -101,7 +81,7 @@ export const evalResultValidator = v.object({
 /**
  * A single issue flagged by a testing-arena run. Unlike evalResultValidator this
  * is not tied to a fixed requirement list: the agent returns however many issues
- * it finds, ranked by severity. `taskId` marks an issue already converted to a task.
+ * it finds, ranked by severity. `sessionId` marks an issue already turned into a session.
  */
 export const evalIssueValidator = v.object({
   id: v.string(),
@@ -110,7 +90,7 @@ export const evalIssueValidator = v.object({
   severity: auditSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
 });
 
 /**
@@ -181,13 +161,12 @@ export const conversationMessageValidator = v.object({
  */
 export const findingTriageValidator = v.object({
   severity: findingSeverityValidator,
-  duplicateOfTaskId: v.optional(v.id("agentTasks")),
+  duplicateOfSessionId: v.optional(v.id("sessions")),
   duplicateOfNumId: v.optional(v.number()),
   duplicateProbability: v.number(),
   evaluatedAt: v.number(),
 });
 
-/** What a reader sees change; mirrors `_scopeCheck/describe.ts`. */
 export const changeKindValidator = v.union(
   v.literal("icon"),
   v.literal("colour"),
@@ -200,13 +179,6 @@ export const changeKindValidator = v.union(
   v.literal("internal"),
 );
 
-/**
- * One diff hunk Jev judged the prompt did not ask for.
- *
- * Everything past `necessary` is optional: rows written before the plain-English
- * pass, and hunks whose extra Jev calls failed, still render from the file and
- * header alone.
- */
 export const scopeCheckHunkValidator = v.object({
   file: v.string(),
   header: v.string(),
@@ -247,7 +219,7 @@ export const automationFindingValidator = v.object({
   severity: findingSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   triage: v.optional(findingTriageValidator),
 });
 
@@ -263,7 +235,6 @@ export const taskProgressFields = {
 
 export const taskProgressValidator = v.object(taskProgressFields);
 
-/** Known per-user experimental opt-in keys (settings → Experimental). */
 export const experimentalFlagKeyValidator = v.union(
   v.literal("sessionTabs"),
   v.literal("blurPid"),
@@ -306,13 +277,6 @@ export const sandboxGitSyncValidator = v.object({
   unpushedCommits: v.number(),
 });
 
-/**
- * Stored shape on `users.experimentalFlags` — missing key means off.
- * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
- * the `simpleView*` parts. Drop it once that has run in prod.
- * `disableAutoArchive` is retired too: `dataMigrations:dropDisableAutoArchive`
- * clears it. Drop it and that migration once it has run in prod.
- */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
@@ -395,7 +359,6 @@ export const usageLimitWindowValidator = v.object({
   resetsAt: v.optional(v.number()),
 });
 
-/** One stored env var on a repo or team env var document. */
 export const envVarEntryValidator = v.object({
   key: v.string(),
   value: v.string(),
@@ -411,10 +374,8 @@ export const maskedEnvVarEntryValidator = v.object({
   seedOnly: v.boolean(),
 });
 
-/** One chat surface, keyed by its kind and the id of its owning row. */
 export const chatRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 export type ChatRef = Infer<typeof chatRefValidator>;

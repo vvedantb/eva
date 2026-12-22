@@ -221,11 +221,6 @@ export interface SnapshotPromptSelection {
   readonly visibleText: string;
 }
 
-/**
- * The single source of truth for what leaves the page: the review dialog and
- * the prompt both render this, so the user can never be shown less than what
- * is sent.
- */
 export function selectSnapshotForPrompt(
   snapshot: PreviewSnapshot,
 ): SnapshotPromptSelection {
@@ -243,7 +238,7 @@ export function selectSnapshotForPrompt(
   };
 }
 
-export function formatSnapshotPrompt(snapshot: PreviewSnapshot): string {
+function formatSnapshotPrompt(snapshot: PreviewSnapshot): string {
   const selected = selectSnapshotForPrompt(snapshot);
   const interactive = selected.interactiveElements.map(
     (element) =>

@@ -13,18 +13,9 @@ import { clearAppBadge, getPushToken } from "@/push/push";
 import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { PlanUsageRow } from "@/chat/UsageSheet";
-import { APP_SETTINGS_PAGES, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
+import { APP_SETTINGS_ENTRY, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
 import { UnreadIcon } from "@/settings/UnreadIcon";
 
-/**
- * The web settings a phone needs, with the web section names and copy:
- * Appearance (Theme), the web rail's plan usage, the web's other pages as rows
- * (`SETTINGS_PAGES`), the web home pages (Codebases, Artifacts, What's New with its unread
- * dot, Feedback), Email
- * (Notifications), the Push switch in place of the web's desktop pop-ups, and
- * the account. A stack screen, opened by the gear
- * in the Inbox tab header (`SettingsButton`), so it has Back and no tab bar.
- */
 export default function SettingsScreen() {
   const router = useRouter();
   const { signOut } = useAuth();
@@ -69,10 +60,12 @@ export default function SettingsScreen() {
               <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
             ))}
           </SettingsSection>
-          <SettingsSection title="App" bodyVariant="list">
-            {APP_SETTINGS_PAGES.map((page) => (
-              <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
-            ))}
+          <SettingsSection title={null} bodyVariant="list">
+            <SubmenuRow
+              icon={APP_SETTINGS_ENTRY.icon}
+              title={APP_SETTINGS_ENTRY.title}
+              onPress={() => router.push(APP_SETTINGS_ENTRY.href)}
+            />
           </SettingsSection>
           <SettingsSection title={null} bodyVariant="list">
             <SubmenuRow

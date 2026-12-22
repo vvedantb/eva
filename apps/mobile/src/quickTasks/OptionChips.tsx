@@ -1,8 +1,7 @@
 import type { api, Id } from "@eva/backend";
 import { PRIORITY_LABELS, PRIORITY_ORDER, TASK_STATUSES, TASK_STATUS_LABELS, type DisplayTaskStatus, type Priority, type TaskStatus } from "@eva/shared";
-import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFolder, IconPlus, IconTag, IconUserPlus } from "@tabler/icons-react-native";
+import { IconFolder, IconPlus, IconTag } from "@tabler/icons-react-native";
 import { SheetRow, Text } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import type { FunctionReturnType } from "convex/server";
@@ -11,18 +10,10 @@ import { Pressable, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { textColor, useScheme } from "@/ui/theme";
 
-type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
-/**
- * The web quick-task option chip (`QUICK_TASK_OPTION_BADGE_CLASS` below `sm`):
- * 40 high, fully round, `bg-secondary`, `px-2.5 gap-1.5`, medium (`text-sm`,
- * up from the web `text-xs`), muted until it holds a value, then the value in
- * the foreground colour.
- */
 export function OptionPill({
   icon,
   label,
@@ -64,7 +55,6 @@ export function OptionPill({
   );
 }
 
-/** The ModelChip or BaseBranchChip from the composer footer, on the option pill fill. */
 export function OptionPillFrame({ children }: { children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -81,7 +71,6 @@ type SheetProps<T> = {
   onChange: (value: T) => void;
 };
 
-/** The web `PriorityPicker`: "No priority", then urgent to low, each with its icon. A pick closes the sheet. */
 export function PrioritySheet({ open, onOpenChange, value, onChange }: SheetProps<Priority | undefined>) {
   const pick = (next: Priority | undefined) => {
     onChange(next);
@@ -120,84 +109,6 @@ export function PriorityChip({ value, onChange }: { value: Priority | undefined;
   );
 }
 
-/**
- * The web `AssigneeSelector` ("Code Reviewer"): searchable, "Unassigned",
- * then the teammates with the dev role. A pick closes the sheet.
- */
-export function ReviewerSheet({
-  open,
-  onOpenChange,
-  users,
-  value,
-  onChange,
-}: SheetProps<Id<"users"> | undefined> & { users: User[] | undefined }) {
-  const scheme = useScheme();
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLowerCase();
-  const reviewers = (users ?? []).filter((user) => user.role === "dev" && getUserDisplayName(user).toLowerCase().includes(query));
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) setSearch("");
-  };
-  const pick = (next: Id<"users"> | undefined) => {
-    onChange(next);
-    close(false);
-  };
-  return (
-    <FooterSheet
-      open={open}
-      onOpenChange={close}
-      title="Code Reviewer"
-      header={
-        <View className="px-2">
-          <SearchInput size="md" value={search} onChange={setSearch} label="Search users" placeholder="Search users..." />
-        </View>
-      }
-    >
-      {"unassigned".includes(query) ? <SheetRow icon={IconUserPlus} title="Unassigned" active={value === undefined} onPress={() => pick(undefined)} /> : null}
-      {reviewers.map((user) => (
-        <SheetRow key={user._id} leading={<InitialsAvatar user={user} size={20} />} title={getUserDisplayName(user)} active={user._id === value} onPress={() => pick(user._id)} />
-      ))}
-      {reviewers.length === 0 && !"unassigned".includes(query) ? (
-        <Text variant="muted" className="py-6 text-center" style={textColor(scheme, "muted")}>
-          No users found
-        </Text>
-      ) : null}
-    </FooterSheet>
-  );
-}
-
-export function ReviewerChip({
-  users,
-  value,
-  onChange,
-}: {
-  users: User[] | undefined;
-  value: Id<"users"> | undefined;
-  onChange: (value: Id<"users"> | undefined) => void;
-}) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  const [open, setOpen] = useState(false);
-  const assigned = value ? users?.find((user) => user._id === value) : undefined;
-  return (
-    <>
-      <OptionPill
-        icon={assigned ? <InitialsAvatar user={assigned} size={20} /> : <IconUserPlus size={14} color={muted} />}
-        label={assigned ? getUserDisplayName(assigned) : "Code Reviewer"}
-        set={assigned !== undefined}
-        accessibilityLabel={`Code reviewer: ${assigned ? getUserDisplayName(assigned) : "Unassigned"}`}
-        expanded={open}
-        onPress={() => setOpen(true)}
-      />
-      <ReviewerSheet open={open} onOpenChange={setOpen} users={users} value={value} onChange={onChange} />
-    </>
-  );
-}
-
-/**
- * The web `TagsPicker`: a searchable list where a row toggles a tag (the
- * sheet stays open), and "Create "x"" adds a new one.
- */
 export function TagsSheet({ open, onOpenChange, allTags, value, onChange }: SheetProps<string[]> & { allTags: string[] }) {
   const scheme = useScheme();
   const [search, setSearch] = useState("");
@@ -243,7 +154,6 @@ export function TagsSheet({ open, onOpenChange, allTags, value, onChange }: Shee
   );
 }
 
-/** The tags pill: "Tags" or "N tags". */
 export function TagsChip({
   allTags,
   value,
@@ -270,7 +180,6 @@ export function TagsChip({
   );
 }
 
-/** The web `ProjectPicker`: searchable, "No project", then the repo's projects. A pick closes the sheet. */
 export function ProjectSheet({
   open,
   onOpenChange,
@@ -341,7 +250,6 @@ export function ProjectChip({
   );
 }
 
-/** The web status picker's rows: each status with its icon, the current one ticked. */
 export function TaskStatusRows({ value, onPick }: { value: TaskStatus; onPick: (status: DisplayTaskStatus) => void }) {
   const scheme = useScheme();
   return TASK_STATUSES.map((status) => {

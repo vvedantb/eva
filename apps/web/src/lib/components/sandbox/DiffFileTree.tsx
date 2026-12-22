@@ -19,12 +19,6 @@ const QUIET_TREE_VARS = {
   "--trees-font-size-override": "14px",
 };
 
-/**
- * Left-hand file tree for the Diffs tab. Renders the changed files as a
- * clickable, nested tree with git-status colours. The model is created once by
- * `useFileTree`, so `DiffsPanel` remounts this component (via `key`) when the
- * set of changed files changes.
- */
 export function DiffFileTree({
   files,
   statuses,

@@ -102,6 +102,14 @@ function send(f: Fixture, name: Name, message: string) {
   });
 }
 
+function post(f: Fixture, name: Name, message: string) {
+  return f.as(name).mutation(api.chats.send, {
+    timeZone: "UTC",
+    target: f.chatId,
+    message,
+  });
+}
+
 async function unread(f: Fixture, name: Name) {
   const chat = await f.as(name).query(api.chatReads.isUnread, {
     parentId: f.chatId,
@@ -147,10 +155,9 @@ describe("chat unread for people's messages", () => {
         }),
       );
       await f.as("Ana").mutation(api.chatReads.markRead, { parentId: f.chatId });
-      await f.as("Ben").mutation(api.sessionWorkflow.addReply, {
+      await f.as("Ben").mutation(api.threads.reply, {
         rootId,
         content: "Two open items.",
-        model: DEFAULT_AI_MODEL,
       });
       expect(await unread(f, "Ana")).toEqual({ chat: false, card: false });
     },
@@ -172,7 +179,7 @@ describe("chat unread for people's messages", () => {
         });
       });
       const content = `${mention(f, "Dan")} can you check the copy?`;
-      expect(await send(f, "Ana", content)).toBe("posted");
+      await post(f, "Ana", content);
 
       expect(await unread(f, "Ana")).toEqual({ chat: false, card: false });
       expect(await unread(f, "Ben")).toEqual({ chat: true, card: true });

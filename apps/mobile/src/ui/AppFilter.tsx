@@ -18,12 +18,6 @@ export type App = FunctionReturnType<typeof api.githubRepos.list>[number];
 
 const savedAppFilter = persistedStore<string>("appFilter", ALL_APPS, jsonParser(z.string()));
 
-/**
- * The app filter of the cross-app lists (Projects, Quick Tasks, Today), as the
- * web `useAppFilter`: one choice saved on this device, an app or "All apps"
- * (the default). `apps` is the one picked, or every app; `showApp` says
- * whether rows name their app (every app, and more than one).
- */
 export function useAppFilter() {
   const repos = useQuery(api.githubRepos.list, {});
   const filter = resolveAppFilter(repos, savedAppFilter.useValue("saved"));
@@ -36,12 +30,11 @@ export function useAppFilter() {
   };
 }
 
-function AppMark({ app, size }: { app: App; size: number }) {
+export function AppMark({ app, size }: { app: App; size: number }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return <RepoLogo logoUrl={app.logoUrl} size={size} fallback={<IconBrandGithub size={size} color={muted} />} />;
 }
 
-/** The web `AppTag` over a card on "All apps": the app's 14 logo and its name, small and muted. */
 export function AppTag({ app }: { app: App }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   return (
@@ -54,12 +47,7 @@ export function AppTag({ app }: { app: App }) {
   );
 }
 
-/**
- * The web `AppFilter` at phone width: the picked app (logo and name), or
- * "All apps", and a chevron, 44 high; a tap opens a sheet with "All apps"
- * then each app, the current one checked.
- */
-export function AppPicker({ repos, value, onChange }: { repos: App[]; value: string; onChange: (value: string) => void }) {
+function AppPicker({ repos, value, onChange }: { repos: App[]; value: string; onChange: (value: string) => void }) {
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
   const selected = repos.find((repo) => repo._id === value);
@@ -94,7 +82,6 @@ export function AppPicker({ repos, value, onChange }: { repos: App[]; value: str
   );
 }
 
-/** The app filter's choices: "All apps" then each app, the current one checked. */
 export function AppChoices({
   repos,
   selected,
@@ -121,23 +108,16 @@ export function AppChoices({
   );
 }
 
-/**
- * A cross-app section: `placeholder` while the apps load, "No repos" with
- * `icon` when there are none, else the app picker over `children` for the
- * shown apps, keyed on the choice so its state starts fresh.
- */
 export function AppSection({
   icon,
-  placeholder,
   children,
 }: {
   icon: ComponentType<IconProps>;
-  placeholder: ReactNode;
   children: (filter: ReturnType<typeof useAppFilter> & { apps: App[] }) => ReactNode;
 }) {
   const filter = useAppFilter();
   const { repos, apps } = filter;
-  if (repos === undefined || apps === undefined) return placeholder;
+  if (repos === undefined || apps === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={icon} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -153,7 +133,6 @@ export function AppSection({
   );
 }
 
-/** The ids of the shown apps, for the per-app queries. */
 export function appIds(apps: readonly App[]): Id<"githubRepos">[] {
   return apps.map((app) => app._id);
 }

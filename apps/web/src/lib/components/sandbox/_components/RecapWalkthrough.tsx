@@ -31,14 +31,6 @@ interface RecapWalkthroughProps {
   scrollRoot: HTMLElement | null;
 }
 
-/**
- * A recap's guided tour, rendered natively: a rail of steps, then the current
- * step's summary, its "Look closely" call when it has one, and the real PR diff
- * of each file it covers. Where a review is in progress (a pending-comments
- * provider above), the diffs take line comments like the Code tab's, drawn on
- * the same patch (the shared ignore-whitespace setting), so a comment sits on
- * the same lines in both views.
- */
 export function RecapWalkthrough({
   steps,
   prUrl,

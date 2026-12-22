@@ -21,19 +21,6 @@ const BATCH_TIME_BUDGET_MS = 4 * 60 * 1000;
 
 const MAX_PAGES_PER_SESSION = 10_000;
 
-/**
- * Gives every existing session a Main chat and moves its transcript onto it,
- * and closes pre-chat "session" turns that nothing can renew any more.
- *
- * Sessions run one at a time, in `_creationTime` order. Each session runs as
- * a chain of `backfillSessionStep` mutations that move a bounded page each,
- * so a heavy transcript never hits the 16 MiB read limit. A session that
- * still fails is logged and skipped; the cursor moves on. Safe to rerun from
- * the start: a migrated session costs a few indexed reads.
- *
- * Run once: `npx convex run _migrations/backfillSessionChats:backfillSessionChats`
- * Then drop the `sessions` members of the message and turn validators.
- */
 export const backfillSessionChats = internalAction({
   args: { cursor: v.optional(v.number()) },
   returns: v.object({
@@ -94,7 +81,6 @@ export const backfillSessionChats = internalAction({
   },
 });
 
-/** The first session created after `cursor`, oldest first. */
 export const nextSession = internalQuery({
   args: { cursor: v.optional(v.number()) },
   returns: v.union(
@@ -114,10 +100,6 @@ export const nextSession = internalQuery({
   },
 });
 
-/**
- * One bounded step of one session's backfill. Returns true when the session
- * is fully migrated; false when transcript rows remain for the next step.
- */
 export const backfillSessionStep = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.boolean(),

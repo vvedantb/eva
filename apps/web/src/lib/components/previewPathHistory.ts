@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { stripPreviewGrantFromPath } from "@/lib/utils/previewGrant";
+import { carryPreviewGrant, stripPreviewGrantFromPath } from "@/lib/utils/previewGrant";
 
 export const PREVIEW_PATH_HISTORY_STORED_LIMIT = 30;
 export const PREVIEW_PATH_HISTORY_VISIBLE_LIMIT = 5;
@@ -32,7 +32,6 @@ function sanitizePreviewPathHistory(paths: string[]): string[] {
   return next;
 }
 
-/** localStorage boundary — JSON.parse stays inside Zod. */
 export function parsePreviewPathHistoryJson(raw: string): string[] {
   try {
     const parsed = historySchema.safeParse(JSON.parse(raw));
@@ -57,4 +56,15 @@ export function filterPreviewPathHistory(
       ? history
       : history.filter((item) => item.toLowerCase().includes(needle));
   return matches.slice(0, PREVIEW_PATH_HISTORY_VISIBLE_LIMIT);
+}
+
+export function buildUrlWithPath(baseUrl: string, path: string): string {
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol === "http:") parsed.protocol = "https:";
+    const fullPath = normalizePreviewPath(path);
+    return carryPreviewGrant(baseUrl, `${parsed.origin}${fullPath}`);
+  } catch {
+    return baseUrl;
+  }
 }

@@ -21,11 +21,6 @@ type RecurringRoutine = FunctionReturnType<typeof api.projects.listRoutines>[num
 
 const ROW_CLASS = "flex-row items-center gap-3 rounded-2xl p-3";
 
-/**
- * A project's Routines tab, as the web `ProjectRoutinesPanel`: its scheduled
- * tasks, soonest first (Cancel ends the schedule and the task), then its
- * recurring routines (an on/off switch and Delete in the ⋯ menu).
- */
 export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
   const theme = EVA_THEME[useScheme()];
   const scheduled = useQuery(api.projects.listScheduledTasks, { projectId });
@@ -38,7 +33,7 @@ export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
   return (
     <ScrollView contentContainerStyle={{ gap: 8, padding: 12 }}>
       {scheduled.map((routine) => (
-        <View key={routine.taskId} className={ROW_CLASS} style={{ backgroundColor: theme.secondary }}>
+        <View key={routine.sessionId} className={ROW_CLASS} style={{ backgroundColor: theme.secondary }}>
           <View className="min-w-0 flex-1">
             <Text numberOfLines={1} className="text-sm" style={{ color: theme.foreground }}>
               {routineTitle(routine)}
@@ -50,7 +45,7 @@ export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
           <Button
             variant="ghost"
             size="sm"
-            onPress={() => void cancel({ taskId: routine.taskId }).catch(() => toast.error("Couldn't cancel the routine"))}
+            onPress={() => void cancel({ sessionId: routine.sessionId }).catch(() => toast.error("Couldn't cancel the routine"))}
           >
             Cancel
           </Button>

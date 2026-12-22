@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useAction } from "convex/react";
 import {
   api,
@@ -68,13 +68,8 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
   );
   const traits = pendingTraits ?? storedRunTraits(recapDoc);
 
-  const streamingEntityId =
-    recapDoc !== null && recapDoc !== undefined
-      ? `pr-recap:${recapDoc._id}`
-      : "";
-  const streaming = useQuery(
-    api.streaming.get,
-    streamingEntityId ? { entityId: streamingEntityId } : "skip",
+  const streaming = useStreamingActivity(
+    recapDoc ? `pr-recap:${recapDoc._id}` : undefined,
   );
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
 
@@ -198,7 +193,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
               </DynamicLink>
             ) : docPath ? (
               <DynamicLink
-                to={toInternalRepoHref(`${basePath}/docs/${docPath}/recap`)}
+                to={toInternalRepoHref(`${basePath}/documents/${docPath}/recap`)}
                 className="hover:text-foreground"
               >
                 Open in Documents

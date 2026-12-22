@@ -1,7 +1,12 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import {
+  claimUsageLimitedComments,
+  linkCommentAnswers,
+} from "../_messages/commentAnswers";
+import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
-  queueRuntimeContinue,
+  queueAutomaticContinue,
   type StickyComposerTraits,
 } from "../_chat/runtimeContinue";
 import { internalMutation } from "../_generated/server";
@@ -62,6 +67,7 @@ import {
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
+import { newestChatRows } from "../_messages/taskEvents";
 
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
@@ -114,13 +120,14 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     next: Doc<"queuedMessages">,
     prepared: TPrepared,
     now: number,
-  ) => Promise<void>;
+  ) => Promise<Id<"messages">[]>;
   startWorkflow: (
     ctx: MutationCtx,
     id: TId,
     entity: TEntity,
     next: Doc<"queuedMessages">,
     prepared: TPrepared,
+    promptIds: readonly Id<"messages">[],
   ) => Promise<WorkflowId>;
   onStarted: (
     ctx: MutationCtx,
@@ -133,6 +140,7 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     id: TId,
     content: string,
     replyTo: Id<"messages"> | undefined,
+    promptIds: readonly Id<"messages">[],
   ) => Promise<void>;
   orchestratorNotifyChild: (
     ctx: MutationCtx,
@@ -196,23 +204,13 @@ async function scheduleDrainAtBackgroundAgentExpiry<
   );
 }
 
-/**
- * The usage-limit hold on `next`, if any: the chat's newest turn ran out of
- * usage on the credential `next` would run on. A message moved to another
- * provider or another account is not held — that is how switching either one
- * sends the queue now.
- */
 export async function usageLimitHoldFor(
   ctx: QueryCtx,
   parentId: ChatQueueId,
   next: Doc<"queuedMessages">,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<UsageLimitHold | null> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
+  const recent = await newestChatRows(ctx.db, parentId, 20);
   const hold = findUsageLimitHold(recent, Date.now());
   return isHeldByUsageLimit(
     hold,
@@ -256,7 +254,7 @@ async function startNextQueuedChatMessage<
   const entity = await config.getEntity(ctx, id);
   if (!entity) return false;
   if (trigger === "turn-ended") {
-    await queueRuntimeContinue(ctx, id, config.stickyTraits(entity));
+    await queueAutomaticContinue(ctx, id, config.stickyTraits(entity));
   }
   if (await isSurfaceBusy(ctx, entity, config)) {
     await scheduleDrainAtBackgroundAgentExpiry(ctx, id, entity, config);
@@ -294,7 +292,13 @@ async function startNextQueuedChatMessage<
     await reclaimQueuedAttachments(ctx, nextMessage);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
-    await config.recordError(ctx, id, `Error: ${reason}`, nextMessage.replyTo);
+    await config.recordError(
+      ctx,
+      id,
+      `Error: ${reason}`,
+      nextMessage.replyTo,
+      nextMessage.sentMessageIds ?? [],
+    );
     await notifyWatchingOrchestrator("error");
     return false;
   }
@@ -326,7 +330,13 @@ async function startNextQueuedChatMessage<
   );
   if (!guard.ok) {
     await reclaimQueuedAttachments(ctx, nextMessage);
-    await config.recordError(ctx, id, guard.error, nextMessage.replyTo);
+    await config.recordError(
+      ctx,
+      id,
+      guard.error,
+      nextMessage.replyTo,
+      nextMessage.sentMessageIds ?? [],
+    );
     await notifyWatchingOrchestrator("error");
     return false;
   }
@@ -334,7 +344,14 @@ async function startNextQueuedChatMessage<
   await clearStreamingActivity(ctx, config.streamingEntityId(id));
 
   const now = Date.now();
-  await config.insertUserMessage(ctx, id, entity, nextMessage, guard.data, now);
+  const promptIds = await config.insertUserMessage(
+    ctx,
+    id,
+    entity,
+    nextMessage,
+    guard.data,
+    now,
+  );
   const activityRef = activityRefForParentId(
     ctx.db,
     config.activityParentId(entity, id),
@@ -362,6 +379,7 @@ async function startNextQueuedChatMessage<
       entity,
       nextMessage,
       guard.data,
+      promptIds,
     );
     await config.onStarted(ctx, id, workflowId, now);
     return true;
@@ -373,16 +391,13 @@ async function startNextQueuedChatMessage<
       id,
       `Error: ${errorMessage}`,
       nextMessage.replyTo,
+      promptIds,
     );
     await notifyWatchingOrchestrator("error");
     return false;
   }
 }
 
-/**
- * The user bubble of a queued message: at dequeue, or at send for an instant
- * send (`_chat/instantSend.ts`), which then marks the row `shownAsSent`.
- */
 export async function insertQueuedUserMessage(
   ctx: MutationCtx,
   params: {
@@ -393,9 +408,9 @@ export async function insertQueuedUserMessage(
     providerAccountId: Id<"userProviderAccounts"> | undefined;
     now: number;
   },
-): Promise<void> {
+): Promise<Id<"messages">> {
   const { next, session, providerAccountId } = params;
-  await ctx.db.insert("messages", {
+  const messageId = await ctx.db.insert("messages", {
     parentId: params.chatId,
     role: "user",
     content: next.displayContent ?? next.content,
@@ -415,6 +430,9 @@ export async function insertQueuedUserMessage(
     coordinatorLink: next.coordinatorLink,
     taskRun: next.taskRun,
   });
+  const row = await ctx.db.get(messageId);
+  if (row) await recordChatPoster(ctx, params.chatId, row);
+  return messageId;
 }
 
 type SessionQueuePrepared = {
@@ -423,7 +441,6 @@ type SessionQueuePrepared = {
   providerAccountId: Id<"userProviderAccounts"> | undefined;
 };
 
-/** Reverts the durable rows created immediately before a queued workflow start. */
 export async function rollbackQueuedChatStart(
   ctx: MutationCtx,
   params: {
@@ -497,17 +514,20 @@ const sessionChatQueueConfig: ChatQueueConfig<
     return { ok: true, data: { repo, model: next.model, providerAccountId } };
   },
   insertUserMessage: async (ctx, id, { session }, next, prepared, now) => {
-    if (next.replyTo !== undefined || next.shownAsSent === true) return;
-    await insertQueuedUserMessage(ctx, {
-      chatId: id,
-      session,
-      next,
-      model: prepared.model,
-      providerAccountId: prepared.providerAccountId,
-      now,
-    });
+    if (next.replyTo !== undefined) return [];
+    if (next.shownAsSent === true) return next.sentMessageIds ?? [];
+    return [
+      await insertQueuedUserMessage(ctx, {
+        chatId: id,
+        session,
+        next,
+        model: prepared.model,
+        providerAccountId: prepared.providerAccountId,
+        now,
+      }),
+    ];
   },
-  startWorkflow: async (ctx, id, { session, chat }, next, prepared) => {
+  startWorkflow: async (ctx, id, { session, chat }, next, prepared, promptIds) => {
     const placeholderMessageId = await ctx.db.insert("messages", {
       parentId: id,
       role: "assistant",
@@ -518,6 +538,10 @@ const sessionChatQueueConfig: ChatQueueConfig<
     });
     if (next.replyTo !== undefined) {
       await bumpThreadRoot(ctx, next.replyTo, undefined);
+    }
+    await linkCommentAnswers(ctx, promptIds, placeholderMessageId);
+    if (next.replyTo === undefined) {
+      await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
@@ -541,7 +565,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
       fastMode: next.fastMode,
     });
     if (usesChatDaemon(model)) {
-      const { prompt } = await buildSessionPrompt(ctx, {
+      const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
         session,
         chat,
         repo: prepared.repo,
@@ -555,6 +579,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           turnId,
           attachmentStorageIds: next.attachmentStorageIds,
           model,
+          coordinatorContext,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
@@ -600,8 +625,8 @@ const sessionChatQueueConfig: ChatQueueConfig<
     await ctx.db.patch(id, { updatedAt: now });
     await trackSessionChatWorkflow(ctx, id, workflowId);
   },
-  recordError: async (ctx, id, content, replyTo) => {
-    await ctx.db.insert("messages", {
+  recordError: async (ctx, id, content, replyTo, promptIds) => {
+    const errorId = await ctx.db.insert("messages", {
       parentId: id,
       role: "assistant",
       content,
@@ -609,16 +634,11 @@ const sessionChatQueueConfig: ChatQueueConfig<
       replyTo,
     });
     if (replyTo !== undefined) await bumpThreadRoot(ctx, replyTo, undefined);
+    await linkCommentAnswers(ctx, promptIds, errorId);
     await ctx.db.patch(id, { updatedAt: Date.now() });
   },
   orchestratorNotifyChild: async (ctx, { session }, id) => {
     const owner = sessionOwner(session);
-    if (owner.kind === "task") {
-      const task = await ctx.db.get(owner.taskId);
-      return task?.watchedByAve === undefined
-        ? undefined
-        : { kind: "task", taskId: owner.taskId };
-    }
     if (owner.kind === "project") {
       const project = await ctx.db.get(owner.projectId);
       return project?.watchedByAve === undefined
@@ -632,11 +652,6 @@ const sessionChatQueueConfig: ChatQueueConfig<
   defaultStartErrorMessage: "Failed to start queued message.",
 };
 
-/**
- * The drain every session-chat turn ending calls: the chat that just finished
- * (its trigger as given), or the session's chat when no chat finished (a
- * quiet drain, e.g. the sandbox came up). Returns whether a turn started.
- */
 export async function drainSessionChatQueues(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -661,12 +676,6 @@ export async function drainSessionChatQueues(
   );
 }
 
-/**
- * A drain that is not a turn ending — sandbox ready, a fresh enqueue, a
- * usage-limit resume, a provider switch. Never wakes a watching orchestrator,
- * and wakes a sleeping sandbox rather than starting a turn on it (see
- * `startNextQueuedChatMessage`).
- */
 export async function drainChatQueueQuietly(
   ctx: MutationCtx,
   parentId: string,
@@ -688,11 +697,6 @@ export async function drainChatQueueQuietly(
   return false;
 }
 
-/**
- * Scheduled quiet drain: resumes a queue held by a usage limit
- * (`usageLimitHoldFor`), and drains after a sandbox start (scheduled by the
- * sandbox modules, which cannot import these helpers without a cycle).
- */
 export const drainQueueQuietly = internalMutation({
   args: { parentId: queuedMessageFields.parentId },
   returns: v.null(),
@@ -702,16 +706,6 @@ export const drainQueueQuietly = internalMutation({
   },
 });
 
-/**
- * Scheduled turn-ended drain. Used for the releases the surfaces cannot signal
- * themselves: the last backgrounded subagent settling
- * (`scheduleQueueDrainAfterBackgroundAgents`), and a subagent that never
- * settles ageing past the block cap (`scheduleDrainAtBackgroundAgentExpiry`).
- * The stall watchdog uses it too (`scheduleTurnEndedDrain`), so a failing
- * drain can never roll back the closing of a dead turn. The name predates
- * the watchdog use; it stays, because functions already scheduled under it
- * must still resolve after a deploy.
- */
 export const drainQueueAfterBackgroundAgents = internalMutation({
   args: { parentId: queuedMessageFields.parentId },
   returns: v.null(),
@@ -725,11 +719,6 @@ export const drainQueueAfterBackgroundAgents = internalMutation({
   },
 });
 
-/**
- * Called by each surface's `updateBackgroundAgents` after merging a daemon
- * patch. Schedules the retry drain only once the merged roster has nothing
- * still running, so a mid-fan-out settle costs nothing.
- */
 export async function scheduleQueueDrainAfterBackgroundAgents(
   ctx: MutationCtx,
   parentId: ChatQueueId,

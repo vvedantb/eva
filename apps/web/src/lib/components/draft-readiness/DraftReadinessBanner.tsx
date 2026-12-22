@@ -13,12 +13,6 @@ interface DraftReadinessBannerProps {
   className?: string;
 }
 
-/**
- * Compact amber strip beside the draft — the quick-task description or the
- * chat composer — when it looks too vague for an agent to start on. Advisory
- * only: nothing blocks sending, and dismissing hides it for the text it was
- * judged against.
- */
 export function DraftReadinessBanner({
   result,
   onDismiss,

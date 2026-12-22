@@ -12,7 +12,6 @@ import {
 } from "../prBody";
 import { isLivePrState } from "@eva/shared";
 import { buildEvaSessionUrl, buildEvaTaskUrl } from "../_env/webAppUrl";
-import { sessionOwnerTaskId } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { extractPrNumber } from "./helpers";
 import { isBranchNotAheadError } from "./prErrors";
@@ -26,14 +25,6 @@ import { sessionPullRequestLabels } from "./prLabels";
 import { getPullRequest, patchPullRequest } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
-/**
- * Promotes a session's draft PR to ready-for-review. Called when the user
- * clicks "Send for Review". Draft PRs are opened automatically after the first
- * successful agent push (`createDraftSessionPr`); this path only flips draft →
- * open. If a draft is somehow missing (older sessions), it creates one first
- * then promotes so the button still works. The session stays active and
- * editable — archiving is a separate explicit action.
- */
 export const createSessionPr = action({
   args: { sessionId: v.id("sessions") },
   returns: v.object({ url: v.string() }),
@@ -90,6 +81,7 @@ export const createSessionPr = action({
         prUrl,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
+        owner: { kind: "session", sessionId: args.sessionId },
       });
     }
 
@@ -137,7 +129,6 @@ async function siblingPullRequests(
   sessionRepoId: Id<"sessionRepos"> | undefined,
 ): Promise<SiblingPr[]> {
   const others = sessionPrs.filter((pr) => {
-    if (pr.owner.kind === "task") return true;
     return (
       pr.owner.kind === "session" &&
       !(
@@ -159,14 +150,6 @@ async function siblingPullRequests(
   );
 }
 
-/**
- * Opens a draft PR for a session branch after the first successful push.
- * Idempotent: returns the existing prUrl when one is already stored.
- * Returns null (no alert) when the branch has no commits ahead of base —
- * plan-only turns push the branch tip but have nothing to review yet; later
- * turns with commits retry and open the draft.
- * Called from sessionExecuteWorkflow after pushSandboxBranch succeeds.
- */
 export const createDraftSessionPr = internalAction({
   args: { sessionId: v.id("sessions") },
   returns: v.union(v.string(), v.null()),
@@ -180,7 +163,13 @@ export const createDraftSessionPr = internalAction({
     if (!session) return null;
     if (!session.branchName) return null;
     const existing = sessionRepoPullRequest(sessionPrs, undefined);
-    if (existing) return existing.prUrl;
+    if (
+      existing &&
+      (existing.headBranch === undefined ||
+        existing.headBranch === session.branchName)
+    ) {
+      return existing.prUrl;
+    }
 
     const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
       id: session.repoId,
@@ -248,13 +237,6 @@ export const createDraftSessionPr = internalAction({
   },
 });
 
-/**
- * Opens a draft PR for one linked repo's branch after its first successful
- * push, mirroring `createDraftSessionPr` for the primary. Idempotent: returns
- * the existing prUrl when the row already has one. Called from
- * `sessionExecuteWorkflow` after `pushLinkedRepoBranches` reports a repo as
- * newly published.
- */
 export const createDraftSessionRepoPr = internalAction({
   args: { sessionRepoId: v.id("sessionRepos") },
   returns: v.union(v.string(), v.null()),
@@ -281,20 +263,12 @@ export const createDraftSessionRepoPr = internalAction({
     });
     if (!primaryRepo) return null;
 
-    const taskId = sessionOwnerTaskId(session);
-    const task = taskId
-      ? await ctx.runQuery(internal.agentTasks.getInternal, { id: taskId })
-      : null;
-    const taskPrs = task
-      ? await ctx.runQuery(internal.pullRequests.listForOwnerInternal, {
-          owner: { kind: "task", taskId: task._id },
-        })
-      : [];
+    const work = await ctx.runQuery(internal._sessions.internal.getWorkInternal, {
+      id: session._id,
+    });
+    const task = work?.projectId === undefined ? null : work;
 
-    const siblingPrs = [
-      ...(await siblingPullRequests(ctx, taskPrs, undefined)),
-      ...(await siblingPullRequests(ctx, sessionPrs, linkedRepo._id)),
-    ];
+    const siblingPrs = await siblingPullRequests(ctx, sessionPrs, linkedRepo._id);
 
     const evaUrl = task
       ? buildEvaTaskUrl(
@@ -312,7 +286,7 @@ export const createDraftSessionRepoPr = internalAction({
         );
     const body = appendRelatedPrsSection(
       buildPrBody(
-        task ? buildTaskPrSections(task.description, []) : [],
+        task ? buildTaskPrSections(task.description) : [],
         evaUrl,
       ),
       siblingPrs,
@@ -354,7 +328,7 @@ export const createDraftSessionRepoPr = internalAction({
       `[github] Created draft PR for sessionRepo ${args.sessionRepoId}: ${result}`,
     );
 
-    const taskPr = taskPrs.find((pr) => pr.primary && isLivePrState(pr.state));
+    const taskPr = sessionPrs.find((pr) => pr.primary && isLivePrState(pr.state));
     if (task && taskPr) {
       await patchTaskPrRelatedPrs(ctx, task._id, taskPr);
     }
@@ -365,14 +339,14 @@ export const createDraftSessionRepoPr = internalAction({
 
 async function patchTaskPrRelatedPrs(
   ctx: ActionCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   taskPr: Doc<"pullRequests">,
 ): Promise<void> {
   try {
     const [repo, relatedPrs] = await Promise.all([
       ctx.runQuery(internal.githubRepos.getInternal, { id: taskPr.repoId }),
       ctx.runQuery(internal.pullRequests.taskRelatedPrLinksInternal, {
-        taskId,
+        sessionId,
       }),
     ]);
     if (!repo) return;
@@ -394,13 +368,6 @@ async function patchTaskPrRelatedPrs(
   }
 }
 
-/**
- * Joins a stacked session's new PR to the GitHub stack of the PR it was started
- * on. Scheduled after the draft opens rather than awaited, and best-effort: a
- * repository without stacked PRs, or a parent that is no longer the top of its
- * stack, leaves an ordinary PR whose base is the parent's branch — still
- * reviewable and mergeable, only without the one-step stack merge.
- */
 export const linkSessionPrToStack = internalAction({
   args: {
     repoId: v.id("githubRepos"),

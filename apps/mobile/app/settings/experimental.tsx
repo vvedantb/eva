@@ -16,13 +16,6 @@ import { Text, View } from "react-native";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Settings → Experimental, as the web page: its intro, a search over the
- * flags, and each group's flags as switches (`EXPERIMENTAL_FLAG_GROUPS`, the
- * one list both apps read). Simple view is a master switch over its parts,
- * which sit indented under it, title only. A flag is per account, so it
- * follows you between the web and the phone.
- */
 export default function ExperimentalSettingsScreen() {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const [search, setSearch] = useState("");

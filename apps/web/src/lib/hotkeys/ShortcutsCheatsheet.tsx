@@ -30,15 +30,6 @@ function SectionHeading({ children }: { children: string }) {
   );
 }
 
-/**
- * Every app-level shortcut on one screen, mounted once in the app chrome and
- * opened by `Mod+/` or from spotlight.
- *
- * The list is generated from the registry rather than written out, so a
- * shortcut cannot ship without appearing here, and each row shows the binding
- * currently in force rather than the default. Editing keys come last, read-only
- * — they belong to whatever is focused and cannot be rebound.
- */
 export function ShortcutsCheatsheet() {
   const open = useShortcutsCheatsheetOpen();
 

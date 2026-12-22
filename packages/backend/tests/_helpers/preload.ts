@@ -8,7 +8,7 @@ plugin({
   name: "convex-test-bun",
   setup(build) {
     build.onLoad(
-      { filter: /node_modules\/@convex-dev\/[^/]+\/src\/test\.ts$/ },
+      { filter: /node_modules[\\/]@convex-dev[\\/][^\\/]+[\\/]src[\\/]test\.ts$/ },
       async ({ path: file }) => {
         const dir = path.dirname(file);
         const source = await Bun.file(file).text();
@@ -16,7 +16,7 @@ plugin({
           const entries = Array.from(
             new Glob(pattern.replace(/^\.\//, "")).scanSync(dir),
             (match) =>
-              `${JSON.stringify(`./${match}`)}: () => import(${JSON.stringify(path.join(dir, match))})`,
+              `${JSON.stringify(`./${match.replaceAll("\\", "/")}`)}: () => import(${JSON.stringify(path.join(dir, match))})`,
           );
           return `({${entries.join(",")}})`;
         });
@@ -25,7 +25,7 @@ plugin({
     );
 
     build.onLoad(
-      { filter: /node_modules\/convex-test\/dist\/index\.js$/ },
+      { filter: /node_modules[\\/]convex-test[\\/]dist[\\/]index\.js$/ },
       async ({ path: file }) => {
         const source = await Bun.file(file).text();
         if (!source.includes(SCHEDULER_DELAY)) {

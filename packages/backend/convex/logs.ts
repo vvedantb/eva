@@ -1,12 +1,13 @@
 import { v } from "convex/values";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import { mergedStream, stream } from "convex-helpers/server/stream";
+import schema from "./schema";
+import { groupRuns, logTotals } from "@eva/shared/usageLogs";
 import { internalMutation, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authQuery, hasRepoAccess } from "./functions";
-import {
-  buildTaskProjectIdLookup,
-  resolveLogProjectId,
-} from "./_logs/resolveProjectId";
-import { deriveLogUsage } from "./_logs/usage";
+import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
+import { contextUsageValidator, readContextUsage } from "./_logs/contextUsage";
+import { insertLog } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -14,7 +15,6 @@ function readLogsByEntity(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
   entityId: string,
-  order: "asc" | "desc",
 ) {
   return readAllPages((cursor) =>
     pagedReader(db)
@@ -22,7 +22,17 @@ function readLogsByEntity(
       .withIndex("by_repo_and_entity", (q) =>
         q.eq("repoId", repoId).eq("entityId", entityId),
       )
-      .order(order)
+      .order("desc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readLogsByProject(db: DatabaseReader, projectId: Id<"projects">) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("logs")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .order("desc")
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
 }
@@ -64,7 +74,6 @@ function toLogDto(entry: Doc<"logs">, projectId: Id<"projects"> | undefined) {
     entityType: entry.entityType,
     entityId: entry.entityId,
     entityTitle: entry.entityTitle,
-    rawResultEvent: entry.rawResultEvent,
     projectId,
     createdAt: entry.createdAt,
     ...usageOf(entry),
@@ -76,13 +85,11 @@ const logDtoValidator = v.object({
   entityType: v.string(),
   entityId: v.string(),
   entityTitle: v.string(),
-  rawResultEvent: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
   createdAt: v.number(),
   ...logUsageFields,
 });
 
-/** Inserts a new log entry for a repo entity (internal use only). */
 export const log = internalMutation({
   args: {
     entityType: v.string(),
@@ -94,188 +101,185 @@ export const log = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.insert("logs", {
-      entityType: args.entityType,
-      entityId: args.entityId,
-      entityTitle: args.entityTitle,
-      rawResultEvent: args.rawResultEvent,
-      repoId: args.repoId,
-      projectId: args.projectId,
-      createdAt: Date.now(),
-      ...deriveLogUsage(args.rawResultEvent),
-    });
+    await insertLog(ctx.db, args);
     return null;
   },
 });
 
-/** Gets all log entries for a specific entity (task, session, etc.). */
-export const getByEntityId = authQuery({
+/** The context meter of one chat, or of a project across every run tagged with it. */
+export const contextUsage = authQuery({
   args: {
     repoId: v.id("githubRepos"),
-    entityId: v.string(),
+    scope: v.union(
+      v.object({ kind: v.literal("chat"), entityId: v.string() }),
+      v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+    ),
   },
-  returns: v.array(logDtoValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
+  returns: v.union(contextUsageValidator, v.null()),
+  handler: async (ctx, { repoId, scope }) => {
+    if (!(await hasRepoAccess(ctx.db, repoId, ctx.userId))) return null;
+    if (scope.kind === "chat") {
+      return readContextUsage(
+        ctx.db,
+        await readLogsByEntity(ctx.db, repoId, scope.entityId),
+      );
     }
-
-    const logs = await readLogsByEntity(
+    const project = await ctx.db.get(scope.projectId);
+    if (!project || project.repoId !== repoId) return null;
+    return readContextUsage(
       ctx.db,
-      args.repoId,
-      args.entityId,
-      "desc",
+      await readLogsByProject(ctx.db, scope.projectId),
     );
-
-    return logs.map((entry) => toLogDto(entry, entry.projectId));
   },
 });
 
-/** Gets all log entries that belong to a project. Covers project chats and
- *  any project-scoped tasks (quickTask, task-chat) tagged with this
- *  projectId, so callers can aggregate the project's full usage. */
-export const getByProjectId = authQuery({
+const MAX_PAGE_ITEMS = 100;
+const MAX_ROWS_READ = 2000;
+
+const usageTotalsValidator = {
+  costUsd: v.number(),
+  completions: v.number(),
+};
+
+/**
+ * The Stats Runs sidebar for the picked apps and range: the period's totals,
+ * then one entry per project and one per type for runs outside a project,
+ * each spend-desc. Reads only the small usage columns of each row.
+ */
+export const runGroups = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
-    projectId: v.id("projects"),
-  },
-  returns: v.array(logDtoValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-    const project = await ctx.db.get(args.projectId);
-    if (!project || project.repoId !== args.repoId) {
-      return [];
-    }
-
-    const [tagged, tasks] = await Promise.all([
-      readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("logs")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-          .order("desc")
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
-      readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("agentTasks")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
-    ]);
-
-    const seenIds = new Set(tagged.map((entry) => String(entry._id)));
-    const untagged: Doc<"logs">[] = [];
-    const logsByTask = await Promise.all(
-      tasks.map((task) =>
-        readLogsByEntity(ctx.db, args.repoId, String(task._id), "asc"),
-      ),
-    );
-
-    for (const taskLogs of logsByTask) {
-      for (const entry of taskLogs) {
-        if (entry.projectId !== undefined) continue;
-        const id = String(entry._id);
-        if (seenIds.has(id)) continue;
-        seenIds.add(id);
-        untagged.push(entry);
-      }
-    }
-
-    const combined = [...tagged, ...untagged];
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, combined);
-
-    const resolved = combined.flatMap((entry) => {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId !== args.projectId) return [];
-      return [toLogDto(entry, projectId)];
-    });
-
-    return resolved.sort((a, b) => b.createdAt - a.createdAt);
-  },
-});
-
-/** Lists log entries for a repo, optionally filtered by start time. */
-export const listByRepo = authQuery({
-  args: {
-    repoId: v.id("githubRepos"),
+    repoIds: v.array(v.id("githubRepos")),
     startTime: v.optional(v.number()),
   },
-  returns: v.array(logDtoValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-
-    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
-
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    return all.map((entry) =>
-      toLogDto(entry, resolveLogProjectId(ctx, entry, projectByTaskId)),
-    );
-  },
-});
-
-/** Lists log entries grouped by project for a repo. Returns project metadata
- *  alongside an aggregated cost total so the UI can show per-project spending. */
-export const listByProject = authQuery({
-  args: {
-    repoId: v.id("githubRepos"),
-    startTime: v.optional(v.number()),
-  },
-  returns: v.array(
-    v.object({
-      projectId: v.id("projects"),
-      projectTitle: v.string(),
-      logs: v.array(logDtoValidator),
+  returns: v.object({
+    totals: v.object({
+      ...usageTotalsValidator,
+      durationMs: v.number(),
+      inputTokens: v.number(),
+      outputTokens: v.number(),
     }),
-  ),
+    projects: v.array(
+      v.object({
+        projectId: v.id("projects"),
+        title: v.string(),
+        ...usageTotalsValidator,
+      }),
+    ),
+    types: v.array(v.object({ entityType: v.string(), ...usageTotalsValidator })),
+  }),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-      return [];
-    }
-
-    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
-
-    const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
-
-    const projectTitles = new Map<string, string>();
-
-    type LogEntry = ReturnType<typeof toLogDto>;
-
-    const groups = new Map<
-      string,
-      { projectId: Id<"projects">; logs: LogEntry[] }
-    >();
-
-    for (const entry of all) {
-      const projectId = resolveLogProjectId(ctx, entry, projectByTaskId);
-      if (projectId === undefined) continue;
-      const pidStr = String(projectId);
-      if (!projectTitles.has(pidStr)) {
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    const perRepo = await Promise.all(
+      repoIds.map((repoId) => readLogsByRepoSince(ctx.db, repoId, args.startTime)),
+    );
+    const rows = perRepo.flat();
+    const totals = logTotals(rows);
+    const { projects, other } = groupRuns(rows, (projectId) => projectId);
+    const projectRows = await Promise.all(
+      projects.map(async (group) => {
+        const projectId = ctx.db.normalizeId("projects", group.key);
+        if (projectId === null) return [];
         const project = await ctx.db.get(projectId);
-        if (!project) continue;
-        projectTitles.set(pidStr, project.title);
-      }
-      const logEntry: LogEntry = toLogDto(entry, projectId);
-      const existing = groups.get(pidStr);
-      if (existing) {
-        existing.logs.push(logEntry);
-      } else {
-        groups.set(pidStr, {
-          projectId,
-          logs: [logEntry],
-        });
-      }
-    }
-
-    return Array.from(groups.values()).map((data) => ({
-      projectId: data.projectId,
-      projectTitle:
-        projectTitles.get(String(data.projectId)) ?? "Unknown Project",
-      logs: data.logs,
-    }));
+        return [
+          {
+            projectId,
+            title: project?.title ?? "Deleted project",
+            costUsd: group.total,
+            completions: group.logs.length,
+          },
+        ];
+      }),
+    );
+    return {
+      totals: {
+        costUsd: totals.totalCost,
+        completions: rows.length,
+        durationMs: totals.totalDuration,
+        inputTokens: totals.totalInput,
+        outputTokens: totals.totalOutput,
+      },
+      projects: projectRows.flat(),
+      types: other.map((group) => ({
+        entityType: group.key,
+        costUsd: group.total,
+        completions: group.logs.length,
+      })),
+    };
   },
 });
+
+export const runGroupValidator = v.union(
+  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+  v.object({ kind: v.literal("type"), entityType: v.string() }),
+);
+
+/**
+ * One Runs group's completions, newest first, a page at a time. Search
+ * matches the run title on the server, so it covers pages not loaded yet.
+ */
+export const runsPage = authQuery({
+  args: {
+    repoIds: v.array(v.id("githubRepos")),
+    startTime: v.optional(v.number()),
+    group: runGroupValidator,
+    search: v.string(),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(logDtoValidator),
+  handler: async (ctx, { paginationOpts, ...args }) => {
+    const empty = { page: [], isDone: true, continueCursor: "" };
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    const since = args.startTime ?? 0;
+    const { group } = args;
+    const sources =
+      group.kind === "project"
+        ? await projectSource(ctx.db, repoIds, group.projectId, since)
+        : repoIds.map((repoId) =>
+            stream(ctx.db, schema)
+              .query("logs")
+              .withIndex("by_repo_project_type_and_created", (q) =>
+                q
+                  .eq("repoId", repoId)
+                  .eq("projectId", undefined)
+                  .eq("entityType", group.entityType)
+                  .gte("createdAt", since),
+              )
+              .order("desc"),
+          );
+    if (sources.length === 0) return empty;
+    const needle = args.search.trim().toLowerCase();
+    const merged = mergedStream(sources, ["createdAt"]);
+    const runs = needle
+      ? merged.filterWith(async (entry) =>
+          entry.entityTitle.toLowerCase().includes(needle),
+        )
+      : merged;
+    const result = await runs.paginate({
+      ...paginationOpts,
+      numItems: Math.min(paginationOpts.numItems, MAX_PAGE_ITEMS),
+      maximumRowsRead: paginationOpts.endCursor ? undefined : MAX_ROWS_READ,
+    });
+    return {
+      ...result,
+      page: result.page.map((entry) => toLogDto(entry, entry.projectId)),
+    };
+  },
+});
+
+async function projectSource(
+  db: DatabaseReader,
+  repoIds: Id<"githubRepos">[],
+  projectId: Id<"projects">,
+  since: number,
+) {
+  const project = await db.get(projectId);
+  if (!project || !repoIds.includes(project.repoId)) return [];
+  return [
+    stream(db, schema)
+      .query("logs")
+      .withIndex("by_project", (q) =>
+        q.eq("projectId", projectId).gte("createdAt", since),
+      )
+      .order("desc"),
+  ];
+}

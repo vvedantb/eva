@@ -32,8 +32,6 @@ agent-browser get url                     # expect .../home
 
 **Gotchas:**
 
-- The URL must be `?agent=true` (boolean). `/?agent` (no value) throws a `SearchParamError`
-  ("Expected boolean, received string") and you land on an error boundary.
 - If it sticks on `/agent-callback?ticket=…` showing "Signing in…", check
   `agent-browser console` — `You're already signed in` means the session is fine; just
   navigate straight to your target page (e.g. `…/home` or a repo page).

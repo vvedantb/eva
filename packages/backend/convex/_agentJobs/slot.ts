@@ -22,11 +22,6 @@ function busyMessage(owner: AgentJobOwner): string {
     : "This job is already running.";
 }
 
-/**
- * Starts a one-shot agent job: refuses while another job holds the owner's
- * slot, fills the slot with the new workflow and schedules the backstop. Every
- * job starts here, so no start path can overwrite a running job's slot.
- */
 export async function startAgentJob(
   ctx: MutationCtx,
   ownerId: AgentJobOwnerId,
@@ -89,12 +84,6 @@ async function ephemeralJobSandbox(
   }
 }
 
-/**
- * Stops a job from outside its workflow (cancel, stall, backstop). A
- * cancelled workflow never reaches its `finally`, so this closes the turn,
- * clears the streaming rows and deletes the ephemeral sandbox in its place.
- * The caller writes the owner's own end state.
- */
 export async function stopAgentJob(
   ctx: MutationCtx,
   owner: AgentJobOwner,
@@ -122,11 +111,6 @@ export async function stopAgentJob(
   }
 }
 
-/**
- * Tears down a job that ran too long or stalled, when it still holds the
- * owner's slot, and marks the owner failed. Shared by the `TURN_BACKSTOP_MS`
- * backstop (`agentJobs.handleStale`) and the turn lease reconciler.
- */
 export async function tearDownStaleAgentJob(
   ctx: MutationCtx,
   owner: AgentJobOwner,

@@ -18,11 +18,6 @@ const NON_REPO_PATH_PREFIXES = new Set([
   "p",
 ]);
 
-/**
- * Public href for a repo. Monorepo apps use `name/app` so the address bar and
- * raw `<a href>` never show `repo--app`. Router matching still uses the
- * encoded form via {@link toInternalRepoHref} / the rewrite in `main.tsx`.
- */
 export function repoHref(
   owner: string,
   name: string,
@@ -31,7 +26,6 @@ export function repoHref(
   return repoBasePath({ owner, name, rootDirectory });
 }
 
-/** An app's Settings page: Repository by default, or `subPath` under `/settings`. */
 export function appSettingsHref(
   repo: { owner: string; name: string; rootDirectory?: string },
   subPath = "/config",
@@ -39,7 +33,6 @@ export function appSettingsHref(
   return `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/settings${subPath}`;
 }
 
-/** @deprecated Alias of {@link repoHref} — both are slash form now. */
 export function repoPublicHref(
   owner: string,
   name: string,
@@ -48,16 +41,11 @@ export function repoPublicHref(
   return repoHref(owner, name, rootDirectory);
 }
 
-/**
- * Build the router's internal `$repo` param (`name` or `name--app`) for a repo
- * that is not in the URL — e.g. mounting a repo-scoped tree from a global route.
- */
 export function encodeRepoParam(name: string, rootDirectory?: string): string {
   const appName = rootDirectory?.split("/").pop();
   return appName ? `${name}--${appName}` : name;
 }
 
-/** Parse the router's internal `$repo` param (`name` or `name--app`). */
 export function decodeRepoParam(repoParam: string): {
   name: string;
   appName: string | undefined;
@@ -69,27 +57,6 @@ export function decodeRepoParam(repoParam: string): {
   };
 }
 
-/**
- * Browser slash URL → router internal `--` URL.
- * `/owner/repo/app/…` → `/owner/repo--app/…`
- *
- * When you need it, and when you do not — `repoUrlRouterContract.test.ts` pins
- * both, because the answer differs by call site and guessing has cost two bugs:
- *
- * - `<Link to>` / `router.buildLocation`: **required**. These never cross the
- *   history boundary where `main.tsx`'s `rewrite.input` runs, so a display-form
- *   target matches no route. The href still renders correctly and a click still
- *   works, but active styling and `defaultPreload: "intent"` silently stop.
- * - `navigate({ to })`: **redundant**. A real navigation commits through
- *   history, so the rewrite already converts it. Harmless (the function is
- *   idempotent) and kept for uniformity — but a missing one here is not a bug,
- *   so do not reach for it to explain a broken redirect. PR #802 did exactly
- *   that; the real cause was an unrelated nuqs URL write.
- *
- * Anything user-visible — `<a href>`, `window.location`, copy-link buttons —
- * wants {@link repoHref} or {@link toDisplayRepoHref} instead. `repo--app` must
- * never reach the address bar.
- */
 export function toInternalRepoHref(href: string): string {
   const { pathname, suffix } = splitHref(href);
   const segments = pathname.split("/").filter(Boolean);
@@ -106,11 +73,6 @@ export function toInternalRepoHref(href: string): string {
   return href;
 }
 
-/**
- * Router internal `--` URL → browser slash URL.
- * `/owner/repo--app/…` → `/owner/repo/app/…`
- * An app named like a repo section stays `--`, as in {@link repoHref}.
- */
 export function toDisplayRepoHref(href: string): string {
   const { pathname, suffix } = splitHref(href);
   const segments = pathname.split("/").filter(Boolean);

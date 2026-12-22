@@ -59,10 +59,6 @@ async function nativeExitCrash(): Promise<LastCrash | null> {
   };
 }
 
-/**
- * Reads the saved crash once at start (`app/_layout.tsx`): a JS fatal first, else Android's record.
- * Android's record is always read, so it is marked seen: a JS fatal also leaves one, and it must not show again on the next launch.
- */
 export async function loadLastCrash(): Promise<void> {
   try {
     const native = await nativeExitCrash().catch(() => null);
@@ -73,7 +69,6 @@ export async function loadLastCrash(): Promise<void> {
   }
 }
 
-/** Forgets the shown crash. */
 export function dismissLastCrash() {
   publish(null);
   void SecureStore.deleteItemAsync(KEY).catch(() => {});
@@ -89,7 +84,6 @@ export function useLastCrash(): LastCrash | null {
   );
 }
 
-/** The text Copy puts on the clipboard. */
 export function crashDetails(crash: LastCrash): string {
   return [`Eva ${crash.version}, ${new Date(crash.at).toISOString()}`, `${crash.name}: ${crash.message}`, crash.stack].join("\n");
 }

@@ -6,7 +6,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { sandboxPausedAlertText } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const HOUR = 60 * 60 * 1000;
@@ -31,24 +31,24 @@ async function fixture() {
       sandboxId: "sbx-session",
       updatedAt: now - 3 * HOUR,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const projectId = await ctx.db.insert("projects", {
       repoId,
-      title: "Idle task",
-      status: "code_review",
-      createdAt: now - 3 * HOUR,
-      updatedAt: now - 3 * HOUR,
-      createdBy: userId,
+      userId,
+      title: "Project",
+      rawInput: "Project",
     });
-    const taskSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "task", taskId },
+    const taskSessionId = await insertProjectSession(ctx.db, {
+      projectId,
       repoId,
       userId,
       title: "Idle task",
+      workStatus: "code_review",
       status: "active",
       sandboxId: "sbx-task",
+      createdAt: now - 3 * HOUR,
       updatedAt: now - 3 * HOUR,
     });
-    return { userId, repoId, sessionId, taskId, taskSessionId };
+    return { userId, repoId, sessionId, taskSessionId };
   });
   return { t, ...ids };
 }

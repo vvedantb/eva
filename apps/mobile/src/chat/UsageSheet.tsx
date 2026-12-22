@@ -2,9 +2,9 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  aggregateUsage,
   CONTEXT_OVERLOAD_RATIO,
   contextCompactsAutomatically,
+  contextUsageScope,
   contextUsedRatio,
 } from "@eva/shared/contextUsage";
 import {
@@ -27,6 +27,7 @@ import { formatCompactRelativeTime, Spinner } from "@vvedantb/native-ui/primitiv
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
@@ -35,7 +36,7 @@ import type { Chat } from "@/chat/useChatModelPick";
 import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
 
-type Aggregated = NonNullable<ReturnType<typeof aggregateUsage>>;
+type Aggregated = NonNullable<FunctionReturnType<typeof api.logs.contextUsage>>;
 
 const META = { fontSize: 12, lineHeight: 16 };
 
@@ -59,10 +60,8 @@ function percent(ratio: number): string {
 }
 
 function useChatUsage(chat: Chat, skip: boolean): Aggregated | null {
-  const entityId = chat.task ? chat.task.id : chat.project ? undefined : chat.parentId;
-  const entityLogs = useQuery(api.logs.getByEntityId, !skip && entityId ? { repoId: chat.repoId, entityId } : "skip");
-  const projectLogs = useQuery(api.logs.getByProjectId, !skip && chat.project ? { repoId: chat.repoId, projectId: chat.project.id } : "skip");
-  return aggregateUsage(chat.project ? projectLogs : entityLogs);
+  const scope = contextUsageScope(chat.project?.id, chat.parentId);
+  return useQuery(api.logs.contextUsage, skip || !scope ? "skip" : { repoId: chat.repoId, scope }) ?? null;
 }
 
 function useRefreshPlanUsage() {
@@ -85,13 +84,6 @@ function useRefreshPlanUsage() {
   return { refreshing, refresh };
 }
 
-/**
- * The web chat header's context ring and plan-usage chip as one header button
- * on the phone: the ring and the context used. It turns red past 90%, as the
- * web. A tap opens the usage sheet: the context card, then every Claude
- * account's plan windows. Opening it refreshes the plan readings, as opening
- * the web card does. Hidden in simple view, as on the web.
- */
 export function UsageButton({ chat }: { chat: Chat }) {
   const theme = EVA_THEME[useScheme()];
   const hideUsageDetails = useSimpleViewPart("usageDetails");
@@ -183,13 +175,6 @@ function UsageSheet({
   );
 }
 
-/**
- * The web rail's plan-usage tile (`UsageLimitsIndicator`) as a Settings row:
- * the tightest window across your Claude credentials (`chipSummary`), its
- * label and bar in the window's tone; a tap re-reads every credential and
- * opens each one's windows. Hidden in simple view and with no Claude
- * credential, as the web.
- */
 export function PlanUsageRow() {
   const theme = EVA_THEME[useScheme()];
   const hideUsageDetails = useSimpleViewPart("usageDetails");
@@ -273,7 +258,6 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
   );
 }
 
-/** The web usage bar: a 4-high track, the fill in the tone's colour. */
 export function UsageBar({ ratio, color }: { ratio: number; color: string }) {
   const theme = EVA_THEME[useScheme()];
   return (

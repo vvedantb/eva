@@ -5,7 +5,7 @@
     }
   },
   "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
-  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && [ -n \"$CONVEX_DEPLOY_KEY\" ]; then (cd ../../packages/backend && pnpm exec convex deploy -y); fi && vite build",
+  "buildCommand": "sh build-vercel.sh",
   "redirects": [
     {
       "source": "/slides",
@@ -19,6 +19,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/p/:kind(session|task|project)/:id",
+      "destination": "/preview-auth.html"
+    },
     {
       "source": "/preview-auth",
       "destination": "/preview-auth.html"

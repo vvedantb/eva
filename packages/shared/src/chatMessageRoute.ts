@@ -1,36 +1,64 @@
-import type { MentionItem } from "./mentionComposer";
+import type { PickerItem } from "./mentionPicker";
+import { MENTION_TOKEN_REGEX } from "./mentionText";
+import { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute } from "./evaMention";
+import { chatPeople } from "./teammateMessages";
 
-/**
- * Who a person's message in a project coordinator chat is for (plan
- * `projects-v2-chat.md`, decision 1). A message that `@`-mentions only
- * teammates is a quiet comment between people: it starts no Eva turn, and the
- * teammates are notified. Every other message wakes Eva: no mention, `@Eva`,
- * or `@Eva` together with teammates (Eva leaves their part to them).
- */
-export type ChatMessageRoute = "wake" | "quiet";
+export { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute };
 
-/**
- * The `@Eva` token id in a coordinator chat. Same token shape as a person or
- * data mention (`@[Eva](id)`), so it fits the token pattern
- * (`[a-z0-9_]{16,40}`), but it names no table row.
- */
-export const EVA_MENTION_ID = "eva_coordinator_mention";
-
-/** The `@Eva` row of a coordinator chat's mention picker. */
-export const EVA_MENTION_ITEM: MentionItem = {
+export const EVA_MENTION_ITEM: PickerItem = {
   id: EVA_MENTION_ID,
   label: "Eva",
-  badge: "Coordinator",
+  badge: "Agent",
 };
 
-/** True when `content` holds an `@Eva` token. */
-export function mentionsEva(content: string): boolean {
-  return content.includes(`](${EVA_MENTION_ID})`);
+export type ProjectChatStage = "new" | "answering" | "oneOnOne" | "group";
+
+export type ProjectChatFacts = {
+  pinnedQuestion: { askedAt: number } | undefined;
+  evaFirstTurn: "pending" | "done";
+  posterIds: readonly string[] | undefined;
+  authorId: string | undefined;
+};
+
+export function projectChatStage(facts: ProjectChatFacts): ProjectChatStage {
+  if (facts.pinnedQuestion !== undefined) return "answering";
+  if (facts.evaFirstTurn === "pending") return "new";
+  return chatPeople([...(facts.posterIds ?? []), facts.authorId]) === "many"
+    ? "group"
+    : "oneOnOne";
 }
 
+export type ChatSurface =
+  | { kind: "session" }
+  | { kind: "project"; stage: ProjectChatStage };
+
 export function chatMessageRoute(message: {
+  surface: ChatSurface;
   mentionsEva: boolean;
   mentionedPeople: number;
 }): ChatMessageRoute {
-  return message.mentionedPeople > 0 && !message.mentionsEva ? "quiet" : "wake";
+  if (message.mentionsEva) return "wake";
+  const { surface } = message;
+  if (surface.kind === "project" && surface.stage === "group") {
+    return "quiet";
+  }
+  return message.mentionedPeople > 0 ? "quiet" : "wake";
+}
+
+export function expectedChatMessageRoute(
+  content: string,
+  surface: ChatSurface,
+  peopleIds: ReadonlySet<string>,
+  selfId: string | undefined,
+): ChatMessageRoute {
+  const mentioned = new Set<string>();
+  for (const match of content.matchAll(MENTION_TOKEN_REGEX)) {
+    const id = match[2];
+    if (id !== selfId && peopleIds.has(id)) mentioned.add(id);
+  }
+  return chatMessageRoute({
+    surface,
+    mentionsEva: mentionsEva(content),
+    mentionedPeople: mentioned.size,
+  });
 }

@@ -1,14 +1,7 @@
 import { SANDBOX_REGION } from "./vercelRegion";
 
-/** Where Vercel attaches the Drive. Never referenced by build tooling directly. */
 export const DRIVE_MOUNT_PATH = "/eva-drive";
 
-/**
- * The cache root every package manager is pointed at. Always exists and is
- * always writable: it is the Drive itself (writer), an overlay over the Drive
- * (reader), or a plain empty directory (no Drive). Keeping it stable is what
- * lets the env file below be identical in all three cases.
- */
 export const DRIVE_CACHE_ROOT = "/eva-cache";
 
 const LOCAL_CACHES_REPLACED_BY_DRIVE: ReadonlyArray<string> = [
@@ -17,25 +10,12 @@ const LOCAL_CACHES_REPLACED_BY_DRIVE: ReadonlyArray<string> = [
   ".npm/_cacache",
 ];
 
-/** Home directories that may hold tool caches. Both users exist on the image. */
 export const SANDBOX_HOME_DIRS: ReadonlyArray<string> = [
   "/home/vercel-sandbox",
   "/home/eva",
   "/root",
 ];
 
-/**
- * Deletes package caches that live on the sandbox's local disk. Pure caches:
- * an existing `node_modules` keeps its own copy (see
- * {@link LOCAL_CACHES_REPLACED_BY_DRIVE}), so the only cost is a cold install.
- *
- * Covers the old per-home caches and {@link DRIVE_CACHE_ROOT} itself when it is
- * a plain local directory. That second case is every sandbox whose Drive did
- * not mount (2026-10-07 to 2026-11-12, every Drive was in the wrong region),
- * and it was baked into seeded snapshots: 5.2 GB measured 2026-11-11. A
- * mounted cache root (Drive bind or reader overlay) is never touched, so this
- * can never empty the Drive.
- */
 export function localCachePruneLines(): string[] {
   return [
     `for h in ${SANDBOX_HOME_DIRS.join(" ")}; do for d in ${LOCAL_CACHES_REPLACED_BY_DRIVE.join(" ")}; do sudo rm -rf "$h/$d" 2>/dev/null || true; done; done`,
@@ -45,15 +25,6 @@ export function localCachePruneLines(): string[] {
   ];
 }
 
-/**
- * Detaches the cache before an explicit snapshot capture, so what gets baked is
- * an empty directory rather than a live mount. A snapshot captures the sandbox
- * root filesystem and should not traverse into another mount, but the seeded
- * snapshot is the one artefact every session boots from — the cost of being
- * wrong there is a permanently fat snapshot on every repo, so it is worth one
- * cheap `umount`. Best-effort and always exits 0: an unmountable cache (busy,
- * never mounted) must not fail a capture.
- */
 export function driveCacheTeardownScript(): string {
   return [
     `sudo umount -l ${DRIVE_CACHE_ROOT} 2>/dev/null || true`,
@@ -65,11 +36,6 @@ export function driveCacheTeardownScript(): string {
 const OVERLAY_UPPER = "/var/tmp/eva-cache-upper";
 const OVERLAY_WORK = "/var/tmp/eva-cache-work";
 
-/**
- * How a sandbox uses the repo cache Drive.
- * - `writer`: read-write mount (seed prep / group builder — one per repo).
- * - `reader`: read-only snapshot mount (sessions, tasks, projects).
- */
 export const DRIVE_CACHE_WRITER = "writer";
 export const DRIVE_CACHE_READER = "reader";
 export type DriveCacheRole =

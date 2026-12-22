@@ -14,12 +14,6 @@ const AppShellChrome = lazy(() =>
   })),
 );
 
-/**
- * Hoists the app chrome (sidebar, search, follow overlay, toasts) above the
- * router Outlet so it mounts once and persists across route transitions,
- * instead of remounting per top-level layout (_global vs _repo). Routes opt
- * in via `staticData: { appShell: true }` on their layout route.
- */
 export function AppShell({ children }: { children: ReactNode }) {
   const hasShell = useMatches({
     select: (matches) => matches.some((m) => m.staticData.appShell === true),

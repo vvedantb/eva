@@ -7,9 +7,15 @@ import {
   orchestratorNotifyChildValidator,
   type OrchestratorNotifyChild,
 } from "./orchestratorShared";
-import { requestRun } from "./_ave/threads";
+import { aveSandboxRepoId, ensureAveChat } from "./_ave/session";
+import {
+  queueSystemChatMessage,
+  stickyTurnSettings,
+} from "./_sessions/execution";
+import { normalizeAIModel } from "./validators";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
+import { newestChatRows } from "./_messages/taskEvents";
 
 type ChildSummary = {
   threadId: Id<"aveThreads">;
@@ -38,26 +44,14 @@ async function loadChildSummary(
       parentId: chatId ?? session._id,
     };
   }
-  if (child.kind === "project") {
-    const project = await ctx.db.get(child.projectId);
-    if (!project || project.watchedByAve === undefined) return null;
-    const owned = await findWorkChat(ctx.db, { kind: "project", project });
-    return {
-      threadId: project.watchedByAve,
-      kindLabel: "project",
-      title: project.title,
-      repoId: project.repoId,
-      parentId: owned?.chat._id,
-    };
-  }
-  const task = await ctx.db.get(child.taskId);
-  if (!task || task.watchedByAve === undefined) return null;
-  const owned = await findWorkChat(ctx.db, { kind: "task", task });
+  const project = await ctx.db.get(child.projectId);
+  if (!project || project.watchedByAve === undefined) return null;
+  const owned = await findWorkChat(ctx.db, { kind: "project", project });
   return {
-    threadId: task.watchedByAve,
-    kindLabel: "task",
-    title: task.title,
-    repoId: task.repoId,
+    threadId: project.watchedByAve,
+    kindLabel: "project",
+    title: project.title,
+    repoId: project.repoId,
     parentId: owned?.chat._id,
   };
 }
@@ -70,11 +64,7 @@ async function clearWatch(
     await ctx.db.patch(child.sessionId, { watchedByAve: undefined });
     return;
   }
-  if (child.kind === "project") {
-    await ctx.db.patch(child.projectId, { watchedByAve: undefined });
-    return;
-  }
-  await ctx.db.patch(child.taskId, { watchedByAve: undefined });
+  await ctx.db.patch(child.projectId, { watchedByAve: undefined });
 }
 
 async function resolveChildOutcome(
@@ -85,11 +75,7 @@ async function resolveChildOutcome(
   if (parentId === undefined) {
     return decideChildOutcome(undefined, reportedStatus);
   }
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(10);
+  const recent = await newestChatRows(ctx.db, parentId, 10);
   const lastAgentRow = recent.find(
     (message) =>
       message.role === "assistant" && message.content.trim().length > 0,
@@ -100,9 +86,8 @@ async function resolveChildOutcome(
 /**
  * Wakes the Manager Ave thread watching a child agent that just went idle.
  *
- * Inserts the wake-up as a user-role row (flagged `orchestratorNotification`
- * for styling) and asks for a run. A busy thread folds it into one follow-up
- * run, so several children finishing at once drain together instead of racing.
+ * Queues the wake-up on Ave's session chat as an agent message. A busy chat
+ * holds it in its queue, so several children finishing at once run in turn.
  *
  * The watch is one-shot: it clears here, and Ave re-arms it by sending again
  * (or `watch_agent`). A standing watch woke Ave on every later turn the user
@@ -134,15 +119,18 @@ export const notifyOrchestratorOfChild = internalMutation({
     const content =
       outcome.tail === undefined ? headline : `${headline}\n\n${outcome.tail}`;
 
-    await ctx.db.insert("aveMessages", {
-      threadId: thread._id,
-      role: "user",
-      content,
-      timestamp: Date.now(),
+    if ((await aveSandboxRepoId(ctx.db)) === undefined) return null;
+    const context = await ensureAveChat(ctx, thread);
+    await queueSystemChatMessage(ctx, {
+      context,
       userId: thread.userId,
-      orchestratorNotification: true,
+      content,
+      settings: stickyTurnSettings(
+        context.chat,
+        normalizeAIModel(context.chat.lastModel),
+      ),
+      systemSender: { kind: "agent", name: summary.title },
     });
-    await requestRun(ctx, thread);
     return null;
   },
 });

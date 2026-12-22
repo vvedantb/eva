@@ -8,7 +8,7 @@ import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
 import { authMutation, hasRepoAccess } from "./functions";
 import { llmJson } from "./_shared/llmJson";
-import { buildRootDirectoryInstruction } from "./prompts";
+import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
 import { buildEvaArenaUrl } from "./_env/webAppUrl";
 import { evaluationStatusValidator } from "./validators";
 import {
@@ -147,7 +147,7 @@ export const getRunData = internalQuery({
       repoName: repo.name,
       docTitle: doc.title,
       docContent: doc.content,
-      rootDirInstruction: buildRootDirectoryInstruction(
+      rootDirInstruction: buildReadOnlyRootDirectoryInstruction(
         repo.rootDirectory ?? "",
       ),
       scenarios: scenarios.map((s) => ({
@@ -223,7 +223,6 @@ export const getCheckRunContext = internalQuery({
   },
 });
 
-/** Stores the check run GitHub created for a PR-triggered report. */
 export const setCheckRunId = internalMutation({
   args: { reportId: v.id("evaluationReports"), checkRunId: v.number() },
   returns: v.null(),

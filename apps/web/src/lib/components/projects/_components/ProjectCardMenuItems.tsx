@@ -48,15 +48,6 @@ import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullReque
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/**
- * The project menu body, shared by the card's right-click menu, the card's
- * kebab (touch has nothing to right-click), the project header "…" menu and
- * the sidebar project row. The items and groups are `projectMenuActions`, as
- * on the phone; callers turn items on by passing their handler (Rename and
- * Regenerate title need `onRenameRequest`). Web-only extras: Edit details
- * after Project Lead, Open in new tab before Copy, the PR submenus before
- * Archive. Mark as Done / Reopen picks by `completed`. See `TaskCardMenuItems` for the original of this pattern.
- */
 export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;

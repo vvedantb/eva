@@ -16,11 +16,10 @@ import { IconEva } from "@vvedantb/ui/brand";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
-/**
- * The selected tab: the overview, Eva, a task tab's number, or none (a
- * task's full page).
- */
 export type ProjectChatTabSelection = "overview" | "eva" | number | null;
+
+export const TAB_ROW_CLASS =
+  "flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5";
 
 const OVERVIEW_VALUE = "overview";
 const EVA_VALUE = "eva";
@@ -34,13 +33,6 @@ function tabsValue(selected: ProjectChatTabSelection) {
   return typeof selected === "number" ? taskValue(selected) : selected;
 }
 
-/**
- * The project's tab row, on the UI kit's pill tabs: Project (the overview)
- * and Eva (the coordinator) first and never closed, then the open task tabs,
- * each with ✕ and the running mark while its task works, then `+` (New task:
- * Eva's tab with her composer focused, `onAskEva`). An archived project has
- * no `+`. The row scrolls sideways; the selected tab scrolls into view.
- */
 export function ProjectChatTabs({
   rows,
   selected,
@@ -72,7 +64,7 @@ export function ProjectChatTabs({
         const row = rows.find(({ numId }) => taskValue(numId) === next);
         if (row) onSelect(row.numId);
       }}
-      className="flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5"
+      className={TAB_ROW_CLASS}
     >
       <TabsList
         aria-label="Project tabs"
@@ -95,21 +87,16 @@ export function ProjectChatTabs({
                 selected={value}
                 running={running}
                 title={row.title}
-                className="max-w-52"
+                ariaLabel={`${numLabel ?? "Task"} ${row.title}`}
               >
-                <span className="truncate">
-                  <span className="font-mono tabular-nums text-muted-foreground">
-                    {numLabel}
-                  </span>{" "}
-                  {row.title}
-                </span>
+                <span className="font-mono tabular-nums">{numLabel}</span>
                 <span aria-hidden className="w-5 shrink-0" />
               </ProjectTab>
               <Button
                 size="icon-xs"
                 variant="ghost"
                 aria-label={`Close ${numLabel ?? "task"}`}
-                className="absolute right-1 size-6 after:inset-0"
+                className="absolute right-1 z-2 size-6 after:inset-0"
                 onClick={() => onClose(numId)}
               >
                 <IconX aria-hidden className="size-4" />
@@ -143,6 +130,7 @@ function ProjectTab({
   selected,
   running = false,
   title,
+  ariaLabel,
   className,
   children,
 }: {
@@ -150,6 +138,7 @@ function ProjectTab({
   selected: string;
   running?: boolean;
   title?: string;
+  ariaLabel?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -157,6 +146,7 @@ function ProjectTab({
     <TabsTrigger
       value={value}
       title={title}
+      aria-label={ariaLabel}
       className={className}
       ref={
         value === selected

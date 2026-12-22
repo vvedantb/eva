@@ -1,10 +1,11 @@
+import { internal } from "../_generated/api";
+import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { syncSessionTaskTitle } from "./sessionTask";
+import { asWorkSession } from "./record";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
 import {
-  deploymentStatusValidator,
   prStateValidator,
   repoShaValidator,
 } from "../validators";
@@ -19,13 +20,9 @@ import { notifyIfSessionPrsSettled } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import {
-  findEntitySession,
-  isStandaloneSession,
-  sessionOwnerTaskId,
-} from "./owner";
+import { findEntitySession, isStandaloneSession } from "./owner";
+import { newestChatRows } from "../_messages/taskEvents";
 
-/** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
   args: { id: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -36,14 +33,19 @@ export const getInternal = internalQuery({
   },
 });
 
-/** The session holding an MCP entity's sandbox (`findEntitySession`). */
+/** A work session with its record (`asWorkSession`), or null. */
+export const getWorkInternal = internalQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(sessionValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    return session ? asWorkSession(session) : null;
+  },
+});
+
 export const getForEntityInternal = internalQuery({
   args: {
-    entityKind: v.union(
-      v.literal("session"),
-      v.literal("task"),
-      v.literal("project"),
-    ),
+    entityKind: v.union(v.literal("session"), v.literal("project")),
     entityId: v.string(),
   },
   returns: v.union(sessionValidator, v.null()),
@@ -51,7 +53,6 @@ export const getForEntityInternal = internalQuery({
     await findEntitySession(ctx.db, args.entityKind, args.entityId),
 });
 
-/** Session owning a sandbox — preview recovery relaunches services through it. */
 export const getBySandboxInternal = internalQuery({
   args: { sandboxId: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -63,31 +64,26 @@ export const getBySandboxInternal = internalQuery({
   },
 });
 
-/** Updates the deployment status and optional URL for a session (internal use). */
 export const updateDeploymentStatus = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    deploymentStatus: deploymentStatusValidator,
-    deploymentUrl: v.optional(v.string()),
-  },
+  args: { ...deploymentAttempt, observation: pollObservation },
   returns: v.null(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { observation, ...args }) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    await ctx.db.patch(args.sessionId, {
-      deploymentStatus: args.deploymentStatus,
-      ...(args.deploymentUrl !== undefined && {
-        deploymentUrl: args.deploymentUrl,
-      }),
-    });
+    const next = advanceDeploymentPoll(session, args, observation);
+    if (!next) return null;
+    await ctx.db.patch(args.sessionId, next);
+    if (next.deploymentPoll.phase === "polling") {
+      await ctx.scheduler.runAfter(
+        POLL_INTERVAL_MS,
+        internal.taskWorkflowActions.pollSessionDeploymentStatus,
+        { ...args, generation: next.deploymentPoll.generation, attempt: next.deploymentPoll.attempt },
+      );
+    }
     return null;
   },
 });
 
-/**
- * Records a PR Eva opened for this session (the primary repo's draft, or one
- * linked repo's), then re-checks the archive rule against every PR it holds.
- */
 export const recordSessionPr = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -101,19 +97,14 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {
-      owner:
-        ownerTaskId !== undefined && args.sessionRepoId === undefined
-          ? { kind: "task", taskId: ownerTaskId }
-          : {
-              kind: "session",
-              sessionId: args.sessionId,
-              ...(args.sessionRepoId !== undefined
-                ? { sessionRepoId: args.sessionRepoId }
-                : {}),
-            },
+      owner: {
+        kind: "session",
+        sessionId: args.sessionId,
+        ...(args.sessionRepoId !== undefined
+          ? { sessionRepoId: args.sessionRepoId }
+          : {}),
+      },
       repoId: args.repoId,
       prUrl: args.prUrl,
       state: args.prState,
@@ -128,7 +119,6 @@ export const recordSessionPr = internalMutation({
   },
 });
 
-/** Sets one of the session's PRs to a new state; tells the owner when its last live PR settles. */
 export const setSessionPrState = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -146,10 +136,6 @@ export const setSessionPrState = internalMutation({
   },
 });
 
-/**
- * Detaches a foreign-auto-merged PR from its session so the session stays
- * writable. No-op when the row has since moved on from merged.
- */
 export const detachForeignMergedPr = internalMutation({
   args: { pullRequestId: v.id("pullRequests") },
   returns: v.null(),
@@ -164,10 +150,6 @@ export const detachForeignMergedPr = internalMutation({
   },
 });
 
-/**
- * Applies an LLM-generated session title only while the placeholder remains.
- * Manual renames (anything other than DEFAULT_SESSION_TITLE) are never overwritten.
- */
 export const applyGeneratedTitle = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -182,18 +164,12 @@ export const applyGeneratedTitle = internalMutation({
       title: args.title,
       updatedAt: Date.now(),
     });
-    await syncSessionTaskTitle(ctx, session, args.title);
     return null;
   },
 });
 
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
-/**
- * Everything `textGen.regenerateSessionTitle` needs to re-title a session:
- * the current title, PR link (for title sync) and the recent conversation in
- * chronological order. Role/content only — the digest does the trimming.
- */
 export const getTitleContext = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(
@@ -217,11 +193,7 @@ export const getTitleContext = internalQuery({
     if (!session || !isStandaloneSession(session)) return null;
     const mainChat = await findMainChat(ctx.db, args.sessionId);
     const newestFirst = mainChat
-      ? await ctx.db
-          .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", mainChat._id))
-          .order("desc")
-          .take(TITLE_CONTEXT_MESSAGE_LIMIT)
+      ? await newestChatRows(ctx.db, mainChat._id, TITLE_CONTEXT_MESSAGE_LIMIT)
       : [];
     return {
       title: session.title,
@@ -237,7 +209,6 @@ export const getTitleContext = internalQuery({
   },
 });
 
-/** Flags a session as mid-regeneration so the UI can disable the action and show a hint. */
 export const markTitleRegenerating = internalMutation({
   args: { sessionId: v.id("sessions"), startedAt: v.number() },
   returns: v.null(),
@@ -249,11 +220,6 @@ export const markTitleRegenerating = internalMutation({
   },
 });
 
-/**
- * Finishes a title regeneration. Always clears the in-progress flag; applies
- * the new title only when the model produced something usable that differs
- * from the current one, and mirrors `sessions.update` by syncing a linked PR.
- */
 export const applyRegeneratedTitle = internalMutation({
   args: { sessionId: v.id("sessions"), title: v.optional(v.string()) },
   returns: v.null(),
@@ -270,7 +236,6 @@ export const applyRegeneratedTitle = internalMutation({
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
-    if (shouldApply) await syncSessionTaskTitle(ctx, session, title);
     const primaryPr = shouldApply
       ? await findPrimaryPullRequest(ctx.db, {
           kind: "session",

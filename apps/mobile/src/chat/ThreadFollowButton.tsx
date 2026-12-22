@@ -1,19 +1,13 @@
 import { api } from "@eva/backend";
-import type { ThreadReadState } from "@eva/shared/chatReadState";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCheck } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useScheme } from "@/ui/theme";
 
-/**
- * Follow or Unfollow a reply thread, in the thread screen's header, as the
- * web `ThreadFollowButton`: its replies notify you while you follow; an
- * @mention notifies you either way. Not a participant (`state` null):
- * Follow. Nothing while the state loads.
- */
-export function ThreadFollowButton({ rootId, state }: { rootId: string; state: ThreadReadState | undefined }) {
+export function ThreadFollowButton({ rootId }: { rootId: string }) {
+  const state = useQuery(api.threads.readState, { rootId });
   const theme = EVA_THEME[useScheme()];
   const setFollowing = useMutation(api.threads.setFollowing);
   if (state === undefined) return null;

@@ -29,11 +29,8 @@ trap cleanup EXIT
 
 # This checkout's backend, with the release's phone and shared code (what the APK bundles).
 git worktree add -q --detach "$WORK" HEAD
-# Remove first: checking the tag's paths out restores its files but keeps files
-# added since, which the APK does not have (they would import code it lacks).
-rm -rf "$WORK/apps/mobile" "$WORK/packages/shared"
-git -C "$WORK" checkout -q "$TAG" -- apps/mobile packages/shared
-(cd "$WORK" && pnpm install --frozen-lockfile=false --prefer-offline >/dev/null 2>&1)
+git -C "$WORK" restore --source="$TAG" --staged --worktree -- apps/mobile packages/shared
+(cd "$WORK" && pnpm install --frozen-lockfile=false --prefer-offline --include-workspace-root --filter '@eva/mobile...' --filter '@eva/backend...' --filter '@eva/shared...')
 
 # tsrs, as the phone app's own typecheck script uses: about 2 s where tsc took
 # about 50 s, and tsc also reported errors inside node_modules that are not

@@ -1,10 +1,3 @@
-
-/**
- * One wording for the sandbox across every chat panel (session, quick task,
- * project), on the web and the phone. The header buttons already say "Wake up
- * Eva" / "Put Eva to sleep", so the transcript and the composer speak about
- * Eva too rather than about a "sandbox" the user never named.
- */
 export const SANDBOX_CHAT_COPY = {
   startingTitle: "Waking Eva up…",
   stoppingTitle: "Putting Eva to sleep…",
@@ -15,17 +8,11 @@ export const SANDBOX_CHAT_COPY = {
   asleepDisabledReason: "Wake Eva up to send",
   wakeAction: "Wake up Eva",
   switchingAccountPlaceholder: "Switching Claude account…",
-  activePlaceholder: "Ask Eva anything... / for skills · @ to mention",
+  activePlaceholder: "Ask Eva anything... / for skills · @ to mention · # for data",
   activeDescription:
-    "Type / for skills, @ to mention, or drop files to attach.",
+    "Type / for skills, @ to mention, # for data, or drop files to attach.",
 } as const;
 
-/**
- * An empty sandbox chat's title and description; they follow the sandbox:
- * awake, going to sleep, waking, or asleep (a send wakes it). `activeTitle`
- * is the surface's own invitation. Waking or sleeping is the whole story, so
- * those states have no description.
- */
 export function sandboxChatEmptyState({
   isSandboxActive,
   isSandboxStopping = false,
@@ -45,17 +32,6 @@ export function sandboxChatEmptyState({
   return { title: SANDBOX_CHAT_COPY.asleepTitle, description: SANDBOX_CHAT_COPY.asleepDescription };
 }
 
-/**
- * Whether a sandbox chat composer accepts input, where its sends go, and the
- * copy that goes with it. One rule for all three surfaces (session, quick
- * task, project):
- * - only an account swap locks the composer. A running turn, a sleeping
- *   sandbox and a usage limit all take the message into the queue instead.
- * - `queuesSends` is that queue rule for an idle chat: asleep (the queue wakes
- *   Eva and sends once she is up) or held by a usage limit on the chosen
- *   provider (it sends just after the reset). A running turn queues too, but
- *   each surface already routes that through its own `isExecuting`.
- */
 export function sandboxComposerState({
   isSandboxActive,
   isSwitchingAccount,

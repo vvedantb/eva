@@ -5,7 +5,6 @@ import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** The header button that reveals a list's own search field (`HeaderSearchField`), in place of global search. */
 export function HeaderSearchButton({ label, onPress }: { label: string; onPress: () => void }) {
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
@@ -15,11 +14,6 @@ export function HeaderSearchButton({ label, onPress }: { label: string; onPress:
   );
 }
 
-/**
- * The search field a `HeaderSearchButton` reveals, under the header. It shows
- * while `searching` or while the query is not empty, takes focus when it
- * appears, and hides when it is empty and loses focus or is cleared.
- */
 export function HeaderSearchField({
   value,
   onChange,

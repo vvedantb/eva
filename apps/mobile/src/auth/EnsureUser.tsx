@@ -6,10 +6,10 @@ import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CustomThemeSync } from "@/settings/customTheme";
+import { NativePerformance } from "./NativePerformance";
 import { AccountThemeSync } from "@/settings/themeMode";
 
-/** Milliseconds `ensureUserExists` may take before the screen shows an error. */
-export const ENSURE_USER_TIMEOUT_MS = 20_000;
+const ENSURE_USER_TIMEOUT_MS = 20_000;
 
 type State = { kind: "pending" } | { kind: "ready" } | { kind: "error"; code: string; message: string };
 
@@ -31,20 +31,6 @@ function describe<Caught>(caught: Caught): { code: string; message: string } {
   return { code: `ensureUser_${name}`, message: text.slice(0, 120) || "Could not set up your account." };
 }
 
-/**
- * Creates the Eva user row on first sign-in (`auth.ensureUserExists`, what the
- * web's `useEnsureUser` calls) before any auth query runs: a Clerk user who
- * never opened the web app has no row, and every `authQuery` would throw.
- * The effect is the right tool here: it syncs with the server once on mount.
- * A failure or a 20 s wait shows an error with Retry and Sign out, never a
- * spinner without end.
- *
- * Note: native-ui `AuthProviders` is `ClerkProvider` > `ConvexProviderWithClerk`
- * with its default `useAuth` from `@clerk/expo`. Mobile and native-ui
- * resolve one copy of `@clerk/expo` (one entry in `node_modules/.pnpm`,
- * checked 2026-11-09). A second copy would leave Convex without Clerk
- * auth, so `isAuthenticated` below would stay false.
- */
 export function EnsureUser({ children }: { children: ReactNode }) {
   const ensureUserExists = useMutation(api.auth.ensureUserExists);
   const { isAuthenticated } = useConvexAuth();
@@ -84,6 +70,7 @@ export function EnsureUser({ children }: { children: ReactNode }) {
     return (
       <>
         {children}
+        <NativePerformance />
         <AccountThemeSync />
         <CustomThemeSync />
       </>

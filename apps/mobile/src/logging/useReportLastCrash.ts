@@ -19,13 +19,6 @@ async function reportOnce(crash: LastCrash, send: Send) {
   }
 }
 
-/**
- * Sends the crash that `LastCrashDialog` shows to the backend
- * (`crashReports.report`, which logs it to Axiom), so a crash is known without
- * the user pasting Copy details. Mounted under the auth gate, so the report
- * names the user. The effect syncs with an external system (the backend) when
- * the loaded crash appears; there is no event to hang it on.
- */
 export function useReportLastCrash() {
   const crash = useLastCrash();
   const send = useMutation(api.crashReports.report);

@@ -5,14 +5,9 @@ import {
   type QuickTaskPatch,
 } from "@eva/shared/quickTaskColumns";
 
-/**
- * One optimistic change to a quick task on the board and list pages
- * (`patchQuickTaskPages`). `"remove"` drops the task (archive, move to
- * another app).
- */
 export function patchQuickTask(
   localStore: OptimisticLocalStore,
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   patch: QuickTaskPatch | "remove",
 ) {
   patchQuickTaskPages(localStore, taskId, patch);

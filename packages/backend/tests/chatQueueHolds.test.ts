@@ -8,8 +8,9 @@ import {
   isHeldByUsageLimit,
   USAGE_LIMIT_QUEUE_RESUME_DELAY_MS,
 } from "../convex/_queues/usageLimitReset";
+import { claimUsageLimitedComments } from "../convex/_messages/commentAnswers";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;
@@ -86,6 +87,22 @@ describe("findUsageLimitHold", () => {
       now,
     );
     expect(hold).toBeNull();
+  });
+
+  test("keeps holding when messages were sent after the failure", () => {
+    const hold = findUsageLimitHold(
+      [
+        { role: "user", model: "claude:opus" },
+        {
+          role: "assistant",
+          errorType: "rate_limit",
+          limitResetAt: now + HOUR_MS,
+        },
+        { role: "user", model: "claude:sonnet" },
+      ],
+      now,
+    );
+    expect(hold?.model).toBe("claude:sonnet");
   });
 
   test("does not hold when a later turn succeeded", () => {
@@ -371,6 +388,56 @@ describe("a Stop", () => {
       expect(chat?.queueHeldAt).toBeUndefined();
       session = await t.run((ctx) => ctx.db.get(sessionId));
       expect(session?.status).toBe("starting");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("claimUsageLimitedComments", () => {
+  test(
+    "moves comments from usage-limited turns back to the last reply that worked",
+    async () => {
+      const { t, chatId } = await fixture({
+        sandboxStatus: "active",
+        queuedModel: "claude:sonnet",
+        hitLimit: false,
+      });
+      const ids = await t.run(async (ctx) => {
+        const now = Date.now();
+        const annotation = { element: "<p>", pagePath: "/" };
+        const reply = (errorType?: "rate_limit") =>
+          ctx.db.insert("messages", {
+            parentId: chatId,
+            role: "assistant",
+            content: errorType ? "Error: limit" : "Done.",
+            timestamp: now,
+            finishedAt: now,
+            ...(errorType ? { errorType, limitResetAt: now + HOUR_MS } : {}),
+          });
+        const comment = (answerId: Id<"messages">) =>
+          ctx.db.insert("messages", {
+            parentId: chatId,
+            role: "user",
+            content: "make it bold",
+            timestamp: now,
+            annotation,
+            answerId,
+          });
+        const worked = await reply();
+        const answered = await comment(worked);
+        const firstLimit = await reply("rate_limit");
+        const first = await comment(firstLimit);
+        const secondLimit = await reply("rate_limit");
+        const second = await comment(secondLimit);
+        const resume = await reply();
+        await claimUsageLimitedComments(ctx, chatId, resume);
+        return { worked, answered, first, second, resume };
+      });
+      const answerOf = (id: Id<"messages">) =>
+        t.run(async (ctx) => (await ctx.db.get(id))?.answerId);
+      expect(await answerOf(ids.first)).toBe(ids.resume);
+      expect(await answerOf(ids.second)).toBe(ids.resume);
+      expect(await answerOf(ids.answered)).toBe(ids.worked);
     },
     TIMEOUT_MS,
   );

@@ -11,9 +11,6 @@ import {
   DescriptionMentionEditor,
   type DescriptionMentionEditorHandle,
 } from "./DescriptionMentionEditor";
-import { ReactionBar } from "./ReactionBar";
-import { EmojiReactionPicker } from "./EmojiReactionPicker";
-import { useReactions } from "./TaskReactionsProvider";
 import { taskTextLockReason } from "@eva/shared/taskDetail";
 import { useAddTaskFiles } from "./useAddTaskFiles";
 
@@ -36,27 +33,25 @@ export function TaskDescription({
   description: string | undefined;
   canEditTaskText: boolean;
   hasActiveRun: boolean;
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   inline: boolean;
 }) {
-  const { repo, basePath } = useRepo();
-  const { groups, toggle } = useReactions("description", taskId);
+  const { basePath } = useRepo();
   const [isEditing, setIsEditing] = useState(false);
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
   const addFiles = useAddTaskFiles(taskId);
 
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       const {
         id: _id,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       patchLoadedQuery(
         localStore,
-        api.agentTasks.get,
+        api.sessions.getWork,
         { id: taskId },
         (cached) =>
           cached && {
@@ -67,9 +62,6 @@ export function TaskDescription({
               : {}),
             ...(projectId !== undefined
               ? { projectId: projectId ?? undefined }
-              : {}),
-            ...(assignedTo !== undefined
-              ? { assignedTo: assignedTo ?? undefined }
               : {}),
           },
       );
@@ -135,7 +127,6 @@ export function TaskDescription({
           <MarkdownMentionText
             text={desc}
             repoBasePath={basePath}
-            repoId={repo._id}
             className="text-sm text-muted-foreground wrap-break-word [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
           />
         ) : canEditTaskText ? (
@@ -151,29 +142,18 @@ export function TaskDescription({
         )}
       </div>
 
-      {!isEditing && desc ? (
-        <div className="mt-1.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-1">
-          {groups.length > 0 ? (
-            <ReactionBar groups={groups} toggle={toggle} />
-          ) : (
-            <EmojiReactionPicker
-              onSelect={toggle}
-              variant="ghost"
-              alwaysVisible
-            />
-          )}
-          {canEditTaskText ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              onClick={handleClick}
-              aria-label="Edit description"
-              className="text-muted-foreground sm:hidden"
-            >
-              <IconPencil size={14} />
-            </Button>
-          ) : null}
+      {!isEditing && desc && canEditTaskText ? (
+        <div className="mt-1.5 sm:hidden">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            onClick={handleClick}
+            aria-label="Edit description"
+            className="text-muted-foreground"
+          >
+            <IconPencil size={14} />
+          </Button>
         </div>
       ) : null}
     </div>

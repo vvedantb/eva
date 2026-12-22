@@ -10,24 +10,16 @@ import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A task's "Files", as the web `TaskAttachments`: the attached images and
- * files (a thumb opens the viewer, a file chip shows its text), each with a
- * remove "x" that confirms first (the stored file is deleted for good), and
- * "Attach files", which opens the composer's picker (`useAttachments.attach`)
- * and attaches each upload at once (`agentTasks.addAttachments`); the task's
- * next run hands them to the agent. A read-only task only shows the files.
- */
-export function TaskFiles({ taskId, readOnly }: { taskId: Id<"agentTasks">; readOnly: boolean }) {
+export function TaskFiles({ sessionId, readOnly }: { sessionId: Id<"sessions">; readOnly: boolean }) {
   const theme = EVA_THEME[useScheme()];
-  const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
-  const addAttachments = useMutation(api.agentTasks.addAttachments);
-  const removeAttachment = useMutation(api.agentTasks.removeAttachment);
+  const attachments = useQuery(api.sessions.listAttachments, { sessionId });
+  const addAttachments = useMutation(api.sessions.addAttachments);
+  const removeAttachment = useMutation(api.sessions.removeAttachment);
   const [pending, setPending] = useState<{ storageId: Id<"_storage">; label: string } | null>(null);
   const picker = useAttachments({
     existing: attachments?.length ?? 0,
     onUploaded: (storageId) => {
-      addAttachments({ taskId, storageIds: [storageId] }).then(
+      addAttachments({ sessionId, storageIds: [storageId] }).then(
         () => toast.success("File added", { id: "task-file-add" }),
         () => toast.error("Couldn't add files", { id: "task-file-add" }),
       );
@@ -37,7 +29,7 @@ export function TaskFiles({ taskId, readOnly }: { taskId: Id<"agentTasks">; read
   if (attachments === undefined) return null;
   const shown = attachments.flatMap((entry) => (entry.url ? [{ url: entry.url, contentType: entry.contentType, storageId: entry.storageId }] : []));
   const remove = (storageId: Id<"_storage">) => {
-    removeAttachment({ taskId, storageId }).then(
+    removeAttachment({ sessionId, storageId }).then(
       () => toast.success("File removed", { id: "task-file-remove" }),
       () => toast.error("Couldn't remove file", { id: "task-file-remove" }),
     );

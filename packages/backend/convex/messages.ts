@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -16,8 +16,28 @@ import {
 } from "./_messages/media";
 import { trimActivityLogForTranscript } from "./_messages/activityLog";
 import { resolveStorageEntries } from "./_chat/storageUrls";
-import { collectForkPrefix, threadRootPreview } from "@eva/shared";
+import {
+  collectForkPrefix,
+  threadCardText,
+  threadRootContent,
+  threadRootPreview,
+} from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import {
+  isPreviewCommentRoot,
+  nameOf,
+  namesOf,
+  postedCommentValidator,
+  postedComments,
+  usageLimitWait,
+} from "./_previewComments/comments";
+import {
+  isTaskEvent,
+  newestChatRow,
+  newestChatRows,
+  readTaskEventRows,
+  taskEventRowValidator,
+} from "./_messages/taskEvents";
 import { findOpenTurn } from "./_chat/turnStore";
 import { forwardTaskMediaToCoordinator } from "./_projects/taskMedia";
 import {
@@ -51,6 +71,7 @@ const messageValidator = v.object({
       }),
     ),
   ),
+  annotationSnapshotUrl: v.optional(v.string()),
 });
 
 /** Temporary upload URL for a composer image attachment (client POSTs the file, then sends the message). */
@@ -100,63 +121,81 @@ async function readMessages(
   parentId: typeof parentIdValidator.type,
   range: MessageRange,
 ): Promise<Doc<"messages">[]> {
-  const rows = () => db.query("messages");
+  const pages = (
+    lowerBound: number | undefined,
+    upperBound: number | undefined,
+  ) =>
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("messages")
+        .withIndex("by_parent_and_reply_to", (q) => {
+          const top = q.eq("parentId", parentId).eq("replyTo", undefined);
+          if (lowerBound !== undefined) {
+            return top.gte("_creationTime", lowerBound);
+          }
+          return upperBound === undefined
+            ? top
+            : top.lt("_creationTime", upperBound);
+        })
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ).then((rows) => rows.filter((row) => !isTaskEvent(row)));
   switch (range.kind) {
     case "all":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q.eq("parentId", parentId).eq("replyTo", undefined),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(undefined, undefined);
     case "since":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .gte("_creationTime", range.creationTime),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(range.creationTime, undefined);
     case "tail":
       return (
-        await rows()
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q.eq("parentId", parentId).eq("replyTo", undefined),
-          )
-          .order("desc")
-          .take(range.count)
+        await newestChatRows(db, parentId, range.count, { kind: "topLevel" })
       ).reverse();
     case "before":
       return (
-        await rows()
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .lt("_creationTime", range.creationTime),
-          )
-          .order("desc")
-          .take(range.count)
+        await newestChatRows(db, parentId, range.count, {
+          kind: "topLevel",
+          before: range.creationTime,
+        })
       ).reverse();
     case "allBefore":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .lt("_creationTime", range.creationTime),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(undefined, range.creationTime);
   }
+}
+
+async function withMessageUrls(
+  ctx: Pick<QueryCtx, "storage">,
+  m: Doc<"messages">,
+) {
+  if (!messageNeedsUrlResolution(m)) {
+    return m;
+  }
+  const getUrl = (id: Id<"_storage">) => ctx.storage.getUrl(id);
+  const getMetadata = (id: Id<"_storage">) => ctx.storage.getMetadata(id);
+  const mediaIds = messageMediaStorageIds(m);
+  const snapshot = m.annotation?.snapshot;
+  const [attachmentEntries, mediaEntries, snapshotUrl] = await Promise.all([
+    m.attachmentStorageIds
+      ? resolveStorageEntries(getUrl, getMetadata, m.attachmentStorageIds)
+      : undefined,
+    mediaIds.length > 0
+      ? resolveStorageEntries(getUrl, getMetadata, mediaIds)
+      : undefined,
+    snapshot ? getUrl(snapshot) : null,
+  ]);
+  return {
+    ...m,
+    media: mediaEntries?.map((entry) => ({
+      url: entry.url,
+      contentType: entry.contentType,
+      name: m.mediaNames?.[entry.id] ?? null,
+    })),
+    attachmentUrls: attachmentEntries
+      ? attachmentEntries.map((entry) => entry.url)
+      : undefined,
+    attachments: attachmentEntries?.map((entry) => ({
+      url: entry.url,
+      contentType: entry.contentType,
+    })),
+    ...(snapshotUrl ? { annotationSnapshotUrl: snapshotUrl } : {}),
+  };
 }
 
 async function resolveMessageUrls(
@@ -168,44 +207,7 @@ async function resolveMessageUrls(
   if (!messages.some(messageNeedsUrlResolution)) {
     return messages;
   }
-  return Promise.all(
-    messages.map(async (m) => {
-      if (!messageNeedsUrlResolution(m)) {
-        return m;
-      }
-      const attachmentEntries = m.attachmentStorageIds
-        ? await resolveStorageEntries(
-            (id) => ctx.storage.getUrl(id),
-            (id) => ctx.storage.getMetadata(id),
-            m.attachmentStorageIds,
-          )
-        : undefined;
-      const mediaIds = messageMediaStorageIds(m);
-      const mediaEntries =
-        mediaIds.length > 0
-          ? await resolveStorageEntries(
-              (id) => ctx.storage.getUrl(id),
-              (id) => ctx.storage.getMetadata(id),
-              mediaIds,
-            )
-          : undefined;
-      return {
-        ...m,
-        media: mediaEntries?.map((entry) => ({
-          url: entry.url,
-          contentType: entry.contentType,
-          name: m.mediaNames?.[entry.id] ?? null,
-        })),
-        attachmentUrls: attachmentEntries
-          ? attachmentEntries.map((entry) => entry.url)
-          : undefined,
-        attachments: attachmentEntries?.map((entry) => ({
-          url: entry.url,
-          contentType: entry.contentType,
-        })),
-      };
-    }),
-  );
+  return Promise.all(messages.map((m) => withMessageUrls(ctx, m)));
 }
 
 /**
@@ -228,6 +230,7 @@ async function resolveMessageUrls(
  *   page of older history; its args are fixed, so it caches like any query.
  *   `before` alone: every message created before it (find and fork, until
  *   they run on the server).
+ * Task event lines (`taskEvent`) are not here: `listTaskEvents` serves them.
  * See `useChatTranscript` in the web app.
  */
 export const listByParent = authQuery({
@@ -255,34 +258,22 @@ export const listByParent = authQuery({
 });
 
 /**
- * One reply thread: its root message and the replies under it, oldest first
- * (at most `MAX_THREAD_REPLIES`). Null when the root is gone or the caller
- * cannot read its chat. Activity payloads ship trimmed, as in `listByParent`.
+ * The task event lines of a chat (`taskEvent`: "Vedant changed status To do
+ * → In progress"), oldest first, with names resolved. `listByParent` leaves
+ * them out, so they never take a transcript page's place; the client places
+ * each one by its `timestamp` among the rows it has loaded
+ * (`@eva/shared/taskEvents`). A migrated event keeps its original time while
+ * its row is new, so this is the only order that puts it where it happened.
  */
-export const listReplies = authQuery({
-  args: { rootId: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({ root: messageValidator, replies: v.array(messageValidator) }),
-  ),
+export const listTaskEvents = authQuery({
+  args: { parentId: parentIdValidator },
+  returns: v.array(taskEventRowValidator),
   handler: async (ctx, args) => {
-    const rootId = ctx.db.normalizeId("messages", args.rootId);
-    const root = rootId ? await ctx.db.get(rootId) : null;
-    if (!root || root.replyTo !== undefined) return null;
-    await assertMessageParentAccess(ctx.db, root.parentId, ctx.userId);
-    const replies = await ctx.db
-      .query("messages")
-      .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
-      .take(MAX_THREAD_REPLIES);
-    const trim = (message: Doc<"messages">) => {
-      const activityLog = trimActivityLogForTranscript(message.activityLog);
-      return activityLog === message.activityLog
-        ? message
-        : Object.assign({}, message, { activityLog });
-    };
-    return { root: trim(root), replies: replies.map(trim) };
+    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    return await readTaskEventRows(ctx.db, args.parentId);
   },
 });
+
 
 /**
  * A chat's thread roots in transcript order, for the thread panel's previous
@@ -305,23 +296,49 @@ export const listThreadRoots = authQuery({
   },
 });
 
+const chatThreadSummaryValidator = v.object({
+  kind: v.literal("chat"),
+  rootId: v.id("messages"),
+  preview: v.string(),
+  content: v.string(),
+  authorId: v.optional(v.id("users")),
+  author: v.string(),
+  rootAt: v.number(),
+  replyCount: v.number(),
+  lastReplyAt: v.number(),
+  replierIds: v.array(v.id("users")),
+});
+
+const threadSummaryValidator = v.union(
+  chatThreadSummaryValidator,
+  v.object({
+    kind: v.literal("preview"),
+    rootId: v.id("messages"),
+    lastReplyAt: v.number(),
+    comment: postedCommentValidator,
+  }),
+);
+
+async function commentsOfRoots(
+  ctx: QueryCtx,
+  parentId: Doc<"messages">["parentId"],
+  roots: Doc<"messages">[],
+  userId: Id<"users">,
+) {
+  if (roots.length === 0) return [];
+  const chatId = ctx.db.normalizeId("sessionChats", parentId);
+  const chat = chatId ? await ctx.db.get(chatId) : null;
+  const wait = chat ? await usageLimitWait(ctx, chat) : null;
+  return postedComments(ctx, roots, userId, wait);
+}
+
 /**
- * A chat's threads for the Replies tab list, latest reply first: each root's
- * first words, its reply count and when it last got a reply.
+ * The chat's messages that have replies, latest reply first. A preview
+ * comment comes with its full comment, so it shows as in the drawer.
  */
 export const listThreadSummaries = authQuery({
   args: { parentId: parentIdValidator },
-  returns: v.array(
-    v.object({
-      rootId: v.id("messages"),
-      preview: v.string(),
-      authorId: v.optional(v.id("users")),
-      rootAt: v.number(),
-      replyCount: v.number(),
-      lastReplyAt: v.number(),
-      replierIds: v.array(v.id("users")),
-    }),
-  ),
+  returns: v.array(threadSummaryValidator),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
     const roots = await ctx.db
@@ -331,15 +348,41 @@ export const listThreadSummaries = authQuery({
       )
       .order("desc")
       .take(MAX_THREAD_REPLIES);
-    return roots.map((root) => ({
-      rootId: root._id,
-      preview: threadRootPreview(root.content),
-      authorId: root.role === "user" ? root.userId : undefined,
-      rootAt: root.timestamp,
-      replyCount: root.replyCount ?? 0,
-      lastReplyAt: root.lastReplyAt ?? 0,
-      replierIds: root.replierIds ?? [],
-    }));
+    const [names, comments] = await Promise.all([
+      namesOf(
+        ctx,
+        roots.flatMap((root) =>
+          root.role === "user" && root.userId ? [root.userId] : [],
+        ),
+      ),
+      commentsOfRoots(
+        ctx,
+        args.parentId,
+        roots.filter(isPreviewCommentRoot),
+        ctx.userId,
+      ),
+    ]);
+    const commentById = new Map(comments.map((comment) => [comment.id, comment]));
+    return roots.map((root): Infer<typeof threadSummaryValidator> => {
+      const lastReplyAt = root.lastReplyAt ?? 0;
+      const comment = commentById.get(root._id);
+      if (comment) {
+        return { kind: "preview", rootId: root._id, lastReplyAt, comment };
+      }
+      const authorId = root.role === "user" ? root.userId : undefined;
+      return {
+        kind: "chat",
+        rootId: root._id,
+        preview: threadCardText(root.content),
+        content: threadRootContent(root.content),
+        authorId,
+        author: root.role === "user" ? nameOf(names, authorId) : "Eva",
+        rootAt: root.timestamp,
+        replyCount: root.replyCount ?? 0,
+        lastReplyAt,
+        replierIds: root.replierIds ?? [],
+      };
+    });
   },
 });
 
@@ -387,22 +430,18 @@ export const openThreadTurn = authQuery({
 
 /**
  * Whether a chat has any message created before `before`: tells the web app
- * if history sits above its live rows. Reads at most one row.
+ * if history sits above its live rows. Reads one row plus any task event
+ * lines above it, which `listByParent` leaves out too.
  */
 export const hasMessagesBefore = authQuery({
   args: { parentId: parentIdValidator, before: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const older = await ctx.db
-      .query("messages")
-      .withIndex("by_parent_and_reply_to", (q) =>
-        q
-          .eq("parentId", args.parentId)
-          .eq("replyTo", undefined)
-          .lt("_creationTime", args.before),
-      )
-      .first();
+    const older = await newestChatRow(ctx.db, args.parentId, {
+      kind: "topLevel",
+      before: args.before,
+    });
     return older !== null;
   },
 });
@@ -437,6 +476,7 @@ export const searchOlderByParent = authQuery({
       if (
         hit.isSystemAlert === true ||
         hit.replyTo !== undefined ||
+        isTaskEvent(hit) ||
         hit._creationTime >= args.before
       ) {
         continue;
@@ -485,7 +525,7 @@ export const forkPrefixByParent = authQuery({
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
     const prefix = collectForkPrefix(
-      rows.map((row) => ({
+      rows.filter((row) => !isTaskEvent(row)).map((row) => ({
         id: row._id,
         role: row.role,
         content: row.content,
@@ -527,7 +567,9 @@ export const listUserMessagesByParent = authQuery({
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return rows.filter((row) => row.replyTo === undefined).map((row) => ({
+    return rows
+      .filter((row) => row.replyTo === undefined && !isTaskEvent(row))
+      .map((row) => ({
       _id: row._id,
       _creationTime: row._creationTime,
       content: row.content,
@@ -571,7 +613,11 @@ async function turnReplyMessage(
   return await db.get(turn.placeholderMessageId);
 }
 
-/** Updates an exact message, else the turn's own reply, else the latest message. */
+/**
+ * Updates an exact message, else the turn's own reply, else the latest
+ * message. A call with no media is the sandbox's report that its capture
+ * harvest found nothing; it still settles a project task's turn-end wake.
+ */
 export const updateLastInternal = internalMutation({
   args: {
     parentId: parentIdValidator,
@@ -598,11 +644,7 @@ export const updateLastInternal = internalMutation({
     const target = args.messageId
       ? await ctx.db.get(args.messageId)
       : ((await turnReplyMessage(ctx.db, args.turnId)) ??
-        (await ctx.db
-          .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-          .order("desc")
-          .first()));
+        (await newestChatRow(ctx.db, args.parentId)));
     if (!target || target.parentId !== args.parentId) return null;
 
     const patch: {
@@ -624,9 +666,9 @@ export const updateLastInternal = internalMutation({
       patch.mediaNames = { ...target.mediaNames, ...args.mediaNames };
     }
 
-    await ctx.db.patch(target._id, patch);
+    if (Object.keys(patch).length > 0) await ctx.db.patch(target._id, patch);
     await forwardTaskMediaToCoordinator(ctx, {
-      parentId: target.parentId,
+      reply: target,
       mediaStorageIds: incomingMediaStorageIds(args),
       mediaNames: args.mediaNames,
     });

@@ -17,7 +17,6 @@ const ENTITY_TYPES: RepoEntityType[] = [
   "sessions",
   "docs",
   "projects",
-  "agentTasks",
   "automations",
 ];
 
@@ -47,13 +46,6 @@ async function listEntitiesForRepo(
       return readAllPages((cursor) =>
         pagedReader(db)
           .query("projects")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
-    case "agentTasks":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("agentTasks")
           .withIndex("by_repo", (q) => q.eq("repoId", repoId))
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );
@@ -108,11 +100,6 @@ async function backfillEntityTypeForRepo(
   return sorted.length;
 }
 
-/**
- * Backfills per-repo numIds for one entity type across all repos.
- * Schedules the next entity type until all six are done.
- * Safe to re-run; skips rows that already have numId.
- */
 export const backfillNumIdsForEntityType = internalMutation({
   args: {
     entityTypeIndex: v.number(),
@@ -152,7 +139,6 @@ export const backfillNumIdsForEntityType = internalMutation({
   },
 });
 
-/** Entry point — starts the per-entity-type backfill chain. */
 export const backfillNumIds = internalMutation({
   args: {},
   returns: v.null(),

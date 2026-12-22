@@ -1,15 +1,9 @@
-/** One sandbox startup stage as the UI's activity timeline reads it. */
 export type ProgressStep = {
   type: "tool";
   label: string;
   status: "active" | "complete" | "pending";
 };
 
-/**
- * Finished stages, then the running one, then every planned stage after it as
- * pending, so the startup card shows what is left. A label missing from `plan`
- * leaves nothing pending.
- */
 export function startupProgress(
   completed: ReadonlyArray<ProgressStep>,
   activeLabel: string,

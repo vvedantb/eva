@@ -16,13 +16,17 @@ import {
   IconSparkles,
   IconDatabase,
 } from "@tabler/icons-react";
-import type { Id } from "@eva/backend";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import {
   MentionRow,
-  type MentionKind,
+  type MentionItem,
   type SlashItem,
 } from "@/lib/components/mentions";
+import {
+  COMPOSER_PLUS_MENU_COPY,
+  MENTION_TRIGGERS,
+  mentionItemChipKind,
+} from "@eva/shared";
 
 function matchesQuery(
   query: string,
@@ -62,46 +66,65 @@ function SubmenuSearch({
   );
 }
 
-function openFilePicker(onFiles: (files: FileList) => void) {
+function openFilePicker(onFiles: (files: File[]) => void) {
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
   input.addEventListener("change", () => {
     if (input.files && input.files.length > 0) {
-      onFiles(input.files);
+      onFiles([...input.files]);
     }
   });
   input.click();
 }
 
-interface DataMenuItem {
-  id: string;
-  label: string;
-  badge?: string;
-  provider?: SlashItem["provider"];
-  kind?: MentionKind;
-  description?: string;
-  personUserId?: Id<"users">;
+interface ComposerInserts {
+  dataItems: MentionItem[];
+  skillItems: SlashItem[];
+  mentionRef: RefObject<MentionTextareaHandle | null>;
 }
 
 interface ComposerPlusMenuProps {
-  dataItems: DataMenuItem[];
-  skillItems: SlashItem[];
-  mentionRef: RefObject<MentionTextareaHandle | null>;
+  inserts?: ComposerInserts;
+  onAttachFiles?: (files: File[]) => void;
   compact?: boolean;
 }
 
-/**
- * Composer "+" action menu: Attach files (any type), and Skills / Data submenus that
- * insert mention chips into the draft.
- */
 export function ComposerPlusMenu({
-  dataItems,
-  skillItems,
-  mentionRef,
+  inserts,
+  onAttachFiles,
   compact = false,
 }: ComposerPlusMenuProps) {
   const attachments = usePromptInputAttachments();
+  return (
+    <PromptInputActionMenu>
+      <PromptInputActionMenuTrigger
+        aria-label={COMPOSER_PLUS_MENU_COPY.trigger}
+        className={
+          compact
+            ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
+            : undefined
+        }
+      />
+      <PromptInputActionMenuContent className="min-w-52">
+        <DropdownMenuItem
+          onSelect={(e) => {
+            e.preventDefault();
+            openFilePicker(
+              onAttachFiles ?? ((files) => attachments.add(files)),
+            );
+          }}
+        >
+          <IconFile className="mr-2 size-4" />
+          {COMPOSER_PLUS_MENU_COPY.attachFiles}
+        </DropdownMenuItem>
+        {inserts ? <InsertSubmenus {...inserts} /> : null}
+      </PromptInputActionMenuContent>
+    </PromptInputActionMenu>
+  );
+}
+
+function InsertSubmenus({ dataItems, skillItems, mentionRef }: ComposerInserts) {
   const [skillsQuery, setSkillsQuery] = useState("");
   const [dataQuery, setDataQuery] = useState("");
 
@@ -113,139 +136,115 @@ export function ComposerPlusMenu({
   );
 
   return (
-    <PromptInputActionMenu>
-      <PromptInputActionMenuTrigger
-        aria-label="Add to message"
-        className={
-          compact
-            ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
-            : undefined
-        }
-      />
-      <PromptInputActionMenuContent className="min-w-52">
-        <DropdownMenuItem
-          onSelect={(e) => {
-            e.preventDefault();
-            openFilePicker((files) => attachments.add(files));
-          }}
-        >
-          <IconFile className="mr-2 size-4" />
-          Attach files
-        </DropdownMenuItem>
+    <>
+      <DropdownMenuSeparator />
 
-        <DropdownMenuSeparator />
-
-        <DropdownMenuSub
-          onOpenChange={(open) => {
-            if (!open) setSkillsQuery("");
-          }}
-        >
-          <DropdownMenuSubTrigger>
-            <IconSparkles className="mr-2 size-4" />
-            Skills
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="flex max-h-72 min-w-56 max-w-72 flex-col overflow-hidden p-0">
-            {skillItems.length === 0 ? (
-              <DropdownMenuItem disabled className="m-1.5">
-                No available skills
-              </DropdownMenuItem>
-            ) : (
-              <>
-                <SubmenuSearch
-                  value={skillsQuery}
-                  onChange={setSkillsQuery}
-                  placeholder="Search skills…"
-                />
-                <div className="max-h-56 overflow-y-auto p-1.5">
-                  {filteredSkills.length === 0 ? (
-                    <DropdownMenuItem disabled>
-                      No matching skills
+      <DropdownMenuSub
+        onOpenChange={(open) => {
+          if (!open) setSkillsQuery("");
+        }}
+      >
+        <DropdownMenuSubTrigger>
+          <IconSparkles className="mr-2 size-4" />
+          Skills
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="flex max-h-72 min-w-56 max-w-72 flex-col overflow-hidden p-0">
+          {skillItems.length === 0 ? (
+            <DropdownMenuItem disabled className="m-1.5">
+              No available skills
+            </DropdownMenuItem>
+          ) : (
+            <>
+              <SubmenuSearch
+                value={skillsQuery}
+                onChange={setSkillsQuery}
+                placeholder="Search skills…"
+              />
+              <div className="max-h-56 overflow-y-auto p-1.5">
+                {filteredSkills.length === 0 ? (
+                  <DropdownMenuItem disabled>
+                    No matching skills
+                  </DropdownMenuItem>
+                ) : (
+                  filteredSkills.map((skill) => (
+                    <DropdownMenuItem
+                      key={skill.id}
+                      className="items-start py-2"
+                      onSelect={() => {
+                        mentionRef.current?.insertSkill(skill);
+                      }}
+                    >
+                      <MentionRow
+                        prefix="/"
+                        label={skill.label}
+                        description={skill.description}
+                        badge={skill.badge}
+                        provider={skill.provider}
+                      />
                     </DropdownMenuItem>
-                  ) : (
-                    filteredSkills.map((skill) => (
-                      <DropdownMenuItem
-                        key={skill.id}
-                        className="items-start py-2"
-                        onSelect={() => {
-                          mentionRef.current?.insertSkill(skill);
-                        }}
-                      >
-                        <MentionRow
-                          prefix="/"
-                          label={skill.label}
-                          description={skill.description}
-                          badge={skill.badge}
-                          provider={skill.provider}
-                        />
-                      </DropdownMenuItem>
-                    ))
-                  )}
-                </div>
-              </>
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+                  ))
+                )}
+              </div>
+            </>
+          )}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
 
-        <DropdownMenuSub
-          onOpenChange={(open) => {
-            if (!open) setDataQuery("");
-          }}
-        >
-          <DropdownMenuSubTrigger>
-            <IconDatabase className="mr-2 size-4" />
-            Data
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="flex max-h-72 min-w-56 max-w-72 flex-col overflow-hidden p-0">
-            {dataItems.length === 0 ? (
-              <DropdownMenuItem disabled className="m-1.5">
-                No data to mention
-              </DropdownMenuItem>
-            ) : (
-              <>
-                <SubmenuSearch
-                  value={dataQuery}
-                  onChange={setDataQuery}
-                  placeholder="Search data…"
-                />
-                <div className="max-h-56 overflow-y-auto p-1.5">
-                  {filteredData.length === 0 ? (
-                    <DropdownMenuItem disabled>
-                      No matching data
+      <DropdownMenuSub
+        onOpenChange={(open) => {
+          if (!open) setDataQuery("");
+        }}
+      >
+        <DropdownMenuSubTrigger>
+          <IconDatabase className="mr-2 size-4" />
+          Data
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="flex max-h-72 min-w-56 max-w-72 flex-col overflow-hidden p-0">
+          {dataItems.length === 0 ? (
+            <DropdownMenuItem disabled className="m-1.5">
+              No data to mention
+            </DropdownMenuItem>
+          ) : (
+            <>
+              <SubmenuSearch
+                value={dataQuery}
+                onChange={setDataQuery}
+                placeholder="Search data…"
+              />
+              <div className="max-h-56 overflow-y-auto p-1.5">
+                {filteredData.length === 0 ? (
+                  <DropdownMenuItem disabled>
+                    No matching data
+                  </DropdownMenuItem>
+                ) : (
+                  filteredData.map((item) => (
+                    <DropdownMenuItem
+                      key={item.id}
+                      className="items-start py-2"
+                      onSelect={() => {
+                        mentionRef.current?.insertMention(item);
+                      }}
+                    >
+                      <MentionRow
+                        prefix={
+                          MENTION_TRIGGERS[mentionItemChipKind(item)].char
+                        }
+                        label={item.label}
+                        description={item.description}
+                        badge={item.badge}
+                        provider={item.provider}
+                        kind={item.kind}
+                        repoLabel={item.repoLabel}
+                        personUserId={item.personUserId}
+                      />
                     </DropdownMenuItem>
-                  ) : (
-                    filteredData.map((item) => (
-                      <DropdownMenuItem
-                        key={item.id}
-                        className="items-start py-2"
-                        onSelect={() => {
-                          mentionRef.current?.insertMention({
-                            id: item.id,
-                            label: item.label,
-                            description: item.description,
-                            badge: item.badge,
-                            kind: item.kind,
-                            personUserId: item.personUserId,
-                          });
-                        }}
-                      >
-                        <MentionRow
-                          prefix="@"
-                          label={item.label}
-                          description={item.description}
-                          badge={item.badge}
-                          provider={item.provider}
-                          kind={item.kind}
-                          personUserId={item.personUserId}
-                        />
-                      </DropdownMenuItem>
-                    ))
-                  )}
-                </div>
-              </>
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      </PromptInputActionMenuContent>
-    </PromptInputActionMenu>
+                  ))
+                )}
+              </div>
+            </>
+          )}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
   );
 }

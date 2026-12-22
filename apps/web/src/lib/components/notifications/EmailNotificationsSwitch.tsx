@@ -3,7 +3,6 @@ import { api } from "@eva/backend";
 import { Switch } from "@vvedantb/ui";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-/** Saves notification choices, shown at once (optimistic). */
 export function useSetNotificationPrefs() {
   return useMutation(api.auth.setNotificationPrefs).withOptimisticUpdate(
     (localStore, args) => {
@@ -18,10 +17,6 @@ export function useSetNotificationPrefs() {
   );
 }
 
-/**
- * Notification email on or off (urgent ones at once, the rest in the daily
- * digest): settings → Notifications and onboarding.
- */
 export function EmailNotificationsSwitch({ email }: { email: boolean }) {
   const setPrefs = useSetNotificationPrefs();
   return (

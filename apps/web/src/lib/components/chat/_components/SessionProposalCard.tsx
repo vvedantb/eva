@@ -12,11 +12,6 @@ type SessionProposal = Pick<
   "_id" | "title" | "reason" | "status" | "sessionNumId"
 >;
 
-/**
- * A task the agent recommends for its own session (`propose_session`). Nothing
- * runs until the user picks: "New session" opens one on the agent's brief and
- * leaves the user in this chat, "Do it here" tells the agent to carry on here.
- */
 export function SessionProposalCard({
   proposal,
   basePath,

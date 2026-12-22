@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  DataMentionChip,
   MentionText,
   SkillMentionChip,
   isSkillTokenId,
@@ -25,7 +26,7 @@ export function MessageMentionText({
   as,
 }: MessageMentionTextProps) {
   const navigate = useNavigate();
-  const navigateToData = useDataMentionNavigate(repo?.basePath ?? "", repo?.id);
+  const navigateToData = useDataMentionNavigate();
 
   if (!repo) return <MentionText text={text} className={className} as={as} />;
 
@@ -39,12 +40,21 @@ export function MessageMentionText({
           e.stopPropagation();
           void navigateToData(match.id);
         };
+        if (match.prefix === "#") {
+          return (
+            <DataMentionChip
+              key={key}
+              entityId={match.id}
+              label={match.label}
+              onClick={onClick}
+            />
+          );
+        }
         return (
           <AtMentionChip
             key={key}
             id={match.id}
             label={match.label}
-            repoId={repo.id}
             onNavigateToData={onClick}
           />
         );

@@ -16,9 +16,6 @@ interface UnscheduledProjectsSectionProps {
   onSchedule: (id: Id<"projects">, start: number, end: number) => void;
 }
 
-/** Collapsible "No target date" group for projects missing start/end dates.
- *  Each row links to the project and offers a range picker to schedule it onto
- *  the timeline. Uses native <details> so it needs no open/close state. */
 export function UnscheduledProjectsSection({
   projects,
   stageOf,

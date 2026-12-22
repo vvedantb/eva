@@ -145,14 +145,6 @@ function buildState(
   return parts;
 }
 
-/**
- * Asks Jev the caller's typed questions about one piece of state. Errors come
- * back as data rather than throwing, so a background caller can log and move
- * on. `tag` is the gateway usage tag that attributes the spend to a feature.
- *
- * `images` are already loaded and resized (`./images.ts`); the input's own
- * `images` field only names them for the MCP surface and is not read here.
- */
 export async function evaluateDecision(
   input: EvaluateInputRaw,
   options: { tag: string; images?: readonly LoadedImage[] },

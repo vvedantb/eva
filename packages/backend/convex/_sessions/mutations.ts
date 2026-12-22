@@ -13,6 +13,7 @@ import { allocateNumId } from "../numId";
 import {
   aiModelValidator,
   getAIModelProvider,
+  priorityValidator,
   reasoningLevelValidator,
 } from "../validators";
 import { workflow } from "../workflowManager";
@@ -36,14 +37,8 @@ import {
   assertValidRepoGroupMembers,
   getRepoGroupForSession,
 } from "../repoGroups";
-import { insertSessionRepos } from "./repos";
-import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
-import {
-  archiveQuickTask,
-  quickTaskOfSession,
-  renameQuickTask,
-  restoreQuickTask,
-} from "./quickTaskSession";
+import { insertSessionRepos } from "./insertRepos";
+import { normalizeTaskTags } from "../_agentTasks/helpers";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -75,18 +70,18 @@ const createSessionArgs = v.object({
   repoGroupId: v.optional(v.id("repoGroups")),
   installDependencies: v.optional(v.boolean()),
   fromSessionId: v.optional(v.id("sessions")),
+  priority: v.optional(priorityValidator),
+  tags: v.optional(v.array(v.string())),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
 
-/** Internal-only: never accepted from clients, so nobody boots a chosen snapshot. */
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
   sourceSandboxId: string;
   restartSource: boolean;
 }
 
-/** Mutation context after `authMutation` injects the caller's user id. */
 export type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
 async function spawnSource(
@@ -100,11 +95,6 @@ async function spawnSource(
   return source;
 }
 
-/**
- * Shared session creation path: insert, branch, sandbox startup workflow, and
- * (optionally) the first queued message. Used by `chats.start` (the apps and
- * MCP `create_session`), forks and accepted session proposals.
- */
 export async function createSession(
   ctx: AuthMutationCtx,
   args: CreateSessionArgs,
@@ -154,22 +144,20 @@ export async function createSession(
           args.providerAccountId,
           ctx.userId,
         );
-  const taskId = await insertSessionTask(ctx, {
-    title,
-    repoId: args.repoId,
-    createdBy: ctx.userId,
-    baseBranch,
-    status: "in_progress",
-  });
+  const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
     userId: ctx.userId,
     title,
-    owner: { kind: "standalone", taskId },
+    workStatus: "in_progress",
+    origin: "session",
+    priority: args.priority,
+    tags: normalizeTaskTags(args.tags),
     status: "starting",
     sandboxStartAttempt: 1,
     createdBy: ctx.userId,
-    updatedAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
     numId,
     baseBranch,
     ...(args.stackOnPrNumber !== undefined
@@ -185,7 +173,7 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
-  await ctx.db.patch(taskId, { branchName });
+  await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: args.repoId });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
   const mainChat = await ensureMainChat(ctx, created, {
@@ -314,7 +302,6 @@ export const postSendError = authMutation({
   },
 });
 
-/** Updates editable fields (title, branch) on a session. */
 export const update = authMutation({
   args: {
     id: v.id("sessions"),
@@ -324,11 +311,6 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      if (args.title !== undefined) await renameQuickTask(ctx, quickTask, args.title);
-      return null;
-    }
     assertStandaloneSession(session, "be renamed");
     const updates: {
       title?: string;
@@ -337,9 +319,6 @@ export const update = authMutation({
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
     await ctx.db.patch(args.id, updates);
-    if (args.title !== undefined) {
-      await syncSessionTaskTitle(ctx, session, args.title);
-    }
 
     if (args.title !== undefined && args.title !== session.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {
@@ -358,23 +337,11 @@ export const update = authMutation({
   },
 });
 
-/**
- * Marks a standalone session done: the sandbox stops and goes to cold
- * storage, and the 48h delete grace starts. Its PRs stay as they are, so an
- * open PR can still merge. The task record becomes Done, or Cancelled when
- * the session has no PR or its PR closed (`finishedSessionTaskStatus`). A
- * quick task's session finishes its task instead.
- */
 export const markDone = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      await archiveQuickTask(ctx, quickTask);
-      return null;
-    }
     assertStandaloneSession(session, "be marked done on its own");
     if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
     const fresh = await ctx.db.get(session._id);
@@ -416,28 +383,17 @@ export const ensureOwned = authMutation({
   },
 });
 
-/**
- * Reopens a done session (the Undo on Mark done, or Reopen in its menu): it
- * is live again and its task record goes back to In progress or Code review.
- * A message to a done session reopens it too (`openSessionChatTurn`).
- */
 export const reopen = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      await restoreQuickTask(ctx, quickTask);
-      return null;
-    }
     assertStandaloneSession(session, "be reopened on its own");
     await unarchiveSession(ctx, args.id, { touch: false });
     return null;
   },
 });
 
-/** Stores or updates the plan content for a session. */
 export const updatePlanContent = authMutation({
   args: {
     id: v.id("sessions"),

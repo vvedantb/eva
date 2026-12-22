@@ -1,4 +1,6 @@
-import { MotionProvider } from "@vvedantb/ui";
+import { begin, finish, sampled } from "./lib/rum";
+import { convex, hadSession } from "./lib/appStartup";
+import { lazyClerkUI, MotionProvider } from "@vvedantb/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +11,6 @@ import { routeTree } from "./routeTree.gen";
 import { createAppHistory } from "./lib/history";
 import { toDisplayRepoHref, toInternalRepoHref } from "./lib/utils/repoUrl";
 import { clientEnv } from "./env/client";
-import { convex } from "./lib/convex";
 import { DeploymentErrorFallback } from "./lib/components/DeploymentErrorFallback";
 import { RouteNotFound } from "./lib/components/RouteNotFound";
 import {
@@ -18,8 +19,6 @@ import {
   isChunkLoadError,
   reloadForStaleDeploy,
 } from "@vvedantb/ui/client";
-import { STALE_DEPLOY_RELOAD_PARAM } from "./lib/utils/staleDeployReloadParam";
-import { readSignedInHint } from "./lib/authHint";
 import { migrateLegacyStorageKeys } from "./lib/migrateLegacyStorageKeys";
 import { takeNavDirection } from "./lib/railNavDirection";
 import { InnerApp } from "./InnerApp";
@@ -36,7 +35,6 @@ function closeConvexBeforeReload() {
 }
 
 installStaleDeployReload({
-  reloadParam: STALE_DEPLOY_RELOAD_PARAM,
   onBeforeReload: closeConvexBeforeReload,
 });
 
@@ -73,8 +71,35 @@ const router = createRouter({
   },
 });
 
+if (sampled) {
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
+    begin("pageNavigation");
+    const from = fromLocation.pathname.split("/");
+    const to = toLocation.pathname.split("/");
+    if (toLocation.pathname === "/inbox") begin("inboxOpen");
+    if (to.length >= 4 && from.length >= 4 && (from[1] !== to[1] || from[2] !== to[2])) begin("repoSwitch");
+    if (to[3] === "projects" && to[4] && from[4] !== to[4]) begin("projectSwitch");
+    if (to[3] === "sessions" && to[4] && from[4] !== to[4]) begin("sessionSwitch");
+    if (to.includes("pulls") || to.includes("reviews")) begin("prOpen");
+    if (toLocation.pathname.includes("/sessions/")) {
+      begin("chatOpen");
+      if (fromLocation.pathname.includes("/sessions/")) begin("tabSwitch");
+    }
+  });
+  router.subscribe("onResolved", () => {
+    finish("pageNavigation");
+    finish("repoSwitch");
+    finish("projectSwitch");
+    finish("sessionSwitch");
+    finish("inboxOpen");
+    finish("prOpen");
+    finish("tabSwitch");
+  });
+}
+
 const ENTITY_PREFIX =
-  /^(.*?\/(?:sessions|quick-tasks|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;
+  /^(.*?\/(?:sessions|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;
 
 function isSameEntity(from: string, to: string): boolean {
   const entity = ENTITY_PREFIX.exec(from)?.[1];
@@ -91,13 +116,11 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const hadSession = readSignedInHint();
-
 function reloadOnStaleChunk(error: Error) {
   if (!isChunkLoadError(error)) return;
   if (!claimStaleDeployReload()) return;
   closeConvexBeforeReload();
-  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM, error });
+  reloadForStaleDeploy({ error });
 }
 
 if (hadSession) {
@@ -117,6 +140,7 @@ if (rootElement) {
       <QueryClientProvider client={queryClient}>
         <MotionProvider reducedMotion="never">
           <ClerkProvider
+            ui={{ ClerkUI: lazyClerkUI(clientEnv.VITE_CLERK_PUBLISHABLE_KEY) }}
             publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
             signInFallbackRedirectUrl="/home"
             signUpFallbackRedirectUrl="/home"

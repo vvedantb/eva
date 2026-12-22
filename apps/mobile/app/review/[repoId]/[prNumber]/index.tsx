@@ -60,15 +60,6 @@ const REVIEW_TABS = ["summary", "timeline", "code"] as const;
 type ReviewTab = (typeof REVIEW_TABS)[number];
 const TAB_LABEL: Record<ReviewTab, string> = { summary: "Summary", timeline: "Timeline", code: "Code" };
 
-/**
- * One pull request under Reviews (the web `/reviews/$prNumber/$reviewTab`), at
- * phone width: the web header (state, `head → base`, the ⋯ menu, the title
- * with its number linking to GitHub, a blocker line when there is one, and
- * the tab row), then Summary, Timeline or Code. The web header's Merge and floating
- * composer sit in a bar at the bottom, in thumb reach. The overview is
- * `github.getPullRequestOverview`, read once on open; Refresh and every write
- * read it again past the cache.
- */
 export default function ReviewScreen() {
   const params = useLocalSearchParams<{ repoId: string; prNumber: string; tab?: string }>();
   const router = useRouter();
@@ -297,7 +288,7 @@ function ReviewHeader({
   const stackNewSession = () =>
     router.push({
       pathname: "/session/new",
-      params: { repo: repoId, stackOn: String(overview.number), stackBase: overview.headRef },
+      params: { repoId, stackOn: String(overview.number), stackBase: overview.headRef },
     });
   const state = prStatusAppearance(overview.status, overview.draft, scheme);
   const StateIcon = state.icon;

@@ -22,7 +22,6 @@ import {
   IconSortDescending,
   IconTag,
   IconUser,
-  IconUserCheck,
   IconX,
 } from "@tabler/icons-react-native";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
@@ -37,22 +36,12 @@ import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/** The web menus' name for a teammate: the full name, else the first name. */
 export function userLabel(user: User | undefined): string | undefined {
   return user?.fullName ?? user?.firstName;
 }
 
-type Page = "root" | "view" | "app" | "sort" | "user" | "assignee" | "statuses" | "tags" | "timeRange";
+type Page = "root" | "view" | "app" | "sort" | "user" | "statuses" | "tags" | "timeRange";
 
-/**
- * The Board's options and filters as the Sessions header button and a
- * bottom sheet (the web Quick Tasks Options menu plus its app filter), with
- * a page per web submenu: View (List or Board), App ("All apps" or one
- * app), Import from Linear (one app), Sort, Created by, Code reviewer,
- * Statuses, Tags (when there are any) and the time range, then "Clear all
- * filters" when a filter is on. A radio pick closes the sheet, as the web
- * menu closes; a status or tag toggle keeps it open.
- */
 export function QuickTaskOptionsButton({
   filters,
   onChange,
@@ -77,15 +66,8 @@ export function QuickTaskOptionsButton({
     setPage(null);
   };
   const userName = (id: string) => userLabel(users?.find((user) => user._id === id));
-  const reviewers = (users ?? []).filter((user) => user.role === "dev");
 
   const userFilterLabel = filters.user === "all" ? "All Users" : (userName(filters.user) ?? "User");
-  const assigneeLabel =
-    filters.assignee === "all"
-      ? "All Code Reviewers"
-      : filters.assignee === "unassigned"
-        ? "Unassigned"
-        : (userName(filters.assignee) ?? "Code Reviewer");
   const statusesLabel =
     filters.statuses.length === TASK_STATUSES.length ? "All Statuses" : `${filters.statuses.length} Statuses`;
   const tagsLabel =
@@ -99,7 +81,6 @@ export function QuickTaskOptionsButton({
     app: "App",
     sort: sortLabel,
     user: userFilterLabel,
-    assignee: assigneeLabel,
     statuses: statusesLabel,
     tags: tagsLabel,
     timeRange: QUICK_TASK_TIME_RANGE_LABELS[filters.timeRange],
@@ -130,7 +111,6 @@ export function QuickTaskOptionsButton({
             <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
             <MenuDivider />
             <SubmenuRow icon={IconUser} title={userFilterLabel} onPress={() => setPage("user")} />
-            <SubmenuRow icon={IconUserCheck} title={assigneeLabel} onPress={() => setPage("assignee")} />
             <SubmenuRow icon={IconFilter} title={statusesLabel} onPress={() => setPage("statuses")} />
             {allTags.length > 0 ? <SubmenuRow icon={IconTag} title={tagsLabel} onPress={() => setPage("tags")} /> : null}
             <SubmenuRow
@@ -198,30 +178,6 @@ export function QuickTaskOptionsButton({
             ))}
           </>
         );
-      case "assignee":
-        return (
-          <>
-            <SheetRow
-              title="All Code Reviewers"
-              active={filters.assignee === "all"}
-              onPress={() => pick({ assignee: "all" })}
-            />
-            <SheetRow
-              title="Unassigned"
-              active={filters.assignee === "unassigned"}
-              onPress={() => pick({ assignee: "unassigned" })}
-            />
-            {reviewers.length > 0 ? <MenuDivider /> : null}
-            {reviewers.map((user) => (
-              <SheetRow
-                key={user._id}
-                title={userLabel(user) ?? "Unknown"}
-                active={filters.assignee === user._id}
-                onPress={() => pick({ assignee: user._id })}
-              />
-            ))}
-          </>
-        );
       case "statuses":
         return TASK_STATUSES.map((status) => {
           const { icon: Icon, text } = statusAppearance(status, scheme);
@@ -277,7 +233,6 @@ export function QuickTaskOptionsButton({
   );
 }
 
-/** The web `ActiveFiltersBar` for the quick-task filters (`FilterChipsBar`). */
 export function ActiveFiltersBar({
   filters,
   onChange,

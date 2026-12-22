@@ -10,14 +10,10 @@ import {
   TerminalIcon,
 } from "@vvedantb/ui";
 
-/** A new `MentionKind` fails the exhaustive switch below until it has an icon. */
 export type { MentionKind };
 
 const KIND_ICON_CLASS = "shrink-0 text-muted-foreground";
 
-/** Reuses the sidebar nav glyphs so a session in the picker reads like the
- *  Sessions nav item. Their hover animations are gated on `.group:hover`, so
- *  they stay still here. */
 export function MentionKindIcon({
   kind,
   size = 16,
@@ -53,19 +49,19 @@ function previewOneLine(text: string, maxLength = 72): string {
 }
 
 export interface MentionRowProps {
-  prefix: "@" | "/";
+  prefix: "@" | "#" | "/";
   label: string;
   description?: string;
   badge?: string;
   provider?: AIProvider;
   kind?: MentionKind;
+  repoLabel?: string;
   personUserId?: Id<"users">;
 }
 
-/**
- * One picker entry. Shared by the `@`/`/` popup and the composer "+" menu so
- * the same mention reads identically in both.
- */
+const BADGE_PILL_CLASS =
+  "flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground";
+
 export function MentionRow({
   prefix,
   label,
@@ -73,14 +69,20 @@ export function MentionRow({
   badge,
   provider,
   kind,
+  repoLabel,
   personUserId,
 }: MentionRowProps): ReactNode {
   const detail = description ? previewOneLine(description) : null;
   const trailing =
-    kind !== undefined ? (
+    kind !== undefined && repoLabel !== undefined ? (
+      <span className={BADGE_PILL_CLASS}>
+        <MentionKindIcon kind={kind} size={11} />
+        {repoLabel}
+      </span>
+    ) : kind !== undefined ? (
       <MentionKindIcon kind={kind} />
     ) : badge !== undefined ? (
-      <span className="flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
+      <span className={BADGE_PILL_CLASS}>
         <BadgeLogo provider={provider} />
         {badge}
       </span>

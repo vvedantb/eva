@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
 import { branchParser } from "@/lib/search-params";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -69,10 +70,7 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
   const activeReport = tabReports?.find(
     (r) => r.status === "running" || r.fixStatus === "fixing",
   );
-  const streaming = useQuery(
-    api.streaming.get,
-    activeReport ? { entityId: activeReport._id } : "skip",
-  );
+  const streaming = useStreamingActivity(activeReport?._id);
   const startEvaluation = useMutation(api.evaluationWorkflow.startEvaluation);
   const startBrowserRun = useMutation(api.arenaBrowserWorkflow.startManualRun);
   const [isStarting, setIsStarting] = useState(false);

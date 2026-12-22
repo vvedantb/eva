@@ -17,26 +17,14 @@ import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
-import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
 type Team = NonNullable<FunctionReturnType<typeof api.teams.get>>;
 type Member = FunctionReturnType<typeof api.teamMembers.list>[number];
-type TeamConnectorUse = NonNullable<FunctionReturnType<typeof api.connectedAccounts.listTeamConnections>>["apps"][number];
 type Tab = "members" | "codebases" | "connections";
 
 const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to Eva first.";
 
-/**
- * A team, as the web team page at phone width: its logo and sidebar
- * background, then Members (owners add by email, change roles and remove)
- * and Codebases (owners add or remove repositories; hidden in simple view),
- * and Connections (the team's sign-ins; owners connect and disconnect; hidden
- * in simple view), and Delete team for owners, each destructive step with
- * the web's confirm.
- * The web's Activity and Artifacts tabs are not here; its Env Variables are
- * the phone Env Variables page's Team scope.
- */
 export default function TeamScreen() {
   const { teamId } = useLocalSearchParams<{ teamId: string }>();
   const team = useQuery(api.teams.get, { id: teamId });
@@ -59,20 +47,24 @@ function TeamDetail({ team }: { team: Team }) {
   const [tab, setTab] = useState<Tab>("members");
   const isOwner = team.userRole === "owner";
   const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleNavigation
-    ? [{ value: "members", label: "Members" }]
+    ? [
+        { value: "members", label: "Members" },
+        { value: "connections", label: "Connections" },
+      ]
     : [
         { value: "members", label: "Members" },
         { value: "codebases", label: "Codebases" },
         { value: "connections", label: "Connections" },
       ];
+  const shownTab = tabs.some((option) => option.value === tab) ? tab : "members";
   return (
     <ScreenContainer>
       <View className="gap-6">
         <TeamMedia team={team} />
-        {tabs.length > 1 ? <SegmentedTabs value={tab} options={tabs} onChange={setTab} /> : null}
-        {simpleNavigation || tab === "members" ? (
+        <SegmentedTabs value={shownTab} options={tabs} onChange={setTab} />
+        {shownTab === "members" ? (
           <TeamMembers team={team} isOwner={isOwner} />
-        ) : tab === "codebases" ? (
+        ) : shownTab === "codebases" ? (
           <TeamCodebases team={team} isOwner={isOwner} />
         ) : (
           <TeamConnections team={team} />
@@ -85,46 +77,14 @@ function TeamDetail({ team }: { team: Team }) {
 
 function TeamConnections({ team }: { team: Team }) {
   const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
-  const setTeamConnector = useMutation(api.connectedAccounts.setTeamConnector);
-  const canManage = connections?.canManage ?? false;
-  const change = (use: TeamConnectorUse, next: { enabled?: boolean; allowWrites?: boolean }) => {
-    setTeamConnector({ teamId: team._id, provider: use.provider, ...next }).catch(() =>
-      toast.error(`Couldn't update ${use.label}`, { id: `team-connector-${use.provider}` }),
-    );
-  };
   return (
-    <>
-      <SettingsSection title="Connections" bodyVariant="list">
-        <ConnectionRows
-          statuses={connections?.statuses}
-          returnPath={`/teams/${team._id}/connections`}
-          teamId={team._id}
-          canManage={canManage}
-        />
-      </SettingsSection>
-      {connections ? (
-        <SettingsSection title="Used in apps" bodyVariant="list">
-          {connections.apps.map((use) => (
-            <View key={use.provider}>
-              <SwitchRow
-                title={use.enabled && use.readOnly ? `${use.label} (read-only)` : use.label}
-                checked={use.enabled}
-                disabled={!canManage}
-                onCheckedChange={(enabled) => change(use, { enabled })}
-              />
-              {use.enabled && use.writes === "optIn" ? (
-                <SwitchRow
-                  title="Allow writes"
-                  checked={!use.readOnly}
-                  disabled={!canManage}
-                  onCheckedChange={(allowWrites) => change(use, { allowWrites })}
-                />
-              ) : null}
-            </View>
-          ))}
-        </SettingsSection>
-      ) : null}
-    </>
+    <ConnectionRows
+      statuses={connections?.statuses}
+      writes={connections?.writes ?? []}
+      returnPath={`/teams/${team._id}/connections`}
+      teamId={team._id}
+      canManage={connections?.canManage ?? false}
+    />
   );
 }
 

@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { deleteChatLogEntries } from "../chatLog";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
+import { deleteLog } from "../_logs/resultEvents";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -13,7 +14,6 @@ import {
 
 const STEPS = [
   "projects",
-  "taskChildren",
   "tasks",
   "sessions",
   "docs",
@@ -34,7 +34,6 @@ function nextStep(current: Step): Step | null {
 
 const stepValidator = v.union(
   v.literal("projects"),
-  v.literal("taskChildren"),
   v.literal("tasks"),
   v.literal("sessions"),
   v.literal("docs"),
@@ -45,7 +44,6 @@ const stepValidator = v.union(
   v.literal("repo"),
 );
 
-/** Executes one step of the repo deletion pipeline and schedules the next step. */
 export const deleteRepoStep = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -84,46 +82,6 @@ export const deleteRepoStep = internalMutation({
         break;
       }
 
-      case "taskChildren": {
-        const tasks = await readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        );
-        for (const task of tasks) {
-          const comments = await readAllPages((cursor) =>
-            pagedReader(ctx.db)
-              .query("taskComments")
-              .withIndex("by_task", (q) => q.eq("taskId", task._id))
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
-          for (const c of comments) {
-            await ctx.db.delete(c._id);
-            deleted++;
-          }
-
-          const streaming = await readAllPages((cursor) =>
-            pagedReader(ctx.db)
-              .query("streamingActivity")
-              .withIndex("by_entity", (q) =>
-                q.eq("entityId", String(task._id)),
-              )
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
-          for (const s of streaming) {
-            await ctx.db.delete(s._id);
-            deleted++;
-          }
-
-          deleted += await deleteChatLogEntries(ctx, {
-            kind: "task",
-            taskId: task._id,
-          });
-        }
-        break;
-      }
-
       case "tasks": {
         const summaries = await readAllPages((cursor) =>
           pagedReader(ctx.db)
@@ -143,16 +101,6 @@ export const deleteRepoStep = internalMutation({
         );
         for (const run of runs) {
           await ctx.db.delete(run._id);
-          deleted++;
-        }
-        const tasks = await readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        );
-        for (const task of tasks) {
-          await ctx.db.delete(task._id);
           deleted++;
         }
         break;
@@ -348,7 +296,7 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of logs) {
-          await ctx.db.delete(row._id);
+          await deleteLog(ctx.db, row._id);
           deleted++;
         }
         break;
@@ -450,7 +398,6 @@ async function scheduleRepoDeletions(
   }
 }
 
-/** Schedules deletion of all repos not owned by "evalucom" (or vvedantb/eva). */
 export const deleteNonEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),
@@ -474,7 +421,6 @@ export const deleteNonEvalucomRepos = internalMutation({
   },
 });
 
-/** Schedules deletion of all repos owned by "evalucom" (or vvedantb/eva). */
 export const deleteEvalucomRepos = internalMutation({
   args: {},
   returns: v.object({ reposScheduled: v.number() }),

@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android --clean",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "test:babel": "node --test babel.config.test.mjs",
+    "test:babel": "node --test babel.config.test.mjs metro.config.test.mjs",
     "test:logging": "node --test src/logging/unhandledRejections.test.mjs",
     "test": "pnpm test:logging && pnpm test:babel",
     "web:export": "expo export --platform web"
@@ -30,8 +30,8 @@
     "@rn-primitives/slot": "^1.5.2",
     "@rn-primitives/switch": "^1.5.2",
     "@tabler/icons-react-native": "^3.52.0",
-    "@vvedantb/native-ui": "0.46.0",
-    "@vvedantb/server": "0.23.0",
+    "@vvedantb/native-ui": "1.0.1",
+    "@vvedantb/server": "0.26.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "convex": "^1.40.0",
@@ -85,7 +85,7 @@
     "@babel/plugin-transform-react-jsx": "^7.29.7",
     "@types/node": "^22.18.5",
     "@types/react": "19.3.0",
-    "@vvedantb/config": "^0.25.2",
+    "@vvedantb/config": "^0.30.5",
     "babel-preset-expo": "~57.0.16",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.0"

@@ -14,6 +14,7 @@ import {
   DEFAULT_PROJECT_LIST_SETTINGS,
   filterProjectsOwnedBy,
   PROJECT_APP_SORT_LABELS,
+  DEFAULT_PROJECT_LIST_GROUPING,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
   PROJECT_LIST_HIDDEN_STAGES,
@@ -31,7 +32,7 @@ import {
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconUser, IconX } from "@tabler/icons-react-native";
-import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -51,11 +52,15 @@ export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
 export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
-const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
+const projectsGrouping = persistedStore<ProjectListGrouping>(
+  "projectsGroupByV2",
+  DEFAULT_PROJECT_LIST_GROUPING,
+  jsonParser(z.enum(PROJECT_LIST_GROUPINGS)),
+);
 
 const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
 
-export const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
+const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
 
 const projectsSort = persistedStore<ProjectListSettings>(
   "projectsSort",
@@ -69,21 +74,11 @@ const projectsSort = persistedStore<ProjectListSettings>(
   ),
 );
 
-/** The new-project screen, which picks its own app, as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
   return { openNew: () => router.push("/project/new") };
 }
 
-/**
- * The phone Projects section, as the web Projects sidebar, over every app (no
- * app filter). The header holds the search button and the Options button
- * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, Show all
- * projects, stages; only the person's own projects by default); the
- * filters and the search state live in the screen. Below: the search field
- * when open, "Filtered by" chips, then the compact project list grouped by app or stage (`ProjectsAppList`). A long
- * press on a row opens the project menu (`useProjectActions`).
- */
 export function ProjectsSection({
   filters,
   onFiltersChange,
@@ -96,7 +91,7 @@ export function ProjectsSection({
   onSearchingChange: (searching: boolean) => void;
 }) {
   const { repos } = useAppFilter();
-  if (repos === undefined) return <ProjectPlaceholders />;
+  if (repos === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -138,7 +133,7 @@ function ProjectsList({
   const view = projectsView.useValue("projects");
   const actions = useProjectActions({ repos: apps, users });
 
-  if (projects === undefined) return <ProjectPlaceholders />;
+  if (projects === undefined) return null;
   const shown = sortProjectsForList(
     searchProjects(
       projects.filter((project) => !filters.hiddenPhases.includes(projectListStage(project, statuses.get(project._id)))),
@@ -213,10 +208,6 @@ function ProjectsList({
       {actions.dialogs}
     </View>
   );
-}
-
-function ProjectPlaceholders() {
-  return <SkeletonList label="Loading projects" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }
 
 type Page = "root" | "view" | "apps" | "projects" | "group" | "phases";

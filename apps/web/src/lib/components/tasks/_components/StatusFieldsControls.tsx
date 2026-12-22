@@ -16,14 +16,12 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
-  IconUserPlus,
   IconFolder,
   IconFolderPlus,
   IconGitBranch,
   IconInfoCircle,
   IconBrandVercelFilled,
 } from "@tabler/icons-react";
-import { UserInitials } from "@eva/shared/user-initials";
 import {
   statusConfig,
   TASK_STATUSES,
@@ -41,23 +39,19 @@ import {
   FIELD_TEXT_CLASS,
   FIELD_TRIGGER_CLASS,
 } from "@/lib/components/fields/FieldsSection";
-import { getUserDisplayName } from "@eva/shared/taskDetail";
 import {
   DEPLOYMENT_STATUS_CONFIG,
   NO_PROJECT_VALUE,
   NEW_PROJECT_VALUE,
   NO_PRIORITY_VALUE,
-  UNASSIGNED_VALUE,
 } from "./task-detail-constants";
 
-/** The task branch's latest deployment (`agentTasks.getRunFacts`). */
 export type TaskDeploymentStatus = NonNullable<
-  FunctionReturnType<typeof api.agentTasks.getRunFacts>
+  FunctionReturnType<typeof api.sessions.getRunFacts>
 >["deploymentStatus"];
-type Users = FunctionReturnType<typeof api.users.listAll> | undefined;
 type ProjectOptions = FunctionReturnType<typeof api.projects.list>;
-type UpdateTask = ReactMutation<typeof api.agentTasks.update>;
-type UpdateStatus = ReactMutation<typeof api.agentTasks.updateStatus>;
+type UpdateTask = ReactMutation<typeof api.sessions.updateWork>;
+type UpdateStatus = ReactMutation<typeof api.sessions.updateStatus>;
 
 function StatusValue({ status }: { status: TaskStatus }) {
   const config = statusConfig[status];
@@ -87,7 +81,7 @@ export function StatusSelectField({
   updateStatus,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   status: TaskStatus | undefined;
   updateStatus: UpdateStatus;
   disabled: boolean;
@@ -135,7 +129,7 @@ export function PrioritySelectField({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   priority: Priority | undefined;
   updateTask: UpdateTask;
   disabled: boolean;
@@ -188,90 +182,6 @@ export function PrioritySelectField({
   );
 }
 
-export function ReviewerSelectField({
-  taskId,
-  assignedTo,
-  users,
-  updateTask,
-  disabled,
-}: {
-  taskId: Id<"agentTasks">;
-  assignedTo: Id<"users"> | undefined;
-  users: Users;
-  updateTask: UpdateTask;
-  disabled: boolean;
-}) {
-  const assignedUser = assignedTo
-    ? users?.find((u) => u._id === assignedTo)
-    : undefined;
-  const assignedDisplayName = assignedUser
-    ? getUserDisplayName(assignedUser)
-    : "Unnamed User";
-  const reviewers = (users ?? []).filter((u) => u.role === "dev");
-
-  return (
-    <Select
-      disabled={disabled}
-      value={assignedTo ?? UNASSIGNED_VALUE}
-      onValueChange={(val) => {
-        if (val === UNASSIGNED_VALUE) {
-          updateTask({ id: taskId, assignedTo: null });
-        } else {
-          const user = users?.find((u) => u._id === val);
-          if (user) updateTask({ id: taskId, assignedTo: user._id });
-        }
-      }}
-    >
-      <SelectTrigger className={FIELD_TRIGGER_CLASS}>
-        <SelectValue>
-          <div
-            className={`flex items-center gap-1.5 ${!assignedTo ? "text-muted-foreground" : ""}`}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <m.span
-                key={assignedUser?._id ?? "unassigned"}
-                className="inline-flex items-center"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={tokenTransition.fast}
-              >
-                {assignedUser ? (
-                  <UserInitials user={assignedUser} size="sm" hideLastSeen />
-                ) : (
-                  <IconUserPlus size={14} className="text-muted-foreground" />
-                )}
-              </m.span>
-            </AnimatePresence>
-            <span data-pii={Boolean(assignedTo) || undefined}>
-              {assignedTo ? assignedDisplayName : "Code Reviewer"}
-            </span>
-          </div>
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          <SelectLabel>Code Reviewer</SelectLabel>
-          <SelectItem value={UNASSIGNED_VALUE}>Unassigned</SelectItem>
-          {reviewers.map((user) => (
-            <SelectItem key={user._id} value={user._id}>
-              <div className="flex items-center gap-1.5">
-                <UserInitials
-                  user={user}
-                  size="sm"
-                  hideLastSeen
-                  disableProfileCard
-                />
-                <span data-pii>{getUserDisplayName(user)}</span>
-              </div>
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-}
-
 export function BaseBranchRow({
   taskId,
   hasProject,
@@ -280,7 +190,7 @@ export function BaseBranchRow({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   hasProject: boolean;
   status: TaskStatus | undefined;
   disabled: boolean;
@@ -373,7 +283,7 @@ export function ProjectSelectField({
   updateTask,
   disabled,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   projectId: Id<"projects"> | undefined;
   projectOptions: ProjectOptions;
   onCreateProject: () => void;

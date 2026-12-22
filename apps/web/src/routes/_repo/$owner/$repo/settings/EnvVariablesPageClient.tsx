@@ -13,7 +13,7 @@ export function EnvVariablesPageClient({ scope }: { scope: EnvVarScope }) {
 
   return (
     <SettingsPage
-      title="Environment Variables"
+      title="Secrets"
       stack={false}
       tabs={
         <Tabs
@@ -22,7 +22,7 @@ export function EnvVariablesPageClient({ scope }: { scope: EnvVarScope }) {
             if (value === "repo" || value === "team") {
               navigate({
                 to: toInternalRepoHref(
-                  `${basePath}/settings/env-variables/${value}`,
+                  `${basePath}/settings/secrets/${value}`,
                 ),
               });
             }

@@ -29,17 +29,6 @@ function isIdlePauseMode(value: string): value is SandboxIdlePauseMode {
   return IDLE_PAUSE_MODES.some((mode) => mode.value === value);
 }
 
-/**
- * App-wide sandbox settings. Two independent sweeps:
- *
- * - Daily auto-stop: the entered time is interpreted in the browser's timezone
- *   (captured on save) and a backend cron stops every running sandbox then.
- * - Idle pause: a 5-minute cron pauses any sandbox whose agent has finished and
- *   that nobody has touched for the configured grace.
- *
- * Both bind directly to their Convex query with an optimistic update — no
- * local form state.
- */
 export function SandboxAutoStopSettingsClient() {
   const settings = useQuery(api.sandboxAutoStop.getSandboxAutoStopSettings);
   const save = useMutation(

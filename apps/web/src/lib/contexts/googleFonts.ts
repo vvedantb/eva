@@ -4,13 +4,6 @@ function googleCss2(familyQuery: string): string {
   return `https://fonts.googleapis.com/css2?family=${familyQuery}&display=swap`;
 }
 
-/**
- * One CSS2 stylesheet per picker family. Geist is a system stack — Google
- * never served it, even on the old kitchen-sink link.
- *
- * Keep these hrefs in sync with the `fontHrefs` map in `apps/web/index.html`
- * (the boot script cannot import this module).
- */
 export const GOOGLE_FONT_HREFS: Record<FontFamily, string | null> = {
   geist: null,
   inter: googleCss2("Inter:wght@400;500;600;700"),
@@ -58,7 +51,6 @@ export function ensureGoogleFont(fontFamily: FontFamily): void {
   injectGoogleFontStylesheet(href);
 }
 
-/** Load every picker family. Call from the typography picker while it is on screen. */
 export function preloadGoogleFontsForPicker(): void {
   for (const href of Object.values(GOOGLE_FONT_HREFS)) {
     if (href === null) continue;

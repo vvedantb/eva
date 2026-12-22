@@ -1,3 +1,5 @@
+import { record } from "@/lib/rum";
+import { useFirstReady } from "@/lib/hooks/usePerformance";
 import { useState } from "react";
 import { useAction } from "convex/react";
 import { useQueryState } from "nuqs";
@@ -36,16 +38,6 @@ interface EditSession {
   saving: boolean;
 }
 
-/**
- * Viewer and in-place editor for a single file read live from the session's
- * sandbox. The open file is driven by the `?file=` URL param, set when a file
- * chip in the chat or an entry in the tree is clicked.
- *
- * Text renders through `@pierre/diffs`, the same component the Review tab's
- * diffs use, so a file and its diff look like one product. Images and videos
- * are read separately as base64 and shown as data URLs; markdown renders by
- * default with a header toggle back to source.
- */
 export function FileViewerPanel({
   sandboxId,
   repoId,
@@ -75,6 +67,7 @@ export function FileViewerPanel({
     setEditSession(null);
   }
 
+  useFirstReady("fileOpen", state.kind === "loaded", sessionKey);
   const loadedContent = state.kind === "loaded" ? state.content : null;
   const draft = editSession === null ? null : editSession.draft;
   const dirty = draft !== null && draft !== loadedContent;
@@ -98,6 +91,7 @@ export function FileViewerPanel({
     setEditSession({ ...editSession, saving: true });
     void (async () => {
       try {
+        const started = performance.now();
         const res = await writeSandboxFile({
           sandboxId,
           repoId,
@@ -105,6 +99,7 @@ export function FileViewerPanel({
           content,
         });
         if (res.status === "ok") {
+          record("fileSave", performance.now() - started);
           install(content);
           settle(true);
         } else if (res.status === "not_running") {

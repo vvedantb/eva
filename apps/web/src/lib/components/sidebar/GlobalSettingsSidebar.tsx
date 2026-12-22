@@ -18,7 +18,6 @@ interface GlobalSettingsSidebarProps {
   onNavigate?: () => void;
 }
 
-/** Second sidebar column for root `/settings/*` (and `/testing` in DEV). */
 export function GlobalSettingsSidebar({
   pathname,
   onNavigate,

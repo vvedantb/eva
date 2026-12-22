@@ -21,15 +21,6 @@ const activityStepsSchema = z.array(activityStepSchema);
 
 const KEEPS_OUTPUT = "subtask";
 
-/**
- * Drops the expanded-only fields from a stored activity payload.
- *
- * Returns the input unchanged when there is nothing to drop — including for
- * legacy plain-text logs, which do not parse as a step array — so text-only
- * turns cost no extra parse/serialise round trip. Steps that lost something are
- * marked `hasHiddenDetail` so the client still draws the disclosure chevron and
- * knows to fetch the full payload on expand.
- */
 export function trimActivityLogForTranscript(
   activityLog: string | undefined,
 ): string | undefined {

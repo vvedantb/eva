@@ -6,7 +6,6 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
-  hasTaskAccess,
   listProjectTasksForUser,
 } from "../functions";
 import { prOwnerRefValidator } from "../_validators/tableFields";
@@ -19,7 +18,6 @@ import {
 import {
   findPullRequestByUrl,
   listOwnerPullRequests,
-  listTaskLinkedPullRequests,
   recordPullRequest,
   ownerRef,
   setPullRequestState,
@@ -29,6 +27,8 @@ import {
   type PrOwnerRef,
 } from "./store";
 import { siblingPrValidator } from "../prBody";
+import { chatRefValidator } from "../_validators/shapes";
+import { buildPrIntent } from "../_github/prIntent";
 import { isLivePrState } from "@eva/shared";
 
 const pullRequestValidator = v.object({
@@ -65,34 +65,20 @@ async function canReadOwner(
     const session = await db.get(owner.sessionId);
     return session !== null && (await hasRepoAccess(db, session.repoId, userId));
   }
-  if (owner.kind === "task") {
-    const task = await db.get(owner.taskId);
-    return task !== null && (await hasTaskAccess(db, task, userId));
-  }
   const project = await db.get(owner.projectId);
   return project !== null && (await hasRepoAccess(db, project.repoId, userId));
 }
 
-/**
- * Every PR linked to a session, quick task or project, primary first, then
- * newest first. A multi-repo task's linked repos' PRs are its PRs too.
- * Stored data only — no GitHub calls — so the tab is one
- * subscription however many PRs the owner holds.
- */
 export const listForOwner = authQuery({
   args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestListItemValidator),
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
-    const own = await listOwnerPullRequests(ctx.db, args.owner);
-    const linked =
-      args.owner.kind === "task"
-        ? await listTaskLinkedPullRequests(ctx.db, args.owner.taskId)
-        : [];
+    const listed = await listOwnerPullRequests(ctx.db, args.owner);
     const readable = await Promise.all(
-      linked.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
+      listed.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
     );
-    const rows = [...own, ...linked.filter((_, index) => readable[index])];
+    const rows = listed.filter((_, index) => readable[index]);
     rows.sort((a, b) => Number(b.primary) - Number(a.primary));
     return await Promise.all(
       rows.map(async (row) => {
@@ -135,12 +121,6 @@ const projectPullRequestValidator = v.object({
   createdAt: v.number(),
 });
 
-/**
- * Every PR of every task in a project the caller can open, archived tasks
- * included: each task's own PRs and its linked repos' PRs, one row per PR.
- * `repoName` is set only for a PR outside the project's repo. The project's
- * own (coordinator) PRs are not listed.
- */
 export const listForProject = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.array(projectPullRequestValidator),
@@ -148,38 +128,34 @@ export const listForProject = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
-    const listed = (
-      await Promise.all([
-        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, false),
-        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, true),
-      ])
-    ).flat();
+    const listed = await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, "all");
+    listed.sort((a, b) => Number(a.deletedAt !== undefined) - Number(b.deletedAt !== undefined));
+    const access = new Map<Id<"githubRepos">, Promise<boolean>>();
+    const readableRepo = (repoId: Id<"githubRepos">) => {
+      const known = access.get(repoId);
+      if (known) return known;
+      const result = hasRepoAccess(ctx.db, repoId, ctx.userId);
+      access.set(repoId, result);
+      return result;
+    };
     const perTask = await Promise.all(
-      listed
-        .filter(({ canAccess }) => canAccess)
-        .map(async ({ task }) => {
-          const [own, linked] = await Promise.all([
-            listOwnerPullRequests(ctx.db, { kind: "task", taskId: task._id }),
-            listTaskLinkedPullRequests(ctx.db, task._id),
-          ]);
-          const readable = await Promise.all(
-            linked.map((row) =>
-              hasRepoAccess(ctx.db, row.repoId, ctx.userId),
-            ),
-          );
-          return [
-            ...own,
-            ...linked.filter((_, index) => readable[index]),
-          ].map((row) => ({ row, task }));
-        }),
+      listed.map(async (task) => {
+        const rows = await listOwnerPullRequests(ctx.db, { kind: "session", sessionId: task._id });
+        const readable = await Promise.all(
+          rows.map((row) => row.repoId === task.repoId || readableRepo(row.repoId)),
+        );
+        return rows
+          .filter((_, index) => readable[index])
+          .map((row) => ({ row, task }));
+      }),
     );
-    const repoNames = new Map<string, string | undefined>();
-    const repoNameOf = async (repoId: Id<"githubRepos">) => {
-      if (!repoNames.has(repoId)) {
-        const repo = await ctx.db.get(repoId);
-        repoNames.set(repoId, repo?.name);
-      }
-      return repoNames.get(repoId);
+    const repoNames = new Map<Id<"githubRepos">, Promise<string | undefined>>();
+    const repoNameOf = (repoId: Id<"githubRepos">) => {
+      const known = repoNames.get(repoId);
+      if (known) return known;
+      const name = ctx.db.get(repoId).then(repo => repo?.name);
+      repoNames.set(repoId, name);
+      return name;
     };
     return await Promise.all(
       perTask.flat().map(async ({ row, task }) => ({
@@ -200,18 +176,14 @@ export const listForProject = authQuery({
   },
 });
 
-/**
- * Turns the agent's watch on a PR on or off (the eye toggle on its row and the
- * PR menus). Only an open or draft PR can be watched; a watch already running
- * is left as it is.
- */
 export const setWatch = authMutation({
   args: { pullRequestId: v.id("pullRequests"), watching: v.boolean() },
   returns: v.null(),
   handler: async (ctx, { pullRequestId, watching }) => {
     const row = await ctx.db.get(pullRequestId);
     if (!row) return null;
-    if (!(await canReadOwner(ctx.db, ownerRef(row.owner), ctx.userId))) {
+    const owner = ownerRef(row.owner);
+    if (!(await canReadOwner(ctx.db, owner, ctx.userId))) {
       throw new Error("Not authorized");
     }
     if (!watching) {
@@ -227,18 +199,16 @@ export const setWatch = authMutation({
   },
 });
 
-/** Every PR an owner holds, for actions (newest first). */
 export const listForOwnerInternal = internalQuery({
   args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestValidator),
   handler: async (ctx, args) => await listOwnerPullRequests(ctx.db, args.owner),
 });
 
-/** A multi-repo task's "Related pull requests" links (`taskRelatedPrLinks`). */
 export const taskRelatedPrLinksInternal = internalQuery({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.array(siblingPrValidator),
-  handler: async (ctx, args) => await taskRelatedPrLinks(ctx.db, args.taskId),
+  handler: async (ctx, args) => await taskRelatedPrLinks(ctx.db, args.sessionId),
 });
 
 export const getByUrlInternal = internalQuery({
@@ -247,7 +217,12 @@ export const getByUrlInternal = internalQuery({
   handler: async (ctx, args) => await findPullRequestByUrl(ctx.db, args.prUrl),
 });
 
-/** Action-side entry to `recordPullRequest` (PR creation runs in actions). */
+export const prIntentInternal = internalQuery({
+  args: { owner: chatRefValidator },
+  returns: v.string(),
+  handler: async (ctx, args) => await buildPrIntent(ctx, args.owner),
+});
+
 export const record = internalMutation({
   args: {
     owner: prOwnerValidator,
@@ -267,7 +242,6 @@ export const record = internalMutation({
   },
 });
 
-/** Action-side state change for a tracked PR (e.g. Send for Review → open). */
 export const setStateByUrl = internalMutation({
   args: { prUrl: v.string(), state: prStateValidator },
   returns: v.null(),

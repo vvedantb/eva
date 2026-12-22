@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import type { Id } from "@eva/backend";
 import { buildArtifactSrcDoc, useArtifactBridge, type ArtifactBridgeTarget } from "@eva/shared/artifactBridge";
 
-/** Renders a hosted artifact in a sandboxed iframe with the cowork bridge wired up. */
 export function ArtifactFrame({
   artifactId,
   html,

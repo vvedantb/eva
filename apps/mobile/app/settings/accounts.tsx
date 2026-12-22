@@ -34,14 +34,6 @@ type Account = FunctionReturnType<typeof api.userProviderAccounts.list>[number];
 
 type Editing = { id: Id<"userProviderAccounts">; provider: AIProvider; values: Record<string, string> | null };
 
-/**
- * Settings → Accounts, as the web page: your coding-agent accounts (each
- * with its provider, credential count and last use), a "Share with team"
- * switch on each, and Add account. A tap on an account offers Edit and
- * Delete; the add and edit form is a sheet with the web's provider choice and
- * credential fields (`PROVIDER_CREDENTIAL_FIELDS`). Editing reveals the saved
- * values first, as the web.
- */
 export default function AccountsSettingsScreen() {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const accounts = useQuery(api.userProviderAccounts.list, {});

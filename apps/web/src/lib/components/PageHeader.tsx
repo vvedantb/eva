@@ -12,12 +12,6 @@ export interface PageHeaderProps {
   layout?: PageLayout;
 }
 
-/**
- * eva's page title row. A thin adapter over `@vvedantb/ui`'s `PageHeaderBar`
- * that fixes eva's layout (inline title, a centred middle column at `md`, entry
- * animations). The shared component carries the markup; this keeps eva's prop
- * surface and import path unchanged.
- */
 export function PageHeader(props: PageHeaderProps) {
   return (
     <PageHeaderBar

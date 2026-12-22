@@ -11,17 +11,13 @@ const SECTIONS: Record<string, AppLinkTarget["kind"]> = {
   "quick-tasks": "task",
   projects: "project",
   sessions: "session",
+  documents: "doc",
   docs: "doc",
   reviews: "review",
 };
 
 const isNumber = (segment: string | undefined): segment is string => segment !== undefined && /^\d+$/.test(segment);
 
-/**
- * The phone-openable item a repo link names, or null (a section list, drafts,
- * automations, settings: the web only). A project task's link
- * (`parseProjectTaskHref`) names the task.
- */
 export function parseAppHref(href: string): AppLinkTarget | null {
   const projectTask = parseProjectTaskHref(href);
   if (projectTask !== null) return { kind: "task", numId: projectTask.taskNumId };
@@ -37,11 +33,6 @@ export function parseAppHref(href: string): AppLinkTarget | null {
   return null;
 }
 
-/**
- * The repo a web link sits in: the one whose base path (`repoBasePath`) the
- * link starts with, the longest when an app folder and its repo both match.
- * Undefined for a link outside every repo (Home, Inbox, a team).
- */
 export function repoForHref<R extends RepoPathFields>(repos: readonly R[], href: string): R | undefined {
   const path = href.split(/[?#]/)[0] ?? "";
   let best: R | undefined;

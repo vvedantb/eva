@@ -13,12 +13,6 @@ interface UsageLimitsDetailsProps {
   refreshing: boolean;
 }
 
-/**
- * The expanded card: one section per Claude credential the viewer can run on,
- * whether or not it has reported yet — an account missing from the list would
- * read as "no limits" rather than "no reading". Opening the card refreshes the
- * lot, so the header only shows a spinner while that runs.
- */
 export function UsageLimitsDetails({
   entries,
   now,

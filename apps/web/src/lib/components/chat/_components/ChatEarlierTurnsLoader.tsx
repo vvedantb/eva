@@ -1,13 +1,7 @@
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
 /**
- * The first rendered row, and its offset from the top of the scroll content,
- * when older turns were requested. The batch that loads above it pushes it
- * down by exactly its own height; scrolling by that much keeps the reader's
- * place. Content offsets, not viewport offsets: the reader may keep scrolling
- * while the batch renders, and that must not be undone.
- *
- * CSS scroll anchoring cannot do this: WebKit has none, and Chromium skipped
+ * Not CSS scroll anchoring: WebKit has none, and Chromium skipped
  * it here in testing (the row moved ~16k px per batch). The transcript turns
  * it off (`overflow-anchor: none` in ChatBody) so no browser corrects twice.
  */
@@ -43,16 +37,6 @@ function captureAnchor(
   return { messageId, contentTop: contentTop(viewport, first) };
 }
 
-/**
- * Invisible marker above the rendered window of a long chat. When the reader
- * scrolls near it, `onReach` asks for the next batch of older turns.
- *
- * Keyed by the window's first row, so each batch mounts a fresh marker: its
- * ref callback first restores the scroll anchor of the batch that just
- * loaded, then observes again — still near the top, it loads the next batch.
- * Without `onReach` (the batch reached the top of the chat) it only restores.
- * Must render inside `<Conversation>` (StickToBottom) for the scroll viewport.
- */
 export function ChatEarlierTurnsLoader({
   anchor,
   onReach,

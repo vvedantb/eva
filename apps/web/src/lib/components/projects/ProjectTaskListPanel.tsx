@@ -5,7 +5,7 @@ import {
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
-  projectTaskSummaryLine,
+  projectTaskRowLine,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
@@ -39,11 +39,12 @@ const NO_OPEN_TASKS: ReadonlySet<string> = new Set();
 const PULL_REQUESTS = "pull_requests";
 
 interface RowContext {
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  onSelectTask: (id: Id<"sessions">) => void;
   openTaskIds: ReadonlySet<string>;
   failedTaskIds: ReadonlySet<string>;
   notesByTask: ReadonlyMap<string, ProjectTaskNotes>;
   basePath: string;
+  projectNumId: number | undefined;
   homeRepoId: Id<"githubRepos">;
   reposById: ReadonlyMap<string, RepoAppMarkRepo>;
   numIdOf: (taskId: string) => number | undefined;
@@ -66,7 +67,7 @@ function ProjectTaskRowFor({
       task={row}
       view={view}
       open={context.openTaskIds.has(row._id)}
-      line={projectTaskSummaryLine(row, view, {
+      line={projectTaskRowLine(row, view, {
         open: context.openTaskIds.has(row._id),
         notes: context.notesByTask.get(row._id),
         failed: context.failedTaskIds.has(row._id),
@@ -75,6 +76,7 @@ function ProjectTaskRowFor({
       })}
       onSelectTask={context.onSelectTask}
       basePath={context.basePath}
+      projectNumId={context.projectNumId}
       readOnly={context.readOnly}
     />
   );
@@ -110,17 +112,11 @@ interface ProjectTaskListPanelProps {
   archivedTasks: Task[];
   readOnly: boolean;
   failedTaskIds: ReadonlySet<string>;
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  onSelectTask: (id: Id<"sessions">) => void;
   openTaskIds?: ReadonlySet<string>;
   homeRepoId: Id<"githubRepos">;
 }
 
-/**
- * The project's tasks grouped Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`): flat rows under muted group
- * headers, then every task's PRs (one row each, newest first); Archived
- * starts closed.
- */
 export function ProjectTaskListPanel({
   projectId,
   tasks,
@@ -140,6 +136,7 @@ export function ProjectTaskListPanel({
     (repos ?? []).map((repo) => [repo._id, repo]),
   );
 
+  const project = useQuery(api.projects.get, { id: projectId });
   const notesByTask = useProjectTaskNotes(projectId);
   const numIdById = new Map(
     [...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]),
@@ -196,6 +193,7 @@ export function ProjectTaskListPanel({
     failedTaskIds,
     notesByTask,
     basePath,
+    projectNumId: project?.numId,
     homeRepoId,
     reposById,
     numIdOf: (taskId) => numIdById.get(taskId),

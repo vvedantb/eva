@@ -5,7 +5,6 @@ import {
   newProjectSubmitBlocker,
   projectFilterChips,
   projectProgressSegments,
-  projectTaskSections,
   toggleHiddenProjectPhase,
 } from "@eva/shared";
 import { PROJECT_STAGES } from "@eva/shared/projectView";
@@ -46,24 +45,6 @@ describe("project meta", () => {
       { key: "phases", label: `${PROJECT_STAGES.length - 1} Phases` },
       { key: "sortField", label: "Sort: Priority" },
       { key: "sortDir", label: "Ascending" },
-    ]);
-  });
-
-  it("keeps To Do in project order, puts the latest run first elsewhere, and opens live sections", () => {
-    const sections = projectTaskSections([
-      { id: "t2", status: "todo" as const, createdAt: 5 },
-      { id: "t1", status: "todo" as const, createdAt: 1 },
-      { id: "r-old", status: "code_review" as const, createdAt: 1, lastRunStartedAt: 2 },
-      { id: "r-new", status: "code_review" as const, createdAt: 1, lastRunStartedAt: 9 },
-      { id: "d", status: "done" as const, createdAt: 1 },
-    ]);
-    expect(sections.map((s) => [s.status, s.tasks.map((t) => t.id), s.defaultOpen])).toEqual([
-      ["todo", ["t2", "t1"], true],
-      ["in_progress", [], false],
-      ["business_review", [], false],
-      ["code_review", ["r-new", "r-old"], true],
-      ["done", ["d"], false],
-      ["cancelled", [], false],
     ]);
   });
 

@@ -1,8 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { formatDurationCompactMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import dayjs from "@eva/shared/dates";
+import { CHART_SERIES_COLORS, runTypeSeries } from "@eva/shared/statsCharts";
 import {
   DAY_MS,
+  HOUR_MS,
+  getBucketSize,
   getPreviousStartTime,
   getStartTime,
   HOURS_SAVED_PER_TASK,
@@ -33,36 +37,47 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
+import { ActivityHeatmap } from "./ActivityHeatmap";
+import { EvaMergeShare } from "./EvaMergeShare";
+import { StatsChart } from "./StatsChart";
+import { RunsList } from "./RunsList";
+import { UsageOverview } from "./UsageOverview";
 
 const RANGES: ReadonlyArray<{ value: TimeRange; label: string }> = [
+  { value: "24h", label: "24h" },
   { value: "7d", label: "7d" },
   { value: "30d", label: "30d" },
   { value: "90d", label: "90d" },
   { value: "all", label: "All" },
 ];
 
+type StatsView = "impact" | "usage" | "runs";
+
+const VIEWS: ReadonlyArray<{ value: StatsView; label: string }> = [
+  { value: "impact", label: "Impact" },
+  { value: "usage", label: "Usage" },
+  { value: "runs", label: "Runs" },
+];
+
 /**
- * The web Stats page (`StatsClient`) for every app or one: the range (7d,
- * 30d, 90d, All; 30 days first, as the web), the KPIs with their change
- * against the window before, Estimated Hours Saved, Session to PR and Top
- * contributors. The web's charts (heatmap, PRs over time, merge share,
- * activity timeline) are not drawn on the phone.
+ * The web Stats page (`StatsClient`) for every app or one: the range (24h to
+ * All; 30 days first, as the web) and the web's tabs. Impact: the KPIs with
+ * their change against the window before, as the web: the Activity heatmap,
+ * the KPIs, Estimated Hours Saved, PRs shipped over time, Merged by Eva, Runs
+ * over time, Session to PR and Top contributors. Usage: spend, tokens, cache
+ * hit rate and spend over time (`UsageOverview`). Runs: groups by project and
+ * by type, each opening its runs a page at a time (`RunsList`).
  */
 export function StatsSection() {
   const repos = useQuery(api.githubRepos.list, {});
   const [appId, setAppId] = useState<Id<"githubRepos"> | "all">("all");
   const [range, setRange] = useState<TimeRange>("30d");
+  const [view, setView] = useState<StatsView>("impact");
   const [picking, setPicking] = useState(false);
-  const today = useNow(DAY_MS);
+  const today = useNow(range === "24h" ? HOUR_MS : DAY_MS);
   const theme = EVA_THEME[useScheme()];
   const app = appId === "all" ? undefined : repos?.find((repo) => repo._id === appId);
   const repoIds = repos === undefined ? undefined : app ? [app._id] : repos.map((repo) => repo._id);
-  const startTime = getStartTime(range, today);
-  const stats = useQuery(
-    api.analytics.getImpactStats,
-    repoIds ? { repoIds, startTime, previousStartTime: getPreviousStartTime(range, today) } : "skip",
-  );
-  const leaderboard = useQuery(api.analytics.getLeaderboard, repoIds ? { repoIds, startTime } : "skip");
 
   return (
     <View className="flex-1">
@@ -84,11 +99,67 @@ export function StatsSection() {
           <IconChevronDown size={14} color={theme.mutedForeground} />
         </Pressable>
         <SegmentedTabs value={range} options={RANGES} onChange={setRange} />
+        <SegmentedTabs value={view} options={VIEWS} onChange={setView} />
       </View>
-      {stats === undefined || leaderboard === undefined ? (
+      {repoIds === undefined ? (
         <CenteredSpinner label="Loading stats" />
+      ) : view === "impact" ? (
+        <ImpactBody repoIds={repoIds} range={range} now={today} />
       ) : (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}>
+          {view === "usage" ? (
+            <UsageOverview repoIds={repoIds} range={range} now={today} />
+          ) : (
+            <RunsList repoIds={repoIds} range={range} now={today} />
+          )}
+        </ScrollView>
+      )}
+      <FooterSheet open={picking} onOpenChange={setPicking} title="App">
+        <SheetRow
+          icon={IconLayoutGrid}
+          title="All apps"
+          active={appId === "all"}
+          onPress={() => {
+            setAppId("all");
+            setPicking(false);
+          }}
+        />
+        {(repos ?? []).map((repo) => (
+          <SheetRow
+            key={repo._id}
+            icon={IconBrandGithub}
+            leading={repo.logoUrl ? <RepoLogo logoUrl={repo.logoUrl} size={22} /> : undefined}
+            title={repoName(repo)}
+            active={repo._id === appId}
+            onPress={() => {
+              setAppId(repo._id);
+              setPicking(false);
+            }}
+          />
+        ))}
+      </FooterSheet>
+    </View>
+  );
+}
+
+function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; range: TimeRange; now: number }) {
+  const theme = EVA_THEME[useScheme()];
+  const startTime = getStartTime(range, now);
+  const stats = useQuery(api.analytics.getImpactStats, { repoIds, startTime, previousStartTime: getPreviousStartTime(range, now) });
+  const leaderboard = useQuery(api.analytics.getLeaderboard, { repoIds, startTime });
+  const timelineStart = startTime ?? now - 90 * DAY_MS;
+  const bucketSizeMs = getBucketSize(range);
+  const timeline = useQuery(api.analytics.getActivityTimeline, { repoIds, startTime: timelineStart, endTime: now, bucketSizeMs });
+  const heatmap = useQuery(api.analytics.getActivityHeatmap, { repoIds, startTime: now - 365 * DAY_MS });
+  if (stats === undefined || leaderboard === undefined || timeline === undefined || heatmap === undefined) {
+    return <CenteredSpinner label="Loading stats" />;
+  }
+  const runSeries = runTypeSeries(timeline);
+  return (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 12 }}>
+          <Card title="Activity">
+            <ActivityHeatmap data={heatmap} now={now} />
+          </Card>
           <View className="flex-row flex-wrap gap-3">
             <Kpi icon={IconGitPullRequest} label="PRs Shipped" value={String(stats.prsShipped)} trend={"prevPrsShipped" in stats ? trendPercent(stats.prsShipped, stats.prevPrsShipped) : null} />
             <Kpi
@@ -134,6 +205,34 @@ export function StatsSection() {
             trend={null}
             wide
           />
+          <Card title="PRs shipped over time">
+            <StatsChart
+              variant="bar"
+              series={[{ label: "PRs Shipped", color: CHART_SERIES_COLORS[0], data: timeline.map((bucket) => bucket.prsShipped) }]}
+              labels={timeline.map((bucket) => dayjs(bucket.date).format("D MMM"))}
+            />
+          </Card>
+          <Card title="Merged by Eva">
+            <EvaMergeShare repoIds={repoIds} startTime={timelineStart} endTime={now} bucketSizeMs={bucketSizeMs} />
+          </Card>
+          <Card title="Runs over time">
+            {runSeries.length === 0 ? (
+              <Text className="font-instrument-sans py-6 text-center text-sm" style={{ color: theme.mutedForeground }}>
+                No runs yet
+              </Text>
+            ) : (
+              <StatsChart
+                series={runSeries.map((entry) => ({
+                  label: entry.label,
+                  color: entry.colorIndex === null ? theme.mutedForeground : (CHART_SERIES_COLORS[entry.colorIndex] ?? theme.mutedForeground),
+                  data: entry.data,
+                }))}
+                labels={timeline.map((bucket) => dayjs(bucket.date).format("D MMM"))}
+                stacked
+                legend
+              />
+            )}
+          </Card>
           <Card title="Session to PR">
             <Bar label="Sessions Created" value={stats.totalSessions} share={1} />
             <Bar label="PRs Opened" value={stats.sessionsWithPr} share={stats.totalSessions > 0 ? stats.sessionsWithPr / stats.totalSessions : 0} />
@@ -161,32 +260,6 @@ export function StatsSection() {
             )}
           </Card>
         </ScrollView>
-      )}
-      <FooterSheet open={picking} onOpenChange={setPicking} title="App">
-        <SheetRow
-          icon={IconLayoutGrid}
-          title="All apps"
-          active={appId === "all"}
-          onPress={() => {
-            setAppId("all");
-            setPicking(false);
-          }}
-        />
-        {(repos ?? []).map((repo) => (
-          <SheetRow
-            key={repo._id}
-            icon={IconBrandGithub}
-            leading={repo.logoUrl ? <RepoLogo logoUrl={repo.logoUrl} size={22} /> : undefined}
-            title={repoName(repo)}
-            active={repo._id === appId}
-            onPress={() => {
-              setAppId(repo._id);
-              setPicking(false);
-            }}
-          />
-        ))}
-      </FooterSheet>
-    </View>
   );
 }
 

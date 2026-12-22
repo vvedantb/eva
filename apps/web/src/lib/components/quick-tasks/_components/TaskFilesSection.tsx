@@ -11,13 +11,39 @@ import {
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
 import type { TaskAttachment } from "../useTaskAttachments";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { QUICK_TASK_OPTION_BADGE_CLASS } from "../_utils/optionBadge";
+
+export function AttachFilesChip({ onAdd }: { onAdd: (files: File[]) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className={QUICK_TASK_OPTION_BADGE_CLASS}
+      >
+        <IconPaperclip size={14} />
+        Attach files
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          onAdd(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
 
 interface TaskFilesSectionProps {
   attachments: TaskAttachment[];
-  onAdd: (files: File[]) => void;
   onRemove: (key: string) => void;
   onReplace: (key: string, file: File) => void;
-  draftTaskId: Id<"agentTasks"> | null;
+  draftTaskId: Id<"sessions"> | null;
 }
 
 type OpenTextAttachment = {
@@ -29,24 +55,13 @@ type OpenTextAttachment = {
   mediaType: string;
 };
 
-/**
- * Quick task composer file picker: a paperclip button plus a "Files" list of
- * the attached cards. Pasting an image into the description and dropping files
- * onto the modal both feed the same `onAdd`.
- *
- * Removing a file the user just picked is instant — nothing has been stored yet.
- * A file already saved on a draft is confirmed first, because removing it
- * deletes the stored blob for good.
- */
 export function TaskFilesSection({
   attachments,
-  onAdd,
   onRemove,
   onReplace,
   draftTaskId,
 }: TaskFilesSectionProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const removeAttachment = useMutation(api.agentTasks.removeAttachment);
+  const removeAttachment = useMutation(api.sessions.removeAttachment);
   const [pending, setPending] = useState<{
     key: string;
     storageId: Id<"_storage">;
@@ -84,7 +99,7 @@ export function TaskFilesSection({
     try {
       await withMutationToast(
         removeAttachment({
-          taskId: draftTaskId,
+          sessionId: draftTaskId,
           storageId: file.storageId,
         }),
         "File removed",
@@ -151,12 +166,9 @@ export function TaskFilesSection({
   };
 
   return (
-    <div className="flex flex-col gap-2 px-5 pb-2">
+    <>
       {attachments.length > 0 ? (
-        <>
-          <span className="text-xs font-medium text-muted-foreground">
-            Files
-          </span>
+        <div className="px-5 pb-2">
           <div className="flex flex-wrap gap-2">
             {attachments.map((attachment) => (
               <AttachmentCard
@@ -173,29 +185,8 @@ export function TaskFilesSection({
               />
             ))}
           </div>
-        </>
+        </div>
       ) : null}
-
-      <div>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground"
-        >
-          <IconPaperclip size={14} />
-          <span>Attach files</span>
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            onAdd(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
-      </div>
 
       <ConfirmDialog
         size="md"
@@ -242,6 +233,6 @@ export function TaskFilesSection({
           }
         />
       ) : null}
-    </div>
+    </>
   );
 }

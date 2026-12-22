@@ -49,7 +49,6 @@ import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/** The project fields the menu reads: a `projects.list` row or a `projects.get` result. */
 export interface ProjectMenuTarget {
   _id: Id<"projects">;
   repoId: Id<"githubRepos">;
@@ -63,18 +62,6 @@ export interface ProjectMenuTarget {
 
 type Page = "root" | "lead" | "copy";
 
-/**
- * The web project menu (`ProjectCardMenuItems`) on the phone: a long press
- * on a row, or the project header "…", opens it as a bottom sheet
- * (`openSheet`). The rows are the shared `projectMenuActions`, with a page per
- * web submenu: Rename (the web Rename dialog), Regenerate title, Project Lead,
- * Mark as Done or Reopen, then Copy (Title, Link, Branch name), then Delete. Delete asks first, with
- * the web `ProjectArchiveDialog`, then offers Undo in its toast; `onArchived`
- * runs after. A refusal (a child task runs) toasts its reason. A deleted
- * project offers only Copy.
- * The rest act at once. Writes are the web mutations. Render `dialogs` once.
- * Not here from the web menu: Edit details, Open in new tab and the PR submenus.
- */
 export function useProjectActions({
   repos,
   users,

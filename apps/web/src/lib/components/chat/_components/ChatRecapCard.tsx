@@ -9,11 +9,6 @@ import { ThumbsRating } from "@/lib/components/chat/feedback/ThumbsRating";
 
 const RATING_LABELS = { positive: "Helpful recap", negative: "Unhelpful recap" };
 
-/**
- * The user's recap of this chat (`useChatRecap`), under the newest message:
- * "Since you've been gone" after an absence, "Recap" from Recap chat. Only
- * this user sees it. Task chats in a project recap are mention chips.
- */
 export function ChatRecapCard({
   kind,
   since,
@@ -71,7 +66,6 @@ export function ChatRecapCard({
         <MarkdownMentionText
           text={text}
           repoBasePath={repo.basePath}
-          repoId={repo.id}
           className="text-sm"
         />
       )}

@@ -8,15 +8,6 @@ export type ActionResult<T> =
 
 type Settled<T> = { key: string; result: { status: "error"; message: string } | { status: "ready"; data: T } };
 
-/**
- * Reads a Convex action once per `key`. The Reviews reads are GitHub calls
- * behind actions, not subscriptions; the web reads them through TanStack
- * Query, which the phone does not have. `key` names every input `load`
- * reads, and null skips the read. `reload` reads again with `force` (past the
- * server ActionCache, as the web Refresh) and keeps the data on screen
- * meanwhile; if it fails, the data stays and `fallback` (or GitHub's message)
- * shows in a toast.
- */
 export function useActionResult<T>(
   key: string | null,
   load: (force: boolean) => Promise<T>,

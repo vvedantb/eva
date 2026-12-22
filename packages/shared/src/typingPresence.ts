@@ -1,22 +1,10 @@
 import { collectQuestionSteps } from "./chatRows";
 import { parseActivitySteps } from "./utils/parseActivitySteps";
 
-/** After this long with no keystroke, the person has stopped typing. */
 export const TYPING_TIMEOUT_MS = 3000;
 
-/** The presence room of a chat composer. */
 export function chatTypingRoom(conversationId: string): string {
   return `typing:chat:${conversationId}`;
-}
-
-/** The presence room of a task's comment box. */
-export function taskTypingRoom(taskId: string): string {
-  return `typing:task:${taskId}`;
-}
-
-/** The presence room of a reply box under one comment. */
-export function taskReplyTypingRoom(parentCommentId: string): string {
-  return `typing:task-comment:${parentCommentId}`;
 }
 
 export interface TypingUser {
@@ -37,7 +25,6 @@ function typingData(
     : null;
 }
 
-/** The other online members of a room whose presence data says they are typing (never `selfId`). */
 export function typingUsersFrom(
   members: readonly PresenceMember[] | undefined,
   selfId: string | undefined,
@@ -52,10 +39,6 @@ export function typingUsersFrom(
   return users;
 }
 
-/**
- * The indicator's words, as parts so the web can mark each name as personal
- * data: "Ada is typing", "Ada and Bo are typing", "Ada and 2 others are typing".
- */
 export function typingLabelParts(
   users: readonly TypingUser[],
 ): Array<{ name: string } | { text: string }> {
@@ -76,12 +59,6 @@ export function typingLabelParts(
   ];
 }
 
-/**
- * The typing flag for one composer: `activity(roomId)` on each keystroke sends
- * "typing" on the rising edge only and "stopped" after `TYPING_TIMEOUT_MS` of
- * quiet; `stop()` sends "stopped" at once (on send, or leaving the screen).
- * Moving to another room stops the old one first.
- */
 export function createTypingSignal(
   send: (roomId: string, isTyping: boolean) => void,
 ) {
@@ -105,16 +82,10 @@ export function createTypingSignal(
   return { activity, stop };
 }
 
-/** The bot's place among a chat's typers (`chatTypers`); it never collides with a user id. */
 export const BOT_TYPER_ID = "bot";
 
-/** The typing bubble shows this many avatars; past it, the last slot is "+N". */
 export const TYPING_BUBBLE_MAX_AVATARS = 3;
 
-/**
- * Who the typing bubble at the bottom of a chat stands for: the teammates
- * typing, then the bot (Eva, Ave) while its live turn shows nothing yet.
- */
 export function chatTypers(
   users: readonly TypingUser[],
   botName: string | null,
@@ -124,11 +95,6 @@ export function chatTypers(
     : [...users, { userId: BOT_TYPER_ID, firstName: botName }];
 }
 
-/**
- * The typing bubble's avatars: none when only the bot types (its replies
- * carry no avatar), else up to `TYPING_BUBBLE_MAX_AVATARS`, the last one
- * "+N" when more type.
- */
 export function typingBubbleAvatars(typers: readonly TypingUser[]): {
   shown: TypingUser[];
   more: number;
@@ -143,29 +109,25 @@ export function typingBubbleAvatars(typers: readonly TypingUser[]): {
   return { shown, more: typers.length - shown.length };
 }
 
-/** The typing bubble's words for screen readers: "Ada and Eva are typing". */
 export function typingAnnouncement(typers: readonly TypingUser[]): string {
   return typingLabelParts(typers)
     .map((part) => ("name" in part ? part.name : part.text))
     .join("");
 }
 
-/**
- * Whether a live assistant turn shows as the typing bubble, not as its
- * message: in a bubble chat (Eva's coordinator chat, Ave) the whole turn,
- * until it asks you something; in any other chat only until its first step
- * or word, so a session's steps still show as they come.
- */
 export function liveTurnShowsTypingBubble({
   bubbleChat,
+  simpleActivity = false,
   activity,
   text,
 }: {
   bubbleChat: boolean;
+  simpleActivity?: boolean;
   activity: string | undefined;
   text: string | undefined;
 }): boolean {
   const steps = parseActivitySteps(activity) ?? [];
   if (bubbleChat) return collectQuestionSteps(steps).length === 0;
+  if (simpleActivity) return collectQuestionSteps(steps).length === 0 && !text;
   return steps.length === 0 && !text;
 }

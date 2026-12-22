@@ -49,7 +49,6 @@ import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
 import { useScheme } from "@/ui/theme";
 
-/** The session a menu acts on: a Sessions row or the open chat's session. */
 export type SessionActionTarget = {
   sessionId: Id<"sessions">;
   title: string;
@@ -64,7 +63,6 @@ export type SessionActionTarget = {
   isExecuting?: boolean;
 };
 
-/** The web `SessionMenuItems` label and icon of each action. */
 export const SESSION_ACTION_ITEMS: Record<
   SessionMenuAction,
   { label: string; icon: ComponentType<IconProps> }
@@ -84,13 +82,6 @@ export const SESSION_ACTION_ITEMS: Record<
   markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
 };
 
-/**
- * The web session menu on the phone: `openSheet` shows the row menu as a
- * bottom sheet (a long press stands in for the web right-click), `run` starts
- * one action, and `dialogs` holds the sheets and the web Rename and Mark as
- * Done dialogs, so render it once. Writes are the web mutations; `markDone`
- * is also the chat's "PR merged" bar, which skips the confirm.
- */
 export function useSessionActions({
   onMarkedDone,
   sessionId,
@@ -307,9 +298,9 @@ export function useSessionActions({
                 if (!target) return;
                 toast.loading("Adding to project…", { id: "session-add-to-project" });
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
-                  ({ taskId }) => {
+                  (added) => {
                     toast.success(`Added to ${project.title}`, { id: "session-add-to-project" });
-                    router.push({ pathname: "/chat/[target]", params: { target: taskId } });
+                    router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
                 );

@@ -1,6 +1,5 @@
 import {
   createFileRoute,
-  Navigate,
   redirect,
   useParams,
   useRouterState,
@@ -9,20 +8,17 @@ import { z } from "zod";
 
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
-import {
-  useAgentTaskByNumId,
-  useProjectByNumId,
-} from "@/lib/useResolveByNumId";
+import { useProjectByNumId } from "@/lib/useResolveByNumId";
 import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";
 import {
-  isProjectSandboxTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
+  projectEvaTabFromSegment,
   projectTaskPanelFromSegment,
   type ProjectSandboxTab,
+  type ProjectView,
 } from "@/lib/components/projects/projectSandboxTabs";
-import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
 const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";
@@ -34,14 +30,6 @@ const legacyTabsSearch = z.object({
   tasks: z.union([z.number(), z.string()]).optional(),
 });
 
-/**
- * Project shell. Owns the whole detail page — header and body — so
- * switching Details/Eva, a coordinator rail tab, or a task tab swaps the
- * body only and leaves the header mounted. Every child route renders `null`;
- * they exist for their params and `beforeLoad` redirects. Eva is
- * `/projects/P/eva`, a task tab `/projects/P/T`; older `?task=T` and
- * `?tasks=` links redirect to those paths with no query.
- */
 export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
   staticData: { title: "Projects" },
   beforeLoad: ({ params, search, location }) => {
@@ -65,9 +53,9 @@ export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
     }
     const query = new URLSearchParams(location.searchStr);
     query.delete("tasks");
-    const queryText = query.toString();
     throw redirect({
-      href: `${location.pathname}${queryText ? `?${queryText}` : ""}`,
+      to: location.pathname,
+      search: Object.fromEntries(query),
       replace: true,
     });
   },
@@ -91,7 +79,6 @@ function ProjectDetailShell() {
   const project = useProjectByNumId(numId, repoId);
   const taskNumId =
     typeof params.taskNumId === "string" ? params.taskNumId : undefined;
-  const task = useAgentTaskByNumId(taskNumId, repoId);
   const sandboxTabParam =
     typeof params.sandboxTab === "string" ? params.sandboxTab : undefined;
   const taskPanelTabParam =
@@ -100,10 +87,6 @@ function ProjectDetailShell() {
   const view: ProjectView = isDetailsTab ? "overview" : "coordinator";
   const selectedTaskNumId =
     taskNumId === undefined ? null : parseRouteNumId(taskNumId);
-
-  if (task.redirectTo !== null) {
-    return <Navigate to={task.redirectTo} search={true} replace />;
-  }
 
   return (
     <EntityNumIdGate
@@ -136,9 +119,9 @@ function sandboxTabFrom(
   isReview: boolean,
 ): ProjectSandboxTab {
   if (isReview) return "review";
-  if (sandboxTabParam !== undefined) {
-    const tabId = sandboxTabIdFromParam(sandboxTabParam);
-    if (isProjectSandboxTab(tabId)) return tabId;
-  }
-  return PROJECT_DEFAULT_SANDBOX_TAB;
+  if (sandboxTabParam === undefined) return PROJECT_DEFAULT_SANDBOX_TAB;
+  return (
+    projectEvaTabFromSegment(sandboxTabIdFromParam(sandboxTabParam)) ??
+    PROJECT_DEFAULT_SANDBOX_TAB
+  );
 }

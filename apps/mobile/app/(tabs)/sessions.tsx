@@ -10,8 +10,6 @@ import {
   EmptyState,
   HeaderIconButton,
   ListDivider,
-  SkeletonList,
-  SkeletonRow,
   type SwipeAction,
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -21,7 +19,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
+import { SessionsBoard, useOpenNewWork } from "@/sessions/SessionsBoard";
 import {
   SessionGroupFooter,
   SessionListRow,
@@ -34,26 +32,17 @@ import {
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
-import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
+import { SectionLabel } from "@/ui/SectionLabel";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
   { id: "sessions", view: "list" },
-  { id: "quick-tasks", view: "board" },
+  { id: "board", view: "board" },
 ];
 
-/**
- * The Sessions tab is the web Sessions rail: List (sessions across apps) and
- * Board (the quick tasks kanban; Reviews has its own tab). One header
- * button holds the view (List or Board) and that view's options and
- * filters, in both views. The view is `?section=`, set in place
- * (`setParams`, so it adds no history), and saved per device
- * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
- * The "+" follows the view. Search and Settings live on other tabs.
- */
 export default function SessionsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
@@ -69,10 +58,10 @@ export default function SessionsScreen() {
   return (
     <TabScreen>
       {view === "board" ? (
-        <QuickTasksSection header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+        <SessionsBoard header={(options) => <SessionsHeader options={options} />} onViewChange={showView} />
       ) : (
         <>
-          <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
+          <SessionsHeader options={<SessionListOptionsButton onViewChange={showView} />} />
           <SessionsSection />
         </>
       )}
@@ -80,21 +69,16 @@ export default function SessionsScreen() {
   );
 }
 
-function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
-  const router = useRouter();
-  const { openNew: openNewQuickTask } = useQuickTaskRepo();
+function SessionsHeader({ options }: { options: ReactNode }) {
+  const openNew = useOpenNewWork();
   const foreground = EVA_THEME[useScheme()].foreground;
-  const isBoard = view === "board";
   return (
     <PageHeader
       title="Sessions"
       action={
         <View className="flex-row items-center gap-2">
           {options}
-          <HeaderIconButton
-            label={isBoard ? "New quick task" : "New session"}
-            onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
-          >
+          <HeaderIconButton label="New" onPress={openNew}>
             <IconPlus size={18} color={foreground} />
           </HeaderIconButton>
         </View>
@@ -147,18 +131,11 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const grouping = settings.grouping;
   const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
     <>
-      {entries === undefined ? (
-        <SkeletonList
-          label="Loading sessions"
-          count={8}
-          renderRow={(row) => <SkeletonRow index={row} leading={10} />}
-        />
-      ) : sections.every((section) => section.rows.length === 0) ? (
+      {entries === undefined ? null : sections.every((section) => section.rows.length === 0) ? (
         <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
       ) : (
         <SectionList
@@ -168,17 +145,7 @@ function SessionsSection() {
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
             if (section.kind === "status") {
-              return (
-                <View className="mt-2 px-3">
-                  <FoldBandHeader
-                    label={section.label}
-                    count={section.rows.length}
-                    noun="session"
-                    open={section.open}
-                    onToggle={() => toggleOpen(section.key)}
-                  />
-                </View>
-              );
+              return section.label === undefined ? null : <SectionLabel label={section.label} />;
             }
             const { entry } = section;
             return (
@@ -189,7 +156,7 @@ function SessionsSection() {
                 live={section.rows.filter((row) => row.session.status === "active").length}
                 onToggle={() => toggleOpen(section.key)}
                 newLabel={`New session in ${section.label}`}
-                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
+                onNew={() => router.push({ pathname: "/session/new", params: { repoId: entry.repo._id } })}
               />
             );
           }}
@@ -198,18 +165,16 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={grouping === "status" || row.session.archived}
+              showApp={settings.groupBy === "status" || row.session.archived}
               onOpenMenu={openRowMenu}
               swipe={swipeOf(row)}
               onSwipe={runSwipe}
             />
           )}
           renderSectionFooter={({ section }) =>
-            section.kind === "status" && section.rows.length === 0 ? (
-              <FoldFooter open={section.open} count={0} empty="No sessions" />
-            ) : (
+            section.kind === "app" ? (
               <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
-            )
+            ) : null
           }
           onScrollBeginDrag={closeSwipeRows}
           contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}

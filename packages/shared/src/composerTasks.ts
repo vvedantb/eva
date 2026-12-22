@@ -1,10 +1,8 @@
-/** One row of the agent's task list: the activity trace's todo item. */
 export interface ComposerTaskStep {
   readonly content: string;
   readonly status: "pending" | "in_progress" | "completed";
 }
 
-/** The first to-do snapshot in a parsed activity payload, or none. */
 export function composerTaskSteps(
   steps:
     | readonly { readonly type: string; readonly todos?: readonly ComposerTaskStep[] }[]
@@ -14,7 +12,6 @@ export function composerTaskSteps(
   return steps?.find((step) => step.type === "todos")?.todos ?? [];
 }
 
-/** Step names repeat across a task list, so keys need an occurrence suffix. */
 export function keyedComposerTaskSteps<Step extends ComposerTaskStep>(
   steps: readonly Step[],
 ): { key: string; step: Step }[] {
@@ -33,7 +30,6 @@ export interface ComposerTaskProgress {
   allDone: boolean;
 }
 
-/** The panel's headline, or null when there is no list to show. */
 export function composerTaskProgress(
   steps: readonly ComposerTaskStep[],
 ): ComposerTaskProgress | null {
@@ -52,12 +48,10 @@ export function composerTaskProgress(
   };
 }
 
-/** The collapsed panel's accessible label. */
 export function composerTasksLabel(progress: ComposerTaskProgress): string {
   return `Tasks: ${progress.completedSteps} of ${progress.totalSteps} complete. Current task: ${progress.step}`;
 }
 
 export const COMPOSER_TASKS_TITLE = "Tasks";
 export const COMPOSER_TASKS_DISMISS_LABEL = "Dismiss tasks for this turn";
-/** The in-progress row's trailing word. */
 export const COMPOSER_TASK_NOW = "now";

@@ -13,7 +13,6 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconArrowUpRight,
-  IconArrowsSort,
   IconChevronRight,
   IconExternalLink,
   IconFileCode,
@@ -31,21 +30,18 @@ import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
-import { z } from "zod";
-import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
+import { COMMENT_ORDER_KEYS } from "@eva/shared/commentOrder";
 import { ToneIcon } from "@/reviews/prAppearance";
 import { DescriptionEditSheet, LabelDot, PrMetaEditButton, usePrMetaEdit } from "@/reviews/PrMetaEdit";
 import { ReviewRecap } from "@/reviews/ReviewRecap";
 import { timeAgo } from "@/ui/format";
 import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
 
-const commentOrder = persistedStore<"newest" | "oldest">("prCommentOrder", "newest", jsonParser(z.enum(["newest", "oldest"])));
 
 const COMMENT_PAGE = 10;
 
-/** The web `text-sm` (14 / 20): titles a thumb taps, and the meta rows' labels and values. */
 export const TEXT_SM = { fontSize: 14, lineHeight: 20 };
-/** The web `text-xs` (12 / 16): the smallest text on these tabs (the web's 10 and 11 are a desktop size). */
 export const TEXT_XS = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
 const VERDICT_RING: Record<string, keyof (typeof EVA_THEME)["light"]> = {
@@ -53,13 +49,6 @@ const VERDICT_RING: Record<string, keyof (typeof EVA_THEME)["light"]> = {
   CHANGES_REQUESTED: "destructive",
 };
 
-/**
- * The web Summary tab at phone width: the label rows (reviewers, assignees,
- * labels, previews), each set with its pencil; then folding sections: Recap
- * (open when there is a walkthrough to read), Description (with its pencil),
- * Checks (folded) and Comments. Every edit reads the overview again
- * (`onChanged`).
- */
 export function ReviewSummary({
   repoId,
   overview,
@@ -291,7 +280,6 @@ function Person({
   );
 }
 
-/** The web `PrAvatar`: the GitHub avatar, or the login's first two letters. */
 export function PrAvatar({ login, avatarUrl, size }: { login: string | null; avatarUrl: string | null; size: number }) {
   return (
     <Avatar size={size}>
@@ -375,31 +363,17 @@ function Note({ scheme, boxed = false, children }: { scheme: Scheme; boxed?: boo
 }
 
 function Comments({ overview, scheme }: { overview: PrOverview; scheme: Scheme }) {
-  const order = commentOrder.useValue("all");
-  const setOrder = (next: "newest" | "oldest") => commentOrder.set("all", next);
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.prSummary);
   const [shown, setShown] = useState(COMMENT_PAGE);
   const all = buildSummaryComments(overview);
   const { people, bots } = splitSummaryComments(all, order);
   const visible = people.slice(0, shown);
   const hidden = people.length - visible.length;
-  const muted = EVA_THEME[scheme].mutedForeground;
 
   return (
     <Section
       title={`Comments (${all.length}${overview.commentsTruncated ? "+" : ""})`}
-      actions={
-        <Button
-          size="sm"
-          variant="ghost"
-          fullWidth={false}
-          className="self-center"
-          leftIcon={<IconArrowsSort size={14} color={muted} />}
-          accessibilityLabel={order === "newest" ? "Show oldest comments first" : "Show newest comments first"}
-          onPress={() => setOrder(order === "newest" ? "oldest" : "newest")}
-        >
-          {order === "newest" ? "Newest first" : "Oldest first"}
-        </Button>
-      }
+      actions={<CommentOrderButton order={order} onChange={setOrder} />}
     >
       {overview.commentsTruncated ? (
         <Note scheme={scheme} boxed>
@@ -425,11 +399,6 @@ function Comments({ overview, scheme }: { overview: PrOverview; scheme: Scheme }
   );
 }
 
-/**
- * The web `PrCommentCard`: the face, the login in semibold, the action and
- * any verdict; then the age and the file and line; then the markdown. The
- * GitHub link is the card's own press, as a phone has no hover to reveal it.
- */
 export function CommentCard({ comment, scheme, framed }: { comment: SummaryComment; scheme: Scheme; framed: boolean }) {
   const theme = EVA_THEME[scheme];
   const muted = theme.mutedForeground;

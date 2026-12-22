@@ -25,12 +25,6 @@ interface RepoSectionGroupProps {
   children: ReactNode;
 }
 
-/**
- * One collapsible group in a cross-repo sidebar (Sessions, Documents,
- * Reviews, Testing Arena): one logo per app + title + chevron, an optional
- * trailing action, then the body. The body unmounts while collapsed, so its queries
- * only run for open groups.
- */
 export function RepoSectionGroup({
   repos,
   label,
@@ -90,7 +84,6 @@ interface RepoSectionGroupActionProps {
   className?: string;
 }
 
-/** Square icon button at the end of a group header (`+`, Test all, …). */
 export function RepoSectionGroupAction({
   label,
   icon: Icon,
@@ -119,10 +112,6 @@ export function RepoSectionGroupAction({
   );
 }
 
-/**
- * Caps a group's rows at the Sessions "rows per app" setting, keeping the
- * selected row visible, with a Show more / Show less toggle.
- */
 export function useRepoGroupPreview<T extends { _id: string }>(
   rows: T[],
   selectedId: string | null,

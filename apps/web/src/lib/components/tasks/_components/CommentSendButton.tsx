@@ -17,10 +17,6 @@ interface CommentSendButtonProps {
   quietWhenDisabled?: boolean;
 }
 
-/**
- * Round send button shared by the comment composers. The arrow cross-fades to a
- * spinner while a submit is in flight so the action always has feedback.
- */
 export function CommentSendButton({
   onClick,
   disabled,

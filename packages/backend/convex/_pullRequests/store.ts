@@ -5,7 +5,6 @@ import {
   combineRepoPrStates,
   isLivePrState,
   type LivePrState,
-  taskPrUrl,
 } from "@eva/shared";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -18,7 +17,6 @@ import type { prOwnerRefValidator } from "../_validators/tableFields";
 import {
   buildProjectBranchName,
   buildSessionBranchName,
-  taskBranchName,
 } from "../_git/branchNames";
 import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { extractPrNumber } from "../_github/prUrl";
@@ -30,26 +28,15 @@ import {
   schedulePrLifecycleActions,
   type PrLifecycleTransition,
 } from "../_github/prLifecycleActions";
-import { CHAT_ENTITY_KINDS, type ChatEntityKind } from "../_validators/enums";
-import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
 import type { SiblingPr } from "../prBody";
-
-/**
- * The one module that writes `pullRequests`. Every PR Eva tracks — the draft a
- * session opens, each linked repo's PR, a task run's PR, a project PR, and any
- * PR the agent opens itself on an Eva branch — is a row here, and every write
- * re-derives the owner's `prUrl` / `prState` / `prCount` summary so list rows
- * never need a join.
- */
 
 export type PrOwner = Infer<typeof prOwnerValidator>;
 export type PrState = Infer<typeof prStateValidator>;
 export type PrOrigin = Infer<typeof prOriginValidator>;
 
-/** The owner's identity alone, without the run / linked-repo detail. */
+/** Who a PR belongs to: a session (every piece of work) or a project's own branch. */
 export type PrOwnerRef = Infer<typeof prOwnerRefValidator>;
 
-/** Maps a GitHub pull_request webhook action onto a tracked state, or null. */
 export function derivePrStateFromEvent(
   action: string,
   draft: boolean | undefined,
@@ -64,11 +51,11 @@ export function derivePrStateFromEvent(
   return null;
 }
 
+/** The owner a stored PR row summarises into. */
 export function ownerRef(owner: PrOwner): PrOwnerRef {
   if (owner.kind === "session") {
     return { kind: "session", sessionId: owner.sessionId };
   }
-  if (owner.kind === "task") return { kind: "task", taskId: owner.taskId };
   return { kind: "project", projectId: owner.projectId };
 }
 
@@ -76,15 +63,13 @@ function sameOwner(a: PrOwnerRef, b: PrOwner): boolean {
   if (a.kind === "session") {
     return b.kind === "session" && b.sessionId === a.sessionId;
   }
-  if (a.kind === "task") return b.kind === "task" && b.taskId === a.taskId;
   return b.kind === "project" && b.projectId === a.projectId;
 }
 
-/**
- * Every PR the owner holds, newest first. The `by_task` index also matches
- * project rows that name the task which opened them, so rows are filtered to
- * the exact owner kind.
- */
+async function syncRowOwnerPrSummary(ctx: MutationCtx, owner: PrOwner): Promise<void> {
+  await syncOwnerPrSummary(ctx, ownerRef(owner));
+}
+
 export async function listOwnerPullRequests(
   db: DatabaseReader,
   owner: PrOwnerRef,
@@ -99,21 +84,14 @@ export async function listOwnerPullRequests(
             )
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         )
-      : owner.kind === "task"
-        ? await readAllPages((cursor) =>
-            pagedReader(db)
-              .query("pullRequests")
-              .withIndex("by_task", (q) => q.eq("owner.taskId", owner.taskId))
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          )
-        : await readAllPages((cursor) =>
-            pagedReader(db)
-              .query("pullRequests")
-              .withIndex("by_project", (q) =>
-                q.eq("owner.projectId", owner.projectId),
-              )
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
+      : await readAllPages((cursor) =>
+          pagedReader(db)
+            .query("pullRequests")
+            .withIndex("by_project", (q) =>
+              q.eq("owner.projectId", owner.projectId),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
   return rows
     .filter((row) => sameOwner(owner, row.owner))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -129,7 +107,6 @@ export async function findPullRequestByUrl(
     .first();
 }
 
-/** The owner's primary PR — the one Eva's own flow opened for it. */
 export async function findPrimaryPullRequest(
   db: DatabaseReader,
   owner: PrOwnerRef,
@@ -138,7 +115,6 @@ export async function findPrimaryPullRequest(
   return rows.find((row) => row.primary) ?? null;
 }
 
-/** The live PR on a branch, if any — decides "open a PR" vs "refresh it". */
 export async function findLivePullRequestOnBranch(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -161,12 +137,6 @@ export type PrSummary = {
   prCount: number | undefined;
 };
 
-/**
- * Rolls an owner's rows into the summary list rows draw. With one PR this is
- * exactly that PR, so single-PR owners look as they always have. With several,
- * the state stays live while any PR is live (the primary's state when it is
- * the live one), and once all are terminal reads merged if any merged.
- */
 export function summarisePullRequests(
   rows: readonly Pick<
     Doc<"pullRequests">,
@@ -197,14 +167,7 @@ type SummaryRow = Pick<
   "prUrl" | "state" | "primary" | "createdAt" | "owner"
 >;
 
-/**
- * A multi-repo task's summary: its own PRs (the home repo) and each linked
- * repo's PR on its session (`linkedRows`), one state per repo combined by
- * `combineRepoPrStates`. So the task reads open while any repo's PR is open
- * and merged only once every repo's PR merged. With no linked rows it is
- * exactly `summarisePullRequests`.
- */
-export function summariseTaskPullRequests(
+function summariseTaskPullRequests(
   ownRows: readonly SummaryRow[],
   linkedRows: readonly SummaryRow[],
 ): PrSummary {
@@ -226,36 +189,25 @@ export function summariseTaskPullRequests(
   };
 }
 
-/**
- * The linked repos' PRs of a task's session (`owner.sessionRepoId`), which
- * count toward the task. Empty for a single-repo task.
- */
-export async function listTaskLinkedPullRequests(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-): Promise<Doc<"pullRequests">[]> {
-  const session = await findOwnedSession(db, { kind: "task", taskId });
-  if (!session || (session.linkedRepoCount ?? 0) === 0) return [];
-  const rows = await listOwnerPullRequests(db, {
-    kind: "session",
-    sessionId: session._id,
-  });
-  return rows.filter(
-    (row) =>
-      row.owner.kind === "session" && row.owner.sessionRepoId !== undefined,
-  );
+function isLinkedRepoPullRequest(row: Pick<Doc<"pullRequests">, "owner">): boolean {
+  return row.owner.kind === "session" && row.owner.sessionRepoId !== undefined;
 }
 
-/**
- * A multi-repo task's linked repos' PRs (`listTaskLinkedPullRequests`) as the
- * "Related pull requests" links of its own PR body. Empty for a single-repo
- * task.
- */
+/** A session's PRs in its linked repos (one per extra repo it edits). */
+export async function listLinkedRepoPullRequests(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<Doc<"pullRequests">[]> {
+  const rows = await listOwnerPullRequests(db, { kind: "session", sessionId });
+  return rows.filter(isLinkedRepoPullRequest);
+}
+
+/** Links to a session's linked-repo PRs, for its PR body. */
 export async function taskRelatedPrLinks(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<SiblingPr[]> {
-  const rows = await listTaskLinkedPullRequests(db, taskId);
+  const rows = await listLinkedRepoPullRequests(db, sessionId);
   return Promise.all(
     rows.map(async (row) => {
       const repo = await db.get(row.repoId);
@@ -267,65 +219,39 @@ export async function taskRelatedPrLinks(
   );
 }
 
-/** A task's PR summary over every repo it changes (`summariseTaskPullRequests`). */
+function ownerPrSummary(owner: PrOwnerRef, rows: readonly SummaryRow[]): PrSummary {
+  if (owner.kind === "project") return summarisePullRequests(rows);
+  return summariseTaskPullRequests(
+    rows.filter((row) => !isLinkedRepoPullRequest(row)),
+    rows.filter(isLinkedRepoPullRequest),
+  );
+}
+
+/** A session's PR summary: its home repo PR, combined with its linked-repo PRs. */
 export async function taskPrSummary(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<PrSummary> {
-  const [own, linked] = await Promise.all([
-    listOwnerPullRequests(db, { kind: "task", taskId }),
-    listTaskLinkedPullRequests(db, taskId),
-  ]);
-  return summariseTaskPullRequests(own, linked);
+  const owner: PrOwnerRef = { kind: "session", sessionId };
+  return ownerPrSummary(owner, await listOwnerPullRequests(db, owner));
 }
 
-/**
- * The task a PR row counts toward through its linked repo: a `sessionRepos`
- * PR on a task's session. Undefined for every other row.
- */
-export async function linkedPullRequestTaskId(
-  db: DatabaseReader,
-  row: Pick<Doc<"pullRequests">, "owner">,
-): Promise<Id<"agentTasks"> | undefined> {
-  if (row.owner.kind !== "session" || row.owner.sessionRepoId === undefined) {
-    return undefined;
-  }
-  const session = await db.get(row.owner.sessionId);
-  return session ? sessionOwnerTaskId(session) : undefined;
-}
-
-/** True once every PR the owner holds is merged or closed (and it holds one). */
 export function allPullRequestsTerminal(
   rows: readonly Pick<Doc<"pullRequests">, "state">[],
 ): boolean {
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Re-derives and writes the owner's PR summary. No-op when unchanged. */
+/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
 ): Promise<PrSummary> {
-  const rows = await listOwnerPullRequests(ctx.db, owner);
-  const linked =
-    owner.kind === "task"
-      ? await listTaskLinkedPullRequests(ctx.db, owner.taskId)
-      : [];
-  const summary = summariseTaskPullRequests(rows, linked);
-  if (owner.kind === "session") {
-    const session = await ctx.db.get(owner.sessionId);
-    const taskId = session ? sessionOwnerTaskId(session) : undefined;
-    if (taskId !== undefined && (session?.linkedRepoCount ?? 0) > 0) {
-      await syncOwnerPrSummary(ctx, { kind: "task", taskId });
-    }
-    if (session) await mirrorSessionPrSummary(ctx, session, summary);
-  }
+  const summary = ownerPrSummary(owner, await listOwnerPullRequests(ctx.db, owner));
   const doc =
     owner.kind === "session"
       ? await ctx.db.get(owner.sessionId)
-      : owner.kind === "task"
-        ? await ctx.db.get(owner.taskId)
-        : await ctx.db.get(owner.projectId);
+      : await ctx.db.get(owner.projectId);
   if (
     doc === null ||
     (doc.prUrl === summary.prUrl &&
@@ -336,36 +262,11 @@ export async function syncOwnerPrSummary(
   }
   if (owner.kind === "session") {
     await ctx.db.patch(owner.sessionId, summary);
-  } else if (owner.kind === "task") {
-    await ctx.db.patch(owner.taskId, summary);
-    await reconcileTaskCloseTimes(ctx, owner.taskId);
+    await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);
   }
   return summary;
-}
-
-/**
- * A standalone session's PR summary, copied onto its task record so the Board
- * card shows the PR. The PR rows stay on the session, which owns its page.
- */
-export async function mirrorSessionPrSummary(
-  ctx: MutationCtx,
-  session: Pick<Doc<"sessions">, "owner">,
-  summary: PrSummary,
-): Promise<void> {
-  if (session.owner.kind !== "standalone") return;
-  const task = await ctx.db.get(session.owner.taskId);
-  if (
-    task === null ||
-    (task.prUrl === summary.prUrl &&
-      task.prState === summary.prState &&
-      task.prCount === summary.prCount)
-  ) {
-    return;
-  }
-  await ctx.db.patch(task._id, summary);
-  await reconcileTaskCloseTimes(ctx, task._id);
 }
 
 export type RecordPullRequestArgs = {
@@ -394,7 +295,7 @@ export async function recordPullRequest(
   if (prNumber === null) return null;
   const now = Date.now();
   const existing = await findPullRequestByUrl(ctx.db, args.prUrl);
-  const owner = existing?.owner ?? args.owner;
+  const owner = existing === null ? args.owner : existing.owner;
   const primary = args.primary || existing?.primary === true;
 
   if (primary) {
@@ -412,9 +313,7 @@ export async function recordPullRequest(
       state: args.state,
       primary,
       origin: args.origin === "eva" ? "eva" : existing.origin,
-      owner: sameOwner(ownerRef(existing.owner), args.owner)
-        ? args.owner
-        : existing.owner,
+      owner,
       headBranch: args.headBranch ?? existing.headBranch,
       baseBranch: args.baseBranch ?? existing.baseBranch,
       title: args.title ?? existing.title,
@@ -443,14 +342,10 @@ export async function recordPullRequest(
       await startPullRequestWatch(ctx, id);
     }
   }
-  await syncOwnerPrSummary(ctx, ownerRef(owner));
+  await syncRowOwnerPrSummary(ctx, owner);
   return await ctx.db.get(id);
 }
 
-/**
- * Starts a fresh watch and its baseline read. The baseline is keyed by
- * `startedAt`, outside the debounce, so a webhook meanwhile cannot cancel it.
- */
 export async function startPullRequestWatch(
   ctx: MutationCtx,
   pullRequestId: Id<"pullRequests">,
@@ -463,11 +358,10 @@ export async function startPullRequestWatch(
   });
 }
 
-/** The chat that holds a PR and its user, or null when it is archived or gone. */
 export async function activePrChat(
   ctx: MutationCtx,
   owner: PrOwner,
-): Promise<{ kind: ChatEntityKind; id: string; user: Doc<"users"> } | null> {
+): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {
     const session = await ctx.db.get(owner.sessionId);
     if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
@@ -476,19 +370,12 @@ export async function activePrChat(
     const user = await ctx.db.get(session.userId);
     return user === null ? null : { kind: "session", id: session._id, user };
   }
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    if (!task || isEntityArchived(task)) return null;
-    const user = await ctx.db.get(task.createdBy);
-    return user === null ? null : { kind: "task", id: task._id, user };
-  }
   const project = await ctx.db.get(owner.projectId);
   if (!project || isEntityArchived(project)) return null;
   const user = await ctx.db.get(project.userId);
   return user === null ? null : { kind: "project", id: project._id, user };
 }
 
-/** Patches one row's state (and optional webhook detail), then the summary. */
 export async function setPullRequestState(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -511,13 +398,9 @@ export async function setPullRequestState(
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
-  await syncOwnerPrSummary(ctx, ownerRef(row.owner));
+  await syncRowOwnerPrSummary(ctx, row.owner);
 }
 
-/**
- * Starts, updates or (with undefined) ends the agent's watch on a PR. Leaves
- * `updatedAt` alone: watch bookkeeping is not a change to the PR itself.
- */
 export async function setPullRequestWatch(
   ctx: MutationCtx,
   pullRequestId: Id<"pullRequests">,
@@ -526,16 +409,14 @@ export async function setPullRequestWatch(
   await ctx.db.patch(pullRequestId, { watch });
 }
 
-/** Removes a row (a foreign tip-copy merge) and refreshes the summary. */
 export async function detachPullRequest(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
 ): Promise<void> {
   await ctx.db.delete(row._id);
-  await syncOwnerPrSummary(ctx, ownerRef(row.owner));
+  await syncRowOwnerPrSummary(ctx, row.owner);
 }
 
-/** Schedules a GitHub draft/ready/close/reopen for one tracked PR. */
 export async function schedulePullRequestAction(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -555,10 +436,6 @@ export async function schedulePullRequestAction(
   );
 }
 
-/**
- * Closes every live PR the owner holds and remembers each one's state so
- * `reopenArchivedPullRequests` can restore it. Merged PRs are left alone.
- */
 export async function closeLivePullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -576,10 +453,6 @@ export async function closeLivePullRequests(
   await syncOwnerPrSummary(ctx, owner);
 }
 
-/**
- * Reopens every PR `closeLivePullRequests` closed, as draft or ready again —
- * as each was, unless `asReady` says which the owner now needs.
- */
 export async function reopenArchivedPullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -603,57 +476,48 @@ export async function reopenArchivedPullRequests(
 }
 
 /**
- * Pushes a task or project status change out to GitHub. Cancel closes every
- * live PR the owner holds and un-cancel reopens exactly those; draft/ready
- * follow the review phase, which belongs to the primary PR (and a
- * multi-repo task's linked repos' PRs).
+ * Applies a lifecycle transition to an owner's PRs: close and reopen touch
+ * every PR; ready and draft touch the primary PR and Eva's linked-repo PRs.
  */
 export async function applyPrLifecycleTransition(
   ctx: MutationCtx,
   owner: PrOwnerRef,
   transition: PrLifecycleTransition,
 ): Promise<void> {
-  const linkedSession =
-    owner.kind === "task"
-      ? await findOwnedSession(ctx.db, { kind: "task", taskId: owner.taskId })
-      : null;
-  const linkedOwner: PrOwnerRef | null =
-    linkedSession && (linkedSession.linkedRepoCount ?? 0) > 0
-      ? { kind: "session", sessionId: linkedSession._id }
-      : null;
-  const owners = linkedOwner ? [owner, linkedOwner] : [owner];
-  for (const each of owners) {
-    if (transition.kind === "close") {
-      await closeLivePullRequests(ctx, each);
-    } else if (transition.kind === "reopen") {
-      await reopenArchivedPullRequests(ctx, each, transition.asReady);
-    }
+  if (transition.kind === "close") {
+    await closeLivePullRequests(ctx, owner);
+    return;
   }
-  if (transition.kind === "close" || transition.kind === "reopen") return;
-  const primary = await findPrimaryPullRequest(ctx.db, owner);
-  const linked =
-    owner.kind === "task"
-      ? (await listTaskLinkedPullRequests(ctx.db, owner.taskId)).filter(
-          (row) => row.origin === "eva",
-        )
-      : [];
-  for (const row of [...(primary ? [primary] : []), ...linked]) {
+  if (transition.kind === "reopen") {
+    await reopenArchivedPullRequests(ctx, owner, transition.asReady);
+    return;
+  }
+  const rows = await listOwnerPullRequests(ctx.db, owner);
+  const targets = rows.filter(
+    (row) =>
+      (row.primary && !isLinkedRepoPullRequest(row)) ||
+      (isLinkedRepoPullRequest(row) && row.origin === "eva"),
+  );
+  for (const row of targets) {
     if (isLivePrState(row.state)) {
       await schedulePullRequestAction(ctx, row, transition);
     }
   }
 }
 
+const EVA_OWNER_BRANCH_KINDS = ["session", "task", "project"] as const;
+
 const EVA_OWNER_BRANCH = new RegExp(
-  `^${EVA_BRANCH_PREFIX}(session|task|project)-([^-/]+)(-.+)?$`,
+  `^${EVA_BRANCH_PREFIX}(${EVA_OWNER_BRANCH_KINDS.join("|")})-([^-/]+)(-.+)?$`,
 );
 
+/** The owner an Eva branch names; `task` is an old project task branch. */
 export function parseEvaOwnerBranch(
   branch: string,
-): { kind: ChatEntityKind; id: string } | null {
+): { kind: (typeof EVA_OWNER_BRANCH_KINDS)[number]; id: string } | null {
   const match = EVA_OWNER_BRANCH.exec(branch);
   if (!match) return null;
-  const kind = CHAT_ENTITY_KINDS.find((entry) => entry === match[1]);
+  const kind = EVA_OWNER_BRANCH_KINDS.find((entry) => entry === match[1]);
   if (!kind) return null;
   return { kind, id: match[2] };
 }
@@ -672,92 +536,100 @@ async function repoMatches(
   );
 }
 
+type ResolvedPrOwner = {
+  owner: PrOwner;
+  repoId: Id<"githubRepos">;
+  isMainBranch: boolean;
+};
+
+async function resolveSessionPrOwner(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+  branch: string,
+  repo: { owner: string; name: string },
+): Promise<ResolvedPrOwner | null> {
+  const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
+  if (await repoMatches(db, session.repoId, repo)) {
+    return {
+      owner: { kind: "session", sessionId: session._id },
+      repoId: session.repoId,
+      isMainBranch: branch === mainBranch,
+    };
+  }
+  const links = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionRepos")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const link = links.find(
+    (row) =>
+      row.owner.toLowerCase() === repo.owner.toLowerCase() &&
+      row.name.toLowerCase() === repo.name.toLowerCase(),
+  );
+  if (!link) return null;
+  return {
+    owner: {
+      kind: "session",
+      sessionId: session._id,
+      sessionRepoId: link._id,
+    },
+    repoId: link.repoId,
+    isMainBranch: branch === link.branchName,
+  };
+}
+
+async function projectBranchSession(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+  branch: string,
+): Promise<Doc<"sessions"> | null> {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_project_workStatus_deleted_retries", (q) =>
+        q.eq("projectId", projectId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return (
+    sessions.find(
+      (session) => session.branchName === branch && session.deletedAt === undefined,
+    ) ?? null
+  );
+}
+
 /**
- * Finds who owns a PR Eva has no row for, from its head branch and the repo it
- * targets. The repo check stops a same-named branch in another repo (or the
- * wrong monorepo app row) from claiming the PR. `isMainBranch` is true when
- * the head is the owner's own branch rather than a side branch, so a PR Eva
- * opened but failed to record can be restored as the primary.
+ * The owner of a PR opened from an Eva branch: `eva/session-<id>` is the
+ * session (or one of its linked repos); `eva/task-<id>` is an old project
+ * task branch, owned by the session that kept it; `eva/project-<id>` is the
+ * project session working on the project branch, else the project.
  */
 export async function resolvePrOwnerFromBranch(
   db: DatabaseReader,
   args: { branch: string; repoOwner: string; repoName: string },
-): Promise<{
-  owner: PrOwner;
-  repoId: Id<"githubRepos">;
-  isMainBranch: boolean;
-} | null> {
+): Promise<ResolvedPrOwner | null> {
   const parsed = parseEvaOwnerBranch(args.branch);
   if (!parsed) return null;
   const repo = { owner: args.repoOwner, name: args.repoName };
 
-  if (parsed.kind === "session") {
-    const sessionId = db.normalizeId("sessions", parsed.id);
+  if (parsed.kind === "session" || parsed.kind === "task") {
+    const sessionId =
+      parsed.kind === "session"
+        ? db.normalizeId("sessions", parsed.id)
+        : await oldTaskBranchSessionId(db, args.branch);
     const session = sessionId ? await db.get(sessionId) : null;
-    if (!session) return null;
-    const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
-    const isMainBranch = args.branch === mainBranch;
-    if (await repoMatches(db, session.repoId, repo)) {
-      const ownerTaskId = sessionOwnerTaskId(session);
-      return {
-        owner:
-          ownerTaskId !== undefined
-            ? { kind: "task", taskId: ownerTaskId }
-            : { kind: "session", sessionId: session._id },
-        repoId: session.repoId,
-        isMainBranch,
-      };
-    }
-    const links = await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("sessionRepos")
-        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const link = links.find(
-      (row) =>
-        row.owner.toLowerCase() === repo.owner.toLowerCase() &&
-        row.name.toLowerCase() === repo.name.toLowerCase(),
-    );
-    if (!link) return null;
-    return {
-      owner: {
-        kind: "session",
-        sessionId: session._id,
-        sessionRepoId: link._id,
-      },
-      repoId: link.repoId,
-      isMainBranch: args.branch === link.branchName,
-    };
-  }
-
-  if (parsed.kind === "task") {
-    const taskId = db.normalizeId("agentTasks", parsed.id);
-    const task = taskId ? await db.get(taskId) : null;
-    if (!task || task.repoId === undefined) return null;
-    if (!(await repoMatches(db, task.repoId, repo))) return null;
-    return {
-      owner: { kind: "task", taskId: task._id },
-      repoId: task.repoId,
-      isMainBranch: args.branch === taskBranchName(task),
-    };
+    return session ? await resolveSessionPrOwner(db, session, args.branch, repo) : null;
   }
 
   const projectId = db.normalizeId("projects", parsed.id);
   const project = projectId ? await db.get(projectId) : null;
   if (!project) return null;
   if (!(await repoMatches(db, project.repoId, repo))) return null;
-  const keeper = (
-    await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    )
-  ).find((task) => task.branchName === args.branch && !isEntityArchived(task));
-  if (keeper?.repoId !== undefined) {
+  const keeper = await projectBranchSession(db, project._id, args.branch);
+  if (keeper && (await repoMatches(db, keeper.repoId, repo))) {
     return {
-      owner: { kind: "task", taskId: keeper._id },
+      owner: { kind: "session", sessionId: keeper._id },
       repoId: keeper.repoId,
       isMainBranch: true,
     };
@@ -772,11 +644,17 @@ export async function resolvePrOwnerFromBranch(
   };
 }
 
-/**
- * The PR Eva opened for one repo of a session: the primary repo's own PR when
- * `sessionRepoId` is undefined, else that linked repo's. Side-branch PRs the
- * agent opened are listed elsewhere and never stand in for a repo's PR.
- */
+async function oldTaskBranchSessionId(
+  db: DatabaseReader,
+  branch: string,
+): Promise<Id<"sessions"> | null> {
+  const session = await db
+    .query("sessions")
+    .withIndex("by_branch", (q) => q.eq("branchName", branch))
+    .first();
+  return session?._id ?? null;
+}
+
 export function sessionRepoPullRequest(
   rows: readonly Doc<"pullRequests">[],
   sessionRepoId: Id<"sessionRepos"> | undefined,
@@ -789,18 +667,4 @@ export function sessionRepoPullRequest(
   return sessionRepoId === undefined
     ? forRepo.find((row) => row.primary)
     : (forRepo.find((row) => row.origin === "eva") ?? forRepo[0]);
-}
-
-/**
- * The PR a task links to (`taskPrUrl` in `@eva/shared`): its own, else its
- * project's. The project is read only when the task has no PR of its own.
- */
-export async function loadTaskPrUrl(
-  db: DatabaseReader,
-  task: Pick<Doc<"agentTasks">, "prUrl" | "projectId">,
-): Promise<string | undefined> {
-  if (task.prUrl !== undefined || task.projectId === undefined) {
-    return task.prUrl;
-  }
-  return taskPrUrl(task, (await db.get(task.projectId))?.prUrl);
 }

@@ -11,12 +11,6 @@ function plainMarkdownLine(line: string): string {
     .trim();
 }
 
-/**
- * A task's or project's title from its prompt, until the generated one
- * replaces it: the first non-empty line, mention and skill tokens as their
- * `@Label` / `/Label` text, markdown stripped, cut to about 60 characters on
- * a word boundary. Empty when the prompt has no text.
- */
 export function titleFromPrompt(prompt: string): string {
   const line =
     tokenizedToDisplayText(prompt)

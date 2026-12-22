@@ -10,10 +10,11 @@ import { allocateNumId, isEntityArchived, isEntityDeleted } from "../numId";
 import {
   assertSessionMovable,
   moveSessionIntoProject,
-  ownedSessionHref,
+  projectPageHref,
   sessionHasOpenTurn,
 } from "./addToProject";
 import { isStandaloneSession } from "./owner";
+import { coordinatorProjectId, asWorkSession } from "./record";
 
 const MAX_GROUP_SESSIONS = 20;
 const IDLE_RETRY_MS = 30_000;
@@ -89,23 +90,38 @@ export const groupIntoProject = authMutation({
     }
     return {
       projectId: project._id,
-      href: await ownedSessionHref(ctx.db, {
-        kind: "project",
-        projectId: project._id,
-      }),
+      href: await projectPageHref(ctx.db, project._id),
     };
   },
 });
 
-async function projectOfOwner(
+async function projectOfSession(
   ctx: MutationCtx,
-  owner: Doc<"sessions">["owner"],
+  session: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
-  if (owner.kind === "project") return await ctx.db.get(owner.projectId);
-  if (owner.kind !== "task") return null;
-  const task = await ctx.db.get(owner.taskId);
-  if (!task?.projectId) return null;
-  return await ctx.db.get(task.projectId);
+  const projectId =
+    coordinatorProjectId(session) ?? asWorkSession(session)?.projectId;
+  return projectId === undefined ? null : await ctx.db.get(projectId);
+}
+
+async function ownedOrReservedProject(
+  ctx: MutationCtx,
+  source: Doc<"sessions">,
+): Promise<Doc<"projects"> | null> {
+  const owned = await projectOfSession(ctx, source);
+  if (owned && !isEntityArchived(owned)) return owned;
+  if (source.groupingProjectId === undefined) return null;
+  const reserved = await ctx.db.get(source.groupingProjectId);
+  if (!reserved || isEntityArchived(reserved)) return null;
+  return reserved;
+}
+
+async function reserveProjectForLaterSpawns(
+  ctx: MutationCtx,
+  midTurnSource: Doc<"sessions">,
+  project: Doc<"projects">,
+): Promise<void> {
+  await ctx.db.patch(midTurnSource._id, { groupingProjectId: project._id });
 }
 
 export async function groupSpawnedSession(
@@ -118,8 +134,8 @@ export async function groupSpawnedSession(
 ): Promise<void> {
   const spawned = await ctx.db.get(params.spawnedId);
   if (!spawned) return;
-  const sourceProject = await projectOfOwner(ctx, params.source.owner);
-  if (sourceProject && !isEntityArchived(sourceProject)) {
+  const sourceProject = await ownedOrReservedProject(ctx, params.source);
+  if (sourceProject) {
     await moveSessionIntoProject(ctx, {
       session: spawned,
       project: sourceProject,
@@ -135,6 +151,7 @@ export async function groupSpawnedSession(
     sessions: [params.source, spawned],
     userId: params.userId,
   });
+  await reserveProjectForLaterSpawns(ctx, params.source, project);
   await moveSessionIntoProject(ctx, {
     session: spawned,
     project,
@@ -160,7 +177,12 @@ export const addSessionWhenIdle = internalMutation({
       ctx.db.get(args.projectId),
     ]);
     if (!session || !project || isEntityArchived(project)) return null;
-    if (!isStandaloneSession(session)) return null;
+    if (!isStandaloneSession(session)) {
+      if (session.groupingProjectId !== undefined) {
+        await ctx.db.patch(session._id, { groupingProjectId: undefined });
+      }
+      return null;
+    }
     if (isEntityDeleted(session) || session.archive !== undefined) return null;
     if (await sessionHasOpenTurn(ctx, session._id)) {
       if (args.attempt >= IDLE_RETRY_LIMIT) return null;
@@ -176,6 +198,7 @@ export const addSessionWhenIdle = internalMutation({
       project,
       creator: session.createdBy ?? session.userId,
     });
+    await ctx.db.patch(args.sessionId, { groupingProjectId: undefined });
     return null;
   },
 });

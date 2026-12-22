@@ -8,16 +8,6 @@ import {
   prOverviewQuery,
 } from "@/lib/prReviewQueries";
 
-/**
- * Renames a pull request or rewrites its description — used by the sidebar's
- * rename dialog and by the description bubble's editor.
- *
- * The action drops the server-side caches, so all that is left here is to move
- * the new text into the entries already on screen: the page header, the overview,
- * and the sidebar's list. Patching rather than refetching keeps the edit instant,
- * and because the server caches are gone the next revalidate agrees with it
- * instead of reverting the text.
- */
 export function usePrEdit(
   repoId: Id<"githubRepos">,
   prNumber: number,

@@ -6,7 +6,6 @@ import {
   readAllPages,
 } from "../_shared/readLimits";
 
-/** Moves legacy prompt-backed skills into the GitHub metadata shape. */
 export const migrateRepoSkillsToGithubMetadata = internalMutation({
   args: {},
   returns: v.object({ migrated: v.number() }),

@@ -18,11 +18,6 @@ interface EditorPanelProps {
   wake?: SandboxWake;
 }
 
-/**
- * Code-server (in-browser VS Code) panel. Thin wrapper around
- * `SandboxIframeService` — supplies the port (8080), the toggle action, and
- * editor-specific copy. State machine + UI live in the shared component.
- */
 export function EditorPanel({
   cacheKey,
   sandboxId,

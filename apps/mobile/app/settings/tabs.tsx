@@ -14,18 +14,11 @@ import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 
-/**
- * An app's Settings → Tabs, as the web page: add a custom sandbox tab (name,
- * Tabler icon name, port; its URL slug shows as you type, and a reserved,
- * taken or empty name is refused with the web's reason), and edit each
- * custom tab in place (a field saves as you leave it), switch it on or off,
- * or delete it.
- */
 export default function TabsSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   return (
     <View className="flex-1">
-      <RouterStackPageHeader title="Tabs" fallbackHref="/settings" />
+      <RouterStackPageHeader title="Tabs" fallbackHref="/settings/app-settings" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading apps" />
       ) : !repo ? (

@@ -1,8 +1,10 @@
+import { prStateLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   projectPullRequestLine,
   projectPullRequestTitle,
   type ProjectPullRequest,
+  type ProjectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react-native";
@@ -23,7 +25,8 @@ import { useScheme } from "@/ui/theme";
 function FlatRow({
   icon,
   title,
-  line,
+  meta,
+  detail,
   trailing,
   accessibilityLabel,
   accessibilityHint,
@@ -32,7 +35,8 @@ function FlatRow({
 }: {
   icon: ReactNode;
   title: string;
-  line: string;
+  meta?: string;
+  detail?: string;
   trailing?: ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -43,7 +47,7 @@ function FlatRow({
   return (
     <SurfaceRow
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint ?? line}
+      accessibilityHint={accessibilityHint}
       backgroundColor="transparent"
       className="min-h-11 flex-row items-start gap-2.5 px-2 py-2"
       onPress={onPress}
@@ -52,25 +56,27 @@ function FlatRow({
     >
       <View className="h-5 justify-center">{icon}</View>
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
-          {title}
-        </Text>
-        <Text numberOfLines={1} className="font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
-          {line}
-        </Text>
+        <View className="min-w-0 flex-row items-center gap-2.5">
+          <Text numberOfLines={1} className="min-w-0 shrink font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
+            {title}
+          </Text>
+          {meta ? (
+            <Text className="shrink-0 font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
+              {meta}
+            </Text>
+          ) : null}
+        </View>
+        {detail ? (
+          <Text numberOfLines={1} className="font-instrument-sans" style={{ ...META_TEXT, color: theme.mutedForeground }}>
+            {detail}
+          </Text>
+        ) : null}
       </View>
       {trailing}
     </SurfaceRow>
   );
 }
 
-/**
- * One flat row of a project's task list, as the web `ProjectTaskRow`: the
- * display status icon in its colour, the title, and `line`
- * (`projectTaskSummaryLine`), with the age at the end. A tap opens the
- * task's chat; a long press opens the task menu (`onLongPress`). A task in a
- * repo the reader cannot open is a locked row with no link.
- */
 export function ProjectTaskRow({
   task,
   view,
@@ -79,7 +85,7 @@ export function ProjectTaskRow({
 }: {
   task: ProjectTaskListRow;
   view: ProjectTaskView;
-  line: string;
+  line: ProjectTaskRowLine;
   onLongPress?: () => void;
 }) {
   const router = useRouter();
@@ -92,7 +98,8 @@ export function ProjectTaskRow({
       <FlatRow
         icon={icon}
         title="Locked task"
-        line={line}
+        meta={line.number}
+        detail={line.actionReason}
         trailing={<IconLock size={14} color={muted} />}
         accessibilityLabel="Locked task"
         accessibilityHint="You do not have access to this repo"
@@ -104,20 +111,20 @@ export function ProjectTaskRow({
     <FlatRow
       icon={icon}
       title={displayTitle(task.title)}
-      line={line}
+      meta={line.number}
+      detail={line.actionReason}
       trailing={
         <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-          {timeAgo(task.updatedAt)}
+          {timeAgo(task.updatedAt ?? task._creationTime)}
         </Text>
       }
-      accessibilityLabel={displayTitle(task.title)}
+      accessibilityLabel={`${displayTitle(task.title)}, ${line.full}`}
       onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
       onLongPress={onLongPress}
     />
   );
 }
 
-/** A Pull requests row, as the web `ProjectTaskPrRow`: a tap opens the PR. */
 export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   const scheme = useScheme();
   const title = displayTitle(projectPullRequestTitle(pr));
@@ -125,8 +132,9 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
     <FlatRow
       icon={<PrIcon state={pr.state} scheme={scheme} />}
       title={title}
-      line={projectPullRequestLine(pr)}
-      accessibilityLabel={`Open the PR ${title}`}
+      meta={projectPullRequestLine(pr)}
+      accessibilityHint={projectPullRequestLine(pr)}
+      accessibilityLabel={`Open the PR ${title}, ${prStateLabel(pr.state).toLowerCase()}`}
       onPress={() => void openExternalUrl(pr.prUrl)}
     />
   );

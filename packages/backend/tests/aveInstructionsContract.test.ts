@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { buildAveInstructions } from "../convex/_ave/prompt";
+import { AVE_RULES, buildAveTurnPrompt } from "../convex/_ave/prompt";
 
-const instructions = buildAveInstructions({
-  now: new Date("2026-09-26T00:00:00Z"),
-  user: { name: undefined, isAdmin: false },
-  role: undefined,
-  customInstructions: undefined,
-});
+const instructions = AVE_RULES;
 
 describe("Manager Ave instructions", () => {
   test("carry no shell, logs or sandbox guidance", () => {
@@ -22,7 +17,7 @@ describe("Manager Ave instructions", () => {
       "render_ui",
       "send_email",
       "create_automation",
-      "schedule_task",
+      "schedule_session",
     ]) {
       expect(instructions).not.toContain(`\`${excluded}\``);
     }
@@ -30,11 +25,12 @@ describe("Manager Ave instructions", () => {
 
   test("keep the user's custom instructions", () => {
     expect(
-      buildAveInstructions({
+      buildAveTurnPrompt({
         now: new Date(),
         user: { name: undefined, isAdmin: false },
         role: undefined,
         customInstructions: "Always answer in French.",
+        message: "hi",
       }),
     ).toContain("Always answer in French.");
   });

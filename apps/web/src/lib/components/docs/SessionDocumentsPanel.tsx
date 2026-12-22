@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { IconPlus } from "@tabler/icons-react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api } from "@eva/backend";
+import { CenteredSpinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
@@ -22,11 +25,10 @@ import { ChatLogRow } from "./chatLog/ChatLogRow";
 import { ChatLogView } from "./chatLog/ChatLogView";
 import { useChatLog } from "./chatLog/useChatLog";
 
-/** A project's Documents tab: its summary and the child tasks it rolls up. */
 export interface ProjectDocumentsContext {
   summaryDocId: string | undefined;
   counts: ReactNode;
-  taskSource: (taskId: string) => ChatSource | undefined;
+  taskSource: (sessionId: string) => ChatSource | undefined;
 }
 
 export function SessionDocumentsPanel({
@@ -40,6 +42,15 @@ export function SessionDocumentsPanel({
   const { repoId, basePath } = useRepo();
   const { openId, openRow, open, close } = useSourcePanelItem(docs);
   const logEntries = useChatLog(source);
+  const outsideDoc = useQuery(
+    api.docs.getRef,
+    docs !== undefined &&
+      openRow === null &&
+      openId !== null &&
+      openId !== CHAT_LOG_PANEL_ITEM
+      ? { id: openId }
+      : "skip",
+  );
   const createDoc = useCreateDoc();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
@@ -53,8 +64,8 @@ export function SessionDocumentsPanel({
         entrySource={
           taskSourceOf
             ? (entry) => {
-                const task = entry.sourceTaskId
-                  ? taskSourceOf(entry.sourceTaskId)
+                const task = entry.sourceSessionId
+                  ? taskSourceOf(entry.sourceSessionId)
                   : undefined;
                 return task ? (
                   <ChatSourceLink source={task} sandboxTab="documents" />
@@ -78,6 +89,14 @@ export function SessionDocumentsPanel({
     );
   }
 
+  if (docs !== undefined && openId !== null && outsideDoc === undefined) {
+    return <CenteredSpinner label="Loading" />;
+  }
+
+  if (outsideDoc) {
+    return <SourceDocumentEditor doc={outsideDoc} onBack={close} />;
+  }
+
   const summaryDoc = project?.summaryDocId
     ? docs?.find((doc) => doc._id === project.summaryDocId)
     : undefined;
@@ -95,7 +114,7 @@ export function SessionDocumentsPanel({
     <SessionSourcePane
       title="Documents"
       count={documentCount}
-      viewAllHref={toInternalRepoHref(`${basePath}/docs`)}
+      viewAllHref={toInternalRepoHref(`${basePath}/documents`)}
       actions={
         <button
           type="button"

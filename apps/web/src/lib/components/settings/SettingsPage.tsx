@@ -6,11 +6,6 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 
 type SettingsPageProps = Omit<KitSettingsPageProps, "layout">;
 
-/**
- * Shared chrome for global + repo settings: narrow reading width,
- * title row, optional refine toolbar / tabs, then a consistent section stack.
- * Wraps the app-kit page with eva's `PageWrapper`.
- */
 export function SettingsPage(props: SettingsPageProps) {
   return (
     <KitSettingsPage

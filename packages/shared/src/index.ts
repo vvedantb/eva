@@ -7,28 +7,29 @@ export {
   type ThemeMode,
 } from "./themeMode";
 export {
+  CHIP_TOKEN_REGEX,
   CONVEX_ID_PATTERN,
+  MENTION_CHIP_CHAR,
   MENTION_HREF_REGEX,
   MENTION_TOKEN_REGEX,
   SKILL_TOKEN_REGEX,
-  buildMentionPattern,
-  buildSkillPattern,
+  chipKindOfToken,
+  chipTokenPattern,
+  endsInChipTrigger,
   escapeRegExp,
-  formatMentionToken,
-  formatSkillToken,
+  formatChipToken,
   harnessSkillTokenId,
   isHarnessSkillTokenId,
   isSystemSkillTokenId,
   mentionChipHref,
   mentionTokensToChipLinks,
-  mentionTokensToEditableText,
   parseMentionChipHref,
   systemSkillTokenId,
   tokenizeMentionText,
   tokenizedToDisplayText,
   tokenizedToEditable,
+  type ChipTokenMap,
   type MentionChipKind,
-  type MentionTokenMaps,
 } from "./mentionText";
 export {
   carriedAccountForProvider,
@@ -38,8 +39,10 @@ export {
 } from "./providerAccounts";
 export {
   CLAUDE_HARNESS_SKILLS,
+  MENTION_TRIGGERS,
   acceptMentionTrigger,
   dataMentionItems,
+  enabledTriggers,
   filterMentionItems,
   findMentionTrigger,
   harnessCatalogProvider,
@@ -47,24 +50,43 @@ export {
   isClaudeSkillSourcePath,
   isInsertedTokenTrigger,
   matchesMentionQuery,
+  mentionItemChipKind,
   mergeMentionItems,
   peopleMentionItems,
   selectRepoSkillsForProvider,
-  shouldShowMentionPicker,
   skillSlashItems,
+  triggerPool,
   type HarnessSkill,
   type InsertedToken,
   type MentionItem,
   type MentionKind,
+  type MentionPools,
   type MentionTrigger,
   type SlashItem,
 } from "./mentionComposer";
+export type { PickerItem, PickerPools } from "./mentionPicker";
+export {
+  EMPTY_MENTION_DRAFT,
+  dismissMentionDraft,
+  editMentionDraft,
+  mentionDraftFromTokenized,
+  mentionDraftMenu,
+  pickMention,
+  tokenizeMentionDraft,
+  type MentionDraft,
+  type MentionDraftMenu,
+} from "./mentionDraft";
 export {
   chatMessageRoute,
+  expectedChatMessageRoute,
   EVA_MENTION_ID,
   EVA_MENTION_ITEM,
   mentionsEva,
   type ChatMessageRoute,
+  type ChatSurface,
+  type ProjectChatStage,
+  projectChatStage,
+  type ProjectChatFacts,
 } from "./chatMessageRoute";
 export {
   SANDBOX_STOPPED_ALERT,
@@ -99,7 +121,9 @@ export {
 } from "./sandboxOwnerKeys";
 export {
   PREVIEW_WAKE_KINDS,
+  chatPreviewWakeKind,
   previewWakePath,
+  previewWakeUrl,
   previewWakeSearchSchema,
   type PreviewWakeKind,
   type PreviewWakeParams,
@@ -147,7 +171,8 @@ export {
 export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
-  threadPendingQuestion,
+  threadCardText,
+  threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
 } from "./replyThreads";
@@ -156,7 +181,18 @@ export {
   findBubbleGroups,
   findUpdateFolds,
   foldDividerRow,
+  taskThreadEntries,
+  taskThreadTaskId,
+  taskThreadPrefix,
+  type TaskThread,
+  type TaskThreadEntry,
   foldsIntoUpdates,
+  conversationLinePrefix,
+  systemLineKey,
+  systemLines,
+  type ConversationOpener,
+  type SystemLine,
+  VIEW_CONVERSATION_LABEL,
   updateFoldLabel,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
@@ -164,13 +200,19 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
-  isQuietReply,
+  isAutomaticSend,
+  isProjectUpdate,
   isSystemSentMessage,
   hasMultiplePeople,
+  chatPeople,
+  chatPosterId,
+  withChatPoster,
+  type ChatPeople,
   otherUserIdsInChat,
-  PROJECT_UPDATE_LABEL,
+  systemMessageSender,
   systemMessageLabel,
   VIEW_MESSAGE_LABEL,
+  type ViewedMessageSender,
   type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
@@ -213,6 +255,7 @@ export {
   type ArchivableKind,
 } from "./archive";
 export {
+  asProjectTaskSource,
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,
@@ -242,6 +285,8 @@ export {
   quickTaskQueryFilters,
   quickTaskQueryNow,
   quickTaskTodoDrafts,
+  workCreatedAt,
+  workUpdatedAt,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
@@ -288,6 +333,7 @@ export {
   type DisplayTaskStatus,
   type Priority,
   type TaskStatus,
+  type WorkSession,
 } from "./taskMeta";
 export {
   getNotificationAppearance,
@@ -360,6 +406,8 @@ export {
 } from "./prReview";
 export {
   appLeafName,
+  githubRepoPrimaryApp,
+  groupByGithubRepo,
   repoDisplayLabel,
   repoTileSlot,
   type RepoTileSlot,
@@ -406,7 +454,6 @@ export {
   projectFilterChips,
   sameHiddenPhases,
   projectProgressSegments,
-  projectTaskSections,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,
   type ProjectListFilters,
@@ -414,7 +461,6 @@ export {
   type ProjectSortField,
   type ProjectTaskProgress,
   type SearchableProject,
-  type SectionableProjectTask,
 } from "./projectMeta";
 export { MAINTENANCE_ERROR, isMaintenanceError } from "./maintenance";
 export { readableErrorMessage, readableServerError } from "./serverError";
@@ -439,12 +485,20 @@ export {
   isSessionListGrouping,
   SESSION_LIST_GROUPING_LABELS,
   SESSION_LIST_GROUPINGS,
-  SESSION_LIST_STATUS_LABELS,
-  SESSION_LIST_STATUSES,
-  sessionListStatus,
+  sessionListSections,
   type SessionListGrouping,
-  type SessionListStatus,
 } from "./sessionList";
+export {
+  LIST_SECTION_LABELS,
+  LIST_SECTIONS,
+  listSection,
+  liveUnread,
+  sectionRows,
+  sessionListSection,
+  type ListSection,
+  type UnreadOf,
+  type ListSectionGroup,
+} from "./listSections";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
@@ -462,22 +516,30 @@ export {
 export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
+  COMPOSER_PLUS_MENU_COPY,
   contentTypeForUpload,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
+  forwardedAttachments,
   isImageContentType,
   isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
+  pastedImageFiles,
+  previewCommentAttachments,
+  previewCommentImages,
   splitAgentMedia,
+  splitAttachmentFiles,
   type AgentMediaItem,
   type AttachmentFileKind,
+  type AttachmentRejection,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
 export {
+  DRAFT_SAVE_DELAY_MS,
   ECHO_HISTORY_LIMIT,
   decideDraftPull,
   rememberOwnSave,
@@ -488,20 +550,22 @@ export {
   projectSandboxDisplayStatus,
   sandboxDisplayStatus,
   showsSandboxStatusDot,
+  PREVIEW_ASLEEP_LABEL,
+  PREVIEW_WAITING_LABEL,
+  PREVIEW_EVA_WORKING_LABEL,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
   type SandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-export { stripErrorPrefix, turnErrorTitle } from "./turnError";
+export { hasInlineRetry, stripErrorPrefix, turnErrorTitle } from "./turnError";
 export {
   PREVIEW_SANDBOX_ALLOWED_STATUSES,
   sandboxAutoWakeEligible,
   taskCanCreatePr,
   taskCanResolveConflicts,
   taskCanStartSandbox,
-  taskPrUrl,
 } from "./ownedSandboxRules";
 export {
   agentTranscriptTail,
@@ -512,3 +576,10 @@ export {
   visibleChatMessages,
 } from "./chatRows";
 export type { QuestionSplitChunk } from "./chatRows";
+export {
+  SILENT_REPLY,
+  coordinatorWakeMessage,
+  isSilentReply,
+  wakeMessageLines,
+  wakeTurnReply,
+} from "./projectUpdates";

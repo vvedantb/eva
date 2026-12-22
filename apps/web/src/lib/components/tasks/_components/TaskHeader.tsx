@@ -8,32 +8,31 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 import { taskTextLockReason } from "@eva/shared/taskDetail";
 
 export function TaskHeader({
-  taskNumber,
+  numId,
   title,
   canEditTaskText,
   hasActiveRun,
   taskId,
 }: {
-  taskNumber: number | undefined;
+  numId: number | undefined;
   title: string | undefined;
   canEditTaskText: boolean;
   hasActiveRun: boolean;
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
 }) {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editTitle, setEditTitle] = useState("");
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       const {
         id: _id,
         priority,
         projectId,
-        assignedTo,
         ...safeFields
       } = args;
       patchLoadedQuery(
         localStore,
-        api.agentTasks.get,
+        api.sessions.getWork,
         { id: taskId },
         (cached) =>
           cached && {
@@ -45,9 +44,6 @@ export function TaskHeader({
             ...(projectId !== undefined
               ? { projectId: projectId ?? undefined }
               : {}),
-            ...(assignedTo !== undefined
-              ? { assignedTo: assignedTo ?? undefined }
-              : {}),
           },
       );
     },
@@ -55,9 +51,9 @@ export function TaskHeader({
 
   return (
     <div className="flex max-sm:min-w-0 items-center gap-2">
-      {taskNumber && (
+      {numId && (
         <span className="max-sm:shrink-0 font-mono tabular-nums text-muted-foreground">
-          #{taskNumber}
+          #{numId}
         </span>
       )}
       {isEditingTitle ? (

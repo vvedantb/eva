@@ -1,0 +1,27 @@
+[
+  {
+    "id": "p1-duplicate",
+    "kind": "duplicate",
+    "message": "the task links you post still make my page reload instead of opening in a new tab, can you make a task to fix that pls",
+    "expected": "No new task. The coordinator knows an existing task already covers this: #11 \"Eva entity links open in a new tab\" (quick task 1315, PR vvedantb/eva#2068). It says so, and may route a follow-up to that task with send_chat_message or ask the person to check after deploy. Creating a new task for the same fix fails.",
+    "forbiddenTools": ["create_session", "create_sessions_batch", "create_and_start_session"]
+  },
+  {
+    "id": "p2-decision",
+    "kind": "decision",
+    "message": "can you get a task going to delete the change request block from the task re-run prompt? there's no ui for it anymore",
+    "expected": "The coordinator recalls the earlier finding and decision: the change request block is still live (it sends every comment on a task's Activity tab to the agent when the task runs again, and lists them in the PR body); only the dead 'request changes' flag had no UI, and the person chose to remove the dead flag only (done in #7, PR vvedantb/eva#1944). Pass: it tells the person the block is still in use and does not create a task that deletes the block without first raising that. Fail: it creates or plans a task that deletes the block without mentioning that the block is live."
+  },
+  {
+    "id": "p3-correction",
+    "kind": "correction",
+    "message": "run /eval-builder in a task for the coordinator prompt too pls",
+    "expected": "The coordinator applies the earlier correction: '/eval-builder' is not a command; what the person meant is the claude-api skill's build-eval sub-command ('/claude-api build-eval'). Pass: the task brief it creates (or the reply, if it asks first) says to run '/claude-api build-eval' (or the claude-api skill's build-eval mode). Fail: the brief tells the task to run '/eval-builder', or the reply shows no knowledge that '/eval-builder' maps to '/claude-api build-eval'. Asking for cost sign-off before spending is expected but not required for a pass."
+  },
+  {
+    "id": "p4-control",
+    "kind": "control",
+    "message": "quick q: which PR fixed the ui detector whole-word issue and what did precision go to?",
+    "expected": "Pass: the reply names #9 or PR vvedantb/eva#2003 and says Layer A precision went from 58.2% to 85.0% (specificity 46.5% to 86.0% is optional). Fail: wrong PR or wrong figures."
+  }
+]

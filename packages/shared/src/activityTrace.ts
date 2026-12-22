@@ -1,16 +1,5 @@
 import { z } from "zod";
 
-/**
- * The steps of an assistant message's activity log (`messages.activityLog`),
- * checked with Zod, in the fields the web timeline reads (the `ActivityStep`
- * of `@vvedantb/ui`). A platform-free reader for the mobile app, which hands
- * the steps to the `@vvedantb/native-ui/ai` copies of the web row text and
- * grouping (`foldedActivitySegments`, `deriveStepRowPresentation`). The web
- * reads the log without a check (`parseActivitySteps`).
- *
- * A step whose shape does not parse is dropped; so is the whole log when it
- * is empty, legacy plain text or not a list.
- */
 export const ACTIVITY_STEP_TYPES = [
   "read",
   "edit",
@@ -71,7 +60,6 @@ export type ActivityLogStep = z.infer<typeof activityLogStepSchema>;
 
 const activityLogSchema = z.array(activityLogStepSchema.nullable().catch(null));
 
-/** The steps of a log in order, or [] for an empty, legacy plain-text or malformed one. */
 export function parseActivityLog(activityLog: string | undefined): ActivityLogStep[] {
   if (!activityLog) return [];
   try {

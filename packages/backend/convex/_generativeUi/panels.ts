@@ -15,14 +15,6 @@ const panelValidator = v.object({
   ...chatUiPanelFields,
 });
 
-/**
- * Stores a composed panel. Called by the `render_ui` MCP tool after
- * composition; the sandbox token has already been checked by the MCP layer, so
- * this stays internal.
- *
- * The panel is anchored to the newest message in the chat (see
- * `latestChatMessageId`).
- */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -53,7 +45,6 @@ export const create = internalMutation({
   },
 });
 
-/** Every panel in one chat, for the transcript to place under its turn. */
 export const listByParent = authQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(panelValidator),

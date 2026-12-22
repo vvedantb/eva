@@ -9,33 +9,6 @@ interface ChatTypeToFocusProps {
   mentionRef: React.RefObject<MentionTextareaHandle | null>;
 }
 
-/**
- * "Type anywhere to focus" for the chat composer. When the composer is not
- * focused and the user presses a printable key outside any other editable
- * element, seed the composer with that character and focus it — so typing
- * "hello" from a cold view yields "hello" in the input rather than losing the
- * leading characters. Mirrors the type-to-search behaviour in Slack / Linear.
- *
- * Rendered as a child of `PromptInputProvider` (alongside PromptInputTypingBridge /
- * ChatDraftSync) so it can drive the shared text-input controller. It only
- * mounts when the composer itself is rendered, which naturally excludes the
- * archived / pending-question / draft-loading states.
- *
- * Mounted is not the same as visible, though: the sessions layout keeps up to
- * three session shells alive under `display: none` / `aria-hidden`, and Manager
- * Ave's panel never unmounts. A `document` listener therefore runs once per
- * mounted composer, so one keystroke was appended to every mounted draft — and
- * ChatDraftSync then persisted each of them. The handler asks
- * `isComposerVisible` whether this editor is the one on screen before it writes
- * anything, and a backgrounded tab owns no composer at all.
- *
- * It also answers a focus request (`requestComposerFocus`, the project's
- * "+"), with the same visibility check.
- *
- * Deliberately not gated on the composer's send-disabled state: the editor stays
- * contentEditable while a sandbox is stopped, so drafting must keep working
- * there too — only the submit button is disabled.
- */
 export function ChatTypeToFocus({ mentionRef }: ChatTypeToFocusProps) {
   const controller = usePromptInputController();
 

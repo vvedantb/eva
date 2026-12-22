@@ -4,12 +4,6 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { Pressable, Text, View } from "react-native";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 
-/**
- * The web `ActiveFiltersBar` below `sm`: "Filtered by", then a 40-high chip
- * per active filter that clears it, and "Clear all" with two or more.
- * The tappable labels are `text-sm` (the web `text-xs`), the phone floor;
- * "Filtered by" stays `text-xs`. Nothing when no filter is on.
- */
 export function FilterChipsBar<Key extends string>({
   chips,
   onClear,

@@ -11,7 +11,6 @@ function getCyclableSandboxTabs(
   showFilesTab?: boolean,
   showComputerTab?: boolean,
   showEditorTab?: boolean,
-  showAgentsTab?: boolean,
   showArtifactsTab?: boolean,
   showDocumentsTab?: boolean,
   leadingTabSlugs: ReadonlyArray<string> = [],
@@ -24,8 +23,7 @@ function getCyclableSandboxTabs(
     ? [...withEditor, "computer"]
     : withEditor;
   const withFiles = showFilesTab ? [...withComputer, "files"] : withComputer;
-  const withAgents = showAgentsTab ? [...withFiles, "agents"] : withFiles;
-  const withPrd = showPrdTab ? [...withAgents, "prd"] : withAgents;
+  const withPrd = showPrdTab ? [...withFiles, "prd"] : withFiles;
   const withDesigns = showDesignsTab ? [...withPrd, "designs"] : withPrd;
   const withArtifacts = showArtifactsTab
     ? [...withDesigns, "artifacts"]
@@ -36,10 +34,6 @@ function getCyclableSandboxTabs(
   return [...leadingTabSlugs, ...withDocuments, ...(customTabSlugs ?? [])];
 }
 
-/**
- * The tab one `step` away from `activeTab`, wrapping at both ends. An unknown
- * active tab counts as the first one.
- */
 export function stepSandboxTab(
   tabs: ReadonlyArray<string>,
   activeTab: string,
@@ -50,10 +44,6 @@ export function stepSandboxTab(
   return tabs[(currentIndex + step + tabs.length) % tabs.length];
 }
 
-/**
- * Cycles the visible right-panel tabs: forward with `cycleSandboxTab`,
- * backward with `cycleSandboxTabBack`.
- */
 export function useCycleSandboxTabHotkey({
   activeTab,
   onTabChange,
@@ -65,7 +55,6 @@ export function useCycleSandboxTabHotkey({
   leadingTabSlugs,
   showComputerTab,
   showEditorTab,
-  showAgentsTab,
   showArtifactsTab,
   showDocumentsTab,
   enabled = true,
@@ -80,7 +69,6 @@ export function useCycleSandboxTabHotkey({
   leadingTabSlugs?: ReadonlyArray<string>;
   showComputerTab?: boolean;
   showEditorTab?: boolean;
-  showAgentsTab?: boolean;
   showArtifactsTab?: boolean;
   showDocumentsTab?: boolean;
   enabled?: boolean;
@@ -93,8 +81,7 @@ export function useCycleSandboxTabHotkey({
     showFilesTab,
     showComputerTab,
     showEditorTab,
-    showAgentsTab,
-    showArtifactsTab,
+      showArtifactsTab,
     showDocumentsTab,
     leadingTabSlugs,
   );

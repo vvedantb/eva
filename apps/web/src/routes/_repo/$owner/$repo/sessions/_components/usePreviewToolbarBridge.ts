@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { toast } from "@vvedantb/ui";
+import { z } from "zod";
 import {
   formatForDisplay,
   parseHotkey,
@@ -7,6 +9,7 @@ import {
 import {
   PREVIEW_FRAME_MESSAGE,
   type PreviewHotkey,
+  type PreviewToastTone,
 } from "@eva/shared/previewFrameMessages";
 import {
   PREVIEW_SELECT_EVENTS,
@@ -45,16 +48,18 @@ function isToolbarAction(
   );
 }
 
-/**
- * Connects Eva to the toolbar the proxy injects into the previewed page. The
- * page draws the buttons and reports clicks; Eva owns what select, comments,
- * sketch and screenshot do, and tells the page which of them to show and
- * whether they are on. Freeze lives wholly in the page.
- *
- * The Select element shortcut works on both sides: here while focus is in
- * Eva, and in the page (which gets the binding with the state) while focus is
- * in the preview. Esc leaves select mode from Eva; the page handles its own.
- */
+const previewToastSchema = z.object({
+  message: z.string().min(1),
+  tone: z.enum(["success", "error"]) satisfies z.ZodType<PreviewToastTone>,
+});
+
+function showPreviewToast(data: object) {
+  const parsed = previewToastSchema.safeParse(data);
+  if (!parsed.success) return;
+  if (parsed.data.tone === "error") toast.error(parsed.data.message);
+  else toast.success(parsed.data.message);
+}
+
 export function usePreviewToolbarBridge({
   iframeElement,
   shown,
@@ -78,13 +83,12 @@ export function usePreviewToolbarBridge({
 
   function select(event: PreviewSelectEvent) {
     if (event === "shortcut") {
-      postToFrame(iframeElement, {
-        type: PREVIEW_FRAME_MESSAGE.toolbarNotice,
-        notice: previewCommentModeNotice(
+      toast.success(
+        previewCommentModeNotice(
           nextPreviewSelectMode(state.selectMode, event),
           formatForDisplay(selectBinding),
         ),
-      });
+      );
     }
     actions.select(event);
   }
@@ -132,6 +136,10 @@ export function usePreviewToolbarBridge({
       const type = Reflect.get(event.data, "type");
       if (type === PREVIEW_FRAME_MESSAGE.annotateReady) {
         sendState();
+        return;
+      }
+      if (type === PREVIEW_FRAME_MESSAGE.toast) {
+        showPreviewToast(event.data);
         return;
       }
       if (type !== PREVIEW_FRAME_MESSAGE.toolbarAction) return;

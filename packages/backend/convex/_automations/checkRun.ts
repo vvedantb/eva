@@ -14,10 +14,6 @@ import { resolveAutomationDoc } from "./systemAutomations";
 
 const MAX_SUMMARY_CHARS = 60_000;
 
-/**
- * Brings the run's check in line with its status. Call after every write that
- * moves a run with a head commit to `running` or a terminal status.
- */
 export async function syncCheckRunLater(
   ctx: MutationCtx,
   run: Doc<"automationRuns">,
@@ -98,11 +94,6 @@ type CheckRunBody =
       output: { title: string; summary: string };
     };
 
-/**
- * What the check shows for a run status. A failed run is `neutral`, not
- * `failure`: it is usually an Eva or sandbox problem, not one in the PR, so it
- * must not turn the PR red or block a required-check merge.
- */
 export function checkRunBody(
   context: Pick<
     CheckRunContext,
@@ -158,10 +149,6 @@ export function checkRunBody(
   }
 }
 
-/**
- * Creates the run's check on its first sync and updates it after. It reads
- * the run's current status, so a late or repeated sync converges on the truth.
- */
 export const syncCheckRun = internalAction({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),

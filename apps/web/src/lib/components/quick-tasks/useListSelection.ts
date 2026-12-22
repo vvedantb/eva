@@ -11,14 +11,6 @@ export interface ListSelection<T extends string> {
   exit: () => void;
 }
 
-/**
- * Bulk-select state of a list (quick tasks, projects): select mode, the
- * selected ids, and the anchor a shift-click measures from.
- *
- * `existingIds` is every row the list holds before filtering, so a filter
- * change never drops a selection. Ids that leave it (archived elsewhere,
- * moved out of the repo) are pruned during render.
- */
 export function useListSelection<T extends string>(
   existingIds: ReadonlyArray<T>,
 ): ListSelection<T> {

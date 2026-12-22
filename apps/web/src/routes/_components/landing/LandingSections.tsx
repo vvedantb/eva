@@ -10,11 +10,6 @@ import { LANDING_PILLARS } from "./landingContent";
 
 export { LandingFooter };
 
-/**
- * Everything on the full landing page below the hero. Its own chunk: the live
- * demos pull in Markdown, KaTeX and Shiki, and the hero must not wait on them.
- * `LandingFooter` ships in this chunk so it never paints above the sections.
- */
 export function LandingSections() {
   return (
     <>
