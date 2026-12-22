@@ -45,7 +45,7 @@ interface BaseTask {
 }
 
 /** Rows of a column under one heading; a column without groups is one group with no header. */
-export type KanbanGroup<T> = { key: string; header: ReactNode; items: T[] };
+type KanbanGroup<T> = { key: string; header: ReactNode; items: T[] };
 
 interface KanbanBoardProps<T extends BaseTask> {
   scrollKey: string;
