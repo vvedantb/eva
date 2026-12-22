@@ -323,3 +323,30 @@ export const backfillCommentAnswers = dataMigrations.define({
     }
   },
 });
+
+/**
+ * Clears what the retired doc interview and test generation stored on docs.
+ * `userFlows` stays: Testing Arena reads it. Safe to re-run. Run once after
+ * the deploy, then remove the fields from `docFields`:
+ *
+ *   npx convex run dataMigrations:dropDocInterviewFields --prod
+ */
+export const dropDocInterviewFields = dataMigrations.define({
+  table: "docs",
+  migrateOne: async (_ctx, doc) => {
+    if (
+      doc.interviewHistory === undefined &&
+      doc.requirements === undefined &&
+      doc.testGenStatus === undefined &&
+      doc.testPrUrl === undefined
+    ) {
+      return;
+    }
+    return {
+      interviewHistory: undefined,
+      requirements: undefined,
+      testGenStatus: undefined,
+      testPrUrl: undefined,
+    };
+  },
+});

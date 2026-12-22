@@ -2,7 +2,6 @@ import type { WorkflowCtx } from "@convex-dev/workflow";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { ensureSandboxStartedSteps } from "./resumeSandboxSteps";
 import { type ProgressStep, startupProgress } from "./startupProgress";
 import { errorMessage } from "@vvedantb/server";
 
@@ -12,8 +11,6 @@ type PrepareSandboxArgs = {
   repoName: string;
   repoId: Id<"githubRepos">;
   streamingEntityId: string;
-  ephemeral: boolean;
-  existingSandboxId?: string;
   baseBranch?: string;
   branchName?: string;
   createRetry?: { maxAttempts: number; initialBackoffMs: number; base: number };
@@ -76,22 +73,13 @@ export async function prepareSandboxSteps(
       startupProgress(completedSteps, label, plan),
     );
 
-  if (args.existingSandboxId) {
-    await ensureSandboxStartedSteps(step, {
-      sandboxId: args.existingSandboxId,
-      repoId: args.repoId,
-      streamingEntityId: args.streamingEntityId,
-    });
-  }
-
   const setupResult = await step.runAction(
     internal.sandbox.createOrResumeSandbox,
     {
-      existingSandboxId: args.existingSandboxId,
       installationId: args.installationId,
       repoOwner: args.repoOwner,
       repoName: args.repoName,
-      ephemeral: args.ephemeral,
+      ephemeral: true,
       repoId: args.repoId,
       streamingEntityId: args.streamingEntityId,
     },
@@ -278,18 +266,16 @@ export async function prepareSandboxSteps(
 
     return { sandboxId, resumeFellBack };
   } catch (error) {
-    if (args.ephemeral && args.existingSandboxId === undefined) {
-      try {
-        await step.runAction(internal.sandbox.deleteSandbox, {
-          sandboxId,
-          repoId: args.repoId,
-        });
-      } catch (cleanupError) {
-        console.error(
-          `[prepareSandbox] failed to delete half-prepared sandbox ${sandboxId}:`,
-          cleanupError,
-        );
-      }
+    try {
+      await step.runAction(internal.sandbox.deleteSandbox, {
+        sandboxId,
+        repoId: args.repoId,
+      });
+    } catch (cleanupError) {
+      console.error(
+        `[prepareSandbox] failed to delete half-prepared sandbox ${sandboxId}:`,
+        cleanupError,
+      );
     }
     throw error;
   }

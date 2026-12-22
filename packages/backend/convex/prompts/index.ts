@@ -16,4 +16,3 @@ export {
   VISUAL_CHANGE_INSTRUCTION,
 } from "./shared";
 export type { LinkedRepoPromptRow } from "./shared";
-export { INTERVIEW_PROMPT, GENERATE_PROMPT } from "./doc";

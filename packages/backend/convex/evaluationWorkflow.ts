@@ -42,7 +42,7 @@ export const evaluationWorkflow = workflow.define({
         owner: docData.repoOwner,
         name: docData.repoName,
       },
-      sandbox: { kind: "ephemeral", baseBranch: args.branchName },
+      sandbox: { baseBranch: args.branchName },
       agent: {
         model: "sonnet",
         allowedTools: "Read,Glob,Grep",
@@ -105,7 +105,6 @@ export const fixWorkflow = workflow.define({
         name: fixData.repoName,
       },
       sandbox: {
-        kind: "ephemeral",
         baseBranch,
         branchName: args.fixBranchName,
       },

@@ -9,19 +9,16 @@ import type { AgentJobOwnerId } from "./owner";
 
 type LaunchArgs = FunctionArgs<typeof internal.sandbox.launchAgentTurn>;
 
-export type AgentJobSandbox =
-  | {
-      kind: "ephemeral";
-      baseBranch?: string;
-      branchName?: string;
-      createRetry?: {
-        maxAttempts: number;
-        initialBackoffMs: number;
-        base: number;
-      };
-      skipStartupCommands?: boolean;
-    }
-  | { kind: "reuse"; sandboxId: string | undefined };
+export type AgentJobSandbox = {
+  baseBranch?: string;
+  branchName?: string;
+  createRetry?: {
+    maxAttempts: number;
+    initialBackoffMs: number;
+    base: number;
+  };
+  skipStartupCommands?: boolean;
+};
 
 type AgentJobAgent = Pick<
   LaunchArgs,
@@ -56,7 +53,6 @@ export async function runOneShotAgent(
   spec: RunOneShotAgentSpec,
 ): Promise<void> {
   const streamingEntityId = spec.streamingEntityId ?? String(spec.ownerId);
-  const ephemeral = spec.sandbox.kind === "ephemeral";
   let sandboxId: string | undefined;
   try {
     ({ sandboxId } = await prepareSandboxSteps(step, {
@@ -65,15 +61,7 @@ export async function runOneShotAgent(
       repoName: spec.repo.name,
       repoId: spec.repo.id,
       streamingEntityId,
-      ...(spec.sandbox.kind === "ephemeral"
-        ? {
-            ephemeral: true,
-            baseBranch: spec.sandbox.baseBranch,
-            branchName: spec.sandbox.branchName,
-            createRetry: spec.sandbox.createRetry,
-            skipStartupCommands: spec.sandbox.skipStartupCommands,
-          }
-        : { ephemeral: false, existingSandboxId: spec.sandbox.sandboxId }),
+      ...spec.sandbox,
     }));
     await spec.onSandboxReady?.(sandboxId);
     const prompt =
@@ -100,7 +88,7 @@ export async function runOneShotAgent(
   } catch (error) {
     await spec.onError(errorMessage(error));
   } finally {
-    if (ephemeral && sandboxId) {
+    if (sandboxId) {
       try {
         await step.runAction(internal.sandbox.deleteSandbox, {
           sandboxId,
