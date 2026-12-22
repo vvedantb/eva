@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import schema from "../convex/schema";
@@ -52,7 +52,7 @@ describe("project preview sync", () => {
         return project;
       });
 
-      const push = async (ref: string) => {
+      const push = async (ref: string, deliveryId: string = randomUUID()) => {
         const body = JSON.stringify({
           ref,
           after: NEW_COMMIT,
@@ -64,6 +64,7 @@ describe("project preview sync", () => {
           method: "POST",
           headers: {
             "X-GitHub-Event": "push",
+            "X-GitHub-Delivery": deliveryId,
             "X-Hub-Signature-256": signature,
             "content-type": "application/json",
           },
@@ -102,6 +103,17 @@ describe("project preview sync", () => {
           branch: buildProjectBranchName(projectId),
         },
       ]);
+
+      const handled = () =>
+        t.run(async (ctx) =>
+          (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+            (job) => job.name.includes("handlePushToBaseBranch"),
+          ).length,
+        );
+      const before = await handled();
+      await push("refs/heads/feature/other", "delivery-1");
+      await push("refs/heads/feature/other", "delivery-1");
+      expect(await handled()).toBe(before + 1);
     },
     TIMEOUT_MS,
   );

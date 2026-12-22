@@ -4,6 +4,7 @@ import {
   triggerHasEvent,
   USER_REPO_EVENTS,
   type AutomationTrigger,
+  type Doc,
   type RepoEventKind,
 } from "@eva/backend";
 import cronstrue from "cronstrue";
@@ -105,4 +106,23 @@ export function automationRunTone(status: string): "success" | "destructive" | "
 
 export function isAutomationRunActive(status: string): boolean {
   return status === "running" || status === "queued";
+}
+
+export type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
+
+export function runEmailStatusLabel(email: RunEmail): string {
+  switch (email.status) {
+    case "draft":
+      return "Email draft";
+    case "sending":
+      return "Sending email";
+    case "sent":
+      return email.undeliveredCount === undefined
+        ? "Email sent"
+        : `Email sent, ${email.undeliveredCount} not delivered`;
+    case "failed":
+      return "Email not sent";
+    case "discarded":
+      return "Email discarded";
+  }
 }

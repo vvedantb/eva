@@ -31,10 +31,10 @@ async function changelogFeedbackUrlBuilder(
 }
 
 /**
- * Delivers a run's `sent` email to its recipients (`getRunForEmail`).
- * Scheduled once, by the mutation that marks the email sent (auto-send
- * or a reviewed draft). A failed send is logged and skipped so it does not
- * abort the batch.
+ * Delivers a run's `sending` email to its recipients (`getRunForEmail`) and
+ * records the outcome. Scheduled once, by the mutation that marks the email
+ * sending (auto-send or a reviewed draft). A failed send is logged and skipped
+ * so it does not abort the batch.
  */
 export const sendAutomationEmail = internalAction({
   args: { runId: v.id("automationRuns") },
@@ -76,6 +76,16 @@ export const sendAutomationEmail = internalAction({
     if (failures.length > 0) {
       console.error(`Automation email failures:\n${failures.join("\n")}`);
     }
+    await ctx.runMutation(internal.automations.finishRunEmail, {
+      runId: args.runId,
+      outcome:
+        failures.length === 0
+          ? { status: "sent" }
+          : {
+              status: sent === 0 ? "failed" : "sent",
+              undeliveredCount: failures.length,
+            },
+    });
     return null;
   },
 });

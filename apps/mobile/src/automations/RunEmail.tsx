@@ -1,4 +1,5 @@
 import { api, type Doc } from "@eva/backend";
+import { runEmailStatusLabel, type RunEmail as RunEmailData } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -11,7 +12,6 @@ import { WebView } from "react-native-webview";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 
-type RunEmailDoc = NonNullable<Doc<"automationRuns">["email"]>;
 type Mode = "preview" | "edit";
 
 const MODES: ReadonlyArray<{ value: Mode; label: string }> = [
@@ -19,14 +19,14 @@ const MODES: ReadonlyArray<{ value: Mode; label: string }> = [
   { value: "edit", label: "Edit" },
 ];
 
-export function RunEmail({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailDoc }) {
+export function RunEmail({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailData }) {
   const theme = EVA_THEME[useScheme()];
   if (email.status !== "draft") {
     return (
       <View className="flex-row items-center gap-1.5">
         <IconMail size={12} color={theme.mutedForeground} />
         <Text numberOfLines={1} className="font-instrument-sans shrink text-xs" style={{ color: theme.mutedForeground }}>
-          {email.status === "sent" ? "Email sent" : "Email discarded"}: {email.subject}
+          {runEmailStatusLabel(email)}: {email.subject}
         </Text>
       </View>
     );
@@ -34,7 +34,7 @@ export function RunEmail({ runId, email }: { runId: Doc<"automationRuns">["_id"]
   return <EmailDraft runId={runId} email={email} />;
 }
 
-function EmailDraft({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailDoc }) {
+function EmailDraft({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailData }) {
   const theme = EVA_THEME[useScheme()];
   const [mode, setMode] = useState<Mode>("preview");
   const [subject, setSubject] = useState(email.subject);

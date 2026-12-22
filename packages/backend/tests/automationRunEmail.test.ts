@@ -4,6 +4,7 @@ import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { CHANGELOG_AUTOMATION_TITLE } from "../convex/_changelog/entry";
 import { modules } from "./_helpers/convexModules";
+import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|automation-owner";
@@ -15,6 +16,7 @@ beforeEach(() => {
   process.env.WEB_APP_URL = "https://eva.example.com";
 });
 afterEach(() => {
+  unstubAllEnvs();
   vi.useRealTimers();
   if (PREV_WEB_APP_URL === undefined) delete process.env.WEB_APP_URL;
   else process.env.WEB_APP_URL = PREV_WEB_APP_URL;
@@ -235,11 +237,39 @@ describe("automation run email", () => {
     "auto-send skips review and delivers exactly once",
     async () => {
       const f = await succeededRun({ emailAutoSend: true });
-      expect((await f.email())?.status).toBe("sent");
+      expect((await f.email())?.status).toBe("sending");
       expect(await f.deliveries()).toBe(1);
       expect(await f.forDelivery()).toMatchObject({
         subject: "Nightly audit #1",
       });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an email counts as sent only once its delivery reports success",
+    async () => {
+      const f = await succeededRun({ emailAutoSend: true });
+      const finish = (outcome: { status: "sent" | "failed"; undeliveredCount?: number }) =>
+        f.t.mutation(internal.automations.finishRunEmail, { runId: f.runId, outcome });
+      await finish({ status: "failed", undeliveredCount: 2 });
+      expect(await f.email()).toMatchObject({ status: "failed", undeliveredCount: 2 });
+      await finish({ status: "sent" });
+      expect((await f.email())?.status).toBe("failed");
+      expect(await f.forDelivery()).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a delivery where every send throws marks the email failed",
+    async () => {
+      stubEnv("SENDGRID_API_KEY", undefined);
+      stubEnv("ENCRYPTION_KEY", "test-key");
+      stubEnv("CONVEX_SITE_URL", "https://convex.example.com");
+      const f = await succeededRun({ emailAutoSend: true });
+      await f.t.action(internal.automationEmail.sendAutomationEmail, { runId: f.runId });
+      expect(await f.email()).toMatchObject({ status: "failed", undeliveredCount: 2 });
     },
     TIMEOUT_MS,
   );

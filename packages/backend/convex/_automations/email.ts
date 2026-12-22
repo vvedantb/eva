@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { marked } from "marked";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+  internalMutation,
   internalQuery,
   type DatabaseReader,
   type MutationCtx,
@@ -32,6 +33,8 @@ import { resolveAutomationDoc } from "./systemAutomations";
 type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 
 const MAX_SUBJECT_CHARS = 200;
+/** Longer than a Convex action may run (10 minutes). */
+const DELIVERY_TIMEOUT_MS = 15 * 60_000;
 
 export function renderAutomationEmail(opts: {
   automationTitle: string;
@@ -113,13 +116,39 @@ async function sendEmail(
   runId: Id<"automationRuns">,
   email: RunEmail,
 ): Promise<void> {
-  await ctx.db.patch(runId, { email: { ...email, status: "sent" } });
+  await ctx.db.patch(runId, { email: { ...email, status: "sending" } });
   await ctx.scheduler.runAfter(
     0,
     internal.automationEmail.sendAutomationEmail,
     { runId },
   );
+  await ctx.scheduler.runAfter(
+    DELIVERY_TIMEOUT_MS,
+    internal.automations.finishRunEmail,
+    { runId, outcome: { status: "failed" } },
+  );
 }
+
+/**
+ * Records how a `sending` email ended. The first outcome wins, so the timeout
+ * that `sendEmail` schedules only settles a delivery that never reported.
+ */
+export const finishRunEmail = internalMutation({
+  args: {
+    runId: v.id("automationRuns"),
+    outcome: v.object({
+      status: v.union(v.literal("sent"), v.literal("failed")),
+      undeliveredCount: v.optional(v.number()),
+    }),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (run?.email?.status !== "sending") return null;
+    await ctx.db.patch(args.runId, { email: { ...run.email, ...args.outcome } });
+    return null;
+  },
+});
 
 export async function queueRunEmail(
   ctx: MutationCtx,
@@ -261,7 +290,7 @@ export const getRunForEmail = internalQuery({
   ),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || run.email?.status !== "sent") return null;
+    if (!run || run.email?.status !== "sending") return null;
     const automation = await ctx.db.get(run.automationId);
     if (!automation) return null;
     return {
