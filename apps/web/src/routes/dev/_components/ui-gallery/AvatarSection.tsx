@@ -1,11 +1,6 @@
-import { AVATAR_TONES } from "@eva/shared/avatarTone";
 import { ACCENT_COLOR_KEYS, ACCENT_COLORS } from "@eva/shared/themeTokens";
-import {
-  AvatarDisc,
-  InitialsAvatar,
-  OverflowAvatar,
-  UserInitials,
-} from "@eva/shared/user-initials";
+import { UserInitials } from "@eva/shared/user-initials";
+import { UserAvatar, UserAvatarOverflow } from "@vvedantb/ui";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const TONE_SAMPLES = [
@@ -17,7 +12,7 @@ const TONE_SAMPLES = [
   "Liam Hale",
 ];
 
-const SIZES = ["sm", "md", "lg", "xl"] as const;
+const SIZES = [16, 20, 24, 28, 36, 56];
 
 const NOW = Date.now();
 const MINUTE = 60_000;
@@ -28,26 +23,21 @@ export function AvatarSection() {
       <GalleryGroup title="Tones (one per Appearance accent)">
         {ACCENT_COLOR_KEYS.map((key) => (
           <GalleryItem key={key} label={ACCENT_COLORS[key].label}>
-            <AvatarDisc tone={AVATAR_TONES[key]} size="lg">
-              {ACCENT_COLORS[key].label.slice(0, 2).toUpperCase()}
-            </AvatarDisc>
+            <UserAvatar user={{ fullName: "Sam Ortiz", accentColor: key }} size={36} />
           </GalleryItem>
         ))}
         <GalleryItem label="No user">
-          <InitialsAvatar user={undefined} size="lg" />
+          <UserAvatar user={null} size={36} />
         </GalleryItem>
       </GalleryGroup>
       <GalleryGroup title="Sizes">
         {SIZES.map((size) => (
-          <GalleryItem key={size} label={size}>
-            <InitialsAvatar user={{ fullName: "Sam Ortiz" }} size={size} />
+          <GalleryItem key={size} label={`${size}`}>
+            <UserAvatar user={{ fullName: "Sam Ortiz" }} size={size} />
           </GalleryItem>
         ))}
-        <GalleryItem label="chat">
-          <InitialsAvatar user={{ fullName: "Sam Ortiz" }} size="chat" />
-        </GalleryItem>
-        <GalleryItem label="xl, no user">
-          <InitialsAvatar user={undefined} size="xl" />
+        <GalleryItem label="56, no user">
+          <UserAvatar user={null} size={56} />
         </GalleryItem>
       </GalleryGroup>
       <GalleryGroup title="Presence (UserInitials)">
@@ -71,16 +61,16 @@ export function AvatarSection() {
         <GalleryItem label="5 people + overflow">
           <div className="flex items-center -space-x-1.5">
             {TONE_SAMPLES.slice(0, 5).map((name) => (
-              <InitialsAvatar
+              <UserAvatar
                 key={name}
                 user={{ fullName: name }}
-                size="md"
+                size={28}
                 className="border-2 border-background"
               />
             ))}
-            <OverflowAvatar
+            <UserAvatarOverflow
               count={3}
-              size="md"
+              size={28}
               className="border-2 border-background"
             />
           </div>

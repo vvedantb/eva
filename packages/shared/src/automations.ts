@@ -117,9 +117,9 @@ export function runEmailStatusLabel(email: RunEmail): string {
     case "sending":
       return "Sending email";
     case "sent":
-      return email.undeliveredCount === undefined
+      return email.undeliveredUserIds === undefined
         ? "Email sent"
-        : `Email sent, ${email.undeliveredCount} not delivered`;
+        : `Email sent, ${email.undeliveredUserIds.length} not delivered`;
     case "failed":
       return "Email not sent";
     case "discarded":

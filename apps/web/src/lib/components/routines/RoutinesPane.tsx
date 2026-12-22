@@ -1,16 +1,17 @@
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import type { FunctionReturnType } from "convex/server";
-import { api, type Id } from "@eva/backend";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { api } from "@eva/backend";
 import {
-  PROJECT_ROUTINES_TAB_LABEL,
+  ROUTINES_TAB,
+  ROUTINES_TAB_LABEL,
   ROUTINE_LAST_RUN_FAILED_LABEL,
   ROUTINES_EMPTY_LABEL,
   recurringRoutineLabel,
   routineStartLabel,
   routineTitle,
 } from "@eva/shared/projectView";
-import { IconDots, IconTrash } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconDots, IconTrash } from "@tabler/icons-react";
 import {
   Button,
   DropdownMenu,
@@ -21,27 +22,52 @@ import {
   cn,
   toast,
 } from "@vvedantb/ui";
+import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
+import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 
-type RecurringRoutine = FunctionReturnType<
-  typeof api.projects.listRoutines
->[number];
+type RoutineOwner = FunctionArgs<typeof api.routines.list>["owner"];
+type RecurringRoutine = FunctionReturnType<typeof api.routines.list>[number];
+
+/** The Routines rail tab of a session's and a project's panel. */
+export const ROUTINES_RAIL_TAB: SandboxTabDescriptor = {
+  value: ROUTINES_TAB,
+  label: ROUTINES_TAB_LABEL,
+  icon: { kind: "component", Icon: IconCalendarRepeat },
+};
 
 const ROW_CLASS = "flex items-center gap-3 rounded-surface bg-secondary px-3 py-2";
 
-export function ProjectRoutinesPanel({
-  projectId,
+export function RoutinesPane({
+  owner,
+  active,
 }: {
-  projectId: Id<"projects">;
+  owner: RoutineOwner;
+  active: boolean;
 }) {
-  const scheduled = useQuery(api.projects.listScheduledTasks, { projectId });
-  const recurring = useQuery(api.projects.listRoutines, { projectId });
+  return (
+    <KeepAlivePane
+      active={active}
+      className="flex h-full min-h-0 flex-col overflow-hidden"
+    >
+      <RoutineList owner={owner} />
+    </KeepAlivePane>
+  );
+}
+
+function RoutineList({ owner }: { owner: RoutineOwner }) {
+  const projectTasks = useQuery(
+    api.projects.listScheduledTasks,
+    owner.kind === "project" ? { projectId: owner.projectId } : "skip",
+  );
+  const scheduled = owner.kind === "project" ? projectTasks : [];
+  const recurring = useQuery(api.routines.list, { owner });
   const cancel = useMutation(api.projects.cancelScheduledTask);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
         <h2 className="text-sm font-medium text-foreground">
-          {PROJECT_ROUTINES_TAB_LABEL}
+          {ROUTINES_TAB_LABEL}
         </h2>
       </div>
       {scheduled?.length === 0 && recurring?.length === 0 ? (
@@ -83,8 +109,8 @@ export function ProjectRoutinesPanel({
 }
 
 function RecurringRoutineRow({ routine }: { routine: RecurringRoutine }) {
-  const setEnabled = useMutation(api.projects.setRoutineEnabled);
-  const remove = useMutation(api.projects.deleteRoutine);
+  const setEnabled = useMutation(api.routines.setEnabled);
+  const remove = useMutation(api.routines.remove);
   const failed = routine.lastOutcome === "failed";
 
   return (

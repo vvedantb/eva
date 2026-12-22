@@ -138,7 +138,7 @@ export const finishRunEmail = internalMutation({
     runId: v.id("automationRuns"),
     outcome: v.object({
       status: v.union(v.literal("sent"), v.literal("failed")),
-      undeliveredCount: v.optional(v.number()),
+      undeliveredUserIds: v.optional(v.array(v.id("users"))),
     }),
   },
   returns: v.null(),

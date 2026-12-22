@@ -11,7 +11,6 @@ import {
 } from "@tabler/icons-react";
 import { USER_SETTINGS_HREF } from "@/lib/components/sidebar/globalSettingsNav";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
-import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   ConfirmSkipHint,
   DropdownMenuItem,
@@ -19,6 +18,7 @@ import {
   DropdownMenuSeparator,
   Sidebar,
   SignOutDialog,
+  UserAvatar,
   nextThemeInCycle,
   skipConfirmTitle,
   useRequestConfirm,
@@ -78,11 +78,11 @@ export function RailAccountMenu({
     <>
       <Sidebar.AccountMenu>
         <Sidebar.AccountTrigger userName={name}>
-          <InitialsAvatar user={avatarUser} size="md" />
+          <UserAvatar user={avatarUser} size={28} />
         </Sidebar.AccountTrigger>
         <Sidebar.AccountContent>
           <DropdownMenuLabel className="flex items-center gap-2 font-normal normal-case tracking-normal">
-            <InitialsAvatar user={avatarUser} size="chat" />
+            <UserAvatar user={avatarUser} size={24} />
             <span
               data-pii
               className="truncate text-sm font-medium text-foreground"

@@ -1,5 +1,4 @@
 import { v, type Infer } from "convex/values";
-import { ACCENT_COLOR_NAMES } from "@eva/shared/accentColor";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 
 export function literalUnion<const Values extends readonly [string, ...string[]]>(
@@ -259,7 +258,34 @@ export const webhookEventStatusValidator = v.union(
   v.literal("skipped"),
 );
 
-export const accentColorValidator = literalUnion(ACCENT_COLOR_NAMES);
+export const accentColorValidator = v.union(
+  v.literal("zinc"),
+  v.literal("red"),
+  v.literal("orange"),
+  v.literal("amber"),
+  v.literal("yellow"),
+  v.literal("lime"),
+  v.literal("green"),
+  v.literal("emerald"),
+  v.literal("teal"),
+  v.literal("cyan"),
+  v.literal("sky"),
+  v.literal("blue"),
+  v.literal("indigo"),
+  v.literal("violet"),
+  v.literal("purple"),
+  v.literal("fuchsia"),
+  v.literal("pink"),
+  v.literal("rose"),
+  v.literal("slate"),
+  v.literal("gray"),
+  v.literal("neutral"),
+  v.literal("stone"),
+  v.literal("taupe"),
+  v.literal("mauve"),
+  v.literal("mist"),
+  v.literal("olive"),
+);
 
 export const DEFAULT_ACCENT_COLOR = "zinc" satisfies Infer<
   typeof accentColorValidator

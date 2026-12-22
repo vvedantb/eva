@@ -66,15 +66,15 @@ function buildChatRuntimeSection(
   const prLine = runtime.prUrl
     ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
-  const proposeSessionControl =
+  const standaloneControls =
     runtime.inProject === true
       ? ""
-      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`launch_session\` or \`create_session\` for it yourself;`;
+      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`launch_session\` or \`create_session\` for it yourself; \`create_routine\` when the user asks for something that repeats in this chat;`;
   return `
 
 ## This chat (from Eva):
 ${prLine} When the user asks you to open or merge a PR, push and run \`gh pr create\` yourself; Eva reuses a PR that is already open. A chat can hold several PRs: open an extra one from a side branch named \`${branchName}-<short-slug>\`. Eva links PRs from this branch or that prefix to this chat; a PR from any other branch name is not linked.
-${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
+${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${standaloneControls}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
 }
 

@@ -7,7 +7,7 @@
 
 ## After
 - Eva claims each `X-GitHub-Delivery` id once and answers "Already handled" to a repeat.
-- An automation email is `sending` until its delivery reports `sent` or `failed`, with the number of people not reached.
+- An automation email is `sending` until its delivery reports `sent` or `failed`, and it keeps the list of people not reached.
 - A skipped scheduled run notifies the person who created it, or wakes the project coordinator, with the reason.
 
 ## Decisions

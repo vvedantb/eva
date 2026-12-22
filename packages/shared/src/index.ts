@@ -1,4 +1,5 @@
-export { userDisplayName, userInitials, type UserInitialsFields } from "./components/userInitials";
+export { userDisplayName, userInitials } from "./components/userInitials";
+export type { UserInitialsFields } from "./components/userInitialsFields";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,

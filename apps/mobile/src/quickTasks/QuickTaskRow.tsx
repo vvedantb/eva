@@ -3,7 +3,7 @@ import { taskScheduledAt, type api } from "@eva/backend";
 import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconClock, IconFileText, IconTag, type IconProps } from "@tabler/icons-react-native";
-import { Checkbox, SurfaceRow } from "@vvedantb/native-ui/primitives";
+import { Checkbox, SurfaceRow, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
@@ -14,7 +14,6 @@ import { quickTaskDraftRoute, type QuickTaskDraft } from "@/quickTasks/DraftsMen
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { displayTitle, timeAgo } from "@/ui/format";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { AppTag, type App } from "@/ui/AppFilter";
@@ -216,7 +215,7 @@ export function QuickTaskRow({
         <View className="min-w-0 flex-row items-center gap-1.5">
           {creator ? (
             <>
-              <InitialsAvatar user={creator} size={16} />
+              <UserAvatar user={creator} size={16} />
               {creatorFirstName ? (
                 <Text numberOfLines={1} className="font-instrument-sans min-w-0" style={{ ...META_TEXT, color: withAlpha(muted, 0.75) }}>
                   {creatorFirstName}

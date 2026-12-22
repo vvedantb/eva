@@ -250,10 +250,9 @@ describe("automation run email", () => {
     "an email counts as sent only once its delivery reports success",
     async () => {
       const f = await succeededRun({ emailAutoSend: true });
-      const finish = (outcome: { status: "sent" | "failed"; undeliveredCount?: number }) =>
+      const finish = (outcome: { status: "sent" | "failed" }) =>
         f.t.mutation(internal.automations.finishRunEmail, { runId: f.runId, outcome });
-      await finish({ status: "failed", undeliveredCount: 2 });
-      expect(await f.email()).toMatchObject({ status: "failed", undeliveredCount: 2 });
+      await finish({ status: "failed" });
       await finish({ status: "sent" });
       expect((await f.email())?.status).toBe("failed");
       expect(await f.forDelivery()).toBeNull();
@@ -269,7 +268,9 @@ describe("automation run email", () => {
       stubEnv("CONVEX_SITE_URL", "https://convex.example.com");
       const f = await succeededRun({ emailAutoSend: true });
       await f.t.action(internal.automationEmail.sendAutomationEmail, { runId: f.runId });
-      expect(await f.email()).toMatchObject({ status: "failed", undeliveredCount: 2 });
+      const email = await f.email();
+      expect(email?.status).toBe("failed");
+      expect(email?.undeliveredUserIds).toHaveLength(2);
     },
     TIMEOUT_MS,
   );

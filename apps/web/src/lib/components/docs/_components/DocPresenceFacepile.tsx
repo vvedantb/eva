@@ -3,8 +3,7 @@ import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
 import type { UserInitialsFields } from "@eva/shared";
-import { InitialsAvatar, OverflowAvatar } from "@eva/shared/user-initials";
-import { tokenTransition } from "@vvedantb/ui";
+import { UserAvatar, UserAvatarOverflow, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
@@ -36,16 +35,16 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
             transition={tokenTransition.fast}
           >
             {others.slice(0, 5).map((p) => (
-              <UserAvatar
+              <PresentUser
                 key={p.userId}
                 name={p.name}
                 user={users?.find((user) => user._id === p.userId)}
               />
             ))}
             {others.length > 5 && (
-              <OverflowAvatar
+              <UserAvatarOverflow
                 count={others.length - 5}
-                size="md"
+                size={28}
                 className="border-2 border-background"
               />
             )}
@@ -56,7 +55,7 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
   );
 }
 
-function UserAvatar({
+function PresentUser({
   name,
   user,
 }: {
@@ -65,9 +64,9 @@ function UserAvatar({
 }) {
   return (
     <span title={name ?? "User"} className="flex">
-      <InitialsAvatar
+      <UserAvatar
         user={user ?? (name ? { fullName: name } : undefined)}
-        size="md"
+        size={28}
         className="border-2 border-background"
       />
     </span>

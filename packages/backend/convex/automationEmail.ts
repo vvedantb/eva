@@ -5,6 +5,7 @@ import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { sendEmail } from "./email";
 import { renderAutomationEmail } from "./_automations/email";
 import {
@@ -45,10 +46,8 @@ export const sendAutomationEmail = internalAction({
     });
     if (!run) return null;
 
-    const appUrl = getEvaBaseUrl();
     const { recipients } = run;
-
-    let sent = 0;
+    const undeliveredUserIds: Id<"users">[] = [];
     const failures: string[] = [];
     for (const recipient of recipients) {
       try {
@@ -56,7 +55,7 @@ export const sendAutomationEmail = internalAction({
           automationTitle: run.automationTitle,
           body: run.body,
           publishedAt: run.publishedAt,
-          appUrl,
+          appUrl: getEvaBaseUrl(),
           recipientName: recipient.name,
           feedbackUrl: await changelogFeedbackUrlBuilder(
             args.runId,
@@ -64,14 +63,14 @@ export const sendAutomationEmail = internalAction({
           ),
         });
         await sendEmail({ to: recipient.email, subject: run.subject, html });
-        sent += 1;
       } catch (error) {
+        undeliveredUserIds.push(recipient.userId);
         failures.push(`${recipient.email}: ${String(error)}`);
       }
     }
 
     console.log(
-      `Automation email (${run.automationTitle}): ${sent} sent, ${failures.length} failed of ${recipients.length} recipients.`,
+      `Automation email (${run.automationTitle}): ${recipients.length - failures.length} sent, ${failures.length} failed of ${recipients.length} recipients.`,
     );
     if (failures.length > 0) {
       console.error(`Automation email failures:\n${failures.join("\n")}`);
@@ -82,8 +81,9 @@ export const sendAutomationEmail = internalAction({
         failures.length === 0
           ? { status: "sent" }
           : {
-              status: sent === 0 ? "failed" : "sent",
-              undeliveredCount: failures.length,
+              status:
+                undeliveredUserIds.length === recipients.length ? "failed" : "sent",
+              undeliveredUserIds,
             },
     });
     return null;

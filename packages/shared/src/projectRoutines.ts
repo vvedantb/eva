@@ -12,20 +12,25 @@ export const ROUTINE_GATES = [
 ] as const;
 export type RoutineGate = (typeof ROUTINE_GATES)[number];
 
+export const SESSION_ROUTINE_GATES = [
+  "pr_ci_failing",
+  "pr_new_review_comments",
+] as const satisfies readonly RoutineGate[];
+
 export type RoutineTrigger =
   | { kind: "cron"; cron: string; timeZone: string }
   | { kind: "event"; events: RoutineEvent[] };
 
 const EVENT_TEXT: Record<RoutineEvent, string> = {
-  pr_merged: "a project PR merges",
-  ci_failed: "CI fails on a project PR",
-  pr_feedback: "a project PR gets review comments",
+  pr_merged: "a PR merges",
+  ci_failed: "CI fails on a PR",
+  pr_feedback: "a PR gets review comments",
 };
 
 const GATE_TEXT: Record<RoutineGate, string> = {
   task_failed_or_stuck: "Only when a task failed or is stuck",
-  pr_ci_failing: "Only when a project PR has failing CI",
-  pr_new_review_comments: "Only when a project PR has new review comments",
+  pr_ci_failing: "Only when a PR has failing CI",
+  pr_new_review_comments: "Only when a PR has new review comments",
 };
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

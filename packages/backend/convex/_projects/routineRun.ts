@@ -12,12 +12,26 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { hasRepoAccess } from "../functions";
-import { isEntityArchived } from "../numId";
+import { isEntityArchived, isEntityDeleted } from "../numId";
+import { normalizeAIModel } from "../validators";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { RepoEvent } from "../_automationEvents/events";
 import { findChatForPrUrl } from "../_github/evaPrOwnership";
 import { listOwnerPullRequests } from "../_pullRequests/store";
 import { requestCoordinatorWake, undeliveredWakes } from "./coordinatorWake";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
+import { isSessionArchived } from "../_sessions/archive";
+import {
+  queueSystemChatMessage,
+  stickyTurnSettings,
+} from "../_sessions/execution";
+import { ensureOwnerChat, loadOwnerEntity } from "../_sessions/ownedSession";
+import type { OwnerEntity } from "../_sessions/owner";
+import {
+  isProjectSession,
+  loadWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
+import { findMainChat } from "../_sessionChats/helpers";
 import {
   listProjectTasks,
   loadProjectFactsContext,
@@ -25,8 +39,9 @@ import {
   taskLabel,
 } from "./scheduler";
 import {
-  enabledProjectRoutines,
+  enabledRoutines,
   routineNextRunAt,
+  routineOwner,
   turnRoutineOff,
 } from "./routines";
 
@@ -40,13 +55,68 @@ function routineWakePrefix(routineId: Id<"projectRoutines">): string {
   return `routine:${String(routineId)}:`;
 }
 
-async function wakePending(
+async function runPending(
   db: DatabaseReader,
+  owner: OwnerEntity,
   routine: Doc<"projectRoutines">,
 ): Promise<boolean> {
-  const prefix = routineWakePrefix(routine._id);
-  const pending = await undeliveredWakes(db, routine.projectId);
-  return pending.some((wake) => wake.key.startsWith(prefix));
+  if (owner.kind === "project") {
+    const prefix = routineWakePrefix(routine._id);
+    const pending = await undeliveredWakes(db, owner.project._id);
+    return pending.some((wake) => wake.key.startsWith(prefix));
+  }
+  const chat = await findMainChat(db, owner.session._id);
+  if (!chat) return false;
+  const queued = await db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_reply_to_and_order", (q) =>
+      q.eq("parentId", chat._id).eq("replyTo", undefined),
+    )
+    .take(LIST_LIMIT);
+  return queued.some(
+    ({ systemSender }) =>
+      systemSender?.kind === "routine" &&
+      systemSender.routineId === routine._id,
+  );
+}
+
+function ownerRetired(owner: OwnerEntity): boolean {
+  return owner.kind === "project"
+    ? isEntityArchived(owner.project) || owner.project.completedAt !== undefined
+    : isSessionArchived(owner.session);
+}
+
+async function deliverRun(
+  ctx: MutationCtx,
+  owner: OwnerEntity,
+  routine: Doc<"projectRoutines">,
+  text: string,
+  now: number,
+): Promise<void> {
+  if (owner.kind === "project") {
+    await requestCoordinatorWake(ctx, {
+      projectId: owner.project._id,
+      reason: "routine",
+      key: `${routineWakePrefix(routine._id)}${now}`,
+      text,
+    });
+    return;
+  }
+  const context = await ensureOwnerChat(ctx, owner);
+  await queueSystemChatMessage(ctx, {
+    context,
+    userId: routine.createdBy,
+    content: text,
+    settings: stickyTurnSettings(
+      context.chat,
+      normalizeAIModel(context.chat.lastModel),
+    ),
+    systemSender: {
+      kind: "routine",
+      routineId: routine._id,
+      name: routine.title,
+    },
+  });
 }
 
 function taskStuckReason(
@@ -60,7 +130,7 @@ function taskStuckReason(
   return undefined;
 }
 
-async function openTaskPullRequests(
+async function openPullRequests(
   db: DatabaseReader,
   sessions: ReadonlyArray<WorkSession>,
 ): Promise<Array<{ session: WorkSession; pr: Doc<"pullRequests"> }>> {
@@ -79,14 +149,22 @@ async function openTaskPullRequests(
 
 export async function routineGateFindings(
   db: DatabaseReader,
-  project: Doc<"projects">,
+  owner: OwnerEntity,
   routine: Doc<"projectRoutines">,
 ): Promise<string[]> {
   if (routine.gate === undefined) return [];
-  const sessions = await listProjectTasks(db, project._id);
+  const sessions =
+    owner.kind === "project"
+      ? await listProjectTasks(db, owner.project._id)
+      : [owner.session];
   switch (routine.gate) {
     case "task_failed_or_stuck": {
-      const context = await loadProjectFactsContext(db, project, Date.now());
+      if (owner.kind !== "project") return [];
+      const context = await loadProjectFactsContext(
+        db,
+        owner.project,
+        Date.now(),
+      );
       const found = [];
       for (const session of sessions) {
         const reason = taskStuckReason(
@@ -97,7 +175,7 @@ export async function routineGateFindings(
       return found;
     }
     case "pr_ci_failing":
-      return (await openTaskPullRequests(db, sessions))
+      return (await openPullRequests(db, sessions))
         .filter(
           ({ pr }) =>
             pr.watch?.ciState === "red" ||
@@ -109,7 +187,7 @@ export async function routineGateFindings(
         });
     case "pr_new_review_comments": {
       const since = routine.lastRunAt ?? routine.createdAt;
-      return (await openTaskPullRequests(db, sessions))
+      return (await openPullRequests(db, sessions))
         .filter(
           ({ pr }) =>
             pr.watch !== undefined &&
@@ -150,11 +228,20 @@ export async function runRoutine(
 ): Promise<RoutineRunResult> {
   const routine = await ctx.db.get(routineId);
   if (!routine || !routine.enabled) return "off";
-  const project = await ctx.db.get(routine.projectId);
-  if (!project) {
+  const owner = await loadOwnerEntity(ctx.db, routineOwner(routine));
+  if (!owner || (owner.kind === "work" && isEntityDeleted(owner.session))) {
     await turnRoutineOff(ctx, routine._id);
     return "off";
   }
+  if (owner.kind === "work" && isProjectSession(owner.session)) {
+    await turnRoutineOff(
+      ctx,
+      routine._id,
+      `Routine "${routine.title}" is off: this session is now in a project. Ask the project's coordinator to create it there.`,
+    );
+    return "off";
+  }
+  const { repoId } = owner.kind === "project" ? owner.project : owner.session;
   const now = Date.now();
   const record = async (
     outcome: "woke" | "skipped" | "failed",
@@ -168,7 +255,7 @@ export async function runRoutine(
     });
   };
 
-  if (!(await hasRepoAccess(ctx.db, project.repoId, routine.createdBy))) {
+  if (!(await hasRepoAccess(ctx.db, repoId, routine.createdBy))) {
     await record("failed", { failureCount: routine.failureCount + 1 });
     await turnRoutineOff(
       ctx,
@@ -180,25 +267,22 @@ export async function runRoutine(
 
   try {
     const nextRunAt = routineNextRunAt(routine.trigger, now);
-    if (
-      isEntityArchived(project) ||
-      project.completedAt !== undefined ||
-      (await wakePending(ctx.db, routine))
-    ) {
+    if (ownerRetired(owner) || (await runPending(ctx.db, owner, routine))) {
       await record("skipped", { nextRunAt });
       return "skipped";
     }
-    const found = await routineGateFindings(ctx.db, project, routine);
+    const found = await routineGateFindings(ctx.db, owner, routine);
     if (routine.gate !== undefined && found.length === 0) {
       await record("skipped", { nextRunAt });
       return "skipped";
     }
-    await requestCoordinatorWake(ctx, {
-      projectId: project._id,
-      reason: "routine",
-      key: `${routineWakePrefix(routine._id)}${now}`,
-      text: routineWakeText(routine, cause, found),
-    });
+    await deliverRun(
+      ctx,
+      owner,
+      routine,
+      routineWakeText(routine, cause, found),
+      now,
+    );
     await record("woke", { nextRunAt, failureCount: 0 });
     return "woke";
   } catch (error) {
@@ -212,7 +296,7 @@ export async function runRoutine(
       await turnRoutineOff(
         ctx,
         routine._id,
-        `Routine "${routine.title}" is off after ${failureCount} failed runs in a row. Ask the coordinator to fix it and turn it on again.`,
+        `Routine "${routine.title}" is off after ${failureCount} failed runs in a row. Ask Eva to fix it and turn it on again.`,
       );
     }
     return "failed";
@@ -250,7 +334,7 @@ function routineEventOf(
   }
 }
 
-export async function fireProjectRoutineEvents(
+export async function fireRoutineEvents(
   ctx: MutationCtx,
   repoEvent: RepoEvent,
 ): Promise<void> {
@@ -259,8 +343,13 @@ export async function fireProjectRoutineEvents(
   const chat = await findChatForPrUrl(ctx, event.prUrl);
   if (chat?.kind !== "session") return;
   const session = await loadWorkSession(ctx.db, chat.id);
-  if (!session || session.projectId === undefined) return;
-  const routines = await enabledProjectRoutines(ctx.db, session.projectId);
+  if (!session) return;
+  const routines = await enabledRoutines(
+    ctx.db,
+    session.projectId === undefined
+      ? { kind: "work", sessionId: session._id }
+      : { kind: "project", projectId: session.projectId },
+  );
   for (const routine of routines) {
     if (
       routine.trigger.kind !== "event" ||
