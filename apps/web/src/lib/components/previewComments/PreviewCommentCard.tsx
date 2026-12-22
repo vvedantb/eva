@@ -105,6 +105,7 @@ export function PreviewCommentCard({
         comment.kind === "message" ? (
           <>
             <ResolveButton comment={comment} />
+            <WorkLabel comment={comment} />
             {onView ? <ViewButton comment={comment} onView={onView} /> : null}
           </>
         ) : null
@@ -122,7 +123,6 @@ export function PreviewCommentCard({
       />
       <DetachedNote detached={detached} />
       <WaitingNote comment={comment} />
-      <WorkNote comment={comment} />
       <ResolvedNote comment={comment} />
     </ThreadCard>
   );
@@ -213,13 +213,13 @@ export function DetachedNote({ detached }: { detached: boolean }) {
   );
 }
 
-/** How far Eva's work on the comment is, in the list and the thread. */
-export function WorkNote({ comment }: { comment: PreviewComment }) {
+/** How far Eva's work on the comment is, in the card's footer and the thread. */
+export function WorkLabel({ comment }: { comment: PreviewComment }) {
   if (comment.kind !== "message" || !comment.work) return null;
   return (
-    <p className="mt-2 text-2xs text-muted-foreground">
+    <span className="px-1 text-xs text-muted-foreground">
       {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
-    </p>
+    </span>
   );
 }
 

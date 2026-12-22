@@ -37,8 +37,8 @@ import {
   DetachedNote,
   ResolveButton,
   ResolvedNote,
-  WorkNote,
   ViewButton,
+  WorkLabel,
   type PreviewComment,
 } from "@/lib/components/previewComments/PreviewCommentCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -269,11 +269,11 @@ function RootPost({
         attachments={<CommentImages comment={comment} />}
       />
       <DetachedNote detached={detached} />
-      <WorkNote comment={comment} />
       <ResolvedNote comment={comment} />
-      {onView ? (
-        <div className="mt-1.5 flex">
-          <ViewButton comment={comment} onView={onView} />
+      {onView || comment.work ? (
+        <div className="mt-1.5 flex items-center">
+          <WorkLabel comment={comment} />
+          {onView ? <ViewButton comment={comment} onView={onView} /> : null}
         </div>
       ) : null}
     </CommentPost>

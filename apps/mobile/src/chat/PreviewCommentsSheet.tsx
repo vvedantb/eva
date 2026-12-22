@@ -6,7 +6,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
-  PREVIEW_COMMENT_WORK_LABELS, PREVIEW_COMMENTS_COPY,
+  PREVIEW_COMMENTS_COPY,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
@@ -20,7 +20,7 @@ import { BackHandler, type NativeScrollEvent, type NativeSyntheticEvent, Pressab
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { ThreadCard } from "@/chat/ThreadCard";
-import { ThreadComposer, ThreadPosts, ViewCommentButton } from "@/chat/ThreadView";
+import { ThreadComposer, ThreadPosts, ViewCommentButton, WorkLabel } from "@/chat/ThreadView";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { StepButton } from "@/ui/StepButton";
@@ -212,6 +212,7 @@ export function CommentCard({
         comment.kind === "message" ? (
           <>
             <ResolveButton comment={comment} />
+            <WorkLabel work={comment.work} />
             <View className="flex-1" />
             {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
           </>
@@ -237,11 +238,6 @@ export function CommentCard({
             {waiting}
           </Text>
         </View>
-      ) : null}
-      {comment.kind === "message" && comment.work ? (
-        <Text className="text-xs" style={{ color: theme.mutedForeground }}>
-          {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
-        </Text>
       ) : null}
       {resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>

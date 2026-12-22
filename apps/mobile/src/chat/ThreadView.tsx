@@ -141,22 +141,30 @@ function RootPost({
         text={<MessageMarkdown content={comment.feedback} />}
         attachments={<Attachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />}
       />
-      {comment.work ? (
-        <Text className="text-xs" style={{ color: theme.mutedForeground }}>
-          {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
-        </Text>
-      ) : null}
       {comment.resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>
           Resolved by {comment.resolved.byName} · {compactRelativeTime(comment.resolved.at)}
         </Text>
       ) : null}
-      {onView ? (
-        <View className="flex-row justify-end">
-          <ViewCommentButton onPress={() => onView(comment)} />
+      {onView || comment.work ? (
+        <View className="flex-row items-center">
+          <WorkLabel work={comment.work} />
+          <View className="flex-1" />
+          {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** How far Eva's work on a preview comment is; in its card's footer and its thread. */
+export function WorkLabel({ work }: { work: PostedComment["work"] }) {
+  const theme = EVA_THEME[useScheme()];
+  if (!work) return null;
+  return (
+    <Text className="px-1 text-xs" style={{ color: theme.mutedForeground }}>
+      {PREVIEW_COMMENT_WORK_LABELS[work]}
+    </Text>
   );
 }
 
