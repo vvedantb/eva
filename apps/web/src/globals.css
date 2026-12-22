@@ -1011,6 +1011,15 @@ html[data-blur-pid] [data-pii] {
   --beam-progress-color: color-mix(in oklab, var(--status-progress-bar) 90%, transparent);
 }
 
+/* Cut the beam down to its 1px ring. The kit relies on an opaque child to hide
+ * the gradient's interior, and the glass composer is see-through. */
+.beam {
+  padding: 1px;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
 /* Brand purple→blue, same as the spinners and the session-row Drive grid.
  * Mirrors `EVA_PURPLE` / `EVA_BLUE` in packages/ui `config/foundations.ts`.
  * Full stops, not `--beam-colorful-*`, to keep the softer ends. */
