@@ -223,6 +223,8 @@ function isPreviewOverlay(target: EventTarget | null): boolean {
  * in them, pulling focus back out of them, or cancelling their scrolls. Modals
  * listen on `document`, so overlay events stop one step below, at `<html>`.
  * Eva's own outside-press listeners must sit on `<html>` to still hear them.
+ * A focus trap also reads where focus went, so the page sees no destination when
+ * focus moves into an overlay, and leaves it there.
  */
 export function isolatePreviewOverlays(): void {
   for (const type of ["pointerdown", "focusin", "focusout", "wheel", "touchmove"]) {
@@ -234,7 +236,6 @@ export function isolatePreviewOverlays(): void {
       { passive: true },
     );
   }
-  // A focus trap also reads where focus went. With no destination it leaves focus alone.
   window.addEventListener(
     "focusout",
     (event) => {
