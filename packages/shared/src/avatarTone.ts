@@ -1,5 +1,9 @@
-import { userDisplayName, type UserInitialsFields } from "./components/userInitials";
+import { userDisplayName, type UserNameFields } from "./components/userInitials";
 import type { AccentColor } from "./themeTokens";
+
+export interface UserInitialsFields extends UserNameFields {
+  accentColor?: AccentColor | null;
+}
 
 export interface AvatarTone {
   top: string;

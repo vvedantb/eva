@@ -24,12 +24,9 @@ import {
   presenceOf,
   type AvatarTone,
   type Presence,
-} from "../avatarTone";
-import {
-  userDisplayName,
-  userInitials,
   type UserInitialsFields,
-} from "./userInitials";
+} from "../avatarTone";
+import { userDisplayName, userInitials } from "./userInitials";
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
