@@ -33,12 +33,16 @@ async function changelogFeedbackUrlBuilder(
 
 /**
  * Delivers a run's `sending` email to its recipients (`getRunForEmail`) and
- * records the outcome. Scheduled once, by the mutation that marks the email
- * sending (auto-send or a reviewed draft). A failed send is logged and skipped
+ * records the outcome. Scheduled once per attempt, by the mutation that marks
+ * the email sending (auto-send, a reviewed draft or a resend). A failed send is logged and skipped
  * so it does not abort the batch.
  */
 export const sendAutomationEmail = internalAction({
-  args: { runId: v.id("automationRuns") },
+  args: {
+    runId: v.id("automationRuns"),
+    attempt: v.number(),
+    reachedSomeone: v.boolean(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const run = await ctx.runQuery(internal.automations.getRunForEmail, {
@@ -75,14 +79,16 @@ export const sendAutomationEmail = internalAction({
     if (failures.length > 0) {
       console.error(`Automation email failures:\n${failures.join("\n")}`);
     }
+    const reachedNobody =
+      !args.reachedSomeone && undeliveredUserIds.length === recipients.length;
     await ctx.runMutation(internal.automations.finishRunEmail, {
       runId: args.runId,
+      attempt: args.attempt,
       outcome:
         failures.length === 0
           ? { status: "sent" }
           : {
-              status:
-                undeliveredUserIds.length === recipients.length ? "failed" : "sent",
+              status: reachedNobody ? "failed" : "sent",
               undeliveredUserIds,
             },
     });
