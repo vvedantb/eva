@@ -62,7 +62,7 @@ async function fixture() {
         projectId,
         title,
         workStatus: "in_progress",
-        approvedAt: 1,
+        handoff: "ready",
         createdBy: userId,
       });
     const a = await insertTask("A");
@@ -458,7 +458,7 @@ describe("a follow-up task from a project task", () => {
       const task = await f.t.run((ctx) => ctx.db.get(sessionId));
       expect(task?.projectId).toBe(f.projectId);
       expect(task?.numId).toBe(3);
-      expect(task?.handedToCoordinatorAt).toBeDefined();
+      expect(task?.handoff).toBe("with_coordinator");
       const handed = (await wakes(f)).find((row) => row.reason === "triage");
       expect(handed?.text).toContain(sessionId);
     },
@@ -498,8 +498,7 @@ describe("a follow-up task from a project task", () => {
       });
       expect(joinedProject).toBe(true);
       const task = await f.t.run((ctx) => ctx.db.get(sessionId));
-      expect(task?.approvedAt).toBeDefined();
-      expect(task?.handedToCoordinatorAt).toBeUndefined();
+      expect(task?.handoff).toBe("ready");
     },
     TIMEOUT_MS,
   );

@@ -2,7 +2,9 @@ import { record } from "@/lib/rum";
 import { useAuth } from "@clerk/react";
 import { rememberVisiblePreview, takePreview } from "./previewPrefetch";
 import { previewRetryDelay } from "@/lib/utils/previewRetry";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { shownSandboxPage, waitForSandboxPage } from "./sandboxPage";
+import { useSandboxPage } from "./useSandboxPage";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id, SandboxOwner } from "@eva/backend";
@@ -21,12 +23,17 @@ interface PreviewInfo {
   port: number;
 }
 
+interface ShownPreview {
+  info: PreviewInfo;
+  targetUnlessReloading: string | null;
+  epoch: number;
+}
+
 export interface SandboxPreviewApi {
   previewInfo: PreviewInfo | null;
   isLoading: boolean;
   error: string | null;
   iframeKey: number;
-  fetchPreview: () => Promise<void>;
   reloadPreview: () => Promise<void>;
   effectivePort: number;
   setPort: (next: number) => Promise<void>;
@@ -72,12 +79,11 @@ export function useSandboxPreview({
   const configKey = `${sandboxId ?? ""}:${effectivePort}`;
 
   const seed = sandboxId !== undefined ? getPreviewMeta(configKey) : undefined;
-  const [previewInfo, setPreviewInfo] = useState<PreviewInfo | null>(
-    seed?.previewInfo ?? null,
+  const { state, dispatch, begin, cancel, shown } = useSandboxPage<ShownPreview>(
+    seed
+      ? { info: seed.previewInfo, targetUnlessReloading: seed.strippedTarget, epoch: seed.epoch }
+      : null,
   );
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [iframeKey, setIframeKey] = useState(seed?.epoch ?? 0);
   const epochRef = useRef(seed?.epoch ?? 0);
 
   const setPort = async (next: number) => {
@@ -94,11 +100,10 @@ export function useSandboxPreview({
   /* eslint-enable no-effect/no-event-handler */
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
-  const pollingStarted = useRef(0);
-  const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const generationRef = useRef(0);
-  const loadedUrlRef = useRef<string | null>(seed?.strippedTarget ?? null);
   const prevConfigKeyRef = useRef(configKey);
+
+  const shownPreview = shownSandboxPage(state);
+  const previewInfo = shownPreview?.info ?? null;
 
   useEffect(() => {
     clearLegacyPreviewUrlCache();
@@ -131,119 +136,94 @@ export function useSandboxPreview({
     effectivePort,
   ]);
 
-  const stopPolling = () => {
-    if (pollingRef.current) {
-      clearTimeout(pollingRef.current);
-      pollingRef.current = null;
-    }
-  };
-
-  const fetchPreview = async (misses = 0) => {
-    if (!misses) pollingStarted.current = performance.now();
+  const loadPreview = async () => {
     if (!sandboxId || !isActive) return;
-    const generation = generationRef.current;
-    if (loadedUrlRef.current === null) {
-      setIsLoading(true);
-    }
-    setError(null);
-    stopPolling();
-    let prepared: ReturnType<typeof takePreview> = null;
-    if (sessionId && !misses && !loadedUrlRef.current) {
-      prepared = takePreview(sessionId, {
-        sandboxId,
-        repoId,
-        port: effectivePort,
+    const signal = begin();
+    const startedAt = performance.now();
+    dispatch({ type: "check" });
+    let prepared =
+      sessionId && !shown()?.targetUnlessReloading
+        ? takePreview(sessionId, { sandboxId, repoId, port: effectivePort })
+        : null;
+    const wait = await waitForSandboxPage({
+      signal,
+      retryDelay: previewRetryDelay,
+      onWaiting: () => dispatch({ type: "waiting" }),
+      check: async () => {
+        const early = await prepared;
+        prepared = null;
+        return (
+          early ??
+          (await getPreviewUrl({
+            sandboxId,
+            port: effectivePort,
+            checkReady: true,
+            navigationSync: true,
+            repoId,
+          }))
+        );
+      },
+    });
+    if (wait.kind === "failed") {
+      dispatch({
+        type: "failed",
+        message: wait.error?.message ?? "Failed to load preview",
       });
     }
-    try {
-      let data = null;
-      if (prepared) data = await prepared;
-      if (generation !== generationRef.current) return;
-      if (!data) {
-        data = await getPreviewUrl({
-          sandboxId,
-          port: effectivePort,
-          checkReady: true,
-          navigationSync: true,
-          repoId,
-        });
-      }
-      if (generation !== generationRef.current) return;
-      if (data.ready) {
-        if (generation !== generationRef.current) return;
-        if (misses) record("previewDevReady", performance.now() - pollingStarted.current);
-        const target = stripPreviewGrant(data.url);
-        if (loadedUrlRef.current !== target) {
-          loadedUrlRef.current = target;
-          const nextEpoch = epochRef.current + 1;
-          epochRef.current = nextEpoch;
-          setPreviewInfo(data);
-          setIframeKey(nextEpoch);
-          setPreviewMeta(configKey, {
-            previewInfo: data,
-            strippedTarget: target,
-            epoch: nextEpoch,
-          });
-        }
-        setIsLoading(false);
-      } else {
-        setIsLoading(true);
-        pollingRef.current = setTimeout(() => {
-          void fetchPreview(misses + 1);
-        }, previewRetryDelay(misses));
-      }
-    } catch (err) {
-      if (generation !== generationRef.current) return;
-      setError(err instanceof Error ? err.message : "Failed to load preview");
-      setIsLoading(false);
+    if (wait.kind !== "ready") return;
+    if (wait.misses > 0) {
+      record("previewDevReady", performance.now() - startedAt);
     }
+    const info = wait.result;
+    const target = stripPreviewGrant(info.url);
+    const current = shown();
+    if (current?.targetUnlessReloading === target) {
+      dispatch({ type: "ready", page: current });
+      return;
+    }
+    epochRef.current += 1;
+    const epoch = epochRef.current;
+    dispatch({ type: "ready", page: { info, targetUnlessReloading: target, epoch } });
+    setPreviewMeta(configKey, {
+      previewInfo: info,
+      strippedTarget: target,
+      epoch,
+    });
   };
 
   const reloadPreview = async () => {
-    loadedUrlRef.current = null;
-    await fetchPreview();
+    const current = shown();
+    dispatch({ type: "reload", stale: current && { ...current, targetUnlessReloading: null } });
+    await loadPreview();
   };
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
-    if (!isRouteActive || (isActive && !previewOpen)) {
-      generationRef.current++;
-      stopPolling();
-      return stopPolling;
-    }
+    if (!isRouteActive || (isActive && !previewOpen)) return;
 
     const configChanged = prevConfigKeyRef.current !== configKey;
     prevConfigKeyRef.current = configKey;
-    generationRef.current++;
 
     if (!isActive) {
-      loadedUrlRef.current = null;
-      setPreviewInfo(null);
-      setIsLoading(false);
+      dispatch({ type: "reset" });
       if (sandboxId !== undefined) {
         dropPreviewGroup(sandboxId);
       }
-      return stopPolling;
+      return;
     }
-    if (!sandboxId) {
-      return stopPolling;
-    }
+    if (!sandboxId) return;
 
-    if (configChanged) {
-      loadedUrlRef.current = null;
-      setPreviewInfo(null);
-    }
-    void fetchPreview();
-    return stopPolling;
+    if (configChanged) dispatch({ type: "reset" });
+    void loadPreview();
+    return cancel;
   }, [isRouteActive, previewOpen, isActive, sandboxId, configKey]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change */
 
   return {
     previewInfo,
-    isLoading,
-    error,
-    iframeKey,
-    fetchPreview,
+    isLoading: state.status === "loading",
+    error: state.status === "failed" ? state.message : null,
+    iframeKey: shownPreview?.epoch ?? 0,
     reloadPreview,
     effectivePort,
     setPort,

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { useAction } from "convex/react";
 import { useSessionStorage } from "usehooks-ts";
 import { api } from "@eva/backend";
@@ -12,16 +18,15 @@ import {
 } from "@tabler/icons-react";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
+import { waitForSandboxPage } from "@/lib/components/sandbox/sandboxPage";
+import {
+  SANDBOX_PAGE_RETRY_MS,
+  useSandboxPage,
+} from "@/lib/components/sandbox/useSandboxPage";
 import {
   SandboxAsleepState,
   type SandboxWake,
 } from "@/lib/components/sandbox/SandboxAsleepState";
-
-export type SandboxIframeServiceState =
-  | "idle"
-  | "starting"
-  | "running"
-  | "error";
 
 export interface StartResult {
   success: boolean;
@@ -37,6 +42,10 @@ function startErrorMessage(
   const message = result.message ?? fallback;
   if (!result.logs) return message;
   return `${message}\n\nLogs:\n${result.logs}`;
+}
+
+function errorText(error: Error | null, fallback: string): string {
+  return error?.message ?? fallback;
 }
 
 function viewerTransform(
@@ -73,7 +82,17 @@ interface SandboxIframeServiceProps {
   wake?: SandboxWake;
 }
 
-export function SandboxIframeService({
+/** One service per running sandbox: a sleep or a new sandbox starts from nothing, never from the old address. */
+export function SandboxIframeService(props: SandboxIframeServiceProps) {
+  return (
+    <RunningIframeService
+      key={`${props.sandboxId ?? ""}:${props.isActive}`}
+      {...props}
+    />
+  );
+}
+
+function RunningIframeService({
   cacheNamespace,
   cacheKey,
   sandboxId,
@@ -104,129 +123,82 @@ export function SandboxIframeService({
     null,
   );
 
-  const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<SandboxIframeServiceState>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { state, dispatch, begin, cancel } = useSandboxPage<string>();
   const [iframeKey, setIframeKey] = useState(0);
-  const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const attempts = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const handledAutoStartKey = useRef<number | undefined>(undefined);
-  const generation = useRef(0);
   const refreshIframe = () => {
     setIframeKey((k) => k + 1);
   };
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
 
-  const stopPolling = () => {
-    clearTimeout(pollTimer.current);
-    pollTimer.current = undefined;
-  };
-
-  const acceptReady = (
-    rawUrl: string,
-    transform: ((url: string) => string) | undefined,
-  ) => {
-    const finalUrl = transform ? transform(rawUrl) : rawUrl;
-    setUrl(finalUrl);
-    setState("running");
-    setCachedUrl(stripPreviewGrant(finalUrl));
-    onReady?.(finalUrl);
-  };
-
-  const pollForReady = async (
-    gen: number,
-    transform: ((url: string) => string) | undefined,
-  ) => {
-    if (!sandboxId || !isActive) return;
-    attempts.current = 0;
-
-    const check = async () => {
-      try {
-        const data = await getPreviewUrl({
-          sandboxId,
-          port,
-          checkReady: true,
-          repoId,
-        });
-        if (generation.current !== gen) return;
-        if (data.ready) {
-          acceptReady(data.url, transform);
-          return;
-        }
-        attempts.current += 1;
-        if (attempts.current >= maxAttempts) {
-          setError(pollFailedError);
-          setState("error");
-          return;
-        }
-        pollTimer.current = setTimeout(check, 3000);
-      } catch (err) {
-        if (generation.current !== gen) return;
-        setError(err instanceof Error ? err.message : loadFailedError);
-        setState("error");
-      }
-    };
-
-    check();
-  };
-
   const start = async () => {
     if (!sandboxId) return;
-    generation.current += 1;
-    const gen = generation.current;
-    setState("starting");
-    setError(null);
-    setUrl(null);
-    stopPolling();
+    const signal = begin();
+    dispatch({ type: "reload", stale: null });
+
+    const check = () =>
+      getPreviewUrl({ sandboxId, port, checkReady: true, repoId });
+    const accept = (rawUrl: string, transform: StartResult["transformUrl"]) => {
+      const url = transform ? transform(rawUrl) : rawUrl;
+      dispatch({ type: "ready", page: url });
+      setCachedUrl(stripPreviewGrant(url));
+      onReady?.(url);
+    };
+
     try {
-      if (ensureStartedBeforeReady) {
-        const result = await startAction();
-        if (generation.current !== gen) return;
-        if (!result.success) {
-          setError(startErrorMessage(result, startFailedError));
-          setState("error");
+      if (!ensureStartedBeforeReady) {
+        const existing = await check();
+        if (signal.aborted) return;
+        if (existing.ready) {
+          accept(existing.url, transformUrl);
           return;
         }
-        await pollForReady(gen, viewerTransform(result, transformUrl));
-        return;
-      }
-
-      const existing = await getPreviewUrl({
-        sandboxId,
-        port,
-        checkReady: true,
-        repoId,
-      });
-      if (generation.current !== gen) return;
-      if (existing.ready) {
-        acceptReady(existing.url, transformUrl);
-        return;
       }
       const result = await startAction();
-      if (generation.current !== gen) return;
+      if (signal.aborted) return;
       if (!result.success) {
-        setError(startErrorMessage(result, startFailedError));
-        setState("error");
+        dispatch({
+          type: "failed",
+          message: startErrorMessage(result, startFailedError),
+        });
         return;
       }
-      await pollForReady(gen, viewerTransform(result, transformUrl));
+      const wait = await waitForSandboxPage({
+        check,
+        signal,
+        maxAttempts,
+        retryDelay: () => SANDBOX_PAGE_RETRY_MS,
+      });
+      switch (wait.kind) {
+        case "ready":
+          accept(wait.result.url, viewerTransform(result, transformUrl));
+          return;
+        case "exhausted":
+          dispatch({ type: "failed", message: pollFailedError });
+          return;
+        case "failed":
+          dispatch({
+            type: "failed",
+            message: errorText(wait.error, loadFailedError),
+          });
+          return;
+        case "aborted":
+      }
     } catch (err) {
-      if (generation.current !== gen) return;
-      setError(err instanceof Error ? err.message : startFailedError);
-      setState("error");
+      if (signal.aborted) return;
+      dispatch({
+        type: "failed",
+        message: err instanceof Error ? err.message : startFailedError,
+      });
     }
   };
 
   const stop = async () => {
     if (!sandboxId) return;
-    generation.current += 1;
-    stopPolling();
-    setState("idle");
-    setUrl(null);
-    setError(null);
+    cancel();
+    dispatch({ type: "reset" });
     setCachedUrl(null);
     try {
       await stopAction();
@@ -236,24 +208,12 @@ export function SandboxIframeService({
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
   useEffect(() => {
-    if (isActive && sandboxId && state === "idle") {
-      if (
+    if (isActive && sandboxId && state.status === "idle") {
+      const autoStart =
         autoStartKey !== undefined &&
-        handledAutoStartKey.current !== autoStartKey
-      ) {
-        handledAutoStartKey.current = autoStartKey;
-        void start();
-        return;
-      }
-      if (cachedUrl) {
-        if (ensureStartedBeforeReady) {
-          void start();
-          return;
-        }
-        setUrl(cachedUrl);
-        setState("running");
-        onReady?.(cachedUrl);
-      }
+        handledAutoStartKey.current !== autoStartKey;
+      if (autoStart) handledAutoStartKey.current = autoStartKey;
+      if (autoStart || cachedUrl) void start();
     }
     if (!isActive) {
       setCachedUrl(null);
@@ -264,41 +224,24 @@ export function SandboxIframeService({
     state,
     cachedUrl,
     setCachedUrl,
-    onReady,
-    ensureStartedBeforeReady,
     start,
     autoStartKey,
   ]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
-  useEffect(
-    () => () => {
-      generation.current += 1;
-      stopPolling();
-      setState((current) => (current === "starting" ? "idle" : current));
-    },
-    [sandboxId, isActive],
-  );
+  const settleOnHide = useEffectEvent(() => {
+    cancel();
+    if (state.status === "loading") dispatch({ type: "reset" });
+  });
+  useEffect(() => () => settleOnHide(), []);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (document.fullscreenElement) {
       document.exitFullscreen();
-      setIsFullscreen(false);
     } else {
       containerRef.current.requestFullscreen();
-      setIsFullscreen(true);
     }
   };
-
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () =>
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
-  }, []);
-  void isFullscreen;
 
   if (!isActive || !sandboxId) {
     return (
@@ -310,7 +253,7 @@ export function SandboxIframeService({
     );
   }
 
-  if (state === "idle") {
+  if (state.status === "idle") {
     return (
       <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-3">
         <Icon className="w-12 h-12 opacity-50" />
@@ -322,9 +265,11 @@ export function SandboxIframeService({
     );
   }
 
+  const url = state.status === "ready" ? state.page : null;
+
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
-      {url && state === "running" && (
+      {url !== null && (
         <div className="flex items-center justify-end gap-1 pb-1 mb-1 px-2 py-1">
           <Button
             size="icon"
@@ -366,16 +311,16 @@ export function SandboxIframeService({
         </div>
       )}
       <div className="flex-1 min-h-0 relative">
-        {state === "starting" && (
+        {state.status === "loading" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-secondary z-10 gap-3">
             <Spinner size="lg" />
             <p className="text-sm text-muted-foreground">{startingLabel}</p>
           </div>
         )}
-        {state === "error" && (
+        {state.status === "failed" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 z-10 p-4">
             <pre className="text-sm text-destructive whitespace-pre-wrap max-w-full max-h-48 overflow-auto scroll-fade rounded-surface bg-destructive/5 p-3">
-              {error}
+              {state.message}
             </pre>
             <Button size="sm" variant="secondary" onClick={start}>
               <IconRefresh className="w-4 h-4 mr-1" />
@@ -383,7 +328,7 @@ export function SandboxIframeService({
             </Button>
           </div>
         )}
-        {url && state === "running" && (
+        {url !== null && (
           <iframe
             key={iframeKey}
             src={ensureHttps(url)}

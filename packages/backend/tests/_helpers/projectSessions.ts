@@ -12,7 +12,7 @@ export async function createProjectSession(
     createdBy: Id<"users">;
     title: string;
     workStatus?: NonNullable<Doc<"sessions">["workStatus"]>;
-    approvedAt?: number;
+    handoff?: Doc<"sessions">["handoff"];
   },
 ): Promise<Id<"sessions">> {
   const repo = await ctx.db.get(work.repoId);
@@ -23,7 +23,7 @@ export async function createProjectSession(
     title: work.title,
     workStatus: work.workStatus ?? "todo",
     projectId: work.projectId,
-    approvedAt: work.approvedAt,
+    handoff: work.handoff,
   });
   return session._id;
 }

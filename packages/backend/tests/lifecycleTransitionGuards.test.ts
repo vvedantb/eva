@@ -94,6 +94,68 @@ describe("sandbox lifecycle guards", () => {
   );
 
   test(
+    "a stop during setup leaves nothing that blocks the next start's turns",
+    async () => {
+      const s = await sessionWithStatus("active", 1);
+      const startup = () =>
+        s.t.run(async (ctx) => (await ctx.db.get(s.sessionId))?.sandboxStartup);
+      await s.t.run((ctx) => ctx.db.patch(s.sessionId, { sandboxStartup: "setup" }));
+      await s.t.mutation(internal.sessions.requestStopSandbox, { sessionId: s.sessionId });
+      expect(await startup()).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an older start cannot end a newer start's setup",
+    async () => {
+      const s = await sessionWithStatus("active", 2);
+      await s.t.run((ctx) => ctx.db.patch(s.sessionId, { sandboxStartup: "setup" }));
+      const advance = (startAttempt: number) =>
+        s.t.mutation(internal.sessions.advanceSandboxStartup, {
+          sessionId: s.sessionId,
+          startAttempt,
+          event: "checkout_done",
+        });
+      const startup = () =>
+        s.t.run(async (ctx) => (await ctx.db.get(s.sessionId))?.sandboxStartup);
+      await advance(1);
+      expect(await startup()).toBe("setup");
+      await advance(2);
+      expect(await startup()).toBe("services");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "linked repos keep turns waiting after the services are up",
+    async () => {
+      const s = await sessionWithStatus("active", 1);
+      const sandboxReady = (startup?: "setup") =>
+        s.t.mutation(internal.sessions.sandboxReady, {
+          sessionId: s.sessionId,
+          startAttempt: 1,
+          sandboxId: "sbx_1",
+          branchName: "eva/x",
+          isNew: true,
+          startup,
+        });
+      const startup = () =>
+        s.t.run(async (ctx) => (await ctx.db.get(s.sessionId))?.sandboxStartup);
+      await sandboxReady("setup");
+      await sandboxReady();
+      expect(await startup()).toBe("linked_repos");
+      await s.t.mutation(internal.sessions.advanceSandboxStartup, {
+        sessionId: s.sessionId,
+        startAttempt: 1,
+        event: "linked_repos_done",
+      });
+      expect(await startup()).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "each start request takes a new attempt number",
     async () => {
       const s = await sessionWithStatus("closed");

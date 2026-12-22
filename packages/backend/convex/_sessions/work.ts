@@ -25,7 +25,7 @@ export type NewWork = {
   priority?: Doc<"sessions">["priority"];
   attachmentStorageIds?: Id<"_storage">[];
   phaseLabel?: string;
-  approvedAt?: number;
+  handoff?: Doc<"sessions">["handoff"];
   origin?: Doc<"sessions">["origin"];
   linkedRepos?: readonly Doc<"githubRepos">[];
   installDependencies?: boolean;
@@ -82,7 +82,7 @@ export async function insertWorkSession(
     priority: work.priority,
     attachmentStorageIds: work.attachmentStorageIds?.length ? work.attachmentStorageIds : undefined,
     phaseLabel: work.phaseLabel,
-    approvedAt: work.approvedAt,
+    handoff: work.handoff,
     origin: work.origin,
   });
   const branchName = buildSessionBranchName(sessionId);

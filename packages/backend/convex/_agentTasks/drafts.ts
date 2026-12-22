@@ -1,3 +1,4 @@
+import { handoffPatch } from "./workStatus";
 import { reopenProject } from "../_projects/completion";
 import { v, type ObjectType } from "convex/values";
 import { aiModelValidator, priorityValidator } from "../validators";
@@ -165,7 +166,7 @@ export async function activateDraftTask(
     description: args.description,
     baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
     workStatus: "todo",
-    approvedAt: approved ? Date.now() : undefined,
+    ...handoffPatch(approved ? "ready" : undefined),
     updatedAt: Date.now(),
     tags,
     priority: args.priority,

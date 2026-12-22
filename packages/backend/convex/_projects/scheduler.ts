@@ -1,3 +1,5 @@
+import { taskHandoff, taskHandoffFacts } from "@eva/shared/projectView";
+import { handoffPatch, workStatusPatch } from "../_agentTasks/workStatus";
 import { errorMessage } from "@vvedantb/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
@@ -227,9 +229,7 @@ function taskOwnFacts(session: WorkSession) {
     numId: session.numId,
     status: session.workStatus,
     prState: session.prState,
-    approved: session.approvedAt !== undefined,
-    withCoordinator:
-      session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
+    ...taskHandoffFacts(session),
     coordinatorRetries: session.coordinatorRetries,
   };
 }
@@ -371,18 +371,16 @@ export async function handTasksToCoordinator(
   sessionIds: readonly Id<"sessions">[],
   key?: string,
 ): Promise<WorkSession[]> {
-  const now = Date.now();
   const sessions = await Promise.all(
     sessionIds.map((sessionId) => liveProjectSession(ctx, projectId, sessionId)),
   );
   const handed: WorkSession[] = [];
   for (const session of sessions) {
     if (!session) throw new Error("Task not found in this project");
-    if (session.workStatus === "todo" && session.approvedAt === undefined) {
+    if (session.workStatus === "todo" && taskHandoff(session) === undefined) {
       await ctx.db.patch(session._id, {
-        approvedAt: now,
-        handedToCoordinatorAt: now,
-        updatedAt: now,
+        ...handoffPatch("with_coordinator"),
+        updatedAt: Date.now(),
       });
       handed.push(session);
     }
@@ -399,7 +397,7 @@ export async function handTasksToCoordinator(
   await requestCoordinatorWake(ctx, {
     projectId,
     reason: "triage",
-    key: key ?? `handed:${handed.map((session) => session._id).join(",")}`,
+    key: key ?? `handed:${crypto.randomUUID()}`,
     text: `${handed.length === 1 ? "A new ask was" : `${handed.length} new asks were`} handed to you. Group related asks into one task: add each to an open task that covers its area (send_chat_message to that task, then merge_session_into), or start it as its own task (start_session). Then reply with where each one went.\n${lines.join("\n")}`,
   });
   return handed;
@@ -412,7 +410,7 @@ async function coordinatorTodoTask(
 ): Promise<WorkSession> {
   const session = await liveProjectSession(ctx, projectId, sessionId);
   if (!session) throw new Error("That task is not part of this project.");
-  if (session.workStatus !== "todo" || session.approvedAt === undefined) {
+  if (session.workStatus !== "todo" || taskHandoff(session) === undefined) {
     throw new Error(
       "Only a task that has not started yet can be started or merged.",
     );
@@ -429,9 +427,9 @@ export async function startHandedTask(
   if (taskScheduledAt(session) !== undefined) {
     await cancelTaskRunSchedule(ctx, session._id);
   }
-  if (session.handedToCoordinatorAt !== undefined) {
+  if (taskHandoff(session) === "with_coordinator") {
     await ctx.db.patch(session._id, {
-      handedToCoordinatorAt: undefined,
+      ...handoffPatch("ready"),
       updatedAt: Date.now(),
     });
   }
@@ -460,10 +458,8 @@ export async function mergeHandedTask(
     );
   }
   await ctx.db.patch(session._id, {
-    workStatus: "cancelled",
+    ...workStatusPatch(session, "cancelled", "person"),
     mergedIntoSessionId: into._id,
-    handedToCoordinatorAt: undefined,
-    updatedAt: Date.now(),
   });
   await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
   await reconcileTaskCloseTimes(ctx, session._id);

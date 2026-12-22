@@ -189,7 +189,7 @@ describe("projectTaskFacts", () => {
       {
         _id: "t1",
         workStatus: "in_progress",
-        approvedAt: 1,
+        handoff: "ready",
         repoId: "r1",
         phaseLabel: "Phase 2",
       },
@@ -205,7 +205,7 @@ describe("projectTaskFacts", () => {
       {
         _id: "t1",
         workStatus: "code_review",
-        approvedAt: 1,
+        handoff: "ready",
         repoId: "r1",
         linkedRepoIds: ["r2", "r3"],
       },
@@ -235,19 +235,19 @@ describe("projectTaskPromptAction", () => {
   it("shows With Eva while handed, Start once approved, nothing else", () => {
     expect(
       projectTaskPromptAction(
-        { _id: "t1", workStatus: "todo", approvedAt: 1, handedToCoordinatorAt: 1 },
+        { _id: "t1", workStatus: "todo", handoff: "with_coordinator" },
         open,
       ),
     ).toBe("with_eva");
     expect(
-      projectTaskPromptAction({ _id: "t1", workStatus: "todo", approvedAt: 1 }, open),
+      projectTaskPromptAction({ _id: "t1", workStatus: "todo", handoff: "ready" }, open),
     ).toBe("start");
     expect(
       projectTaskPromptAction({ _id: "t1", workStatus: "todo" }, open),
     ).toBeUndefined();
     expect(
       projectTaskPromptAction(
-        { _id: "t1", workStatus: "todo", approvedAt: 1 },
+        { _id: "t1", workStatus: "todo", handoff: "ready" },
         { hasActiveRun: true, readOnly: false },
       ),
     ).toBeUndefined();

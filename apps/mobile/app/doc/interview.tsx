@@ -1,11 +1,11 @@
 import { api } from "@eva/backend";
 import {
-  currentDocInterviewQuestion,
   docInterviewAnswers,
   parseDocInterviewReply,
 } from "@eva/shared/docAuthoring";
+import { docInterviewPhase, NO_DOC_INTERVIEW_REQUEST, reduceDocInterviewRequest } from "@eva/shared/docInterview";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconMessageChatbot, IconTrash } from "@tabler/icons-react-native";
+import { IconMessageChatbot, IconRefresh, IconTrash } from "@tabler/icons-react-native";
 import { ChoiceQuestion } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { Button, CenteredSpinner, ConfirmDialog, EmptyState, Spinner } from "@vvedantb/native-ui/primitives";
@@ -14,7 +14,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 // oxlint-disable-next-line no-restricted-imports -- the interview workflow appends rows on the server (a live query): "generated" closes the screen and "ready" chains generation, and no local handler sees either.
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
@@ -67,73 +67,67 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
   const startInterview = useMutation(api.docInterviewWorkflow.startInterview);
   const startGenerate = useMutation(api.docInterviewWorkflow.startGenerate);
   const streaming = useStreamingActivity(readOnly ? undefined : doc._id);
-  const [asking, setAsking] = useState(false);
-  const [generateRequestedFor, setGenerateRequestedFor] = useState<number | null>(null);
-  const [kickedOff, setKickedOff] = useState(false);
+  const [request, dispatch] = useReducer(reduceDocInterviewRequest, NO_DOC_INTERVIEW_REQUEST);
   const [confirmClear, setConfirmClear] = useState(false);
   const messages = doc.interviewHistory ?? [];
   const answers = docInterviewAnswers(messages);
-  const last = messages[messages.length - 1];
-  const lastReply = last?.role === "assistant" && last.content ? parseDocInterviewReply(last.content) : null;
+  const phase = docInterviewPhase(messages, request, doc.activeWorkflowId !== undefined);
 
-  const ask = (previousAnswers: { question: string; answer: string }[]) => {
-    setAsking(true);
-    startInterview({ docId: doc._id, docTitle: doc.title, previousAnswers })
-      .catch(() => toast.error("Couldn't ask the next question", { id: "doc-interview-ask" }))
-      .then(() => setAsking(false));
-  };
-
-  const kickOff = () => {
-    if (readOnly || kickedOff) return;
-    setKickedOff(true);
-    if (messages.length === 0) ask([]);
+  const runStep = (
+    step: "ask" | "generate",
+    previousAnswers: { question: string; answer: string }[],
+    through: number,
+  ) => {
+    dispatch({ type: "sent", through });
+    const start = step === "ask" ? startInterview : startGenerate;
+    start({ docId: doc._id, docTitle: doc.title, previousAnswers }).catch(() => {
+      toast.error(step === "ask" ? "Couldn't ask the next question" : "Couldn't generate the document", {
+        id: `doc-interview-${step}`,
+      });
+      dispatch({ type: "failed", through, step });
+    });
   };
 
   /* eslint-disable no-effect/no-event-handler, no-effect/no-derived-state */
   useEffect(() => {
-    if (readOnly || !lastReply) return;
-    if (lastReply.kind === "generated") {
-      router.back();
-      return;
-    }
-    if (lastReply.kind !== "ready" || generateRequestedFor === messages.length) return;
-    setGenerateRequestedFor(messages.length);
-    startGenerate({ docId: doc._id, docTitle: doc.title, previousAnswers: answers }).catch(() => {
-      toast.error("Couldn't generate the document", { id: "doc-interview-generate" });
-      setGenerateRequestedFor(null);
-    });
-  }, [lastReply?.kind, messages.length]);
+    if (readOnly) return;
+    if (phase.kind === "generated") router.back();
+    if (phase.kind === "ready") runStep("generate", answers, messages.length);
+    if (phase.kind === "empty") runStep("ask", [], 0);
+  }, [phase.kind]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-derived-state */
 
   const submit = async (picked: Record<string, string>) => {
-    const question = currentDocInterviewQuestion(messages);
-    const answer = question ? (picked[question.question] ?? "") : "";
+    if (phase.kind !== "question") return;
+    const { question } = phase.question;
+    const answer = picked[question] ?? "";
     if (!answer.trim()) return;
+    const through = messages.length + 1;
+    dispatch({ type: "sent", through });
     try {
       await addMessage({ id: doc._id, role: "user", content: answer });
     } catch {
       toast.error("Couldn't send your answer", { id: "doc-interview-answer" });
+      dispatch({ type: "reset" });
       return;
     }
-    ask([...answers, { question: question?.question ?? "", answer }]);
+    runStep("ask", [...answers, { question, answer }], through);
   };
 
   const clear = () => {
     clearInterview({ id: doc._id })
-      .then(() => toast.success("Interview cleared", { id: "doc-interview-clear" }))
+      .then(() => {
+        dispatch({ type: "reset" });
+        toast.success("Interview cleared", { id: "doc-interview-clear" });
+      })
       .catch(() => toast.error("Couldn't clear interview", { id: "doc-interview-clear" }));
-    setKickedOff(false);
-    setGenerateRequestedFor(null);
   };
 
-  const question = readOnly ? null : currentDocInterviewQuestion(messages);
-  const waiting = last?.role === "user" || (last?.role === "assistant" && !last.content);
-  const showQuestion = question !== null && !waiting && !asking && generateRequestedFor !== messages.length;
-  const thinking = !readOnly && !showQuestion && (asking || waiting || generateRequestedFor === messages.length || (kickedOff && messages.length === 0));
+  const thinking = !readOnly && phase.kind === "working";
   const questionCount = messages.filter((message) => message.role === "assistant").length;
 
   return (
-    <View className="flex-1" onLayout={kickOff}>
+    <View className="flex-1">
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
         <Text className="font-instrument-sans-medium text-base" style={{ color: theme.foreground, fontWeight: "500" }}>
           {doc.title}
@@ -157,13 +151,24 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
       </ScrollView>
       {readOnly ? null : (
         <View className="gap-3 px-4 pt-2" style={{ paddingBottom: insets.bottom + 12, borderTopWidth: 1, borderColor: theme.border }}>
-          {showQuestion && question ? (
+          {phase.kind === "question" ? (
             <ChoiceQuestion
               key={`q-${questionCount}`}
-              questions={[{ question: question.question, header: "", multiSelect: false, options: question.options }]}
+              questions={[{ question: phase.question.question, header: "", multiSelect: false, options: phase.question.options }]}
               buttonWeight="semibold"
               onSubmit={submit}
             />
+          ) : null}
+          {phase.kind === "failed" ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              fullWidth={false}
+              leftIcon={<IconRefresh size={16} color={theme.secondaryForeground} />}
+              onPress={() => runStep(phase.step, answers, messages.length)}
+            >
+              Retry
+            </Button>
           ) : null}
           <View className="flex-row items-center justify-between">
             <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
@@ -173,7 +178,7 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
               size="sm"
               variant="destructive"
               fullWidth={false}
-              disabled={asking || messages.length === 0}
+              disabled={phase.kind === "working" || messages.length === 0}
               leftIcon={<IconTrash size={16} color={theme.destructiveForeground} />}
               onPress={() => setConfirmClear(true)}
             >

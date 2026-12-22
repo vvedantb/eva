@@ -1,3 +1,4 @@
+import { inactiveSandboxPatch } from "../_sandbox/startup";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
@@ -196,7 +197,7 @@ export const reconcileStoppedSandboxStatus = internalMutation({
       return null;
     }
     if (doc.status !== "active") return null;
-    await ctx.db.patch(id, { status: "closed", updatedAt: Date.now() });
+    await ctx.db.patch(id, inactiveSandboxPatch("closed"));
     console.log(
       `[sandbox] reconcileStoppedSandboxStatus: sessions ${id} active → closed (sandbox ${args.sandboxId} not running)`,
     );

@@ -41,8 +41,7 @@ const rowArb = fc.oneof(
     {
       status: fc.constantFrom(...ALL_TASK_STATUSES),
       prState: fc.constantFrom("draft", "open", "merged", "closed"),
-      approvedAt: fc.nat(),
-      handedToCoordinatorAt: fc.nat(),
+      handoff: fc.constantFrom("with_coordinator", "ready"),
       coordinatorRetries: fc.nat({ max: 3 }),
       locked: fc.boolean(),
       failed: fc.boolean(),

@@ -1,3 +1,4 @@
+import { workStatusPatch } from "./workStatus";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -94,7 +95,7 @@ export async function settleSessionPrs(
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;
 
-  await ctx.db.patch(sessionId, { workStatus: "done", updatedAt: Date.now() });
+  await ctx.db.patch(sessionId, workStatusPatch(session, "done", "run"));
   await cancelTaskRunSchedule(ctx, sessionId);
   await notifySubscribers(ctx, {
     sessionId,

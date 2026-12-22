@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -10,12 +10,15 @@ import {
 } from "@tabler/icons-react";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
+import { waitForSandboxPage } from "@/lib/components/sandbox/sandboxPage";
+import {
+  SANDBOX_PAGE_RETRY_MS,
+  useSandboxPage,
+} from "@/lib/components/sandbox/useSandboxPage";
 import {
   SandboxAsleepState,
   type SandboxWake,
 } from "@/lib/components/sandbox/SandboxAsleepState";
-
-type PanelState = "loading" | "running" | "error";
 
 interface CustomTabPanelProps {
   name: string;
@@ -31,7 +34,17 @@ interface CustomTabPanelProps {
 
 const MAX_ATTEMPTS = 40;
 
-export function CustomTabPanel({
+/** One page per running sandbox and port: a change of either starts from nothing. */
+export function CustomTabPanel(props: CustomTabPanelProps) {
+  return (
+    <RunningCustomTab
+      key={`${props.sandboxId ?? ""}:${props.isActive}:${props.port}:${props.previewPort}`}
+      {...props}
+    />
+  );
+}
+
+function RunningCustomTab({
   name,
   port,
   sandboxId,
@@ -42,108 +55,58 @@ export function CustomTabPanel({
   externalHref,
   wake,
 }: CustomTabPanelProps) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<PanelState>("loading");
-  const [error, setError] = useState<string | null>(null);
+  const { state, dispatch, begin, cancel } = useSandboxPage<string>();
   const [iframeKey, setIframeKey] = useState(0);
-  const [retryNonce, setRetryNonce] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const attempts = useRef(0);
-  const generation = useRef(0);
-  const foregroundRef = useRef(isForeground);
-  useEffect(() => {
-    foregroundRef.current = isForeground;
-  }, [isForeground]);
-
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
 
-  const stopPolling = () => {
-    clearTimeout(pollTimer.current);
-    pollTimer.current = undefined;
-  };
-
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
-  useEffect(() => {
-    generation.current += 1;
-    stopPolling();
-    attempts.current = 0;
-    setUrl(null);
-    setError(null);
-    setState("loading");
-    return stopPolling;
-  }, [isActive, sandboxId, port, previewPort, retryNonce]);
-  /* eslint-enable no-effect/no-adjust-state-on-prop-change */
-  useEffect(() => {
-    stopPolling();
-    if (!isActive || !sandboxId || !isForeground) {
-      return stopPolling;
-    }
-    if (url !== null && state === "running") {
-      return stopPolling;
-    }
-    if (state === "error") {
-      return stopPolling;
-    }
-
-    const gen = generation.current;
-
-    const fetchUrl = async () => {
-      if (!foregroundRef.current) return;
-      try {
-        const data = await getPreviewUrl({
+  const load = async () => {
+    if (!isActive || !sandboxId) return;
+    const signal = begin();
+    dispatch({ type: "reload", stale: null });
+    const wait = await waitForSandboxPage({
+      signal,
+      maxAttempts: MAX_ATTEMPTS,
+      retryDelay: () => SANDBOX_PAGE_RETRY_MS,
+      check: () =>
+        getPreviewUrl({
           sandboxId,
           port: previewPort,
           customTabPort: port,
           checkReady: true,
           repoId,
+        }),
+    });
+    switch (wait.kind) {
+      case "ready":
+        dispatch({ type: "ready", page: wait.result.url });
+        return;
+      case "exhausted":
+        dispatch({
+          type: "failed",
+          message: `${name} did not become reachable on port ${port}.`,
         });
-        if (gen !== generation.current) return;
-        if (!foregroundRef.current) return;
-        if (data.ready) {
-          if (gen !== generation.current) return;
-          setUrl(data.url);
-          setState("running");
-          setIframeKey((k) => k + 1);
-          return;
-        }
-        attempts.current += 1;
-        if (attempts.current >= MAX_ATTEMPTS) {
-          setError(`${name} did not become reachable on port ${port}.`);
-          setState("error");
-          return;
-        }
-        pollTimer.current = setTimeout(() => {
-          void fetchUrl();
-        }, 3000);
-      } catch (err) {
-        if (gen !== generation.current) return;
-        setError(
-          err instanceof Error ? err.message : `Failed to load ${name}.`,
-        );
-        setState("error");
-      }
-    };
-
-    void fetchUrl();
-    return stopPolling;
-  }, [
-    isActive,
-    sandboxId,
-    port,
-    previewPort,
-    isForeground,
-    url,
-    state,
-    name,
-    repoId,
-    getPreviewUrl,
-    retryNonce,
-  ]);
-
-  const retry = () => {
-    setRetryNonce((n) => n + 1);
+        return;
+      case "failed":
+        dispatch({
+          type: "failed",
+          message: wait.error?.message ?? `Failed to load ${name}.`,
+        });
+        return;
+      case "aborted":
+        return;
+    }
   };
+
+  const loadInForeground = useEffectEvent(() => {
+    if (state.status === "idle" || state.status === "loading") void load();
+  });
+  const stopLoading = useEffectEvent(cancel);
+  useEffect(() => {
+    if (!isForeground) return;
+    loadInForeground();
+    return () => stopLoading();
+  }, [isForeground]);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -163,9 +126,11 @@ export function CustomTabPanel({
     );
   }
 
+  const url = state.status === "ready" ? state.page : null;
+
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
-      {url && state === "running" ? (
+      {url !== null ? (
         <div className="flex items-center justify-end gap-1 px-2 py-1">
           <Button
             size="icon"
@@ -198,7 +163,7 @@ export function CustomTabPanel({
         </div>
       ) : null}
       <div className="flex-1 min-h-0 relative">
-        {state === "loading" ? (
+        {url === null && state.status !== "failed" ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-secondary z-10 gap-3">
             <Spinner size="lg" />
             <p className="text-sm text-muted-foreground">
@@ -206,18 +171,18 @@ export function CustomTabPanel({
             </p>
           </div>
         ) : null}
-        {state === "error" ? (
+        {state.status === "failed" ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 z-10 p-4">
             <pre className="text-sm text-destructive whitespace-pre-wrap max-w-full max-h-48 overflow-auto scroll-fade rounded-surface bg-destructive/5 p-3">
-              {error}
+              {state.message}
             </pre>
-            <Button size="sm" variant="secondary" onClick={retry}>
+            <Button size="sm" variant="secondary" onClick={load}>
               <IconRefresh className="w-4 h-4 mr-1" />
               Retry
             </Button>
           </div>
         ) : null}
-        {url && state === "running" ? (
+        {url !== null ? (
           <iframe
             key={iframeKey}
             src={ensureHttps(url)}

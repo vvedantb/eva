@@ -1,3 +1,4 @@
+import { inactiveSandboxPatch } from "../_sandbox/startup";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -301,12 +302,11 @@ export async function syncProjectSessionBranch(
   await ctx.db.patch(session._id, {
     branchName,
     sandboxId: undefined,
-    status: "closed",
+    ...inactiveSandboxPatch("closed"),
     sandboxStartAttempt: nextSandboxStartAttempt(session.sandboxStartAttempt),
     ptySessionId: undefined,
     sandboxBranch: undefined,
     sandboxGitSync: undefined,
-    updatedAt: Date.now(),
   });
 }
 

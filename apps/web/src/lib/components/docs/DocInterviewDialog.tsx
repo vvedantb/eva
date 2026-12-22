@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -28,12 +35,17 @@ import {
   IconMicrophone,
   IconPlayerStop,
   IconArrowRight,
+  IconRefresh,
 } from "@tabler/icons-react";
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
 import { ChatMessage } from "@/lib/components/plan/ChatMessage";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import {
-  currentDocInterviewQuestion,
+  docInterviewPhase,
+  NO_DOC_INTERVIEW_REQUEST,
+  reduceDocInterviewRequest,
+} from "@eva/shared/docInterview";
+import {
   docInterviewAnswers,
   parseDocInterviewReply,
 } from "@eva/shared/docAuthoring";
@@ -67,12 +79,13 @@ export function DocInterviewDialog({
   );
   const startDocGenerate = useMutation(api.docInterviewWorkflow.startGenerate);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [request, dispatch] = useReducer(
+    reduceDocInterviewRequest,
+    NO_DOC_INTERVIEW_REQUEST,
+  );
   const [confirmClear, setConfirmClear] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const [dictation, setDictation] = useState("");
-  const hasTriggeredRef = useRef(false);
-  const generateRequestedForRef = useRef<number | null>(null);
   const hasSpeech = !!getSpeechRecognition();
   const { isListening, toggle: toggleSpeech } =
     useSpeechRecognition(setDictation);
@@ -85,82 +98,72 @@ export function DocInterviewDialog({
 
   const answers: AnswerRecord[] = docInterviewAnswers(messages);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
-  useEffect(() => {
-    const lastMessage = messages[messages.length - 1];
-    if (lastMessage?.role === "assistant" && lastMessage.content) {
-      setIsLoading(false);
-      const reply = parseDocInterviewReply(lastMessage.content);
-      if (reply.kind === "generated") {
-        onOpenChange(false);
-      } else if (
-        reply.kind === "ready" &&
-        generateRequestedForRef.current !== messages.length
-      ) {
-        generateRequestedForRef.current = messages.length;
-        setIsLoading(true);
-        void catchMutationError(
-          startDocGenerate({
-            docId: doc._id,
-            docTitle: doc.title,
-            previousAnswers: answers,
-          }),
-          "Couldn't generate the document",
-          "doc-interview-generate",
-        ).catch(() => {
-          generateRequestedForRef.current = null;
-          setIsLoading(false);
-        });
-      }
+  const phase = docInterviewPhase(
+    messages,
+    request,
+    doc.activeWorkflowId !== undefined,
+  );
+
+  const runStep = (
+    step: "ask" | "generate",
+    previousAnswers: AnswerRecord[],
+    through: number,
+  ) => {
+    dispatch({ type: "sent", through });
+    const args = { docId: doc._id, docTitle: doc.title, previousAnswers };
+    return (
+      step === "ask"
+        ? catchMutationError(
+            startDocInterview(args),
+            "Couldn't ask the next question",
+            "doc-interview-ask",
+          )
+        : catchMutationError(
+            startDocGenerate(args),
+            "Couldn't generate the document",
+            "doc-interview-generate",
+          )
+    ).catch(() => dispatch({ type: "failed", through, step }));
+  };
+
+  const followServer = useEffectEvent(() => {
+    if (readOnly) return;
+    if (phase.kind === "generated") onOpenChange(false);
+    if (phase.kind === "ready") {
+      void runStep("generate", answers, messages.length);
     }
-  }, [messages, onOpenChange, answers, doc._id, doc.title, startDocGenerate]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
+  });
+  const askFirstQuestion = useEffectEvent(() => {
+    if (open && !readOnly && phase.kind === "empty") void runStep("ask", [], 0);
+  });
+  useEffect(() => {
+    followServer();
+  }, [phase.kind]);
+  useEffect(() => {
+    askFirstQuestion();
+  }, [open, phase.kind]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const askQuestion = async (currentAnswers: AnswerRecord[]) => {
-    setIsLoading(true);
-    await catchMutationError(
-      startDocInterview({
-        docId: doc._id,
-        docTitle: doc.title,
-        previousAnswers: currentAnswers,
-      }),
-      "Couldn't ask the next question",
-      "doc-interview-ask",
-    ).catch(() => setIsLoading(false));
-  };
-
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
-  useEffect(() => {
-    if (!open) {
-      hasTriggeredRef.current = false;
-      return;
-    }
-    if (readOnly || hasTriggeredRef.current) return;
-    if (messages.length === 0) {
-      hasTriggeredRef.current = true;
-      askQuestion([]);
-    }
-  }, [open]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
-
   const handleAnswer = async (answer: string) => {
-    const currentQuestion =
-      currentDocInterviewQuestion(messages)?.question ?? "";
+    if (phase.kind !== "question") return;
+    const { question } = phase.question;
+    const through = messages.length + 1;
+    dispatch({ type: "sent", through });
 
     setDictation("");
     if (isListening) toggleSpeech("");
-    const updatedAnswers = [...answers, { question: currentQuestion, answer }];
+    const updatedAnswers = [...answers, { question, answer }];
     try {
       await addMessage({ id: doc._id, role: "user", content: answer });
     } catch {
       mutationError("Couldn't send your answer", "doc-interview-answer");
+      dispatch({ type: "reset" });
       return;
     }
-    await askQuestion(updatedAnswers);
+    await runStep("ask", updatedAnswers, through);
   };
 
   const handleDictationSubmit = () => {
@@ -174,17 +177,10 @@ export function DocInterviewDialog({
       "Couldn't clear interview",
       "doc-interview-clear",
     );
-    setIsLoading(false);
-    hasTriggeredRef.current = false;
+    dispatch({ type: "reset" });
     setConfirmClear(false);
   };
 
-  const currentQuestion =
-    isLoading || readOnly ? null : currentDocInterviewQuestion(messages);
-
-  const waitingForResponse =
-    messages.length > 0 && messages[messages.length - 1]?.role === "user";
-  const showQuestion = currentQuestion && !waitingForResponse;
   const questionCount = messages.filter((m) => m.role === "assistant").length;
 
   return (
@@ -272,7 +268,7 @@ export function DocInterviewDialog({
           {!readOnly && (
             <div className="space-y-3 pt-2 border-t border-border">
               <AnimatePresence mode="wait" initial={false}>
-                {showQuestion ? (
+                {phase.kind === "question" ? (
                   <m.div
                     key="question"
                     className="space-y-3"
@@ -282,10 +278,10 @@ export function DocInterviewDialog({
                     transition={tokenTransition.fast}
                   >
                     <MultipleChoiceQuestion
-                      question={currentQuestion.question}
-                      options={currentQuestion.options}
+                      question={phase.question.question}
+                      options={phase.question.options}
                       onAnswer={handleAnswer}
-                      isLoading={isLoading}
+                      isLoading={false}
                       questionNumber={questionCount}
                     />
                     {hasSpeech && (
@@ -308,7 +304,6 @@ export function DocInterviewDialog({
                             }
                             rows={2}
                             className="text-sm bg-card flex-1"
-                            disabled={isLoading}
                           />
                           <div className="flex flex-col gap-1">
                             <Button
@@ -322,8 +317,7 @@ export function DocInterviewDialog({
                                   : "Dictate an answer"
                               }
                               onClick={() => toggleSpeech(dictation)}
-                              disabled={isLoading}
-                              className="size-10 sm:size-8"
+                                className="size-10 sm:size-8"
                             >
                               {isListening ? (
                                 <IconPlayerStop size={14} aria-hidden />
@@ -336,7 +330,7 @@ export function DocInterviewDialog({
                               variant="default"
                               aria-label="Send answer"
                               onClick={handleDictationSubmit}
-                              disabled={isLoading || !dictation.trim()}
+                              disabled={!dictation.trim()}
                               className="size-10 sm:size-8"
                             >
                               <IconArrowRight size={14} aria-hidden />
@@ -346,7 +340,26 @@ export function DocInterviewDialog({
                       </div>
                     )}
                   </m.div>
-                ) : (isLoading || waitingForResponse) &&
+                ) : phase.kind === "failed" ? (
+                  <m.div
+                    key="failed"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={tokenTransition.fast}
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void runStep(phase.step, answers, messages.length)
+                      }
+                    >
+                      <IconRefresh className="w-4 h-4 mr-1" />
+                      Retry
+                    </Button>
+                  </m.div>
+                ) : phase.kind === "working" &&
                   !messages.some(
                     (msg) => msg.role === "assistant" && !msg.content,
                   ) ? (
@@ -382,7 +395,7 @@ export function DocInterviewDialog({
                       event,
                     )
                   }
-                  disabled={isLoading || messages.length === 0}
+                  disabled={phase.kind === "working" || messages.length === 0}
                 >
                   <IconTrash size={16} />
                   Clear

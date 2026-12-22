@@ -1,3 +1,4 @@
+import { workStatusPatch } from "./workStatus";
 import type { Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
@@ -91,10 +92,7 @@ export async function startTaskRunTurn(
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();
   await setTaskLastRunStartedAt(ctx, session._id, session.repoId, now);
-  await ctx.db.patch(session._id, {
-    workStatus: "in_progress",
-    updatedAt: now,
-  });
+  await ctx.db.patch(session._id, workStatusPatch(session, "in_progress", "run"));
   await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "in_progress");
   await reconcileTaskCloseTimes(ctx, session._id);
   const current = (await ctx.db.get(session._id)) ?? session;
@@ -148,7 +146,7 @@ export async function stopTaskRun(
   for (const row of queued) await ctx.db.delete(row._id);
   if (ask) await closeTaskReports(ctx, session._id);
   if (session.workStatus === "in_progress") {
-    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
+    await ctx.db.patch(session._id, workStatusPatch(session, "todo", "run"));
   }
   if (session.projectId !== undefined) {
     await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {

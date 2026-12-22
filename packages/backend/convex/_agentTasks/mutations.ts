@@ -1,3 +1,4 @@
+import { workStatusPatch } from "./workStatus";
 import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
@@ -156,10 +157,7 @@ export const updateStatus = authMutation({
     const session = await editableWork(ctx, args.id);
     if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
     const previousStatus = session.workStatus;
-    await ctx.db.patch(args.id, {
-      workStatus: args.status,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.patch(args.id, workStatusPatch(session, args.status, "person"));
     if (session.projectId !== undefined && args.status === "todo") {
       await handTasksToCoordinator(ctx, session.projectId, [args.id]);
     }
@@ -372,7 +370,6 @@ export async function createTodoTask(
 ): Promise<Id<"sessions">> {
   const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
   const { title, generate } = initialTitle(args.title, args.description);
-  const now = Date.now();
   if (args.projectId) {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
   }
@@ -390,7 +387,7 @@ export async function createTodoTask(
     attachmentStorageIds: args.attachmentStorageIds,
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
-    approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    handoff: args.projectId !== undefined && options.start ? "ready" : undefined,
     linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
     chat: await newWorkChatSeed(ctx, repo, args),
   });

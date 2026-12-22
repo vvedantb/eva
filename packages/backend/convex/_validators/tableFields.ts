@@ -1,3 +1,4 @@
+import { sandboxStartupValidator } from "../_sandbox/startup";
 import { v } from "convex/values";
 import { deploymentPoll } from "../_deployment/poll";
 import {
@@ -524,6 +525,16 @@ export const taskRunValidator = v.object({
 });
 
 /**
+ * Who starts a `todo` project task; unset means nobody has handed it over.
+ * Replaces `approvedAt` and `handedToCoordinatorAt`, which stay until
+ * `dataMigrations:collapseSessionStateFlags` has run in production.
+ */
+export const taskHandoffValidator = v.union(
+  v.literal("with_coordinator"),
+  v.literal("ready"),
+);
+
+/**
  * What a session is, and a work session's record (B14). Every work session
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
@@ -549,6 +560,7 @@ export const sessionWorkFields = {
   closedAt: v.optional(v.number()),
   approvedAt: v.optional(v.number()),
   handedToCoordinatorAt: v.optional(v.number()),
+  handoff: v.optional(taskHandoffValidator),
   mergedIntoSessionId: v.optional(v.id("sessions")),
   coordinatorRetries: v.optional(v.number()),
   phaseLabel: v.optional(v.string()),
@@ -599,6 +611,7 @@ export const sessionFields = {
   agentBrowsingAt: v.optional(v.number()),
   sandboxSetupPending: v.optional(v.boolean()),
   sandboxServicesPending: v.optional(v.boolean()),
+  sandboxStartup: v.optional(sandboxStartupValidator),
   watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),
   sandboxGitSync: v.optional(sandboxGitSyncValidator),
