@@ -9,6 +9,7 @@ import {
   clampPreviewCommentsDrawerWidth,
   PREVIEW_COMMENTS_DRAWER,
   ensurePreviewFontFace,
+  isolatePreviewOverlays,
   PREVIEW_OVERLAY_Z,
   withPreviewFont,
 } from "@eva/shared/previewOverlay";
@@ -65,12 +66,6 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
       }
     });
   }
-  // A modal on the page cancels scrolls it sees outside itself, which includes this host.
-  for (const type of ["wheel", "touchmove"]) {
-    element.addEventListener(type, (event) => event.stopPropagation(), {
-      passive: true,
-    });
-  }
   const style = document.createElement("style");
   style.textContent = css;
   const root = document.createElement("div");
@@ -80,6 +75,7 @@ const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   DARK.addEventListener("change", applyScheme);
   shadow.append(style, root);
   document.documentElement.append(element);
+  isolatePreviewOverlays();
   ensurePreviewFontFace();
   root.style.setProperty(
     "--font-sans",

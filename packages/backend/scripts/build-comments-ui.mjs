@@ -86,6 +86,23 @@ const radixPortal = {
   },
 };
 
+const radixOutsidePress = {
+  name: "radix-outside-press",
+  setup(build) {
+    build.onLoad({ filter: /@radix-ui[\\/]react-dismissable-layer[\\/]dist[\\/]index\.mjs$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (!source.includes('ownerDocument.addEventListener("pointerdown"')) {
+        throw new Error("@radix-ui/react-dismissable-layer changed: its menus would not close on a press in the drawer (see isolatePreviewOverlays)");
+      }
+      return {
+        loader: "js",
+        resolveDir: dirname(args.path),
+        contents: source.replace(/ownerDocument\.(add|remove)EventListener\(/g, "ownerDocument.documentElement.$1EventListener("),
+      };
+    });
+  },
+};
+
 const staticMotion = {
   name: "static-motion-features",
   setup(build) {
@@ -216,7 +233,7 @@ function bundle(external, plugins = []) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [...plugins, embedCss, radixPortal, staticMotion, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, staticMotion, tabler, appResolution],
     logLevel: "warning",
   });
 }

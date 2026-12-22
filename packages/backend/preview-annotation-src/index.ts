@@ -1,6 +1,7 @@
 import { formatForDisplay, parseHotkey } from "@tanstack/hotkeys";
 import type { installPreviewHooks } from "./early";
 import {
+  isolatePreviewOverlays,
   PREVIEW_OVERLAY_Z,
   PREVIEW_PIN_CURSOR,
   previewCommentsDrawerReserve,
@@ -1805,6 +1806,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
   });
 
+  isolatePreviewOverlays();
   document.addEventListener("mousemove", onMouseMove, true);
   document.addEventListener("click", onClick, true);
   document.addEventListener("keydown", onKeyDown, true);
