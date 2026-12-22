@@ -2,6 +2,7 @@ import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
 } from "../_agentTasks/taskRunStatus";
+import { onCommentWorkStarted } from "../_projects/commentWork";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { isSilentReply } from "@eva/shared";
@@ -156,7 +157,10 @@ export async function openSessionChatTurn(
 ): Promise<Id<"turns">> {
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
-  if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  if (turn.taskRun !== undefined) {
+    await onTaskRunTurnOpened(ctx, sessionId);
+    await onCommentWorkStarted(ctx, sessionId);
+  }
   await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
 }

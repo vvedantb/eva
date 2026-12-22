@@ -178,7 +178,7 @@ The reply has the exit code and the output (the last 20,000 characters). "timeou
 
     defineTool({
       name: "restart_project_preview",
-      description: `Relaunch the background commands (for example \`convex dev\`) of this project's running preview, without pulling. Coordinator only. Use it after a migration or a fix, or when a daemon died. The relaunch runs in the background: the preview shows "syncing", then "ready" or "failed"; a failure wakes you with the last log lines. It never wakes a paused preview: use start_project_preview for that.`,
+      description: `Relaunch the background commands (for example \`convex dev\`) of this project's running preview, on the latest commit of the project branch. Coordinator only. Uncommitted edits in the preview are lost. Use it after a migration or a fix, or when a daemon died. The relaunch runs in the background: the preview shows "syncing", then "ready" or "failed"; a failure wakes you with the last log lines. It never wakes a paused preview: use start_project_preview for that.`,
       mutating: true,
       input: {},
       handler: async () =>

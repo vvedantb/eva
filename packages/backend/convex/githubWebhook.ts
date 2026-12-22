@@ -22,6 +22,7 @@ import {
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
 import { scheduleLogoSync } from "./_githubRepos/logo";
 import { resolveProjectBranchName } from "./_git/branchNames";
+import { onCommentWorkMerged } from "./_projects/commentWork";
 import { requestProjectPreviewSync } from "./_projects/preview";
 
 const TRACKED_ACTIONS = new Set([
@@ -104,6 +105,13 @@ export const handlePullRequestEvent = internalMutation({
 
     const terminal = nextState === "merged" || nextState === "closed";
     let finished = false;
+    if (work !== undefined && nextState === "merged") {
+      await onCommentWorkMerged(ctx, {
+        ...work,
+        baseBranch: row.baseBranch,
+        mergeCommit: args.mergeCommitSha,
+      });
+    }
     if (work !== undefined && terminal) {
       await dropQueuedPrOpenFollowUp(ctx, work.sessionId, row.prUrl);
       finished = await settleSessionPrs(ctx, work.sessionId);

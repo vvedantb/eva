@@ -10,6 +10,7 @@ export {
   updateSandboxId,
   clearSessionClosedStatus,
   saveResult,
+  failCrashedTurn,
   handleCompletion,
   claimPendingTurn,
   hasPendingClaim,

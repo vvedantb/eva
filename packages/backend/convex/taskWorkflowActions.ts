@@ -143,8 +143,13 @@ async function openTaskPr(
   return prUrl;
 }
 
+/**
+ * Opens the PR for the branch a finished turn pushed. The next turn can move
+ * the session to a new branch while this runs. That only happens once the
+ * pushed branch merged, so there is no PR left to open.
+ */
 export const ensureTaskChatPr = internalAction({
-  args: { sessionId: v.id("sessions") },
+  args: { sessionId: v.id("sessions"), branchName: v.string() },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const data = await ctx.runQuery(
@@ -152,6 +157,7 @@ export const ensureTaskChatPr = internalAction({
       { sessionId: args.sessionId },
     );
     if (data.taskStatus === "cancelled") return null;
+    if (data.branchName !== args.branchName) return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(

@@ -1,4 +1,5 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import { needsFreshBranch } from "../_agentTasks/settle";
 import {
   claimUsageLimitedComments,
   linkCommentAnswers,
@@ -23,6 +24,7 @@ import {
 } from "../validators";
 import type { AIProvider } from "../validators";
 import { queuedMessageFields } from "../_validators/tableFields";
+import { takeWaitingBriefs } from "./joinBriefs";
 import { reclaimQueuedAttachments } from "./attachments";
 import {
   backgroundAgentsExpireAt,
@@ -274,36 +276,36 @@ async function startNextQueuedChatMessage<
     );
   }
 
-  const nextMessage = await nextRunnableQueuedMessage(
+  const queuedNext = await nextRunnableQueuedMessage(
     ctx,
     id,
     config.queueHeldAt(entity),
   );
-  if (!nextMessage) {
+  if (!queuedNext) {
     await notifyWatchingOrchestrator("completed");
     return false;
   }
 
   let providerAccountId: Id<"userProviderAccounts"> | undefined;
   try {
-    providerAccountId = await config.turnAccountId(ctx, entity, nextMessage);
+    providerAccountId = await config.turnAccountId(ctx, entity, queuedNext);
   } catch (error) {
-    await ctx.db.delete(nextMessage._id);
-    await reclaimQueuedAttachments(ctx, nextMessage);
+    await ctx.db.delete(queuedNext._id);
+    await reclaimQueuedAttachments(ctx, queuedNext);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
     await config.recordError(
       ctx,
       id,
       `Error: ${reason}`,
-      nextMessage.replyTo,
-      nextMessage.sentMessageIds ?? [],
+      queuedNext.replyTo,
+      queuedNext.sentMessageIds ?? [],
     );
     await notifyWatchingOrchestrator("error");
     return false;
   }
 
-  const hold = await usageLimitHoldFor(ctx, id, nextMessage, providerAccountId);
+  const hold = await usageLimitHoldFor(ctx, id, queuedNext, providerAccountId);
   if (hold !== null) {
     await ctx.scheduler.runAt(
       hold.resumeAt,
@@ -320,6 +322,7 @@ async function startNextQueuedChatMessage<
     if (sandbox !== "awake") return false;
   }
 
+  const nextMessage = await takeWaitingBriefs(ctx, queuedNext);
   await ctx.db.delete(nextMessage._id);
 
   const guard = await config.prepareGuard(
@@ -580,6 +583,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           attachmentStorageIds: next.attachmentStorageIds,
           model,
           coordinatorContext,
+          awaitingBranch: await needsFreshBranch(ctx.db, session),
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {

@@ -4,6 +4,7 @@ import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import {
   PREVIEW_COMMENTS_COPY,
+  previewCommentStatus,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
@@ -77,6 +78,7 @@ export function PreviewCommentCard({
       commentId={comment.id}
       author={personAuthor(comment)}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       content={comment.feedback}
       menuItems={
         comment.kind === "message"

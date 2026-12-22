@@ -195,6 +195,23 @@ export function previewCommentWaitingText(comment: {
   return comment.kind === "queued" ? PREVIEW_COMMENTS_COPY.queued : null;
 }
 
+export type PreviewCommentWork = "queued" | "building" | "in_review" | "merged" | "in_preview";
+
+const PREVIEW_COMMENT_WORK_LABELS: Record<PreviewCommentWork, string> = {
+  queued: "Queued",
+  building: "Building",
+  in_review: "In review",
+  merged: "Merged",
+  in_preview: "In preview",
+};
+
+/** How far Eva's work on the comment is, for the header beside its time. */
+export function previewCommentStatus(
+  comment: { kind: "queued" } | { kind: "message"; work?: PreviewCommentWork },
+): string | undefined {
+  return comment.kind === "message" && comment.work ? PREVIEW_COMMENT_WORK_LABELS[comment.work] : undefined;
+}
+
 export type PreviewSelectMode = "off" | "once" | "sticky";
 
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;

@@ -7,6 +7,7 @@ import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
+  previewCommentStatus,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
@@ -203,6 +204,7 @@ export function CommentCard({
       avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
       author={comment.author}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       dimmed={resolved !== undefined}
       thread={comment.kind === "message" ? { rootId: comment.id, replyCount: comment.replies, lastReplyAt: comment.lastReplyAt } : null}
       onOpenThread={() => {

@@ -131,7 +131,7 @@ Tabs beside the chat:
 - Editor, Computer and Files: turn them on in [Experimental](/settings/experimental).
 - Custom tabs for other ports: add them in [Tabs](${appSettings}/tabs).
 
-To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only.
+To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only. In a project, a comment Eva sent to a session shows how far it is: Queued, Building, In review, Merged or In preview.
 
 ## Pull requests and reviews
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.

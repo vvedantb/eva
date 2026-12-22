@@ -395,6 +395,7 @@ export const pendingTurnFields = {
   model: v.optional(aiModelValidator),
   interactionMode: v.optional(interactionModeValidator),
   coordinatorContext: v.optional(coordinatorContextValidator),
+  awaitingBranch: v.optional(v.boolean()),
   daemonLaunch: v.optional(
     v.object({
       userId: v.id("users"),
@@ -808,6 +809,17 @@ export const projectPreviewSyncValidator = v.union(
     logTail: v.string(),
     at: v.number(),
   }),
+);
+
+/** How far the work a session does for a preview comment is (`_projects/commentWork.ts`). */
+export const commentWorkStageValidator = v.union(
+  v.object({ kind: v.literal("queued") }),
+  v.object({ kind: v.literal("building") }),
+  v.object({
+    kind: v.literal("merged"),
+    awaitingPreviewOf: v.optional(v.id("projects")),
+  }),
+  v.object({ kind: v.literal("in_preview") }),
 );
 
 export const projectPreviewSyncModeValidator = v.union(

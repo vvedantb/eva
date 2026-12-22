@@ -1,4 +1,5 @@
 import { canUseSessionSandbox } from "./owner";
+import { needsFreshBranch } from "../_agentTasks/settle";
 import { v, type Infer } from "convex/values";
 import { MAX_CHAT_ATTACHMENTS, mentionsEva } from "@eva/shared";
 import { internal } from "../_generated/api";
@@ -198,6 +199,7 @@ async function stageAndStartChatTurn(
         attachmentStorageIds: settings.attachmentStorageIds,
         model: normalizedModel,
         coordinatorContext,
+        awaitingBranch: await needsFreshBranch(ctx.db, session),
       })
     : undefined;
   const now = Date.now();
