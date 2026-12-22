@@ -25,8 +25,9 @@ import {
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import {
   isPreviewCommentRoot,
-  nameOf,
-  namesOf,
+  authorFields,
+  authorOf,
+  peopleOf,
   postedCommentValidator,
   postedComments,
   usageLimitWait,
@@ -302,7 +303,7 @@ const chatThreadSummaryValidator = v.object({
   preview: v.string(),
   content: v.string(),
   authorId: v.optional(v.id("users")),
-  author: v.string(),
+  ...authorFields,
   rootAt: v.number(),
   replyCount: v.number(),
   lastReplyAt: v.number(),
@@ -348,8 +349,8 @@ export const listThreadSummaries = authQuery({
       )
       .order("desc")
       .take(MAX_THREAD_REPLIES);
-    const [names, comments] = await Promise.all([
-      namesOf(
+    const [people, comments] = await Promise.all([
+      peopleOf(
         ctx,
         roots.flatMap((root) =>
           root.role === "user" && root.userId ? [root.userId] : [],
@@ -376,7 +377,7 @@ export const listThreadSummaries = authQuery({
         preview: threadCardText(root.content),
         content: threadRootContent(root.content),
         authorId,
-        author: root.role === "user" ? nameOf(names, authorId) : "Eva",
+        ...(root.role === "user" ? authorOf(people, authorId) : { author: "Eva" }),
         rootAt: root.timestamp,
         replyCount: root.replyCount ?? 0,
         lastReplyAt,

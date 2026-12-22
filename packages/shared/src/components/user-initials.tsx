@@ -97,7 +97,7 @@ export function InitialsAvatar({
   const initials = userInitials(user);
   return (
     <AvatarDisc
-      tone={avatarTone(userDisplayName(user) || (user.email ?? ""))}
+      tone={avatarTone(user)}
       size={size}
       className={className}
     >

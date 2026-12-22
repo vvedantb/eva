@@ -1,4 +1,4 @@
-import { userDisplayName, userInitials } from "@eva/shared";
+import { userInitials } from "@eva/shared";
 import { AVATAR_TEXT_EMBOSS, avatarTone, avatarToneStyle, NEUTRAL_AVATAR_TONE } from "@eva/shared/avatarTone";
 import { Text, View } from "react-native";
 
@@ -16,7 +16,7 @@ const TEXT_EMBOSS = {
 
 /** Tinted, glossy initials disc; no user shows a neutral "?". */
 export function InitialsAvatar({ user, size }: { user: Parameters<typeof userInitials>[0] | undefined; size: keyof typeof SIZES }) {
-  const tone = user ? avatarTone(userDisplayName(user) || (user.email ?? "")) : NEUTRAL_AVATAR_TONE;
+  const tone = user ? avatarTone(user) : NEUTRAL_AVATAR_TONE;
   const { backgroundImage, boxShadow, color } = avatarToneStyle(tone);
   const { box, oneLetter, text } = SIZES[size];
   const initials = user ? userInitials(user) : "?";

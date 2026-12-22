@@ -23,7 +23,7 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 import { MentionText } from "@/lib/components/mentions";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
-import { commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { commentMenuItems, personAuthor } from "@/lib/components/comments/CommentPost";
 import { ThreadCard } from "@/lib/components/comments/ThreadCard";
 import { PreviewCommentContent } from "./PreviewCommentContent";
 
@@ -75,7 +75,7 @@ export function PreviewCommentCard({
   return (
     <ThreadCard
       commentId={comment.id}
-      author={{ kind: "person", name: comment.author }}
+      author={personAuthor(comment)}
       at={comment.timestamp}
       content={comment.feedback}
       menuItems={

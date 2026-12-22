@@ -19,8 +19,9 @@ import {
   attachmentsOf,
   evaPostsOf,
   isPreviewCommentRoot,
-  nameOf,
-  namesOf,
+  authorFields,
+  authorOf,
+  peopleOf,
   postedCommentValidator,
   postedComments,
   usageLimitWait,
@@ -28,7 +29,7 @@ import {
 
 const postValidator = v.object({
   id: v.id("messages"),
-  author: v.string(),
+  ...authorFields,
   eva: v.boolean(),
   mine: v.boolean(),
   text: v.string(),
@@ -144,8 +145,8 @@ export async function threadOf(
 ): Promise<Infer<typeof threadValidator>> {
   const rows = await replyRows(ctx, root);
   const working = rows.some((row) => row.role === "assistant" && row.finishedAt === undefined);
-  const [names, live] = await Promise.all([
-    namesOf(ctx, [root, ...rows].flatMap((row) => (row.userId ? [row.userId] : []))),
+  const [people, live] = await Promise.all([
+    peopleOf(ctx, [root, ...rows].flatMap((row) => (row.userId ? [row.userId] : []))),
     working ? liveContent(ctx, chat._id) : undefined,
   ]);
   const postOf = async (row: Doc<"messages">) => {
@@ -155,7 +156,7 @@ export async function threadOf(
     const content = raw.trim() === "" && isFailedEvaPost(row) ? FAILED_REPLY_TEXT : raw;
     return {
       id: row._id,
-      author: eva ? "Eva" : nameOf(names, row.userId),
+      ...(eva ? { author: "Eva" } : authorOf(people, row.userId)),
       eva,
       mine: !eva && row.userId === userId,
       text: eva
