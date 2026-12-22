@@ -65,6 +65,7 @@ import type * as _automations_alertWebhook from "../_automations/alertWebhook.js
 import type * as _automations_checkRun from "../_automations/checkRun.js";
 import type * as _automations_crud from "../_automations/crud.js";
 import type * as _automations_email from "../_automations/email.js";
+import type * as _automations_emailStatus from "../_automations/emailStatus.js";
 import type * as _automations_findings from "../_automations/findings.js";
 import type * as _automations_helpers from "../_automations/helpers.js";
 import type * as _automations_prComment from "../_automations/prComment.js";
@@ -730,6 +731,7 @@ declare const fullApi: ApiFromModules<{
   "_automations/checkRun": typeof _automations_checkRun;
   "_automations/crud": typeof _automations_crud;
   "_automations/email": typeof _automations_email;
+  "_automations/emailStatus": typeof _automations_emailStatus;
   "_automations/findings": typeof _automations_findings;
   "_automations/helpers": typeof _automations_helpers;
   "_automations/prComment": typeof _automations_prComment;
