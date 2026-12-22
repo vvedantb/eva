@@ -30,7 +30,6 @@ export const COMPLETE_SYNTHETIC_TURN_MUTATION =
 export const UPDATE_BACKGROUND_AGENTS_MUTATION =
   process.env.UPDATE_BACKGROUND_AGENTS_MUTATION;
 export const UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
-export const REQUIRE_TASK_COMMIT = process.env.REQUIRE_TASK_COMMIT === "true";
 export const PROVIDER = process.env.AI_PROVIDER || "claude";
 export const MODEL =
   process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";

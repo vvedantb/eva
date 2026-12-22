@@ -190,6 +190,8 @@ jobs:
         # Fails when a CSS rule sets a 0s animation on every element without
         # exempting scroll fades, which pins them on at scroll 0.
         node scripts/check-scroll-fade-motion.mjs
+        # Fails when the eva-info guide links to a page the web app does not have.
+        bun scripts/check-eva-info-links.ts
         # Blocks a Convex schema field/table/union member being removed while
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs

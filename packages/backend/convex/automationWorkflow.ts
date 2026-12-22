@@ -53,7 +53,6 @@ export const automationExecutionWorkflow = workflow.define({
     });
 
     const data = await step.runQuery(internal.automations.getAutomationData, {
-      automationId: args.automationId,
       repoId: args.repoId,
     });
     if (!data) {
@@ -102,7 +101,6 @@ export const automationExecutionWorkflow = workflow.define({
             ? "Read,Bash,Glob,Grep"
             : "Read,Write,Edit,Bash,Glob,Grep",
           runId: String(args.runId),
-          requireTaskCommit: !isReadOnly && !data.commitOptional,
           providerAccountId: args.providerAccountId,
           reasoningLevel: args.reasoningLevel,
           thinkingEnabled: args.thinkingEnabled,

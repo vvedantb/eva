@@ -145,7 +145,6 @@ var OPEN_SYNTHETIC_TURN_MUTATION = process.env.OPEN_SYNTHETIC_TURN_MUTATION;
 var COMPLETE_SYNTHETIC_TURN_MUTATION = process.env.COMPLETE_SYNTHETIC_TURN_MUTATION;
 var UPDATE_BACKGROUND_AGENTS_MUTATION = process.env.UPDATE_BACKGROUND_AGENTS_MUTATION;
 var UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
-var REQUIRE_TASK_COMMIT = process.env.REQUIRE_TASK_COMMIT === "true";
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
@@ -839,24 +838,6 @@ function readGitHeadSha(dir = WORK_DIR) {
     timeoutMs: CLAUDE_SYNC_TIMEOUT_MS
   });
   return result.ok ? result.stdout : "";
-}
-function hasNewTaskCommitSince(baselineHead) {
-  if (!baselineHead) {
-    return false;
-  }
-  const currentHead = readGitHeadSha();
-  if (!currentHead || currentHead === baselineHead) {
-    return false;
-  }
-  const countResult = git(
-    ["rev-list", "--count", baselineHead + ".." + currentHead],
-    { timeoutMs: CLAUDE_SYNC_TIMEOUT_MS }
-  );
-  if (!countResult.ok) {
-    return true;
-  }
-  const count = Number(countResult.stdout);
-  return Number.isFinite(count) && count > 0;
 }
 function copyBaseClaudeConfig() {
   const startedAt = Date.now();
@@ -4976,7 +4957,7 @@ function tipAlreadyPublished(exclusion) {
   return unpushed.ok && unpushed.stdout === "0";
 }
 function persistTurnWork() {
-  if (REQUIRE_TASK_COMMIT || RUN_ID) return;
+  if (RUN_ID) return;
   try {
     if (isReadOnlyCheckout()) {
       restoreReadOnlyCheckout();
@@ -14534,12 +14515,6 @@ log(
 );
 try {
   beginTurnCheckpoint();
-  const taskCommitBaselineHead = REQUIRE_TASK_COMMIT ? readGitHeadSha() : "";
-  if (REQUIRE_TASK_COMMIT) {
-    log(
-      "task commit gate enabled baselineHead=" + (taskCommitBaselineHead || "unavailable")
-    );
-  }
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
   await flushStreaming({ force: true });
@@ -14590,16 +14565,6 @@ try {
   let completionSuccess = agentWasInterrupted ? false : finalResultEvent ? !finalResultEvent.isError : finalCode === 0;
   if (attemptEndedDueToTimeout && !runSucceededWithResult) {
     completionSuccess = false;
-  }
-  if (completionSuccess && REQUIRE_TASK_COMMIT) {
-    if (!hasNewTaskCommitSince(taskCommitBaselineHead)) {
-      completionSuccess = false;
-      const commitGateMessage = "Agent finished without creating a new git commit. Edit the required files, run git add and git commit locally, then try again.";
-      errorValue = errorValue ? errorValue + "\\n\\n" + commitGateMessage : commitGateMessage;
-      log(
-        "completion: rejected \\u2014 no new commit (baseline=" + (taskCommitBaselineHead || "none") + " current=" + (readGitHeadSha() || "none") + ")"
-      );
-    }
   }
   log(
     "completion: success=" + completionSuccess + " code=" + finalCode + " hasResult=" + Boolean(finalResultEvent) + " error=" + (errorValue ? errorValue.slice(0, 200) : "none") + " steps=" + callbackState.accumulatedSteps.length

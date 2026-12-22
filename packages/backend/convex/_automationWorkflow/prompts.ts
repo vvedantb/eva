@@ -23,6 +23,8 @@ export function buildAutomationPrompt(
 3. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "automation: ${title.replace(/"/g, '\\"')}"
 4. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
+If the prompt finds nothing to change, commit nothing and reply with one line that says why. Never make a filler commit. Always commit changes you do make: Eva discards uncommitted work.
+
 ## Summary
 After committing, output 3–5 short bullet lines (plain text, each starting with "- "). Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
 

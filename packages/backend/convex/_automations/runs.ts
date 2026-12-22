@@ -16,7 +16,7 @@ import {
   gatherAccessibleRepos,
   resolveSandboxRepoId,
 } from "../_githubRepos/helpers";
-import { automationAction, getSystemAutomation } from "./systemAutomations";
+import { automationAction } from "./systemAutomations";
 import { queueRunEmail } from "./email";
 import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
@@ -128,7 +128,7 @@ export const countUnreadAll = authQuery({
 });
 
 export const getAutomationData = internalQuery({
-  args: { automationId: v.id("automations"), repoId: v.id("githubRepos") },
+  args: { repoId: v.id("githubRepos") },
   returns: v.union(
     v.object({
       repoOwner: v.string(),
@@ -136,26 +136,18 @@ export const getAutomationData = internalQuery({
       rootDirectory: v.string(),
       defaultBaseBranch: v.optional(v.string()),
       sandboxRepoId: v.id("githubRepos"),
-      commitOptional: v.boolean(),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const [repo, automation] = await Promise.all([
-      ctx.db.get(args.repoId),
-      ctx.db.get(args.automationId),
-    ]);
+    const repo = await ctx.db.get(args.repoId);
     if (!repo) return null;
-    const systemKey = automation?.systemKey;
     return {
       repoOwner: repo.owner,
       repoName: repo.name,
       rootDirectory: repo.rootDirectory ?? "",
       defaultBaseBranch: repo.defaultBaseBranch,
       sandboxRepoId: await resolveSandboxRepoId(ctx.db, args.repoId),
-      commitOptional:
-        systemKey !== undefined &&
-        getSystemAutomation(systemKey)?.commitOptional === true,
     };
   },
 });

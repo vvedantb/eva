@@ -47,6 +47,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Platform behaviour must work for any repo; make a repo-specific rule a per-repo or per-project setting, not a global default.
 - Sandbox provider is Vercel. Sandboxes: IPv4 only (no IPv6).
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
+- When you change how a user-facing feature works, update `packages/backend/convex/_systemSkills/evaInfo.ts` in the same PR.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.
 - Backend changes may break old APKs: delete old functions and args now, no compat shims; the Vercel production build deploys prod Convex on every push to main.
 
