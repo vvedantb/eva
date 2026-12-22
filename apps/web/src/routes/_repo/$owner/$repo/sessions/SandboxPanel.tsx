@@ -36,6 +36,11 @@ import {
   REPLIES_TAB,
   RepliesPane,
 } from "@/lib/components/chat/replies/RepliesPane";
+import {
+  ROUTINES_RAIL_TAB,
+  RoutinesPane,
+} from "@/lib/components/routines/RoutinesPane";
+import { ROUTINES_TAB } from "@eva/shared/projectView";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -172,7 +177,7 @@ export function SandboxPanel({
           documentCount={documentCount}
           showFilesTab
           customTabs={simpleSandboxTabs ? undefined : customTabs}
-          trailingTabs={[REPLIES_TAB]}
+          trailingTabs={[REPLIES_TAB, ROUTINES_RAIL_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -183,6 +188,10 @@ export function SandboxPanel({
     >
       <div className="h-full overflow-hidden">
         <RepliesPane binding={binding} active={activeTab === "replies"} />
+        <RoutinesPane
+          owner={{ kind: "work", sessionId }}
+          active={activeTab === ROUTINES_TAB}
+        />
         <KeepAlivePane
           active={activeTab === "prd"}
           className="flex h-full min-h-0 flex-col overflow-hidden"

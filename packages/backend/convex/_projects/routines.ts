@@ -15,14 +15,22 @@ import {
 } from "../_generated/server";
 import {
   assertProjectNotArchived,
+  assertTaskNotArchived,
   authMutation,
   authQuery,
   getProjectWithAccess,
+  getTaskWithAccess,
   normalizeIdOrThrow,
 } from "../functions";
 import { safeDeleteCron, safeReplaceCron } from "../cronManager";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { ensureOwnerChat } from "../_sessions/ownedSession";
+import { ensureOwnerChat, loadOwnerEntity } from "../_sessions/ownedSession";
+import {
+  assertStandaloneSession,
+  ownedSessionOwnerValidator,
+  type OwnedSessionOwner,
+  type OwnerEntity,
+} from "../_sessions/owner";
 import {
   projectRoutineEventValidator,
   projectRoutineGateValidator,
@@ -36,28 +44,75 @@ function routineCronName(routineId: Id<"projectRoutines">): string {
   return `project-routine-${String(routineId)}`;
 }
 
-export async function listProjectRoutines(
-  db: DatabaseReader,
-  projectId: Id<"projects">,
-): Promise<Doc<"projectRoutines">[]> {
-  return await readAllPages((cursor) =>
-    pagedReader(db)
-      .query("projectRoutines")
-      .withIndex("by_project_and_enabled", (q) => q.eq("projectId", projectId))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
+/** The project or session a routine belongs to. */
+export function routineOwner(
+  routine: Doc<"projectRoutines">,
+): OwnedSessionOwner {
+  return "projectId" in routine
+    ? { kind: "project", projectId: routine.projectId }
+    : { kind: "work", sessionId: routine.sessionId };
 }
 
-export async function enabledProjectRoutines(
+async function listOwnerRoutines(
   db: DatabaseReader,
-  projectId: Id<"projects">,
+  owner: OwnedSessionOwner,
 ): Promise<Doc<"projectRoutines">[]> {
-  return await db
-    .query("projectRoutines")
-    .withIndex("by_project_and_enabled", (q) =>
-      q.eq("projectId", projectId).eq("enabled", true),
-    )
-    .take(MAX_ENABLED_ROUTINES + 1);
+  return await readAllPages((cursor) => {
+    const table = pagedReader(db).query("projectRoutines");
+    const routines =
+      owner.kind === "project"
+        ? table.withIndex("by_project_and_enabled", (q) =>
+            q.eq("projectId", owner.projectId),
+          )
+        : table.withIndex("by_session_and_enabled", (q) =>
+            q.eq("sessionId", owner.sessionId),
+          );
+    return routines.paginate({ cursor, numItems: READ_PAGE_SIZE });
+  });
+}
+
+export async function enabledRoutines(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+): Promise<Doc<"projectRoutines">[]> {
+  const table = db.query("projectRoutines");
+  const routines =
+    owner.kind === "project"
+      ? table.withIndex("by_project_and_enabled", (q) =>
+          q.eq("projectId", owner.projectId).eq("enabled", true),
+        )
+      : table.withIndex("by_session_and_enabled", (q) =>
+          q.eq("sessionId", owner.sessionId).eq("enabled", true),
+        );
+  return await routines.take(MAX_ENABLED_ROUTINES + 1);
+}
+
+async function ownerWithAccess(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+  userId: Id<"users">,
+): Promise<OwnerEntity> {
+  return owner.kind === "project"
+    ? {
+        kind: "project",
+        project: await getProjectWithAccess(db, owner.projectId, userId),
+      }
+    : {
+        kind: "work",
+        session: await getTaskWithAccess(db, owner.sessionId, userId),
+      };
+}
+
+async function assertRoutinesEditable(
+  db: DatabaseReader,
+  entity: OwnerEntity,
+): Promise<void> {
+  if (entity.kind === "project") {
+    assertProjectNotArchived(entity.project);
+    return;
+  }
+  assertStandaloneSession(entity.session, "have its own routines");
+  await assertTaskNotArchived(db, entity.session);
 }
 
 export function routineNextRunAt(
@@ -89,12 +144,12 @@ function assertValidTrigger(trigger: RoutineTrigger): void {
 
 async function assertUnderCap(
   db: DatabaseReader,
-  projectId: Id<"projects">,
+  owner: OwnedSessionOwner,
 ): Promise<void> {
-  const enabled = await enabledProjectRoutines(db, projectId);
+  const enabled = await enabledRoutines(db, owner);
   if (enabled.length >= MAX_ENABLED_ROUTINES) {
     throw new Error(
-      `This project already has ${MAX_ENABLED_ROUTINES} routines on. Turn one off or delete one first.`,
+      `This ${owner.kind === "project" ? "project" : "session"} already has ${MAX_ENABLED_ROUTINES} routines on. Turn one off or delete one first.`,
     );
   }
 }
@@ -133,12 +188,12 @@ async function saveRoutine(
 
 async function postRoutineNote(
   ctx: MutationCtx,
-  projectId: Id<"projects">,
+  owner: OwnedSessionOwner,
   text: string,
 ): Promise<void> {
-  const project = await ctx.db.get(projectId);
-  if (!project) return;
-  const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
+  const entity = await loadOwnerEntity(ctx.db, owner);
+  if (!entity) return;
+  const { chat } = await ensureOwnerChat(ctx, entity);
   await ctx.db.insert("messages", {
     parentId: chat._id,
     role: "assistant",
@@ -157,7 +212,7 @@ export async function turnRoutineOff(
   const routine = await ctx.db.get(routineId);
   if (!routine) return;
   await saveRoutine(ctx, { ...routine, enabled: false });
-  if (note !== undefined) await postRoutineNote(ctx, routine.projectId, note);
+  if (note !== undefined) await postRoutineNote(ctx, routineOwner(routine), note);
 }
 
 async function setEnabled(
@@ -166,7 +221,7 @@ async function setEnabled(
   enabled: boolean,
 ): Promise<void> {
   if (routine.enabled === enabled) return;
-  if (enabled) await assertUnderCap(ctx.db, routine.projectId);
+  if (enabled) await assertUnderCap(ctx.db, routineOwner(routine));
   await saveRoutine(ctx, {
     ...routine,
     enabled,
@@ -186,11 +241,11 @@ async function routineWithAccess(
   ctx: { db: DatabaseReader },
   routineId: Id<"projectRoutines">,
   userId: Id<"users">,
-): Promise<{ routine: Doc<"projectRoutines">; project: Doc<"projects"> }> {
+): Promise<{ routine: Doc<"projectRoutines">; entity: OwnerEntity }> {
   const routine = await ctx.db.get(routineId);
   if (!routine) throw new Error("Routine not found");
-  const project = await getProjectWithAccess(ctx.db, routine.projectId, userId);
-  return { routine, project };
+  const entity = await ownerWithAccess(ctx.db, routineOwner(routine), userId);
+  return { routine, entity };
 }
 
 const routineRowValidator = v.object({
@@ -228,11 +283,11 @@ function byEnabledThenCreated(
 }
 
 export const listRoutines = authQuery({
-  args: { projectId: v.id("projects") },
+  args: { owner: ownedSessionOwnerValidator },
   returns: v.array(routineRowValidator),
   handler: async (ctx, args) => {
-    await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
-    const routines = await listProjectRoutines(ctx.db, args.projectId);
+    await ownerWithAccess(ctx.db, args.owner, ctx.userId);
+    const routines = await listOwnerRoutines(ctx.db, args.owner);
     return routines.sort(byEnabledThenCreated).map(routineRow);
   },
 });
@@ -241,12 +296,12 @@ export const setRoutineEnabled = authMutation({
   args: { routineId: v.id("projectRoutines"), enabled: v.boolean() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { routine, project } = await routineWithAccess(
+    const { routine, entity } = await routineWithAccess(
       ctx,
       args.routineId,
       ctx.userId,
     );
-    assertProjectNotArchived(project);
+    await assertRoutinesEditable(ctx.db, entity);
     await setEnabled(ctx, routine, args.enabled);
     return null;
   },
@@ -256,43 +311,101 @@ export const deleteRoutine = authMutation({
   args: { routineId: v.id("projectRoutines") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { routine, project } = await routineWithAccess(
+    const { routine, entity } = await routineWithAccess(
       ctx,
       args.routineId,
       ctx.userId,
     );
-    assertProjectNotArchived(project);
+    await assertRoutinesEditable(ctx.db, entity);
     await removeRoutine(ctx, routine);
     return null;
   },
 });
 
-const coordinatorArgs = { projectId: v.string(), userId: v.string() };
+const agentArgs = {
+  owner: v.union(
+    v.object({ kind: v.literal("project"), projectId: v.string() }),
+    v.object({ kind: v.literal("work"), sessionId: v.string() }),
+  ),
+  userId: v.string(),
+};
+const agentArgsValidator = v.object(agentArgs);
+type AgentArgs = Infer<typeof agentArgsValidator>;
+/** The chat an agent's routine tools act on, as raw ids from its token. */
+export type AgentRoutineOwner = AgentArgs["owner"];
 
-async function coordinatorProject(
+async function agentOwner(
   ctx: { db: DatabaseReader },
-  args: { projectId: string; userId: string },
-): Promise<{ project: Doc<"projects">; userId: Id<"users"> }> {
+  args: AgentArgs,
+): Promise<{
+  owner: OwnedSessionOwner;
+  entity: OwnerEntity;
+  userId: Id<"users">;
+}> {
   const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
-  const project = await getProjectWithAccess(
-    ctx.db,
-    normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
-    userId,
-  );
-  return { project, userId };
+  const owner: OwnedSessionOwner =
+    args.owner.kind === "project"
+      ? {
+          kind: "project",
+          projectId: normalizeIdOrThrow(
+            ctx.db,
+            "projects",
+            args.owner.projectId,
+            "Project",
+          ),
+        }
+      : {
+          kind: "work",
+          sessionId: normalizeIdOrThrow(
+            ctx.db,
+            "sessions",
+            args.owner.sessionId,
+            "Session",
+          ),
+        };
+  return { owner, entity: await ownerWithAccess(ctx.db, owner, userId), userId };
 }
 
-async function coordinatorRoutine(
+function sameOwner(a: OwnedSessionOwner, b: OwnedSessionOwner): boolean {
+  if (a.kind === "project") {
+    return b.kind === "project" && a.projectId === b.projectId;
+  }
+  return b.kind === "work" && a.sessionId === b.sessionId;
+}
+
+async function agentRoutine(
   ctx: { db: DatabaseReader },
-  args: { projectId: string; userId: string; routineId: string },
-): Promise<Doc<"projectRoutines">> {
-  const { project } = await coordinatorProject(ctx, args);
+  args: AgentArgs & { routineId: string },
+): Promise<{
+  routine: Doc<"projectRoutines">;
+  entity: OwnerEntity;
+  userId: Id<"users">;
+}> {
+  const { owner, entity, userId } = await agentOwner(ctx, args);
   const routineId = ctx.db.normalizeId("projectRoutines", args.routineId);
   const routine = routineId === null ? null : await ctx.db.get(routineId);
-  if (!routine || routine.projectId !== project._id) {
-    throw new Error("This project has no such routine. Call list_routines.");
+  if (!routine || !sameOwner(routineOwner(routine), owner)) {
+    throw new Error("This chat has no such routine. Call list_routines.");
   }
-  return routine;
+  return { routine, entity, userId };
+}
+
+async function defaultTimeZone(
+  db: DatabaseReader,
+  entity: OwnerEntity,
+  userId: Id<"users">,
+): Promise<string | undefined> {
+  if (entity.kind === "project") return entity.project.timeZone ?? "UTC";
+  return (await db.get(userId))?.timeZone;
+}
+
+function assertGateFits(
+  entity: OwnerEntity,
+  gate: Doc<"projectRoutines">["gate"],
+): void {
+  if (entity.kind === "work" && gate === "task_failed_or_stuck") {
+    throw new Error("The check task_failed_or_stuck works only in a project.");
+  }
 }
 
 function triggerFromInput(
@@ -301,17 +414,19 @@ function triggerFromInput(
     timeZone?: string;
     events?: Array<Infer<typeof projectRoutineEventValidator>>;
   },
-  defaultTimeZone: string,
+  fallbackTimeZone: string | undefined,
 ): RoutineTrigger | undefined {
   if (input.cron !== undefined && input.events !== undefined) {
     throw new Error("Pass either cron or events, not both.");
   }
   if (input.cron !== undefined) {
-    return {
-      kind: "cron",
-      cron: input.cron.trim(),
-      timeZone: input.timeZone ?? defaultTimeZone,
-    };
+    const timeZone = input.timeZone ?? fallbackTimeZone;
+    if (timeZone === undefined) {
+      throw new Error(
+        "The person's time zone is not known. Ask for it, then pass timeZone.",
+      );
+    }
+    return { kind: "cron", cron: input.cron.trim(), timeZone };
   }
   if (input.events !== undefined) {
     return { kind: "event", events: [...new Set(input.events)] };
@@ -325,7 +440,7 @@ const triggerInputArgs = {
   events: v.optional(v.array(projectRoutineEventValidator)),
 };
 
-const coordinatorRoutineResult = v.object({
+const agentRoutineResult = v.object({
   routineId: v.id("projectRoutines"),
   title: v.string(),
   when: v.string(),
@@ -333,10 +448,10 @@ const coordinatorRoutineResult = v.object({
   nextRunAt: v.optional(v.number()),
 });
 
-async function coordinatorResult(
+async function agentResult(
   db: DatabaseReader,
   routineId: Id<"projectRoutines">,
-): Promise<Infer<typeof coordinatorRoutineResult>> {
+): Promise<Infer<typeof agentRoutineResult>> {
   const routine = await db.get(routineId);
   if (!routine) throw new Error("Routine not found");
   return {
@@ -354,27 +469,33 @@ function cleanText(value: string, label: string): string {
   return text;
 }
 
-export const createRoutineAsCoordinator = internalMutation({
+export const createRoutineAsAgent = internalMutation({
   args: {
-    ...coordinatorArgs,
+    ...agentArgs,
     title: v.string(),
     prompt: v.string(),
     ...triggerInputArgs,
     gate: v.optional(projectRoutineGateValidator),
   },
-  returns: coordinatorRoutineResult,
+  returns: agentRoutineResult,
   handler: async (ctx, args) => {
-    const { project, userId } = await coordinatorProject(ctx, args);
-    assertProjectNotArchived(project);
-    const trigger = triggerFromInput(args, project.timeZone ?? "UTC");
+    const { owner, entity, userId } = await agentOwner(ctx, args);
+    await assertRoutinesEditable(ctx.db, entity);
+    assertGateFits(entity, args.gate);
+    const trigger = triggerFromInput(
+      args,
+      await defaultTimeZone(ctx.db, entity, userId),
+    );
     if (trigger === undefined) {
       throw new Error("Pass cron (a schedule) or events.");
     }
     assertValidTrigger(trigger);
-    await assertUnderCap(ctx.db, project._id);
+    await assertUnderCap(ctx.db, owner);
     const now = Date.now();
     const routineId = await ctx.db.insert("projectRoutines", {
-      projectId: project._id,
+      ...(owner.kind === "project"
+        ? { projectId: owner.projectId }
+        : { sessionId: owner.sessionId }),
       title: cleanText(args.title, "title"),
       prompt: cleanText(args.prompt, "prompt"),
       createdBy: userId,
@@ -387,34 +508,34 @@ export const createRoutineAsCoordinator = internalMutation({
     });
     const routine = await ctx.db.get(routineId);
     if (routine) await saveRoutine(ctx, routine);
-    return await coordinatorResult(ctx.db, routineId);
+    return await agentResult(ctx.db, routineId);
   },
 });
 
-export const updateRoutineAsCoordinator = internalMutation({
+export const updateRoutineAsAgent = internalMutation({
   args: {
-    ...coordinatorArgs,
+    ...agentArgs,
     routineId: v.string(),
     title: v.optional(v.string()),
     prompt: v.optional(v.string()),
     ...triggerInputArgs,
     gate: v.optional(v.union(projectRoutineGateValidator, v.literal("none"))),
   },
-  returns: coordinatorRoutineResult,
+  returns: agentRoutineResult,
   handler: async (ctx, args) => {
-    const routine = await coordinatorRoutine(ctx, args);
-    const project = await ctx.db.get(routine.projectId);
-    if (project) assertProjectNotArchived(project);
-    const defaultTimeZone =
+    const { routine, entity, userId } = await agentRoutine(ctx, args);
+    await assertRoutinesEditable(ctx.db, entity);
+    if (args.gate !== "none") assertGateFits(entity, args.gate);
+    const fallbackTimeZone =
       routine.trigger.kind === "cron"
         ? routine.trigger.timeZone
-        : (project?.timeZone ?? "UTC");
+        : await defaultTimeZone(ctx.db, entity, userId);
     const trigger =
       args.cron === undefined &&
       args.timeZone !== undefined &&
       routine.trigger.kind === "cron"
         ? { ...routine.trigger, timeZone: args.timeZone }
-        : (triggerFromInput(args, defaultTimeZone) ?? routine.trigger);
+        : (triggerFromInput(args, fallbackTimeZone) ?? routine.trigger);
     assertValidTrigger(trigger);
     await saveRoutine(ctx, {
       ...routine,
@@ -432,31 +553,33 @@ export const updateRoutineAsCoordinator = internalMutation({
             ? undefined
             : args.gate,
     });
-    return await coordinatorResult(ctx.db, routine._id);
+    return await agentResult(ctx.db, routine._id);
   },
 });
 
-export const setRoutineEnabledAsCoordinator = internalMutation({
-  args: { ...coordinatorArgs, routineId: v.string(), enabled: v.boolean() },
-  returns: coordinatorRoutineResult,
+export const setRoutineEnabledAsAgent = internalMutation({
+  args: { ...agentArgs, routineId: v.string(), enabled: v.boolean() },
+  returns: agentRoutineResult,
   handler: async (ctx, args) => {
-    const routine = await coordinatorRoutine(ctx, args);
+    const { routine, entity } = await agentRoutine(ctx, args);
+    if (args.enabled) await assertRoutinesEditable(ctx.db, entity);
     await setEnabled(ctx, routine, args.enabled);
-    return await coordinatorResult(ctx.db, routine._id);
+    return await agentResult(ctx.db, routine._id);
   },
 });
 
-export const deleteRoutineAsCoordinator = internalMutation({
-  args: { ...coordinatorArgs, routineId: v.string() },
+export const deleteRoutineAsAgent = internalMutation({
+  args: { ...agentArgs, routineId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await removeRoutine(ctx, await coordinatorRoutine(ctx, args));
+    const { routine } = await agentRoutine(ctx, args);
+    await removeRoutine(ctx, routine);
     return null;
   },
 });
 
-export const listRoutinesForCoordinator = internalQuery({
-  args: coordinatorArgs,
+export const listRoutinesForAgent = internalQuery({
+  args: agentArgs,
   returns: v.array(
     v.object({
       routineId: v.id("projectRoutines"),
@@ -472,8 +595,8 @@ export const listRoutinesForCoordinator = internalQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const { project } = await coordinatorProject(ctx, args);
-    const routines = await listProjectRoutines(ctx.db, project._id);
+    const { owner } = await agentOwner(ctx, args);
+    const routines = await listOwnerRoutines(ctx.db, owner);
     return routines.sort(byEnabledThenCreated).map((routine) => ({
       routineId: routine._id,
       title: routine.title,

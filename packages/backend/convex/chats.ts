@@ -74,14 +74,19 @@ const sendArgs = {
 
 const sendArgsValidator = v.object(sendArgs);
 
-async function rememberProjectTimeZone(
+async function rememberTimeZone(
   ctx: AuthMutationCtx,
-  project: Doc<"projects">,
+  project: Doc<"projects"> | undefined,
   timeZone: string | undefined,
 ): Promise<void> {
-  if (timeZone === undefined || timeZone === project.timeZone) return;
-  if (!isValidTimeZone(timeZone)) return;
-  await ctx.db.patch(project._id, { timeZone });
+  if (timeZone === undefined || !isValidTimeZone(timeZone)) return;
+  if (project && project.timeZone !== timeZone) {
+    await ctx.db.patch(project._id, { timeZone });
+  }
+  const user = await ctx.db.get(ctx.userId);
+  if (user && user.timeZone !== timeZone) {
+    await ctx.db.patch(user._id, { timeZone });
+  }
 }
 
 /**
@@ -102,9 +107,7 @@ export async function sendChatMessage(
   if (!message) return null;
   const { chat, entity } = await resolveWritableChat(ctx, args.target);
   if (!chat.canReply) throw new Error("This chat is closed");
-  if (entity.kind === "project") {
-    await rememberProjectTimeZone(ctx, entity.project, args.timeZone);
-  }
+  await rememberTimeZone(ctx, entity.kind === "project" ? entity.project : undefined, args.timeZone);
   const context =
     entity.kind === "session"
       ? entity.context

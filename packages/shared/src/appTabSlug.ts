@@ -10,6 +10,7 @@ export const SANDBOX_TABS = [
   "artifacts",
   "documents",
   "replies",
+  "routines",
 ] as const;
 export type SandboxTab = (typeof SANDBOX_TABS)[number];
 

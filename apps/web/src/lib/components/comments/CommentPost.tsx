@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { IconLink, IconMessages } from "@tabler/icons-react";
-import { cn } from "@vvedantb/ui";
+import { UserAvatar, cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import type { AccentColor } from "@eva/shared/themeTokens";
-import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   ChatMessageContextMenu,
   ChatMessageMenuButton,
@@ -67,7 +66,8 @@ export function CommentPost({
           {author.kind === "eva" ? (
             <IconEva title="Eva" size={20} />
           ) : (
-            <InitialsAvatar 
+            <UserAvatar
+              size={20}
               user={{ fullName: author.name, accentColor: author.accentColor }}
             />
           )}

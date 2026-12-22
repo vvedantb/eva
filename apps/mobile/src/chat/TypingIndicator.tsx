@@ -9,7 +9,7 @@ import {
 import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { IconEva } from "@vvedantb/native-ui/brand";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
+import { UserAvatar } from "@vvedantb/native-ui/primitives";
 import { useScheme } from "@/ui/theme";
 
 const DOT_FADE = { duration: 420 };
@@ -57,7 +57,7 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <InitialsAvatar user={{ firstName: typer.firstName, accentColor: typer.accentColor }} size={CHAT_AVATAR_SIZE} />}
+      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <UserAvatar user={{ firstName: typer.firstName, accentColor: typer.accentColor }} size={CHAT_AVATAR_SIZE} />}
     </View>
   );
 }

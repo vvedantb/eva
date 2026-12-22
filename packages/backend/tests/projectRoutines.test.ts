@@ -152,3 +152,196 @@ describe("project routine tick", () => {
     TIMEOUT_MS,
   );
 });
+
+async function sessionFixture() {
+  const f = await fixture({ enabled: false });
+  const ids = await f.t.run(async (ctx) => {
+    const project = await ctx.db.get(f.projectId);
+    if (!project) throw new Error("no project");
+    const sessionId = await ctx.db.insert("sessions", {
+      repoId: project.repoId,
+      userId: project.userId,
+      title: "Session",
+      status: "closed",
+      workStatus: "in_progress",
+      numId: 7,
+    });
+    return { sessionId, userId: project.userId, repoId: project.repoId };
+  });
+  const agent = {
+    owner: { kind: "work" as const, sessionId: String(ids.sessionId) },
+    userId: String(ids.userId),
+  };
+  const queued = () =>
+    f.t.run(async (ctx) => await ctx.db.query("queuedMessages").collect());
+  const sent = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("messages").collect()).filter(
+        (row) => row.systemSender?.kind === "routine",
+      ),
+    );
+  return { ...f, ...ids, agent, queued, sent };
+}
+
+describe("session routines", () => {
+  const create = internal._projects.routines.createRoutineAsAgent;
+  const daily = { title: "Digest", prompt: "Post the digest.", cron: "0 9 * * *" };
+
+  test(
+    "a run posts the prompt in the session's own chat and wakes no coordinator",
+    async () => {
+      const f = await sessionFixture();
+      const { routineId, when } = await f.t.mutation(create, {
+        ...f.agent,
+        ...daily,
+        timeZone: "Europe/London",
+      });
+      expect(when).toBe("Daily 09:00");
+      expect(await tick(f.t, routineId)).toBe("woke");
+      const posts = [...(await f.queued()), ...(await f.sent())];
+      expect(posts).toHaveLength(1);
+      expect(posts[0]?.content).toContain("Post the digest.");
+      expect(posts[0]?.systemSender).toEqual({
+        kind: "routine",
+        routineId,
+        name: "Digest",
+      });
+      expect((await state(f.t, f.projectId, routineId)).wakes).toHaveLength(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a run is skipped while the last one still waits in the queue, and when the session is done",
+    async () => {
+      const f = await sessionFixture();
+      const { routineId } = await f.t.mutation(create, {
+        ...f.agent,
+        ...daily,
+        timeZone: "UTC",
+      });
+      await f.t.run(async (ctx) => {
+        const chatId = await ctx.db.insert("sessionChats", {
+          sessionId: f.sessionId,
+          repoId: f.repoId,
+          userId: f.userId,
+        });
+        await ctx.db.insert("queuedMessages", {
+          parentId: chatId,
+          content: "waiting",
+          createdAt: 0,
+          order: 0,
+          userId: f.userId,
+          systemSender: { kind: "routine", routineId, name: "Digest" },
+        });
+      });
+      expect(await tick(f.t, routineId)).toBe("skipped");
+      await f.t.run(async (ctx) => {
+        for (const row of await ctx.db.query("queuedMessages").collect()) {
+          await ctx.db.delete(row._id);
+        }
+        await ctx.db.patch(f.sessionId, { archive: { archivedAt: 1 } });
+      });
+      expect(await tick(f.t, routineId)).toBe("skipped");
+      expect([...(await f.queued()), ...(await f.sent())]).toHaveLength(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a session that joins a project loses its own routines",
+    async () => {
+      const f = await sessionFixture();
+      const { routineId } = await f.t.mutation(create, {
+        ...f.agent,
+        ...daily,
+        timeZone: "UTC",
+      });
+      await f.t.run((ctx) =>
+        ctx.db.patch(f.sessionId, { projectId: f.projectId }),
+      );
+      expect(await tick(f.t, routineId)).toBe("off");
+      const after = await state(f.t, f.projectId, routineId);
+      expect(after.routine?.enabled).toBe(false);
+      expect(after.alerts[0]?.content).toContain("now in a project");
+      await expect(
+        f.t.mutation(create, { ...f.agent, ...daily, timeZone: "UTC" }),
+      ).rejects.toThrow("have its own routines");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a cron reads in the person's time zone and is refused while it is unknown",
+    async () => {
+      const f = await sessionFixture();
+      await expect(
+        f.t.mutation(create, { ...f.agent, ...daily }),
+      ).rejects.toThrow("time zone is not known");
+      await f.t.run((ctx) =>
+        ctx.db.patch(f.userId, { timeZone: "Asia/Tokyo" }),
+      );
+      const { routineId } = await f.t.mutation(create, { ...f.agent, ...daily });
+      expect((await state(f.t, f.projectId, routineId)).routine?.trigger).toEqual({
+        kind: "cron",
+        cron: "0 9 * * *",
+        timeZone: "Asia/Tokyo",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "one chat cannot change another chat's routine",
+    async () => {
+      const f = await sessionFixture();
+      await expect(
+        f.t.mutation(internal._projects.routines.deleteRoutineAsAgent, {
+          ...f.agent,
+          routineId: String(f.routineId),
+        }),
+      ).rejects.toThrow("no such routine");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a merged PR runs the session's own event routine",
+    async () => {
+      const f = await sessionFixture();
+      const { routineId } = await f.t.mutation(create, {
+        ...f.agent,
+        title: "After merge",
+        prompt: "Start the next step.",
+        events: ["pr_merged"],
+      });
+      const prUrl = "https://github.com/vvedantb/eva/pull/9";
+      await f.t.run((ctx) =>
+        ctx.db.insert("pullRequests", {
+          repoId: f.repoId,
+          prUrl,
+          prNumber: 9,
+          state: "merged",
+          primary: true,
+          origin: "eva",
+          owner: { kind: "session", sessionId: f.sessionId },
+          createdAt: 1,
+          updatedAt: 1,
+        }),
+      );
+      await f.t.mutation(internal._automationEvents.dispatch.dispatch, {
+        event: {
+          kind: "pr_merged",
+          owner: "vvedantb",
+          name: "eva",
+          prUrl,
+          prNumber: 9,
+          title: "Step one",
+          headSha: "abc",
+        },
+      });
+      expect((await state(f.t, f.projectId, routineId)).routine?.lastOutcome).toBe("woke");
+    },
+    TIMEOUT_MS,
+  );
+});
