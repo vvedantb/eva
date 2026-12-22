@@ -1,4 +1,4 @@
-import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, type UserInitialsFields, type ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_AVATAR_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_NAME_INSET } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
@@ -72,7 +72,7 @@ export function TeammateBubble({
   joinsNext,
   children,
 }: {
-  sender: { firstName?: string; lastName?: string; fullName?: string } | undefined;
+  sender: UserInitialsFields | undefined;
   joinsNext: boolean;
   children: ReactNode;
 }) {

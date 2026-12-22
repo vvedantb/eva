@@ -4,6 +4,7 @@ import { cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
+import type { AccentColor } from "@eva/shared/themeTokens";
 import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   ChatMessageContextMenu,
@@ -12,7 +13,17 @@ import {
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import { copyLink } from "@/lib/utils/copyLink";
 
-export type CommentAuthor = { kind: "eva" } | { kind: "person"; name: string };
+export type CommentAuthor =
+  | { kind: "eva" }
+  | { kind: "person"; name: string; accentColor: AccentColor | undefined };
+
+/** The author of a comment, thread post or thread root, as the backend sends it. */
+export function personAuthor(post: {
+  author: string;
+  authorAccent?: AccentColor;
+}): CommentAuthor {
+  return { kind: "person", name: post.author, accentColor: post.authorAccent };
+}
 
 /**
  * One comment or reply: avatar, name, time and the dots menu over `children`,
@@ -56,7 +67,9 @@ export function CommentPost({
           {author.kind === "eva" ? (
             <IconEva title="Eva" size={20} />
           ) : (
-            <InitialsAvatar user={{ fullName: author.name }} />
+            <InitialsAvatar 
+              user={{ fullName: author.name, accentColor: author.accentColor }}
+            />
           )}
           <span className="min-w-0 truncate font-medium text-foreground">
             {author.kind === "eva" ? "Eva" : author.name}

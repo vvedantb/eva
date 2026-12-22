@@ -201,7 +201,7 @@ export function CommentCard({
   const waiting = previewCommentWaitingText(comment);
   return (
     <ThreadCard
-      avatar={<InitialsAvatar user={{ fullName: comment.author }} size={16} />}
+      avatar={<InitialsAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
       author={comment.author}
       at={comment.timestamp}
       dimmed={resolved !== undefined}

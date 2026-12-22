@@ -40,7 +40,7 @@ export function MentionMenu({
         description={item.description}
         leading={
           person ? (
-            <InitialsAvatar user={{ fullName: item.label }} size={24} />
+            <InitialsAvatar user={{ fullName: item.label, accentColor: item.accentColor }} size={24} />
           ) : undefined
         }
         trailing={Kind && !otherRepo ? <Kind size={16} color={muted} /> : undefined}

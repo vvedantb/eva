@@ -4,7 +4,7 @@ import { Button, ConversationEmptyState } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
-import { commentMenuItems } from "@/lib/components/comments/CommentPost";
+import { commentMenuItems, personAuthor } from "@/lib/components/comments/CommentPost";
 import { ThreadCard } from "@/lib/components/comments/ThreadCard";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { PreviewCommentCard } from "@/lib/components/previewComments/PreviewCommentCard";
@@ -112,7 +112,7 @@ function ChatThreadCard({
     <ThreadCard
       author={
         thread.authorId
-          ? { kind: "person", name: thread.author }
+          ? personAuthor(thread)
           : { kind: "eva" }
       }
       at={thread.rootAt}

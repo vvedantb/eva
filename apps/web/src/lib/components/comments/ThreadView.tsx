@@ -41,7 +41,7 @@ import {
   type PreviewComment,
 } from "@/lib/components/previewComments/PreviewCommentCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { CommentPost, commentMenuItems } from "./CommentPost";
+import { CommentPost, commentMenuItems, personAuthor } from "./CommentPost";
 
 type Thread = NonNullable<FunctionReturnType<typeof api.threads.posts>>;
 type Post = Thread["posts"][number];
@@ -233,7 +233,7 @@ function RootPost({
     const { post } = thread.root;
     return (
       <CommentPost
-        author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
+        author={post.eva ? { kind: "eva" } : personAuthor(post)}
         at={post.timestamp}
         content={post.text}
         menuItems={commentMenuItems({ linkHref })}
@@ -246,7 +246,7 @@ function RootPost({
   const { comment } = thread.root;
   return (
     <CommentPost
-      author={{ kind: "person", name: comment.author }}
+      author={personAuthor(comment)}
       at={comment.timestamp}
       content={comment.feedback}
       menuItems={commentMenuItems({ linkHref })}
@@ -291,7 +291,7 @@ function ReplyPost({
     <CommentPost
       commentId={post.id}
       className={linked ? "rounded-control t-anchor-flash" : undefined}
-      author={post.eva ? { kind: "eva" } : { kind: "person", name: post.author }}
+      author={post.eva ? { kind: "eva" } : personAuthor(post)}
       at={post.timestamp}
       content={post.working ? "" : post.text}
       menuItems={commentMenuItems({ linkHref })}

@@ -39,8 +39,8 @@ import {
   MAX_COMMENTS,
   feedbackOf,
   isPreviewCommentRoot,
-  nameOf,
-  namesOf,
+  authorOf,
+  peopleOf,
   pinOf,
   postedComments,
   previewCommentValidator,
@@ -84,9 +84,9 @@ async function listComments(
     .filter(isPreviewCommentRoot)
     .sort((a, b) => b._creationTime - a._creationTime)
     .slice(0, MAX_COMMENTS);
-  const [messages, names] = await Promise.all([
+  const [messages, people] = await Promise.all([
     postedComments(ctx, newest, userId, wait),
-    namesOf(ctx, queued.flatMap((row) => (row.userId ? [row.userId] : []))),
+    peopleOf(ctx, queued.flatMap((row) => (row.userId ? [row.userId] : []))),
   ]);
   const waiting = await Promise.all(
     queued.flatMap((row) => {
@@ -96,7 +96,7 @@ async function listComments(
         pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
           kind: "queued" as const,
           id: row._id,
-          author: nameOf(names, row.userId),
+          ...authorOf(people, row.userId),
           feedback: feedbackOf(row.displayContent ?? row.content),
           ...pin,
           ...(heldUntil !== undefined ? { heldUntil } : {}),

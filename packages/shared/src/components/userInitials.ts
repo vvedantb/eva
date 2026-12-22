@@ -1,8 +1,11 @@
+import type { AccentColor } from "../themeTokens";
+
 export interface UserInitialsFields {
   firstName?: string | null;
   lastName?: string | null;
   fullName?: string | null;
   email?: string | null;
+  accentColor?: AccentColor | null;
 }
 
 function firstLetter(text: string): string {
