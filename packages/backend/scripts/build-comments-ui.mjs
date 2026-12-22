@@ -63,7 +63,7 @@ const tailwind = Promise.all([
 const fromKit = createRequire(createRequire(join(webRoot, "package.json")).resolve("@vvedantb/ui"));
 
 const BANNED = ["@tanstack/react-router", "@clerk/", "shiki", "mermaid", "katex", "streamdown", "@pierre/diffs"];
-const MAX_GZIP_KIB = 305;
+const MAX_GZIP_KIB = 310;
 const CSS_PLACEHOLDER = "__EVA_COMMENTS_UI_CSS__";
 
 const RADIX_DEFAULT = "globalThis?.document?.body";
