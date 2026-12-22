@@ -154,6 +154,15 @@ export async function hasActiveTaskRun(
   return await hasQueuedTaskRun(db, session._id);
 }
 
+/** Why a due schedule cannot start this session's run, or null if it can. */
+export async function scheduledRunBlocker(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "_id" | "workStatus">,
+): Promise<string | null> {
+  if (await hasActiveTaskRun(db, session)) return "A run was already active.";
+  return session.workStatus === "todo" ? null : "It was no longer in To Do.";
+}
+
 async function askFiledSince(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
