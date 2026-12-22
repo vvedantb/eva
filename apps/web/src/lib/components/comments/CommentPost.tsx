@@ -4,7 +4,6 @@ import { cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
-import { previewAuthorInitials } from "@eva/shared/previewComments";
 import { InitialsAvatar } from "@eva/shared/user-initials";
 import {
   ChatMessageContextMenu,
@@ -57,7 +56,7 @@ export function CommentPost({
           {author.kind === "eva" ? (
             <IconEva title="Eva" size={20} />
           ) : (
-            <InitialsAvatar initials={previewAuthorInitials(author.name)} />
+            <InitialsAvatar user={{ fullName: author.name }} />
           )}
           <span className="min-w-0 truncate font-medium text-foreground">
             {author.kind === "eva" ? "Eva" : author.name}

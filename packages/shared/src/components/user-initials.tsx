@@ -15,47 +15,111 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
-import { userInitials, type UserInitialsFields } from "./userInitials";
-
-const ONLINE_THRESHOLD_MS = 120_000;
+import {
+  AVATAR_TEXT_EMBOSS,
+  avatarTone,
+  avatarToneStyle,
+  NEUTRAL_AVATAR_TONE,
+  PRESENCE_DOT_COLOR,
+  presenceOf,
+  type AvatarTone,
+  type Presence,
+} from "../avatarTone";
+import {
+  userDisplayName,
+  userInitials,
+  type UserInitialsFields,
+} from "./userInitials";
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
 type AvatarSize = "sm" | "md" | "lg" | "xl" | "chat";
 
 const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
-  sm: "size-5 text-[10px]",
+  sm: "size-5 text-[9px]",
   md: "size-7 text-[11px]",
   lg: "size-9 text-[13px]",
   xl: "size-14 text-lg",
-  chat: "text-[11px]",
+  chat: "text-[10px]",
 };
 
-export function InitialsAvatar({
-  initials,
-  size = "sm",
+const TEXT_SHADOW = `0 ${AVATAR_TEXT_EMBOSS.offsetY}px 0 ${AVATAR_TEXT_EMBOSS.color}`;
+
+export function AvatarDisc({
+  tone,
+  size,
   className,
+  children,
 }: {
-  initials: string;
-  size?: AvatarSize;
+  tone: AvatarTone;
+  size: AvatarSize;
   className?: string;
+  children: ReactNode;
 }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-medium leading-none text-accent-soft-foreground",
+        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium leading-none",
         AVATAR_SIZE_CLASS[size],
         className,
       )}
-      style={
-        size === "chat"
+      style={{
+        ...avatarToneStyle(tone),
+        textShadow: TEXT_SHADOW,
+        ...(size === "chat"
           ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
-          : undefined
-      }
+          : undefined),
+      }}
     >
-      {initials}
+      {children}
     </span>
+  );
+}
+
+/** Tinted, glossy initials disc; no user shows a neutral "?". */
+export function InitialsAvatar({
+  user,
+  size = "sm",
+  className,
+}: {
+  user: UserInitialsFields | undefined;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  if (!user) {
+    return (
+      <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
+        ?
+      </AvatarDisc>
+    );
+  }
+  const initials = userInitials(user);
+  return (
+    <AvatarDisc
+      tone={avatarTone(userDisplayName(user) || (user.email ?? ""))}
+      size={size}
+      className={className}
+    >
+      {size === "sm" ? Array.from(initials)[0] : initials}
+    </AvatarDisc>
+  );
+}
+
+/** Neutral "+N" disc that ends a facepile. */
+export function OverflowAvatar({
+  count,
+  size = "sm",
+  className,
+}: {
+  count: number;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  return (
+    <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
+      +{count}
+    </AvatarDisc>
   );
 }
 
@@ -63,14 +127,6 @@ const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
 function isUsersTableId(id: string): id is Id<"users"> {
   return USER_ID_PATTERN.test(id);
-}
-
-function getUserName(user: UserFields): string {
-  return (
-    `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() ||
-    user.fullName ||
-    ""
-  );
 }
 
 export function UserInitials({
@@ -93,17 +149,12 @@ export function UserInitials({
   const user = preloadedUser ?? fetchedUser;
   if (!user) return null;
 
-  const name = getUserName(user);
-  const online = !!user.lastSeenAt && Date.now() - user.lastSeenAt < 120_000;
-  const presenceSuffix = online
-    ? " · Online"
-    : user.lastSeenAt
-      ? ` · Active ${compactRelativeTime(user.lastSeenAt)}`
-      : "";
+  const name = userDisplayName(user);
+  const presence = presenceOf(user.lastSeenAt, Date.now());
   const tooltip = (
     <>
       <span data-pii>{name}</span>
-      {presenceSuffix}
+      {presence.kind === "offline" ? "" : ` · ${presenceLabel(presence)}`}
     </>
   );
   const dotSize =
@@ -116,13 +167,15 @@ export function UserInitials({
           : "h-2 w-2";
 
   const avatar = (
-    <div className="relative flex items-center justify-center rounded-full">
-      <InitialsAvatar initials={userInitials(user)} size={size} />
-      {!hideLastSeen && user.lastSeenAt && (
+    <div className="relative flex w-fit shrink-0 items-center justify-center rounded-full">
+      <InitialsAvatar user={user} size={size} />
+      {!hideLastSeen && (
         <span
-          className={`absolute bottom-0 left-0 ${dotSize} block rounded-full border-2 border-background ${
-            online ? "bg-success" : "bg-warning"
-          }`}
+          className={cn(
+            "absolute bottom-0 right-0 block rounded-full border-2 border-background",
+            dotSize,
+          )}
+          style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
         />
       )}
     </div>
@@ -170,18 +223,12 @@ function getDisplayName(user: UserProfile): string {
   return "Unknown";
 }
 
-function getPresence(lastSeenAt?: number | null): {
-  label: string;
-  online: boolean;
-} {
-  if (!lastSeenAt) {
-    return { label: "Offline", online: false };
+function presenceLabel(presence: Presence): string {
+  if (presence.kind === "online") return "Online";
+  if (presence.kind === "away") {
+    return `Active ${compactRelativeTime(presence.lastSeenAt)}`;
   }
-  const online = Date.now() - lastSeenAt < ONLINE_THRESHOLD_MS;
-  if (online) {
-    return { label: "Online", online: true };
-  }
-  return { label: `Active ${compactRelativeTime(lastSeenAt)}`, online: false };
+  return "Offline";
 }
 
 function MailIcon({ className }: { className?: string }) {
@@ -238,7 +285,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
 
   const name = getDisplayName(user);
   const roleLabel = getRoleLabel(user.role);
-  const presence = getPresence(user.lastSeenAt);
+  const presence = presenceOf(user.lastSeenAt, Date.now());
 
   return (
     <ProfileCardShell>
@@ -296,18 +343,18 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
               aria-hidden
             >
               <span
-                className={
-                  "size-1.5 rounded-full " +
-                  (presence.online ? "bg-success" : "bg-muted-foreground/40")
-                }
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
               />
             </span>
             <span
               className={
-                presence.online ? "text-foreground" : "text-muted-foreground"
+                presence.kind === "online"
+                  ? "text-foreground"
+                  : "text-muted-foreground"
               }
             >
-              {presence.label}
+              {presenceLabel(presence)}
             </span>
           </div>
         </div>

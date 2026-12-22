@@ -2,7 +2,6 @@ import { EVA_MENTION_ITEM } from "./chatMessageRoute";
 import { mentionsEva, withEvaMentionToken, type ChatMessageRoute } from "./evaMention";
 import { CHIP_TOKEN_REGEX } from "./mentionText";
 import type { PickerItem } from "./mentionPicker";
-import { userInitials } from "./components/userInitials";
 
 export type PreviewCommentLike = { pagePath: string } & ({ kind: "queued" } | { kind: "message"; resolved?: object });
 
@@ -239,10 +238,6 @@ export function previewThreadStep(ids: readonly string[], id: string, step: -1 |
   const index = ids.indexOf(id);
   if (index === -1) return null;
   return ids[index + step] ?? null;
-}
-
-export function previewAuthorInitials(name: string): string {
-  return userInitials({ fullName: name });
 }
 
 export type PreviewCommentTextPart = { kind: "text"; text: string } | { kind: "chip"; text: string };

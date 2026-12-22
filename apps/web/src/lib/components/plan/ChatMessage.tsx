@@ -1,12 +1,10 @@
 import {
-  Avatar,
-  AvatarFallback,
   Message as AIMessage,
   MessageContent,
   tokenTransition,
   Markdown,
 } from "@vvedantb/ui";
-import { UserInitials } from "@eva/shared/user-initials";
+import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 import dayjs from "@eva/shared/dates";
 import type { Id } from "@eva/backend";
@@ -94,15 +92,7 @@ export function ChatMessage({
                 </span>
               </div>
             ) : null}
-            {userId ? (
-              <UserInitials userId={userId} hideLastSeen size="md" />
-            ) : (
-              <Avatar className="h-7 w-7">
-                <AvatarFallback className="bg-secondary text-xs text-muted-foreground">
-                  U
-                </AvatarFallback>
-              </Avatar>
-            )}
+            <UserMessageAvatar userId={userId} size="md" />
           </div>
         )}
       </AIMessage>
