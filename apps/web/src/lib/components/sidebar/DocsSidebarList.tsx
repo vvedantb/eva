@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
+import { isListedDoc } from "@eva/shared/docList";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Button,
@@ -70,7 +71,7 @@ function docHref({ repo, segment }: DocWithApp, section: DocsSection): string {
 /**
  * Every app's documents in one list, most recently updated first, each row
  * led by its app's logo. Chat documents show only when the section's "Show
- * chat documents" option is on. Documents hides PR recaps and adds a context menu;
+ * chat documents" option is on. Documents lists only `isListedDoc` rows and adds a context menu;
  * Testing Arena links each row to its test page.
  */
 export function DocsSidebarList({
@@ -96,7 +97,7 @@ export function DocsSidebarList({
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   const seen = new Set<string>();
   const rows = docs
-    .filter((doc) => section !== "documents" || doc.kind !== "pr-recap")
+    .filter((doc) => section !== "documents" || isListedDoc(doc))
     .filter((doc) => showChatDocs || !doc.source)
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((doc): DocWithApp[] => {

@@ -69,6 +69,7 @@
     "./duration": "./src/utils/duration.ts",
     "./escapeHtml": "./src/escapeHtml.ts",
     "./docAuthoring": "./src/docAuthoring.ts",
+    "./docList": "./src/docList.ts",
     "./evaMark": "./src/evaMark.ts",
     "./evaTheme": "./src/evaTheme.ts",
     "./themeTokens": "./src/themeTokens.ts",

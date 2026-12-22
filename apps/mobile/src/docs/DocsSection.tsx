@@ -15,6 +15,7 @@ import { ConfirmDialog, EmptyState, ListDivider, SheetRow, MenuDivider, MenuShee
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { usePerAppRows } from "@eva/shared/appFilter";
+import { isListedDoc } from "@eva/shared/docList";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
@@ -61,8 +62,8 @@ export function DocsOptionsButton() {
 
 /**
  * Every app's documents in one list, most recently updated first, each row
- * led by its app's logo, as the web's Documents rail. PR recaps stay hidden;
- * chat documents show while "Show chat documents" is on.
+ * led by its app's logo, as the web's Documents rail. Only `isListedDoc`
+ * rows show; chat documents show while "Show chat documents" is on.
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
@@ -78,7 +79,7 @@ export function DocsSection() {
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   const seen = new Set<string>();
   const rows = docs
-    .filter((doc) => doc.kind !== "pr-recap")
+    .filter(isListedDoc)
     .filter((doc) => showChatDocs || !doc.source)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((doc) => {
