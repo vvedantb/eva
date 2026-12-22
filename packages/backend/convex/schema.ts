@@ -273,6 +273,12 @@ const schema = defineSchema({
       "deletedAt",
       "coordinatorRetries",
     ])
+    .index("by_repo_project_deleted_review", [
+      "repoId",
+      "projectId",
+      "deletedAt",
+      "review.askedAt",
+    ])
     .index("by_project_deleted_pr", ["projectId", "deletedAt", "prState"])
     .index("by_coordinator_of", ["coordinatorOf"])
     .index("by_preview_of", ["previewOf"])
@@ -430,6 +436,7 @@ const schema = defineSchema({
       "read",
     ])
     .index("by_repo", ["repoId"])
+    .index("by_chat_target_type_read", ["chatTarget", "type", "read"])
     .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),

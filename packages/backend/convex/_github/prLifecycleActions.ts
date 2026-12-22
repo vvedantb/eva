@@ -10,9 +10,7 @@ export type PrLifecycleBaseArgs = {
 
 export type PrLifecycleTransition =
   | { kind: "close" }
-  | { kind: "reopen"; asReady: boolean }
-  | { kind: "ready" }
-  | { kind: "draft" };
+  | { kind: "reopen"; asReady: boolean };
 
 export async function schedulePrLifecycleActions(
   ctx: Pick<MutationCtx, "scheduler">,
@@ -27,41 +25,9 @@ export async function schedulePrLifecycleActions(
     );
     return;
   }
-  if (transition.kind === "reopen") {
-    await ctx.scheduler.runAfter(
-      0,
-      internal.taskWorkflowActions.reopenPullRequest,
-      { ...baseArgs, asReady: transition.asReady },
-    );
-    return;
-  }
-  if (transition.kind === "ready") {
-    await ctx.scheduler.runAfter(
-      0,
-      internal.taskWorkflowActions.markPrReadyForReview,
-      baseArgs,
-    );
-    return;
-  }
   await ctx.scheduler.runAfter(
     0,
-    internal.taskWorkflowActions.convertPrToDraft,
-    baseArgs,
+    internal.taskWorkflowActions.reopenPullRequest,
+    { ...baseArgs, asReady: transition.asReady },
   );
-}
-
-export function selectPrLifecycleTransition(params: {
-  enteringCancelled: boolean;
-  leavingCancelled: boolean;
-  enteringCodeReview: boolean;
-  leavingCodeReview: boolean;
-  asReadyOnReopen: boolean;
-}): PrLifecycleTransition | null {
-  if (params.enteringCancelled) return { kind: "close" };
-  if (params.leavingCancelled) {
-    return { kind: "reopen", asReady: params.asReadyOnReopen };
-  }
-  if (params.enteringCodeReview) return { kind: "ready" };
-  if (params.leavingCodeReview) return { kind: "draft" };
-  return null;
 }

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
+  archiveAgentTask,
   assertProjectNotArchived,
   authMutation,
   authQuery,
@@ -19,21 +20,20 @@ import {
   type TaskRunTransition,
 } from "../_agentTasks/runState";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
+import { retireOwnedSession } from "../_sessions/ownedSession";
 import { closeTaskReports } from "./reports";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
 
+/** Cancels a project session's scheduled start. One that never started is deleted: there is no work to keep. */
 export async function cancelScheduledProjectTask(
   ctx: MutationCtx,
   session: WorkSession,
 ): Promise<TaskRunTransition> {
   const result = await cancelTaskRunSchedule(ctx, session._id);
   if (!result.ok || session.workStatus !== "todo") return result;
-  await ctx.db.patch(session._id, { workStatus: "cancelled", updatedAt: Date.now() });
-  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
-  await reconcileTaskCloseTimes(ctx, session._id);
+  await archiveAgentTask(ctx, session._id);
+  await retireOwnedSession(ctx, { kind: "work", sessionId: session._id });
   await closeTaskReports(ctx, session._id);
   return result;
 }

@@ -5,7 +5,6 @@ import schema from "../convex/schema";
 import {
   groupNeedsYou,
   needsYouGroupForProjectTask,
-  needsYouGroupForQuickTask,
   needsYouGroupForSession,
   needsYouSourceLabel,
 } from "@eva/shared/needsYou";
@@ -23,18 +22,7 @@ describe("Needs you rules", () => {
     expect(needsYouGroupForProjectTask(undefined)).toBeUndefined();
   });
 
-  test("a quick task waits on its open PR or its failed run", () => {
-    const base = { lastRunFailed: false };
-    expect(
-      needsYouGroupForQuickTask({ ...base, status: "code_review", prState: "open" }),
-    ).toBe("review");
-    expect(
-      needsYouGroupForQuickTask({ ...base, status: "code_review", prState: "draft" }),
-    ).toBeUndefined();
-    expect(
-      needsYouGroupForQuickTask({ status: "todo", lastRunFailed: true }),
-    ).toBe("failed");
-    expect(needsYouGroupForQuickTask({ ...base, status: "todo" })).toBeUndefined();
+  test("a session waits for review while its PR is open", () => {
     expect(needsYouGroupForSession({ prState: "open" })).toBe("review");
     expect(needsYouGroupForSession({ prState: "merged" })).toBeUndefined();
   });
@@ -91,7 +79,7 @@ describe("needsYou.list", () => {
       await ctx.db.insert("sessions", {
         ...work,
         title: "Fix login test",
-        workStatus: "code_review",
+        workStatus: "in_progress",
         prState: "open",
         prUrl: "https://github.com/vvedantb/eva/pull/1466",
         numId: 2,
@@ -123,7 +111,7 @@ describe("needsYou.list", () => {
       await ctx.db.insert("sessions", {
         ...work,
         title: "Someone else's PR",
-        workStatus: "code_review",
+        workStatus: "in_progress",
         prState: "open",
         prUrl: "https://github.com/vvedantb/eva/pull/1467",
         numId: 4,
@@ -159,20 +147,23 @@ test("large projects keep open reviews, escalated asks and retry failures withou
     const projectId = await db.insert("projects", { repoId, userId, title: "Project", rawInput: "Test" });
     const base = { projectId, repoId, userId: other, createdBy: other, status: "closed" as const, updatedAt: 3, createdAt: 1 };
     for (let i = 0; i < 500; i++) {
-      await db.insert("sessions", { ...base, title: "History", workStatus: i % 2 ? "done" : "cancelled" });
+      await db.insert("sessions", { ...base, title: "History", workStatus: "done" });
     }
     await db.insert("sessions", {
       coordinatorOf: projectId, repoId, userId, title: "Coordinator",
       status: "closed", lastTurnFinishedAt: 10,
     });
-    for (const workStatus of ["in_progress", "draft", "cancelled", "business_review"] as const) {
-      const sessionId = await db.insert("sessions", {
-        ...base, title: workStatus, workStatus, prState: workStatus === "business_review" ? "open" : undefined,
-      });
+    for (const [title, workStatus, prState] of [
+      ["Asks", "in_progress", undefined],
+      ["Draft", "draft", undefined],
+      ["Finished", "done", undefined],
+      ["Asks with a PR", "in_progress", "open"],
+    ] as const) {
+      const sessionId = await db.insert("sessions", { ...base, title, workStatus, prState });
       await db.insert("projectTaskReports", { projectId, sessionId, kind: "ask", state: "open", text: "Waiting", createdAt: 2 });
     }
-    await db.insert("sessions", { ...base, title: "Review", workStatus: "done", prState: "open" });
-    await db.insert("sessions", { ...base, title: "Archived", workStatus: "code_review", prState: "open", deletedAt: 4 });
+    await db.insert("sessions", { ...base, title: "Review", workStatus: "in_progress", prState: "open" });
+    await db.insert("sessions", { ...base, title: "Archived", workStatus: "in_progress", prState: "open", deletedAt: 4 });
     const sessionId = await db.insert("sessions", { ...base, title: "Failed", workStatus: "todo", coordinatorRetries: 1 });
     await db.insert("turns", {
       repoId, sessionId, entityId: sessionId, streamingEntityId: String(sessionId),
@@ -183,6 +174,6 @@ test("large projects keep open reviews, escalated asks and retry failures withou
   const user = t.withIdentity({ subject: CLERK_ID });
   const rows = await user.query(api.needsYou.list, {});
   expect(rows.map(row => [row.title, row.group])).toEqual([
-    ["in_progress", "question"], ["business_review", "question"], ["Review", "review"], ["Failed", "failed"],
+    ["Asks", "question"], ["Asks with a PR", "question"], ["Review", "review"], ["Failed", "failed"],
   ]);
 });

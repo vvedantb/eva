@@ -16,7 +16,6 @@ type TaskDetailsData = Pick<
   ReturnType<typeof useTaskDetail>,
   | "status"
   | "projects"
-  | "hasActiveRun"
   | "isArchived"
   | "canEditTaskText"
   | "baseBranch"
@@ -38,7 +37,6 @@ export function TaskDetailsPane({
   const {
     status,
     projects,
-    hasActiveRun,
     isArchived,
     canEditTaskText: canEditText,
     baseBranch,
@@ -54,7 +52,6 @@ export function TaskDetailsPane({
             numId={task.numId}
             title={task.title}
             canEditTaskText={canEditText}
-            hasActiveRun={hasActiveRun}
             taskId={taskId}
           />
           <TaskRepoBadges sessionId={taskId} />
@@ -74,7 +71,6 @@ export function TaskDetailsPane({
         <TaskDescription
           description={task.description}
           canEditTaskText={canEditText}
-          hasActiveRun={hasActiveRun}
           taskId={taskId}
           inline={true}
         />

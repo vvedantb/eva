@@ -456,7 +456,6 @@ export async function closeLivePullRequests(
 export async function reopenArchivedPullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
-  asReady?: boolean,
 ): Promise<void> {
   for (const row of await listOwnerPullRequests(ctx.db, owner)) {
     if (row.stateOnArchive === undefined) continue;
@@ -464,7 +463,7 @@ export async function reopenArchivedPullRequests(
       await ctx.db.patch(row._id, { stateOnArchive: undefined });
       continue;
     }
-    const ready = asReady ?? row.stateOnArchive === "open";
+    const ready = row.stateOnArchive === "open";
     await schedulePullRequestAction(ctx, row, { kind: "reopen", asReady: ready });
     await ctx.db.patch(row._id, {
       state: ready ? "open" : "draft",
@@ -473,36 +472,6 @@ export async function reopenArchivedPullRequests(
     });
   }
   await syncOwnerPrSummary(ctx, owner);
-}
-
-/**
- * Applies a lifecycle transition to an owner's PRs: close and reopen touch
- * every PR; ready and draft touch the primary PR and Eva's linked-repo PRs.
- */
-export async function applyPrLifecycleTransition(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-  transition: PrLifecycleTransition,
-): Promise<void> {
-  if (transition.kind === "close") {
-    await closeLivePullRequests(ctx, owner);
-    return;
-  }
-  if (transition.kind === "reopen") {
-    await reopenArchivedPullRequests(ctx, owner, transition.asReady);
-    return;
-  }
-  const rows = await listOwnerPullRequests(ctx.db, owner);
-  const targets = rows.filter(
-    (row) =>
-      (row.primary && !isLinkedRepoPullRequest(row)) ||
-      (isLinkedRepoPullRequest(row) && row.origin === "eva"),
-  );
-  for (const row of targets) {
-    if (isLivePrState(row.state)) {
-      await schedulePullRequestAction(ctx, row, transition);
-    }
-  }
 }
 
 const EVA_OWNER_BRANCH_KINDS = ["session", "task", "project"] as const;

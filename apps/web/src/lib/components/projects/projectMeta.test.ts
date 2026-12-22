@@ -50,10 +50,10 @@ describe("project meta", () => {
 
   it("splits progress by status in workflow order", () => {
     expect(
-      projectProgressSegments({ total: 4, todo: 2, in_progress: 0, business_review: 0, code_review: 1, done: 1, cancelled: 0 }),
+      projectProgressSegments({ total: 4, todo: 2, in_progress: 0, in_review: 1, done: 1 }),
     ).toEqual([
       { status: "todo", ratio: 0.5, offset: 0 },
-      { status: "code_review", ratio: 0.25, offset: 0.5 },
+      { status: "in_review", ratio: 0.25, offset: 0.5 },
       { status: "done", ratio: 0.25, offset: 0.75 },
     ]);
   });

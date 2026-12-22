@@ -6,7 +6,8 @@ import { loadLastSeenAt } from "./_users/lastSeen";
 import { isStandaloneSession } from "./_sessions/owner";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import { countTaskRuns, readRepoTaskRuns } from "./_agentTasks/taskRuns";
-import { asWorkSessions } from "./_agentTasks/workSessions";
+import { asWorkSessions, type WorkSession } from "./_sessions/record";
+import { STORED_TASK_STATUSES } from "./_validators/enums";
 
 type RepoId = Id<"githubRepos">;
 
@@ -22,10 +23,11 @@ async function readEachApp<T>(
 
 type WorkStat = {
   _id: Id<"sessions">;
-  status: NonNullable<Doc<"sessions">["workStatus"]>;
+  status: WorkSession["workStatus"];
   createdAt: number;
   updatedAt: number;
   createdBy: Id<"users">;
+  merged: boolean;
 };
 
 function workStats(rows: Doc<"sessions">[]): WorkStat[] {
@@ -35,6 +37,7 @@ function workStats(rows: Doc<"sessions">[]): WorkStat[] {
     createdAt: session.createdAt ?? session._creationTime,
     updatedAt: session.updatedAt ?? session._creationTime,
     createdBy: session.createdBy ?? session.userId,
+    merged: session.prState === "merged",
   }));
 }
 
@@ -66,20 +69,24 @@ async function readTasksUpdatedSince(
   );
 }
 
-async function countLiveTasksInStatus(
-  db: DatabaseReader,
-  repoId: RepoId,
-  status: "done" | "cancelled",
-): Promise<number> {
-  const rows = await readAllPages((cursor) =>
-    pagedReader(db)
-      .query("sessions")
-      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-        q.eq("repoId", repoId).eq("workStatus", status).eq("deletedAt", undefined),
-      )
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+async function readDoneTasks(db: DatabaseReader, repoId: RepoId): Promise<WorkStat[]> {
+  const perStatus = await Promise.all(
+    STORED_TASK_STATUSES.done.map((status) =>
+      readAllPages((cursor) =>
+        pagedReader(db)
+          .query("sessions")
+          .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+            q.eq("repoId", repoId).eq("workStatus", status).eq("deletedAt", undefined),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
+    ),
   );
-  return rows.length;
+  return workStats(perStatus.flat());
+}
+
+function percent(part: number, whole: number): number {
+  return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
 function readProjectsByRepo(
@@ -185,14 +192,10 @@ export const getShipRateStats = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return { tasksRan: 0, shipRate: 0 };
     }
-    const [done, cancelled] = await Promise.all([
-      countLiveTasksInStatus(ctx.db, args.repoId, "done"),
-      countLiveTasksInStatus(ctx.db, args.repoId, "cancelled"),
-    ]);
-    const tasksRan = done + cancelled;
+    const done = await readDoneTasks(ctx.db, args.repoId);
     return {
-      tasksRan,
-      shipRate: tasksRan > 0 ? Math.round((done / tasksRan) * 100) : 0,
+      tasksRan: done.length,
+      shipRate: percent(done.filter((task) => task.merged).length, done.length),
     };
   },
 });
@@ -317,7 +320,7 @@ export const getImpactStats = authQuery({
         }
       }
       let done = 0;
-      let cancelled = 0;
+      let shipped = 0;
       let doneWithRuns = 0;
       let firstTryTasks = 0;
       let agentWorkMs = 0;
@@ -326,12 +329,13 @@ export const getImpactStats = authQuery({
         if (from !== undefined && task.updatedAt < from) continue;
         if (task.status === "done") {
           done++;
+          if (task.merged) shipped++;
           const runCount = runCountByTaskId.get(task._id) ?? 0;
           if (runCount > 0) {
             doneWithRuns++;
             if (runCount === 1) firstTryTasks++;
           }
-        } else if (task.status === "cancelled") cancelled++;
+        }
         let firstPrAt: number | undefined;
         for (const pr of prsByTaskId.get(task._id) ?? []) {
           if (from !== undefined && pr.createdAt < from) continue;
@@ -356,14 +360,12 @@ export const getImpactStats = authQuery({
       for (const p of filteredProjects) {
         if (p.prUrl) prUrls.add(p.prUrl);
       }
-      const tasksRan = done + cancelled;
-      const rate = tasksRan > 0 ? Math.round((done / tasksRan) * 100) : 0;
       return {
         prsShipped: prUrls.size,
-        tasksRan,
+        tasksRan: done,
         totalSessions: filtered.length,
         sessionsWithPr: withPr,
-        shipRate: rate,
+        shipRate: percent(shipped, done),
         tasksCompleted: done,
         prsMerged: mergedPrUrls.size,
         mergeRate:
@@ -376,7 +378,7 @@ export const getImpactStats = authQuery({
             ? Math.round((firstTryTasks / doneWithRuns) * 100)
             : 0,
         agentWorkMs,
-        internal: { doneWithRuns, firstTryTasks },
+        internal: { doneWithRuns, firstTryTasks, shipped },
       };
     }
 
@@ -396,9 +398,7 @@ export const getImpactStats = authQuery({
         prevTasksRan,
         prevTasksCompleted,
         prevShipRate:
-          prevTasksRan > 0
-            ? Math.round((prevTasksCompleted / prevTasksRan) * 100)
-            : 0,
+          percent(prev.internal.shipped - currentInternal.shipped, prevTasksRan),
         prevPrsMerged: prev.prsMerged - current.prsMerged,
         prevFirstTryRate:
           prevDoneWithRuns > 0

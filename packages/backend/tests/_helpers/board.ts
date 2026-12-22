@@ -1,7 +1,7 @@
 import type { TestConvexForDataModel } from "convex-test";
 import { api } from "../../convex/_generated/api";
 import type { DataModel, Id } from "../../convex/_generated/dataModel";
-import { NON_DRAFT_TASK_STATUSES } from "../../convex/validators";
+import { BOARD_COLUMNS } from "@eva/shared";
 
 /** Every quick task the Board shows for a repo, read column by column as the apps do. */
 export async function readBoard(
@@ -9,10 +9,10 @@ export async function readBoard(
   repoId: Id<"githubRepos">,
 ) {
   const columns = await Promise.all(
-    NON_DRAFT_TASK_STATUSES.map((status) =>
+    BOARD_COLUMNS.map((column) =>
       asUser.query(api.sessions.listBoardPage, {
         repoIds: [repoId],
-        status,
+        column,
         q: "",
         user: "all",
         tags: [],

@@ -52,7 +52,6 @@ async function wakePending(
 function taskStuckReason(
   facts: Awaited<ReturnType<typeof projectTaskFacts>>,
 ): string | undefined {
-  if (facts.status === "cancelled") return undefined;
   if (facts.halted === "failed") return "failed";
   if (facts.halted === "cancelled") return "stopped";
   if (facts.usageLimited) return "hit a usage limit";

@@ -1,6 +1,15 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
-import { workCreatedAt } from "@eva/shared";
+import {
+  boardColumn,
+  firstNameFromUser,
+  groupByReviewer,
+  needsYouHint,
+  reviewGroupLabel,
+  workCreatedAt,
+  type BoardColumn,
+  type PickableTaskStatus,
+} from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
 import { QuickTaskCard } from "./QuickTaskCard";
@@ -12,16 +21,13 @@ import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
-  type QuickTask as Task,
   type QuickTaskColumns,
 } from "./boardFilters";
+import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 import { useBoardTaskMenu } from "./useBoardTaskMenu";
-import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
-
-type TaskStatus = Task["workStatus"];
 
 interface QuickTasksKanbanBoardProps {
   columns: QuickTaskColumns;
@@ -43,16 +49,22 @@ export function QuickTasksKanbanBoard({
   archived = false,
   placement,
 }: QuickTasksKanbanBoardProps) {
+  const now = useQuantizedNow(60 * 60_000);
   const { repoIds } = placement;
   const users = useQuery(api.users.listAll);
   const [{ statuses }] = useQuickTaskFilters();
   const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
-  const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
+  const visibleColumns = new Set<BoardColumn>(statuses);
+  const nameOf = (userId: string) => {
+    const user = users?.find((u) => u._id === userId);
+    return user ? (firstNameFromUser(user) ?? undefined) : undefined;
+  };
 
   const tasks = columns.tasks ?? [];
   const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
   const {
+    currentUserId,
     errorTaskIdSet,
     changeStatus,
     showRunAll,
@@ -61,21 +73,27 @@ export function QuickTasksKanbanBoard({
     runAllDialog,
   } = useQuickTaskBoardActions(tasks, archived);
 
-  const idsByStatus = new Map<TaskStatus, Id<"sessions">[]>();
+  const viewerId = currentUserId ?? undefined;
+  const reviewGroups = groupByReviewer(
+    tasks.filter((task) => boardColumn(task) === "in_review"),
+    viewerId,
+  );
+  const idsByColumn = new Map<BoardColumn, Id<"sessions">[]>([
+    ["in_review", reviewGroups.flatMap((group) => group.rows.map((task) => task._id))],
+  ]);
   for (const task of tasks) {
-    const column = idsByStatus.get(task.workStatus);
-    if (column) {
-      column.push(task._id);
-    } else {
-      idsByStatus.set(task.workStatus, [task._id]);
-    }
+    const column = boardColumn(task);
+    if (column === "in_review") continue;
+    const ids = idsByColumn.get(column);
+    if (ids) ids.push(task._id);
+    else idsByColumn.set(column, [task._id]);
   }
 
   if (tasks.length === 0 && todoDrafts.length === 0) {
     return null;
   }
 
-  const handleStatusChange = async (id: string, status: TaskStatus) => {
+  const handleStatusChange = async (id: string, status: PickableTaskStatus) => {
     const task = tasks.find((t) => t._id === id);
     if (task) await changeStatus(task._id, status);
   };
@@ -86,7 +104,31 @@ export function QuickTasksKanbanBoard({
       <KanbanBoard
         scrollKey={placement.scrollKey}
         items={tasks}
-        visibleStatuses={visibleStatuses}
+        visibleColumns={visibleColumns}
+        columnGroups={(column) =>
+          column === "in_review"
+            ? reviewGroups.map((group) => {
+                const { title, oldest } = reviewGroupLabel(group, viewerId, nameOf, now);
+                return {
+                  key: `waiting-on-${group.userId}`,
+                  items: group.rows,
+                  header: (
+                    <p className="flex items-baseline justify-between gap-2 px-1 py-1.5 text-xs font-medium text-muted-foreground">
+                      <span data-pii className="min-w-0 truncate">
+                        {title}
+                        <span className="ml-1.5 tabular-nums text-foreground/50">
+                          {group.rows.length}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/70">
+                        {oldest}
+                      </span>
+                    </p>
+                  ),
+                };
+              })
+            : undefined
+        }
         onStatusChange={handleStatusChange}
         fillHeight
         columnCount={columns.count}
@@ -133,10 +175,12 @@ export function QuickTasksKanbanBoard({
             id={task._id}
             title={task.title}
             description={task.descriptionPreview}
-            status={task.workStatus}
+            status={boardColumn(task)}
+            prState={task.prState}
             isAgentActive={task.isExecuting}
             hasUnread={task.hasUnread}
             isAwaitingAnswer={task.isAwaitingAnswer}
+            awaitingHint={needsYouHint(task.review, viewerId, nameOf)}
             priority={task.priority}
             numId={task.numId}
             hasError={errorTaskIdSet.has(task._id)}
@@ -153,7 +197,7 @@ export function QuickTasksKanbanBoard({
                     event.preventDefault();
                     onToggleSelect(task._id, {
                       range: event.shiftKey,
-                      orderedIds: idsByStatus.get(task.workStatus),
+                      orderedIds: idsByColumn.get(boardColumn(task)),
                     });
                   }
                 : undefined
@@ -163,7 +207,7 @@ export function QuickTasksKanbanBoard({
             onToggleSelect={(event) =>
               onToggleSelect(task._id, {
                 range: event.shiftKey,
-                orderedIds: idsByStatus.get(task.workStatus),
+                orderedIds: idsByColumn.get(boardColumn(task)),
               })
             }
           />
@@ -176,7 +220,8 @@ export function QuickTasksKanbanBoard({
               id={task._id}
               title={task.title}
               description={task.descriptionPreview}
-              status={task.workStatus}
+              status={boardColumn(task)}
+              prState={task.prState}
               isAgentActive={task.isExecuting}
               hasUnread={task.hasUnread}
               isAwaitingAnswer={task.isAwaitingAnswer}

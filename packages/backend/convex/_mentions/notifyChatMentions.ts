@@ -11,6 +11,7 @@ import {
   asWorkSession,
   type WorkSession,
 } from "../_sessions/record";
+import { syncReviewsOf } from "../_sessions/review";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
 import {
   followingParticipantIds,
@@ -96,11 +97,11 @@ async function answerOwnChatMentions(
   if (unread.length === 0) return;
   const target = notificationTarget(await ownerSurface(ctx, surface));
   const chatTarget = target.sessionId ?? target.projectId;
-  for (const row of unread) {
-    if (row.chatTarget === chatTarget && row.threadRootId === undefined) {
-      await ctx.db.patch(row._id, { read: true });
-    }
-  }
+  const answered = unread.filter(
+    (row) => row.chatTarget === chatTarget && row.threadRootId === undefined,
+  );
+  for (const row of answered) await ctx.db.patch(row._id, { read: true });
+  await syncReviewsOf(ctx, answered);
 }
 
 const ROUTING_MESSAGE_LIMIT = 4000;
@@ -153,6 +154,7 @@ export async function notifyChatMentions(
       ...target,
       threadRootId: args.threadRoot?._id,
       routesUrgency: true,
+      askedBy: args.authorUserId,
     });
     const mentioned = await ctx.db.get(userId);
     routed.push({

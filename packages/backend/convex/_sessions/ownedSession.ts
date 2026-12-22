@@ -38,13 +38,12 @@ import {
 import { coordinatorProjectId, loadWorkSession } from "./record";
 import { workChatSeed } from "./work";
 import { requestSessionSandboxStop } from "./sandbox";
+import type { TaskStatus } from "@eva/shared/taskMeta";
 import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
-
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 /** A session and its main chat, made on first use. */
 export type OwnedSessionContext = {
@@ -403,7 +402,7 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Retires a work session when its status turns Done or Cancelled, and revives it when it leaves them. */
+/** Retires a work session when its status turns Done, and revives it when it leaves Done. */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   session: Pick<Doc<"sessions">, "_id">,

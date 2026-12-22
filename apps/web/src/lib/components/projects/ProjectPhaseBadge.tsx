@@ -53,7 +53,7 @@ const TONE_STYLE: Record<ProjectTone, Omit<PhaseStyle, "label">> = {
     text: "text-status-done",
     icon: IconCircleCheck,
   },
-  cancelled: {
+  archived: {
     bg: "bg-status-cancelled-bg",
     cardBg: "bg-status-cancelled-subtle/40",
     bar: "bg-status-cancelled-bar",

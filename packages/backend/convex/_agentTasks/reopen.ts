@@ -21,7 +21,7 @@ async function needsFreshBranch(
   db: DatabaseReader,
   session: WorkSession,
 ): Promise<boolean> {
-  if (session.deletedAt !== undefined || session.workStatus === "cancelled") return false;
+  if (session.deletedAt !== undefined) return false;
   return await branchMerged(db, session._id, taskBranchName(session));
 }
 

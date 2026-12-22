@@ -33,7 +33,7 @@ import { titleFromPrompt } from "@eva/shared";
 import { insertWorkSession } from "../_sessions/work";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { ensureMainChat } from "../_sessionChats/helpers";
-import { asWorkSessions } from "./workSessions";
+import { asWorkSessions } from "../_sessions/record";
 
 async function myLiveDrafts(
   db: QueryCtx["db"],

@@ -104,22 +104,22 @@ describe("a quick task's Run is a turn in its chat", () => {
   );
 
   test(
-    "a Run turn's end moves the card: Review on success, To Do otherwise",
+    "a Run turn's end leaves the card In progress, and a failed Run is marked",
     async () => {
       const { ids, asUser, status, endTurn, setStatus } = await fixture();
       const run: Doc<"turns">["taskRun"] = { mode: "implementation" };
 
       await setStatus("in_progress");
       await endTurn(run, "done");
-      expect(await status()).toBe("business_review");
+      expect(await status()).toBe("in_progress");
 
       await setStatus("in_progress");
       await endTurn(run, "cancelled");
-      expect(await status()).toBe("todo");
+      expect(await status()).toBe("in_progress");
 
       await setStatus("in_progress");
       await endTurn(run, "error");
-      expect(await status()).toBe("todo");
+      expect(await status()).toBe("in_progress");
       expect(
         await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,
@@ -135,9 +135,9 @@ describe("a quick task's Run is a turn in its chat", () => {
     async () => {
       const { status, endTurn, setStatus } = await fixture();
 
-      await setStatus("code_review");
+      await setStatus("done");
       await endTurn({ mode: "implementation" }, "error");
-      expect(await status()).toBe("code_review");
+      expect(await status()).toBe("done");
 
       await setStatus("in_progress");
       await endTurn(undefined, "done");

@@ -36,7 +36,7 @@ async function fixture() {
       userId,
       title: "Quick doc",
       status: "closed",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 7,
       createdAt: now,
       updatedAt: now,

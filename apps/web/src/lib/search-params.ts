@@ -9,7 +9,7 @@ import {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
-  TASK_STATUSES,
+  BOARD_COLUMNS,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import type { DocViewerTab } from "./docViewerTabs";
@@ -32,9 +32,9 @@ export const searchParser = parseAsString
   .withOptions(searchOptions);
 
 export const statusesParser = parseAsArrayOf(
-  parseAsStringLiteral(TASK_STATUSES),
+  parseAsStringLiteral(BOARD_COLUMNS),
 )
-  .withDefault([...TASK_STATUSES])
+  .withDefault([...BOARD_COLUMNS])
   .withOptions(searchOptions);
 
 const sortDirections = ["asc", "desc"] as const;

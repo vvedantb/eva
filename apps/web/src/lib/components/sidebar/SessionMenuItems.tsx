@@ -236,10 +236,10 @@ export function SessionMenuItems({
       {showSendForReview ? (
         <Item
           onSelect={onSendForReview}
-          title={skipConfirmTitle("Send for Review")}
+          title={skipConfirmTitle("Mark PR ready")}
         >
           <IconEye size={iconSize} className="text-status-code-review" />
-          Send for Review
+          Mark PR ready
           <ConfirmSkipHint />
         </Item>
       ) : null}

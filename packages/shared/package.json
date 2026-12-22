@@ -125,6 +125,7 @@
     "./skillSuggestions": "./src/skillSuggestions.ts",
     "./storageUpload": "./src/storageUpload.ts",
     "./artifactMeta": "./src/artifactMeta.ts",
+    "./taskMeta": "./src/taskMeta.ts",
     "./taskDetail": "./src/taskDetail.ts",
     "./taskEvents": "./src/taskEvents.ts",
     "./turnCheckpoint": "./src/turnCheckpoint.ts",

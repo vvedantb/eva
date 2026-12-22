@@ -49,7 +49,6 @@ export const projectTaskRowValidator = v.union(
       v.literal("in_review"),
       v.literal("in_progress"),
       v.literal("todo"),
-      v.literal("cancelled"),
     ),
     withCoordinator: v.boolean(),
     phaseLabel: v.optional(v.string()),

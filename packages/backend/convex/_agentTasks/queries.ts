@@ -31,7 +31,8 @@ import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import { isLiveSandboxStatus } from "../_sessions/ownedSession";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
-import { asWorkSession, asWorkSessions } from "./workSessions";
+import { asksPerson } from "../_sessions/review";
+import { asWorkSession, asWorkSessions } from "../_sessions/record";
 
 /** A work session as the Board and project lists show it. */
 export const workRowValidator = v.object({
@@ -157,7 +158,8 @@ export async function enrichTasksWithLastRun(
       lastRunStartedAt: lastRuns.get(String(session._id)),
       isExecuting: flags.openIds.has(String(session._id)),
       hasUnread: await hasUnread(session),
-      isAwaitingAnswer: flags.awaitingAnswerIds.has(String(session._id)),
+      isAwaitingAnswer:
+        flags.awaitingAnswerIds.has(String(session._id)) || asksPerson(session, userId),
     })),
   );
 }

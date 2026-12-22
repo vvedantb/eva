@@ -227,10 +227,8 @@ export const taskProgressFields = {
   total: v.number(),
   todo: v.number(),
   in_progress: v.number(),
-  code_review: v.number(),
-  business_review: v.number(),
+  in_review: v.number(),
   done: v.number(),
-  cancelled: v.number(),
 };
 
 export const taskProgressValidator = v.object(taskProgressFields);

@@ -315,7 +315,7 @@ describe("who starts project tasks", () => {
   );
 
   test(
-    "marking the project Done cancels its scheduled tasks",
+    "marking the project Done deletes its scheduled tasks",
     async () => {
       const f = await fixture(0);
       const { sessionIds } = await f.t.mutation(
@@ -334,7 +334,7 @@ describe("who starts project tasks", () => {
         completed: true,
       });
       const task = await taskDoc(f, sessionIds[0]);
-      expect(task.workStatus).toBe("cancelled");
+      expect(task.deletedAt).toBeDefined();
       expect(task.run).toBeUndefined();
       expect(
         await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
@@ -628,7 +628,7 @@ describe("archiving project work", () => {
       const [idle, running, withPr] = f.tasks;
       await f.t.run(async (ctx) => {
         await ctx.db.patch(idle, { workStatus: "in_progress" });
-        await ctx.db.patch(withPr, { workStatus: "code_review" });
+        await ctx.db.patch(withPr, { workStatus: "in_progress" });
       });
       const check = (sessionId: Id<"sessions">) =>
         f.t.query(internal.mcp.projectQueries.assertCoordinatorMayDeleteSession, {
@@ -837,7 +837,7 @@ describe("people's tasks go to the coordinator", () => {
 
       expect(await merge(item, open)).toEqual({ intoNumId: 1 });
       const merged = await taskDoc(f, item);
-      expect(merged.workStatus).toBe("cancelled");
+      expect(merged.workStatus).toBe("done");
       expect(merged.mergedIntoSessionId).toBe(open);
       expect(merged.handedToCoordinatorAt).toBeUndefined();
       await expect(merge(item, open)).rejects.toThrow("not started");

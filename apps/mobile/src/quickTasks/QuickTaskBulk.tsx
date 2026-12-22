@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { archiveCopy, type PickableTaskStatus } from "@eva/shared";
 import { scheduleTaskRuns, scheduleTasksError, scheduleTasksLabel } from "@eva/shared/scheduleTasks";
 import {
   IconCalendarClock,
@@ -159,7 +159,7 @@ export function QuickTaskBulkBar({
       <FooterSheet open={sheet === "status"} onOpenChange={(open) => setSheet(open ? "status" : null)} title={`Status for ${plural(count)}`}>
         <TaskStatusRows
           value="draft"
-          onPick={(status: DisplayTaskStatus) =>
+          onPick={(status: PickableTaskStatus) =>
             each((id) => updateStatus({ id, status }), `Moved ${plural(count)}`, "Couldn't change the status")
           }
         />

@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess } from "../functions";
 import { archivedProjectIds, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
-import { isProjectSession, isStandaloneWork, type WorkSession } from "../_sessions/record";
+import { isProjectSession, isStandaloneWork } from "../_sessions/record";
 import { takeMatching } from "../_shared/takeMatching";
 import { pagedReader } from "../_shared/readLimits";
 import {
@@ -12,7 +12,7 @@ import {
   gatherAccessibleRepos,
   repoDisplayLabel,
 } from "../_githubRepos/helpers";
-import { OPEN_TASK_STATUSES } from "../validators";
+import { OPEN_TASK_STATUSES, type StoredTaskStatus } from "../_validators/enums";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { repoBasePath } from "@eva/shared";
 import { findReadableMention, type MentionEntity } from "./findEntity";
@@ -151,7 +151,7 @@ function projectSessionItem(session: Doc<"sessions">): DataMentionItem {
   };
 }
 
-const OPEN_STATUS_SET: ReadonlySet<WorkSession["workStatus"]> = new Set(
+const OPEN_STATUS_SET: ReadonlySet<StoredTaskStatus> = new Set(
   OPEN_TASK_STATUSES,
 );
 

@@ -104,7 +104,7 @@ async function fixture() {
       userId: ownerUserId,
       title: "Bump the deps",
       status: "active",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 21,
       updatedAt: now - 2_000,
       projectId,
@@ -194,7 +194,7 @@ describe("list_entities returns what the caller can already open", () => {
     expect(byId.get(f.sessionId)?.sandboxStatus).toBe("active");
     expect(byId.get(f.sessionId)?.isExecuting).toBe(true);
 
-    expect(byId.get(f.projectSessionId)?.status).toBe("code_review");
+    expect(byId.get(f.projectSessionId)?.status).toBe("in_progress");
     expect(byId.get(f.projectSessionId)?.sandboxStatus).toBe("active");
     expect(byId.get(f.projectSessionId)?.isExecuting).toBe(false);
     expect(byId.get(f.projectSessionId)?.projectId).toBe(f.projectId);
@@ -206,9 +206,8 @@ describe("list_entities returns what the caller can already open", () => {
 
   test("a project session reports the PR its run opened", async () => {
     const f = await fixture();
-    const { entities } = await listFor(f, { status: "code_review" });
-    expect(entities).toHaveLength(1);
-    expect(entities[0]?.prUrl).toBe(PROJECT_SESSION_PR_URL);
+    const { entities } = await listFor(f, { status: "in_progress" });
+    expect(entities.find((entity) => entity.id === f.projectSessionId)?.prUrl).toBe(PROJECT_SESSION_PR_URL);
   });
 
   test("kind narrows to one surface", async () => {
@@ -227,8 +226,8 @@ describe("list_entities returns what the caller can already open", () => {
       (await listFor(f, { status: "closed" })).entities.map((e) => e.id),
     ).toEqual([f.closedSessionId]);
     expect(
-      (await listFor(f, { status: "code_review" })).entities.map((e) => e.id),
-    ).toEqual([f.projectSessionId]);
+      (await listFor(f, { status: "in_progress" })).entities.map((e) => e.id),
+    ).toEqual([f.sessionId, f.projectSessionId, f.projectId]);
     expect(
       (await listFor(f, { status: "in_progress", kind: "project" })).entities.map(
         (e) => e.id,
@@ -265,7 +264,7 @@ describe("list_entities returns what the caller can already open", () => {
 
     const ids = (await listFor(f)).entities.map((entity) => entity.id);
     expect(ids).toEqual([f.closedSessionId]);
-    expect((await listFor(f, { status: "code_review" })).entities).toEqual([]);
+    expect((await listFor(f, { status: "in_progress" })).entities).toEqual([]);
   });
 });
 

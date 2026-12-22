@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { getNotificationAppearance } from "./notificationAppearance";
 import { splitNotificationTitle } from "./notificationTitle";
 
-export const INBOX_GROUPS = ["holding", "waiting", "new"] as const;
+export const INBOX_GROUPS = ["needs_you", "new"] as const;
 export type InboxGroup = (typeof INBOX_GROUPS)[number];
 
 type NeedsYouRow = FunctionReturnType<typeof api.needsYou.list>[number];
@@ -15,7 +15,7 @@ export function needsYouInboxRow(row: NeedsYouRow) {
   const fromNotification = row.notificationId !== undefined;
   return {
     key: row.chatKey,
-    group: inboxGroupForNeedsYou(row.group, fromNotification),
+    group: "needs_you" as const,
     kind: "chat" as const,
     contextLabel: inboxContextLabel(row),
     title: row.title,
@@ -34,22 +34,13 @@ export function needsYouInboxRow(row: NeedsYouRow) {
 }
 
 export const INBOX_GROUP_LABELS: Record<InboxGroup, string> = {
-  holding: "Holding up work",
-  waiting: "Waiting on you",
+  needs_you: "Needs you",
   new: "New since you looked",
 };
 
 export type InboxRowKind = "chat" | "alert";
 
 export type InboxAction = "answer" | "review" | "retry";
-
-export function inboxGroupForNeedsYou(
-  group: NeedsYouGroup,
-  fromNotification: boolean,
-): InboxGroup {
-  if (fromNotification || group === "review") return "waiting";
-  return "holding";
-}
 
 export function inboxActionForNeedsYou(row: {
   group: NeedsYouGroup;

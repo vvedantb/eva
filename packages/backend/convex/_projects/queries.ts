@@ -1,3 +1,4 @@
+import { boardColumn, type BoardColumn } from "@eva/shared/taskMeta";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
@@ -269,9 +270,8 @@ export const getProjectPrCreationData = internalQuery({
     const completedTasks = sessions
       .filter(
         (t) =>
-          t.workStatus === "code_review" ||
-          t.workStatus === "business_review" ||
-          t.workStatus === "done",
+          t.workStatus === "done" ||
+          (t.workStatus === "in_progress" && t.prState !== undefined),
       )
       .sort((a, b) => (a.createdAt ?? a._creationTime) - (b.createdAt ?? b._creationTime))
       .map((t) => ({ title: t.title, description: t.description }));
@@ -295,16 +295,14 @@ export const getProjectPrCreationData = internalQuery({
 });
 
 function computeTaskProgress(sessions: readonly WorkSession[]) {
-  const count = (status: WorkSession["workStatus"]) =>
-    sessions.filter((t) => t.workStatus === status).length;
+  const count = (column: BoardColumn) =>
+    sessions.filter((session) => boardColumn(session) === column).length;
   return {
     total: sessions.length,
     todo: count("todo"),
     in_progress: count("in_progress"),
-    code_review: count("code_review"),
-    business_review: count("business_review"),
+    in_review: count("in_review"),
     done: count("done"),
-    cancelled: count("cancelled"),
   };
 }
 

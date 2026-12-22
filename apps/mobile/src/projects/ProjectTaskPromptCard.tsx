@@ -45,7 +45,7 @@ export function ProjectTaskPromptCard({
       <TaskTitle
         title={task.title}
         editable={editable}
-        lockReason={runFacts === undefined ? undefined : taskTextLockReason(hasActiveRun, "Title")}
+        lockReason={runFacts === undefined ? undefined : taskTextLockReason("Title")}
         onSave={(title) => update({ title }, "Couldn't rename the task")}
       />
       <TaskDescription

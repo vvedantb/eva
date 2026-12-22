@@ -1,5 +1,5 @@
 import { api, taskScheduledAt, type Id } from "@eva/backend";
-import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "@eva/shared";
+import { BOARD_COLUMN_LABELS, PRIORITY_LABELS, boardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   canEditTaskText,
@@ -116,7 +116,7 @@ export function SessionTaskTab({
           lockReason={
             runFacts === undefined
               ? undefined
-              : taskTextLockReason(hasActiveRun, "Title")
+              : taskTextLockReason("Title")
           }
           onSave={(title) => update({ title }, "Couldn't rename the task")}
         />
@@ -210,8 +210,8 @@ function TaskProperties({
   const project = task.projectId
     ? projects?.find((entry) => entry._id === task.projectId)
     : undefined;
-  const status =
-    task.workStatus === "draft" ? undefined : statusAppearance(task.workStatus, scheme);
+  const column = boardColumn(task);
+  const status = task.workStatus === "draft" ? undefined : statusAppearance(column, scheme);
   return (
     <>
       <FieldGroup title="Properties">
@@ -219,7 +219,7 @@ function TaskProperties({
           <FieldRow
             label="Status"
             icon={<status.icon size={16} color={status.text} />}
-            value={TASK_STATUS_LABELS[task.workStatus]}
+            value={BOARD_COLUMN_LABELS[column]}
             color={status.text}
             onPress={openField("status")}
           />

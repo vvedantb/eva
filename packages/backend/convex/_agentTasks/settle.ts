@@ -89,7 +89,7 @@ export async function settleSessionPrs(
   if (!session) return false;
   const projectId = session.projectId;
   if (projectId === undefined) return false;
-  if (session.workStatus === "done" || session.workStatus === "cancelled") return false;
+  if (session.workStatus === "done") return false;
   const { prState, prUrl } = await taskPrSummary(ctx.db, sessionId);
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;

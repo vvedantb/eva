@@ -4,7 +4,7 @@ import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions, type PaginationResult } from "convex/server";
 import { lastResultStore, pageArgs, stableRequest, usePagedColumns } from "./pagedColumns";
 import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
-import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
+import { BOARD_COLUMNS, boardColumn, type BoardColumn } from "./taskMeta";
 
 export type QuickTaskPageRow = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 
@@ -16,26 +16,26 @@ const lastCounts = lastResultStore<QuickTaskColumnCount>();
 
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
-  const shown = new Set<DisplayTaskStatus>(filters.statuses);
-  return (status: DisplayTaskStatus) =>
-    repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], status };
+  const shown = new Set<BoardColumn>(filters.statuses);
+  return (status: BoardColumn) =>
+    repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], column: status };
 }
 
 export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], filters: QuickTaskListFilters) {
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  return TASK_STATUSES.flatMap((status) => {
+  return BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
     return args === null ? [] : [{ page: pageArgs(args, QUICK_TASK_PAGE_SIZE, null), count: args }];
   });
 }
 
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
-  const shown = new Set<DisplayTaskStatus>(filters.statuses);
+  const shown = new Set<BoardColumn>(filters.statuses);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  const column = usePagedColumns(api.sessions.listBoardPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
+  const column = usePagedColumns(api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
   const countQuery = api.sessions.countBoard;
   const countName = getFunctionName(countQuery);
-  const countArgs = TASK_STATUSES.flatMap((status) => {
+  const countArgs = BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
     return args === null ? [] : [{ status, args }];
   });
@@ -50,7 +50,7 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
     const result = key === undefined ? undefined : lastCounts.read(key, counts[status]);
     return result instanceof Error ? undefined : result;
   };
-  const shownStatuses = TASK_STATUSES.filter((status) => shown.has(status));
+  const shownStatuses = BOARD_COLUMNS.filter((status) => shown.has(status));
   const loading = repoIds === undefined || shownStatuses.some((status) => column(status).status === "loading");
   return {
     column,
@@ -72,13 +72,13 @@ export function quickTaskCountLabel(size: { count: number; capped: boolean }): s
   return size.capped ? `${size.count}+` : String(size.count);
 }
 
-export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "workStatus" | "tags" | "updatedAt">>;
+export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "workStatus" | "review" | "tags" | "updatedAt">>;
 
 type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
 
 type ColumnQueryArgs = FunctionArgs<typeof api.sessions.countBoard> & { paginationOpts?: PaginationOptions };
 
-function viewKey({ status: _status, paginationOpts: _page, ...filters }: ColumnQueryArgs): string {
+function viewKey({ column: _column, paginationOpts: _page, ...filters }: ColumnQueryArgs): string {
   return JSON.stringify(filters);
 }
 
@@ -97,14 +97,14 @@ export function patchQuickTaskPages(store: OptimisticLocalStore, sessionId: stri
       const moves = movesByFilters.get(filterKey) ?? new Map<string, RowMove>();
       moves.set(row._id, { before: row, after });
       movesByFilters.set(filterKey, moves);
-      return after !== null && after.workStatus === args.status ? [after] : [];
+      return after !== null && boardColumn(after) === args.column ? [after] : [];
     });
     if (changed) store.setQuery(pageQuery, args, { ...value, page });
   }
   for (const { args, value } of store.getAllQueries(pageQuery)) {
     if (value === undefined || args.paginationOpts.cursor !== null) continue;
     const arriving = [...(movesByFilters.get(viewKey(args))?.values() ?? [])].flatMap(({ before, after }) =>
-      after !== null && after.workStatus === args.status && before.workStatus !== args.status && !value.page.some((row) => row._id === after._id)
+      after !== null && boardColumn(after) === args.column && boardColumn(before) !== args.column && !value.page.some((row) => row._id === after._id)
         ? [after]
         : [],
     );
@@ -114,8 +114,8 @@ export function patchQuickTaskPages(store: OptimisticLocalStore, sessionId: stri
     if (value === undefined) continue;
     let delta = 0;
     for (const { before, after } of movesByFilters.get(viewKey(args))?.values() ?? []) {
-      const was = before.workStatus === args.status;
-      const is = after !== null && after.workStatus === args.status;
+      const was = boardColumn(before) === args.column;
+      const is = after !== null && boardColumn(after) === args.column;
       if (was && !is) delta -= 1;
       if (!was && is) delta += 1;
     }

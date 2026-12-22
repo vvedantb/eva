@@ -74,7 +74,7 @@ export const SESSION_ACTION_ITEMS: Record<
   copyLink: { label: "Copy link", icon: IconLink },
   copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
-  sendForReview: { label: "Send for Review", icon: IconEye },
+  sendForReview: { label: "Mark PR ready", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
@@ -387,14 +387,14 @@ export function useSessionActions({
         onOpenChange={(open) => {
           if (!open) setReviewTarget(null);
         }}
-        title="Send for Code Review"
-        description="Marks your PR ready for review. The session stays open."
+        title="Mark PR ready"
+        description="Takes the PR out of draft on GitHub."
         confirmLabel="Confirm"
         onConfirm={() => {
           const target = reviewTarget;
           if (!target) return;
           createSessionPr({ sessionId: target.sessionId }).then(
-            () => toast.success("Review sent", { id: "session-review" }),
+            () => toast.success("The PR is ready for review.", { id: "session-review" }),
             () => toast.error("Couldn't create pull request", { id: "session-review" }),
           );
         }}

@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import {
   needsYouGroupForProjectTask,
-  needsYouGroupForQuickTask,
   needsYouGroupForSession,
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
@@ -25,8 +24,9 @@ import {
   isStandaloneWork,
   loadWorkSession,
   asWorkSession,
-  type WorkSession,
+  asWorkSessions,
 } from "./_sessions/record";
+import { OPEN_TASK_STATUSES } from "./_validators/enums";
 import { LIST_LIMIT, SMALL_SET_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
@@ -111,12 +111,12 @@ async function repoRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const [projects, quickTasks, questions] = await Promise.all([
+  const [projects, failures, questions] = await Promise.all([
     projectRows(db, repo, userId),
-    quickTaskRows(db, repo, userId),
+    failedRunRows(db, repo, userId),
     questionRows(db, repo, userId),
   ]);
-  return [...projects, ...quickTasks, ...questions];
+  return [...projects, ...failures, ...questions];
 }
 
 const NOTIFICATION_SCAN_LIMIT = 100;
@@ -197,10 +197,6 @@ async function chatSource(
   };
 }
 
-function withRecords(rows: readonly Doc<"sessions">[]): WorkSession[] {
-  return rows.map(asWorkSession).filter((row) => row !== null);
-}
-
 async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) {
   const [reviews, retries, reports] = await Promise.all([
     readAllPages(cursor => pagedReader(db).query("sessions")
@@ -218,7 +214,7 @@ async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) 
       .paginate({ cursor, numItems: READ_PAGE_SIZE })),
   ]);
   const sessions = new Map(
-    withRecords([...reviews, ...retries]).map(session => [session._id, session]),
+    asWorkSessions([...reviews, ...retries]).map(session => [session._id, session]),
   );
   const asks = new Map<Id<"sessions">, Doc<"projectTaskReports">>();
   for (const report of reports) {
@@ -250,7 +246,7 @@ async function projectRows(
       const rows = await Promise.all(
         sessions.map(async (session): Promise<NeedsYouRow | null> => {
           const stage = projectTaskStage(sessionStageFacts(session));
-          if (stage === "cancelled" || stage === "launched") return null;
+          if (stage === "launched") return null;
           if (!isTaskVisibleTo(session, userId)) return null;
           if (session.repoId !== repo._id && !(await hasTaskAccess(db, session, userId))) return null;
           const ask = asks.get(session._id);
@@ -298,84 +294,45 @@ async function projectRows(
   return perProject.flat();
 }
 
-async function quickTaskRows(
+/** The caller's own work outside a project whose last run failed. */
+async function failedRunRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const byStatus = async (status: "code_review" | "business_review" | "todo") =>
-    withRecords(await db
-      .query("sessions")
-      .withIndex("by_creator_repo_project_deleted_workStatus", (q) =>
-        q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
-          .eq("deletedAt", undefined).eq("workStatus", status),
-      )
-      .order("desc")
-      .take(PER_KIND_LIMIT));
-  const isQuickTask = (session: WorkSession) => session.origin !== "session";
-  const reviews = async () => {
-    const open = withRecords(await db.query("sessions")
-      .withIndex("by_repo_creator_project_deleted_pr", q =>
-        q.eq("repoId", repo._id).eq("createdBy", userId).eq("projectId", undefined)
-          .eq("deletedAt", undefined).eq("prState", "open"))
-      .take(PER_KIND_LIMIT));
-    if (open.length < PER_KIND_LIMIT) {
-      const candidates = open.filter(isQuickTask);
-      return ["code_review", "business_review"].flatMap(status =>
-        candidates.filter(session => session.workStatus === status).reverse());
-    }
-    const buckets = await Promise.all([byStatus("code_review"), byStatus("business_review")]);
-    return buckets.flat().filter(isQuickTask);
-  };
-  const [reviewTasks, todoTasks] = await Promise.all([reviews(), byStatus("todo")]);
-  const failures = await Promise.all(
-    todoTasks.map((session) => taskRunFailure(db, session)),
+  const perStatus = await Promise.all(
+    OPEN_TASK_STATUSES.map((status) =>
+      db
+        .query("sessions")
+        .withIndex("by_creator_repo_project_deleted_workStatus", (q) =>
+          q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
+            .eq("deletedAt", undefined).eq("workStatus", status),
+        )
+        .order("desc")
+        .take(PER_KIND_LIMIT),
+    ),
   );
-  const candidates = [
-    ...reviewTasks.map((session) => ({
-      session,
-      lastRunFailed: false,
-      runError: undefined,
-      at: session.updatedAt ?? session._creationTime,
-    })),
-    ...todoTasks.map((session, index) => {
-      const failure = failures[index] ?? null;
+  const rows = await Promise.all(
+    perStatus.flat().map(async (session): Promise<NeedsYouRow | null> => {
+      const failure = await taskRunFailure(db, session);
+      if (!failure) return null;
       return {
-        session,
-        lastRunFailed: failure !== null,
-        runError: failure?.error,
-        at: failure?.at ?? session.updatedAt ?? session._creationTime,
+        key: `failed:${session._id}`,
+        group: "failed",
+        title: session.title,
+        detail: failure.error,
+        source: "quick_task",
+        sessionId: session._id,
+        href: entityHref("session", repo, session.numId),
+        chatTarget: String(session._id),
+        chatKey: String(session._id),
+        numId: session.numId,
+        repoId: repo._id,
+        at: failure.at,
       };
     }),
-  ];
-  return candidates.flatMap(({ session, lastRunFailed, runError, at }): NeedsYouRow[] => {
-    const group = needsYouGroupForQuickTask({
-      status: session.workStatus,
-      prState: session.prState,
-      lastRunFailed,
-    });
-    if (!group) return [];
-    return [{
-      key: `${group}:${session._id}`,
-      group,
-      title: session.title,
-      detail:
-        group === "review" && session.prUrl
-          ? `PR ${prLabel(session.prUrl)}`
-          : group === "failed"
-            ? runError
-            : undefined,
-      source: "quick_task",
-      sessionId: session._id,
-      prUrl: group === "review" ? session.prUrl : undefined,
-      href: entityHref("session", repo, session.numId),
-      chatTarget: String(session._id),
-      chatKey: String(session._id),
-      numId: session.numId,
-      repoId: repo._id,
-      at,
-    }];
-  });
+  );
+  return rows.filter((row) => row !== null);
 }
 
 async function sessionRows(
@@ -398,6 +355,7 @@ async function sessionRows(
       !repo ||
       !isStandaloneWork(session) ||
       session.deletedAt !== undefined ||
+      session.workStatus === "done" ||
       isSessionArchived(session)
     ) {
       return [];

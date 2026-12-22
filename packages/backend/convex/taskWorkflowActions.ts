@@ -8,7 +8,6 @@ import type { DataModel, Id } from "./_generated/dataModel";
 import { getInstallationOctokit } from "./githubAuth";
 import { extractPrNumber } from "./_github/prUrl";
 import {
-  convertPullRequestToDraft,
   markPullRequestReadyForReview,
   removeLegacyDraftLabel,
   syncPullRequestDraftState,
@@ -151,14 +150,14 @@ export const ensureTaskChatPr = internalAction({
       internal.taskWorkflow.getTaskPrCreationData,
       { sessionId: args.sessionId },
     );
-    if (data.taskStatus === "cancelled") return null;
+    if (data.taskStatus === "done") return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(
         ctx,
         args.sessionId,
         data,
-        data.taskStatus !== "code_review",
+        true,
       );
     } catch (error) {
       if (!isBranchNotAheadError(error)) throw error;
@@ -291,37 +290,6 @@ export const updatePrTitle = internalAction({
       );
     }
     return null;
-  },
-});
-
-export const convertPrToDraft = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    prNumber: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (_ctx, args) => {
-    try {
-      const octokit = await getInstallationOctokit(args.installationId);
-      const pr = await getPullRequest(octokit, {
-        owner: args.repoOwner,
-        repo: args.repoName,
-        pull_number: args.prNumber,
-      });
-      if (pr.draft) return true;
-      await convertPullRequestToDraft(octokit, pr.node_id);
-      console.log(
-        `[github] Converted PR #${args.prNumber} back to draft (${args.repoOwner}/${args.repoName})`,
-      );
-      return true;
-    } catch (error) {
-      console.error(
-        `[github] Failed to convert PR to draft: ${errorMessage(error)}`,
-      );
-      return false;
-    }
   },
 });
 

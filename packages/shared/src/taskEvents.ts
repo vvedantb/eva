@@ -78,7 +78,12 @@ const FIELD_LABELS: Record<TaskEventRow["field"], string> = {
   pr: "PR",
 };
 
-const STATUS_LABEL_BY_VALUE = new Map<string, string>(Object.entries(TASK_STATUS_LABELS));
+const STATUS_LABEL_BY_VALUE = new Map<string, string>([
+  ...Object.entries(TASK_STATUS_LABELS),
+  ["code_review", "Code Review"],
+  ["business_review", "Business Review"],
+  ["cancelled", "Cancelled"],
+]);
 const PRIORITY_LABEL_BY_VALUE = new Map<string, string>(Object.entries(PRIORITY_LABELS));
 const VALUE_MAX = 50;
 
@@ -103,7 +108,7 @@ export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
       actor: undefined,
       action: merged ? "PR merged" : "PR closed",
       from: undefined,
-      to: TASK_STATUS_LABELS[merged ? "done" : "cancelled"],
+      to: merged ? TASK_STATUS_LABELS.done : undefined,
     };
   }
   const action = `changed ${FIELD_LABELS[event.field]}`;

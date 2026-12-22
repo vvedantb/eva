@@ -1,8 +1,8 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
-import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
+import { BOARD_COLUMN_LABELS, firstNameFromUser, formatEntityNumLabel, prStateLabel, type BoardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconClock, IconFileText, IconTag, type IconProps } from "@tabler/icons-react-native";
+import { IconClock, IconFileText, IconGitPullRequest, IconTag, type IconProps } from "@tabler/icons-react-native";
 import { Checkbox, SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
@@ -22,7 +22,7 @@ import { AppTag, type App } from "@/ui/AppFilter";
 type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
   QuickTask,
-  "_id" | "_creationTime" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"
+  "_id" | "_creationTime" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run" | "prState"
 > & { sandboxStatus?: QuickTask["sandboxStatus"] };
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
@@ -87,6 +87,7 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
 export function QuickTaskRow({
   task,
   status,
+  awaitingHint = "Eva asked you a question",
   hasError,
   creator,
   app,
@@ -94,7 +95,8 @@ export function QuickTaskRow({
   selection,
 }: {
   task: QuickTaskRowTask;
-  status: DisplayTaskStatus;
+  status: BoardColumn;
+  awaitingHint?: string;
   hasError: boolean;
   creator: User | undefined;
   app?: App;
@@ -119,14 +121,15 @@ export function QuickTaskRow({
     ? `${status === "todo" ? "Scheduled for" : "Was scheduled for"} ${dayjs(scheduledAt).format("MMM D, h:mm A")}`
     : undefined;
   const hint = [
-    TASK_STATUS_LABELS[status],
+    BOARD_COLUMN_LABELS[status],
     showError ? "Latest run failed" : undefined,
-    task.isAwaitingAnswer ? "Eva asked you a question" : showWorking ? "Eva is replying" : showSandbox ? sandbox.label : undefined,
+    task.isAwaitingAnswer ? awaitingHint : showWorking ? "Eva is replying" : showSandbox ? sandbox.label : undefined,
     showUnread ? "Unread" : undefined,
     scheduled,
   ]
     .filter(Boolean)
     .join(", ");
+  const settledPr = task.prState === "merged" || task.prState === "closed" ? task.prState : undefined;
   const muted = theme.mutedForeground;
   const age = (
     <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
@@ -184,8 +187,9 @@ export function QuickTaskRow({
         </View>
       </View>
 
-      {task.tags && task.tags.length > 0 ? (
+      {settledPr || (task.tags && task.tags.length > 0) ? (
         <View className="flex-row flex-wrap items-center gap-1">
+          {settledPr ? <MetaPill icon={IconGitPullRequest} label={prStateLabel(settledPr)} /> : null}
           {(task.tags ?? []).slice(0, MAX_TAGS).map((tag) => (
             <View
               key={tag}

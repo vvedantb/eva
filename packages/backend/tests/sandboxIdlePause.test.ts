@@ -42,7 +42,7 @@ async function fixture() {
       repoId,
       userId,
       title: "Idle task",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       status: "active",
       sandboxId: "sbx-task",
       createdAt: now - 3 * HOUR,

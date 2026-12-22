@@ -7,6 +7,7 @@ import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { asWorkSession } from "./_sessions/record";
+import { syncReviewsOf, withdrawAsks } from "./_sessions/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -113,6 +114,7 @@ export async function createNotification(
     routesUrgency?: boolean;
     urgency?: Infer<typeof notificationUrgencyValidator>;
     threadRootId?: Id<"messages">;
+    askedBy?: Id<"users">;
   },
 ): Promise<Id<"notifications">> {
   const type = params.type ?? "system";
@@ -164,6 +166,7 @@ export async function createNotification(
     repoId: params.repoId,
     contextLabel,
     chatTarget,
+    askedBy: params.askedBy,
     threadRootId: params.threadRootId,
     urgency: params.urgency,
     read: false,
@@ -333,12 +336,30 @@ export const routeMentionFallback = internalMutation({
   },
 });
 
+/**
+ * A mention that takes an earlier request back ("@Priya never mind"): it
+ * closes what its author asks of that person in the chat, and itself needs
+ * no reply.
+ *
+ * Internal use only (mentionRouting.routeMentions).
+ */
+export const withdrawMention = internalMutation({
+  args: { notificationId: v.id("notifications") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const notification = await ctx.db.get(args.notificationId);
+    if (notification) await withdrawAsks(ctx, notification);
+    return null;
+  },
+});
+
 async function deliverRoutedMention(
   ctx: MutationCtx,
   notification: Doc<"notifications">,
   urgency: Infer<typeof notificationUrgencyValidator>,
 ): Promise<void> {
   await ctx.db.patch(notification._id, { urgency });
+  await syncReviewsOf(ctx, [notification]);
   const routed = { ...notification, urgency };
   if (notificationPushes(routed)) {
     await pushNotification(ctx, notification._id);
@@ -354,7 +375,8 @@ async function deliverRoutedMention(
 
 const BULK_ID_LIMIT = 100;
 
-async function ownedNotifications(
+/** The notifications in `ids` that belong to `userId`. */
+export async function ownedNotifications(
   ctx: MutationCtx,
   userId: Id<"users">,
   ids: Id<"notifications">[],
@@ -448,6 +470,7 @@ export const archiveMany = authMutation({
       if (n.archivedAt !== undefined) continue;
       await ctx.db.patch(n._id, { archivedAt: now, read: true });
     }
+    await syncReviewsOf(ctx, owned);
     return null;
   },
 });
