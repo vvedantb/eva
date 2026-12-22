@@ -11,6 +11,7 @@ import { normalizeAIModel } from "../_validators/aiModels";
 import { accentColorValidator } from "../_validators/enums";
 import { previewPagePointValidator } from "../_validators/tableFields";
 import type { previewAnnotationValidator } from "../_validators/tableFields";
+import { commentWork } from "../_projects/commentWork";
 import { findThreadParticipant } from "../_messages/threadParticipants";
 
 export const MAX_COMMENTS = 200;
@@ -57,6 +58,15 @@ export const postedCommentValidator = v.object({
   ...commentFields,
   reply: v.optional(replyValidator),
   unread: v.boolean(),
+  work: v.optional(
+    v.union(
+      v.literal("queued"),
+      v.literal("building"),
+      v.literal("in_review"),
+      v.literal("merged"),
+      v.literal("in_preview"),
+    ),
+  ),
   resolved: v.optional(v.object({ at: v.number(), byName: v.string() })),
   replies: v.number(),
   replierIds: v.array(v.id("users")),
@@ -277,9 +287,10 @@ export async function postedComments(
     roots.map(async (row) => {
       const annotation = row.annotation;
       if (!annotation) return null;
-      const [evaPosts, pin] = await Promise.all([
+      const [evaPosts, pin, work] = await Promise.all([
         evaPostsOf(ctx, row),
         pinOf(ctx, annotation, row.attachmentStorageIds),
+        annotation.resolvedAt === undefined ? commentWork(ctx.db, row._id) : null,
       ]);
       const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
       const evaAnswers = evaPosts.filter((post) => post.replyTo !== row._id).length;
@@ -301,6 +312,7 @@ export async function postedComments(
           : {}),
         ...(reply ? { reply } : {}),
         unread,
+        ...(work ? { work } : {}),
         ...(resolvedAt !== undefined
           ? { resolved: { at: resolvedAt, byName: nameOf(people, resolvedBy) } }
           : {}),

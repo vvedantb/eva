@@ -7,6 +7,7 @@ import {
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn } from "../_chat/turnStore";
+import { sentWorkStage } from "./commentWork";
 import { LIST_LIMIT } from "../_shared/readLimits";
 
 const MAX_COMMENTS_PER_TURN = 20;
@@ -45,8 +46,10 @@ export async function linkTurnCommentsToTasks(
   ]);
   const comments = [...answered, root].filter(isOpenComment);
   const linkedAt = Date.now();
-  for (const comment of comments) {
-    for (const sessionId of sessionIds) {
+  if (comments.length === 0) return;
+  for (const sessionId of sessionIds) {
+    const stage = await sentWorkStage(ctx.db, sessionId);
+    for (const comment of comments) {
       const existing = await ctx.db
         .query("previewCommentTasks")
         .withIndex("by_session_and_comment", (q) =>
@@ -54,12 +57,13 @@ export async function linkTurnCommentsToTasks(
         )
         .first();
       if (existing) {
-        await ctx.db.patch(existing._id, { linkedAt });
+        await ctx.db.patch(existing._id, { linkedAt, stage });
       } else {
         await ctx.db.insert("previewCommentTasks", {
           commentId: comment._id,
           sessionId,
           linkedAt,
+          stage,
         });
       }
     }

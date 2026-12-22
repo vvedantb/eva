@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   webhookEventStatusValidator,
+  commentWorkStageValidator,
   messageFields,
   aveThreadFields,
   automationFields,
@@ -317,7 +318,11 @@ const schema = defineSchema({
     commentId: v.id("messages"),
     sessionId: v.id("sessions"),
     linkedAt: v.number(),
-  }).index("by_session_and_comment", ["sessionId", "commentId"]),
+    stage: v.optional(commentWorkStageValidator),
+  })
+    .index("by_session_and_comment", ["sessionId", "commentId"])
+    .index("by_comment", ["commentId"])
+    .index("by_awaited_preview", ["stage.awaitingPreviewOf"]),
   previewOrigins: defineTable({
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),

@@ -6,7 +6,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
-  PREVIEW_COMMENTS_COPY,
+  PREVIEW_COMMENT_WORK_LABELS, PREVIEW_COMMENTS_COPY,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
@@ -237,6 +237,11 @@ export function CommentCard({
             {waiting}
           </Text>
         </View>
+      ) : null}
+      {comment.kind === "message" && comment.work ? (
+        <Text className="text-xs" style={{ color: theme.mutedForeground }}>
+          {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
+        </Text>
       ) : null}
       {resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>

@@ -259,6 +259,7 @@ import type * as _previewComments_comments from "../_previewComments/comments.js
 import type * as _previewToolCalls_calls from "../_previewToolCalls/calls.js";
 import type * as _projects_batches from "../_projects/batches.js";
 import type * as _projects_commentTasks from "../_projects/commentTasks.js";
+import type * as _projects_commentWork from "../_projects/commentWork.js";
 import type * as _projects_completion from "../_projects/completion.js";
 import type * as _projects_conflicts from "../_projects/conflicts.js";
 import type * as _projects_coordinatorWake from "../_projects/coordinatorWake.js";
@@ -298,6 +299,7 @@ import type * as _pullRequests_watchCheck from "../_pullRequests/watchCheck.js";
 import type * as _pullRequests_watchEvaluate from "../_pullRequests/watchEvaluate.js";
 import type * as _queues_attachments from "../_queues/attachments.js";
 import type * as _queues_helpers from "../_queues/helpers.js";
+import type * as _queues_joinBriefs from "../_queues/joinBriefs.js";
 import type * as _queues_usageLimitReset from "../_queues/usageLimitReset.js";
 import type * as _repoGroups_snapshot from "../_repoGroups/snapshot.js";
 import type * as _repoGroups_snapshotBuild from "../_repoGroups/snapshotBuild.js";
@@ -921,6 +923,7 @@ declare const fullApi: ApiFromModules<{
   "_previewToolCalls/calls": typeof _previewToolCalls_calls;
   "_projects/batches": typeof _projects_batches;
   "_projects/commentTasks": typeof _projects_commentTasks;
+  "_projects/commentWork": typeof _projects_commentWork;
   "_projects/completion": typeof _projects_completion;
   "_projects/conflicts": typeof _projects_conflicts;
   "_projects/coordinatorWake": typeof _projects_coordinatorWake;
@@ -960,6 +963,7 @@ declare const fullApi: ApiFromModules<{
   "_pullRequests/watchEvaluate": typeof _pullRequests_watchEvaluate;
   "_queues/attachments": typeof _queues_attachments;
   "_queues/helpers": typeof _queues_helpers;
+  "_queues/joinBriefs": typeof _queues_joinBriefs;
   "_queues/usageLimitReset": typeof _queues_usageLimitReset;
   "_repoGroups/snapshot": typeof _repoGroups_snapshot;
   "_repoGroups/snapshotBuild": typeof _repoGroups_snapshotBuild;

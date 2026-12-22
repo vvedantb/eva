@@ -37,6 +37,7 @@ import {
   DetachedNote,
   ResolveButton,
   ResolvedNote,
+  WorkNote,
   ViewButton,
   type PreviewComment,
 } from "@/lib/components/previewComments/PreviewCommentCard";
@@ -268,6 +269,7 @@ function RootPost({
         attachments={<CommentImages comment={comment} />}
       />
       <DetachedNote detached={detached} />
+      <WorkNote comment={comment} />
       <ResolvedNote comment={comment} />
       {onView ? (
         <div className="mt-1.5 flex">

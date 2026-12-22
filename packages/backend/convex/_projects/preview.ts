@@ -23,6 +23,7 @@ import {
 } from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
+import { onProjectPreviewReady } from "./commentWork";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
@@ -310,6 +311,7 @@ export const finishPreviewSync = internalMutation({
           at: Date.now(),
         },
       });
+      await onProjectPreviewReady(ctx, args.projectId);
       return null;
     }
     await failPreview(ctx, project, {

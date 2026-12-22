@@ -4,7 +4,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENT_WORK_LABELS, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
@@ -141,6 +141,11 @@ function RootPost({
         text={<MessageMarkdown content={comment.feedback} />}
         attachments={<Attachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />}
       />
+      {comment.work ? (
+        <Text className="text-xs" style={{ color: theme.mutedForeground }}>
+          {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
+        </Text>
+      ) : null}
       {comment.resolved ? (
         <Text className="text-xs" style={{ color: theme.mutedForeground }}>
           Resolved by {comment.resolved.byName} · {compactRelativeTime(comment.resolved.at)}

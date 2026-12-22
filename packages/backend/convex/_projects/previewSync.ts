@@ -134,36 +134,34 @@ async function syncPreview(
   const synced = syncedMarker ?? head;
   let commit = head;
 
-  if (args.mode === "pull") {
-    const fetched = await fetchBranchRefs(handle, repo.owner, repo.name, [args.branch], {
-      prune: false,
-      timeoutSeconds: 120,
-      retryAttempts: 1,
-    });
-    if (fetched.includes(args.branch)) {
-      const checkout = await handle.exec(
-        `git checkout -f -B ${quote([args.branch])} ${quote([`origin/${args.branch}`])} 2>&1`,
-        { cwd: WORKSPACE_DIR, timeoutSeconds: 60 },
-      );
-      if (checkout.exitCode !== 0) {
-        return {
-          kind: "failed",
-          commit,
-          logTail: `git checkout of ${args.branch} failed:\n${redactSecrets(checkout.output)}`,
-        };
-      }
-      commit = await headCommit(handle);
-    } else {
-      console.log(
-        `[projectPreview] ${args.branch} is not on GitHub yet; the preview keeps ${head.slice(0, 12)}`,
-      );
+  const fetched = await fetchBranchRefs(handle, repo.owner, repo.name, [args.branch], {
+    prune: false,
+    timeoutSeconds: 120,
+    retryAttempts: 1,
+  });
+  if (fetched.includes(args.branch)) {
+    const checkout = await handle.exec(
+      `git checkout -f -B ${quote([args.branch])} ${quote([`origin/${args.branch}`])} 2>&1`,
+      { cwd: WORKSPACE_DIR, timeoutSeconds: 60 },
+    );
+    if (checkout.exitCode !== 0) {
+      return {
+        kind: "failed",
+        commit,
+        logTail: `git checkout of ${args.branch} failed:\n${redactSecrets(checkout.output)}`,
+      };
     }
-    await ctx.runMutation(internal._projects.preview.notePreviewSyncCommit, {
-      projectId: args.projectId,
-      attempt: args.attempt,
-      commit,
-    });
+    commit = await headCommit(handle);
+  } else {
+    console.log(
+      `[projectPreview] ${args.branch} is not on GitHub yet; the preview keeps ${head.slice(0, 12)}`,
+    );
   }
+  await ctx.runMutation(internal._projects.preview.notePreviewSyncCommit, {
+    projectId: args.projectId,
+    attempt: args.attempt,
+    commit,
+  });
 
   const moved = commit !== synced;
   if (moved) {
@@ -210,7 +208,7 @@ async function syncPreview(
 }
 
 /**
- * One preview sync (`requestProjectPreviewSync`): on `pull`, fetch and check
+ * One preview sync (`requestProjectPreviewSync`): fetch and check
  * out `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox
  * runs). When the commit differs from the last healthy sync
  * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
@@ -219,7 +217,7 @@ async function syncPreview(
  * the app's `sync` commands from the branch's `.eva/config.json` (migrations
  * and upsert seeds, safe to run again; a failure fails the sync). It never
  * runs the startup commands: they may reset the preview's data (a SQL seed).
- * `restart` relaunches as is. After a launch it waits
+ * `restart` relaunches even when nothing changed. After a launch it waits
  * `DAEMON_FAIL_FAST_WAIT_MS` and checks none stopped with a failure (a
  * one-shot command that exited 0 is fine). It never wakes a stopped VM.
  * The outcome lands on `projects.preview`.

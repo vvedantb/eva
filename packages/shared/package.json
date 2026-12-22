@@ -41,6 +41,7 @@
     "./agentGoal": "./src/agentGoal.ts",
     "./shortReplyRule": "./src/shortReplyRule.ts",
     "./threadPrompt": "./src/threadPrompt.ts",
+    "./coordinatorBriefs": "./src/coordinatorBriefs.ts",
     "./coordinatorReplyParts": "./src/coordinatorReplyParts.ts",
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",

@@ -3,6 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import {
+  PREVIEW_COMMENT_WORK_LABELS,
   PREVIEW_COMMENTS_COPY,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
@@ -121,6 +122,7 @@ export function PreviewCommentCard({
       />
       <DetachedNote detached={detached} />
       <WaitingNote comment={comment} />
+      <WorkNote comment={comment} />
       <ResolvedNote comment={comment} />
     </ThreadCard>
   );
@@ -207,6 +209,16 @@ export function DetachedNote({ detached }: { detached: boolean }) {
   return (
     <p className="mt-2 text-2xs text-warning">
       {PREVIEW_COMMENTS_COPY.detached}
+    </p>
+  );
+}
+
+/** How far Eva's work on the comment is, in the list and the thread. */
+export function WorkNote({ comment }: { comment: PreviewComment }) {
+  if (comment.kind !== "message" || !comment.work) return null;
+  return (
+    <p className="mt-2 text-2xs text-muted-foreground">
+      {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
     </p>
   );
 }

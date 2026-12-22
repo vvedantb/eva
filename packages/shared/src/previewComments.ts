@@ -195,6 +195,16 @@ export function previewCommentWaitingText(comment: {
   return comment.kind === "queued" ? PREVIEW_COMMENTS_COPY.queued : null;
 }
 
+export type PreviewCommentWork = "queued" | "building" | "in_review" | "merged" | "in_preview";
+
+export const PREVIEW_COMMENT_WORK_LABELS: Record<PreviewCommentWork, string> = {
+  queued: "Queued",
+  building: "Building",
+  in_review: "In review",
+  merged: "Merged",
+  in_preview: "In preview",
+};
+
 export type PreviewSelectMode = "off" | "once" | "sticky";
 
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;
