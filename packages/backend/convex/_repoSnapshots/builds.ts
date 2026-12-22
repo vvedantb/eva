@@ -149,10 +149,7 @@ export const listReferencedSandboxIds = internalQuery({
     const referenced: string[] = [];
     for (const sandboxId of args.sandboxIds) {
       const rows = await listSandboxOwnerRows(ctx.db, sandboxId);
-      if (
-        rows.sessions.length + rows.docs.length + rows.automationRuns.length >
-        0
-      ) {
+      if (rows.sessions.length + rows.automationRuns.length > 0) {
         referenced.push(sandboxId);
       }
     }

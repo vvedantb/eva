@@ -375,8 +375,7 @@ const schema = defineSchema({
     .index("by_source_project", ["sourceProjectId"])
     .index("by_chat_parent", ["chatParentId"])
     .index("by_repo_and_pr_url", ["repoId", "prUrl"])
-    .index("by_repo_and_numId", ["repoId", "numId"])
-    .index("by_sandbox", ["sandboxId"]),
+    .index("by_repo_and_numId", ["repoId", "numId"]),
 
   chatLogEntries: defineTable(chatLogEntryFields)
     .index("by_source_session", ["sourceSessionId"])

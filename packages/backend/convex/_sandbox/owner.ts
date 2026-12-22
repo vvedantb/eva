@@ -56,7 +56,6 @@ export async function findSandboxOwnerBySandboxId(
 
 export type SandboxOwnerRows = {
   sessions: Doc<"sessions">[];
-  docs: Doc<"docs">[];
   automationRuns: Doc<"automationRuns">[];
 };
 
@@ -64,16 +63,10 @@ export async function listSandboxOwnerRows(
   db: GenericDatabaseReader<DataModel>,
   sandboxId: string,
 ): Promise<SandboxOwnerRows> {
-  const [sessions, docs, automationRuns] = await Promise.all([
+  const [sessions, automationRuns] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(db)
         .query("sessions")
-        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-    readAllPages((cursor) =>
-      pagedReader(db)
-        .query("docs")
         .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
@@ -84,7 +77,7 @@ export async function listSandboxOwnerRows(
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
   ]);
-  return { sessions, docs, automationRuns };
+  return { sessions, automationRuns };
 }
 
 export async function resolveSandboxOwnerForUser(

@@ -160,7 +160,7 @@ The Automations Hub installs built-in ones:
 ${systemAutomationLines()}
 
 ## Documents, Testing Arena and artifacts
-- [Documents](${repoPath}/documents): specs and notes that people edit together and agents read. Write one, upload a .md or .txt file, or let Eva interview you. Add one to a chat with \`#\`.
+- [Documents](${repoPath}/documents): specs and notes that people edit together and agents read. Write one, or upload a .md or .txt file. Add one to a chat with \`#\`.
 - [Testing Arena](${repoPath}/testing-arena): checks the app against a document. A code test reads the codebase and lists the gaps. Browser scenarios run in the app, and can run on every PR. Turn a gap into a session from the results.
 - [Artifacts](/artifacts): HTML pages and dashboards that the agent builds and Eva hosts. Ask for one in chat.
 

@@ -311,23 +311,33 @@ describe("sandbox owner state (leak sweep)", () => {
   );
 
   test(
-    "a doc interview VM is wanted only through its agent grace",
+    "an automation run VM is wanted only through its agent grace",
     async () => {
-      const { t, repoId } = await fixture();
+      const { t, repoId, userId } = await fixture();
       await setMode(t, "on");
       const now = Date.now();
-      const docId = await t.run(async (ctx) => {
-        const docId = await ctx.db.insert("docs", {
+      const runId = await t.run(async (ctx) => {
+        const automationId = await ctx.db.insert("automations", {
           repoId,
-          title: "Spec",
-          content: "",
-          sandboxId: "sbx-doc",
+          title: "Nightly audit",
+          description: "Audit the repo",
+          cronSchedule: "",
+          enabled: true,
+          createdBy: userId,
           createdAt: now - 3 * HOUR,
           updatedAt: now - 3 * HOUR,
         });
+        const runId = await ctx.db.insert("automationRuns", {
+          automationId,
+          repoId,
+          status: "running",
+          startedAt: now - 3 * HOUR,
+          acknowledged: false,
+          sandboxId: "sbx-run",
+        });
         await ctx.db.insert("turns", {
-          entityId: docId,
-          streamingEntityId: String(docId),
+          entityId: runId,
+          streamingEntityId: String(runId),
           state: "done",
           open: false,
           turnStartedAt: now - 2 * 60_000,
@@ -337,11 +347,11 @@ describe("sandbox owner state (leak sweep)", () => {
           model: "claude:sonnet",
           repoId,
         });
-        return docId;
+        return runId;
       });
       const state = () =>
         t.query(internal.sandboxIdlePause.getSandboxOwnerState, {
-          sandboxId: "sbx-doc",
+          sandboxId: "sbx-run",
         });
 
       expect(await state()).toBe("wanted");
@@ -350,14 +360,14 @@ describe("sandbox owner state (leak sweep)", () => {
         for (const turn of await ctx.db.query("turns").collect()) {
           await ctx.db.patch(turn._id, { finishedAt: now - HOUR });
         }
-        await ctx.db.patch(docId, { activeWorkflowId: "stale-workflow" });
+        await ctx.db.patch(runId, { activeWorkflowId: "stale-workflow" });
       });
       expect(await state()).toBe("closed");
       expect(
         await t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
-          sandboxIds: ["sbx-doc"],
+          sandboxIds: ["sbx-run"],
         }),
-      ).toEqual([{ sandboxId: "sbx-doc", repoId }]);
+      ).toEqual([{ sandboxId: "sbx-run", repoId }]);
     },
     TIMEOUT_MS,
   );

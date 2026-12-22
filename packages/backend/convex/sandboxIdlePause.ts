@@ -391,15 +391,14 @@ export const inspectCandidate = internalQuery({
  *   - `unknown`  — no row owns it (another deployment, seed prep, a one-shot
  *                  agent that stores no sandbox id): never touch it.
  *   - `wanted`   — a session is active/starting, busy, or has a tab open; or a
- *                  doc or automation run still needs it (`oneShotWantsSandbox`).
+ *                  automation run still needs it (`automationRunWantsSandbox`).
  *   - `stopping` — a session is mid-stop and nothing wants the VM.
  *   - `closed`   — nothing wants it, so a running VM is a leak.
  *
  * The Vercel SDK resumes a stopped sandbox on any exec (lazy resume), so a
  * background job that runs a command after Stop silently wakes the VM while
  * the owner row still says `closed`. Idle pause only scans `active` sessions,
- * so the leak sweep is what stops those VMs and every idle doc or automation
- * VM.
+ * so the leak sweep is what stops those VMs and every idle automation VM.
  */
 export type SandboxOwnerState = "unknown" | "wanted" | "stopping" | "closed";
 
@@ -417,12 +416,11 @@ async function resolveSandboxOwnerState(
   | { state: "unknown" }
   | { state: Exclude<SandboxOwnerState, "unknown">; repoId: Id<"githubRepos"> }
 > {
-  const { sessions, docs, automationRuns } = await listSandboxOwnerRows(
+  const { sessions, automationRuns } = await listSandboxOwnerRows(
     ctx.db,
     sandboxId,
   );
-  const oneShots = [...docs, ...automationRuns];
-  const repoId = sessions[0]?.repoId ?? oneShots[0]?.repoId;
+  const repoId = sessions[0]?.repoId ?? automationRuns[0]?.repoId;
   if (!repoId) return { state: "unknown" };
   let stopping = false;
   for (const session of sessions) {
@@ -438,12 +436,12 @@ async function resolveSandboxOwnerState(
     }
     if (candidate.status === "stopping") stopping = true;
   }
-  if (oneShots.length > 0) {
+  if (automationRuns.length > 0) {
     const { afterAgentMs } = resolveIdleThresholds(
       await ctx.db.query("appSettings").first(),
     );
-    for (const owner of oneShots) {
-      if (await oneShotWantsSandbox(ctx, owner, afterAgentMs)) {
+    for (const run of automationRuns) {
+      if (await automationRunWantsSandbox(ctx, run, afterAgentMs)) {
         return { state: "wanted", repoId };
       }
     }
@@ -451,13 +449,13 @@ async function resolveSandboxOwnerState(
   return { state: stopping ? "stopping" : "closed", repoId };
 }
 
-async function oneShotWantsSandbox(
+async function automationRunWantsSandbox(
   ctx: QueryCtx,
-  owner: Doc<"docs"> | Doc<"automationRuns">,
+  run: Doc<"automationRuns">,
   afterAgentMs: number,
 ): Promise<boolean> {
-  if (await isTrackedWorkflowRunning(ctx, owner.activeWorkflowId)) return true;
-  const turn = await findLatestTurn(ctx, owner._id);
+  if (await isTrackedWorkflowRunning(ctx, run.activeWorkflowId)) return true;
+  const turn = await findLatestTurn(ctx, run._id);
   if (turn === null) return false;
   return turn.open || (turn.finishedAt ?? 0) + afterAgentMs > Date.now();
 }

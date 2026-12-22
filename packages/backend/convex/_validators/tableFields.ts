@@ -1246,6 +1246,10 @@ export const feedbackValidator = v.union(
   v.object(feedbackExternalFields),
 );
 
+/**
+ * The doc interview and test generation fields left after
+ * schema-narrowing-ok: dropDocInterviewFields.
+ */
 export const docFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -1269,21 +1273,7 @@ export const docFields = {
   ...modelTraitsExecutionFields,
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
-  requirements: v.optional(v.array(v.string())),
-  interviewHistory: v.optional(
-    v.array(
-      v.object({
-        role: roleValidator,
-        content: v.string(),
-        activityLog: v.optional(v.string()),
-        userId: v.optional(v.id("users")),
-      }),
-    ),
-  ),
-  sandboxId: v.optional(v.string()),
   activeWorkflowId: v.optional(v.string()),
-  testGenStatus: v.optional(evaluationStatusValidator),
-  testPrUrl: v.optional(v.string()),
   arenaPrRunsUserId: v.optional(v.id("users")),
   contentUpdatedAt: v.optional(v.number()),
   lastParsedAt: v.optional(v.number()),
