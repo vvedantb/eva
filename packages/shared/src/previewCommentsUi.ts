@@ -21,6 +21,9 @@ export const PREVIEW_COMMENTS_UI_ROUTE = "/preview-comments/ui.js";
  */
 export const PREVIEW_COMMENTS_CLOUD_GLOBAL = "__evaPreviewCommentsCloud";
 
+/** Marks the bundle's shadow host, so the page script can tell its keys apart. */
+export const PREVIEW_COMMENTS_UI_ATTRIBUTE = "data-eva-comments-ui";
+
 /** The global the bundle sets when it runs. */
 export const PREVIEW_COMMENTS_UI_GLOBAL = "__evaPreviewCommentsUi";
 

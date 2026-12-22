@@ -14,7 +14,6 @@ import {
 } from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
 import { ThreadView } from "@/lib/components/comments/ThreadView";
-import { isFromPortal } from "./isFromPortal";
 import { useDeletePreviewComment } from "./useDeletePreviewComment";
 import type { PreviewBox } from "./useIframeBox";
 import type { Id } from "@eva/backend";
@@ -99,7 +98,7 @@ export function PreviewCommentPopover({
       }}
       onPointerDown={keepOpen}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !isFromPortal(event)) onClose();
+        if (event.key === "Escape" && !event.defaultPrevented) onClose();
       }}
     >
       <ThreadView
@@ -140,10 +139,10 @@ function usePopoverDismiss(
         if (frameElement && document.activeElement === frameElement) close();
       });
     }
-    document.addEventListener("pointerdown", onPress);
+    document.documentElement.addEventListener("pointerdown", onPress);
     window.addEventListener("blur", onBlur);
     return () => {
-      document.removeEventListener("pointerdown", onPress);
+      document.documentElement.removeEventListener("pointerdown", onPress);
       window.removeEventListener("blur", onBlur);
     };
   }, [frameElement]);
