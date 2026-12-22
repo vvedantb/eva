@@ -1,3 +1,4 @@
+import { userDisplayName, type UserInitialsFields } from "./components/userInitials";
 import type { AccentColor } from "./themeTokens";
 
 export interface AvatarTone {
@@ -47,13 +48,27 @@ export const NEUTRAL_AVATAR_TONE: AvatarTone = {
   text: "#2E3137",
 };
 
-/** Same first name, same colour, on every surface (some only know the first name). */
-export function avatarTone(name: string): AvatarTone {
+function firstNameTone(name: string): AvatarTone {
   const key = name.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   if (!key) return NEUTRAL_AVATAR_TONE;
   let hash = 0;
   for (const char of key) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) | 0;
   return TONES[Math.abs(hash) % TONES.length] ?? NEUTRAL_AVATAR_TONE;
+}
+
+/**
+ * The accent the person picked in Appearance settings. Zinc is the default, so
+ * it counts as "not picked" and the name decides, or most avatars would be grey.
+ */
+export function avatarTone(user: UserInitialsFields): AvatarTone {
+  if (user.accentColor && user.accentColor !== "zinc") {
+    return AVATAR_TONES[user.accentColor];
+  }
+  return firstNameTone(userDisplayName(user) || (user.email ?? ""));
+}
+
+export function isAvatarAccent(value: string): value is AccentColor {
+  return Object.hasOwn(AVATAR_TONES, value);
 }
 
 /** CSS background, glass edge and embossed text for a tone; web and phone both accept these strings. */

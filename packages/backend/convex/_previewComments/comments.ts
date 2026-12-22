@@ -8,6 +8,7 @@ import { newestChatRows } from "../_messages/taskEvents";
 import { findUsageLimitHold, isHeldByUsageLimit } from "../_queues/usageLimitReset";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import { normalizeAIModel } from "../_validators/aiModels";
+import { accentColorValidator } from "../_validators/enums";
 import { previewPagePointValidator } from "../_validators/tableFields";
 import type { previewAnnotationValidator } from "../_validators/tableFields";
 import { findThreadParticipant } from "../_messages/threadParticipants";
@@ -27,8 +28,14 @@ export const attachmentValidator = v.object({
   contentType: v.union(v.string(), v.null()),
 });
 
-const commentFields = {
+/** Who wrote a post: the name to show, and the accent that tints their avatar. */
+export const authorFields = {
   author: v.string(),
+  authorAccent: v.optional(accentColorValidator),
+};
+
+const commentFields = {
+  ...authorFields,
   feedback: v.string(),
   element: v.string(),
   pagePath: v.string(),
@@ -136,25 +143,42 @@ async function evaReplyOf(
   };
 }
 
-export async function namesOf(
+type People = Map<
+  Id<"users">,
+  { name: string; accent: Infer<typeof accentColorValidator> | undefined }
+>;
+
+export async function peopleOf(
   ctx: QueryCtx,
   userIds: readonly Id<"users">[],
-): Promise<Map<Id<"users">, string>> {
+): Promise<People> {
   const unique = [...new Set(userIds)];
   const users = await Promise.all(unique.map((id) => ctx.db.get(id)));
-  const names = new Map<Id<"users">, string>();
+  const people: People = new Map();
   unique.forEach((id, index) => {
     const user = users[index];
-    if (user) names.set(id, getUserDisplayName(user));
+    if (user) {
+      people.set(id, {
+        name: getUserDisplayName(user),
+        accent: user.customTheme?.accentColor,
+      });
+    }
   });
-  return names;
+  return people;
 }
 
 export function nameOf(
-  names: Map<Id<"users">, string>,
+  people: People,
   userId: Id<"users"> | undefined,
 ): string {
-  return (userId && names.get(userId)) ?? "Someone";
+  return (userId && people.get(userId)?.name) ?? "Someone";
+}
+
+export function authorOf(people: People, userId: Id<"users"> | undefined) {
+  return {
+    author: nameOf(people, userId),
+    authorAccent: userId && people.get(userId)?.accent,
+  };
 }
 
 export async function attachmentsOf(
@@ -243,7 +267,7 @@ export async function postedComments(
   wait: UsageLimitWait | null,
 ): Promise<Infer<typeof postedCommentValidator>[]> {
   const roots = rows.filter(isPreviewCommentRoot);
-  const names = await namesOf(ctx, [
+  const people = await peopleOf(ctx, [
     ...roots.flatMap((row) =>
       row.annotation?.resolvedBy ? [row.annotation.resolvedBy] : [],
     ),
@@ -263,7 +287,7 @@ export async function postedComments(
       return {
         kind: "message" as const,
         id: row._id,
-        author: nameOf(names, row.userId),
+        ...authorOf(people, row.userId),
         feedback: feedbackOf(row.content),
         ...pin,
         ...(wait && row.answerId !== undefined && wait.failedReplyIds.has(row.answerId)
@@ -278,7 +302,7 @@ export async function postedComments(
         ...(reply ? { reply } : {}),
         unread,
         ...(resolvedAt !== undefined
-          ? { resolved: { at: resolvedAt, byName: nameOf(names, resolvedBy) } }
+          ? { resolved: { at: resolvedAt, byName: nameOf(people, resolvedBy) } }
           : {}),
       };
     }),

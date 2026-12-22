@@ -80,7 +80,7 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   ) : (
     <span title={typer.firstName} className="flex">
       <InitialsAvatar
-        user={{ fullName: typer.firstName }}
+        user={{ firstName: typer.firstName, accentColor: typer.accentColor }}
         size="chat"
         className="outline-2 outline-background"
       />

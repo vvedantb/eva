@@ -57,7 +57,7 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={CHAT_AVATAR_SIZE} />}
+      {isBot ? <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} /> : <InitialsAvatar user={{ firstName: typer.firstName, accentColor: typer.accentColor }} size={CHAT_AVATAR_SIZE} />}
     </View>
   );
 }
