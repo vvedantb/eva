@@ -18,6 +18,7 @@ const SIMPLE_VIEW_SANDBOX_TABS = new Set([
   "documents",
   "replies",
   "task-replies",
+  "routines",
 ]);
 
 const WORKSPACE_SANDBOX_TABS = new Set(["editor", "computer", "files"]);
