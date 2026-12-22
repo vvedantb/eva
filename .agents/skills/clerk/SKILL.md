@@ -35,11 +35,6 @@ All skills are written for the current SDK. When something differs in Core 2, it
 
 ## By Task
 
-
-- Framework detection and quickstart
-- Environment setup, API keys, Keyless flow
-- Migration from other auth providers
-
 **Operating Clerk from the CLI** → Use `clerk-cli`
 
 - Auth, linking, `doctor`, and environment pulls
@@ -52,12 +47,6 @@ All skills are written for the current SDK. When something differs in Core 2, it
 - Custom authentication flows with `useSignIn` / `useSignUp` hooks
 - Appearance and styling (themes, colors, layout)
 - `<Show>` component for conditional rendering
-
-
-- Server vs Client auth APIs
-- Middleware strategies
-- Server Actions, caching
-- API route protection
 
 **React patterns** → Use `clerk-react-patterns`
 

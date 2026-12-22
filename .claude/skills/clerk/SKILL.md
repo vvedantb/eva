@@ -9,22 +9,11 @@ Based on what you're trying to do, here's the right skill to use:
 
 ## By Task
 
-
-- Framework detection and quickstart
-- Environment setup, API keys, Keyless flow
-- Migration from other auth providers
-
 **Custom sign-in/sign-up UI** → Use `clerk-custom-ui`
 
 - Custom authentication flows
 - Appearance and styling
 - OAuth, magic links, passkeys, MFA
-
-
-- Server vs Client auth APIs
-- Middleware strategies
-- Server Actions, caching
-- API route protection
 
 **B2B / Organizations** → Use `clerk-orgs`
 
