@@ -252,6 +252,46 @@ describe("a preview comment's work in a project", () => {
   );
 
   test(
+    "the migration moves old follow-ups into the thread once and leaves the direct reply",
+    async () => {
+      const f = await fixture();
+      const ids = await f.t.run(async (ctx) => {
+        const reply = (timestamp: number, content: string) =>
+          ctx.db.insert("messages", {
+            parentId: f.chatId,
+            role: "assistant",
+            content,
+            timestamp,
+            finishedAt: timestamp + 50,
+            replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
+          });
+        const answerId = await reply(1_000, "Sent to a task.");
+        await ctx.db.patch(f.commentId, { answerId });
+        return { answerId, followUpId: await reply(2_000, "The filters are back.") };
+      });
+      const migrate = () =>
+        f.t.mutation(internal.dataMigrations.moveCommentFollowUpsToThreads, {
+          cursor: null,
+          dryRun: false,
+          oneBatchOnly: true,
+        });
+      await migrate();
+      await migrate();
+      const after = await f.t.run(async (ctx) => ({
+        answer: (await ctx.db.get(ids.answerId))?.replyTo,
+        followUp: (await ctx.db.get(ids.followUpId))?.replyTo,
+        comment: await ctx.db.get(f.commentId),
+        notifications: await ctx.db.query("notifications").collect(),
+      }));
+      expect(after.answer).toBeUndefined();
+      expect(after.followUp).toBe(f.commentId);
+      expect(after.comment).toMatchObject({ replyCount: 1, lastReplyAt: 2_050 });
+      expect(after.notifications).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "an answered comment leaves the next updates until more work is sent for it",
     async () => {
       const f = await fixture();

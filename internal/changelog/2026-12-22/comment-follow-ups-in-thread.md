@@ -11,4 +11,4 @@
 ## Decisions
 - The first reply to a new comment stays in the chat, because it lands next to the comment.
 - A decision for the person is also a pinned question, so it stays visible in the project chat.
-- Old messages stay where they are.
+- A one-time migration (`dataMigrations:moveCommentFollowUpsToThreads`) moves the old follow-ups. It notifies nobody, and direct replies stay in the chat.
