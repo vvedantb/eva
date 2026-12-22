@@ -8,10 +8,8 @@ import { isListedDoc } from "@eva/shared/docList";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Button,
-  ConfirmSkipHint,
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
   ContextMenuTrigger,
   Dialog,
   DialogContent,
@@ -20,16 +18,10 @@ import {
   DialogTitle,
   ListEnter,
   Spinner,
-  skipConfirmTitle,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconMessage, IconTrash } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import {
-  chatSourceKindLabel,
-  chatSourceRoute,
-} from "@/lib/components/sandbox/chatSource";
 import { ChatSourceBadge } from "@/lib/components/sandbox/ChatSourceBadge";
 import {
   repoBasePaths,
@@ -45,6 +37,8 @@ import {
   type DocsSection,
   useShowChatDocs,
 } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
+import { DocMenuItems } from "@/lib/components/sidebar/_components/DocMenuItems";
+import { RenameDialog } from "@/lib/components/RenameDialog";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
@@ -197,6 +191,8 @@ function DocumentRows({
   const { request: requestConfirm } = useRequestConfirm();
   const [docToDelete, setDocToDelete] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [docToRename, setDocToRename] = useState<DocRow | null>(null);
+  const updateDoc = useMutation(api.docs.update);
   const removeDoc = useMutation(api.docs.remove).withOptimisticUpdate(
     (localStore, args) => {
       for (const { args: queryArgs, value } of localStore.getAllQueries(
@@ -243,9 +239,6 @@ function DocumentRows({
       <SharedLayoutNav layoutId="docs-nav" className="space-y-0.5">
         {rows.map((row, index) => {
           const { doc } = row;
-          const sourceRoute = doc.source
-            ? chatSourceRoute(doc.source, "documents")
-            : null;
           return (
             <ListEnter key={doc._id} index={index} fast>
               <ContextMenu>
@@ -260,24 +253,12 @@ function DocumentRows({
                   </div>
                 </ContextMenuTrigger>
                 <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-                  {doc.source && sourceRoute ? (
-                    <ContextMenuItem
-                      onClick={() => {
-                        void navigate({
-                          to: sourceRoute.to,
-                          params: sourceRoute.params,
-                        });
-                        if (onNavigate) onNavigate();
-                      }}
-                    >
-                      <IconMessage size={16} />
-                      Open {chatSourceKindLabel(doc.source.kind).toLowerCase()}
-                    </ContextMenuItem>
-                  ) : null}
-                  <ContextMenuItem
-                    className="text-destructive"
-                    title={skipConfirmTitle("Delete")}
-                    onClick={() => {
+                  <DocMenuItems
+                    doc={doc}
+                    href={docHref(row, "documents")}
+                    onNavigate={onNavigate}
+                    onRenameRequest={() => setDocToRename(doc)}
+                    onDeleteRequest={() => {
                       const target = {
                         id: doc._id,
                         title: doc.title,
@@ -291,17 +272,23 @@ function DocumentRows({
                         },
                       );
                     }}
-                  >
-                    <IconTrash size={16} />
-                    Delete
-                    <ConfirmSkipHint />
-                  </ContextMenuItem>
+                  />
                 </ContextMenuContent>
               </ContextMenu>
             </ListEnter>
           );
         })}
       </SharedLayoutNav>
+
+      <RenameDialog
+        noun="document"
+        title={docToRename?.title ?? ""}
+        open={docToRename !== null}
+        onClose={() => setDocToRename(null)}
+        onSave={async (title) =>
+          docToRename ? updateDoc({ id: docToRename._id, title }) : null
+        }
+      />
 
       <Dialog
         open={docToDelete !== null}
