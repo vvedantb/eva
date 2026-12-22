@@ -1,5 +1,6 @@
 import { FALLBACK_GIT_BASE_BRANCH, isLivePrState } from "@eva/shared";
 import { settleSessionPrs } from "./_agentTasks/settle";
+import { dropQueuedPrOpenFollowUp } from "./_agentTasks/taskPr";
 import { loadWorkSession } from "./_sessions/record";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -104,6 +105,7 @@ export const handlePullRequestEvent = internalMutation({
     const terminal = nextState === "merged" || nextState === "closed";
     let finished = false;
     if (work !== undefined && terminal) {
+      await dropQueuedPrOpenFollowUp(ctx, work.sessionId, row.prUrl);
       finished = await settleSessionPrs(ctx, work.sessionId);
       if (nextState === "merged" && !finished) {
         await onProjectTasksChanged(ctx, work.projectId);
