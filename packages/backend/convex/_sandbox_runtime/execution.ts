@@ -2007,7 +2007,6 @@ const launchArgs = {
   streamingEntityId: v.optional(v.string()),
   runId: v.optional(v.string()),
   sessionPersistenceId: v.optional(sessionPersistenceIdValidator),
-  requireTaskCommit: v.optional(v.boolean()),
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   credentialOwnerUserId: v.optional(v.id("users")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
@@ -2056,9 +2055,6 @@ async function launchAgentOnSandbox(
   }
   if (args.runId) {
     extraEnvVars.RUN_ID = args.runId;
-  }
-  if (args.requireTaskCommit === true) {
-    extraEnvVars.REQUIRE_TASK_COMMIT = "true";
   }
   if (args.outputSchema) {
     extraEnvVars.AI_OUTPUT_SCHEMA = args.outputSchema;

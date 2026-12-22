@@ -25,7 +25,6 @@ export interface SystemAutomationDefinition {
   action: AutomationAction;
   readOnly: boolean;
   actionsEnabled: boolean;
-  commitOptional?: true;
 }
 
 export type AutomationAction = "run" | "route_to_pr_chat" | "create_task";
@@ -55,7 +54,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: FIND_CRITICAL_BUGS_PROMPT,
     defaultCronSchedule: "0 3 * * *",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
@@ -67,7 +65,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: ADD_TEST_COVERAGE_PROMPT,
     defaultCronSchedule: "30 3 * * *",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
@@ -80,7 +77,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: GENERATE_DOCS_PROMPT,
     defaultCronSchedule: "0 4 * * *",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
@@ -93,7 +89,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: IMPROVE_CODE_STRUCTURE_PROMPT,
     defaultCronSchedule: "30 4 * * *",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
@@ -106,7 +101,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: THERMO_NUCLEAR_CODE_REVIEW_PROMPT,
     defaultCronSchedule: "0 5 * * *",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",
@@ -167,7 +161,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MENTION_RESPONDER_PROMPT,
     defaultCronSchedule: "",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["mentioned"] },
     action: "run",
@@ -180,7 +173,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MEMORY_DREAMING_PROMPT,
     defaultCronSchedule: "30 5 * * 0",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",

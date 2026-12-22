@@ -207,25 +207,6 @@ export function readGitHeadSha(dir: string = WORK_DIR): string {
   return result.ok ? result.stdout : "";
 }
 
-export function hasNewTaskCommitSince(baselineHead: string): boolean {
-  if (!baselineHead) {
-    return false;
-  }
-  const currentHead = readGitHeadSha();
-  if (!currentHead || currentHead === baselineHead) {
-    return false;
-  }
-  const countResult = git(
-    ["rev-list", "--count", baselineHead + ".." + currentHead],
-    { timeoutMs: CLAUDE_SYNC_TIMEOUT_MS },
-  );
-  if (!countResult.ok) {
-    return true;
-  }
-  const count = Number(countResult.stdout);
-  return Number.isFinite(count) && count > 0;
-}
-
 export function copyBaseClaudeConfig(): void {
   const startedAt = Date.now();
   if (!existsSync(CLAUDE_BASE_CONFIG_DIR)) {

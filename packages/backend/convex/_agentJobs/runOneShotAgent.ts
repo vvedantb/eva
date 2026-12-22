@@ -33,7 +33,6 @@ type AgentJobAgent = Pick<
   | "use1mContext"
   | "fastMode"
   | "runId"
-  | "requireTaskCommit"
   | "providerAccountId"
 >;
 

@@ -91,7 +91,7 @@ Order matters: persistence first, gate second, rebuild third. Steps 1-2 are safe
 A quick task's **run** (the initial autonomous execution, not its chat) cannot use this design.
 
 - `appendTurnCheckpoint` bails on `RUN_ID` (`turnCheckpoint.ts:96`).
-- `persistTurnWork` skips committing and pushing for runs entirely (`callback-src/runtime/turnPersist.ts:160`, `REQUIRE_TASK_COMMIT || RUN_ID`), because the run workflow owns commit, push and PR semantics — the commit gate must keep failing agents that did not commit (`turnPersist.ts:153-156`).
+- `persistTurnWork` skips committing and pushing for runs entirely (`callback-src/runtime/turnPersist.ts:160`, `RUN_ID`), because the run workflow owns commit, push and PR semantics.
 
 So a run has no turn diff to judge. Covering runs would mean judging the **PR diff** (`_github/prDiff.ts:74` `fetchPrDiff`) against the **task description** rather than a turn diff against a prompt: a different unit of work, a different question, and a different point in the lifecycle. That is a new design, not an extension of this one.
 
