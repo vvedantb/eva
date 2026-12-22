@@ -21,7 +21,12 @@ import {
 import { api, type Id } from "@eva/backend";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
-import { PREVIEW_COMMENTS_COPY, previewCommentStatus } from "@eva/shared/previewComments";
+import {
+  isPreviewCommentCancel,
+  PREVIEW_COMMENTS_COPY,
+  previewCommentRequest,
+  previewCommentStatus,
+} from "@eva/shared/previewComments";
 import { MentionText } from "@/lib/components/mentions";
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
@@ -72,6 +77,7 @@ export function ThreadView({
   dragHandle = false,
   onOpenPage,
   onView,
+  onDelete,
 }: {
   rootId: string;
   repoId: Id<"githubRepos"> | undefined;
@@ -88,6 +94,7 @@ export function ThreadView({
   dragHandle?: boolean;
   onOpenPage?: (pagePath: string) => void;
   onView?: (comment: PreviewComment) => void;
+  onDelete?: (id: PreviewComment["id"]) => void;
 }) {
   const thread = useQuery(api.threads.posts, { rootId });
   const reply = useMutation(api.threads.reply);
@@ -158,6 +165,7 @@ export function ThreadView({
                   detached={detached}
                   onOpenPage={onOpenPage}
                   onView={onView}
+                  onDelete={onDelete}
                 />
                 {thread.posts.map((post) => (
                   <div key={post.id} className="flex flex-col gap-3">
@@ -184,7 +192,10 @@ export function ThreadView({
           key={rootId}
           repoId={repoId}
           placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
-          onSend={(content, attachments) => reply({ rootId, content, attachments })}
+          request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
+          onSend={(content, attachments) =>
+            reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
+          }
         />
       </div>
     </>
@@ -222,12 +233,14 @@ function RootPost({
   detached,
   onOpenPage,
   onView,
+  onDelete,
 }: {
   thread: Thread;
   linkHref: string | undefined;
   detached: boolean;
   onOpenPage: ((pagePath: string) => void) | undefined;
   onView: ((comment: PreviewComment) => void) | undefined;
+  onDelete: ((id: PreviewComment["id"]) => void) | undefined;
 }) {
   if (thread.root.kind === "chat") {
     const { post } = thread.root;
@@ -250,7 +263,10 @@ function RootPost({
       at={comment.timestamp}
       status={previewCommentStatus(comment)}
       content={comment.feedback}
-      menuItems={commentMenuItems({ linkHref })}
+      menuItems={commentMenuItems({
+        linkHref,
+        onDelete: comment.canDelete && onDelete ? () => onDelete(comment.id) : undefined,
+      })}
     >
       <PreviewCommentContent
         page={

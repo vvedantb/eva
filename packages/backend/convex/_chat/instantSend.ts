@@ -4,9 +4,10 @@ import {
   sendsInstantly,
 } from "@eva/shared/instantSend";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { insertQueuedUserMessage } from "../_queues/helpers";
 import type { SessionChatContext } from "../_sessionChats/helpers";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { sessionOwner } from "../_sessions/owner";
 import { DEFAULT_AI_MODEL } from "../validators";
@@ -59,7 +60,7 @@ export async function sendInstantly(
   ]);
   const merged = previous
     ? mergeRows(previous, row, sentMessageId)
-    : { ...row, sentMessageIds: [sentMessageId] };
+    : { ...row, sentMessageIds: [sentMessageId], sentContents: [row.content] };
   const native =
     target !== null &&
     decideSteerDelivery({
@@ -84,6 +85,7 @@ export async function sendInstantly(
       use1mContext: merged.use1mContext,
       fastMode: merged.fastMode,
       sentMessageIds: merged.sentMessageIds,
+      sentContents: merged.sentContents,
       steer,
     });
     await ctx.db.delete(row._id);
@@ -91,6 +93,7 @@ export async function sendInstantly(
     await ctx.db.patch(row._id, {
       shownAsSent: true,
       sentMessageIds: merged.sentMessageIds,
+      sentContents: merged.sentContents,
       steer,
     });
   }
@@ -144,5 +147,58 @@ function mergeRows(
     use1mContext: next.use1mContext,
     fastMode: next.fastMode,
     sentMessageIds: [...(previous.sentMessageIds ?? []), nextMessageId],
+    sentContents: previous.sentContents && [...previous.sentContents, next.content],
   };
+}
+
+/**
+ * The queue rows that still hold sent bubbles the agent has not got, by
+ * message id. A row goes when a turn takes it; while it steers in
+ * (`delivering`), the agent may already have it.
+ */
+export async function unsentRowsByMessage(
+  ctx: QueryCtx,
+  chatId: Id<"sessionChats">,
+): Promise<Map<Id<"messages">, Doc<"queuedMessages">>> {
+  const rows = await ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_created", (q) => q.eq("parentId", chatId))
+    .take(LIST_LIMIT);
+  return new Map(
+    rows
+      .filter((row) => row.shownAsSent === true && row.steer !== "delivering")
+      .flatMap((row) => (row.sentMessageIds ?? []).map((id) => [id, row] as const)),
+  );
+}
+
+/** Whether one bubble can leave the row: alone in it, or with its own prompt text on record. */
+export function canTakeOutSend(row: Doc<"queuedMessages">): boolean {
+  const ids = row.sentMessageIds ?? [];
+  return ids.length === 1 || row.sentContents?.length === ids.length;
+}
+
+/** Takes one sent bubble out of its queue row; the sends joined with it still go. */
+export async function takeOutSend(
+  ctx: MutationCtx,
+  row: Doc<"queuedMessages">,
+  message: Doc<"messages">,
+): Promise<void> {
+  const left = (row.sentMessageIds ?? []).flatMap((id, index) =>
+    id === message._id ? [] : [{ id, content: row.sentContents?.[index] ?? "" }],
+  );
+  const [first] = left;
+  if (!first) {
+    await ctx.db.delete(row._id);
+    return;
+  }
+  const files = (row.attachmentStorageIds ?? []).filter(
+    (id) => !message.attachmentStorageIds?.includes(id),
+  );
+  await ctx.db.patch(row._id, {
+    userId: (await ctx.db.get(first.id))?.userId ?? row.userId,
+    content: left.map((send) => send.content).reduce(joinInstantSends),
+    attachmentStorageIds: files.length > 0 ? files : undefined,
+    sentMessageIds: left.map((send) => send.id),
+    sentContents: left.map((send) => send.content),
+  });
 }

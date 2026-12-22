@@ -58,6 +58,7 @@ import {
   useCommentOrder,
 } from "@/lib/components/comments/CommentOrderButton";
 import { ThreadView } from "@/lib/components/comments/ThreadView";
+import { useDeletePreviewComment } from "./useDeletePreviewComment";
 import type { PreviewBox } from "./useIframeBox";
 import type { PinFocus } from "./pinTargets";
 
@@ -155,6 +156,7 @@ export function PreviewCommentsDrawer({
 }) {
   const portalTarget = usePortalTarget();
   const links = usePreviewCommentLinks(chatId);
+  const { requestDelete, deleteDialog } = useDeletePreviewComment();
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
@@ -377,6 +379,7 @@ export function PreviewCommentsDrawer({
             showView({ kind: "list" });
           }}
           onView={viewComment}
+          onDelete={requestDelete}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
@@ -518,6 +521,7 @@ export function PreviewCommentsDrawer({
                         detached={detached.has(comment.id)}
                         linkHref={previewCommentHref(links, comment.id)}
                         onView={viewComment}
+                        onDelete={requestDelete}
                         onOpenThread={openThread}
                       />
                     </ListEnter>
@@ -530,6 +534,7 @@ export function PreviewCommentsDrawer({
         </>
       )}
     </div>
+    {deleteDialog}
     <ImageLightbox
       images={screenshot ? [{ url: screenshot, alt: "Comment screenshot" }] : []}
       index={screenshot ? 0 : null}

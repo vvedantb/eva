@@ -174,7 +174,6 @@ export const PREVIEW_COMMENTS_COPY = {
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
-  queued: "Queued, sends when Eva finishes",
   held: (resumeAt: number) =>
     `Usage limit reached. Resumes at ${new Date(resumeAt).toISOString().slice(11, 16)} UTC`,
   working: "Working…",
@@ -184,32 +183,97 @@ export const PREVIEW_COMMENTS_COPY = {
   resolveFailed: "Could not resolve the comment",
   answerFailed: "Could not send your answer",
   reopenFailed: "Could not reopen the comment",
+  deleteTitle: "Delete this comment?",
+  delete: "Delete",
+  deleteFailed: "Could not delete the comment",
 };
 
-/** The card's waiting note: a usage-limit hold, else a queued send. */
-export function previewCommentWaitingText(comment: {
-  kind: "message" | "queued";
-  heldUntil?: number;
-}): string | null {
-  if (comment.heldUntil !== undefined) return PREVIEW_COMMENTS_COPY.held(comment.heldUntil);
-  return comment.kind === "queued" ? PREVIEW_COMMENTS_COPY.queued : null;
+/** The card's note while a usage limit holds the comment. */
+export function previewCommentHeldText(comment: { heldUntil?: number }): string | null {
+  return comment.heldUntil === undefined ? null : PREVIEW_COMMENTS_COPY.held(comment.heldUntil);
 }
+
+/** What a delete did: `received` (Eva has the comment) and `replied` leave it in place. */
+export type PreviewCommentRemoval = "deleted" | "received" | "replied";
+
+export const PREVIEW_COMMENT_KEPT_TEXT: Record<Exclude<PreviewCommentRemoval, "deleted">, string> = {
+  received: "Too late to delete. Eva already has this comment.",
+  replied: "Too late to delete. This comment has replies.",
+};
 
 export type PreviewCommentWork = "queued" | "building" | "in_review" | "merged" | "in_preview";
 
-const PREVIEW_COMMENT_WORK_LABELS: Record<PreviewCommentWork, string> = {
-  queued: "Queued",
-  building: "Building",
-  in_review: "In review",
-  merged: "Merged",
-  in_preview: "In preview",
+/** A comment's status beside its time, and the hint that explains it. */
+export interface PreviewCommentStatus {
+  label: string;
+  hint: string;
+}
+
+const PREVIEW_COMMENT_WORK_STATUS: Record<PreviewCommentWork, PreviewCommentStatus> = {
+  queued: { label: "Assigned", hint: "A session has this but has not started." },
+  building: { label: "Building", hint: "A session is working on this." },
+  in_review: { label: "In review", hint: "The pull request is open." },
+  merged: { label: "Merged", hint: "Merged, but not in the project preview yet." },
+  in_preview: { label: "In preview", hint: "You can see this change in the project preview." },
 };
 
-/** How far Eva's work on the comment is, for the header beside its time. */
+/** Whether Eva has the comment yet, then how far her work on it is. */
 export function previewCommentStatus(
-  comment: { kind: "queued" } | { kind: "message"; work?: PreviewCommentWork },
-): string | undefined {
-  return comment.kind === "message" && comment.work ? PREVIEW_COMMENT_WORK_LABELS[comment.work] : undefined;
+  comment: { canDelete: boolean } & (
+    | { kind: "queued" }
+    | { kind: "message"; unsent: boolean; work?: PreviewCommentWork }
+  ),
+): PreviewCommentStatus | undefined {
+  if (comment.kind === "message" && !comment.unsent) return comment.work && PREVIEW_COMMENT_WORK_STATUS[comment.work];
+  return {
+    label: "Not sent yet",
+    hint: comment.canDelete ? "Eva has not received this. You can still delete it." : "Eva has not received this.",
+  };
+}
+
+/** A one-tap ask to Eva about a comment she already has: the chip's label, and the reply it writes. */
+export interface PreviewCommentRequest {
+  kind: "cancel" | "undo";
+  label: string;
+  text: string;
+}
+
+const PREVIEW_COMMENT_REQUESTS: Record<PreviewCommentRequest["kind"], PreviewCommentRequest> = {
+  cancel: {
+    kind: "cancel",
+    label: "Cancel this",
+    text: "cancel this comment and undo any changes you made for it",
+  },
+  undo: { kind: "undo", label: "Undo this", text: "undo the changes you made for this comment" },
+};
+
+/** A reply that still holds the Cancel chip's words, which must reach Eva while she works. */
+export function isPreviewCommentCancel(content: string): boolean {
+  return content.includes(PREVIEW_COMMENT_REQUESTS.cancel.text);
+}
+
+/**
+ * The request to offer in a comment's thread: cancel while Eva or a session
+ * works on it, undo once she has answered. None for someone else's comment,
+ * one Eva never got, a resolved or held one, or when it was the last thing asked.
+ */
+export function previewCommentRequest(
+  comment: {
+    mine: boolean;
+    resolved?: object;
+    heldUntil?: number;
+    reply?: { status: "working" | "done" | "stopped" | "failed" };
+    work?: PreviewCommentWork;
+  },
+  posts: readonly { eva: boolean; text: string }[],
+): PreviewCommentRequest | null {
+  if (!comment.mine || comment.resolved || comment.heldUntil !== undefined) return null;
+  if (!comment.reply && !comment.work) return null;
+  const lastAsk = posts.reduce((last, post) => (post.eva ? last : post.text), "");
+  if (Object.values(PREVIEW_COMMENT_REQUESTS).some((request) => lastAsk.includes(request.text))) return null;
+  const open =
+    comment.reply?.status === "working" || comment.work === "queued" || comment.work === "building";
+  return PREVIEW_COMMENT_REQUESTS[open ? "cancel" : "undo"];
 }
 
 export type PreviewSelectMode = "off" | "once" | "sticky";

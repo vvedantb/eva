@@ -1108,6 +1108,7 @@ export const queuedMessageFields = {
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
   shownAsSent: v.optional(v.boolean()),
   sentMessageIds: v.optional(v.array(v.id("messages"))),
+  sentContents: v.optional(v.array(v.string())),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };
