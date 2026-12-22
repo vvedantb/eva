@@ -196,6 +196,8 @@ const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be
 
 const SILENT_WHEN_NOTHING = `If nothing here needs the person (no fix pushed, no decision, no failure), reply with exactly ${SILENT_REPLY} and nothing else: the person then sees neither this update nor your reply.`;
 
+const SHORT_REPLY = `Otherwise reply in about 60 words, whatever your Role style: what you changed, then each decision the person must make as one numbered line with your recommendation. Do not restate the review, list points that need nothing, or describe your checks.`;
+
 function stopReason(end: PrWatchEnd): string {
   switch (end) {
     case "bot_limit":
@@ -235,7 +237,7 @@ export function buildPrWatchMessage(params: {
       ...(remarks.length > 0
         ? [quoteFeedback(remarks), REMARK_TRIAGE]
         : []),
-      SILENT_WHEN_NOTHING,
+      `${SILENT_WHEN_NOTHING}\n${SHORT_REPLY}`,
       closing,
     ].join("\n\n"),
   );
