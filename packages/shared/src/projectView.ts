@@ -123,13 +123,35 @@ export const WAITING_FOR_COORDINATOR_LABEL = "Waiting for coordinator";
 
 export const WITH_COORDINATOR_LABEL = "With Eva";
 
-export interface ProjectTaskRow {
+export type TaskHandoff = NonNullable<Doc<"sessions">["handoff"]>;
+
+type HandoffRow = {
+  handoff?: TaskHandoff;
+  approvedAt?: number;
+  handedToCoordinatorAt?: number;
+};
+
+/** The two timestamps are rows from before `handoff`, until the migration has run. */
+export function taskHandoff(row: HandoffRow): TaskHandoff | undefined {
+  if (row.handoff !== undefined) return row.handoff;
+  if (row.handedToCoordinatorAt !== undefined) return "with_coordinator";
+  return row.approvedAt !== undefined ? "ready" : undefined;
+}
+
+export function taskHandoffFacts(row: HandoffRow & { workStatus: TaskStatus }) {
+  const handoff = taskHandoff(row);
+  return {
+    approved: handoff !== undefined,
+    withCoordinator:
+      row.workStatus === "todo" && handoff === "with_coordinator",
+  };
+}
+
+export interface ProjectTaskRow extends HandoffRow {
   _id: string;
   numId?: number;
   workStatus: TaskStatus;
   prState?: Doc<"sessions">["prState"];
-  approvedAt?: number;
-  handedToCoordinatorAt?: number;
   run?: Doc<"sessions">["run"];
   coordinatorRetries?: number;
   locked?: boolean;
@@ -142,14 +164,14 @@ export function projectTaskFactsFromRow(
 ): ProjectTaskFacts {
   if (row.facts !== undefined) return row.facts;
   const scheduled = row.run !== undefined;
+  const handoff = taskHandoffFacts(row);
   return {
     id: row._id,
     numId: row.numId,
     status: row.workStatus,
     prState: row.prState,
-    approved: row.locked === true || row.approvedAt !== undefined,
-    withCoordinator:
-      row.workStatus === "todo" && row.handedToCoordinatorAt !== undefined,
+    approved: row.locked === true || handoff.approved,
+    withCoordinator: handoff.withCoordinator,
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
     runPending: false,
@@ -284,8 +306,14 @@ export function projectTaskPromptAction(
   if (state.readOnly || state.hasActiveRun || row.workStatus !== "todo") {
     return undefined;
   }
-  if (row.handedToCoordinatorAt !== undefined) return "with_eva";
-  return row.approvedAt !== undefined ? "start" : undefined;
+  switch (taskHandoff(row)) {
+    case "with_coordinator":
+      return "with_eva";
+    case "ready":
+      return "start";
+    case undefined:
+      return undefined;
+  }
 }
 
 export interface SummarizableProjectTaskRow {

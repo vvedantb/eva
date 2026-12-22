@@ -729,7 +729,7 @@ async function prepareSessionSandboxInternal(
                     branchName: args.branchName,
                     isNew: false,
                     usedSnapshot: false,
-                    markServicesPending: true,
+                    startup: "services",
                   });
                   stagedDaemonLaunch = launchStagedChatDaemons(
                     ctx,
@@ -960,8 +960,10 @@ async function prepareSessionSandboxInternal(
             isNew: true,
             usedSnapshot: bootsFromImage,
             resumeFellBack: reuseId !== undefined,
-            markSetupPending: bootsFromImage || args.hasLinkedRepos === true,
-            markServicesPending: true,
+            startup:
+              bootsFromImage || args.hasLinkedRepos === true
+                ? "setup"
+                : "services",
             ...(configured?.devPort !== undefined
               ? { devPort: configured.devPort }
               : {}),
@@ -1072,8 +1074,10 @@ async function prepareSessionSandboxInternal(
     });
 
     if (!args.hasLinkedRepos) {
-      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+      await ctx.runMutation(internal.sessions.advanceSandboxStartup, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
+        event: "checkout_done",
       });
     }
 
@@ -1258,8 +1262,10 @@ async function prepareSessionSandboxInternal(
       console.warn(
         `[sandbox][sessions] post-ready setup failed for ${handle.id}; keeping sandbox (session already active): ${setupMessage}`,
       );
-      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+      await ctx.runMutation(internal.sessions.advanceSandboxStartup, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
+        event: "failed",
       });
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
@@ -1460,8 +1466,10 @@ export const startSessionSandbox = internalAction({
         console.warn(
           `[sandbox][sessions] startSessionSandbox failed after early-ready; keeping active sessionId=${args.sessionId} sandboxId=${sessionAfter.sandboxId}: ${failMessage}`,
         );
-        await ctx.runMutation(internal.sessions.clearSandboxServicesPending, {
+        await ctx.runMutation(internal.sessions.advanceSandboxStartup, {
           sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+          event: "failed",
         });
         await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
           sessionId: args.sessionId,
@@ -1524,6 +1532,10 @@ export const prepareSessionSandbox = internalAction({
       baseBranch: args.baseBranch,
       repoId: args.repoId,
       startDesktop: args.startDesktop === true,
+    });
+    await ctx.runMutation(internal.sessions.advanceSandboxStartup, {
+      sessionId: args.sessionId,
+      event: "services_done",
     });
     return {
       sandboxId: prepared.sandbox.id,

@@ -94,6 +94,7 @@ import {
   sessionChatPersistenceIdValidator,
   sessionChatStreamingEntityId,
 } from "../_sessionChats/helpers";
+import { sandboxBlocksTurns } from "../_sandbox/startup";
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
 import {
@@ -188,8 +189,10 @@ export const sessionSandboxStartupWorkflow = workflow.define({
       repoId: args.repoId,
     });
 
-    await step.runMutation(internal.sessions.clearSandboxSetupPending, {
+    await step.runMutation(internal.sessions.advanceSandboxStartup, {
       sessionId: args.sessionId,
+      startAttempt: args.startAttempt,
+      event: "linked_repos_done",
     });
   },
 });
@@ -788,7 +791,7 @@ export const getSessionData = internalQuery({
       deploymentProjectName: repo.deploymentProjectName,
       attachmentStorageIds: triggeringUserMessage?.attachmentStorageIds,
       linkedRepoCount: session.linkedRepoCount,
-      sandboxSetupPending: session.sandboxSetupPending === true,
+      sandboxSetupPending: sandboxBlocksTurns(session.sandboxStartup),
       ownsPullRequests: isStandaloneSession(session),
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
@@ -1086,7 +1089,7 @@ export const claimPendingTurn = authMutation({
     if (!chat.pendingTurn) return drained;
 
     const session = await ctx.db.get(chat.sessionId);
-    if (session?.sandboxSetupPending === true) return drained;
+    if (sandboxBlocksTurns(session?.sandboxStartup)) return drained;
 
     if (args.acceptTurn === false) return drained;
 

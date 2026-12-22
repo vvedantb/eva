@@ -1,3 +1,4 @@
+import { workStatusPatch } from "./workStatus";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
@@ -178,10 +179,7 @@ export async function onTaskRunTurnOpened(
 ): Promise<void> {
   const session = await loadWorkSession(ctx.db, sessionId);
   if (session?.workStatus !== "todo") return;
-  await ctx.db.patch(sessionId, {
-    workStatus: "in_progress",
-    updatedAt: Date.now(),
-  });
+  await ctx.db.patch(sessionId, workStatusPatch(session, "in_progress", "run"));
 }
 
 export async function onTaskRunTurnClosed(
@@ -198,10 +196,10 @@ export async function onTaskRunTurnClosed(
     state !== "cancelled" &&
     (await askFiledSince(ctx.db, session._id, turn.turnStartedAt)) !== null;
   if (session.workStatus === "in_progress" && !waiting) {
-    await ctx.db.patch(session._id, {
-      workStatus: state === "done" ? "business_review" : "todo",
-      updatedAt: Date.now(),
-    });
+    await ctx.db.patch(
+      session._id,
+      workStatusPatch(session, state === "done" ? "business_review" : "todo", "run"),
+    );
   }
   const projectId = session.projectId;
   if (projectId === undefined) return;

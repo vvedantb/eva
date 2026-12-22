@@ -1,3 +1,4 @@
+import { handoffPatch } from "../_agentTasks/workStatus";
 import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -106,7 +107,8 @@ export async function moveSessionIntoProject(
     description: description ?? session.title,
     baseBranch: session.baseBranch ?? project.baseBranch,
     branchName: session.branchName ?? buildSessionBranchName(session._id),
-    approvedAt: now,
+    mergedIntoSessionId: undefined,
+    ...handoffPatch("ready"),
     origin: undefined,
     updatedAt: now,
     ...(session.groupingProjectId !== undefined

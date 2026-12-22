@@ -29,7 +29,7 @@ async function seedSession(
       title: "Preview heal gate",
       status: "active",
       sandboxId: SANDBOX_ID,
-      ...(servicesPending ? { sandboxServicesPending: true } : {}),
+      ...(servicesPending ? { sandboxStartup: "services" as const } : {}),
     });
   });
 }
@@ -81,7 +81,7 @@ describe("the preview heal waits for the session's own service launch", () => {
       expect(await stampCount(t)).toBe(0);
 
       await t.run(async (ctx) => {
-        await ctx.db.patch(sessionId, { sandboxServicesPending: undefined });
+        await ctx.db.patch(sessionId, { sandboxStartup: undefined });
       });
 
       expect(

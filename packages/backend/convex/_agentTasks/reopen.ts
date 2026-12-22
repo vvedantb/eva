@@ -1,3 +1,4 @@
+import { workStatusPatch } from "./workStatus";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -31,9 +32,8 @@ async function moveToFreshBranch(
 ): Promise<string> {
   const branchName = nextTaskBranchName(session);
   await ctx.db.patch(session._id, {
-    workStatus: "in_progress",
+    ...workStatusPatch(session, "in_progress", "run"),
     branchName,
-    updatedAt: Date.now(),
   });
   await logTaskEvent(
     ctx,

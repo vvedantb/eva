@@ -13,6 +13,7 @@ import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
+import { sessionStateFlagsPatch } from "./_migrations/collapseSessionStateFlags";
 import { isTaskEvent } from "./_messages/taskEvents";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
@@ -322,4 +323,18 @@ export const backfillCommentAnswers = dataMigrations.define({
       }
     }
   },
+});
+
+/**
+ * Moves session rows from the old flags to one state each: `approvedAt` and
+ * `handedToCoordinatorAt` become `handoff`, and the two sandbox `*Pending`
+ * flags go (`sandboxStartup` replaces them; a flag still set is a dead start).
+ * Also drops a merge target left on a task that is no longer cancelled. Run
+ * once after the deploy, then remove the old fields:
+ *
+ *   npx convex run dataMigrations:collapseSessionStateFlags --prod
+ */
+export const collapseSessionStateFlags = dataMigrations.define({
+  table: "sessions",
+  migrateOne: (_ctx, session) => sessionStateFlagsPatch(session),
 });

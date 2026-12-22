@@ -56,6 +56,11 @@ import {
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
+import {
+  inactiveSandboxPatch,
+  nextSandboxStartup,
+  sandboxStartupEventValidator,
+} from "../_sandbox/startup";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
@@ -132,10 +137,9 @@ export async function requestSessionSandboxStart(
   const baseBranch = resolveSessionBaseBranch(session, repo);
   const startAttempt = nextSandboxStartAttempt(session.sandboxStartAttempt);
   await ctx.db.patch(session._id, {
-    status: "starting",
+    ...inactiveSandboxPatch("starting"),
     sandboxStartAttempt: startAttempt,
     sandboxError: undefined,
-    updatedAt: Date.now(),
   });
   await seedSandboxStartupActivity(
     ctx,
@@ -273,10 +277,7 @@ export async function requestSessionSandboxStop(
         stopReason,
       });
     } else {
-      await ctx.db.patch(sessionId, {
-        status: "closed",
-        updatedAt: Date.now(),
-      });
+      await ctx.db.patch(sessionId, inactiveSandboxPatch("closed"));
     }
     return;
   }
@@ -291,8 +292,7 @@ export async function requestSessionSandboxStop(
   } else {
     await ctx.db.patch(sessionId, {
       ptySessionId: undefined,
-      status: "closed",
-      updatedAt: Date.now(),
+      ...inactiveSandboxPatch("closed"),
     });
     return;
   }
@@ -315,9 +315,8 @@ export async function requestSessionSandboxStop(
 
   await ctx.db.patch(sessionId, {
     ptySessionId: undefined,
-    status: "stopping",
+    ...inactiveSandboxPatch("stopping"),
     syntheticTurnMessageId: undefined,
-    updatedAt: Date.now(),
   });
 }
 
@@ -449,10 +448,7 @@ export const markSandboxClosed = internalMutation({
       });
     }
     await markAllRunningExited(ctx.db, args.sessionId);
-    await ctx.db.patch(args.sessionId, {
-      status: "closed",
-      updatedAt: Date.now(),
-    });
+    await ctx.db.patch(args.sessionId, inactiveSandboxPatch("closed"));
     return null;
   },
 });
@@ -467,8 +463,7 @@ export const sandboxReady = internalMutation({
     usedSnapshot: v.optional(v.boolean()),
     devPort: v.optional(v.number()),
     devCommand: v.optional(v.string()),
-    markSetupPending: v.optional(v.boolean()),
-    markServicesPending: v.optional(v.boolean()),
+    startup: v.optional(v.union(v.literal("setup"), v.literal("services"))),
     resumeFellBack: v.optional(v.boolean()),
     startAttempt: v.optional(v.number()),
   },
@@ -540,10 +535,11 @@ export const sandboxReady = internalMutation({
       sandboxError: undefined,
       ...(args.devPort !== undefined ? { devPort: args.devPort } : {}),
       ...(args.devCommand !== undefined ? { devCommand: args.devCommand } : {}),
-      ...(args.markSetupPending ? { sandboxSetupPending: true } : {}),
-      sandboxServicesPending: args.markServicesPending ? true : undefined,
+      sandboxStartup:
+        args.startup ??
+        nextSandboxStartup(session.sandboxStartup, "services_done"),
     });
-    if (session.previewOf !== undefined && !args.markServicesPending) {
+    if (session.previewOf !== undefined && args.startup === undefined) {
       await requestProjectPreviewSync(ctx, session.previewOf, { mode: "pull" });
     }
     await touchUserActivity(
@@ -591,24 +587,31 @@ export const stagedChatDaemonPrewarms = internalQuery({
   },
 });
 
-export const clearSandboxSetupPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxSetupPending !== true) return null;
-    await ctx.db.patch(args.sessionId, { sandboxSetupPending: undefined });
-    return null;
+export const advanceSandboxStartup = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    startAttempt: v.optional(v.number()),
+    event: sandboxStartupEventValidator,
   },
-});
-
-export const clearSandboxServicesPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxServicesPending !== true) return null;
-    await ctx.db.patch(args.sessionId, { sandboxServicesPending: undefined });
+    if (
+      !session ||
+      !isCurrentSandboxStartAttempt(
+        session.sandboxStartAttempt,
+        args.startAttempt,
+      )
+    ) {
+      return null;
+    }
+    const sandboxStartup = nextSandboxStartup(
+      session.sandboxStartup,
+      args.event,
+    );
+    if (sandboxStartup !== session.sandboxStartup) {
+      await ctx.db.patch(args.sessionId, { sandboxStartup });
+    }
     return null;
   },
 });
@@ -638,6 +641,9 @@ export const sandboxError = internalMutation({
       console.log(
         `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
       );
+      if (session.sandboxStartup !== undefined) {
+        await ctx.db.patch(args.sessionId, { sandboxStartup: undefined });
+      }
       return null;
     }
     await markAllRunningExited(ctx.db, args.sessionId);
@@ -651,9 +657,8 @@ export const sandboxError = internalMutation({
       errorDetail: args.error,
     });
     await ctx.db.patch(args.sessionId, {
-      status: "closed",
+      ...inactiveSandboxPatch("closed"),
       sandboxError: toUserFacingSandboxError(args.error),
-      updatedAt: Date.now(),
     });
     if (session.watchedByAve !== undefined) {
       await ctx.scheduler.runAfter(

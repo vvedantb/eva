@@ -1,3 +1,4 @@
+import { sandboxServicesStarting } from "./_sandbox/startup";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
@@ -55,7 +56,7 @@ export const claim = internalMutation({
       (session?.repoId !== args.scheduleForRepo || session.status !== "active")
     )
       return false;
-    if (session?.sandboxServicesPending === true) {
+    if (sandboxServicesStarting(session?.sandboxStartup)) {
       console.log(
         `[sandbox] preview heal skipped: session services still starting sandbox=${args.sandboxId}`,
       );

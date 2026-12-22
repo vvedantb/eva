@@ -1,3 +1,4 @@
+import { inactiveSandboxPatch } from "../_sandbox/startup";
 import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -352,7 +353,7 @@ export const markDone = authMutation({
         repoId: fresh.repoId,
       });
     }
-    await ctx.db.patch(fresh._id, { status: "closed" });
+    await ctx.db.patch(fresh._id, inactiveSandboxPatch("closed"));
     await archiveSession(ctx, fresh);
     return null;
   },

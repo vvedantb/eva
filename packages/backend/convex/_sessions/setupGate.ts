@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
+import { sandboxBlocksTurns } from "../_sandbox/startup";
 import { sleep } from "../_shared/async";
 
 const POLL_INTERVAL_MS = 250;
@@ -15,7 +16,7 @@ export const waitForSessionSetup = internalAction({
       const session = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
-      if (session?.sandboxSetupPending !== true) {
+      if (!sandboxBlocksTurns(session?.sandboxStartup)) {
         return Date.now() - startedAt;
       }
       await sleep(POLL_INTERVAL_MS);

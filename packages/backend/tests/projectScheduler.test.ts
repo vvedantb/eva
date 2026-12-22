@@ -67,7 +67,7 @@ async function fixture(taskCount: number) {
           repoId,
           projectId,
           title: `Task ${i}`,
-          approvedAt: 1,
+          handoff: "ready",
           createdBy: userId,
         }),
       );
@@ -199,7 +199,7 @@ describe("project scheduler", () => {
           repoId: f.repoId,
           projectId: f.projectId,
           title: "Task 1",
-          approvedAt: 1,
+          handoff: "ready",
           createdBy: f.userId,
         });
         return { accountId, taskId };
@@ -231,7 +231,7 @@ describe("who starts project tasks", () => {
       const coordinatorTasks = await Promise.all(
         created.sessionIds.map((id) => taskDoc(f, id)),
       );
-      expect(coordinatorTasks.every((task) => task.approvedAt !== undefined)).toBe(true);
+      expect(coordinatorTasks.every((task) => task.handoff !== undefined)).toBe(true);
       const scheduled = await f.t.run((ctx) =>
         ctx.db.system.query("_scheduled_functions").collect(),
       );
@@ -524,7 +524,7 @@ describe("the project's rows across repos", () => {
           repoId: f.lockedRepoId,
           projectId: f.projectId,
           title: "Secret",
-          approvedAt: 1,
+          handoff: "ready",
           createdBy: f.otherUserId,
         }),
       );
@@ -743,8 +743,7 @@ describe("people's tasks go to the coordinator", () => {
       await schedule(f);
       expect(await statuses(f, [a])).toEqual(["todo"]);
       const handed = await taskDoc(f, a);
-      expect(handed.approvedAt).toBeDefined();
-      expect(handed.handedToCoordinatorAt).toBeDefined();
+      expect(handed.handoff).toBe("with_coordinator");
       const facts = await factsOf(f, a);
       expect(facts.withCoordinator).toBe(true);
       expect(projectTaskDisplayStatus(facts)).toBe("idle");
@@ -794,8 +793,7 @@ describe("people's tasks go to the coordinator", () => {
       await migrate();
       for (const id of [a, b, c]) {
         const task = await taskDoc(f, id);
-        expect(task.approvedAt).toBeDefined();
-        expect(task.handedToCoordinatorAt).toBeDefined();
+        expect(task.handoff).toBe("with_coordinator");
       }
       const rows = await wakes(f);
       expect(rows.map((row) => String(row.projectId)).sort()).toEqual(
@@ -807,10 +805,46 @@ describe("people's tasks go to the coordinator", () => {
 
       await migrate();
       await f.t.run((ctx) =>
-        ctx.db.patch(a, { approvedAt: undefined, handedToCoordinatorAt: undefined }),
+        ctx.db.patch(a, { handoff: undefined }),
       );
       await migrate();
       expect(await wakes(f)).toHaveLength(2);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a handed task a person moves away and back is handed over again",
+    async () => {
+      const f = await fixture(0);
+      const item = await personTask(f, "Copy fix");
+      const move = (status: "in_progress" | "todo") =>
+        f.asUser.mutation(api.sessions.updateStatus, { id: item, status });
+      await move("in_progress");
+      expect((await taskDoc(f, item)).handoff).toBeUndefined();
+      await move("todo");
+      expect((await taskDoc(f, item)).handoff).toBe("with_coordinator");
+      expect(await wakes(f)).toHaveLength(2);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a merged task that comes back forgets the task it was merged into",
+    async () => {
+      const f = await fixture(1);
+      const open = f.tasks[0];
+      if (open === undefined) throw new Error("fixture task missing");
+      const item = await personTask(f, "Copy fix");
+      await f.t.mutation(internal.buildWorkflow.mergeTaskIntoAsCoordinator, {
+        projectId: f.projectId,
+        sessionId: item,
+        intoSessionId: open,
+      });
+      await f.asUser.mutation(api.sessions.updateStatus, { id: item, status: "todo" });
+      const back = await taskDoc(f, item);
+      expect(back.mergedIntoSessionId).toBeUndefined();
+      expect(back.handoff).toBe("with_coordinator");
     },
     TIMEOUT_MS,
   );
@@ -839,7 +873,7 @@ describe("people's tasks go to the coordinator", () => {
       const merged = await taskDoc(f, item);
       expect(merged.workStatus).toBe("cancelled");
       expect(merged.mergedIntoSessionId).toBe(open);
-      expect(merged.handedToCoordinatorAt).toBeUndefined();
+      expect(merged.handoff).toBeUndefined();
       await expect(merge(item, open)).rejects.toThrow("not started");
       await expect(merge(other, item)).rejects.toThrow("finished");
     },

@@ -1,3 +1,4 @@
+import { inactiveSandboxPatch } from "../_sandbox/startup";
 import { TURN_BACKSTOP_ERROR, TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import type { Id } from "../_generated/dataModel";
 import type {
@@ -130,10 +131,7 @@ const sessionChatAdapter: ChatSurfaceAdapter<
       const session = chat ? await ctx.db.get(chat.sessionId) : null;
       if (session?.status === "active") {
         await markAllRunningExited(ctx.db, session._id);
-        await ctx.db.patch(session._id, {
-          status: "closed",
-          updatedAt: Date.now(),
-        });
+        await ctx.db.patch(session._id, inactiveSandboxPatch("closed"));
       }
     }
   },

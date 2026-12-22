@@ -45,6 +45,7 @@ import type * as _agentTasks_taskRuns from "../_agentTasks/taskRuns.js";
 import type * as _agentTasks_uiImplementationPrompt from "../_agentTasks/uiImplementationPrompt.js";
 import type * as _agentTasks_updateTask from "../_agentTasks/updateTask.js";
 import type * as _agentTasks_workSessions from "../_agentTasks/workSessions.js";
+import type * as _agentTasks_workStatus from "../_agentTasks/workStatus.js";
 import type * as _agentTasks_workflowQueries from "../_agentTasks/workflowQueries.js";
 import type * as _arena_browserRun from "../_arena/browserRun.js";
 import type * as _auth_currentUser from "../_auth/currentUser.js";
@@ -236,6 +237,7 @@ import type * as _migrations_backfillExperimentalFlags from "../_migrations/back
 import type * as _migrations_backfillNumIds from "../_migrations/backfillNumIds.js";
 import type * as _migrations_backfillQueuedMessageOrder from "../_migrations/backfillQueuedMessageOrder.js";
 import type * as _migrations_backfillSessionChats from "../_migrations/backfillSessionChats.js";
+import type * as _migrations_collapseSessionStateFlags from "../_migrations/collapseSessionStateFlags.js";
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
@@ -322,6 +324,7 @@ import type * as _sandbox_owner from "../_sandbox/owner.js";
 import type * as _sandbox_provider from "../_sandbox/provider.js";
 import type * as _sandbox_resolveExistingSandboxId from "../_sandbox/resolveExistingSandboxId.js";
 import type * as _sandbox_snapshotPrune from "../_sandbox/snapshotPrune.js";
+import type * as _sandbox_startup from "../_sandbox/startup.js";
 import type * as _sandbox_startupActivity from "../_sandbox/startupActivity.js";
 import type * as _sandbox_stickyPreview from "../_sandbox/stickyPreview.js";
 import type * as _sandbox_stopReason from "../_sandbox/stopReason.js";
@@ -707,6 +710,7 @@ declare const fullApi: ApiFromModules<{
   "_agentTasks/uiImplementationPrompt": typeof _agentTasks_uiImplementationPrompt;
   "_agentTasks/updateTask": typeof _agentTasks_updateTask;
   "_agentTasks/workSessions": typeof _agentTasks_workSessions;
+  "_agentTasks/workStatus": typeof _agentTasks_workStatus;
   "_agentTasks/workflowQueries": typeof _agentTasks_workflowQueries;
   "_arena/browserRun": typeof _arena_browserRun;
   "_auth/currentUser": typeof _auth_currentUser;
@@ -898,6 +902,7 @@ declare const fullApi: ApiFromModules<{
   "_migrations/backfillNumIds": typeof _migrations_backfillNumIds;
   "_migrations/backfillQueuedMessageOrder": typeof _migrations_backfillQueuedMessageOrder;
   "_migrations/backfillSessionChats": typeof _migrations_backfillSessionChats;
+  "_migrations/collapseSessionStateFlags": typeof _migrations_collapseSessionStateFlags;
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
@@ -984,6 +989,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/provider": typeof _sandbox_provider;
   "_sandbox/resolveExistingSandboxId": typeof _sandbox_resolveExistingSandboxId;
   "_sandbox/snapshotPrune": typeof _sandbox_snapshotPrune;
+  "_sandbox/startup": typeof _sandbox_startup;
   "_sandbox/startupActivity": typeof _sandbox_startupActivity;
   "_sandbox/stickyPreview": typeof _sandbox_stickyPreview;
   "_sandbox/stopReason": typeof _sandbox_stopReason;

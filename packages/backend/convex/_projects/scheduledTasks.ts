@@ -1,3 +1,4 @@
+import { workStatusPatch } from "../_agentTasks/workStatus";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -31,7 +32,7 @@ export async function cancelScheduledProjectTask(
 ): Promise<TaskRunTransition> {
   const result = await cancelTaskRunSchedule(ctx, session._id);
   if (!result.ok || session.workStatus !== "todo") return result;
-  await ctx.db.patch(session._id, { workStatus: "cancelled", updatedAt: Date.now() });
+  await ctx.db.patch(session._id, workStatusPatch(session, "cancelled", "person"));
   await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
   await reconcileTaskCloseTimes(ctx, session._id);
   await closeTaskReports(ctx, session._id);

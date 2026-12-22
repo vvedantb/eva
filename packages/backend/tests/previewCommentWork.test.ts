@@ -46,7 +46,7 @@ async function fixture() {
       projectId,
       title: "Filters",
       workStatus: "in_progress",
-      approvedAt: 1,
+      handoff: "ready",
       createdBy: userId,
     });
     const { session, chat } = await ensureOwnerChat(ctx, { kind: "project", project });
