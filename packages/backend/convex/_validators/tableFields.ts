@@ -924,6 +924,7 @@ export const automationRunEmailValidator = v.object({
   subject: v.string(),
   body: v.string(),
   undeliveredUserIds: v.optional(v.array(v.id("users"))),
+  attempt: v.optional(v.number()),
 });
 
 export const automationRunFields = {

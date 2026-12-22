@@ -1,5 +1,5 @@
 import { api, type Doc } from "@eva/backend";
-import { runEmailStatusLabel, type RunEmail as RunEmailData } from "@eva/shared/automations";
+import { canResendRunEmail, runEmailStatusLabel, type RunEmail as RunEmailData } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -28,10 +28,32 @@ export function RunEmail({ runId, email }: { runId: Doc<"automationRuns">["_id"]
         <Text numberOfLines={1} className="font-instrument-sans shrink text-xs" style={{ color: theme.mutedForeground }}>
           {runEmailStatusLabel(email)}: {email.subject}
         </Text>
+        {canResendRunEmail(email) ? <ResendButton runId={runId} /> : null}
       </View>
     );
   }
   return <EmailDraft runId={runId} email={email} />;
+}
+
+function ResendButton({ runId }: { runId: Doc<"automationRuns">["_id"] }) {
+  const theme = EVA_THEME[useScheme()];
+  const resendEmail = useMutation(api.automations.resendRunEmail);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      fullWidth={false}
+      leftIcon={<IconSend size={14} color={theme.foreground} />}
+      onPress={() =>
+        resendEmail({ runId }).then(
+          () => toast.success("Sending email", { id: "automation-email-send" }),
+          () => toast.error("Couldn't send the email", { id: "automation-email-send" }),
+        )
+      }
+    >
+      Send again
+    </Button>
+  );
 }
 
 function EmailDraft({ runId, email }: { runId: Doc<"automationRuns">["_id"]; email: RunEmailData }) {
@@ -109,7 +131,7 @@ function EmailDraft({ runId, email }: { runId: Doc<"automationRuns">["_id"]; ema
           leftIcon={<IconSend size={14} color={theme.primaryForeground} />}
           onPress={() =>
             sendEmail({ runId }).then(
-              () => toast.success("Email sent", { id: "automation-email-send" }),
+              () => toast.success("Sending email", { id: "automation-email-send" }),
               () => toast.error("Couldn't send the email", { id: "automation-email-send" }),
             )
           }
