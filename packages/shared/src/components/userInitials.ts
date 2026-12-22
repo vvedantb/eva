@@ -1,4 +1,4 @@
-import type { AccentColor } from "../themeTokens";
+import type { AccentColor } from "../accentColor";
 
 export interface UserInitialsFields {
   firstName?: string | null;

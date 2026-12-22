@@ -1,7 +1,8 @@
 import { DEFAULT_ACCENT_COLOR, type Doc } from "@eva/backend";
+import type { AccentColor } from "./accentColor";
 
 export type CustomTheme = NonNullable<Doc<"users">["customTheme"]>;
-export type AccentColor = NonNullable<CustomTheme["accentColor"]>;
+export type { AccentColor };
 export type RadiusSize = NonNullable<CustomTheme["radius"]>;
 export type FontFamily = NonNullable<CustomTheme["fontFamily"]>;
 export type LetterSpacing = NonNullable<CustomTheme["letterSpacing"]>;

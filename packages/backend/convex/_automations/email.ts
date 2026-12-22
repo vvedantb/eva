@@ -33,8 +33,8 @@ import { resolveAutomationDoc } from "./systemAutomations";
 type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 
 const MAX_SUBJECT_CHARS = 200;
-/** Longer than a Convex action may run (10 minutes). */
-const DELIVERY_TIMEOUT_MS = 15 * 60_000;
+const CONVEX_ACTION_LIMIT_MS = 10 * 60_000;
+const DELIVERY_TIMEOUT_MS = CONVEX_ACTION_LIMIT_MS + 5 * 60_000;
 
 export function renderAutomationEmail(opts: {
   automationTitle: string;

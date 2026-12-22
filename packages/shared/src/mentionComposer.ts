@@ -1,7 +1,7 @@
 import type { AIProvider, Id } from "@eva/backend";
 import { harnessSkillTokenId, systemSkillTokenId } from "./mentionText";
 import type { MentionKind, PickerItem } from "./mentionPicker";
-import type { AccentColor } from "./themeTokens";
+import type { AccentColor } from "./accentColor";
 
 export {
   MENTION_TRIGGERS,
