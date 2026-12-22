@@ -174,7 +174,6 @@ export const PREVIEW_COMMENTS_COPY = {
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
-  queued: "Queued, sends when Eva finishes",
   held: (resumeAt: number) =>
     `Usage limit reached. Resumes at ${new Date(resumeAt).toISOString().slice(11, 16)} UTC`,
   working: "Working…",
@@ -184,32 +183,49 @@ export const PREVIEW_COMMENTS_COPY = {
   resolveFailed: "Could not resolve the comment",
   answerFailed: "Could not send your answer",
   reopenFailed: "Could not reopen the comment",
+  deleteTitle: "Delete this comment?",
+  delete: "Delete",
+  deleteFailed: "Could not delete the comment",
 };
 
-/** The card's waiting note: a usage-limit hold, else a queued send. */
-export function previewCommentWaitingText(comment: {
-  kind: "message" | "queued";
-  heldUntil?: number;
-}): string | null {
-  if (comment.heldUntil !== undefined) return PREVIEW_COMMENTS_COPY.held(comment.heldUntil);
-  return comment.kind === "queued" ? PREVIEW_COMMENTS_COPY.queued : null;
+/** The card's note while a usage limit holds the comment. */
+export function previewCommentHeldText(comment: { heldUntil?: number }): string | null {
+  return comment.heldUntil === undefined ? null : PREVIEW_COMMENTS_COPY.held(comment.heldUntil);
 }
+
+/** What a delete did: `received` (Eva has the comment) and `replied` leave it in place. */
+export type PreviewCommentRemoval = "deleted" | "received" | "replied";
+
+export const PREVIEW_COMMENT_KEPT_TEXT: Record<Exclude<PreviewCommentRemoval, "deleted">, string> = {
+  received: "Too late to delete. Eva already has this comment.",
+  replied: "Too late to delete. This comment has replies.",
+};
 
 export type PreviewCommentWork = "queued" | "building" | "in_review" | "merged" | "in_preview";
 
-const PREVIEW_COMMENT_WORK_LABELS: Record<PreviewCommentWork, string> = {
-  queued: "Queued",
-  building: "Building",
-  in_review: "In review",
-  merged: "Merged",
-  in_preview: "In preview",
+/** A comment's status beside its time, and the hint that explains it. */
+export interface PreviewCommentStatus {
+  label: string;
+  hint: string;
+}
+
+const PREVIEW_COMMENT_WORK_STATUS: Record<PreviewCommentWork, PreviewCommentStatus> = {
+  queued: { label: "Assigned", hint: "A session has this but has not started." },
+  building: { label: "Building", hint: "A session is working on this." },
+  in_review: { label: "In review", hint: "The pull request is open." },
+  merged: { label: "Merged", hint: "Merged, but not in the project preview yet." },
+  in_preview: { label: "In preview", hint: "You can see this change in the project preview." },
 };
 
-/** How far Eva's work on the comment is, for the header beside its time. */
+/** Whether Eva has the comment yet, then how far her work on it is. */
 export function previewCommentStatus(
-  comment: { kind: "queued" } | { kind: "message"; work?: PreviewCommentWork },
-): string | undefined {
-  return comment.kind === "message" && comment.work ? PREVIEW_COMMENT_WORK_LABELS[comment.work] : undefined;
+  comment: { kind: "queued"; canDelete: boolean } | { kind: "message"; work?: PreviewCommentWork },
+): PreviewCommentStatus | undefined {
+  if (comment.kind === "message") return comment.work && PREVIEW_COMMENT_WORK_STATUS[comment.work];
+  return {
+    label: "Not sent yet",
+    hint: comment.canDelete ? "Eva has not received this. You can still delete it." : "Eva has not received this.",
+  };
 }
 
 export type PreviewSelectMode = "off" | "once" | "sticky";

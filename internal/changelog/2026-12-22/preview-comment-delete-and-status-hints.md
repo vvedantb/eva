@@ -1,0 +1,17 @@
+# Take back a preview comment, and clearer statuses
+
+## Before
+- A sent preview comment could only be resolved, never taken back.
+- "Queued" meant two things: Eva had not received the comment, or a session had the work but had not started.
+- In a project chat, an @Eva comment sent while Eva was busy showed twice in the drawer.
+
+## After
+- Delete is in the menu of your own comment (a bin button on the phone) while it is not sent yet, or while it is a note without @Eva that has no replies and that Eva has not read. Its files and mention notifications go too.
+- If Eva takes the comment first, it stays and a message says it is too late.
+- The two states are now "Not sent yet" and "Assigned". Hover a status, or tap it on the phone, to see what it means.
+- A project comment shows once.
+- Escape in a comment's menu closes the menu, not the whole drawer.
+
+## Architectural
+- `_previewComments/remove.ts` holds the rule for both the `canDelete` flag and the mutation. `previewComments.removeByToken` is its twin for direct preview links.
+- `previewCommentStatus` returns `{ label, hint }`, shared by web and phone.

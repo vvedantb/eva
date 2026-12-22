@@ -12,6 +12,7 @@ import { accentColorValidator } from "../_validators/enums";
 import { previewPagePointValidator } from "../_validators/tableFields";
 import type { previewAnnotationValidator } from "../_validators/tableFields";
 import { commentWork } from "../_projects/commentWork";
+import { canDeletePostedComment } from "./remove";
 import { findThreadParticipant } from "../_messages/threadParticipants";
 
 export const MAX_COMMENTS = 200;
@@ -48,6 +49,7 @@ const commentFields = {
   point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
+  canDelete: v.boolean(),
   heldUntil: v.optional(v.number()),
 };
 
@@ -287,10 +289,11 @@ export async function postedComments(
     roots.map(async (row) => {
       const annotation = row.annotation;
       if (!annotation) return null;
-      const [evaPosts, pin, work] = await Promise.all([
+      const [evaPosts, pin, work, canDelete] = await Promise.all([
         evaPostsOf(ctx, row),
         pinOf(ctx, annotation, row.attachmentStorageIds),
         annotation.resolvedAt === undefined ? commentWork(ctx.db, row._id) : null,
+        canDeletePostedComment(ctx, row, userId),
       ]);
       const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
       const evaAnswers = evaPosts.filter((post) => post.replyTo !== row._id).length;
@@ -301,6 +304,7 @@ export async function postedComments(
         ...authorOf(people, row.userId),
         feedback: feedbackOf(row.content),
         ...pin,
+        canDelete,
         ...(wait && row.answerId !== undefined && wait.failedReplyIds.has(row.answerId)
           ? { heldUntil: wait.resumeAt }
           : {}),

@@ -4,7 +4,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PREVIEW_COMMENTS_COPY, previewCommentStatus } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY, type PreviewCommentStatus, previewCommentStatus } from "@eva/shared/previewComments";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
@@ -21,7 +21,7 @@ import { QuestionCard } from "@/chat/InlineQuestion";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
-import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { CommentStatusLabel, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { WorkingBubble } from "@/chat/TypingIndicator";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
@@ -78,7 +78,7 @@ export function ThreadPosts({
   );
 }
 
-function PostHeader({ avatar, author, at, status }: { avatar: ReactNode; author: string; at: number; status?: string | undefined }) {
+function PostHeader({ avatar, author, at, status }: { avatar: ReactNode; author: string; at: number; status?: PreviewCommentStatus | undefined }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <View className="flex-row items-center gap-2">
@@ -87,7 +87,7 @@ function PostHeader({ avatar, author, at, status }: { avatar: ReactNode; author:
         {author}
       </Text>
       <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-        {status ? `${status} · ` : null}
+        {status ? <CommentStatusLabel status={status} /> : null}
         {compactRelativeTime(at)}
       </Text>
     </View>

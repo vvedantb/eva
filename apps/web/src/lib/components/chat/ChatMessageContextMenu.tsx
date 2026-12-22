@@ -51,6 +51,7 @@ export interface ChatMessageActionItem {
   onClick: () => void;
   onIntent?: () => void;
   disabled?: boolean;
+  opensDialog?: boolean;
 }
 
 interface ChatMessageRating {
@@ -74,8 +75,9 @@ interface MessageMenu {
   items: ChatMessageActionItem[];
   rating: ChatMessageRating | undefined;
   meta: ReactNode;
-  queueThumbUntilMenuCloses: (sentiment: FeedbackSentiment) => void;
-  runQueuedThumb: (event: Event) => void;
+  rate: (sentiment: FeedbackSentiment) => void;
+  queueUntilMenuCloses: (run: () => void) => void;
+  runQueued: (event: Event) => void;
   anchorAt: (rect: DOMRect) => void;
 }
 
@@ -120,7 +122,7 @@ export function ChatMessageContextMenu({
 }: ChatMessageContextMenuProps) {
   const anchorRect = useRef(new DOMRect());
   const anchor = useRef({ getBoundingClientRect: () => anchorRect.current });
-  const pendingThumb = useRef<FeedbackSentiment | null>(null);
+  const queued = useRef<(() => void) | null>(null);
   const draft = useRatingDraft({
     onRate: rating?.onRate,
     sentiment: rating?.sentiment,
@@ -150,15 +152,16 @@ export function ChatMessageContextMenu({
     items: sortMessageMenuActions([...copyItems, ...extraItems]),
     rating,
     meta,
-    queueThumbUntilMenuCloses: (sentiment) => {
-      pendingThumb.current = sentiment;
+    rate: draft.onThumb,
+    queueUntilMenuCloses: (run) => {
+      queued.current = run;
     },
-    runQueuedThumb: (event) => {
-      const pending = pendingThumb.current;
-      if (pending === null) return;
-      pendingThumb.current = null;
+    runQueued: (event) => {
+      const run = queued.current;
+      if (run === null) return;
+      queued.current = null;
       event.preventDefault();
-      draft.onThumb(pending);
+      run();
     },
     anchorAt: (rect) => {
       anchorRect.current = rect;
@@ -196,7 +199,7 @@ export function ChatMessageContextMenu({
           </ContextMenuTrigger>
           <ContextMenuContent
             className="w-56"
-            onCloseAutoFocus={menu.runQueuedThumb}
+            onCloseAutoFocus={menu.runQueued}
           >
             <MessageMenuItems variant="context" menu={menu} />
           </ContextMenuContent>
@@ -232,7 +235,7 @@ export function ChatMessageMenuButton({ className }: { className?: string }) {
       <DropdownMenuContent
         align="end"
         className="w-56"
-        onCloseAutoFocus={menu.runQueuedThumb}
+        onCloseAutoFocus={menu.runQueued}
       >
         <MessageMenuItems variant="dropdown" menu={menu} />
       </DropdownMenuContent>
@@ -266,7 +269,7 @@ function MessageMenuItems({
                 aria-checked={active}
                 aria-label={label}
                 className="p-0"
-                onSelect={() => menu.queueThumbUntilMenuCloses(sentiment)}
+                onSelect={() => menu.queueUntilMenuCloses(() => menu.rate(sentiment))}
               >
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -291,7 +294,11 @@ function MessageMenuItems({
         <Item
           key={item.key}
           disabled={item.disabled}
-          onSelect={item.onClick}
+          className={item.key === "delete" ? "text-destructive" : undefined}
+          onSelect={() => {
+            if (item.opensDialog) menu.queueUntilMenuCloses(item.onClick);
+            else item.onClick();
+          }}
           onPointerEnter={item.onIntent}
           onFocus={item.onIntent}
         >

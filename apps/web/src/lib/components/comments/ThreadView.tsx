@@ -72,6 +72,7 @@ export function ThreadView({
   dragHandle = false,
   onOpenPage,
   onView,
+  onDelete,
 }: {
   rootId: string;
   repoId: Id<"githubRepos"> | undefined;
@@ -88,6 +89,7 @@ export function ThreadView({
   dragHandle?: boolean;
   onOpenPage?: (pagePath: string) => void;
   onView?: (comment: PreviewComment) => void;
+  onDelete?: (id: PreviewComment["id"]) => void;
 }) {
   const thread = useQuery(api.threads.posts, { rootId });
   const reply = useMutation(api.threads.reply);
@@ -158,6 +160,7 @@ export function ThreadView({
                   detached={detached}
                   onOpenPage={onOpenPage}
                   onView={onView}
+                  onDelete={onDelete}
                 />
                 {thread.posts.map((post) => (
                   <div key={post.id} className="flex flex-col gap-3">
@@ -222,12 +225,14 @@ function RootPost({
   detached,
   onOpenPage,
   onView,
+  onDelete,
 }: {
   thread: Thread;
   linkHref: string | undefined;
   detached: boolean;
   onOpenPage: ((pagePath: string) => void) | undefined;
   onView: ((comment: PreviewComment) => void) | undefined;
+  onDelete: ((id: PreviewComment["id"]) => void) | undefined;
 }) {
   if (thread.root.kind === "chat") {
     const { post } = thread.root;
@@ -250,7 +255,10 @@ function RootPost({
       at={comment.timestamp}
       status={previewCommentStatus(comment)}
       content={comment.feedback}
-      menuItems={commentMenuItems({ linkHref })}
+      menuItems={commentMenuItems({
+        linkHref,
+        onDelete: comment.canDelete && onDelete ? () => onDelete(comment.id) : undefined,
+      })}
     >
       <PreviewCommentContent
         page={
