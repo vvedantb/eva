@@ -3,7 +3,8 @@ type SystemSender =
   | { kind: "agent"; name: string }
   | { kind: "prCheck" }
   | { kind: "projectUpdate" }
-  | { kind: "automation"; name: string };
+  | { kind: "automation"; name: string }
+  | { kind: "routine"; name: string };
 
 export type ChatUserAttribution<TUserId extends string = string> = {
   role: string;
@@ -319,6 +320,7 @@ export function systemMessageLabel(
   if (sender?.kind === "agent") return `Message from ${sender.name}`;
   if (sender?.kind === "prCheck") return "PR check update";
   if (sender?.kind === "automation") return `Automation: ${sender.name}`;
+  if (sender?.kind === "routine") return `Routine: ${sender.name}`;
   return message.orchestratorNotification === true
     ? "Agent update"
     : "Message via MCP";

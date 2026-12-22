@@ -33,7 +33,7 @@ const callerOwnerValidator = v.union(
   v.object({
     kind: v.literal("session"),
     sessionId: v.string(),
-    projectId: v.string(),
+    projectId: v.optional(v.string()),
   }),
 );
 
@@ -76,13 +76,14 @@ async function sessionCallerOwner(
       : null;
   }
   const work = asWorkSession(session);
-  return work?.projectId === undefined
-    ? null
-    : {
-        kind: "session",
-        sessionId: String(work._id),
-        projectId: String(work.projectId),
-      };
+  if (!work) return null;
+  return {
+    kind: "session",
+    sessionId: String(work._id),
+    ...(work.projectId === undefined
+      ? {}
+      : { projectId: String(work.projectId) }),
+  };
 }
 
 export const projectNumId = internalQuery({

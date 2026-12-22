@@ -24,6 +24,7 @@ import {
   type ProjectCaller,
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
+import { routineOwnerOf } from "../convex/mcp/routineTools";
 import { defineTool, type EvaTool } from "../convex/mcp/registry";
 import { toolJsonResult } from "@vvedantb/server";
 import { modules } from "./_helpers/convexModules";
@@ -703,6 +704,15 @@ describe("project tool rules", () => {
         projectId: f.projectId,
         sessionId: f.a,
       });
+      expect(routineOwnerOf(coordinatorOwner ?? undefined)).toEqual({
+        kind: "project",
+        projectId: f.projectId,
+      });
+      expect(routineOwnerOf(childOwner ?? undefined)).toBeUndefined();
+      await f.t.run((ctx) => ctx.db.patch(f.a, { projectId: undefined }));
+      const standalone = (await resolve({ entityId: f.a })) ?? undefined;
+      expect(projectCallerOf(standalone)).toBeUndefined();
+      expect(routineOwnerOf(standalone)).toEqual({ kind: "work", sessionId: f.a });
     },
     TIMEOUT_MS,
   );

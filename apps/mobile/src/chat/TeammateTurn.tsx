@@ -1,4 +1,4 @@
-import { BUBBLE_CHAT_NAME, type ViewedMessageSender } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, type UserInitialsFields, type ViewedMessageSender } from "@eva/shared";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_AVATAR_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_NAME_INSET } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
@@ -10,9 +10,9 @@ import { tokens } from "@vvedantb/native-ui/theme";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { IconEva } from "@vvedantb/native-ui/brand";
+import { UserAvatar } from "@vvedantb/native-ui/primitives";
 import { renderChatLink } from "@/chat/DocLinkText";
 import { ModelIcon, type TurnModel } from "@/chat/MessageDetails";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const BUBBLE_PADDING_STYLE = { paddingHorizontal: CHAT_BUBBLE_PADDING_X };
@@ -72,12 +72,12 @@ export function TeammateBubble({
   joinsNext,
   children,
 }: {
-  sender: { firstName?: string; lastName?: string; fullName?: string } | undefined;
+  sender: UserInitialsFields | undefined;
   joinsNext: boolean;
   children: ReactNode;
 }) {
   return (
-    <SideBubble avatar={<InitialsAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
+    <SideBubble avatar={<UserAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
       {children}
     </SideBubble>
   );

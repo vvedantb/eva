@@ -7,7 +7,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
-import { Button, EmptyState } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { IconArrowUpRight, IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
@@ -26,7 +26,6 @@ import { WorkingBubble } from "@/chat/TypingIndicator";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
 import { useMentionComposer } from "@/chat/useMentionComposer";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 type Thread = NonNullable<FunctionReturnType<typeof api.threads.posts>>;
@@ -94,13 +93,13 @@ function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string;
   );
 }
 
-function Avatar({ post }: { post: Pick<Post, "eva" | "author"> }) {
+function Avatar({ post }: { post: Pick<Post, "eva" | "author" | "authorAccent"> }) {
   return post.eva ? (
     <View className="size-6 items-center justify-center">
       <IconEva title="Eva" size={16} />
     </View>
   ) : (
-    <InitialsAvatar user={{ fullName: post.author }} size={24} />
+    <UserAvatar user={{ fullName: post.author, accentColor: post.authorAccent }} size={24} />
   );
 }
 
@@ -136,7 +135,7 @@ function RootPost({
   const { comment } = thread.root;
   return (
     <View className="gap-2">
-      <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
+      <PostHeader avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={24} />} author={comment.author} at={comment.timestamp} />
       <PreviewCommentContent
         page={<PreviewCommentPage comment={comment} onOpenPage={onOpenPage} />}
         text={<MessageMarkdown content={comment.feedback} />}

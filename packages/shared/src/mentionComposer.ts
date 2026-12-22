@@ -1,6 +1,7 @@
 import type { AIProvider, Id } from "@eva/backend";
 import { harnessSkillTokenId, systemSkillTokenId } from "./mentionText";
 import type { MentionKind, PickerItem } from "./mentionPicker";
+import type { AccentColor } from "./themeTokens";
 
 export {
   MENTION_TRIGGERS,
@@ -20,6 +21,7 @@ export {
 export interface MentionItem<TId extends string = string> extends PickerItem<TId> {
   provider?: AIProvider;
   personUserId?: Id<"users">;
+  accentColor?: AccentColor;
 }
 
 export type SlashItem<TId extends string = string> = MentionItem<TId>;
@@ -30,12 +32,25 @@ export type MentionPools<TItem extends MentionItem = MentionItem> = {
 };
 
 export function peopleMentionItems(
-  members: ReadonlyArray<{ _id: Id<"users">; fullName?: string; email?: string }>,
+  members: ReadonlyArray<{
+    _id: Id<"users">;
+    fullName?: string;
+    email?: string;
+    accentColor?: AccentColor;
+  }>,
 ): MentionItem<Id<"users">>[] {
   return members.flatMap((member) => {
     const label = member.fullName?.trim() || member.email?.trim();
     if (!label) return [];
-    return [{ id: member._id, label, badge: "Person", personUserId: member._id }];
+    return [
+      {
+        id: member._id,
+        label,
+        badge: "Person",
+        personUserId: member._id,
+        ...(member.accentColor ? { accentColor: member.accentColor } : {}),
+      },
+    ];
   });
 }
 

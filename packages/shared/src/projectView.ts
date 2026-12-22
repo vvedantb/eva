@@ -48,8 +48,8 @@ export function projectLinkedTaskNumId(
   return tasks.find((row) => row._id === sessionId && row.locked !== true)?.numId;
 }
 
-export const PROJECT_ROUTINES_TAB = "routines";
-export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
+export const ROUTINES_TAB = "routines";
+export const ROUTINES_TAB_LABEL = "Routines";
 export const ROUTINES_EMPTY_LABEL = "No routines";
 export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
 

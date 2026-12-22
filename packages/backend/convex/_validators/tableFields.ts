@@ -113,6 +113,7 @@ export const userFields = {
   shortcutOverrides: v.optional(shortcutOverridesValidator),
   grokBotWebhookUrl: v.optional(v.string()),
   grokBotWebhookKey: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 };
 
 export const userPresenceFields = {
@@ -338,6 +339,11 @@ export const systemSenderValidator = v.union(
     sessionId: v.optional(v.id("sessions")),
   }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
+  v.object({
+    kind: v.literal("routine"),
+    routineId: v.id("projectRoutines"),
+    name: v.string(),
+  }),
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
 
@@ -1589,8 +1595,7 @@ export const projectRoutineOutcomeValidator = v.union(
   v.literal("failed"),
 );
 
-export const projectRoutineFields = {
-  projectId: v.id("projects"),
+const routineFields = {
   title: v.string(),
   prompt: v.string(),
   createdBy: v.id("users"),
@@ -1605,6 +1610,12 @@ export const projectRoutineFields = {
   createdAt: v.number(),
   updatedAt: v.number(),
 };
+
+/** A routine belongs to one project (it wakes the coordinator) or one standalone session. */
+export const projectRoutineValidator = v.union(
+  v.object({ projectId: v.id("projects"), ...routineFields }),
+  v.object({ sessionId: v.id("sessions"), ...routineFields }),
+);
 
 export const notificationFields = {
   userId: v.id("users"),

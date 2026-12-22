@@ -9,119 +9,28 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  UserAvatar,
   cn,
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
-import {
-  AVATAR_TEXT_EMBOSS,
-  avatarTone,
-  avatarToneStyle,
-  NEUTRAL_AVATAR_TONE,
-  PRESENCE_DOT_COLOR,
-  presenceOf,
-  type AvatarTone,
-  type Presence,
-} from "../avatarTone";
-import {
-  userDisplayName,
-  userInitials,
-  type UserInitialsFields,
-} from "./userInitials";
+import { PRESENCE_DOT_COLOR, presenceOf, type Presence } from "../userPresence";
+import { userDisplayName } from "./userInitials";
+import type { UserInitialsFields } from "./userInitialsFields";
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
 type AvatarSize = "sm" | "md" | "lg" | "xl" | "chat";
 
-const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
-  sm: "size-5 text-[9px]",
-  md: "size-7 text-[11px]",
-  lg: "size-9 text-[13px]",
-  xl: "size-14 text-lg",
-  chat: "text-[10px]",
+const AVATAR_PX: Record<AvatarSize, number> = {
+  sm: 20,
+  md: 28,
+  lg: 36,
+  xl: 56,
+  chat: CHAT_AVATAR_SIZE,
 };
-
-const TEXT_SHADOW = `0 ${AVATAR_TEXT_EMBOSS.offsetY}px 0 ${AVATAR_TEXT_EMBOSS.color}`;
-
-export function AvatarDisc({
-  tone,
-  size,
-  className,
-  children,
-}: {
-  tone: AvatarTone;
-  size: AvatarSize;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium leading-none",
-        AVATAR_SIZE_CLASS[size],
-        className,
-      )}
-      style={{
-        ...avatarToneStyle(tone),
-        textShadow: TEXT_SHADOW,
-        ...(size === "chat"
-          ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
-          : undefined),
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Tinted, glossy initials disc; no user shows a neutral "?". */
-export function InitialsAvatar({
-  user,
-  size = "sm",
-  className,
-}: {
-  user: UserInitialsFields | undefined;
-  size?: AvatarSize;
-  className?: string;
-}) {
-  if (!user) {
-    return (
-      <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
-        ?
-      </AvatarDisc>
-    );
-  }
-  const initials = userInitials(user);
-  return (
-    <AvatarDisc
-      tone={avatarTone(userDisplayName(user) || (user.email ?? ""))}
-      size={size}
-      className={className}
-    >
-      {size === "sm" ? Array.from(initials)[0] : initials}
-    </AvatarDisc>
-  );
-}
-
-/** Neutral "+N" disc that ends a facepile. */
-export function OverflowAvatar({
-  count,
-  size = "sm",
-  className,
-}: {
-  count: number;
-  size?: AvatarSize;
-  className?: string;
-}) {
-  return (
-    <AvatarDisc tone={NEUTRAL_AVATAR_TONE} size={size} className={className}>
-      +{count}
-    </AvatarDisc>
-  );
-}
 
 const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
@@ -133,7 +42,7 @@ export function UserInitials({
   userId,
   user: preloadedUser,
   hideLastSeen,
-  size,
+  size = "sm",
   disableProfileCard,
 }: {
   userId?: Id<"users">;
@@ -168,7 +77,7 @@ export function UserInitials({
 
   const avatar = (
     <div className="relative flex w-fit shrink-0 items-center justify-center rounded-full">
-      <InitialsAvatar user={user} size={size} />
+      <UserAvatar user={user} size={AVATAR_PX[size]} />
       {!hideLastSeen && (
         <span
           className={cn(

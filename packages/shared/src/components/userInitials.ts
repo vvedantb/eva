@@ -1,4 +1,5 @@
-export interface UserInitialsFields {
+/** No accent here: the preview overlay bundles this file, and accent types pull in the whole backend. */
+export interface UserNameFields {
   firstName?: string | null;
   lastName?: string | null;
   fullName?: string | null;
@@ -9,7 +10,7 @@ function firstLetter(text: string): string {
   return Array.from(text)[0] ?? "";
 }
 
-export function userDisplayName(user: UserInitialsFields): string {
+export function userDisplayName(user: UserNameFields): string {
   return (
     `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() ||
     user.fullName?.trim() ||
@@ -17,7 +18,7 @@ export function userDisplayName(user: UserInitialsFields): string {
   );
 }
 
-export function userInitials(user: UserInitialsFields): string {
+export function userInitials(user: UserNameFields): string {
   const name = userDisplayName(user);
   const parts = name.split(/\s+/).filter(Boolean);
   const first = parts[0];

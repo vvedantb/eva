@@ -16,7 +16,7 @@ describe("routineTriggerText", () => {
 
   test("reads event triggers", () => {
     expect(routineTriggerText({ kind: "event", events: ["pr_merged"] })).toBe(
-      "When a project PR merges",
+      "When a PR merges",
     );
   });
 });

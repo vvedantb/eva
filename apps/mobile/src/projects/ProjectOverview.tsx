@@ -10,7 +10,7 @@ import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { canSwitchToProjectBranch, PROJECT_STAGE_LABELS, USE_PROJECT_BRANCH_LABEL } from "@eva/shared/projectView";
 import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
+import { SheetRow, Textarea, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -27,7 +27,6 @@ import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
@@ -198,7 +197,7 @@ export function ProjectOverview({
       <FieldGroup title="Created">
         <FieldRow
           label="Created"
-          icon={creator ? <InitialsAvatar user={creator} size={16} /> : undefined}
+          icon={creator ? <UserAvatar user={creator} size={16} /> : undefined}
           value={[creator ? userLabel(creator) : undefined, dayjs(project._creationTime).format("DD/MM/YYYY HH:mm")].filter(Boolean).join(" · ")}
           color={muted}
         />
@@ -226,7 +225,7 @@ export function ProjectOverview({
         {(users ?? []).map((user) => (
           <SheetRow
             key={user._id}
-            leading={<InitialsAvatar user={user} size={20} />}
+            leading={<UserAvatar user={user} size={20} />}
             title={`${userLabel(user) ?? "Unknown"}${user._id === currentUserId ? " (you)" : ""}`}
             active={project.projectLead === user._id}
             onPress={() => update({ projectLead: user._id }, "Couldn't set the lead")}

@@ -40,7 +40,7 @@ import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
 import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
-import { showsProjectTaskPrompt } from "@eva/shared/projectView";
+import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
@@ -143,6 +143,7 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
 import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
+import { Routines } from "@/routines/Routines";
 import { SessionTaskTab, standaloneSession, useSessionTask } from "@/sessions/SessionTaskTab";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
@@ -159,10 +160,11 @@ type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestion
 
 const HEADER_HIDDEN_ACTIONS: ReadonlySet<SessionMenuAction> = new Set(["copyLink"]);
 
-const SESSION_TABS: readonly { value: "task" | "sandbox"; label: string }[] = [
+const SESSION_TABS = [
   { value: "task", label: "Task" },
   { value: "sandbox", label: "Sandbox" },
-];
+  { value: ROUTINES_TAB, label: ROUTINES_TAB_LABEL },
+] as const;
 
 export default function ChatScreen() {
   const { target, tab: tabParam } = useLocalSearchParams<{ target: string; tab?: string }>();
@@ -235,7 +237,7 @@ export default function ChatScreen() {
   const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat);
   const sessionTask = useSessionTask(chat ?? undefined);
-  const pickedTab = tabParam === "task" || tabParam === "sandbox" ? tabParam : undefined;
+  const pickedTab = SESSION_TABS.find((option) => option.value === tabParam)?.value;
 
   if (chat === undefined || chat === null || (sessionTask.kind === "loading" && pickedTab !== "sandbox")) {
     return (
@@ -473,6 +475,8 @@ export default function ChatScreen() {
       {sessionActions.dialogs}
       {sessionTask.kind === "task" && tab === "task" ? (
         <SessionTaskTab task={sessionTask.task} repoId={chat.repoId} onRan={() => router.setParams({ tab: "sandbox" })} />
+      ) : sessionTask.kind === "task" && tab === ROUTINES_TAB ? (
+        <Routines owner={{ kind: "work", sessionId: sessionTask.task._id }} />
       ) : (
       <Conversation>
         <PreviewCommentsSheet

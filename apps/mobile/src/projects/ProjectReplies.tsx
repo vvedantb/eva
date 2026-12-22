@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { COMMENT_ORDER_KEYS, inCommentOrder } from "@eva/shared/commentOrder";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconMessages } from "@tabler/icons-react-native";
-import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
+import { CenteredSpinner, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
@@ -12,7 +12,6 @@ import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { ThreadCard } from "@/chat/ThreadCard";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -60,7 +59,7 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
         const author = thread.authorId ? users?.find((user) => user._id === thread.authorId) : undefined;
         return (
           <ThreadCard
-            avatar={thread.authorId ? <InitialsAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
+            avatar={thread.authorId ? <UserAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
             author={thread.author}
             at={thread.rootAt}
             thread={thread}
