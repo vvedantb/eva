@@ -90,8 +90,8 @@ async function unansweredComment(
 /**
  * Wake lines naming the unanswered preview comments whose work went to these
  * tasks, so the coordinator can answer a finished result in the comment's
- * thread (`<reply to>` on a wake turn quotes the comment, and the comments
- * drawer shows that reply). A comment is answered once a reply that quotes it
+ * thread (`<reply to>` on a wake turn posts there, see
+ * `splitCoordinatorTurnReply`). A comment is answered once a reply that quotes it
  * comes from a turn that started after the work was sent. The turn that sends
  * the work starts before `linkedAt`, so its own reply does not count, and
  * sending more work opens the comment again.
@@ -115,7 +115,7 @@ export async function commentHintLines(
       if (comment === null) continue;
       const words = replyQuoteText(parseAnnotationDisplay(comment.content)?.feedback ?? comment.content);
       lines.push(
-        `- Preview comment ${comment._id} ("${words}") sent work to ${taskRef(session)}. When this update finishes that work or needs the commenter, put that part in ${replyPartOpenTag(comment._id)}…${REPLY_PART_CLOSE_TAG}; it also shows in the comment's thread.`,
+        `- Preview comment ${comment._id} ("${words}") sent work to ${taskRef(session)}. When this update finishes that work or needs the commenter, put that part in ${replyPartOpenTag(comment._id)}…${REPLY_PART_CLOSE_TAG}; it shows only in the comment's thread, not in this chat.`,
       );
     }
   }

@@ -944,7 +944,7 @@ export const saveResult = internalMutation({
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
     if (turn) {
-      await splitCoordinatorTurnReply(ctx, { session, chatId: chat._id, turn });
+      await splitCoordinatorTurnReply(ctx, { session, chat, turn });
     }
 
     const now = Date.now();

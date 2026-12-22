@@ -1,11 +1,13 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { coordinatorWakeMessage } from "@eva/shared";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { commentHintLines } from "../convex/_projects/commentTasks";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
+import { splitCoordinatorTurnReply } from "../convex/_projects/replyParts";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { ensureOwnerChat } from "../convex/_sessions/ownedSession";
 import { createProjectSession } from "./_helpers/projectSessions";
@@ -124,14 +126,17 @@ describe("a preview comment's work in a project", () => {
 
       const wake = await coordinatorTurn(
         f,
-        "The four filters are back. Open [the task](/vvedantb/eva/projects/1/2).",
+        `<reply to="${f.commentId}">The four filters are back. Open [the task](/vvedantb/eva/projects/1/2).</reply>`,
         wakePrompt,
       );
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(wake.placeholderMessageId, {
-          finishedAt: Date.now(),
-          replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
-        });
+        await ctx.db.patch(wake.placeholderMessageId, { finishedAt: Date.now() });
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: wake.turn });
         await ctx.db.patch(f.chatId, {
           pinnedQuestion: {
             payload: JSON.stringify({
@@ -166,6 +171,21 @@ describe("a preview comment's work in a project", () => {
         excerpt: "The four filters are back. Open the task.",
       });
 
+      expect(listed?.kind === "message" ? listed.replies : undefined).toBe(2);
+      const { mainChat, notified } = await f.t.run(async (ctx) => {
+        const [messages, notifications] = await Promise.all([
+          ctx.db.query("messages").collect(),
+          ctx.db.query("notifications").collect(),
+        ]);
+        return {
+          mainChat: messages.filter((row) => row.parentId === f.chatId && row.replyTo === undefined),
+          notified: notifications.filter((row) => row.threadRootId === f.commentId),
+        };
+      });
+      expect(mainChat.some((row) => row.content.includes("filters are back"))).toBe(false);
+      expect(mainChat.find((row) => row._id === f.commentId)?.replyCount).toBe(1);
+      expect(notified.map((row) => row.userId)).toEqual([f.userId]);
+
       const question = await f.asUser.query(api.threads.question, { rootId: f.commentId });
       expect(question?.kind).toBe("pinned");
       expect(question?.questions.map((entry) => entry.question)).toEqual(["Keep the warning icon?"]);
@@ -183,6 +203,35 @@ describe("a preview comment's work in a project", () => {
         return [...messages, ...queued].some((row) => row.content.includes("A: Keep"));
       });
       expect(sent).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "project news in the same update stays in the main chat",
+    async () => {
+      const f = await fixture();
+      const wake = await coordinatorTurn(
+        f,
+        `<reply to="${f.commentId}">The filters are back.</reply>\nPR 7 is ready to merge.`,
+        coordinatorWakeMessage(["- Task #1 finished a turn."]),
+      );
+      const rows = await f.t.run(async (ctx) => {
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: wake.turn });
+        const messages = await ctx.db.query("messages").collect();
+        return messages
+          .filter((row) => row.role === "assistant")
+          .map((row) => ({ id: row._id, text: row.content, replyTo: row.replyTo }));
+      });
+      expect(rows).toEqual([
+        { id: wake.placeholderMessageId, text: "PR 7 is ready to merge.", replyTo: undefined },
+        { id: expect.any(String), text: "The filters are back.", replyTo: f.commentId },
+      ]);
     },
     TIMEOUT_MS,
   );
