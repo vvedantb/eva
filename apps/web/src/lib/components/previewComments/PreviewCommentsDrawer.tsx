@@ -201,7 +201,12 @@ export function PreviewCommentsDrawer({
             comment.kind === "message" && comment.id === view.id,
         )
       : undefined;
-  const openThread = (id: string) => setView({ kind: "thread", id });
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const showView = (next: PreviewCommentsView) => {
+    drawerRef.current?.focus({ preventScroll: true });
+    setView(next);
+  };
+  const openThread = (id: string) => showView({ kind: "thread", id });
   const listScrollTop = useRef(0);
   const returnToThreadId = useRef<string | null>(null);
   const restoreListScroll = (node: HTMLDivElement | null) => {
@@ -338,15 +343,17 @@ export function PreviewCommentsDrawer({
         style={{ overflow: "visible" }}
       >
     <div
+      ref={drawerRef}
+      tabIndex={-1}
       data-testid="preview-comments-drawer"
       onPointerDown={onDragStart}
       onPointerMove={onDragMove}
       onPointerUp={onDragEnd}
       onPointerCancel={onDragEnd}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg outline-none"
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        if (threadComment) setView({ kind: "list" });
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (threadComment) showView({ kind: "list" });
         else onClose();
       }}
     >
@@ -367,7 +374,7 @@ export function PreviewCommentsDrawer({
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
             returnToThreadId.current = threadComment.id;
-            setView({ kind: "list" });
+            showView({ kind: "list" });
           }}
           onView={viewComment}
           onStep={(id) => {

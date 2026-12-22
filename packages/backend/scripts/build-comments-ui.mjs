@@ -103,6 +103,25 @@ const radixOutsidePress = {
   },
 };
 
+const radixEscape = {
+  name: "radix-escape",
+  setup(build) {
+    build.onLoad({ filter: /@radix-ui[\\/]react-use-escape-keydown[\\/]dist[\\/]index\.mjs$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (!source.includes('ownerDocument.addEventListener("keydown"')) {
+        throw new Error("@radix-ui/react-use-escape-keydown changed: Escape would not close menus in the drawer (see scopeEscape)");
+      }
+      return {
+        loader: "js",
+        resolveDir: dirname(args.path),
+        contents:
+          `import { embedKeyTarget as __evaKeyTarget } from ${JSON.stringify(portalTarget)};\n` +
+          source.replace(/ownerDocument\.(add|remove)EventListener\(/g, "__evaKeyTarget().$1EventListener("),
+      };
+    });
+  },
+};
+
 const staticMotion = {
   name: "static-motion-features",
   setup(build) {
@@ -233,7 +252,7 @@ function bundle(external, plugins = []) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, staticMotion, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, tabler, appResolution],
     logLevel: "warning",
   });
 }

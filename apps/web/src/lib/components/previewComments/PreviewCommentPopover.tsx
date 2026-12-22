@@ -93,7 +93,7 @@ export function PreviewCommentPopover({
         pressesInsidePopoverTree.add(event.nativeEvent);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape" && !event.defaultPrevented) onClose();
       }}
     >
       <ThreadView

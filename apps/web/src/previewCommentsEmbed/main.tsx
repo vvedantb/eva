@@ -15,6 +15,7 @@ import {
 } from "@eva/shared/previewOverlay";
 import {
   PREVIEW_COMMENTS_CLOUD_GLOBAL,
+  PREVIEW_COMMENTS_UI_ATTRIBUTE,
   PREVIEW_COMMENTS_UI_GLOBAL,
   type PreviewCommentsUiModule,
 } from "@eva/shared/previewCommentsUi";
@@ -53,6 +54,7 @@ function isHotkey(value: string): value is Hotkey {
 const mount: PreviewCommentsUiModule["mount"] = ({ session, host }) => {
   const element = document.createElement("div");
   element.setAttribute("data-eva-annotate-overlay", "1");
+  element.setAttribute(PREVIEW_COMMENTS_UI_ATTRIBUTE, "");
   element.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;z-index:${PREVIEW_OVERLAY_Z.drawer};`;
   const shadow = element.attachShadow({ mode: "open" });
   for (const type of ["keydown", "keypress", "keyup"]) {
