@@ -13,8 +13,9 @@ import {
   toggleQuickTaskStatus,
 } from "@eva/shared";
 import type { Id } from "@eva/backend";
+import { z } from "zod";
 
-const userId = (id: string) => id as Id<"users">;
+const userId = (id: string) => z.custom<Id<"users">>().parse(id);
 const reviewBy = (...asks: [string, number][]) => ({
   askedAt: asks[0]?.[1] ?? 0,
   waitingOn: asks.map(([id, askedAt]) => ({ userId: userId(id), askedAt })),

@@ -193,7 +193,6 @@ export async function onTaskRunTurnOpened(
   });
 }
 
-/** A project run that did not finish puts its session back in To do, where the scheduler retries it, unless it waits on an answer. */
 async function returnsToTodo(
   db: DatabaseReader,
   turn: Doc<"turns">,

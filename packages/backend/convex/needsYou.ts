@@ -294,7 +294,6 @@ async function projectRows(
   return perProject.flat();
 }
 
-/** The caller's own work outside a project whose last run failed. */
 async function failedRunRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
