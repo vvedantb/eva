@@ -1,15 +1,10 @@
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconCopy,
   IconDots,
-  IconExternalLink,
   IconFileText,
-  IconHistory,
-  IconMessageChatbot,
   IconPencil,
-  IconPlayerStop,
-  IconTestPipe,
 } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -17,7 +12,6 @@ import { Markdown } from "@vvedantb/native-ui/markdown";
 import {
   Button,
   CenteredSpinner,
-  ConfirmDialog,
   EmptyState,
   MenuSheet,
   Sheet,
@@ -27,7 +21,6 @@ import {
   SheetHeader,
   SheetRow,
   SheetTitle,
-  Spinner,
   Textarea,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -36,8 +29,6 @@ import type { FunctionReturnType } from "convex/server";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { openExternalUrl } from "@/openExternalUrl";
-import { useStreamingActivity } from "@/chat/useStreamingActivity";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { displayTitle, timeAgo } from "@/ui/format";
@@ -73,53 +64,20 @@ export default function DocScreen() {
   if (doc.kind === "pr-recap" && doc.prNumber !== undefined) {
     return <Redirect href={{ pathname: "/review/[repoId]/[prNumber]", params: { repoId: repo._id, prNumber: String(doc.prNumber) } }} />;
   }
-  return <DocPage doc={doc} repoId={repo._id} onBack={leave} />;
+  return <DocPage doc={doc} onBack={leave} />;
 }
 
-function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">; onBack: () => void }) {
-  const router = useRouter();
+function DocPage({ doc, onBack }: { doc: Doc; onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
   const [tab, setTab] = useState<DocTab>("content");
   const [editing, setEditing] = useState(false);
-  const [confirmTests, setConfirmTests] = useState(false);
-  const [startingTests, setStartingTests] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const streaming = useStreamingActivity(doc._id);
-  const startTestGen = useMutation(api.testGenWorkflow.startTestGen);
-  const cancelTestGen = useMutation(api.testGenWorkflow.cancelTestGen);
-  const generatingTests = doc.testGenStatus === "running" || startingTests;
-
-  const generateTests = () => {
-    if (generatingTests) return;
-    setStartingTests(true);
-    startTestGen({ docId: doc._id })
-      .then(() => toast.success("Test generation started", { id: "doc-test-gen-start" }))
-      .catch(() => toast.error("Couldn't start test generation", { id: "doc-test-gen-start" }))
-      .then(() => setStartingTests(false));
-  };
-  const stopTests = () => {
-    setStopping(true);
-    cancelTestGen({ docId: doc._id })
-      .then(() => toast.success("Test generation stopped", { id: "doc-test-gen-stop" }))
-      .catch(() => toast.error("Couldn't stop test generation", { id: "doc-test-gen-stop" }))
-      .then(() => setStopping(false));
-  };
-  const openInterview = (history: boolean) =>
-    router.push({ pathname: "/doc/interview", params: { docId: doc._id, repo: repoId, ...(history ? { history: "1" } : {}) } });
 
   return (
     <Screen
       onBack={onBack}
       headerRight={
-        <DocOptions
-          doc={doc}
-          generatingTests={generatingTests}
-          onEdit={() => setEditing(true)}
-          onInterview={() => openInterview(false)}
-          onInterviewHistory={() => openInterview(true)}
-          onGenerateTests={() => setConfirmTests(true)}
-        />
+        <DocOptions doc={doc} onEdit={() => setEditing(true)} />
       }
     >
       <View className="gap-3 px-4 pb-2 pt-2">
@@ -131,25 +89,6 @@ function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">;
             {timeAgo(doc.updatedAt)}
           </Text>
         </View>
-        {streaming ? (
-          <View className="flex-row items-center gap-2 rounded-xl p-3" style={{ backgroundColor: theme.secondary }}>
-            <Spinner size="sm" />
-            <Text className="font-instrument-sans-medium min-w-0 flex-1 text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-              {generatingTests ? "Generating tests..." : "Processing PRD..."}
-            </Text>
-            <Button
-              size="sm"
-              variant="destructive"
-              fullWidth={false}
-              loading={stopping}
-              disabled={stopping}
-              leftIcon={<IconPlayerStop size={14} color={theme.destructiveForeground} />}
-              onPress={stopTests}
-            >
-              Stop
-            </Button>
-          </View>
-        ) : null}
         <SegmentedTabs
           value={tab}
           options={[
@@ -181,14 +120,6 @@ function DocPage({ doc, repoId, onBack }: { doc: Doc; repoId: Id<"githubRepos">;
         </Text>
       )}
       <DocEditSheet open={editing} onOpenChange={setEditing} doc={doc} />
-      <ConfirmDialog
-        open={confirmTests}
-        onOpenChange={setConfirmTests}
-        title="Generate Tests?"
-        description="This will generate tests based on the current requirements and user flows extracted from the PRD."
-        confirmLabel="Generate"
-        onConfirm={generateTests}
-      />
     </Screen>
   );
 }
@@ -202,24 +133,9 @@ function Screen({ onBack, headerRight, children }: { onBack: () => void; headerR
   );
 }
 
-function DocOptions({
-  doc,
-  generatingTests,
-  onEdit,
-  onInterview,
-  onInterviewHistory,
-  onGenerateTests,
-}: {
-  doc: Doc;
-  generatingTests: boolean;
-  onEdit: () => void;
-  onInterview: () => void;
-  onInterviewHistory: () => void;
-  onGenerateTests: () => void;
-}) {
+function DocOptions({ doc, onEdit }: { doc: Doc; onEdit: () => void }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const [open, setOpen] = useState(false);
-  const testsPrUrl = doc.testGenStatus === "completed" ? doc.testPrUrl : undefined;
   const pick = (action: () => void) => () => {
     setOpen(false);
     action();
@@ -238,13 +154,6 @@ function DocOptions({
       <MenuSheet open={open} onOpenChange={setOpen} title="Options">
         <SheetRow icon={IconCopy} title="Copy PRD" onPress={pick(() => void copyText(doc.content).then(() => toast.success("Copied")))} />
         <SheetRow icon={IconPencil} title="Edit" onPress={pick(onEdit)} />
-        <SheetRow icon={IconMessageChatbot} title="Interview Me" onPress={pick(onInterview)} />
-        {testsPrUrl ? (
-          <SheetRow icon={IconExternalLink} title="View Tests PR" onPress={pick(() => void openExternalUrl(testsPrUrl))} />
-        ) : (
-          <SheetRow icon={IconTestPipe} title="Generate Tests" disabled={generatingTests} onPress={pick(onGenerateTests)} />
-        )}
-        {(doc.interviewHistory ?? []).length > 0 ? <SheetRow icon={IconHistory} title="Interview History" onPress={pick(onInterviewHistory)} /> : null}
       </MenuSheet>
     </>
   );

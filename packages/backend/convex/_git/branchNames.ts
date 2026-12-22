@@ -51,16 +51,3 @@ export function nextTaskBranchName(session: BranchSession): string {
   const match = VERSIONED_OWNER_BRANCH.exec(current);
   return match ? `${match[1]}-${Number(match[2]) + 1}` : `${current}-2`;
 }
-
-function slugify(text: string): string {
-  const slug = text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 50);
-  return slug || "untitled";
-}
-
-export function buildTestGenBranchName(docTitle: string): string {
-  return `${EVA_BRANCH_PREFIX}tests-doc-${slugify(docTitle)}`;
-}

@@ -3,7 +3,6 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { cancelTrackedWorkflow } from "../convex/workflowManager";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -87,40 +86,6 @@ describe("public functions refuse callers without repo access", () => {
       await expect(
         f.stranger.mutation(api.docs.update, { id: f.docId, title: "pwned" }),
       ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.docs.clearInterview, { id: f.docId }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.docs.addInterviewMessage, {
-          id: f.docId,
-          role: "user",
-          content: "hi",
-        }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.testGenWorkflow.startTestGen, {
-          docId: f.docId,
-        }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.testGenWorkflow.cancelTestGen, {
-          docId: f.docId,
-        }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.docInterviewWorkflow.startInterview, {
-          docId: f.docId,
-          docTitle: "Spec",
-          previousAnswers: [],
-        }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.docInterviewWorkflow.startGenerate, {
-          docId: f.docId,
-          docTitle: "Spec",
-          previousAnswers: [],
-        }),
-      ).rejects.toThrow("Not authorized");
       const title = await f.t.run(
         async (ctx) => (await ctx.db.get(f.docId))?.title,
       );
@@ -170,79 +135,6 @@ describe("public functions refuse callers without repo access", () => {
         _id: f.taskId,
         workStatus: "todo",
       });
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("the doc workflow slot", () => {
-  test(
-    "a second start waits for the running one, and cancel only stops test gen",
-    async () => {
-      const f = await fixture();
-      await f.owner.mutation(api.docInterviewWorkflow.startInterview, {
-        docId: f.docId,
-        docTitle: "Spec",
-        previousAnswers: [],
-      });
-      const slot = () =>
-        f.t.run(async (ctx) => (await ctx.db.get(f.docId))?.activeWorkflowId);
-      const interviewId = await slot();
-      expect(interviewId).toBeDefined();
-
-      await expect(
-        f.owner.mutation(api.testGenWorkflow.startTestGen, { docId: f.docId }),
-      ).rejects.toThrow("Another document task is still running");
-      await expect(
-        f.owner.mutation(api.docInterviewWorkflow.startGenerate, {
-          docId: f.docId,
-          docTitle: "Spec",
-          previousAnswers: [],
-        }),
-      ).rejects.toThrow("Another document task is still running");
-      await f.owner.mutation(api.testGenWorkflow.cancelTestGen, {
-        docId: f.docId,
-      });
-      expect(await slot()).toBe(interviewId);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a slot left by an ended or unknown workflow does not block a new start",
-    async () => {
-      const f = await fixture();
-      await f.owner.mutation(api.docInterviewWorkflow.startInterview, {
-        docId: f.docId,
-        docTitle: "Spec",
-        previousAnswers: [],
-      });
-      const slot = () =>
-        f.t.run(async (ctx) => (await ctx.db.get(f.docId))?.activeWorkflowId);
-      const interviewId = await slot();
-      expect(interviewId).toBeDefined();
-
-      await f.t.run(async (ctx) => {
-        await cancelTrackedWorkflow(ctx, interviewId);
-        await ctx.db.patch(f.docId, { activeWorkflowId: interviewId });
-      });
-      await f.owner.mutation(api.testGenWorkflow.startTestGen, {
-        docId: f.docId,
-      });
-      const testGenId = await slot();
-      expect(testGenId).toBeDefined();
-      expect(testGenId).not.toBe(interviewId);
-
-      await f.t.run(async (ctx) => {
-        await cancelTrackedWorkflow(ctx, testGenId);
-        await ctx.db.patch(f.docId, { activeWorkflowId: "wf_gone" });
-      });
-      await f.owner.mutation(api.docInterviewWorkflow.startGenerate, {
-        docId: f.docId,
-        docTitle: "Spec",
-        previousAnswers: [],
-      });
-      expect(await slot()).not.toBe("wf_gone");
     },
     TIMEOUT_MS,
   );

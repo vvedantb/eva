@@ -100,7 +100,6 @@ export const prRecapWorkflow = workflow.define({
         name: repoData.repoName,
       },
       sandbox: {
-        kind: "ephemeral",
         baseBranch: repoData.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
         createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
         skipStartupCommands: true,

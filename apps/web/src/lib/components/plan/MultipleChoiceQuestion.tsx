@@ -25,35 +25,21 @@ import {
 const OPTION_OVERLAY_CLASS =
   "absolute inset-0 z-1 cursor-pointer rounded-surface focus-visible:outline-hidden";
 
-type QuestionItem = ParsedQuestion;
-type OptionItem = ParsedQuestion["options"][number];
-
 interface MultipleChoiceQuestionProps {
-  question?: string;
-  options?: OptionItem[];
-  questions?: QuestionItem[];
+  questions: ParsedQuestion[];
   onAnswer: (answer: string) => void;
   onAnswerStructured?: (answers: Record<string, string>) => void;
   isLoading?: boolean;
-  questionNumber?: number;
   trailingControls?: ReactNode;
 }
 
 export function MultipleChoiceQuestion({
-  question,
-  options,
   questions,
   onAnswer,
   onAnswerStructured,
   isLoading = false,
   trailingControls,
 }: MultipleChoiceQuestionProps) {
-  const resolvedQuestions: QuestionItem[] = questions
-    ? questions
-    : question && options
-      ? [{ question, header: "", options, multiSelect: false }]
-      : [];
-
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string[]>>({});
   const [customAnswers, setCustomAnswers] = useState<Record<number, string>>(
@@ -62,9 +48,9 @@ export function MultipleChoiceQuestion({
   const [otherActive, setOtherActive] = useState<Record<number, boolean>>({});
 
   const optionLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const totalSteps = resolvedQuestions.length;
+  const totalSteps = questions.length;
   const isMultiStep = totalSteps > 1;
-  const q = resolvedQuestions[currentStep];
+  const q = questions[currentStep];
   const isLastStep = currentStep === totalSteps - 1;
 
   const toggleOption = (label: string, multiSelect: boolean) => {
@@ -96,14 +82,14 @@ export function MultipleChoiceQuestion({
     : (answers[currentStep] ?? []).length > 0;
 
   const buildAnswer = () =>
-    buildStructuredAnswer(resolvedQuestions, (_, idx) =>
+    buildStructuredAnswer(questions, (_, idx) =>
       otherActive[idx]
         ? [(customAnswers[idx] ?? "").trim()]
         : (answers[idx] ?? []),
     );
 
   const formatAnswer = () =>
-    formatQuestionAnswers(resolvedQuestions, buildAnswer());
+    formatQuestionAnswers(questions, buildAnswer());
 
   const handleNext = () => {
     if (!currentHasAnswer || isLoading) return;

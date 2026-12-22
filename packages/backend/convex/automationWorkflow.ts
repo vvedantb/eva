@@ -87,7 +87,6 @@ export const automationExecutionWorkflow = workflow.define({
           name: data.repoName,
         },
         sandbox: {
-          kind: "ephemeral",
           baseBranch: data.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
           branchName:
             args.prBranch ?? (isReadOnly ? undefined : args.branchName),
