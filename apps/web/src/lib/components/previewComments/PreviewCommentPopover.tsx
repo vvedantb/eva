@@ -93,7 +93,7 @@ export function PreviewCommentPopover({
         pressesInsidePopoverTree.add(event.nativeEvent);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape" && !event.defaultPrevented) onClose();
       }}
     >
       <ThreadView
@@ -129,10 +129,10 @@ function usePopoverDismiss(
         if (frameElement && document.activeElement === frameElement) close();
       });
     }
-    document.addEventListener("pointerdown", onPress);
+    document.documentElement.addEventListener("pointerdown", onPress);
     window.addEventListener("blur", onBlur);
     return () => {
-      document.removeEventListener("pointerdown", onPress);
+      document.documentElement.removeEventListener("pointerdown", onPress);
       window.removeEventListener("blur", onBlur);
     };
   }, [frameElement]);
