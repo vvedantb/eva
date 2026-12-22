@@ -56,15 +56,11 @@ function firstNameTone(name: string): AvatarTone {
   return TONES[Math.abs(hash) % TONES.length] ?? NEUTRAL_AVATAR_TONE;
 }
 
-/**
- * The accent the person picked in Appearance settings. Zinc is the default, so
- * it counts as "not picked" and the name decides, or most avatars would be grey.
- */
+/** The accent the person saved in Appearance settings; their name decides when they never saved one. */
 export function avatarTone(user: UserInitialsFields): AvatarTone {
-  if (user.accentColor && user.accentColor !== "zinc") {
-    return AVATAR_TONES[user.accentColor];
-  }
-  return firstNameTone(userDisplayName(user) || (user.email ?? ""));
+  return user.accentColor
+    ? AVATAR_TONES[user.accentColor]
+    : firstNameTone(userDisplayName(user) || (user.email ?? ""));
 }
 
 export function isAvatarAccent(value: string): value is AccentColor {

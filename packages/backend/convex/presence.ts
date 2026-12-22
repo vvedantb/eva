@@ -146,7 +146,7 @@ export const updateTyping = authMutation({
     await presence.updateRoomUser(ctx, roomId, ctx.userId, {
       isTyping,
       firstName: user.firstName ?? user.fullName ?? "User",
-      accentColor: user.customTheme?.accentColor ?? DEFAULT_ACCENT_COLOR,
+      accentColor: user.customTheme?.accentColor,
     });
   },
 });
